@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>跳跳云团 手感原型</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400&display=swap"
+    />
+    <link rel="stylesheet" href="hark.css" />
+    <link rel="stylesheet" href="hark-hero.css" />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fill-tertiary); }
+      .x-wrap { position: fixed; inset: 0; display: grid; place-items: center; }
+      .x-stage { position: relative; border-radius: var(--r-m); overflow: hidden; box-shadow: var(--hark-shadow); }
+      .x-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+      .x-ov { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; background: var(--mat-thin); backdrop-filter: blur(var(--hark-blur)); -webkit-backdrop-filter: blur(var(--hark-blur)); color: var(--text-primary); font: var(--type-body); }
+      .x-ov[hidden], .x-panel[hidden] { display: none; }
+      .x-stage > .x-ov { bottom: 136px; }
+      .x-ov h1 { font: var(--type-display); margin: 0; }
+      .x-ov h2 { font: var(--type-title); margin: 0; }
+      .x-ov p { margin: 0; color: var(--text-secondary); }
+      .x-stars { font: var(--type-figure); letter-spacing: 4px; color: var(--text-primary); }
+      .x-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: min(280px, 100%); }
+      .x-ov button, .x-panel button, .x-tune { min-height: var(--tap); padding: 0 16px; border-radius: var(--r-pill); border: 1px solid var(--stroke-primary); background: var(--fill-primary-on); color: var(--text-primary); font: var(--type-label); cursor: pointer; }
+      .x-ov button.x-main { background: var(--fill-primary); color: var(--text-primary-on); border-color: var(--fill-primary); }
+      .x-tune { position: absolute; top: 8px; right: 8px; min-height: var(--tap); min-width: var(--tap); padding: 0 12px; background: var(--mat-regular); z-index: 3; }
+      .x-pad { position: relative; height: 136px; box-sizing: border-box; background: var(--fill-tertiary); border-top: 1px solid var(--stroke-secondary); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; cursor: grab; }
+      .x-pad.is-on { cursor: grabbing; }
+      .x-pad canvas { position: absolute; inset: 0; }
+      .x-panel { position: absolute; top: 52px; right: 8px; bottom: 144px; width: min(260px, calc(100% - 16px)); overflow: auto; z-index: 3; padding: 12px; border-radius: var(--r-s); background: var(--mat-regular); backdrop-filter: blur(var(--hark-blur)); -webkit-backdrop-filter: blur(var(--hark-blur)); border: 1px solid var(--stroke-secondary); color: var(--text-primary); font: var(--type-small); }
+      .x-panel label { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-bottom: 8px; }
+      .x-panel input { grid-column: 1 / -1; width: 100%; }
+      .x-panel b { font-family: "Geist Mono", monospace; font-weight: var(--weight-regular); }
+      .x-panel button { width: 100%; margin-top: 6px; }
+    </style>
+  </head>
+  <body>
+    <div class="page" id="top">
+      <div class="x-wrap">
+        <div class="x-stage" id="stage">
+          <canvas id="cv" aria-label="跳跳云团游戏画面"></canvas>
+          <div class="x-pad" id="pad" role="application" aria-label="触屏摇杆：左右推移动，向上推二段跳"><canvas id="jc"></canvas></div>
+          <button class="x-tune" id="tuneBtn" type="button">调参</button>
+          <div class="x-panel" id="panel" hidden></div>
+          <div class="x-ov" id="title">
+            <h1>跳跳云团</h1>
+            <p>自动弹跳，向上抵达终点。<br />键盘：A/D 或 ←/→ 移动；Q/W/E（或 1/2/3）左/中/右二段跳。触屏：底部摇杆左右推移动，向上推（↖ ↑ ↗）二段跳，回中后才能再次起跳。</p>
+            <div class="x-grid" id="lvBtns"></div>
+          </div>
+          <div class="x-ov" id="end" hidden></div>
+        </div>
+      </div>
+    </div>
+    <script type="application/json" id="levels-data">{"0":[[90,2288,0,-1],[65,2288,0,0],[27,2270,0,0],[52,2270,0,0],[0,2231,0,0],[25,2231,0,0],[51,2190,0,-12],[1,2157,0,0],[26,2157,0,0],[52,2157,0,0],[77,2157,0,0],[103,2157,0,0],[61,2144,7,0],[111,2144,7,0],[7,2144,7,0],[85,2133,7,0],[32,2133,7,0],[8,2122,7,0],[110,2122,7,0],[60,2122,7,0],[0,2112,0,0],[1,2083,0,0],[26,2083,0,0],[52,2083,0,0],[77,2083,0,0],[103,2083,0,0],[52,2070,0,-10],[27,2009,0,0],[2,2009,0,0],[102,2009,0,0],[52,2009,0,0],[77,2009,0,0],[33,1997,7,0],[59,1997,7,0],[84,1997,7,0],[98,1983,0,0],[54,1958,10,76],[2,1958,10,30],[27,1950,0,0],[52,1950,0,0],[2,1950,0,0],[19,1910,3,0],[24,1893,7,0],[2,1893,7,0],[45,1892,7,0],[24,1872,7,0],[2,1872,7,0],[45,1872,7,0],[1,1851,7,0],[24,1851,7,0],[45,1851,7,0],[100,1821,0,0],[25,1821,0,0],[50,1821,0,0],[75,1821,0,0],[0,1821,0,0],[5,1787,7,0],[33,1787,7,0],[58,1780,5,0],[0,1768,10,17],[25,1757,0,0],[0,1757,0,0],[23,1730,7,0],[52,1720,0,0],[77,1720,0,0],[103,1720,0,0],[23,1710,7,0],[0,1660,0,0],[25,1660,0,0],[79,1660,3,0],[104,1660,3,0],[53,1660,3,0],[0,1629,0,0],[25,1629,0,0],[76,1610,0,0],[51,1610,0,0],[101,1610,0,0],[84,1599,7,0],[108,1599,7,0],[59,1599,7,0],[84,1587,7,0],[59,1587,7,0],[108,1587,7,0],[108,1575,7,0],[59,1575,7,0],[84,1575,7,0],[25,1571,0,0],[0,1571,0,0],[19,1558,7,0],[49,1555,10,88],[27,1547,7,0],[11,1547,7,0],[5,1535,7,0],[50,1535,0,0],[75,1535,0,0],[33,1535,7,0],[44,1487,4,0],[24,1443,10,85],[59,1432,7,0],[90,1432,7,0],[28,1432,7,0],[28,1412,7,0],[58,1412,7,0],[89,1412,7,0],[28,1392,7,0],[89,1392,7,0],[58,1392,7,0],[28,1372,7,0],[58,1372,7,0],[89,1372,7,0],[28,1352,7,0],[58,1351,7,0],[89,1351,7,0],[52,1330,0,0],[27,1330,0,0],[2,1330,0,0],[77,1330,0,0],[102,1330,0,0],[46,1295,5,0],[78,1272,0,0],[103,1272,0,0],[28,1265,10,54],[105,1252,7,0],[89,1252,7,0],[89,1242,7,0],[13,1242,0,0],[105,1242,7,0],[38,1242,0,0],[65,1206,0,0],[90,1206,0,0],[90,1171,0,-2],[101,1172,6,0],[27,1130,0,0],[52,1130,0,0],[59,1116,7,0],[33,1116,7,0],[45,1102,7,0],[1,1090,0,0],[26,1090,0,0],[52,1090,0,0],[77,1090,0,0],[103,1090,0,0],[52,1042,0,-11],[25,999,0,0],[0,999,0,0],[29,986,9,0],[105,959,3,0],[53,959,0,0],[78,959,0,0],[61,945,7,0],[83,944,7,0],[3,932,7,0],[19,932,7,0],[26,923,0,0],[1,923,0,0],[81,921,10,54],[2,891,10,80],[52,881,0,0],[77,881,0,0],[103,881,0,0],[9,866,7,0],[25,866,7,0],[16,857,7,0],[1,844,0,0],[26,844,0,0],[85,844,7,0],[60,844,7,0],[59,833,7,0],[85,832,7,0],[1,810,10,58],[103,802,0,0],[52,802,0,0],[77,802,0,0],[22,785,7,0],[22,774,7,0],[26,765,0,0],[1,765,0,0],[77,739,0,0],[52,739,0,0],[58,724,7,0],[58,714,7,0],[22,707,10,1],[26,700,0,0],[1,700,0,0],[76,700,0,0],[101,700,0,0],[90,677,5,0],[27,657,0,0],[52,657,0,0],[1,639,0,0],[34,623,7,0],[33,612,7,0],[33,602,7,0],[1,591,0,0],[26,591,0,0],[27,567,7,0],[43,567,7,0],[27,555,7,0],[43,555,7,0],[77,548,0,0],[52,548,0,0],[52,519,0,0],[26,519,0,0],[1,519,0,0],[77,519,0,0],[102,518,0,0],[102,484,0,0],[77,453,0,0],[102,453,0,0],[2,434,0,0],[52,434,0,0],[27,434,0,0],[94,433,7,0],[94,421,7,0],[94,409,7,0],[2,375,10,29],[52,371,0,0],[77,371,0,0],[103,371,0,0],[99,356,7,0],[99,346,7,0],[99,335,7,0],[99,324,7,0],[1,311,0,0],[52,311,0,0],[26,311,0,0],[3,278,5,0],[52,248,0,0],[1,248,0,0],[26,248,0,0],[103,248,0,0],[77,248,0,0],[34,226,7,0],[60,226,7,0],[86,226,7,0],[34,212,7,0],[85,212,7,0],[59,212,7,0],[103,190,0,0],[78,190,0,0],[26,190,0,0],[1,190,0,0],[5,179,7,0],[109,178,7,0],[26,156,0,0],[78,156,0,0],[52,156,0,0],[31,145,7,0],[85,144,7,0],[52,124,0,0],[58,112,7,0],[23,92,0,-5],[0,92,0,-5],[47,92,0,-5],[71,92,0,-5],[95,92,0,-5],[119,92,0,-5],[62,92,17,0]],"2":[[90,2288,0,-1],[58,2263,0,0],[37,2236,0,0],[68,2228,7,0],[68,2216,7,0],[14,2199,0,0],[39,2199,0,0],[77,2170,0,0],[52,2170,0,0],[90,2142,0,0],[60,2132,7,0],[60,2120,7,0],[10,2110,0,0],[80,2110,1,0],[35,2110,0,0],[85,2108,18,0],[12,2091,11,64],[101,2081,0,0],[108,2062,7,0],[18,2060,7,0],[52,2054,0,0],[77,2054,0,0],[108,2050,7,0],[18,2048,7,0],[90,2016,0,0],[6,1996,3,0],[36,1996,0,0],[66,1976,0,0],[11,1968,7,0],[92,1951,0,0],[11,1951,7,0],[11,1935,7,0],[32,1933,0,0],[67,1919,0,0],[92,1919,0,0],[3,1903,0,0],[30,1886,0,0],[98,1884,7,0],[56,1860,0,0],[81,1860,0,0],[2,1837,11,64],[49,1828,4,0],[64,1804,7,0],[64,1788,7,0],[64,1772,7,0],[93,1735,8,0],[74,1650,0,0],[99,1650,0,0],[91,1588,4,0],[101,1570,7,0],[101,1554,7,0],[101,1538,7,0],[58,1505,8,0],[62,1478,11,101],[100,1444,11,69],[2,1420,0,0],[27,1420,0,0],[52,1420,0,0],[9,1398,7,0],[27,1394,7,0],[44,1387,7,0],[9,1387,7,0],[27,1381,7,0],[9,1375,7,0],[2,1360,0,0],[52,1326,0,0],[77,1326,0,0],[38,1288,0,0],[94,1280,0,0],[99,1266,7,0],[99,1254,7,0],[13,1242,0,0],[90,1234,0,0],[52,1215,0,0],[98,1196,7,0],[98,1184,7,0],[90,1171,0,-2],[58,1162,7,0],[101,1172,6,0],[58,1150,7,0],[27,1129,0,0],[52,1129,0,0],[76,1104,0,0],[28,1089,0,0],[3,1089,0,0],[10,1051,7,0],[77,1042,0,0],[52,1042,0,0],[10,1038,7,0],[3,1003,0,0],[9,986,9,0],[52,959,0,0],[27,959,0,0],[59,934,7,0],[24,932,0,0],[59,920,7,0],[32,908,7,0],[102,904,0,0],[50,904,11,85],[1,899,0,0],[32,896,7,0],[110,882,7,0],[78,878,1,0],[21,875,0,0],[46,875,0,0],[8,871,7,0],[110,870,7,0],[8,860,7,0],[54,850,11,5],[102,844,0,0],[51,841,0,0],[85,836,7,0],[1,835,0,0],[85,824,7,0],[1,819,11,32],[26,792,0,0],[1,792,0,0],[85,787,4,0],[1,773,0,0],[97,770,7,0],[97,752,7,0],[18,739,11,101],[97,734,7,0],[18,724,0,53],[97,716,7,0],[26,710,7,0],[97,697,7,0],[26,696,7,0],[52,685,0,0],[97,677,7,0],[97,659,7,0],[2,658,11,53],[102,648,0,0],[77,648,0,0],[26,639,0,0],[83,625,1,0],[88,624,18,0],[34,612,7,0],[89,612,7,0],[103,600,0,0],[89,600,7,0],[34,600,7,0],[26,586,0,0],[51,585,0,0],[99,566,11,53],[52,556,0,0],[77,556,0,0],[34,546,7,0],[110,546,7,0],[110,534,7,0],[34,534,7,0],[77,524,0,0],[98,505,1,0],[74,480,0,0],[66,451,0,0],[41,451,0,0],[98,432,0,0],[52,415,0,0],[106,406,7,0],[106,394,7,0],[14,387,0,0],[60,380,7,0],[98,373,0,0],[60,368,7,0],[105,348,11,48],[14,344,0,0],[91,337,5,0],[91,330,5,0],[91,324,5,0],[52,313,0,0],[24,308,7,0],[24,296,7,0],[83,288,0,0],[24,266,0,0],[88,263,7,0],[88,252,7,0],[83,243,0,0],[26,220,0,0],[0,220,0,0],[91,204,7,0],[91,192,7,0],[77,182,0,0],[0,174,0,0],[75,167,11,101],[52,160,0,0],[102,132,0,0],[6,120,0,0],[0,92,0,-5],[47,92,0,-5],[71,92,0,-5],[95,92,0,-5],[23,92,0,-5],[119,92,0,-5],[62,92,17,0]],"4":[[90,2369,0,-1],[52,2342,0,0],[14,2298,0,0],[80,2286,0,0],[80,2269,7,0],[96,2269,7,0],[50,2258,0,0],[14,2258,7,0],[30,2258,7,0],[14,2234,0,0],[46,2208,5,0],[52,2190,0,0],[68,2170,7,0],[52,2170,7,0],[90,2149,0,0],[25,2134,0,0],[25,2120,12,101],[90,2104,0,0],[52,2070,0,-10],[89,2070,7,0],[105,2070,7,0],[90,2039,0,0],[53,2037,7,0],[69,2037,7,0],[9,2034,1,0],[12,2033,18,0],[59,2016,1,0],[64,2015,18,0],[57,1984,5,0],[90,1980,1,0],[95,1978,18,0],[5,1975,3,0],[60,1955,1,0],[64,1953,18,0],[91,1921,0,0],[41,1911,12,5],[52,1901,0,0],[1,1896,1,0],[5,1894,18,0],[24,1870,0,0],[97,1868,0,0],[0,1837,1,0],[5,1835,18,0],[27,1814,0,0],[52,1814,0,0],[77,1814,0,0],[102,1814,0,0],[52,1798,0,0],[18,1790,7,0],[2,1790,7,0],[53,1776,12,101],[0,1772,0,0],[52,1746,2,0],[57,1745,18,0],[45,1736,5,0],[84,1732,4,0],[45,1730,5,0],[45,1725,5,0],[45,1719,5,0],[98,1712,7,0],[98,1696,7,0],[11,1694,0,0],[98,1681,7,0],[17,1680,12,80],[98,1666,7,0],[98,1652,7,0],[11,1650,0,0],[90,1640,0,0],[83,1626,5,0],[48,1625,0,0],[3,1617,0,0],[72,1614,12,101],[71,1605,0,0],[113,1591,12,53],[21,1578,2,0],[26,1576,18,0],[90,1568,0,0],[42,1564,5,0],[3,1560,0,0],[92,1524,4,0],[104,1512,7,0],[104,1500,7,0],[49,1498,3,0],[9,1498,1,0],[91,1488,5,0],[91,1482,5,0],[91,1477,5,0],[56,1472,7,0],[91,1471,5,0],[91,1466,5,0],[91,1460,5,0],[56,1456,7,0],[90,1454,5,0],[76,1440,12,106],[113,1418,12,80],[52,1408,0,0],[49,1395,5,0],[97,1394,0,0],[1,1391,0,0],[68,1383,12,106],[76,1374,1,0],[91,1362,5,0],[91,1356,5,0],[91,1350,5,0],[91,1345,5,0],[91,1339,5,0],[27,1338,0,0],[91,1334,5,0],[100,1327,0,0],[53,1313,1,0],[58,1301,7,0],[58,1291,7,0],[13,1288,0,0],[58,1281,7,0],[58,1271,7,0],[100,1269,1,0],[105,1268,18,0],[36,1249,0,0],[10,1228,5,0],[61,1210,2,0],[67,1209,18,0],[100,1203,1,0],[68,1200,7,0],[67,1188,7,0],[67,1176,7,0],[90,1171,0,-2],[101,1172,6,0],[36,1127,0,0],[62,1126,0,0],[90,1126,1,0],[89,1082,7,0],[105,1082,7,0],[5,1065,0,0],[30,1065,2,0],[65,1065,1,0],[36,1064,18,0],[12,1048,1,0],[18,1035,7,0],[18,1023,7,0],[65,991,2,0],[40,991,2,0],[80,954,0,0],[4,926,12,54],[102,925,0,0],[108,912,9,0],[80,900,12,106],[51,890,0,0],[96,888,5,0],[2,881,0,0],[28,877,12,80],[117,876,7,0],[101,876,7,0],[83,866,0,0],[66,852,7,0],[50,852,7,0],[112,850,12,80],[51,841,0,0],[18,838,7,0],[2,838,7,0],[10,822,12,58],[99,822,7,0],[83,822,7,0],[69,812,0,0],[8,804,0,0],[93,795,12,48],[0,792,5,0],[90,784,1,0],[1,779,12,53],[49,772,7,0],[65,772,7,0],[112,763,12,80],[14,750,7,0],[30,750,7,0],[52,747,0,0],[2,738,12,53],[106,736,7,0],[90,736,7,0],[14,730,0,0],[110,722,12,53],[8,714,5,0],[103,714,0,0],[51,696,12,106],[52,685,0,0],[69,660,7,0],[53,660,7,0],[90,648,0,0],[26,639,0,0],[90,625,7,0],[106,625,7,0],[101,616,0,0],[26,591,0,0],[77,578,0,0],[26,558,7,0],[42,558,7,0],[72,554,5,0],[52,544,0,0],[93,518,7,0],[77,518,7,0],[98,504,0,0],[22,478,0,0],[74,474,0,0],[22,462,12,96],[98,442,0,0],[67,427,5,0],[24,424,7,0],[40,424,7,0],[52,415,0,0],[77,390,1,0],[14,387,0,0],[98,373,0,0],[14,344,0,0],[75,333,0,0],[52,313,0,0],[32,304,7,0],[16,304,7,0],[101,288,0,0],[24,266,0,0],[117,251,7,0],[101,251,7,0],[77,234,0,0],[0,222,0,0],[52,208,0,0],[19,182,0,0],[87,182,0,0],[52,168,12,106],[52,160,1,0],[46,142,5,0],[98,132,0,0],[6,132,0,0],[53,123,7,0],[69,123,7,0],[53,111,7,0],[69,111,7,0],[95,92,0,-5],[23,92,0,-5],[0,92,0,-5],[47,92,0,-5],[71,92,0,-5],[119,92,0,-5],[62,92,17,0]],"6":[[4,2370,0,-1],[52,2342,0,0],[102,2328,0,0],[8,2310,13,68],[14,2301,0,0],[111,2301,7,0],[80,2286,0,0],[111,2286,7,0],[46,2284,13,2],[27,2260,7,0],[14,2260,7,0],[50,2258,0,0],[82,2224,3,0],[14,2222,2,0],[58,2221,7,0],[19,2221,18,0],[58,2209,7,0],[22,2192,7,0],[52,2190,0,0],[22,2180,7,0],[90,2168,13,5],[62,2160,1,0],[68,2158,18,0],[90,2135,0,0],[72,2132,7,0],[72,2120,7,0],[86,2112,0,5],[29,2084,13,101],[91,2074,1,0],[98,2062,7,0],[3,2058,0,0],[98,2050,7,0],[60,2047,2,0],[66,2046,18,0],[95,2019,3,0],[-1,2005,4,0],[96,1984,13,5],[2,1965,13,101],[67,1951,1,0],[31,1934,13,5],[90,1914,1,0],[2,1907,1,60],[1,1894,13,26],[8,1881,7,0],[8,1871,7,0],[8,1861,7,0],[76,1851,0,5],[8,1851,7,0],[0,1837,1,0],[102,1827,0,0],[23,1821,13,80],[53,1814,7,0],[66,1814,7,0],[52,1802,0,0],[60,1757,7,0],[23,1756,0,0],[60,1745,7,0],[96,1731,13,5],[62,1715,0,0],[37,1715,0,0],[21,1689,1,0],[25,1687,18,0],[54,1672,13,5],[46,1656,7,0],[46,1644,7,0],[90,1640,0,69],[75,1626,7,0],[97,1626,7,0],[71,1605,0,5],[50,1580,1,0],[3,1560,0,0],[11,1532,7,0],[43,1523,4,0],[11,1520,7,0],[30,1491,13,57],[57,1478,13,5],[36,1465,13,57],[73,1453,13,5],[34,1439,13,57],[56,1424,13,5],[34,1408,0,0],[97,1394,0,0],[106,1366,7,0],[106,1354,7,0],[1,1346,1,106],[66,1328,7,0],[53,1328,7,0],[53,1316,0,5],[13,1288,0,0],[103,1272,0,0],[21,1248,7,0],[21,1236,7,0],[90,1234,2,0],[96,1232,18,0],[27,1215,2,0],[2,1215,2,0],[32,1214,18,0],[8,1214,18,0],[98,1196,7,0],[98,1184,7,0],[90,1171,0,-2],[101,1172,6,0],[35,1131,0,0],[90,1089,1,0],[42,1089,7,0],[94,1088,18,0],[42,1077,7,0],[96,1060,7,0],[90,1025,0,4],[4,1006,0,0],[11,977,9,0],[80,960,0,0],[24,944,0,0],[86,932,7,0],[102,925,0,0],[1,923,2,0],[6,922,18,0],[86,920,7,0],[45,915,1,0],[36,898,13,5],[110,894,7,0],[51,890,0,0],[110,882,7,0],[2,881,0,0],[110,870,7,0],[83,866,0,0],[16,860,7,0],[2,860,7,0],[54,850,13,26],[51,841,1,0],[93,836,7,0],[93,824,7,0],[20,822,13,101],[69,812,0,0],[8,804,1,0],[58,798,7,0],[58,786,7,0],[90,784,1,0],[14,771,2,0],[19,769,18,0],[95,766,13,53],[90,754,0,0],[16,741,7,0],[29,741,7,0],[51,739,13,80],[13,730,0,0],[89,722,13,53],[103,714,0,0],[22,700,7,0],[112,694,7,0],[22,688,7,0],[52,685,0,0],[112,682,7,0],[29,661,13,101],[90,648,0,0],[26,639,0,0],[101,616,0,0],[34,612,7,0],[34,600,7,0],[26,591,0,0],[109,588,7,0],[77,578,0,0],[109,576,7,0],[80,557,13,5],[85,546,7,0],[34,546,7,0],[52,544,0,0],[34,534,7,0],[85,534,7,0],[46,514,5,0],[98,504,0,0],[22,478,0,0],[103,442,0,0],[78,442,0,0],[0,411,0,61],[106,406,7,0],[106,394,7,0],[103,368,0,0],[78,368,0,0],[96,351,7,0],[82,351,7,0],[52,313,0,0],[103,288,0,0],[24,266,0,0],[88,264,7,0],[88,252,7,0],[82,238,2,0],[86,237,18,0],[26,230,13,50],[0,220,0,0],[91,204,7,0],[91,192,7,0],[52,160,1,101],[6,132,0,0],[103,130,0,0],[95,92,0,-5],[23,92,0,-5],[0,92,0,-5],[47,92,0,-5],[71,92,0,-5],[119,92,0,-5],[62,92,17,0]]}</script>
+    <script src="hark.js"></script>
+    <script>
+      (function () {
+        const LEVELS = JSON.parse(document.getElementById("levels-data").textContent);
+        const LV_KEYS = Object.keys(LEVELS);
+        const W = 128, H = 128;
+        const DEF = { tick: 60, grav: 1, fallCap: 7, jump: 9, spring: 13, ring: 19, dbl: 5, dblWin: 5, hold: 2, walk: 2, run: 4, runHold: 8 };
+        const P = Object.assign({}, DEF);
+        const SL = [
+          ["tick", "逻辑帧间隔 ms", 20, 150, 5], ["grav", "重力", 0.25, 3, 0.25], ["fallCap", "下落上限", 3, 15, 1],
+          ["jump", "普通跳", 4, 16, 1], ["spring", "弹簧", 6, 24, 1], ["ring", "加速环", 8, 30, 1],
+          ["dbl", "二段跳", 2, 12, 1], ["dblWin", "二段跳窗口 vy>−N", 0, 12, 1], ["hold", "起跳不加重力帧", 0, 6, 1],
+          ["walk", "点按横移", 0.5, 6, 0.5], ["run", "按住横移", 1, 8, 0.5], ["runHold", "Boss 击退后锁定加速帧（原型未用）", 0, 20, 1],
+        ];
+        const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), stage = document.getElementById("stage");
+        const $ = (id) => document.getElementById(id);
+        let scale = 1, dpr = 1;
+        function fit() {
+          const s = Math.min(innerWidth / 3, (innerHeight - BAR) / 4) * 0.98;
+          stage.style.width = 3 * s + "px"; stage.style.height = 4 * s + BAR + "px";
+          cv.style.height = 4 * s + "px";
+          dpr = devicePixelRatio || 1; scale = (3 * s) / W;
+          cv.width = Math.round(3 * s * dpr); cv.height = Math.round(4 * s * dpr);
+          jc.width = Math.round(3 * s * dpr); jc.height = Math.round(BAR * dpr);
+        }
+        const BAR = 136; // joystick area below the play area
+        const jc = document.getElementById("jc"), jctx = jc.getContext("2d");
+        addEventListener("resize", fit); fit();
+
+        // ---------- state ----------
+        let mode = "title", lvKey, objs, pl, cam, pcam, score, medals, total, got, lives, lifeCtr, timeLeft, k, l, kT, lT, cp, pops, goalY = null, coins = [], acc = 0, last = 0, tick = 0;
+        let press = { l: false, r: false, j: false };
+        const PW = 24, PH = 6; // platform: 24 x-units wide, 6 y-units tall
+        const isPlat = (t) => t >= 0 && t <= 3;
+        const isEnemy = (t) => t >= 10 && t <= 16;
+        const KEEP = [4, 5, 7, 9, 17];
+
+        function start(key) {
+          lvKey = key;
+          objs = LEVELS[key].map(([x, y, t, p]) => ({ t, x, y, p, x0: x, y0: y, px: x, py: y, dir: 1, alive: true, dead: false, a: 1, ph: (x * 7 + y) % 63, cd: 0, gone: 0 }))
+            .filter((o) => isPlat(o.t) || isEnemy(o.t) || KEEP.includes(o.t));
+          const s = objs.find((o) => o.t === 0 && o.p === -1) || objs[0];
+          total = objs.filter((o) => o.t === 7).length;
+          const g = LEVELS[key].find((r) => r[3] === -5); goalY = g ? g[1] : null;
+          score = 0; medals = 0; got = 0; lives = 3; lifeCtr = 0; timeLeft = 300; k = 0; l = 0; kT = 0; lT = 0; pops = []; coins = []; tick = 0;
+          cp = { x: s.x + PW / 2, y: s.y };
+          spawn(false);
+          press = { l: false, r: false, j: false };
+          mode = "play"; $("title").hidden = true; $("end").hidden = true; acc = 0;
+        }
+        // x = centre, y = feet; hitbox 12 x 12
+        function spawn(rescue) {
+          const x = cp.x, y = cp.y - 16;
+          pl = { x, y, px: x, py: y, vx: 0, vy: 0, t: 0, hold: 0, E: 0, hd: 0, dj: 0, inv: 0, blink: rescue ? 30 : 0, st: "FALL" };
+          if (rescue) objs.push({ t: 0, x: cp.x - PW / 2, y: cp.y, p: 0, x0: cp.x - PW / 2, y0: cp.y, px: cp.x - PW / 2, py: cp.y, dir: 1, alive: true, dead: false, a: 1, temp: true, ph: 0, cd: 0, gone: 0 });
+          cam = pcam = Math.max(-10, y - H * 0.4);
+        }
+        function pop(x, y, txt) { pops.push({ x, y, txt, life: 16 }); }
+        const hitBox = (ox, oy, ow, oh) => pl.x - 6 < ox + ow && pl.x + 6 > ox && pl.y - 12 < oy + oh && pl.y > oy;
+        const canDj = () => pl.st !== "HURT" && pl.st !== "DEAD" && pl.vy > -P.dblWin && (pl.dj < 1 || (pl.inv > 0 && pl.dj < 2));
+
+        function loseLife() {
+          lives--;
+          if (lives <= 0) return over("游戏结束", "生命用完了");
+          k = 0; l = 0; spawn(true);
+        }
+        // DEAD: classic death hop; entry tick no move
+        function die() {
+          const p = pl;
+          p.st = "DEAD"; p.vy = -13; p.vx = 0; p.hd = 0; p.blink = 0;
+          pop(p.x, p.y - 14, "-1 生命");
+        }
+        // HURT: entry tick no move, vy = -6; 0 medals → DEAD
+        function hurt() {
+          const p = pl;
+          if (medals === 0) return die();
+          const lost = Math.min(10, medals), n = medals >= 10 ? 10 : 4;
+          medals -= lost; spill(n);
+          p.st = "HURT"; p.vy = -6; p.t = 0; p.hold = 0; p.blink = 50;
+          pop(p.x, p.y - 14, "-" + lost + " 奖牌");
+        }
+        // visual-only coins, not collectible
+        function spill(n) {
+          for (let i = 0; i < n; i++) {
+            const dir = i % 2 ? 1 : -1, dist = 5 + Math.random() * 55;
+            coins.push({ x: pl.x, y: pl.y - 6, px: pl.x, py: pl.y - 6, vx: (dir * dist) / 22, vy: -(3 + Math.random() * 4) });
+          }
+        }
+        function tidy() {
+          objs = objs.filter((o) => o.alive);
+          for (const q of pops) { q.life--; q.y -= 0.6; } pops = pops.filter((q) => q.life > 0);
+        }
+
+        function step() {
+          tick++;
+          const p = pl; p.px = p.x; p.py = p.y; pcam = cam;
+          timeLeft -= P.tick / 1000;
+          if (timeLeft <= 0) { timeLeft = 0; return over("时间到", "300 秒用完了"); }
+          for (const c of coins) { c.px = c.x; c.py = c.y; c.x += c.vx; c.y += c.vy; c.vy += 1; }
+          coins = coins.filter((c) => c.y < cam + H + 20);
+          // objects
+          for (const o of objs) {
+            o.px = o.x; o.py = o.y; if (o.cd > 0) o.cd--;
+            if (o.brk > 0 && --o.brk === 0) { o.alive = false; continue; }
+            if (o.dead) {
+              if (o.kvy !== undefined) { o.x += o.kvx; o.y += o.kvy; o.kvy += 2; if (o.y > cam + H + 20) o.alive = false; continue; }
+              o.a -= 0.1; if (o.a <= 0) o.alive = false; continue;
+            }
+            if (o.gone > 0) { o.gone--; continue; }
+            if ((o.t === 0 || isEnemy(o.t)) && o.p > 0) {
+              const a = Math.min(o.x0, o.p), b = Math.max(o.x0, o.p);
+              o.x += o.dir; if (o.x <= a) { o.x = a; o.dir = 1; } if (o.x >= b) { o.x = b; o.dir = -1; }
+            } else if (isEnemy(o.t)) o.y = o.y0 + Math.sin((tick + o.ph) * 0.15) * 1.5;
+          }
+          if (kT > 0 && --kT === 0) k = 0;
+          if (lT > 0 && --lT === 0) l = 0;
+          if (p.inv > 0) p.inv--;
+          if (p.blink > 0) p.blink--;
+          // input (fresh presses latched since last tick)
+          const pr = press; press = { l: false, r: false, j: false };
+          // DEAD: hop up, fall back, ignore everything; camera stays
+          if (p.st === "DEAD") {
+            p.vy = Math.min(p.vy + 1, 7); p.y += p.vy;
+            if (p.vy >= 7 && p.y > cam + H + 20) loseLife();
+            if (mode === "play") tidy();
+            return;
+          }
+          const hL = heldL(), hR = heldR();
+          // horizontal: sticky tap / hold
+          if (pr.l) { p.vx = -P.walk; p.E = 0; p.hd = -1; }
+          else if (pr.r) { p.vx = P.walk; p.E = 0; p.hd = 1; }
+          else if ((p.hd === -1 && hL) || (p.hd === 1 && hR)) { if (p.E > 0) p.E--; else p.vx = p.hd * P.run; }
+          else p.hd = 0;
+          p.x += p.vx;
+          if (p.x < 0) { p.x = 0; p.vx = 0; }
+          if (p.x > W) { p.x = W; p.vx = 0; }
+          if (tick % 2 === 0) p.vx = p.vx > 0 ? Math.max(0, p.vx - 1) : Math.min(0, p.vx + 1);
+          // double jump (left / mid / right)
+          // trigger tick: y -= dbl is the whole vertical move; vy applies from next tick
+          let mv;
+          if (pr.j && canDj()) {
+            p.y -= P.dbl; mv = -P.dbl;
+            p.vy = p.dj >= 1 ? -7 : -P.dbl; p.dj++; p.t = 0; p.hold = 0; p.st = "RISE";
+            pop(p.x, p.y + 6, "二段跳");
+          } else if (p.st === "HURT") {
+            // gravity first, then move
+            p.vy = Math.min(p.vy + 1, P.fallCap); p.y += p.vy; mv = p.vy;
+          } else {
+            // vertical: move, then gravity once the hold ticks are used up
+            mv = p.vy;
+            p.y += p.vy; p.t++;
+            if (p.t >= p.hold) p.vy = Math.min(p.vy + P.grav, P.fallCap);
+            p.st = mv < 0 ? "RISE" : "FALL";
+          }
+          // landing (FALL or HURT) → normal bounce → RISE
+          if (mv > 0) {
+            for (const o of objs) {
+              if (!o.alive || o.dead || o.gone > 0 || !isPlat(o.t)) continue;
+              if (p.y > o.y && p.y < o.y + 8 && p.x >= o.x - 3 && p.x <= o.x + PW + 3) {
+                p.y = o.y + 2; p.t = 0; p.hold = P.hold; p.dj = 0; p.st = "RISE";
+                if (o.t === 3) { p.vy = -P.spring; pop(o.x + PW / 2, o.y - 6, "弹簧!"); } else p.vy = -P.jump;
+                if (o.temp) o.dead = true;
+                else if (o.t === 1) o.gone = 49;
+                else if (!(o.p > 0)) cp = { x: o.x + PW / 2, y: o.y };
+                break;
+              }
+            }
+          }
+          // spikes under type 2: head hits the underside while rising
+          if (p.st === "RISE" && mv < 0 && !(p.blink > 0) && !(p.inv > 0)) {
+            for (const o of objs) {
+              if (o.t !== 2 || !o.alive || o.dead || o.gone > 0) continue;
+              const hy = p.y - 12;
+              if (hy > o.y - 10 && hy < o.y + PH && p.x >= o.x - 3 && p.x <= o.x + PW + 3) {
+                p.y = o.y - 2; hurt(); break;
+              }
+            }
+          }
+          if (mode !== "play") return;
+          // pickups, rings, enemies, goal
+          const knock = (o) => {
+            o.dead = true; o.kvx = (o.x + 6 >= p.x ? 1 : -1) * 3; o.kvy = 0;
+            l++; lT = 25; score += l * 2000; pop(o.x + 6, o.y, "+" + l * 2000);
+          };
+          for (const o of objs) {
+            if (p.st === "DEAD") break;
+            if (!o.alive || o.dead || o.gone > 0) continue;
+            const t = o.t, rising = p.st === "RISE" && mv < 0, falling = p.st === "FALL";
+            if (t === 7) {
+              const inX = p.x >= o.x - 6 && p.x <= o.x + 8 + 6;
+              const hit = inX && ((rising && p.y - 12 < o.y + 8 && p.y > o.y) || (falling && p.y > o.y && p.y < o.y + 8));
+              if (hit) {
+                o.alive = false; medals++; got++; k++; kT = 25; score += k * 100; pop(o.x + 4, o.y, "+" + k * 100);
+                if (++lifeCtr >= 50) { lifeCtr -= 50; lives++; pop(p.x, p.y - 16, "1UP"); }
+              }
+            } else if (t === 9 && hitBox(o.x, o.y, 10, 10)) {
+              o.alive = false; p.inv = 160; pop(o.x + 5, o.y, "无敌!");
+            } else if (t === 4 && o.cd === 0 && rising) {
+              const yc = o.y + 3, d = Math.abs(p.x - (o.x + PW / 2));
+              if (p.py - 6 > yc && p.y - 6 <= yc && d < PW / 2) {
+                o.cd = 10; p.y = o.y - 2;
+                p.vy = -P.ring; p.t = 0; p.hold = Math.max(0, P.hold - 1);
+                if (!o.scored) {
+                  const pts = d < 3 ? 1000 : d < 6 ? 800 : d < 9 ? 600 : 400;
+                  score += pts; o.scored = true; pop(o.x + PW / 2, o.y - 4, "+" + pts);
+                } else pop(o.x + PW / 2, o.y - 4, "加速");
+              }
+            } else if (t === 5 && !o.used) {
+              const d = Math.abs(p.x - (o.x + PW / 2));
+              if (p.y >= o.y - 6 && p.y <= o.y + 6 + 6 && d < PW / 2) {
+                const pts = d < 3 ? 1000 : d < 6 ? 800 : d < 9 ? 600 : 400;
+                score += pts; o.used = true; o.brk = 3; pop(o.x + PW / 2, o.y - 4, "+" + pts);
+              }
+            } else if (isEnemy(t)) {
+              const inX = p.x >= o.x - 3 && p.x <= o.x + 12 + 3;
+              if (rising && inX && p.y - 12 < o.y + 10 && p.y > o.y) knock(o);
+              else if (falling && inX && p.y > o.y && p.y < o.y + 8) {
+                if (p.inv > 0) knock(o);
+                else { p.y = o.y + 2; hurt(); }
+              }
+            }
+          }
+          if (mode !== "play") return;
+          // goal: feet above the top of the param −5 row (flag is decoration only)
+          if (p.st !== "DEAD" && goalY !== null && p.y < goalY) return clear();
+          if (p.st !== "DEAD") {
+            // camera (up only, feet ~40% from top)
+            cam = Math.max(-10, Math.min(cam, p.y - H * 0.4));
+            if (p.y > cam + H + 20) die();
+          }
+          tidy();
+        }
+
+        // ---------- end screens ----------
+        function over(h, sub) {
+          mode = "over";
+          showEnd(`<h2>${h}</h2><p>${sub}</p><p>得分 ${score.toLocaleString()}</p>`, "重试", () => start(lvKey));
+        }
+        function clear() {
+          mode = "clear";
+          const bonus = Math.ceil(timeLeft) * 100; score += bonus;
+          const r = total ? got / total : 1, stars = r >= 0.9 && timeLeft >= 120 ? 3 : r >= 0.5 ? 2 : 1;
+          const i = LV_KEYS.indexOf(lvKey), next = LV_KEYS[i + 1];
+          showEnd(`<h2>通关!</h2><div class="x-stars">${"★".repeat(stars)}${"☆".repeat(3 - stars)}</div>
+            <p>奖牌 ${got} / ${total} · 剩余 ${Math.ceil(timeLeft)} 秒</p><p>时间奖励 +${bonus.toLocaleString()}</p><p>总分 ${score.toLocaleString()}</p>`,
+            next ? "下一关" : "重玩", () => start(next || lvKey));
+        }
+        function showEnd(html, label, fn) {
+          const e = $("end"); e.innerHTML = html + '<div class="x-grid"><button class="x-main" type="button">' + label + '</button><button type="button">返回标题</button></div>';
+          const [b1, b2] = e.querySelectorAll("button"); b1.onclick = fn; b2.onclick = toTitle; e.hidden = false;
+        }
+        function toTitle() { mode = "title"; $("end").hidden = true; $("title").hidden = false; }
+        LV_KEYS.forEach((key, i) => {
+          const b = document.createElement("button"); b.type = "button"; b.textContent = "关卡 " + (i + 1);
+          if (i === 0) b.className = "x-main"; b.onclick = () => start(key); $("lvBtns").appendChild(b);
+        });
+
+        // ---------- input ----------
+        const G = {
+          jl: ["KeyQ", "Numpad1", "Digit1"],
+          jm: ["KeyW", "ArrowUp", "Space", "Digit2", "Numpad2", "Digit5", "Numpad5"],
+          jr: ["KeyE", "Numpad3", "Digit3"],
+          ml: ["KeyA", "ArrowLeft", "Digit4", "Numpad4"],
+          mr: ["KeyD", "ArrowRight", "Digit6", "Numpad6"],
+        };
+        const groupOf = (c) => Object.keys(G).find((g) => G[g].includes(c));
+        const down = new Set();
+        function fresh(g) {
+          if (g === "jl" || g === "ml") press.l = true;
+          if (g === "jr" || g === "mr") press.r = true;
+          if (g[0] === "j") press.j = true;
+        }
+        const anyDown = (list) => list.some((c) => down.has(c));
+        function heldL() { return anyDown(G.jl) || anyDown(G.ml) || J.l; }
+        function heldR() { return anyDown(G.jr) || anyDown(G.mr) || J.r; }
+        addEventListener("keydown", (e) => {
+          if (e.target.tagName === "INPUT" || (e.target.tagName === "BUTTON" && (e.code === "Space" || e.code === "Enter"))) return;
+          const g = groupOf(e.code); if (!g) return;
+          e.preventDefault();
+          if (e.repeat || down.has(e.code)) return;
+          down.add(e.code); if (mode === "play") fresh(g);
+        });
+        addEventListener("keyup", (e) => down.delete(e.code));
+        // touch / mouse: one floating joystick in the area below the play view
+        const JR = 55, KR = 22; // base and knob radius, px
+        const J = { id: null, bx: 0, by: 0, kx: 0, ky: 0, dx: 0, dy: 0, l: false, r: false, armed: true, flash: -1, flashT: 0 };
+        const pad = $("pad");
+        function padXY(e) { const b = pad.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; }
+        function joyUpdate(x, y) {
+          let ox = x - J.bx, oy = y - J.by;
+          const d = Math.hypot(ox, oy); if (d > JR) { ox *= JR / d; oy *= JR / d; }
+          J.kx = ox; J.ky = oy; J.dx = ox / JR; J.dy = oy / JR;
+          const play = mode === "play";
+          // horizontal: entering a zone = fresh press, leaving = release
+          const nl = J.dx < -0.35, nr = J.dx > 0.35;
+          if (nl && !J.l && play) press.l = true;
+          if (nr && !J.r && play) press.r = true;
+          J.l = nl; J.r = nr;
+          // double jump: fires on entering the up zone, re-arms below dy > -0.35
+          if (J.dy > -0.35) J.armed = true;
+          if (J.dy < -0.55 && J.armed) {
+            J.armed = false;
+            const ang = (Math.atan2(J.dx, -J.dy) * 180) / Math.PI;
+            const z = ang < -30 ? 0 : ang > 30 ? 2 : 1;
+            J.flash = z; J.flashT = performance.now();
+            if (play) {
+              fresh(["jl", "jm", "jr"][z]);
+              try { navigator.vibrate?.(10); } catch (_) {}
+            }
+          }
+        }
+        function joyEnd(e) {
+          if (e && e.pointerId !== J.id) return;
+          J.id = null; J.kx = J.ky = J.dx = J.dy = 0; J.l = J.r = false; J.armed = true;
+          pad.classList.remove("is-on");
+        }
+        pad.addEventListener("pointerdown", (e) => {
+          if (J.id !== null) return;
+          e.preventDefault();
+          const [x, y] = padXY(e), w = pad.clientWidth, h = pad.clientHeight;
+          J.id = e.pointerId;
+          J.bx = Math.max(Math.min(JR, w / 2), Math.min(w - Math.min(JR, w / 2), x));
+          J.by = Math.max(Math.min(JR, h / 2), Math.min(h - Math.min(JR, h / 2), y));
+          try { pad.setPointerCapture(e.pointerId); } catch (_) {}
+          pad.classList.add("is-on");
+          joyUpdate(x, y);
+        });
+        pad.addEventListener("pointermove", (e) => { if (e.pointerId !== J.id) return; e.preventDefault(); const [x, y] = padXY(e); joyUpdate(x, y); });
+        for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) pad.addEventListener(ev, joyEnd);
+        pad.addEventListener("contextmenu", (e) => e.preventDefault());
+        addEventListener("blur", () => { down.clear(); if (J.id !== null) joyEnd({ pointerId: J.id }); });
+
+        let JC = null, jcN = 0;
+        function joyColors() {
+          const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
+          JC = { ink: v("--text-primary"), sub: v("--text-secondary"), bg: v("--fill-primary-on"), knob: v("--fill-primary"), line: v("--stroke-primary"), glow: v("--fill-system-green") };
+        }
+        function drawJoy() {
+          if (!JC || ++jcN % 30 === 0) joyColors();
+          const c = jctx, w = jc.width / dpr, h = jc.height / dpr;
+          c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+          const on = J.id !== null, bx = on ? J.bx : w / 2, by = on ? J.by : h / 2;
+          c.globalAlpha = on ? 1 : 0.45;
+          // base
+          c.beginPath(); c.arc(bx, by, JR, 0, 7); c.fillStyle = JC.bg; c.fill();
+          c.lineWidth = 1; c.strokeStyle = JC.line; c.stroke();
+          // three sectors on the top half: ↖ ↑ ↗
+          const up = -Math.PI / 2, s6 = Math.PI / 6, fl = performance.now() - J.flashT < 260 ? J.flash : -1;
+          const secs = [[-Math.PI, up - s6], [up - s6, up + s6], [up + s6, 0]];
+          secs.forEach(([a0, a1], i) => {
+            const hot = fl === i;
+            if (hot) { c.beginPath(); c.moveTo(bx, by); c.arc(bx, by, JR, a0, a1); c.closePath(); c.globalAlpha = 0.16; c.fillStyle = JC.ink; c.fill(); c.globalAlpha = on ? 1 : 0.45; }
+            c.beginPath(); c.arc(bx, by, JR - 5, a0 + 0.06, a1 - 0.06);
+            c.lineWidth = hot ? 4 : 2; c.lineCap = "round"; c.strokeStyle = hot ? JC.ink : JC.line; c.stroke();
+            const am = (a0 + a1) / 2;
+            c.fillStyle = hot ? JC.ink : JC.sub; c.font = "500 13px Geist, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+            c.fillText(["↖", "↑", "↗"][i], bx + Math.cos(am) * (JR - 17), by + Math.sin(am) * (JR - 17));
+          });
+          // knob, glowing while a double jump is available
+          const kx = bx + J.kx, ky = by + J.ky, glow = mode === "play" && pl && canDj();
+          if (glow) { c.save(); c.shadowColor = JC.glow; c.shadowBlur = 14; c.beginPath(); c.arc(kx, ky, KR + 3, 0, 7); c.lineWidth = 2.5; c.strokeStyle = JC.glow; c.stroke(); c.restore(); }
+          c.beginPath(); c.arc(kx, ky, KR, 0, 7); c.fillStyle = JC.knob; c.fill();
+          c.globalAlpha = 1;
+        }
+
+        // ---------- tuning panel ----------
+        const panel = $("panel");
+        function buildPanel() {
+          panel.innerHTML = SL.map(([key, lab, mn, mx, st]) =>
+            `<label>${lab}<b id="v-${key}">${P[key]}</b><input type="range" min="${mn}" max="${mx}" step="${st}" value="${P[key]}" data-k="${key}" /></label>`).join("") +
+            '<button type="button" id="resetP">恢复原版数值</button><button type="button" id="copyP">复制当前参数</button>';
+          panel.querySelectorAll("input").forEach((inp) => (inp.oninput = () => { P[inp.dataset.k] = +inp.value; $("v-" + inp.dataset.k).textContent = inp.value; }));
+          $("resetP").onclick = () => { Object.assign(P, DEF); buildPanel(); };
+          $("copyP").onclick = () => {
+            const txt = JSON.stringify(P), b = $("copyP");
+            const done = () => { b.textContent = "已复制"; setTimeout(() => (b.textContent = "复制当前参数"), 1500); };
+            if (navigator.clipboard) navigator.clipboard.writeText(txt).then(done, () => prompt("复制当前参数", txt)); else prompt("复制当前参数", txt);
+          };
+        }
+        buildPanel();
+        $("tuneBtn").onclick = () => (panel.hidden = !panel.hidden);
+
+        // ---------- render ----------
+        const C = { sky1: "#bfe3ff", sky2: "#fff3e0", cloud: "#ffffff", edge: "#9cc3e6", move: "#dff1ff", spring: "#e5533d", ring: "#f2b400", medal: "#ffc928", item: "#2fb67c", enemy: "#e04e5e", fly: "#8a5cd6", ink: "#23324a", player: "#ff8fb1" };
+        const lerp = (a, b, t) => a + (b - a) * t;
+        function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+        let AR = 0.75; // y-units per x-unit for a visually round shape
+        function ell(x, y, rx, ry) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); }
+        const EC = [C.enemy, C.fly, "#e07a2e", "#3b82c4", "#c2417a", "#5a8a2f", "#7d4cc2"];
+        function drawObj(o, x, y) {
+          const t = o.t;
+          if (isPlat(t)) {
+            if (o.gone > 0) return;
+            if (t === 2) {
+              ctx.fillStyle = C.ink; ctx.beginPath();
+              for (let i = 0; i < 4; i++) { const sx = x + 1.5 + i * 5.5; ctx.moveTo(sx, y + PH); ctx.lineTo(sx + 2.75, y + PH + 4); ctx.lineTo(sx + 5.5, y + PH); }
+              ctx.fill();
+            }
+            ctx.fillStyle = t === 1 ? C.move : C.cloud; ctx.strokeStyle = C.edge; ctx.lineWidth = 0.6;
+            rr(x, y, PW, PH, 2.5); ctx.fill();
+            if (t === 1) ctx.setLineDash([2, 1.5]);
+            ctx.stroke(); ctx.setLineDash([]);
+            ell(x + PW * 0.35, y + 1, 3, 2.2); ctx.fill(); ell(x + PW * 0.65, y + 1.2, 2.4, 1.8); ctx.fill();
+            if (t === 3) {
+              ctx.strokeStyle = C.spring; ctx.lineWidth = 0.9; ctx.beginPath();
+              ctx.moveTo(x + 9, y); ctx.lineTo(x + 15, y - 1.2); ctx.lineTo(x + 9, y - 2.4); ctx.lineTo(x + 15, y - 3.6); ctx.stroke();
+              ctx.fillStyle = C.spring; rr(x + 7, y - 5, 10, 1.6, 0.8); ctx.fill();
+            }
+          } else if (t === 7) { ctx.fillStyle = C.medal; ell(x + 4, y + 4, 3.5, 3.5 * AR); ctx.fill(); ctx.strokeStyle = "#c58d00"; ctx.lineWidth = 0.5; ctx.stroke(); }
+          else if (t === 4) { ctx.strokeStyle = C.ring; ctx.lineWidth = 1.6; ell(x + PW / 2, y + 3, PW / 2, 3.5); ctx.stroke(); }
+          else if (t === 5) {
+            if (o.used && !(o.brk > 0)) return;
+            const cx = x + PW / 2, cy = y + 3;
+            ctx.strokeStyle = C.item; ctx.lineWidth = 1;
+            if (!o.used || o.brk === 3) { ell(cx, cy, PW / 2, 3); ctx.stroke(); }
+            else if (o.brk === 2) {
+              // shrinking, cracked: two arcs with gaps
+              ctx.beginPath(); ctx.ellipse(cx, cy, PW * 0.38, 2.3, 0, 0.35, 2.8); ctx.stroke();
+              ctx.beginPath(); ctx.ellipse(cx, cy, PW * 0.38, 2.3, 0, 3.5, 5.9); ctx.stroke();
+            } else {
+              // fragments flying apart
+              for (let i = 0; i < 6; i++) {
+                const a0 = i * 1.047 + 0.2, rx = PW * 0.55, ry = 4.2;
+                ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, a0, a0 + 0.4); ctx.stroke();
+              }
+            }
+          }
+          else if (t === 9) {
+            ctx.fillStyle = "#fffbe6"; ell(x + 5, y + 5, 4.5, 4.5 * AR); ctx.fill();
+            ctx.strokeStyle = `hsl(${(tick * 25) % 360} 90% 60%)`; ctx.lineWidth = 1; ctx.stroke();
+          }
+          else if (t === 17) { ctx.strokeStyle = C.ring; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(x + PW / 2, y, PW / 2, 20, 0, Math.PI, 0); ctx.stroke(); }
+          else if (isEnemy(t)) {
+            ctx.fillStyle = EC[t - 10]; rr(x, y, 12, 10, 3); ctx.fill();
+            ctx.fillStyle = "#fff"; ctx.fillRect(x + 2.5, y + 2.5, 2, 2.5); ctx.fillRect(x + 7.5, y + 2.5, 2, 2.5);
+          }
+        }
+        function render(a) {
+          const ex = cv.width / W, ey = cv.height / H; AR = ex / ey;
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          const g = ctx.createLinearGradient(0, 0, 0, cv.height); g.addColorStop(0, C.sky1); g.addColorStop(1, C.sky2);
+          ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+          if (mode === "title" || !pl) return;
+          const cy = lerp(pcam, cam, a);
+          // world: x 0–128 across the width, y 0–128 down the height (non-uniform)
+          ctx.setTransform(ex, 0, 0, ey, 0, -cy * ey);
+          for (const o of objs) {
+            const y = lerp(o.py, o.y, a); if (y < cy - 30 || y > cy + H + 20) continue;
+            const x = lerp(o.px, o.x, a); ctx.globalAlpha = o.dead ? Math.max(0, o.a) : 1;
+            drawObj(o, x, y); ctx.globalAlpha = 1;
+          }
+          // spilled coins (visual only)
+          ctx.fillStyle = C.medal;
+          for (const c of coins) { ell(lerp(c.px, c.x, a), lerp(c.py, c.y, a), 3, 3 * AR); ctx.fill(); }
+          // player (x = centre, y = feet)
+          const p = pl, px = lerp(p.px, p.x, a), py = lerp(p.py, p.y, a);
+          if (!(p.blink > 0 && tick % 2)) {
+            const rb = `hsl(${(tick * 30) % 360} 90% 62%)`;
+            if (p.inv > 0) { ctx.strokeStyle = rb; ctx.lineWidth = 2; ell(px, py - 6, 10.5, 10.5); ctx.stroke(); }
+            if (canDj()) { ctx.strokeStyle = "#ffffffcc"; ctx.lineWidth = 1.2; ell(px, py - 6, 8.5, 8.5); ctx.stroke(); }
+            ctx.fillStyle = p.inv > 0 ? rb : C.player; rr(px - 6, py - 12, 12, 12, 4); ctx.fill();
+            ctx.fillStyle = C.ink; ctx.fillRect(px - 3.2, py - 8.5, 1.4, 2); ctx.fillRect(px + 1.8, py - 8.5, 1.4, 2);
+          }
+          // screen-space text
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          const u = ex, sx = (x) => x * ex, sy = (y) => (y - cy) * ey;
+          ctx.fillStyle = C.ink; ctx.textAlign = "center"; ctx.font = `600 ${5 * u}px Geist, sans-serif`;
+          for (const o of objs) if (o.t === 17) ctx.fillText("GOAL", sx(o.x + PW / 2), sy(o.y - 6));
+          for (const q of pops) { ctx.globalAlpha = Math.min(1, q.life / 6); ctx.fillText(q.txt, sx(q.x), sy(q.y)); } ctx.globalAlpha = 1;
+          ctx.textBaseline = "middle";
+          // HUD
+          ctx.fillStyle = "#ffffffb8"; ctx.fillRect(0, 0, cv.width, 11 * u);
+          ctx.fillStyle = C.ink; ctx.font = `500 ${5.5 * u}px Geist, sans-serif`;
+          ctx.textAlign = "left"; ctx.fillText("分 " + score.toLocaleString(), 3 * u, 5.8 * u);
+          ctx.fillText("● " + medals + "  ♥ " + lives, 44 * u, 5.8 * u);
+          ctx.fillText("⏱ " + Math.ceil(timeLeft), 74 * u, 5.8 * u);
+          ctx.textBaseline = "alphabetic"; ctx.font = `500 ${5 * u}px Geist, sans-serif`;
+          if (k > 1 || l > 0) ctx.fillText((k > 1 ? "奖牌连击 ×" + k + "  " : "") + (l > 0 ? "撞击连击 ×" + l : ""), 3 * u, 18 * u);
+          if (pl.inv > 0) ctx.fillText("无敌 " + Math.ceil((pl.inv * P.tick) / 1000) + "s", 3 * u, 24 * u);
+        }
+        function loop(now) {
+          const dt = Math.min(250, now - (last || now)); last = now;
+          if (mode === "play") { acc += dt; let n = 0; while (acc >= P.tick && n++ < 6 && mode === "play") { step(); acc -= P.tick; } if (acc > P.tick) acc = 0; }
+          render(mode === "play" ? Math.min(1, acc / P.tick) : 1);
+          drawJoy();
+          requestAnimationFrame(loop);
+        }
+        requestAnimationFrame(loop);
+      })();
+    </script>
+  </body>
+</html>
