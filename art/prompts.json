@@ -1,0 +1,206 @@
+{
+  "reference": "art/style/icon_1024.png",
+  "assets": {
+    "player_rise_0": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the character model sheet and color reference. Match the same original cloud: ivory-white scalloped body with one large middle crown lobe, lavender-blue shading at bottom-right, smooth deep navy outline (#171c44), glossy dark oval eyes with white and blue reflection dots, identical coral-pink oval cheeks, cloud-white little arms and feet, and painted white upper-left glints. Keep the same proportions and line weight as the icon unless the pose calls for squash. Use an isolated sprite on real transparent alpha. Exclude the reference background, island, trails and decorative elements. Cloud mascot ascending in a tight upright forward tuck. Compact almost circular silhouette, two tiny feet gathered below the face and arms tucked close along the cheeks. Open bright icon eyes and small determined smile. Design target 96 × 112 px (width × height). Fit the whole design with breathing room and keep the natural body shape. Compose feet at the lower edge of the silhouette; consistent native proportions across animation. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "player_rise_1": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the character model sheet and color reference. Match the same original cloud: ivory-white scalloped body with one large middle crown lobe, lavender-blue shading at bottom-right, smooth deep navy outline (#171c44), glossy dark oval eyes with white and blue reflection dots, identical coral-pink oval cheeks, cloud-white little arms and feet, and painted white upper-left glints. Keep the same proportions and line weight as the icon unless the pose calls for squash. Use an isolated sprite on real transparent alpha. Exclude the reference background, island, trails and decorative elements. Cloud mascot one beat later in the same tight ascending tuck, slight clockwise forward tilt, knees drawn in and toes still visible together at the lower edge. Open glossy icon eyes with a small taut smile. Design target 96 × 112 px (width × height). Fit the whole design with breathing room and keep the natural body shape. Compose feet at the lower edge of the silhouette; consistent native proportions across animation. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture. Input image 1 is the exact identity and palette reference. Input image 2 is the previous ascent frame and the pose reference for the tuck. Match the second image's tightly curled shoulders and arms held in front of the chest, with no limbs spread outside the cloud body and with the little shoes pressed together below. Turn the whole compact pose clockwise by only 8–12 degrees, eyes still open and focused.",
+      "additional_references": [
+        "art/source/player_rise_0.png"
+      ]
+    },
+    "player_fall_0": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the character model sheet and color reference. Match the same original cloud: ivory-white scalloped body with one large middle crown lobe, lavender-blue shading at bottom-right, smooth deep navy outline (#171c44), glossy dark oval eyes with white and blue reflection dots, identical coral-pink oval cheeks, cloud-white little arms and feet, and painted white upper-left glints. Keep the same proportions and line weight as the icon unless the pose calls for squash. Use an isolated sprite on real transparent alpha. Exclude the reference background, island, trails and decorative elements. Cloud mascot dropping, small arms raised and spread to either side, both feet extended down and outward, upright and forward-facing. Concentrated bright oval eyes and a small focused mouth. Silhouette classic round icon cloud with a large central lobe. Design target 96 × 112 px (width × height). Fit the whole design with breathing room and keep the natural body shape. Compose feet at the lower edge of the silhouette; consistent native proportions across animation. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "player_fall_1": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the character model sheet and color reference. Match the same original cloud: ivory-white scalloped body with one large middle crown lobe, lavender-blue shading at bottom-right, smooth deep navy outline (#171c44), glossy dark oval eyes with white and blue reflection dots, identical coral-pink oval cheeks, cloud-white little arms and feet, and painted white upper-left glints. Keep the same proportions and line weight as the icon unless the pose calls for squash. Use an isolated sprite on real transparent alpha. Exclude the reference background, island, trails and decorative elements. Cloud mascot dropping one beat later, arms still out and flexed at the elbows, feet splayed downward, one shoe slightly outward. Concentrated bright oval eyes and a small focused mouth. Same classic upright cloud shape and proportions. Design target 96 × 112 px (width × height). Fit the whole design with breathing room and keep the natural body shape. Compose feet at the lower edge of the silhouette; consistent native proportions across animation. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "player_land": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the character model sheet and color reference. Match the same original cloud: ivory-white scalloped body with one large middle crown lobe, lavender-blue shading at bottom-right, smooth deep navy outline (#171c44), glossy dark oval eyes with white and blue reflection dots, identical coral-pink oval cheeks, cloud-white little arms and feet, and painted white upper-left glints. Keep the same proportions and line weight as the icon unless the pose calls for squash. Use an isolated sprite on real transparent alpha. Exclude the reference background, island, trails and decorative elements. One squash pose on touchdown. Compress the cloud vertically into a wide low pillowy silhouette with the prominent crown lobe still readable, arms out low and small outward-pointing feet at the bottom. Squinted eyes and a tiny puffed-mouth expression, coral oval cheeks. Leave extra space vertically for the squat shape, retain visual size of limbs and outline. Design target 96 × 112 px (width × height). Preserve this pose's native wide/low shape. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "player_dbl_0": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the character model sheet and color reference. Match the same original cloud: ivory-white scalloped body with one large middle crown lobe, lavender-blue shading at bottom-right, smooth deep navy outline (#171c44), glossy dark oval eyes with white and blue reflection dots, identical coral-pink oval cheeks, cloud-white little arms and feet, and painted white upper-left glints. Keep the same proportions and line weight as the icon unless the pose calls for squash. Use an isolated sprite on real transparent alpha. Exclude the reference background, island, trails and decorative elements. Double jump animation first pose. Slight clockwise tilt as the mascot energetically tucks its legs beneath its body, one arm already curled. One tiny pale gold four-point sparkle near the shoulder set inside the overall sprite envelope. Open bright oval eyes and smile. Design target 96 × 112 px (width × height). Fit the whole design with breathing room and keep the natural body shape. Compose feet at the lower edge of the silhouette; consistent native proportions across animation. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "player_dbl_1": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the character model sheet and color reference. Match the same original cloud: ivory-white scalloped body with one large middle crown lobe, lavender-blue shading at bottom-right, smooth deep navy outline (#171c44), glossy dark oval eyes with white and blue reflection dots, identical coral-pink oval cheeks, cloud-white little arms and feet, and painted white upper-left glints. Keep the same proportions and line weight as the icon unless the pose calls for squash. Use an isolated sprite on real transparent alpha. Exclude the reference background, island, trails and decorative elements. Double jump animation second pose. The same compact cloud mascot halfway into a forward somersault with a clear near-upside-down clockwise rotation, shoes and arms genuinely moving around the body. Keep facial features visible. One tiny pale gold four-point sparkle close to one side inside the overall sprite envelope. Design target 96 × 112 px (width × height). Fit the whole design with breathing room and keep the natural body shape. Compose feet at the lower edge of the silhouette; consistent native proportions across animation. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "player_dbl_2": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the character model sheet and color reference. Match the same original cloud: ivory-white scalloped body with one large middle crown lobe, lavender-blue shading at bottom-right, smooth deep navy outline (#171c44), glossy dark oval eyes with white and blue reflection dots, identical coral-pink oval cheeks, cloud-white little arms and feet, and painted white upper-left glints. Keep the same proportions and line weight as the icon unless the pose calls for squash. Use an isolated sprite on real transparent alpha. Exclude the reference background, island, trails and decorative elements. Double jump animation third pose. The cloud mascot comes out of a forward somersault back toward upright, feet below and one little arm reaching up. Round icon face with open bright eyes and smile. One tiny pale gold four-point sparkle beside the high hand inside the overall sprite envelope. Design target 96 × 112 px (width × height). Fit the whole design with breathing room and keep the natural body shape. Compose feet at the lower edge of the silhouette; consistent native proportions across animation. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "player_hurt": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the character model sheet and color reference. Match the same original cloud: ivory-white scalloped body with one large middle crown lobe, lavender-blue shading at bottom-right, smooth deep navy outline (#171c44), glossy dark oval eyes with white and blue reflection dots, identical coral-pink oval cheeks, cloud-white little arms and feet, and painted white upper-left glints. Keep the same proportions and line weight as the icon unless the pose calls for squash. Use an isolated sprite on real transparent alpha. Exclude the reference background, island, trails and decorative elements. Cloud mascot hurt and dizzy in one readable pose, weight rocked slightly backward, one arm up for balance and feet visible below. Replace only eye interiors with two clear navy dizzy spirals. Open tiny o mouth, same coral cheeks. Keep any extra dizziness cue tiny and close to the cloud. Design target 96 × 112 px (width × height). Fit the whole design with breathing room and keep the natural body shape. Compose feet at the lower edge of the silhouette; consistent native proportions across animation. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "player_dead": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the character model sheet and color reference. Match the same original cloud: ivory-white scalloped body with one large middle crown lobe, lavender-blue shading at bottom-right, smooth deep navy outline (#171c44), glossy dark oval eyes with white and blue reflection dots, identical coral-pink oval cheeks, cloud-white little arms and feet, and painted white upper-left glints. Keep the same proportions and line weight as the icon unless the pose calls for squash. Use an isolated sprite on real transparent alpha. Exclude the reference background, island, trails and decorative elements. Cloud mascot in a cartoony defeated launch pose, tilted slightly backward with small arms slack to either side and both feet dangling. Two distinct dark navy X-shaped closed eyes, tiny open oval mouth, original cheeks and glints. No injury marks or debris. Design target 96 × 112 px (width × height). Fit the whole design with breathing room and keep the natural body shape. Compose feet at the lower edge of the silhouette; consistent native proportions across animation. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "player_inv": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the sole visual style reference. Match its smooth deep navy outline (#171c44), upper-left painted highlights and flat pastel colors with limited rounded shading. Draw only the named object, with real transparent alpha around it and in open areas. Keep details legible when viewed at the final target size. Create only the invincibility overlay, shaped around the same rounded cloud mascot, with an open transparent middle so the face and entire character can show through. Soft semi-transparent rainbow halo with a pale upper-left iridescent highlight. Delicate, airy, clean border, no dark keyline for this special translucent overlay. Do not draw the cloud, stars, or a background. Design target 96 × 112 px (width × height). Compose to target proportions, with enough margin for a clean cutout. Do not skew or stretch. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "plat_normal": {
+      "size": [
+        144,
+        48
+      ],
+      "anchor": [
+        72,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the sole visual style reference. Match its smooth deep navy outline (#171c44), upper-left painted highlights and flat pastel colors with limited rounded shading. Draw only the named object, with real transparent alpha around it and in open areas. Keep details legible when viewed at the final target size. One horizontal white cloud landing platform. A long clearly level top surface above a shallow row of white fluffy underside lobes. Three-to-one silhouette, white ivory top, lavender-blue underbelly, deep navy stroke. Empty top, no attached objects. Design target 144 × 48 px (width × height). Compose to target proportions, with enough margin for a clean cutout. Do not skew or stretch. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture. Use a 3:2 landscape working canvas. The visible cloud silhouette should use about 90 percent of the canvas width and 45 percent of its height. Make a thick slab of cloud with three large rounded underside lobes, each about one third as wide as the full slab, and a straight flat top between rounded corners. Give the lobes substantial depth, forming a broad body about three times wider than it is tall."
+    },
+    "ring_boost": {
+      "size": [
+        144,
+        56
+      ],
+      "anchor": [
+        72,
+        28
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the sole visual style reference. Match its smooth deep navy outline (#171c44), upper-left painted highlights and flat pastel colors with limited rounded shading. Draw only the named object, with real transparent alpha around it and in open areas. Keep details legible when viewed at the final target size. One wide open luminous orange-red elliptical boost ring seen from slightly above as a horizontal oval. A single large upward-pointing chunky arrow icon in the open middle, with orange rim and bright yellow center. Keep the rest of the interior fully transparent. Avoid fine rays or little particles. Design target 144 × 56 px (width × height). Compose to target proportions, with enough margin for a clean cutout. Do not skew or stretch. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "medal_0": {
+      "size": [
+        48,
+        64
+      ],
+      "anchor": [
+        24,
+        32
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the sole visual style reference. Match its smooth deep navy outline (#171c44), upper-left painted highlights and flat pastel colors with limited rounded shading. Draw only the named object, with real transparent alpha around it and in open areas. Keep details legible when viewed at the final target size. One upright front-facing five-point star-shaped small gold coin collectible. Gold rounded beveled edge and simple pale yellow specular highlight at upper left. Compact star silhouette centered on a portrait frame, visually balanced, no engraving or lettering. Design target 48 × 64 px (width × height). Compose to target proportions, with enough margin for a clean cutout. Do not skew or stretch. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "enemy10_0": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the sole visual style reference. Match its smooth deep navy outline (#171c44), upper-left painted highlights and flat pastel colors with limited rounded shading. Draw only the named object, with real transparent alpha around it and in open areas. Keep details legible when viewed at the final target size. One original small dark thundercloud foe. Rounded fluffy thunderhead in purple slate with a jagged lower silhouette and one short electric-yellow lightning tail. Small grumpy angled eyes with minimal facial detail. Make it immediately distinct from the warm white cloud mascot. Full silhouette on canvas. Design target 72 × 80 px (width × height). Compose to target proportions, with enough margin for a clean cutout. Do not skew or stretch. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "fx_star_0": {
+      "size": [
+        32,
+        32
+      ],
+      "anchor": [
+        16,
+        16
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the sole visual style reference. Match its smooth deep navy outline (#171c44), upper-left painted highlights and flat pastel colors with limited rounded shading. Draw only the named object, with real transparent alpha around it and in open areas. Keep details legible when viewed at the final target size. One tiny pale-gold four-point double-jump sparkle, rounded points, simple warm cream center and golden edges. Use a restrained thin deep navy stroke for readability, no other particles. Design target 32 × 32 px (width × height). Compose to target proportions, with enough margin for a clean cutout. Do not skew or stretch. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "bg_morning_sky": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the only style and sky palette reference. The opaque seamless sky background overrides the transparent-background and dark-outline conventions for this asset. One seamless vertically repeating 3:4 portrait far-sky layer for the morning level. The output is a fully opaque painted background tile for this asset. Match the icon's cyan and soft mint sky illustration palette. Low contrast softly blended color, minimal pale low-contrast wisps away from both edges. The top and bottom must match in color and texture with no horizon or hard boundary. No protagonist, no island, no foreground platform, no text. Design target 768 × 1024 px (width × height). Compose to target proportions, with enough margin for a clean cutout. Do not skew or stretch. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "ui_icon_pause": {
+      "size": [
+        48,
+        48
+      ],
+      "anchor": [
+        24,
+        24
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the sole visual style reference. Match its smooth deep navy outline (#171c44), upper-left painted highlights and flat pastel colors with limited rounded shading. Draw only the named object, with real transparent alpha around it and in open areas. Keep details legible when viewed at the final target size. One HUD pause control, centered on true transparent alpha. Rounded sky-blue circular button with deep navy outer stroke, a soft iconic top-left glint, and two clearly recognizable ivory vertical rounded bars. No lettering. Designed for a very small control. Design target 48 × 48 px (width × height). Compose to target proportions, with enough margin for a clean cutout. Do not skew or stretch. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    }
+  }
+}

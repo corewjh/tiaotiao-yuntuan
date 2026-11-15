@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Build the M3 sprite atlas and 1:1 review sheet. Requires Pillow."""
+
+import argparse
+import json
+from pathlib import Path
+
+from PIL import Image, ImageChops, ImageOps
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ART = ROOT / "art"
+OUTPUT = ROOT / "minigame" / "assets"
+ATLAS_WIDTH = 512
+GUTTER = 2
+PACKAGE_LIMIT = 4_000_000
+
+
+def cut_out(image, name):
+    red, green, blue, alpha = image.split()
+    magenta = ImageChops.subtract(ImageChops.darker(red, blue), green)
+    corners = [(x, y) for x in (0, image.width - 1) for y in (0, image.height - 1)]
+    if all(magenta.getpixel(point) >= 220 for point in corners):
+        # Remove the screen color, including near-magenta pixels along the edge.
+        key = magenta.point(lambda value: max(0, min(255, (value - 140) * 3)))
+        alpha = ImageChops.multiply(alpha, ImageChops.invert(key))
+    elif alpha.getextrema()[0] == 255:
+        raise ValueError(f"{name}: expected transparency or a #FF00FF screen")
+    # Ignore low-alpha speckles far outside the visible silhouette.
+    alpha = alpha.point(lambda value: value if value >= 8 else 0)
+    bounds = alpha.getbbox()
+    if bounds is None:
+        raise ValueError(f"{name}: empty cutout")
+    image.putalpha(alpha)
+    return image.crop(bounds)
+
+
+def sprite(image, name, size, anchor):
+    art = cut_out(image, name)
+    width, height = size
+    _, anchor_y = anchor
+    inset = 3 if name.startswith("player_") and name != "player_inv" else 0
+    scale = min((width - 2 * inset) / art.width, (height - inset) / art.height)
+    art = art.resize(
+        (max(1, round(art.width * scale)), max(1, round(art.height * scale))),
+        Image.Resampling.LANCZOS,
+    )
+    y = round((height - art.height) * anchor_y / height)
+    canvas = Image.new("RGBA", size)
+    canvas.paste(art, ((width - art.width) // 2, y))
+    return canvas
+
+
+def sky_tile(image, size):
+    if image.getchannel("A").getextrema()[0] < 255:
+        raise ValueError("The far sky needs an opaque image")
+    tile = ImageOps.fit(image.convert("RGB"), size, Image.Resampling.LANCZOS)
+    width, height = size
+    edge = Image.blend(tile.crop((0, 0, width, 1)), tile.crop((0, height - 1, width, height)), 0.5)
+    # Both borders fade into the same scanline for vertical tiling.
+    band = min(48, height // 2)
+    for offset in range(band):
+        progress = offset / band
+        weight = progress * progress * (3 - 2 * progress)
+        for y in (offset, height - 1 - offset):
+            row = tile.crop((0, y, width, y + 1))
+            tile.paste(Image.blend(edge, row, weight), (0, y))
+    return tile
+
+
+def pack_atlas(sprites, entries):
+    frames = {}
+    x = y = GUTTER
+    row_height = 0
+    for name, image in sprites.items():
+        width, height = image.size
+        if width + 2 * GUTTER > ATLAS_WIDTH:
+            raise ValueError(f"{name}: exceeds the atlas width")
+        if x + width + GUTTER > ATLAS_WIDTH:
+            x = GUTTER
+            y += row_height + GUTTER
+            row_height = 0
+        anchor_x, anchor_y = entries[name]["anchor"]
+        frames[name] = {
+            "rect": {"x": x, "y": y, "w": width, "h": height},
+            "anchor": {"x": anchor_x, "y": anchor_y},
+        }
+        x += width + GUTTER
+        row_height = max(row_height, height)
+
+    atlas = Image.new("RGBA", (ATLAS_WIDTH, y + row_height + GUTTER))
+    for name, image in sprites.items():
+        rect = frames[name]["rect"]
+        atlas.paste(image, (rect["x"], rect["y"]))
+    return atlas, frames
+
+
+def draw_row(sheet, images, baseline):
+    if not images:
+        return
+    gap = (sheet.width - sum(image.width for image in images)) // (len(images) + 1)
+    if gap < 0:
+        raise ValueError("Review row exceeds the sheet width")
+    x = gap
+    for image in images:
+        sheet.alpha_composite(image, (x, baseline - image.height))
+        x += image.width + gap
+
+
+def review_sheet(sprites, background):
+    sheet = background.convert("RGBA")
+    players = []
+    objects = []
+    for name, image in sprites.items():
+        if name == "player_inv":
+            image = Image.alpha_composite(sprites["player_fall_0"], image)
+        row = players if name.startswith("player_") else objects
+        row.append(image)
+    draw_row(sheet, players[:6], 245)
+    draw_row(sheet, players[6:], 475)
+    draw_row(sheet, objects, 705)
+    return sheet
+
+
+def build():
+    entries = json.loads((ART / "prompts.json").read_text(encoding="utf-8"))["assets"]
+    missing = [name for name in entries if not (ART / "source" / f"{name}.png").is_file()]
+    if missing:
+        raise ValueError(f"Missing art/source PNGs: {', '.join(missing)}")
+
+    sprites = {}
+    backgrounds = {}
+    for name, entry in entries.items():
+        with Image.open(ART / "source" / f"{name}.png") as source:
+            image = source.convert("RGBA")
+        size = tuple(entry["size"])
+        if name.startswith("bg_"):
+            backgrounds[name] = sky_tile(image, size)
+        else:
+            sprites[name] = sprite(image, name, size, entry["anchor"])
+
+    atlas, frames = pack_atlas(sprites, entries)
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    atlas_name = "atlas_m3_review.png"
+    atlas_path = OUTPUT / atlas_name
+    atlas.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(
+        atlas_path, optimize=True
+    )
+    metadata = {"image": atlas_name, "size": list(atlas.size), "frames": frames}
+    (OUTPUT / "atlas_m3_review.json").write_text(
+        json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
+    )
+    for name, image in backgrounds.items():
+        image.save(OUTPUT / f"{name}.jpg", quality=91, optimize=True)
+
+    with Image.open(atlas_path) as packed:
+        packed = packed.convert("RGBA")
+        preview_sprites = {}
+        for name, frame in frames.items():
+            rect = frame["rect"]
+            x, y, w, h = (rect[key] for key in ("x", "y", "w", "h"))
+            preview_sprites[name] = packed.crop((x, y, x + w, y + h))
+    with Image.open(OUTPUT / "bg_morning_sky.jpg") as backdrop:
+        review_sheet(preview_sprites, backdrop).save(ART / "contact_sheet.png", optimize=True)
+
+    package_size = sum(path.stat().st_size for path in OUTPUT.rglob("*") if path.is_file())
+    if package_size > PACKAGE_LIMIT:
+        raise ValueError(f"Processed assets exceed the 4 MB budget ({package_size:,} bytes)")
+    print(f"Packed {len(frames)} sprites and {len(backgrounds)} backgrounds ({package_size:,} bytes)")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.parse_args()
+    try:
+        build()
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
