@@ -13,6 +13,7 @@
 | `AGENTS.md` | Codex 必读的硬性规则 |
 | `docs/DEV_SPEC.md` | 开发要求、里程碑、验收标准 |
 | `docs/GAME_RULES.md` | 玩法和数值唯一准绳 |
+| `docs/ASSETS.md` | 素材清单与图像模型生成流程 |
 | `docs/AUDIT.md` | 原型对照源码的修正记录 |
 | `docs/REVERSE_REPORT.md` | 原版逆向拆解报告 |
 | `docs/wechat-remake-design-v0.1.md` | 早期产品方案（部分已过时） |
