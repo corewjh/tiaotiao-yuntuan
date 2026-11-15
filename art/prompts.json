@@ -10,7 +10,11 @@
         48,
         112
       ],
-      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the character model sheet and color reference. Match the same original cloud: ivory-white scalloped body with one large middle crown lobe, lavender-blue shading at bottom-right, smooth deep navy outline (#171c44), glossy dark oval eyes with white and blue reflection dots, identical coral-pink oval cheeks, cloud-white little arms and feet, and painted white upper-left glints. Keep the same proportions and line weight as the icon unless the pose calls for squash. Use an isolated sprite on real transparent alpha. Exclude the reference background, island, trails and decorative elements. Cloud mascot ascending in a tight upright forward tuck. Compact almost circular silhouette, two tiny feet gathered below the face and arms tucked close along the cheeks. Open bright icon eyes and small determined smile. Design target 96 × 112 px (width × height). Fit the whole design with breathing room and keep the natural body shape. Compose feet at the lower edge of the silhouette; consistent native proportions across animation. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the exact identity and palette reference for the original cloud mascot: warm ivory-white body, cloud scallops, dark navy (#171c44) outline, glossy deep navy eyes with two highlights, pink oval cheeks, lavender-blue shaded underside, and bright white upper-left glints. Draw a tightly curled somersault ball during the upward jump, diagonally tucked like a rolling ball. The body forms one near-circular, slightly scalloped silhouette. The shoulders curve forward, both tiny arms wrap together around the knees at the lower belly, and both feet are pressed into the body within the round silhouette. The arms and feet add only tiny internal shapes below the face. Hands do not touch the face or cheeks. No part sticks out of the globe silhouette. Turn the whole tuck, including facial axis and limbs, as a unit. Keep the glossy eyes and pink cheeks recognizable even on the oblique face. Isolate the single sprite on true transparency, no trail, stars or speed lines. Design target 96 × 112 px, compact 74 × 76 px content aligned to the bottom; natural round proportions. This is the first roll pose. The ball is visibly tilted about 25 degrees clockwise as it pitches forward into the roll. Face points into the diagonal and looks determined with a tiny smile. No lettering, logos, watermarks, existing IP, sheep, wolves, or photographic texture.",
+      "content_size": [
+        74,
+        76
+      ]
     },
     "player_rise_1": {
       "size": [
@@ -21,9 +25,13 @@
         48,
         112
       ],
-      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the character model sheet and color reference. Match the same original cloud: ivory-white scalloped body with one large middle crown lobe, lavender-blue shading at bottom-right, smooth deep navy outline (#171c44), glossy dark oval eyes with white and blue reflection dots, identical coral-pink oval cheeks, cloud-white little arms and feet, and painted white upper-left glints. Keep the same proportions and line weight as the icon unless the pose calls for squash. Use an isolated sprite on real transparent alpha. Exclude the reference background, island, trails and decorative elements. Cloud mascot one beat later in the same tight ascending tuck, slight clockwise forward tilt, knees drawn in and toes still visible together at the lower edge. Open glossy icon eyes with a small taut smile. Design target 96 × 112 px (width × height). Fit the whole design with breathing room and keep the natural body shape. Compose feet at the lower edge of the silhouette; consistent native proportions across animation. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture. Input image 1 is the exact identity and palette reference. Input image 2 is the previous ascent frame and the pose reference for the tuck. Match the second image's tightly curled shoulders and arms held in front of the chest, with no limbs spread outside the cloud body and with the little shoes pressed together below. Turn the whole compact pose clockwise by only 8–12 degrees, eyes still open and focused.",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the exact identity and palette reference for the original cloud mascot: warm ivory-white body, cloud scallops, dark navy (#171c44) outline, glossy deep navy eyes with two highlights, pink oval cheeks, lavender-blue shaded underside, and bright white upper-left glints. Draw a tightly curled somersault ball during the upward jump, diagonally tucked like a rolling ball. The body forms one near-circular, slightly scalloped silhouette. The shoulders curve forward, both tiny arms wrap together around the knees at the lower belly, and both feet are pressed into the body within the round silhouette. The arms and feet add only tiny internal shapes below the face. Hands do not touch the face or cheeks. No part sticks out of the globe silhouette. Turn the whole tuck, including facial axis and limbs, as a unit. Keep the glossy eyes and pink cheeks recognizable even on the oblique face. Isolate the single sprite on true transparency, no trail, stars or speed lines. Design target 96 × 112 px, compact 74 × 76 px content aligned to the bottom; natural round proportions. The second attached image, player_rise_0.png, is the continuity reference. Keep that exact compact circular tuck, outline thickness, cloud shape, arms around knees, feet tight and facial features, but turn the whole ball about 35–45 degrees further clockwise around the screen-normal axis to make the upward rolling animation read. Face axis follows the rotation; keep light source upper left. No lettering, logos, watermarks, existing IP, sheep, wolves, or photographic texture.",
       "additional_references": [
         "art/source/player_rise_0.png"
+      ],
+      "content_size": [
+        74,
+        76
       ]
     },
     "player_fall_0": {
@@ -123,7 +131,10 @@
         48,
         112
       ],
-      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the sole visual style reference. Match its smooth deep navy outline (#171c44), upper-left painted highlights and flat pastel colors with limited rounded shading. Draw only the named object, with real transparent alpha around it and in open areas. Keep details legible when viewed at the final target size. Create only the invincibility overlay, shaped around the same rounded cloud mascot, with an open transparent middle so the face and entire character can show through. Soft semi-transparent rainbow halo with a pale upper-left iridescent highlight. Delicate, airy, clean border, no dark keyline for this special translucent overlay. Do not draw the cloud, stars, or a background. Design target 96 × 112 px (width × height). Compose to target proportions, with enough margin for a clean cutout. Do not skew or stretch. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the first attached icon_1024.png as the general illustration and palette reference. Generate only a strong translucent rainbow invincibility aura with a true transparent hole in its center. The second attachment is the real falling mascot sprite solely to gauge visual proportions and centering; the mascot itself must be entirely absent in the output. Use one continuous rounded, gently scalloped oval energy band with saturated iridescent blue, violet, pink, mint and a little orange. Put the most saturated blue/lavender on the right and bottom. A broad 7–11 px colored band at game scale has a vivid semi-opaque core (about 75–90% opacity rather than a white ring) plus an additional 3–5 px soft tinted outer glow, with an upper-left painted white glint. It must be immediately visible on nearly white pale-cyan backgrounds. Keep the center transparent across at least the central 70 percent of the width, to leave the eyes and cheeks clear when overlaid. No cast shadow, dense star particles, gold star shapes, character, or background. Single centered overlay on genuine transparency. Design target 96 × 112 px. No lettering, logos, watermarks, existing IP, sheep, wolves, or photographic texture.",
+      "additional_references": [
+        "art/source/player_fall_0.png"
+      ]
     },
     "plat_normal": {
       "size": [
@@ -156,7 +167,47 @@
         24,
         32
       ],
-      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the sole visual style reference. Match its smooth deep navy outline (#171c44), upper-left painted highlights and flat pastel colors with limited rounded shading. Draw only the named object, with real transparent alpha around it and in open areas. Keep details legible when viewed at the final target size. One upright front-facing five-point star-shaped small gold coin collectible. Gold rounded beveled edge and simple pale yellow specular highlight at upper left. Compact star silhouette centered on a portrait frame, visually balanced, no engraving or lettering. Design target 48 × 64 px (width × height). Compose to target proportions, with enough margin for a clean cutout. Do not skew or stretch. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. A single real round minted gold coin, circular disk silhouette with a softly bevelled rim and a clearly embossed five-point star contained inside the circular face. Preserve continuous round outline all the way around, with no star tips touching the rim. Use the attached icon_1024.png for the smooth dark navy line weight and sparse upper-left glossy highlights. Bright warm yellow face, amber recessed metal, orange-gold bevel. Center upright with its vertical axis aligned to the canvas, no cast shadow or additional sparkles. Design target 48 × 64 px, fitted into a centered 44 × 44 px area, true transparent background. Frame 0, straight-on full circular coin facing the camera, no perspective rotation. Embossed star fills most of the inner circle with broad simple facets, legible at game size. No lettering, logos, watermarks, existing IP, sheep, wolves, or photographic texture.",
+      "content_size": [
+        44,
+        44
+      ]
+    },
+    "medal_1": {
+      "size": [
+        48,
+        64
+      ],
+      "anchor": [
+        24,
+        32
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. A single real round minted gold coin, circular disk silhouette with a softly bevelled rim and a clearly embossed five-point star contained inside the circular face. Preserve continuous round outline all the way around, with no star tips touching the rim. Use the attached icon_1024.png for the smooth dark navy line weight and sparse upper-left glossy highlights. Bright warm yellow face, amber recessed metal, orange-gold bevel. Center upright with its vertical axis aligned to the canvas, no cast shadow or additional sparkles. Design target 48 × 64 px, fitted into a centered 44 × 44 px area, true transparent background. Frame 1 of the same coin's spin. Second attached image is the exact minted coin model, including rim, embossed star, outline colors and shading. Turn this same design around its vertical axis about 42 degrees to show a modest amount of the thicker shaded side edge on the right. Visible face reads as an upright oval about 70 percent as wide as tall. Keep diameter along the vertical axis and relative engraving size identical to the front frame. No lettering, logos, watermarks, existing IP, sheep, wolves, or photographic texture.",
+      "content_size": [
+        44,
+        44
+      ],
+      "additional_references": [
+        "art/source/medal_0.png"
+      ]
+    },
+    "medal_2": {
+      "size": [
+        48,
+        64
+      ],
+      "anchor": [
+        24,
+        32
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. A single real round minted gold coin, circular disk silhouette with a softly bevelled rim and a clearly embossed five-point star contained inside the circular face. Preserve continuous round outline all the way around, with no star tips touching the rim. Use the attached icon_1024.png for the smooth dark navy line weight and sparse upper-left glossy highlights. Bright warm yellow face, amber recessed metal, orange-gold bevel. Center upright with its vertical axis aligned to the canvas, no cast shadow or additional sparkles. Design target 48 × 64 px, fitted into a centered 44 × 44 px area, true transparent background. Frame 2 of the same coin's spin. Second attached image is the exact minted coin model. Rotate around its vertical axis about 78 degrees into a narrow upright edge-on view. Keep vertical diameter, bevel and line color identical. The silhouette should read as a narrow vertical oval about 25–30 percent as wide as tall. Show a tiny sliver of the front face and the rounded orange-gold edge; the star is foreshortened and largely hidden. Do not tilt the vertical axis or add a second object. No lettering, logos, watermarks, existing IP, sheep, wolves, or photographic texture.",
+      "content_size": [
+        44,
+        44
+      ],
+      "additional_references": [
+        "art/source/medal_0.png"
+      ]
     },
     "enemy10_0": {
       "size": [
@@ -178,7 +229,7 @@
         16,
         16
       ],
-      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the sole visual style reference. Match its smooth deep navy outline (#171c44), upper-left painted highlights and flat pastel colors with limited rounded shading. Draw only the named object, with real transparent alpha around it and in open areas. Keep details legible when viewed at the final target size. One tiny pale-gold four-point double-jump sparkle, rounded points, simple warm cream center and golden edges. Use a restrained thin deep navy stroke for readability, no other particles. Design target 32 × 32 px (width × height). Compose to target proportions, with enough margin for a clean cutout. Do not skew or stretch. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the supplied icon_1024.png for its sky tones, soft shapes and highlight placement. One small four-point double-jump sparkle, white icy core with pale aqua / cool cyan shading, a fine medium cyan edge and gently rounded tapered points. Use only blue-cyan and cool-white hues. The sparkle reads as a light effect rather than a solid object, with no coin rim or golden highlights. Isolated on true transparency, no other particles. Design target 32 × 32 px. No lettering, logos, watermarks, existing IP, sheep, wolves, or photographic texture."
     },
     "bg_morning_sky": {
       "size": [
@@ -189,7 +240,7 @@
         0,
         0
       ],
-      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the only style and sky palette reference. The opaque seamless sky background overrides the transparent-background and dark-outline conventions for this asset. One seamless vertically repeating 3:4 portrait far-sky layer for the morning level. The output is a fully opaque painted background tile for this asset. Match the icon's cyan and soft mint sky illustration palette. Low contrast softly blended color, minimal pale low-contrast wisps away from both edges. The top and bottom must match in color and texture with no horizon or hard boundary. No protagonist, no island, no foreground platform, no text. Design target 768 × 1024 px (width × height). Compose to target proportions, with enough margin for a clean cutout. Do not skew or stretch. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use icon_1024.png to match the sky palette of mint and pastel cyan. This is a fully opaque, low-contrast far-sky tile, so the transparent-background and dark-outline parts of the prefix do not apply here. Portrait 3:4 at design target 768 × 1024 px. Create a soft cyan morning sky with a very few faint blue cloud wisps at varying heights, much lower contrast than a solid white platform. Wisps are blue-on-blue, airy and translucent-looking with diffuse blurred boundaries, softly disappearing into the blue sky and varied, tapering shapes. No white solid cloud bands, clean cloud silhouettes, or outlines. Scatter at most five tiny round dots of pale cyan or cool white, only 3–6 px at game size, barely noticeable. No four-point or five-point stars, sparkles, gold, yellow, ivory, peach or warm colors anywhere. No foreground, mascots, ground, or islands. Seamless vertical tile, top and bottom matching sky gradient without visible boundaries. No lettering, logos, watermarks, existing IP, sheep, wolves, or photographic texture."
     },
     "ui_icon_pause": {
       "size": [

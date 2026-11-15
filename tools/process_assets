@@ -35,12 +35,15 @@ def cut_out(image, name):
     return image.crop(bounds)
 
 
-def sprite(image, name, size, anchor):
+def sprite(image, name, size, anchor, content_size=None):
     art = cut_out(image, name)
     width, height = size
     _, anchor_y = anchor
     inset = 3 if name.startswith("player_") and name != "player_inv" else 0
-    scale = min((width - 2 * inset) / art.width, (height - inset) / art.height)
+    fit_width, fit_height = content_size or (width - 2 * inset, height - inset)
+    if not (0 < fit_width <= width and 0 < fit_height <= height):
+        raise ValueError(f"{name}: content size must fit the frame")
+    scale = min(fit_width / art.width, fit_height / art.height)
     art = art.resize(
         (max(1, round(art.width * scale)), max(1, round(art.height * scale))),
         Image.Resampling.LANCZOS,
@@ -137,7 +140,7 @@ def build():
         if name.startswith("bg_"):
             backgrounds[name] = sky_tile(image, size)
         else:
-            sprites[name] = sprite(image, name, size, entry["anchor"])
+            sprites[name] = sprite(image, name, size, entry["anchor"], entry.get("content_size"))
 
     atlas, frames = pack_atlas(sprites, entries)
     OUTPUT.mkdir(parents=True, exist_ok=True)
