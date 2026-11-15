@@ -1185,6 +1185,27 @@
         32
       ],
       "reuse": "medal_0"
+    },
+    "ui_logo": {
+      "kind": "vector",
+      "source": "art/ui_logo.svg",
+      "text": "跳跳云团",
+      "size": [
+        560,
+        160
+      ],
+      "anchor": [
+        280,
+        80
+      ],
+      "font": {
+        "family": "站酷快乐体 (ZCOOL KuaiLe Regular)",
+        "license": "SIL Open Font License 1.1",
+        "license_url": "https://github.com/google/fonts/blob/main/ofl/zcoolkuaile/OFL.txt",
+        "source_url": "https://github.com/google/fonts/blob/main/ofl/zcoolkuaile/ZCOOLKuaiLe-Regular.ttf",
+        "source_sha256": "812a6fc1fe54b6d73a419245c32dfeba8aa33104d5be90d1cf6af082007cb71d"
+      },
+      "outline": "#171c44"
     }
   }
 }
