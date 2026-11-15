@@ -252,6 +252,939 @@
         24
       ],
       "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the sole visual style reference. Match its smooth deep navy outline (#171c44), upper-left painted highlights and flat pastel colors with limited rounded shading. Draw only the named object, with real transparent alpha around it and in open areas. Keep details legible when viewed at the final target size. One HUD pause control, centered on true transparent alpha. Rounded sky-blue circular button with deep navy outer stroke, a soft iconic top-left glint, and two clearly recognizable ivory vertical rounded bars. No lettering. Designed for a very small control. Design target 48 × 48 px (width × height). Compose to target proportions, with enough margin for a clean cutout. Do not skew or stretch. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+    },
+    "plat_move": {
+      "size": [
+        144,
+        48
+      ],
+      "anchor": [
+        72,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. The second attachment is the approved ordinary cloud platform. Match the level horizontal standing line, width, upper-left highlights and navy outline. Keep the silhouette broad and compressed across the frame. Recolor the solid cloud body sky blue with a distinct cornflower blue underside, cool white glints and a clear navy stroke. A simple pair of small blue trailing lobes integrated into its underside suggest horizontal motion. Single cloud slab. Design target 144 × 48 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/plat_normal.png"
+      ]
+    },
+    "plat_vanish": {
+      "size": [
+        144,
+        48
+      ],
+      "anchor": [
+        72,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. The second attachment is the approved ordinary cloud platform. Match the level horizontal standing line, width, upper-left highlights and navy outline. Keep the silhouette broad and compressed across the frame. Make a thin ash-gray cloud slab with cool lilac shade and two unmistakable dark angular cracks descending from its level top surface. The slab remains continuous and intact. Same width as the approved cloud. Design target 144 × 48 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/plat_normal.png"
+      ]
+    },
+    "plat_vanish_0": {
+      "size": [
+        144,
+        48
+      ],
+      "anchor": [
+        72,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Second attached image is the exact cracked-cloud asset to animate. First dissolve frame: the same cracked cloud starts separating into three close islands and a few gray flecks, spans its original width and is still about 85% present. Flat horizontal tight three-to-one composition and clean transparent background. Design target 144 × 48 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/plat_vanish.png"
+      ]
+    },
+    "plat_vanish_1": {
+      "size": [
+        144,
+        48
+      ],
+      "anchor": [
+        72,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Second attached image is the exact cracked-cloud asset to animate. Middle dissolve frame: the same slab separates into three halfway-faded smoky fragments, with obvious gaps and soft lilac-grey fallaway puffs below. Maintain the positions of the parent slab ends. Flat horizontal tight three-to-one composition and clean transparent background. Design target 144 × 48 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/plat_vanish.png"
+      ],
+      "opacity": 0.76
+    },
+    "plat_vanish_2": {
+      "size": [
+        144,
+        48
+      ],
+      "anchor": [
+        72,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Second attached image is the exact cracked-cloud asset to animate. Final dissolve frame: only a few sparse soft ash-lilac wisps remain, distributed along the same very wide platform envelope, large enough to read but almost gone. No coherent cloud slab remains. Flat horizontal tight three-to-one composition and clean transparent background. Design target 144 × 48 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/plat_vanish.png"
+      ],
+      "opacity": 0.5
+    },
+    "plat_spike": {
+      "size": [
+        144,
+        48
+      ],
+      "anchor": [
+        72,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. The second attachment is the approved ordinary cloud platform. Match the level horizontal standing line, width, upper-left highlights and navy outline. Keep the silhouette broad and compressed across the frame. The flat-top cloud is solid ivory with a strong navy outline. BELOW the cloud bottom, attach one row of exactly five broad deep plum downward-pointing triangular spikes, navy outlines, with hard angular tips. Every spike hangs visibly beneath the slab and is about as deep as half the cloud slab itself. Spikes dominate the lower third; top is bare and clear to land on. Whole assembly has a wide 3:1 silhouette. No spikes above the top. Design target 144 × 48 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/plat_normal.png"
+      ]
+    },
+    "plat_spring": {
+      "size": [
+        144,
+        48
+      ],
+      "anchor": [
+        72,
+        27
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. First attached art/style/icon_1024.png is the visual style reference. Second attached image is the exact wide flat-top cloud slab whose width, shallow curved lower lobes, ivory fill and navy keyline must be preserved. Draw that same slab across nearly the full width. A SMALL low coral red and purple coil spring is mounted at its center. Coil CAP is only one seventh the cloud's full width; coil height is roughly half the shallow cloud thickness. Two large purple open coil turns are enough. The two ends of the cloud go far beyond the spring. This is a low wide sprite with total visible proportions close to 3.3:1, a solid clear horizontal landing base, not a tall centered spring with a small base. Work on a panoramic roughly 3:1 transparent canvas, entire cloud plus spring fits with minimal horizontal margin. Design target 144 × 48 px. No text, floor, existing IP, watermark or gold.",
+      "additional_references": [
+        "art/source/plat_normal.png"
+      ],
+      "alignment": [
+        0.5,
+        1
+      ]
+    },
+    "plat_spring_pressed": {
+      "size": [
+        144,
+        48
+      ],
+      "anchor": [
+        72,
+        27
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Second attachment is the exact spring cloud platform. Keep the same shallow cloud slab, identical width and cap design, with the top red cap lowered onto the bottom and the exact same purple coil compressed vertically into a dense, flatter spring. Keep the slab at the bottom of the canvas, animate only the height of the spring. Design target 144 × 48 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow. Use the second image as the target to edit, leaving the cloud slab's width and shallow depth, shape, scallops, cream fill, glints and navy contour identical. Lower the little red cap by compressing the coil to about one half of its normal height; preserve the cap's exact width and hues. Do not shift or narrow the cloud or enlarge the spring. Panoramic 3:1 transparent canvas.",
+      "additional_references": [
+        "art/source/plat_spring.png"
+      ],
+      "alignment": [
+        0.5,
+        1
+      ]
+    },
+    "plat_goal": {
+      "size": [
+        144,
+        48
+      ],
+      "anchor": [
+        72,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. The second attachment is the approved ordinary cloud platform. Match the level horizontal standing line, width, upper-left highlights and navy outline. Keep the silhouette broad and compressed across the frame. A flat-topped ivory finish cloud with a clearly visible muted rose-gold copper metal trim along the outer cloud edge, a soft peach metallic glint and lavender shade. Copper edging is warmer and less saturated than the yellow coins. No flag on this slab, no trophy, no symbols. Design target 144 × 48 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/plat_normal.png"
+      ]
+    },
+    "ring_score": {
+      "size": [
+        144,
+        56
+      ],
+      "anchor": [
+        72,
+        28
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. One bright gold scoring hoop as a horizontally wide flattened oval at a shallow angle. A narrow golden metallic inner lip, darker amber bottom and a deep navy contour with sparse white highlights. Entire center is open transparency. Visually different from the orange boost ring: a simple complete rim with nothing in the middle. Design target 144 × 56 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow."
+    },
+    "ring_score_break_0": {
+      "size": [
+        144,
+        56
+      ],
+      "anchor": [
+        72,
+        28
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Second attachment is the exact gold score ring. First break frame, ring remains virtually complete with two thin fracture marks on its rim opposite one another. Preserve the full ellipse, viewpoint and gold color. Design target 144 × 56 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/ring_score.png"
+      ]
+    },
+    "ring_score_break_1": {
+      "size": [
+        144,
+        56
+      ],
+      "anchor": [
+        72,
+        28
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Second attachment is the exact gold score ring. Second break frame, split into exactly two substantial curved golden arcs with obvious clear breaks, opened up minimally, still roughly forming the wide elliptical layout. No tiny fragments. Design target 144 × 56 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/ring_score.png"
+      ]
+    },
+    "ring_score_break_2": {
+      "size": [
+        144,
+        56
+      ],
+      "anchor": [
+        72,
+        28
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Second attachment is the exact gold score ring. Final break frame, show exactly six chunky short broken segments of the same golden ring spread around the original oval path; clearly separated and still aligned horizontally. No ring loops, glitter or extra particles. Design target 144 × 56 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/ring_score.png"
+      ]
+    },
+    "orb_inv": {
+      "size": [
+        60,
+        80
+      ],
+      "anchor": [
+        30,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. One smooth spherical iridescent invincibility orb, distinct from coins. Round glossy transparent-looking pastel bubble with colored curved ribbons and a strong cyan-violet outer contour, tinted saturated pink and mint. Large white glint at upper left. No gold yellow, stars or face. Round spherical content within a portrait frame. Design target 60 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow."
+    },
+    "flag_goal": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. One blank decorative finish flag on a slim lofty pole, with a bright coral and cream pennant and a cool navy stem. Pennant sweeps right in a clear wave and has a plain two-tone finish, no symbol, icon or text. Entire flag and base on true transparency. Keep its foot near bottom. Design target 96 × 112 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow. The small pole finials and base hardware must be icy white and silver-lavender; no yellow, brass, amber or gold anywhere on this decorative flag."
+    },
+    "enemy10_1": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. A squat storm-cloud blob in amethyst/slate purple with a small lightning tail; exactly match the attached approved enemy. Keep that sample's yellow lightning tail, grumpy expression, purple scallops and proportions. Second attachment is the exact approved neutral sprite. Idle frame B, keep the same pose size, palette, viewpoint and identity, introducing one clearly readable small idle movement (a little tilt/flex or wing stroke) and a subtle change in expression. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/enemy10_0.png"
+      ],
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy10_hit": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. A squat storm-cloud blob in amethyst/slate purple with a small lightning tail; exactly match the attached approved enemy. Keep that sample's yellow lightning tail, grumpy expression, purple scallops and proportions. Second attachment is the exact approved neutral sprite. Hit frame, the same enemy tumbling clockwise 40–55 degrees with surprised shut or X eyes, preserving its core identifying silhouette and exact palette. No stars, impact effects or motion lines. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/enemy10_0.png"
+      ],
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy11_0": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Small original ice-hail creature. A compact chunky angular hexagonal icy shard with a jagged crystalline crown and two tiny angled navy eyes inside one dark blue facet. Main color saturated glacier blue/icy cobalt, darker cyan shadows. Distinct sharp faceted silhouette, with no cloud outline, feet or white body. Idle frame A, balanced in its neutral midair posture. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy11_1": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Small original ice-hail creature. A compact chunky angular hexagonal icy shard with a jagged crystalline crown and two tiny angled navy eyes inside one dark blue facet. Main color saturated glacier blue/icy cobalt, darker cyan shadows. Distinct sharp faceted silhouette, with no cloud outline, feet or white body. Second attachment is the exact approved neutral sprite. Idle frame B, keep the same pose size, palette, viewpoint and identity, introducing one clearly readable small idle movement (a little tilt/flex or wing stroke) and a subtle change in expression. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/enemy11_0.png"
+      ],
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy11_hit": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Small original ice-hail creature. A compact chunky angular hexagonal icy shard with a jagged crystalline crown and two tiny angled navy eyes inside one dark blue facet. Main color saturated glacier blue/icy cobalt, darker cyan shadows. Distinct sharp faceted silhouette, with no cloud outline, feet or white body. Second attachment is the exact approved neutral sprite. Hit frame, the same enemy tumbling clockwise 40–55 degrees with surprised shut or X eyes, preserving its core identifying silhouette and exact palette. No stars, impact effects or motion lines. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/enemy11_0.png"
+      ],
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy12_0": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. An original little windmill bug, with a distinctly three-lobed mint-emerald propeller around a tiny jade bug body with tiny dark eyes. Three wide clearly separated round propeller blades and tiny antenna nubs. Saturated teal green, deep green shade, no white cloud-like lobes. The propeller is the very clear silhouette. Idle frame A, balanced in its neutral midair posture. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy12_1": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. An original little windmill bug, with a distinctly three-lobed mint-emerald propeller around a tiny jade bug body with tiny dark eyes. Three wide clearly separated round propeller blades and tiny antenna nubs. Saturated teal green, deep green shade, no white cloud-like lobes. The propeller is the very clear silhouette. Second attachment is the exact approved neutral sprite. Idle frame B, keep the same pose size, palette, viewpoint and identity, introducing one clearly readable small idle movement (a little tilt/flex or wing stroke) and a subtle change in expression. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/enemy12_0.png"
+      ],
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy12_hit": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. An original little windmill bug, with a distinctly three-lobed mint-emerald propeller around a tiny jade bug body with tiny dark eyes. Three wide clearly separated round propeller blades and tiny antenna nubs. Saturated teal green, deep green shade, no white cloud-like lobes. The propeller is the very clear silhouette. Second attachment is the exact approved neutral sprite. Hit frame, the same enemy tumbling clockwise 40–55 degrees with surprised shut or X eyes, preserving its core identifying silhouette and exact palette. No stars, impact effects or motion lines. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/enemy12_0.png"
+      ],
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy13_0": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. An original lightning jellyfish in rich raspberry pink, with tall soft pink dome, three dangling curly tentacles and one forked bright icy cyan electricity prong. Dark navy outline and tiny alert eyes. Keep its silhouette tall, floating and clearly tentacled. Vivid magenta rather than purple, no yellow. Idle frame A, balanced in its neutral midair posture. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy13_1": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. An original lightning jellyfish in rich raspberry pink, with tall soft pink dome, three dangling curly tentacles and one forked bright icy cyan electricity prong. Dark navy outline and tiny alert eyes. Keep its silhouette tall, floating and clearly tentacled. Vivid magenta rather than purple, no yellow. Second attachment is the exact approved neutral sprite. Idle frame B, keep the same pose size, palette, viewpoint and identity, introducing one clearly readable small idle movement (a little tilt/flex or wing stroke) and a subtle change in expression. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/enemy13_0.png"
+      ],
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy13_hit": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. An original lightning jellyfish in rich raspberry pink, with tall soft pink dome, three dangling curly tentacles and one forked bright icy cyan electricity prong. Dark navy outline and tiny alert eyes. Keep its silhouette tall, floating and clearly tentacled. Vivid magenta rather than purple, no yellow. Second attachment is the exact approved neutral sprite. Hit frame, the same enemy tumbling clockwise 40–55 degrees with surprised shut or X eyes, preserving its core identifying silhouette and exact palette. No stars, impact effects or motion lines. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/enemy13_0.png"
+      ],
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy14_0": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. An original balloon bat, a smooth inflated peach-orange oblong balloon body, two tiny rubbery scalloped side wings, two small pointed ears and tiny navy eyes. Dominant warm coral-orange with red-orange shading, no gold. A horizontally winged silhouette around a smooth air balloon, no head/body separation or cloud scallops. Idle frame A, balanced in its neutral midair posture. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy14_1": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. An original balloon bat, a smooth inflated peach-orange oblong balloon body, two tiny rubbery scalloped side wings, two small pointed ears and tiny navy eyes. Dominant warm coral-orange with red-orange shading, no gold. A horizontally winged silhouette around a smooth air balloon, no head/body separation or cloud scallops. Second attachment is the exact approved neutral sprite. Idle frame B, keep the same pose size, palette, viewpoint and identity, introducing one clearly readable small idle movement (a little tilt/flex or wing stroke) and a subtle change in expression. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/enemy14_0.png"
+      ],
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy14_hit": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. An original balloon bat, a smooth inflated peach-orange oblong balloon body, two tiny rubbery scalloped side wings, two small pointed ears and tiny navy eyes. Dominant warm coral-orange with red-orange shading, no gold. A horizontally winged silhouette around a smooth air balloon, no head/body separation or cloud scallops. Second attachment is the exact approved neutral sprite. Hit frame, the same enemy tumbling clockwise 40–55 degrees with surprised shut or X eyes, preserving its core identifying silhouette and exact palette. No stars, impact effects or motion lines. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/enemy14_0.png"
+      ],
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy15_0": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. An original fog wisp ghost with a deep sea-green and gray-sage wispy hood, large teardrop body tapering left to one curling tail, eyes in the hood. Soft faded mint outer glow within crisp navy silhouette. Distinct drooping tapered silhouette. Desaturated sage/gray-green rather than bright cyan, no legs, cloud lobes or white fill. Idle frame A, balanced in its neutral midair posture. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy15_1": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. An original fog wisp ghost with a deep sea-green and gray-sage wispy hood, large teardrop body tapering left to one curling tail, eyes in the hood. Soft faded mint outer glow within crisp navy silhouette. Distinct drooping tapered silhouette. Desaturated sage/gray-green rather than bright cyan, no legs, cloud lobes or white fill. Second attachment is the exact approved neutral sprite. Idle frame B, keep the same pose size, palette, viewpoint and identity, introducing one clearly readable small idle movement (a little tilt/flex or wing stroke) and a subtle change in expression. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/enemy15_0.png"
+      ],
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy15_hit": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. An original fog wisp ghost with a deep sea-green and gray-sage wispy hood, large teardrop body tapering left to one curling tail, eyes in the hood. Soft faded mint outer glow within crisp navy silhouette. Distinct drooping tapered silhouette. Desaturated sage/gray-green rather than bright cyan, no legs, cloud lobes or white fill. Second attachment is the exact approved neutral sprite. Hit frame, the same enemy tumbling clockwise 40–55 degrees with surprised shut or X eyes, preserving its core identifying silhouette and exact palette. No stars, impact effects or motion lines. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/enemy15_0.png"
+      ],
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy16_0": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. An original small sharp-beaked sky crow, charcoal/dark navy dominant plumage with slate-blue highlight, a single angular terracotta beak pointing right, one pointed backward swept wing and two sharp tail feathers. One angular small eye. Compact diagonal silhouette, distinct sharp contours, no gold or other bird character. Idle frame A, balanced in its neutral midair posture. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy16_1": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. An original small sharp-beaked sky crow, charcoal/dark navy dominant plumage with slate-blue highlight, a single angular terracotta beak pointing right, one pointed backward swept wing and two sharp tail feathers. One angular small eye. Compact diagonal silhouette, distinct sharp contours, no gold or other bird character. Second attachment is the exact approved neutral sprite. Idle frame B, keep the same pose size, palette, viewpoint and identity, introducing one clearly readable small idle movement (a little tilt/flex or wing stroke) and a subtle change in expression. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/enemy16_0.png"
+      ],
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "enemy16_hit": {
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. An original small sharp-beaked sky crow, charcoal/dark navy dominant plumage with slate-blue highlight, a single angular terracotta beak pointing right, one pointed backward swept wing and two sharp tail feathers. One angular small eye. Compact diagonal silhouette, distinct sharp contours, no gold or other bird character. Second attachment is the exact approved neutral sprite. Hit frame, the same enemy tumbling clockwise 40–55 degrees with surprised shut or X eyes, preserving its core identifying silhouette and exact palette. No stars, impact effects or motion lines. Single whole enemy, centered, left-lit. Design target 72 × 80 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/enemy16_0.png"
+      ],
+      "content_size": [
+        68,
+        76
+      ]
+    },
+    "fx_star_1": {
+      "size": [
+        32,
+        32
+      ],
+      "anchor": [
+        16,
+        16
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use both attachments, and clone image two's approved four-point icy-white sparkle as the exact source pose. Trace its same medium cyan blue outline and very pale cyan/white gradient, with a slight clockwise tilt and no new elements. This effect specifically uses a cyan/teal stroke as in image two, never dark navy, black or gold. Single tiny rounded four-point magic glint isolated on true alpha. No mascot, other particles, watermarks or words. Design target 32 × 32 px.",
+      "additional_references": [
+        "art/source/fx_star_0.png"
+      ],
+      "content_size": [
+        26,
+        26
+      ]
+    },
+    "fx_star_2": {
+      "size": [
+        32,
+        32
+      ],
+      "anchor": [
+        16,
+        16
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Second attachment is the approved cold white and pale cyan four-point double-jump sparkle. Final fade, same four points and cold palette, smaller and clearly less opaque, no gold. Design target 32 × 32 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/fx_star_0.png"
+      ],
+      "content_size": [
+        18,
+        18
+      ],
+      "opacity": 0.62
+    },
+    "fx_spark": {
+      "size": [
+        56,
+        48
+      ],
+      "anchor": [
+        28,
+        24
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. A single bold icy-aqua and cold white graphic impact burst with three angular rays, a small violet-blue underside and a medium cyan keyline. Unique jagged impact silhouette, no gold, no round coins, no words. Design target 56 × 48 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow."
+    },
+    "fx_dust": {
+      "size": [
+        64,
+        36
+      ],
+      "anchor": [
+        32,
+        18
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Reference the supplied icon_1024.png solely for its pale sky-side hues. Render one abstract low flat plume of pale icy blue aerosol moving out sideways from a landing, simple faint smudges and two tiny blurred powder wisps. Width roughly twice the height. This effect contains no figures, mascot, creature, body, arm, eye, face, mouth, cloud outline, shadows cast on the ground, golden color, text or watermark. Soft transparent outline-free edges. Isolate the pale cyan light mist on real alpha. Design target 64 × 36 px."
+    },
+    "fx_score_bg": {
+      "size": [
+        96,
+        40
+      ],
+      "anchor": [
+        48,
+        20
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. A small rounded horizontal icy-blue translucent pill base for score feedback, subtle blue border and transparent outer glow. Smooth simple fill to support overlay text later. Empty, no lettering or digits, not gold. Design target 96 × 40 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow."
+    },
+    "bg_morning_clouds": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Transparent PNG portrait 3:4 mid-distance cloud layer for vertical parallax. Draw only three large delicate mid-distance cool pale teal-blue translucent ribbons, elongated asymmetric fading bands of mist with tapering wispy sides and soft defocused edges, translucent and low contrast. Space them far apart, with most canvas genuinely transparent and a clear empty strip near both top and bottom. NO navy keylines for these clouds, no chunky rounded white puffs, colored sky fill, points, stars, gold, hard ground, or characters. Design target 768 × 1024 px.",
+      "kind": "parallax"
+    },
+    "bg_day_sky": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. The first attached image is the general art direction for a soft cartoony sky. Follow the second attached approved morning sky for the extremely quiet composition and sparse round dots. Output a nearly empty seamless background color wash in portrait 3:4 ratio, 768 × 1024 px, opaque. Use a clear bright washed powder-blue sky, predominantly cool pale blue from end to end with slightly brighter whites toward the center. Make smooth uninterrupted color fields, only three very tiny pale-cyan round pinpoints, no other illustrated elements. Absolutely no cloud shapes, scallops, white puffs, horizontal bands, characters, silhouettes, particles, specks, sparkles, horizon, text, or warm yellow/gold; separate cloud imagery is supplied in another layer. Keep the upper edge and lower edge in matching colors. No typography, logos or watermarks.",
+      "kind": "background",
+      "additional_references": [
+        "art/source/bg_morning_sky.png"
+      ]
+    },
+    "bg_day_clouds": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Transparent PNG portrait 3:4 mid-distance cloud layer for vertical parallax. Draw only three large delicate mid-distance soft light periwinkle and hazy blue ribbons, elongated asymmetric fading bands of mist with tapering wispy sides and soft defocused edges, translucent and low contrast. Space them far apart, with most canvas genuinely transparent and a clear empty strip near both top and bottom. NO navy keylines for these clouds, no chunky rounded white puffs, colored sky fill, points, stars, gold, hard ground, or characters. Design target 768 × 1024 px.",
+      "kind": "parallax"
+    },
+    "bg_dusk_sky": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. The first attached image is the general art direction for a soft cartoony sky. Follow the second attached approved morning sky for the extremely quiet composition and sparse round dots. Output a nearly empty seamless background color wash in portrait 3:4 ratio, 768 × 1024 px, opaque. Use muted lavender above and a delicate dusty pink-lilac center, a gentle cool blue-lavender vertical repeat. Make smooth uninterrupted color fields, only three very tiny pale-cyan round pinpoints, no other illustrated elements. Absolutely no cloud shapes, scallops, white puffs, horizontal bands, characters, silhouettes, particles, specks, sparkles, horizon, text, or warm yellow/gold; separate cloud imagery is supplied in another layer. Keep the upper edge and lower edge in matching colors. No typography, logos or watermarks.",
+      "kind": "background",
+      "additional_references": [
+        "art/source/bg_morning_sky.png"
+      ]
+    },
+    "bg_dusk_clouds": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Transparent PNG portrait 3:4 mid-distance cloud layer for vertical parallax. Draw only three large delicate mid-distance dusty periwinkle, pale mauve and lilac ribbons, elongated asymmetric fading bands of mist with tapering wispy sides and soft defocused edges, translucent and low contrast. Space them far apart, with most canvas genuinely transparent and a clear empty strip near both top and bottom. NO navy keylines for these clouds, no chunky rounded white puffs, colored sky fill, points, stars, gold, hard ground, or characters. Design target 768 × 1024 px.",
+      "kind": "parallax"
+    },
+    "bg_night_sky": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. The first attached image is the general art direction for a soft cartoony sky. Follow the second attached approved morning sky for the extremely quiet composition and sparse round dots. Output a nearly empty seamless background color wash in portrait 3:4 ratio, 768 × 1024 px, opaque. Use muted periwinkle and indigo dusk-to-night tones with a restful blue-violet center. Make smooth uninterrupted color fields, only three very tiny pale-cyan round pinpoints, no other illustrated elements. Absolutely no cloud shapes, scallops, white puffs, horizontal bands, characters, silhouettes, particles, specks, sparkles, horizon, text, or warm yellow/gold; separate cloud imagery is supplied in another layer. Keep the upper edge and lower edge in matching colors. No typography, logos or watermarks.",
+      "kind": "background",
+      "additional_references": [
+        "art/source/bg_morning_sky.png"
+      ]
+    },
+    "bg_night_clouds": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Transparent PNG portrait 3:4 mid-distance cloud layer for vertical parallax. Draw only three large delicate mid-distance dim lavender-slate and periwinkle-blue ribbons, elongated asymmetric fading bands of mist with tapering wispy sides and soft defocused edges, translucent and low contrast. Space them far apart, with most canvas genuinely transparent and a clear empty strip near both top and bottom. NO navy keylines for these clouds, no chunky rounded white puffs, colored sky fill, points, stars, gold, hard ground, or characters. Design target 768 × 1024 px.",
+      "kind": "parallax"
+    },
+    "ui_title_bg": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Full-bleed opaque 3:4 title-screen background. Override prefix transparency and foreground keyline for distant background. Low contrast cyan and misty light blue sky with a small dreamy original floating island and pale wispy cloudy scenery clustered across the lower fifth and outer corners. Leave central and upper two thirds of the composition airy and quiet for title and controls. No protagonist, no logo, letters or stars, no gold or existing IP. Design target 768 × 1024 px.",
+      "kind": "background"
+    },
+    "ui_btn_primary": {
+      "size": [
+        216,
+        72
+      ],
+      "anchor": [
+        108,
+        36
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. A wide standalone blank rounded rectangular primary button backplate. Saturated medium cyan/sky-blue with darker cobalt-blue navy edges, gentle upper-left highlight and a simple smooth central fill. Long straight center section, convex rounded corners. Nothing printed and no pictogram. Design target 216 × 72 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "slice": [
+        40,
+        22,
+        40,
+        22
+      ]
+    },
+    "ui_btn_secondary": {
+      "size": [
+        216,
+        72
+      ],
+      "anchor": [
+        108,
+        36
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. A matching standalone blank rounded secondary button backplate. If provided, image two is the approved model for proportions and line weight. Cool pale lavender-blue fill and a restrained navy outline, top-left glint. Same flat center and soft pill corners. No icons or text. Design target 216 × 72 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/ui_btn_primary.png"
+      ],
+      "slice": [
+        40,
+        22,
+        40,
+        22
+      ]
+    },
+    "ui_panel": {
+      "size": [
+        384,
+        256
+      ],
+      "anchor": [
+        192,
+        128
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. A wide empty UI shell for pause and result screens, softly rounded large rectangle with ivory-cool white center, very pale blue rim, deep navy neatly finished double-layered edges and a restrained blue corner gloss. Flat empty center area. No letters, icons, tabs or decorations in the center. Design target 384 × 256 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "slice": [
+        56,
+        54,
+        56,
+        54
+      ]
+    },
+    "ui_icon_medal": {
+      "size": [
+        48,
+        48
+      ],
+      "anchor": [
+        24,
+        24
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. A HUD-size isolated round minted coin with internal raised five-point star. Second attachment shows exact approved coin design; use that round golden coin and thick navy contour. No additional badge or gold adornment. Design target 48 × 48 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/medal_0.png"
+      ]
+    },
+    "ui_icon_life": {
+      "size": [
+        48,
+        48
+      ],
+      "anchor": [
+        24,
+        24
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. A single rose-pink heart life icon with thin deep navy contour and the same upper-left glints as the second reference HUD icon, shaded coral red toward the bottom. No circular backing, face or text. Design target 48 × 48 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/ui_icon_pause.png"
+      ]
+    },
+    "ui_icon_time": {
+      "size": [
+        48,
+        48
+      ],
+      "anchor": [
+        24,
+        24
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. A single small powder-blue stopwatch icon with a simple white dial, two dark hands, no digits, small blue top stem and navy keyline. Use the second reference HUD icon's line weight and colors. Design target 48 × 48 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/ui_icon_pause.png"
+      ]
+    },
+    "ui_joy_base": {
+      "size": [
+        128,
+        128
+      ],
+      "anchor": [
+        64,
+        64
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Single circular floating joystick base, icy lavender tinted semi-transparent fill ring, slightly darker blue-violet rim and broad quiet open center. No directional arrows, knob, text, or dots. Contrasts on light cyan near-white. Design target 128 × 128 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow."
+    },
+    "ui_joy_knob": {
+      "size": [
+        64,
+        64
+      ],
+      "anchor": [
+        32,
+        32
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use icon_1024.png for navy keylines and glossy painted top-left glints, and reference image two for the floating touch controller's exact violet-blue finish. Draw a strictly overhead-view single circular lavender-blue thumbstick thumb cap, shown as one flat round button/disk with navy ring and a simple curved top-left glint on the cap, same style as the blue joystick base. The entire silhouette is one simple circle. No stem, stick, bottom base, foot, knob shaft, undercut, directional arrows, character, lettering, watermarks or cast shadow. Nothing outside the circle except real transparency. Design target 64 × 64 px.",
+      "additional_references": [
+        "art/source/ui_joy_base.png"
+      ]
+    },
+    "ui_joy_dir_left": {
+      "size": [
+        36,
+        36
+      ],
+      "anchor": [
+        18,
+        18
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. One filled broad simple icy pale-blue rounded directional arrow pointing diagonally UP-LEFT pointing toward the upper left corner. Dark blue outline, light ice-cyan fill. Only one solid arrow and no other symbols. If attached, use the second image to match the center arrow shape, line weight and colors. Design target 36 × 36 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/ui_joy_dir_center.png"
+      ]
+    },
+    "ui_joy_dir_center": {
+      "size": [
+        36,
+        36
+      ],
+      "anchor": [
+        18,
+        18
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. One filled broad simple icy pale-blue rounded directional arrow pointing straight UP, arrowhead pointing at the top center. Dark blue outline, light ice-cyan fill. Only one solid arrow and no other symbols.  Design target 36 × 36 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow."
+    },
+    "ui_joy_dir_right": {
+      "size": [
+        36,
+        36
+      ],
+      "anchor": [
+        18,
+        18
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. One filled broad simple icy pale-blue rounded directional arrow pointing diagonally UP-RIGHT pointing toward the upper right corner. Dark blue outline, light ice-cyan fill. Only one solid arrow and no other symbols. If attached, use the second image to match the center arrow shape, line weight and colors. Design target 36 × 36 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "additional_references": [
+        "art/source/ui_joy_dir_center.png"
+      ]
+    },
+    "ui_lock": {
+      "size": [
+        48,
+        48
+      ],
+      "anchor": [
+        24,
+        24
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. A single slate/denim blue padlock icon, closed navy shackle and softly rounded azure body, shallow blue lower-right shade. One clear simple keyhole. No circular background or letters. Design target 48 × 48 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow."
+    },
+    "ui_star": {
+      "size": [
+        48,
+        48
+      ],
+      "anchor": [
+        24,
+        24
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. A single cool lavender-blue five-point level-selection badge star, soft rounded points, narrow deep blue outline, lilac highlight upper left. Non-metallic, no warm gold, amber, orange, words or circle. Design target 48 × 48 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow."
+    },
+    "share_500x400": {
+      "size": [
+        500,
+        400
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Design full-bleed 5:4 landscape sharing image for the original cloud game, no typography. Use the attached icon as the exact ivory scalloped cloud mascot identity: navy keyline, pink cheeks, dark glossy eyes, white top-left glints and periwinkle shadow. Show the mascot cheerfully jumping towards an original small floating grass sky island with airy cyan/blue sky and subdued pale cloud wisps. Distinct crisp foreground and simple inviting silhouette, gentle upper-left light. No words, watermark, yellow stars or graphics over the illustration. Solid finished backdrop for this release art overrides the prefix transparency. Design target 500 × 400 px.",
+      "kind": "release"
+    },
+    "fx_coin": {
+      "size": [
+        48,
+        64
+      ],
+      "anchor": [
+        24,
+        32
+      ],
+      "reuse": "medal_0"
     }
   }
 }
