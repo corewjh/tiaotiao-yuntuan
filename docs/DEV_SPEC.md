@@ -22,6 +22,7 @@
 - 主循环：`requestAnimationFrame` 累加真实时间，按 **60 ms 定步长**推进逻辑（单帧最多补 5 步防卡死），渲染用插值。
 - 关卡数据：`data/levels.json` 原样使用（格式 `{ "关卡号": [[x, y, type, param], ...] }`，当前有原版第 0/2/4/6 关）。
 - 主包 ≤ 4 MB；以后的关卡和美术走分包。
+- AppID：`wxab026ea34cb20a55`（个人主体小游戏），写进 `minigame/project.config.json` 的 `appid`，`compileType` 为 `game`，不使用云开发。需求方用微信开发者工具「导入项目」选 `minigame/` 目录。
 
 ## 3. 建议目录
 ```
