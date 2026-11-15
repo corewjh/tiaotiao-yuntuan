@@ -13,6 +13,7 @@
 | `AGENTS.md` | Codex 必读的硬性规则 |
 | `docs/DEV_SPEC.md` | 开发要求、里程碑、验收标准 |
 | `docs/GAME_RULES.md` | 玩法和数值唯一准绳 |
+| `docs/PROTOTYPE_DIFFS.md` | 原型与原版的全部差异 |
 | `docs/ASSETS.md` | 素材清单与图像模型生成流程 |
 | `docs/AUDIT.md` | 原型对照源码的修正记录 |
 | `docs/REVERSE_REPORT.md` | 原版逆向拆解报告 |
@@ -26,4 +27,4 @@
 - 触屏：可视区下方浮动摇杆，左右推移动，上推（按角度分左/中/右）二段跳
 
 ## 说明
-原版 jar 包与反编译源码因版权原因不入库。
+原版 jar 包与反编译源码因版权原因不入库；开发时放在本地 `reference/` 目录（已 gitignore）供核对。
