@@ -165,3 +165,9 @@ M3 素材和音频已提前入库，M1 直接用正式素材，不再用几何�
 - 实现状态 13 自动上升（GAME_RULES §7「自动上升」）。
 - 新增 `data/trial_rise_level0.json`：原版第 0 关下半 + 原版 Boss 关顶段（−3 旗、−4 行、勋章路径）。M1 期间用它替换第 1 关的数据；其余 3 关不变。正式 24 关设计时再删。
 - 补测试：越过 −4 行进入上升；上升中每帧 y −5、可横移、能吃勋章；落到终点行才结算。
+
+### 分享（M1.3）
+- 启动时调用 `wx.showShareMenu({ withShareTicket: false, menus: ['shareAppMessage', 'shareTimeline'] })`，让右上角「…」菜单里的「转发给朋友」「分享到朋友圈」可用。
+- `wx.onShareAppMessage` 与 `wx.onShareTimeline` 返回标题「跳跳云团：你能跳多高？」和分享图。分享图用 `art/share_500x400.jpg` 复制到 `minigame/assets/share.jpg`（主包，约 5:4）。
+- 结算页暂不加主动分享按钮。
+- 注意：体验版分享出去的卡片，只有体验成员能打开。
