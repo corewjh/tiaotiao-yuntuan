@@ -15,13 +15,6 @@ interface Button { action: Action; label: string; x: number; y: number; w: numbe
 const CENTER = DESIGN_WIDTH / 2;
 const BUTTON_HEIGHT = 92;
 const START: Button = { action: "start", label: "start", x: CENTER, y: 640, w: 334 };
-const SELECT: Button[] = [
-  { action: 1, label: "level0", x: 225, y: 442, w: 272 },
-  { action: 4, label: "level2", x: 543, y: 442, w: 272 },
-  { action: 7, label: "level4", x: 225, y: 574, w: 272 },
-  { action: 10, label: "level6", x: 543, y: 574, w: 272 },
-  { action: "title", label: "back_title", x: CENTER, y: 714, w: 235, secondary: true },
-];
 const OUTCOME: Button[] = [
   { action: "retry", label: "retry", x: 230, y: 554, w: 254 },
   { action: "select", label: "back_select", x: 538, y: 554, w: 254, secondary: true },
@@ -32,7 +25,7 @@ const PAUSE: Button[] = [
   { action: "title", label: "home", x: CENTER, y: 696, w: 312, secondary: true },
 ];
 const MENU_BUTTONS: Partial<Record<Scene, readonly Button[]>> = {
-  title: [START], select: SELECT, paused: PAUSE,
+  title: [START], paused: PAUSE,
   clear: OUTCOME.map(button => ({ ...button, y: 780 })), gameover: OUTCOME,
 };
 
@@ -104,8 +97,6 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
                          settlement: Readonly<Settlement> | null) {
   if (scene === "title") {
     drawTitle(ctx, art, titleTime);
-  } else if (scene === "select") {
-    art.sprite(ctx, "txt_choose", CENTER, 300);
   } else if (scene === "paused") {
     art.panel(ctx, 68, 242, 632, 538, "ui_pause_panel");
     art.sprite(ctx, "txt_paused", CENTER, 345);

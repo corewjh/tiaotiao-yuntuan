@@ -1,6 +1,6 @@
 import { LEVELS } from "./core/levels.ts";
 import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS } from "./core/constants.ts";
-import { recordClear } from "./core/progress.ts";
+import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
 import { fastForwardSettlement } from "./core/score.ts";
 import type { World } from "./core/types.ts";
 import { createWorld, stepWorld } from "./core/world.ts";
@@ -11,6 +11,8 @@ import { platform, useDevKeyboard } from "./platform/wx.ts";
 import type { TouchEvent } from "./platform/wx.ts";
 import { Artwork, DESIGN_HEIGHT, DESIGN_WIDTH, TONES } from "./render/artwork.ts";
 import { drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
+import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
+import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
 import { actionAt, drawBubble, drawLoading, drawMenu, MUSIC_BUBBLE, PAUSE_BUBBLE } from "./scenes/menu.ts";
 import type { Action, Bubble, Scene } from "./scenes/menu.ts";
 
@@ -22,7 +24,9 @@ const art = new Artwork();
 const controls = new Controller();
 const audio = createAudio();
 const devKeyboard = useDevKeyboard();
+const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
 const progress = loadProgress();
+const selection: Selection = { page: 0, unlockAll: false, showFinalRequirements: false };
 let scene: Scene = "loading";
 let level = LEVELS[0];
 let world: World | null = null;
@@ -71,7 +75,7 @@ platform.onWindowResize?.(() => {
 
 function startLevel(id: number) {
   const selected = LEVELS.find(entry => entry.id === id);
-  if (!selected || !progress[id].unlocked) return;
+  if (!selected || (!progress[id].unlocked && !selection.unlockAll)) return;
   level = selected;
   world = createWorld(level.rows, undefined, level.kind === "boss");
   scene = "playing";
@@ -122,11 +126,35 @@ function choose(action: Action) {
   }
 }
 
+function chooseStage(action: SelectAction) {
+  if (action === "previous" || action === "next") {
+    selection.page += action === "next" ? 1 : -1;
+  } else if (action === "unlockAll") {
+    selection.unlockAll = !selection.unlockAll;
+  } else if (action === "closeRequirements") {
+    selection.showFinalRequirements = false;
+  } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
+    selection.showFinalRequirements = true;
+  } else {
+    choose(action);
+    return;
+  }
+  audio.play("ui_tap");
+}
+
 platform.onTouchStart(({ changedTouches }) => {
   const active = activeScene();
   for (const touch of changedTouches) {
     const x = touch.clientX - screen.x;
     const y = touch.clientY - screen.y;
+    if (active === "select") {
+      const action = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale);
+      if (action !== undefined) {
+        chooseStage(action);
+        return;
+      }
+      continue;
+    }
     const action = actionAt(active, x / screen.scale, y / screen.scale, screen.music, screen.pause);
     if (action) {
       choose(action);
@@ -208,6 +236,7 @@ function render(alpha: number) {
   context.translate(x, y);
   context.scale(scale, scale);
   if (active === "loading" || active === "error") drawLoading(context, art, active);
+  else if (active === "select") drawLevelSelect(context, art, selection, progress, devBuild);
   else drawMenu(context, art, active, titleTime, world?.settlement ?? null);
   if (active === "title") {
     drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
