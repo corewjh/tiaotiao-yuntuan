@@ -60,7 +60,7 @@
 | `plat_move` | 0（param>0） | 同上但带浅蓝色，表示会动 |
 | `plat_vanish` + `plat_vanish_0..2` | 1 | 灰白、有裂纹的薄云；3 帧消散动画 |
 | `plat_spike` | 2 | 顶面正常云块，**底部一排明显的尖刺**（深紫/深灰） |
-| `plat_spring` + `plat_spring_pressed` | 3 | 云块上装弹簧，正常/压缩两帧 |
+| `plat_spring_0..2` | 3 | **整块弹跳板**，与 `plat_normal` 同宽同高（碰撞仍 46×18 原版像素），一眼看出“会弹”：原创造型（如果冻云鼓、弹力云垫），不要画成原版的红色蹦床。3 帧：0 平常、1 压下（整体压扁约 25%）、2 弹起（向上鼓起）。旧的 `plat_spring` / `plat_spring_pressed`（云上小弹簧）作废 |
 | `plat_goal` | 0（param=−5） | 顶部终点行的金边云 |
 
 ### 4.3 环与道具
@@ -93,6 +93,9 @@
 | `ui_icon_medal` `ui_icon_life` `ui_icon_time` `ui_icon_pause` | HUD 图标 |
 | `ui_joy_base` `ui_joy_knob` `ui_joy_dir` | 摇杆底盘、摇杆头、左/中/右二段跳方向提示 |
 | `ui_lock` `ui_star` | 选关页锁和标记（如需要） |
+| `ui_icon_music_on` `ui_icon_music_off` | 音乐开关：音符/喇叭图标；关闭态在同一图标上加斜杠禁止标志。与其他 HUD 图标同尺寸同风格 |
+| `ui_progress_track` `ui_progress_fill` `ui_progress_marker` | 右侧高度进度条：竖向细槽（约半屏高）、填充、小云团子头像标记 |
+| `ui_inv_track` `ui_inv_fill` | 顶部无敌计时条：横向槽和填充（彩虹/星光感，与光球呼应） |
 
 ### 4.8 发布用图
 - 小游戏图标：直接用 `art/style/icon_1024.png` 缩放（已有 144 版 `icon_144.png`），不要重新生成
