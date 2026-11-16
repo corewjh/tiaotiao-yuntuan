@@ -1,0 +1,80 @@
+// GAME_RULES §1 and DEV_SPEC §2.
+export const TICK_MS = 60;
+export const MAX_FRAME_STEPS = 5;
+export const VIEW = 128;
+export const CAMERA_LINE = 0.41;
+// 240 × 320 reference version, ac.java:94–95. Art uses its own design size.
+export const ORIGINAL_WIDTH = 240;
+export const ORIGINAL_HEIGHT = 320;
+
+// GAME_RULES §2, PROTOTYPE_DIFFS B3. Default role, ac.java:112 and q.java:474–555.
+const RISE_BOXES = [[28, 27], [28, 29], [29, 27]] as const;
+export const PLAYER_BOX_PIXELS = {
+  rise: RISE_BOXES, spring: RISE_BOXES, double: RISE_BOXES,
+  boost: [[29, 36]], fall: [[29, 33]], hurt: [[35, 37]], dead: [[31, 33]],
+} as const;
+
+// GAME_RULES §3–4. Boost advances gravity immediately (q.java:211–223).
+export const GRAVITY = 1;
+export const FALL_CAP = 7;
+export const JUMP = { rise: -9, spring: -13, boost: -19, double: -5, triple: -7 } as const;
+export const TAKEOFF_SPEED_FRAMES = 2;
+export const WALK = 2;
+export const RUN = 4;
+export const COAST_DECAY = 1;
+export const COAST_INTERVAL = 2;
+export const LAND_WINDOW = 8;
+export const LAND_BASE = 2;
+export const PLATFORM_OFFSET = 3; // B4, c.java:143,157,169,183,707.
+export const UNDERSIDE_BUFFER = 10;
+
+// GAME_RULES §5, §6, §9 and PROTOTYPE_DIFFS B5. ac.java:107; c.java:73–76.
+export const OBJECT = {
+  platform: 0, vanish: 1, spike: 2, spring: 3, boost: 4, ring: 5, medal: 7, orb: 9,
+  firstEnemy: 10, lastEnemy: 16, finishFlag: 17,
+} as const;
+export const MARKER = { start: -1, checkpoint: -2, upperCheckpoint: -3, goal: -5 } as const;
+export const OBJECT_BOX_PIXELS: Readonly<Record<number, readonly [number, number]>> = {
+  0: [46,18], 1: [46,18], 2: [46,18], 3: [46,18], 4: [67,20], 5: [70,20],
+  7: [21,21], 9: [22,22], 10: [41,38], 11: [41,35], 12: [28,26], 13: [59,37],
+  14: [26,52], 15: [32,37], 16: [31,47], 17: [56,68],
+};
+export const PATROL_SPEED = 1; // B6, c.java:79–99, including the turn after crossing an endpoint.
+export const PATROL_ABOVE_PX = 65; // B6, c.java:63–71.
+export const VANISH_TICKS = 49;
+export const VANISH_VISIBLE_TICKS = 3; // B10, c.java:430–441.
+export const SPRING_PRESSED_TICKS = 3;
+export const RING_BREAK_TICKS = 3;
+export const RING_VERTICAL_PADDING = 6;
+export const RING_POINTS = [[3,1000], [6,800], [9,600], [Infinity,400]] as const;
+export const INVINCIBLE_TICKS = 160;
+export const ENEMY_HIT_X = 3;
+export const ENEMY_HIT_Y = 0;
+export const ENEMY_HIT_GRAVITY = 2;
+export const ENEMY_HIT_TURN = Math.PI; // c.java:357–361, two directions alternate.
+
+// GAME_RULES §7 and §8 (HUD clock and A1–A5 only).
+export const BLINK_TICKS = 50;
+export const HURT_SPEED = -6;
+export const DEATH_SPEED = -13;
+export const DEATH_MARGIN = 20;
+export const MEDAL_LOSS = 10;
+export const SMALL_SCATTER = 4;
+export const INITIAL_LIVES = 3;
+export const EXTRA_LIFE_MEDALS = 50;
+export const INITIAL_SECONDS = 300;
+export const TICKS_PER_SECOND = 16;
+export const WARNING_SECONDS = 10;
+export const MEDAL_POINTS = 100;
+export const ENEMY_POINTS = 2000;
+export const TIME_BONUS_MAX = 12000;
+export const TIME_BONUS_PER_SECOND = 100;
+
+// B1/B2/B9. These animation coordinates are in the original screen's pixel space.
+export const CHECKPOINT_CAMERA_LINE = 0.9; // x.java:2185–2187.
+export const COMBO_LABEL = { offset: 26, velocity: -20, gravity: 5, visible: 30 } as const; // q.java:625–653
+export const SCATTER = { min: 5, max: 60, slow: 6, fast: 12, precision: 100, margin: 30 } as const; // g.java:24–60
+
+// GAME_RULES §10. TODO(verify): confirm the joystick thresholds on a device.
+export const JOYSTICK = { area: 136, radius: 55, knob: 22, horizontal: 0.35, jump: -0.55, rearm: -0.35,
+  angle: Math.PI / 6 } as const;

@@ -1,0 +1,320 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import levels from "../data/levels.json" with { type: "json" };
+import { FALL_CAP, INITIAL_SECONDS } from "../minigame/src/core/constants.ts";
+import { advanceEffects } from "../minigame/src/core/effects.ts";
+import { objectBox } from "../minigame/src/core/objects.ts";
+import { canDoubleJump, playerBox } from "../minigame/src/core/player.ts";
+import { addMedal, scoreOnClear } from "../minigame/src/core/score.ts";
+import { NO_INPUT } from "../minigame/src/core/types.ts";
+import type { InputSnapshot, LevelRows, PlayerState, World } from "../minigame/src/core/types.ts";
+import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
+import { Controller } from "../minigame/src/input/controller.ts";
+
+function fixture(rows: LevelRows = []) {
+  return createWorld([[0, 600, 0, -1], [0, 92, 0, -5], ...rows], () => 0.5);
+}
+
+function pose(world: World, x: number, y: number, state: PlayerState, vy: number) {
+  Object.assign(world.player, {
+    x, y, px: x, py: y, state, vy, vx: 0, coast: 0, age: 0, heldGravity: 0, landed: false,
+  });
+  world.camera = world.previousCamera = y - 90;
+}
+
+const step = (world: World, input: Partial<InputSnapshot> = {}) => stepWorld(world, { ...NO_INPUT, ...input });
+
+function toApex(world: World) {
+  const p = world.player;
+  for (let frame = 0; frame < 30 && p.vy < 0; frame++) step(world);
+  assert.ok(p.vy >= 0, "jump reached its apex");
+  return p.y;
+}
+
+test("ordinary jump rises 54 units with two equal starting steps", () => {
+  const w = fixture();
+  const start = w.player.y;
+  step(w);
+  assert.equal(w.player.y, start - 9);
+  step(w);
+  assert.equal(w.player.y, start - 18);
+  assert.equal(start - toApex(w), 54);
+});
+
+test("spring lands at the original offset and rises 104 units", () => {
+  const w = fixture([[40, 244, 3, 0]]);
+  pose(w, 50, 242, "fall", 5);
+  step(w);
+  assert.equal(w.player.y, 249);
+  assert.equal(w.player.vy, -13);
+  assert.deepEqual(w.sounds, ["spring"]);
+  assert.equal(249 - toApex(w), 104);
+});
+
+test("boost triggers on the ascending head, rises 190, and awards points only once", () => {
+  const w = fixture([[40, 400, 4, 0]]);
+  pose(w, 57, 423, "rise", -8);
+  step(w);
+  assert.equal(w.player.y, 398);
+  assert.equal(w.player.vy, -19);
+  assert.equal(w.score, 1000);
+  pose(w, 57, 423, "rise", -8);
+  step(w);
+  assert.equal(w.player.vy, -19);
+  assert.equal(w.score, 1000);
+  assert.equal(398 - toApex(w), 190);
+});
+
+test("fresh double jump uses a -5 trigger step, rises 20, and honors strict vy threshold", () => {
+  const w = fixture();
+  pose(w, 56, 410, "rise", -5);
+  step(w, { pressJump: "R" });
+  assert.equal(w.player.extraJumps, 0);
+  assert.equal(w.player.x, 56);
+  const y = w.player.y;
+  assert.equal(w.player.vy, -4);
+  step(w, { pressJump: "R" });
+  assert.equal(w.player.y, y - 5);
+  assert.equal(w.player.x, 58);
+  assert.equal(w.player.vy, -5);
+  assert.equal(y - toApex(w), 20);
+  assert.equal(canDoubleJump(w.player), false);
+});
+
+test("invincibility allows one extra jump with -7 speed and a 33-unit rise", () => {
+  const w = fixture();
+  pose(w, 56, 410, "fall", 1);
+  w.player.extraJumps = 1;
+  w.player.invincible = 100;
+  step(w, { pressJump: "M" });
+  assert.equal(w.player.y, 405);
+  assert.equal(w.player.vy, -7);
+  assert.equal(410 - toApex(w), 33);
+  assert.equal(canDoubleJump(w.player), false);
+});
+
+test("held keyboard and held upward joystick do not repeat the jump press", () => {
+  const c = new Controller();
+  c.keyDown({ code: "KeyW" });
+  assert.equal(c.take().pressJump, "M");
+  c.keyDown({ code: "KeyW" });
+  assert.equal(c.take().pressJump, null);
+  c.keyUp({ code: "KeyW" });
+  c.keyDown({ key: "w" });
+  assert.equal(c.take().pressJump, "M");
+  c.reset();
+  c.joystick.start(1, 100, 100);
+  c.move(1, 70, 60);
+  assert.equal(c.take().pressJump, "L");
+  c.move(1, 130, 60);
+  assert.equal(c.take().pressJump, null);
+  c.move(1, 100, 100);
+  c.move(2, 100, 65);
+  assert.equal(c.take().pressJump, null);
+  c.move(1, 100, 65);
+  assert.equal(c.take().pressJump, "M");
+});
+
+test("walking is 2 on press, 4 on the next held tick, and decays every even tick on release", () => {
+  const w = fixture();
+  pose(w, 50, 400, "fall", 0);
+  step(w, { pressR: true, heldR: true });
+  assert.deepEqual([w.player.x, w.player.vx], [52, 2]);
+  step(w, { heldR: true });
+  assert.deepEqual([w.player.x, w.player.vx, w.player.coast], [56, 4, 3]);
+  step(w);
+  assert.deepEqual([w.player.x, w.player.coast], [59, 3]);
+  step(w);
+  assert.deepEqual([w.player.x, w.player.coast], [62, 2]);
+  w.player.x = 127;
+  step(w, { heldR: true });
+  assert.deepEqual([w.player.x, w.player.vx, w.player.coast], [128, 0, 0]);
+});
+
+test("falling side contact is harmless, but feet in the window trigger 15-unit hurt hop", () => {
+  const w = fixture([[40, 300, 10, 0]]);
+  w.medals = 6;
+  pose(w, 48, 315, "fall", 4);
+  step(w);
+  assert.equal(w.medals, 6);
+  pose(w, 48, 297, "fall", 5);
+  w.player.blink = 20; // Enemy checks do not honor spike protection.
+  step(w);
+  assert.equal(w.player.y, 302);
+  assert.equal(w.player.state, "hurt");
+  assert.equal(w.player.vy, -6);
+  assert.equal(w.medals, 0);
+  assert.equal(w.coins.length, 4);
+  step(w, { pressJump: "M" });
+  assert.equal(w.player.y, 297);
+  assert.equal(w.player.extraJumps, 0);
+  assert.equal(302 - toApex(w), 15);
+});
+
+test("0-medal damage enters death without an extra movement, then advances at -12", () => {
+  const w = fixture([[40, 300, 10, 0]]);
+  pose(w, 48, 297, "fall", 5);
+  step(w);
+  const cam = w.camera;
+  assert.deepEqual([w.player.state, w.player.vy, w.player.y], ["dead", -13, 302]);
+  step(w, { pressR: true, pressJump: "R" });
+  assert.deepEqual([w.player.vy, w.player.y, w.player.x, w.camera], [-12, 290, 48, cam]);
+});
+
+test("ascending contact knocks an enemy away, with zero initial Y speed and +2 gravity", () => {
+  const w = fixture([[40, 300, 10, 0]]);
+  pose(w, 46, 324, "rise", -8);
+  step(w);
+  const enemy = w.objects.at(-1)!;
+  assert.deepEqual(enemy.hit, { age: 0, vx: 3, vy: 0 });
+  assert.equal(w.score, 2000);
+  step(w);
+  assert.deepEqual([enemy.x, enemy.y, enemy.hit?.vy], [43, 300, 2]);
+  step(w);
+  assert.deepEqual([enemy.x, enemy.y], [46, 302]);
+});
+
+test("invincible falling player knocks an enemy without bouncing", () => {
+  const w = fixture([[40, 300, 10, 0]]);
+  pose(w, 48, 297, "fall", 5);
+  w.player.invincible = 30;
+  step(w);
+  assert.deepEqual([w.player.state, w.player.y, w.player.vy], ["fall", 302, 6]);
+  assert.ok(w.objects.at(-1)?.hit);
+});
+
+test("a spike hurts from underneath and ignores blinking or invincible players", () => {
+  for (const protection of ["none", "blink", "invincible"] as const) {
+    const w = fixture([[40, 300, 2, 0]]);
+    pose(w, 48, 325, "rise", -8);
+    w.medals = 12;
+    if (protection !== "none") w.player[protection] = 40;
+    step(w);
+    if (protection === "none") {
+      assert.deepEqual([w.player.y, w.player.state, w.medals, w.coins.length], [298, "hurt", 2, 10]);
+      assert.deepEqual(w.sounds, ["spike", "hurt", "medal_scatter"]);
+    } else {
+      assert.equal(w.player.state, "rise");
+      assert.equal(w.medals, 12);
+    }
+  }
+});
+
+test("single-use score ring awards once and displays three break frames", () => {
+  const w = fixture([[40, 300, 5, 0]]);
+  pose(w, 58, 298, "fall", 1);
+  step(w);
+  const ring = w.objects.at(-1)!;
+  assert.equal(w.score, 1000);
+  assert.equal(ring.breaks, 3);
+  for (const n of [2,1,0]) {
+    pose(w, 58, 298, "fall", 1);
+    step(w);
+    assert.equal(ring.breaks, n);
+    assert.equal(w.score, 1000);
+  }
+  assert.equal(ring.consumed, true);
+});
+
+test("feet must clear the goal row, and the source time and medal bonuses are correct", () => {
+  const w = fixture([[60, 92, 17, 0]]);
+  pose(w, 60, 110, "rise", -8);
+  step(w);
+  assert.equal(w.result, "playing");
+  assert.ok(w.player.y - playerBox(w.player).height < 92);
+  pose(w, 60, 100, "rise", -8);
+  step(w);
+  assert.equal(w.player.y, 92);
+  assert.equal(w.result, "playing");
+  step(w);
+  assert.equal(w.result, "clear");
+  assert.equal(w.clearScore, 12000);
+  assert.equal(scoreOnClear(800, 4, 250), 8200);
+  assert.equal(scoreOnClear(800, 4, 0), 1200);
+});
+
+test("clock ticks every 16 frames, then enters the death animation on expiry", () => {
+  const w = fixture();
+  for (let i = 0; i < 15; i++) step(w);
+  assert.equal(w.seconds, INITIAL_SECONDS);
+  step(w);
+  assert.equal(w.seconds, INITIAL_SECONDS - 1);
+  w.seconds = 2;
+  w.tick = 31;
+  step(w);
+  assert.deepEqual(w.sounds, ["time_warn"]);
+  w.tick = 47;
+  const y = w.player.y;
+  step(w);
+  assert.deepEqual([w.seconds, w.player.state, w.player.y, w.result], [0, "dead", y, "playing"]);
+  assert.deepEqual(w.sounds, ["death"]);
+});
+
+test("award one life at 50 held medals per attempt, and expire both chains with their shared popup", () => {
+  const w = fixture();
+  w.medals = 49;
+  addMedal(w);
+  assert.equal(w.lives, 4);
+  w.medals = 49;
+  addMedal(w);
+  assert.equal(w.lives, 4);
+  w.enemyChain = 4;
+  assert.ok(w.combo);
+  while (w.combo) advanceEffects(w);
+  assert.deepEqual([w.medalChain, w.enemyChain], [0, 0]);
+});
+
+test("disappearing platform remains unavailable until tick 49", () => {
+  const w = fixture([[40, 300, 1, 0]]);
+  pose(w, 48, 297, "fall", 5);
+  step(w);
+  const cloud = w.objects.at(-1)!;
+  assert.equal(cloud.vanish, 49);
+  pose(w, 110, 320, "rise", -1);
+  for (let i = 0; i < 48; i++) {
+    pose(w, 110, 320, "rise", -1);
+    step(w);
+  }
+  assert.equal(cloud.vanish, 1);
+  step(w);
+  assert.equal(cloud.vanish, 0);
+});
+
+test("source patrol travels one unit a tick without vertical oscillation", () => {
+  const w = fixture([[42, 300, 10, 44]]);
+  pose(w, 110, 330, "fall", 0);
+  const enemy = w.objects.at(-1)!;
+  for (const x of [43, 44, 45, 44, 43]) {
+    step(w);
+    assert.deepEqual([enemy.x, enemy.y], [x, 300]);
+  }
+  assert.deepEqual(objectBox(13), { width: 31, height: 14 });
+});
+
+test("death reloads the marked checkpoint and preserves the attempt's one-life award", () => {
+  const w = fixture([[40, 280, 0, -2], [40, 260, 7, 0]]);
+  pose(w, 48, 277, "fall", 5);
+  step(w);
+  assert.equal(w.checkpoint, -2);
+  const previousObjects = w.objects;
+  w.medals = 8;
+  w.extraLifeAwarded = true;
+  pose(w, 117, 440, "dead", FALL_CAP);
+  w.camera = 250;
+  step(w);
+  assert.deepEqual([w.lives, w.player.x, w.player.y, w.medals, w.seconds], [2, 52, 282, 0, 300]);
+  assert.ok(w.extraLifeAwarded);
+  assert.notEqual(w.objects, previousObjects);
+  assert.equal(w.result, "playing");
+});
+
+test("all four unchanged level arrays produce playable initial worlds", () => {
+  assert.deepEqual(Object.keys(levels), ["0", "2", "4", "6"]);
+  for (const rows of Object.values(levels)) {
+    const w = createWorld(rows);
+    for (let i = 0; i < 20; i++) step(w);
+    assert.equal(w.result, "playing");
+    assert.equal(w.goal, 92);
+    assert.ok(w.objects.length > 180);
+  }
+});

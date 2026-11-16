@@ -1,0 +1,17 @@
+{
+  "name": "tiaotiao-yuntuan",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22.18.0"},
+  "scripts": {
+    "build": "esbuild minigame/src/index.ts --bundle --target=es2019 --outfile=minigame/game.js",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "size": "node tools/measure-minigame.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.0",
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3"
+  }
+}

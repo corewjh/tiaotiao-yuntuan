@@ -1,0 +1,86 @@
+import type { PLAYER_BOX_PIXELS } from "./constants.ts";
+
+export type JumpDirection = "L" | "M" | "R";
+export interface InputSnapshot {
+  heldL: boolean;
+  heldR: boolean;
+  pressL: boolean;
+  pressR: boolean;
+  pressJump: JumpDirection | null;
+}
+export const NO_INPUT: Readonly<InputSnapshot> = {
+  heldL: false, heldR: false, pressL: false, pressR: false, pressJump: null,
+};
+
+export type PlayerState = keyof typeof PLAYER_BOX_PIXELS;
+export interface Player {
+  x: number;
+  y: number;
+  px: number;
+  py: number;
+  vx: number;
+  vy: number;
+  coast: number;
+  state: PlayerState;
+  age: number;
+  heldGravity: number;
+  extraJumps: number;
+  invincible: number;
+  blink: number;
+  facing: -1 | 1;
+  landed: boolean;
+  previouslyLanded: boolean;
+}
+
+export interface StageObject {
+  type: number;
+  param: number;
+  startX: number;
+  x: number;
+  y: number;
+  px: number;
+  py: number;
+  direction: -1 | 1;
+  age: number;
+  vanish: number;
+  pressed: number;
+  breaks: number;
+  used: boolean;
+  consumed: boolean;
+  hit: { age: number; vx: number; vy: number } | null;
+}
+
+export type WorldSound =
+  | "jump" | "double_jump" | "spring" | "boost" | "ring_score" | "medal" | "enemy_hit"
+  | "hurt" | "medal_scatter" | "vanish" | "spike" | "inv_get" | "extra_life" | "time_warn"
+  | "death" | "clear" | "gameover";
+export type LevelRows = readonly (readonly number[])[];
+export interface ScreenPoint { x: number; y: number; px: number; py: number }
+export interface Coin extends ScreenPoint {
+  sampleX: number; speed: number; direction: -1 | 1; a: number; b: number; c: number;
+}
+export interface ComboLabel extends ScreenPoint { points: number; age: number; vy: number }
+
+export interface World {
+  rows: LevelRows;
+  player: Player;
+  objects: StageObject[];
+  tick: number;
+  camera: number;
+  previousCamera: number;
+  goal: number;
+  checkpoint: number;
+  lives: number;
+  medals: number;
+  seconds: number;
+  score: number;
+  clearScore: number | null;
+  medalChain: number;
+  enemyChain: number;
+  extraLifeAwarded: boolean;
+  combo: ComboLabel | null;
+  coins: Coin[];
+  sounds: WorldSound[];
+  result: "playing" | "clear" | "gameover";
+  random: () => number;
+}
