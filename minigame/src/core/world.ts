@@ -20,7 +20,6 @@ export function createWorld(rows: LevelRows, random = Math.random, boss = false)
   const objects = createObjects(rows);
   const player = playerAtMarker(objects, MARKER.start);
   // x.java:2219–2220 and 3166–3172 pick the first -5 marker, including disappearing platforms.
-  // TODO(ask): 4-2 has no -5 marker: the generator crops its original y=111 finish platforms.
   const goal = objects.find(obj => isPlatform(obj.type) && obj.param === MARKER.goal)?.y ?? null;
   const autoRiseLine = objects.find(obj => obj.type === OBJECT.platform && obj.param === MARKER.autoRise)?.y ?? null;
   const top = Math.min(...rows.map(([, y]) => y));

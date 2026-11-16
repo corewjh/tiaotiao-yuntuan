@@ -54,15 +54,17 @@ def main():
     for w, name, bg, enemy, boss in WORLDS:
         a = load(d, 2 * (w - 1))
         b = load(d, 2 * w - 1)
-        climb2 = [r for r in b if r[1] >= 112]
-        climb2.append([62, 112, 17, 0])
-        arena = [r for r in b if r[1] <= 112]
+        # 终点行在原版奇数关里通常 y=112，第 7 关（海滩）是 y=111：按 -5 行的实际高度切，别写死 112。
+        goal_y = max(r[1] for r in b if r[3] == -5 and r[1] >= 100)
+        climb2 = [r for r in b if r[1] >= goal_y]
+        climb2.append([62, goal_y, 17, 0])
+        arena = [r for r in b if r[1] <= goal_y]
         boss_rows = approach[str(w)] + arena
         base = dict(world=w, worldName=name, background=bg, enemyType=enemy)
         levels.append(dict(id=len(levels) + 1, stage=1, kind='climb', source=f'original:{2*(w-1)}', **base, rows=a))
-        levels.append(dict(id=len(levels) + 1, stage=2, kind='climb', source=f'original:{2*w-1} (y>=112)', **base, rows=climb2))
+        levels.append(dict(id=len(levels) + 1, stage=2, kind='climb', source=f'original:{2*w-1} (y>={goal_y})', **base, rows=climb2))
         levels.append(dict(id=len(levels) + 1, stage=3, kind='boss', boss=boss, bossClass=BOSS_CLASS[boss], originalBossLevel=2 * w - 1,
-                           source=f'hark:boss_approach[{w}] + original:{2*w-1} (y<=112)', **base, rows=boss_rows))
+                           source=f'hark:boss_approach[{w}] + original:{2*w-1} (y<={goal_y})', **base, rows=boss_rows))
     for L in levels:
         L['rows'].sort(key=lambda r: -r[1])
     out = ROOT / 'data' / 'levels24.json'
