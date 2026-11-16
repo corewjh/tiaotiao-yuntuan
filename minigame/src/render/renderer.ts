@@ -13,8 +13,6 @@ import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
 const SX = DESIGN_WIDTH / VIEW;
 const SY = DESIGN_HEIGHT / VIEW;
 const INK = "#171c44";
-// Background map heights in x.java:2033,2039,2049,2069 (240 × 320 version).
-const MAP_HEIGHT: Record<Tone, number> = { morning: 2880, day: 2880, dusk: 2976, night: 2976 };
 
 const tween = (from: number, to: number, alpha: number) => from + (to - from) * alpha;
 const wrap = (n: number, period: number) => (n % period + period) % period;
@@ -106,7 +104,7 @@ export function text(ctx: CanvasRenderingContext2D, label: string, x: number, y:
   ctx.fillText(label, x, y);
 }
 
-function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number, tone: Tone) {
+function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number) {
   ctx.fillStyle = "rgba(255,255,255,0.78)";
   ctx.fillRect(0, 0, DESIGN_WIDTH, 76);
   const metrics = [
@@ -122,12 +120,8 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
   art.sprite(ctx, "txt_score", 399, 45);
   text(ctx, String(world.score), 506, 45, 29);
 
-  // x.java N() and t(Graphics): convert the game camera to the parallax map camera.
-  const mapHeight = MAP_HEIGHT[tone];
-  const cameraPx = Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
-  const mapCamera = Math.max(0, cameraPx - mapHeight
-    + Math.trunc((2 * mapHeight - ORIGINAL_HEIGHT - cameraPx) / 2));
-  const progress = 1 - Math.min(1, mapCamera / (mapHeight - ORIGINAL_HEIGHT));
+  const cameraRange = world.mapHeight - VIEW;
+  const progress = cameraRange > 0 ? 1 - Math.min(1, (camera - world.cameraTop) / cameraRange) : 1;
   const railX = DESIGN_WIDTH - 24;
   const railY = DESIGN_HEIGHT / 4;
   const railHeight = DESIGN_HEIGHT / 2;
@@ -174,7 +168,7 @@ export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Read
 }
 
 export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>,
-                          tone: Tone, alpha: number) {
+                          alpha: number) {
   const camera = tween(world.previousCamera, world.camera, alpha);
 
   const p = world.player;
@@ -195,7 +189,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     ctx.restore();
   }
   effects(ctx, art, world, alpha);
-  hud(ctx, art, world, camera, tone);
+  hud(ctx, art, world, camera);
 }
 
 export function drawJoystick(ctx: CanvasRenderingContext2D, art: Artwork, joystick: Readonly<Joystick>,

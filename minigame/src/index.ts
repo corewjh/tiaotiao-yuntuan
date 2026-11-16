@@ -1,5 +1,4 @@
-import levelData from "../../data/levels.json";
-import { rows as trialRows } from "../../data/trial_rise_level0.json";
+import { LEVELS } from "./core/levels.ts";
 import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS } from "./core/constants.ts";
 import { fastForwardSettlement } from "./core/score.ts";
 import type { World } from "./core/types.ts";
@@ -10,8 +9,8 @@ import { platform, useDevKeyboard } from "./platform/wx.ts";
 import type { TouchEvent } from "./platform/wx.ts";
 import { Artwork, DESIGN_HEIGHT, DESIGN_WIDTH, TONES } from "./render/artwork.ts";
 import { drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
-import { actionAt, drawBubble, drawLoading, drawMenu, LEVELS, MUSIC_BUBBLE, PAUSE_BUBBLE } from "./scenes/menu.ts";
-import type { Action, Bubble, Level, Scene } from "./scenes/menu.ts";
+import { actionAt, drawBubble, drawLoading, drawMenu, MUSIC_BUBBLE, PAUSE_BUBBLE } from "./scenes/menu.ts";
+import type { Action, Bubble, Scene } from "./scenes/menu.ts";
 
 const canvas = platform.createCanvas();
 const ctx = canvas.getContext("2d");
@@ -22,7 +21,7 @@ const controls = new Controller();
 const audio = createAudio();
 const devKeyboard = useDevKeyboard();
 let scene: Scene = "loading";
-let level: Level = "0";
+let level = LEVELS[0];
 let world: World | null = null;
 let visible = true;
 let titleTime = 0;
@@ -67,9 +66,11 @@ platform.onWindowResize?.(() => {
   controls.reset();
 });
 
-function startLevel(key: Level) {
-  level = key;
-  world = createWorld(key === "0" ? trialRows : levelData[key]);
+function startLevel(id: number) {
+  const selected = LEVELS.find(entry => entry.id === id);
+  if (!selected) return;
+  level = selected;
+  world = createWorld(level.rows);
   scene = "playing";
   accumulator = 0;
   controls.reset();
@@ -114,7 +115,7 @@ function choose(action: Action) {
     titleTime = 0;
     world = null;
   } else {
-    startLevel(action === "retry" ? level : action);
+    startLevel(action === "retry" ? level.id : action);
   }
 }
 
@@ -175,7 +176,7 @@ function render(alpha: number) {
   const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, pause } = screen;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   const active = activeScene();
-  const tone = TONES[LEVELS.indexOf(level)];
+  const tone = TONES.find(name => name === level.background) ?? TONES[0];
   const stage = scene === "playing" || scene === "gameover" ? world : null;
   if (active === "loading" || active === "error") {
     context.fillStyle = "#e1f3fc";
@@ -189,7 +190,7 @@ function render(alpha: number) {
     context.clip();
     context.translate(x, y);
     context.scale(scale, scale);
-    drawWorld(context, art, stage, tone, stageAlpha);
+    drawWorld(context, art, stage, stageAlpha);
     if (scene === "playing") drawBubble(context, art, pause, "ui_icon_pause");
     context.restore();
     if (scene === "playing") drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player);

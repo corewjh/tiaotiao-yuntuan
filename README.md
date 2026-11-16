@@ -19,7 +19,7 @@
 | `docs/REVERSE_REPORT.md` | 原版逆向拆解报告 |
 | `docs/wechat-remake-design-v0.1.md` | 早期产品方案（部分已过时） |
 | `prototype/` | 网页手感原型（`index.html` + 样式脚本，关卡数据已内嵌） |
-| `data/levels.json` | 原版第 0/2/4/6 关物件数据 `[x, y, type, param]` |
+| `data/levels24.json` | 8 个世界、24 关及每关的物件数据 `[x, y, type, param]` |
 | `data/stats.csv` | 原版 16 关物件统计 |
 
 ## 原型操作

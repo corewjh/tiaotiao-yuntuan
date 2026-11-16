@@ -5,10 +5,8 @@ import { DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
 import { text } from "../render/renderer.ts";
 
-export const LEVELS = ["0", "2", "4", "6"] as const;
-export type Level = typeof LEVELS[number];
 export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover";
-export type Action = "start" | "retry" | "select" | "title" | "music" | "pause" | "resume" | Level;
+export type Action = "start" | "retry" | "select" | "title" | "music" | "pause" | "resume" | number;
 export interface Bubble { x: number; y: number; size: number }
 export const MUSIC_BUBBLE: Bubble = { x: 702, y: 66, size: 84 };
 export const PAUSE_BUBBLE: Bubble = { x: 48, y: 45, size: 64 };
@@ -18,10 +16,10 @@ const CENTER = DESIGN_WIDTH / 2;
 const BUTTON_HEIGHT = 92;
 const START: Button = { action: "start", label: "start", x: CENTER, y: 640, w: 334 };
 const SELECT: Button[] = [
-  { action: "0", label: "level0", x: 225, y: 442, w: 272 },
-  { action: "2", label: "level2", x: 543, y: 442, w: 272 },
-  { action: "4", label: "level4", x: 225, y: 574, w: 272 },
-  { action: "6", label: "level6", x: 543, y: 574, w: 272 },
+  { action: 1, label: "level0", x: 225, y: 442, w: 272 },
+  { action: 4, label: "level2", x: 543, y: 442, w: 272 },
+  { action: 7, label: "level4", x: 225, y: 574, w: 272 },
+  { action: 10, label: "level6", x: 543, y: 574, w: 272 },
   { action: "title", label: "back_title", x: CENTER, y: 714, w: 235, secondary: true },
 ];
 const OUTCOME: Button[] = [
