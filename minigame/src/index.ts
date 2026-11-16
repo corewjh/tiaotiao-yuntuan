@@ -1,10 +1,12 @@
 import { LEVELS } from "./core/levels.ts";
 import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS } from "./core/constants.ts";
+import { recordClear } from "./core/progress.ts";
 import { fastForwardSettlement } from "./core/score.ts";
 import type { World } from "./core/types.ts";
 import { createWorld, stepWorld } from "./core/world.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio } from "./platform/audio.ts";
+import { loadProgress, saveProgress } from "./platform/storage.ts";
 import { platform, useDevKeyboard } from "./platform/wx.ts";
 import type { TouchEvent } from "./platform/wx.ts";
 import { Artwork, DESIGN_HEIGHT, DESIGN_WIDTH, TONES } from "./render/artwork.ts";
@@ -20,6 +22,7 @@ const art = new Artwork();
 const controls = new Controller();
 const audio = createAudio();
 const devKeyboard = useDevKeyboard();
+const progress = loadProgress();
 let scene: Scene = "loading";
 let level = LEVELS[0];
 let world: World | null = null;
@@ -68,7 +71,7 @@ platform.onWindowResize?.(() => {
 
 function startLevel(id: number) {
   const selected = LEVELS.find(entry => entry.id === id);
-  if (!selected) return;
+  if (!selected || !progress[id].unlocked) return;
   level = selected;
   world = createWorld(level.rows, undefined, level.kind === "boss");
   scene = "playing";
@@ -225,6 +228,10 @@ function frame(now: number) {
       stepWorld(world, controls.take());
       for (const sound of world.sounds) audio.play(sound);
       if (scene === "playing" && (world.result === "clear" || world.result === "gameover")) {
+        if (world.result === "clear" && world.settlement) {
+          recordClear(progress, level.id, world.settlement);
+          saveProgress(progress);
+        }
         scene = world.result;
         controls.reset();
         accumulator = 0;
