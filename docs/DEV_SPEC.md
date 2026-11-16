@@ -20,7 +20,7 @@
   - `src/input/` 把触屏/键盘转成每帧的输入快照 `{ heldL, heldR, pressL, pressR, pressJump: 'L'|'M'|'R'|null }`。
   - `src/platform/` 封装 wx API（触摸、生命周期、存储、音频）。
 - 主循环：`requestAnimationFrame` 累加真实时间，按 **60 ms 定步长**推进逻辑（单帧最多补 5 步防卡死），渲染用插值。
-- 关卡数据：`data/levels.json` 原样使用（格式 `{ "关卡号": [[x, y, type, param], ...] }`，当前有原版第 0/2/4/6 关）。
+- 关卡数据：`data/levels24.json`（24 关，结构见 `docs/LEVELS.md`），原样使用。
 - 主包 ≤ 4 MB；以后的关卡和美术走分包。
 - AppID：`wxab026ea34cb20a55`（个人主体小游戏），写进 `minigame/project.config.json` 的 `appid`，`compileType` 为 `game`，不使用云开发。需求方用微信开发者工具「导入项目」选 `minigame/` 目录。
 
@@ -82,7 +82,7 @@ M3 素材和音频已提前入库，M1 直接用正式素材，不再用几何�
 - 第 8 节计分全部实现（含 50 勋章每关奖 1 命、结算公式、按逻辑帧计时）。
 - 标题、选关、暂停（切后台自动暂停）、结算界面；本地存档每关最高分（`wx.setStorageSync`）。
 - 处理好 `wx.onShow/onHide`、横竖屏锁定、刘海屏安全区。
-- PROTOTYPE_DIFFS.md C3：从 `reference/unpacked` 的原版关卡数据把剩余 12 关提取进 `data/levels.json`，提取脚本放 `tools/`，格式与现有 4 关一致，并加载入游戏。
+- C3 已由需求方完成：24 关数据见 `data/levels24.json` 与 `docs/LEVELS.md`。
 - C4：状态 13 自动上升、类型 6 事件物件按原版实现。
 - C6：菜单、暂停、存档、解锁流程按原版。
 - C5：调试秘技只放开发版开关。
@@ -105,7 +105,7 @@ M3 素材和音频已提前入库，M1 直接用正式素材，不再用几何�
 - 不要把逻辑改成按真实时间（dt）积分；不要改成 60 帧逻辑再缩放数值。
 - 不要加原版没有的辅助：土狼时间、跳跃缓冲、自动吸附、可变跳高等。
 - 不要加“星级”等新系统（原型里有，是临时 UI，正式版不要）。
-- 不要擅自修改 `data/levels.json` 里已有 4 关的数据；新增关卡只能由 `tools/` 的提取脚本从原版数据生成。
+- 不要手改 `data/levels24.json`；关卡只能由 `tools/levels/build_levels.py` 生成（原版关原样提取，Boss 关前段由需求方的设计脚本生成）。
 
 ## 6. 原型与原版的差异
 全部列在 `docs/PROTOTYPE_DIFFS.md`：A 类必须按原版改；B 类先对照 `reference/src` 核实原版做法再实现，PR 里写明依据；C 类按里程碑 M2、M2b 按原版实现；D 类保持原型做法。
@@ -171,3 +171,23 @@ M3 素材和音频已提前入库，M1 直接用正式素材，不再用几何�
 - `wx.onShareAppMessage` 与 `wx.onShareTimeline` 返回标题「跳跳云团：你能跳多高？」和分享图。分享图用 `art/share_500x400.jpg` 复制到 `minigame/assets/share.jpg`（主包，约 5:4）。
 - 结算页暂不加主动分享按钮。
 - 注意：体验版分享出去的卡片，只有体验成员能打开。
+
+## M2.1 24 关（2026-11-16，需求方定；M1.3 分享一并做）
+
+依据：`docs/LEVELS.md`（结构、数据、解锁）、`docs/BOSSES.md`、`docs/ASSETS.md` 4.6 / 4.9。
+
+### 第一步：24 关可玩（做完先停，给需求方试玩）
+- 接入 `data/levels24.json`，删除 `data/levels.json` 和 `data/trial_rise_level0.json` 及相关代码。关卡总数、地图高度、进度条、镜头上限都按每关数据算，不写死 4 关或 y=92。
+- 世界第 2 关：自动上升落到 −5 行后照常过关（不出 Boss）。
+- 世界第 3 关（Boss 关）这一步先不做 Boss：越过 −5 行时按普通过关处理，代码里留 `TODO(boss)`；其余（−3 存档、−4 自动上升）照常。
+- 选关页改为 8 个世界：每页一个世界（世界名 + 背景缩略），3 个关卡按钮（第 3 个用 Boss 标识），左右切页。显示锁、是否过关、是否收集完成、最高分。
+- 解锁与存档按 `docs/LEVELS.md` 第 4 节；第 24 关未满足条件时点它，提示还差哪几关没收集完成。开发版保留「全部解锁」开关。
+- 背景：世界 5–8 的 4 套新背景 + 视差层按 ASSETS.md 4.6 生成；世界 1–4 沿用现有 4 套（花海 morning、夜林 night、荷塘 day、海滩 dusk）。BGM（都已在仓库）：标题与选关 `bgm_title`；世界 1–4 攀爬关用与背景同名的 `bgm_morning / bgm_night / bgm_day / bgm_dusk`；世界 5–8 攀爬关依次复用 morning / day / dusk / night；Boss 关前段用本世界曲目，进入 Boss 战换 `bgm_boss`（第二步）。分包 BGM 进关前加载，加载失败就不放 BGM、不阻塞游戏。
+- 新背景若让主包超 4 MB，世界 5–8 的背景放分包，进关前加载。
+- 分享：按本文件「分享（M1.3）」。
+- 测试：levels24.json 共 24 关、每关有且只有一块 −1、每关勋章 ≥ 50；解锁规则（过关开下一关、≥ 50 记完成、第 24 关门槛）；第 2 关自动上升落地过关。
+
+### 第二步：8 个 Boss（第一步试玩通过后再做）
+- 按 `docs/BOSSES.md` 实现 8 个 Boss，先解析 `boss*.dat` 写 `docs/BOSS_ANIM.md`，再按 ASSETS.md 4.9 出素材，先出 contact sheet 给需求方审。
+- Boss 撞开（E = 8）、受击无敌、击败 +10000、Boss 战中死亡回 −3 重来。
+- 每个 Boss 加至少一个测试：机制关键数值（巡航点 / 召唤间隔 / 血量 80、8 次命中击败）。
