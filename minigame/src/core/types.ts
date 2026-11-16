@@ -84,6 +84,7 @@ export interface World {
   cameraTop: number;
   mapHeight: number;
   goal: number | null;
+  finishOnGoalLanding: boolean;
   autoRiseLine: number | null;
   autoRiseUsed: boolean;
   checkpoint: number;

@@ -47,8 +47,7 @@ function land(world: World, obj: StageObject) {
       world.sounds.push("medal");
     }
   }
-  if (world.autoRiseLine !== null && obj.type === OBJECT.platform && obj.param === MARKER.goal
-      && world.result === "playing") {
+  if (world.finishOnGoalLanding && obj.param === MARKER.goal && world.result === "playing") {
     world.result = "finishing";
     world.sounds.push("clear");
   }

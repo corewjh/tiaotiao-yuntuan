@@ -70,7 +70,7 @@ function startLevel(id: number) {
   const selected = LEVELS.find(entry => entry.id === id);
   if (!selected) return;
   level = selected;
-  world = createWorld(level.rows);
+  world = createWorld(level.rows, undefined, level.kind === "boss");
   scene = "playing";
   accumulator = 0;
   controls.reset();

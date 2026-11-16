@@ -16,7 +16,7 @@ function playerAtMarker(objects: World["objects"], marker: number) {
   return spawnPlayer(platform.x + Math.floor(width / 2), platform.y + LAND_BASE);
 }
 
-export function createWorld(rows: LevelRows, random = Math.random): World {
+export function createWorld(rows: LevelRows, random = Math.random, boss = false): World {
   const objects = createObjects(rows);
   const player = playerAtMarker(objects, MARKER.start);
   // x.java:2219–2220 and 3166–3172 pick the first -5 marker, including disappearing platforms.
@@ -30,6 +30,7 @@ export function createWorld(rows: LevelRows, random = Math.random): World {
   const mapHeight = camera - cameraTop + VIEW;
   return {
     rows, objects, player, random, goal, autoRiseLine, autoRiseUsed: false,
+    finishOnGoalLanding: !boss && autoRiseLine !== null,
     camera, previousCamera: camera, cameraTop, mapHeight, tick: 0, paused: false,
     checkpoint: MARKER.start, result: "playing", lives: INITIAL_LIVES, medals: 0,
     seconds: INITIAL_SECONDS, score: 0, finishFrames: 0, settlement: null, medalChain: 0, enemyChain: 0,
@@ -101,16 +102,18 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   } else {
     collide(world);
     if (world.player.state !== "dead") {
+      if (!finishing && !world.finishOnGoalLanding && world.goal !== null && p.y < world.goal) {
+        // TODO(boss): Boss stages will enter their arena sequence here in M2.1 step 2.
+        world.result = "finishing";
+        world.sounds.push("clear");
+      }
       if (p.state === "autoRise") {
         // q.java case 13 checks the camera from the preceding update and keeps the saved vertical speed.
         if (world.camera <= world.cameraTop + AUTO_RISE_CAMERA_END) {
           p.state = "fall";
           p.age = p.heldGravity = 0;
         }
-      } else if (!finishing && world.goal !== null && world.autoRiseLine === null && p.y < world.goal) {
-        world.result = "finishing";
-        world.sounds.push("clear");
-      } else if (!finishing && world.goal !== null && world.autoRiseLine !== null && !world.autoRiseUsed
+      } else if (world.result === "playing" && world.goal !== null && world.autoRiseLine !== null && !world.autoRiseUsed
         && p.py >= world.autoRiseLine && p.y < world.autoRiseLine && p.y > world.goal) {
         p.state = "autoRise";
         p.age = 0;

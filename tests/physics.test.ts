@@ -352,6 +352,39 @@ test("the -4 row starts a controllable automatic rise, and -5 contact starts set
   assert.equal(w.result, "clear");
 });
 
+test("world 5 stage 2 clears when automatic rise is followed by landing on a disappearing goal platform", () => {
+  const level = LEVELS.find(entry => entry.world === 5 && entry.stage === 2)!;
+  const w = createWorld(level.rows, () => 0.5);
+  pose(w, 33, 284, "rise", -3);
+  step(w);
+  assert.equal(w.player.state, "autoRise");
+  for (let i = 0; i < 60 && w.player.state === "autoRise"; i++) {
+    step(w);
+    assert.equal(w.result, "playing");
+  }
+  assert.equal(w.player.state, "fall");
+  for (let i = 0; i < 60 && w.result === "playing"; i++) step(w);
+  assert.deepEqual([w.result, w.player.state, w.player.y], ["finishing", "standing", 113]);
+  assert.ok(w.sounds.includes("clear"));
+  for (let i = 0; i < 33; i++) step(w);
+  assert.equal(w.result, "clear");
+});
+
+test("a Boss stage starts its temporary clear as soon as automatic rise crosses -5", () => {
+  const level = LEVELS.find(entry => entry.world === 4 && entry.stage === 3)!;
+  const w = createWorld(level.rows, () => 0.5, true);
+  pose(w, 46, 284, "rise", -3);
+  step(w);
+  assert.equal(w.player.state, "autoRise");
+  for (let i = 0; i < 60 && w.result === "playing"; i++) step(w);
+  assert.equal(w.result, "finishing");
+  assert.equal(w.player.state, "autoRise");
+  assert.ok(w.goal !== null && w.player.y < w.goal && w.player.py >= w.goal);
+  assert.ok(w.sounds.includes("clear"));
+  for (let i = 0; i < 33; i++) step(w);
+  assert.equal(w.result, "clear");
+});
+
 test("pausing freezes logical ticks, platform animation, position and the clock until resume", () => {
   const w = fixture([[40, 280, 0, 52]]);
   const platform = w.objects.at(-1)!;
