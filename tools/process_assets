@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Build the M3 sprite atlases and 1:1 review sheet. Requires Pillow, imagequant and resvg-py."""
+"""Build the sprite atlases and 1:1 review sheet. Requires Pillow, imagequant and resvg-py."""
 
 import argparse
 import json
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 from imagequant import quantize_pil_image
 from resvg_py import svg_to_bytes
 
@@ -18,6 +18,50 @@ ATLAS_WIDTH = 512
 GUTTER = 2
 PACKAGE_LIMIT = 4_000_000
 TONES = ("morning", "day", "dusk", "night")
+UI_M12 = ("ui_title_start", "ui_rules_card", "ui_bubble", "ui_pause_panel")
+FLAG_PHASES = {"low": 3, "raise": 4, "high": 3}
+
+
+def flag_frames(entries):
+    def part(name):
+        image = open_rgba(ART / "source" / f"{name}.png")
+        return cut_out(image, name).resize(tuple(entries[name]["size"]), Image.Resampling.LANCZOS)
+
+    pole = part("flag_pole_m12")
+    cloth = part("flag_cloth_m12")
+    wave = Image.new("RGBA", (cloth.width, cloth.height + 12))
+    wave.alpha_composite(cloth, (0, 6))
+    frames = {}
+    for phase, count in FLAG_PHASES.items():
+        for frame in range(count):
+            name = f"obj_flag_{phase}_{frame}"
+            canvas = Image.new("RGBA", tuple(entries[name]["size"]))
+            if phase == "raise":
+                cloth_frame = cloth.resize(((27, 17, 17, 26)[frame], cloth.height), Image.Resampling.LANCZOS)
+                cloth_y = (49, 37, 25, 13)[frame]
+            else:
+                # Shear the free end of the cloth while keeping the hoist on the pole.
+                shear = (0, 0.09, -0.09)[frame]
+                cloth_frame = wave.transform(wave.size, Image.Transform.AFFINE, (1, 0, 0, shear, 1, 0),
+                                             Image.Resampling.BICUBIC)
+                cloth_y = (54 if phase == "low" else 14) - 6
+            canvas.alpha_composite(cloth_frame, (10, cloth_y))
+            canvas.alpha_composite(pole, (0, 0))
+            frames[name] = canvas
+    return frames
+
+
+def text_sprite(name, entry):
+    size = tuple(entry["size"])
+    font = ImageFont.truetype(str(ART / "style" / "ZCOOLKuaiLe-UI.ttf"), entry["font_size"])
+    label = entry["text"]
+    x1, y1, x2, y2 = font.getbbox(label)
+    if x2 - x1 > size[0] or y2 - y1 > size[1]:
+        raise ValueError(f"{name}: text does not fit its sprite")
+    canvas = Image.new("RGBA", size)
+    ImageDraw.Draw(canvas).text(((size[0] - x1 - x2) / 2, (size[1] - y1 - y2) / 2),
+                               label, font=font, fill=entry.get("color", "#171c44"))
+    return canvas
 
 
 def cut_out(image, name):
@@ -48,11 +92,13 @@ def sprite(image, name, entry):
     fit_width, fit_height = entry.get("content_size", (width - 2 * inset, height - inset))
     if not (0 < fit_width <= width and 0 < fit_height <= height):
         raise ValueError(f"{name}: content size must fit the frame")
-    scale = min(fit_width / art.width, fit_height / art.height)
-    art = art.resize(
-        (max(1, round(art.width * scale)), max(1, round(art.height * scale))),
-        Image.Resampling.LANCZOS,
-    )
+    if entry.get("fit_mode") == "resize":
+        # Meter fills need to match their track, and spring poses share one width and baseline.
+        target = (fit_width, fit_height)
+    else:
+        scale = min(fit_width / art.width, fit_height / art.height)
+        target = (max(1, round(art.width * scale)), max(1, round(art.height * scale)))
+    art = art.resize(target, Image.Resampling.LANCZOS)
     if "opacity" in entry:
         opacity = entry["opacity"]
         art.putalpha(art.getchannel("A").point(lambda a: round(a * opacity)))
@@ -167,10 +213,11 @@ def write_atlas(stem, sprites, entries, *, width=ATLAS_WIDTH, gutter=GUTTER, ali
     return previews
 
 
-def draw_row(sheet, images, baseline):
+def draw_row(sheet, images, baseline, width=None):
     if not images:
         return
-    gap = (sheet.width - sum(image.width for image in images)) // (len(images) + 1)
+    row_width = sheet.width if width is None else width
+    gap = (row_width - sum(image.width for image in images)) // (len(images) + 1)
     if gap < 0:
         raise ValueError("Review row exceeds the sheet width")
     x = gap
@@ -188,13 +235,14 @@ def gameplay_preview(sprites, background):
         (players[:6], 122),
         (players[6:], 246),
         (["plat_normal", "plat_move", "plat_vanish", "plat_vanish_0", "plat_vanish_1"], 312),
-        (["plat_vanish_2", "plat_spike", "plat_spring", "plat_spring_pressed", "plat_goal"], 374),
-        (["ring_boost", "ring_score", "ring_score_break_0", "ring_score_break_1", "ring_score_break_2"], 446),
-        (["medal_0", "medal_1", "medal_2", "orb_inv", "flag_goal"], 561),
-        ([f"enemy{i}_{pose}" for i in (10, 11, 12) for pose in ("0", "1", "hit")], 653),
-        ([f"enemy{i}_{pose}" for i in (13, 14, 15) for pose in ("0", "1", "hit")], 745),
-        ([f"enemy{i}_{pose}" for i in (16,) for pose in ("0", "1", "hit")], 837),
-        ([name for name in sprites if name.startswith("fx_")], 939),
+        (["plat_vanish_2", "plat_spike", "plat_goal"], 374),
+        (["plat_spring_0", "plat_spring_1", "plat_spring_2"], 432),
+        (["ring_boost", "ring_score", "ring_score_break_0", "ring_score_break_1", "ring_score_break_2"], 504),
+        (["medal_0", "medal_1", "medal_2", "orb_inv", "flag_goal"], 619),
+        ([f"enemy{i}_{pose}" for i in (10, 11, 12) for pose in ("0", "1", "hit")], 711),
+        ([f"enemy{i}_{pose}" for i in (13, 14, 15) for pose in ("0", "1", "hit")], 803),
+        ([f"enemy{i}_{pose}" for i in (16,) for pose in ("0", "1", "hit")], 895),
+        ([name for name in sprites if name.startswith("fx_")], 997),
     )
     if {name for names, _ in rows for name in names} != set(sprites):
         raise ValueError("Gameplay review rows must include every gameplay sprite")
@@ -205,16 +253,26 @@ def gameplay_preview(sprites, background):
 
 def ui_preview(sprites, background):
     rows = (
-        (["ui_panel"], 275),
-        (["ui_btn_primary", "ui_btn_secondary"], 376),
-        (["ui_icon_medal", "ui_icon_life", "ui_icon_time", "ui_icon_pause", "ui_lock", "ui_star"], 463),
-        (["ui_joy_base", "ui_joy_knob", "ui_joy_dir_left", "ui_joy_dir_center", "ui_joy_dir_right"], 630),
+        (["ui_panel"], 275, None),
+        (["ui_btn_primary", "ui_btn_secondary"], 376, None),
+        (["ui_icon_medal", "ui_icon_life", "ui_icon_time", "ui_icon_pause", "ui_lock", "ui_star",
+          "ui_icon_music_on", "ui_icon_music_off"], 463, None),
+        (["ui_joy_base", "ui_joy_knob", "ui_joy_dir_left", "ui_joy_dir_center", "ui_joy_dir_right"], 630, 580),
+        (["ui_inv_track"], 702, 580),
+        (["ui_inv_fill"], 742, 580),
     )
-    if {name for names, _ in rows for name in names} != set(sprites):
+    progress = (
+        ("ui_progress_track", (612, 488)),
+        ("ui_progress_fill", (666, 493)),
+        ("ui_progress_marker", (704, 725)),
+    )
+    if {name for names, _, _ in rows for name in names} | {name for name, _ in progress} != set(sprites):
         raise ValueError("UI review rows must include every UI sprite")
     panel = background.copy()
-    for names, baseline in rows:
-        draw_row(panel, [sprites[name] for name in names], baseline)
+    for names, baseline, width in rows:
+        draw_row(panel, [sprites[name] for name in names], baseline, width)
+    for name, position in progress:
+        panel.alpha_composite(sprites[name], position)
     return panel
 
 
@@ -231,15 +289,61 @@ def vector_sprite(name, entry):
     return image
 
 
+def title_art(gameplay, ui):
+    title = open_rgba(OUTPUT / "ui_title_bg.jpg")
+
+    def place(sprites, name, x, y, width=None, rotation=0):
+        image = sprites[name]
+        if width is not None:
+            image = image.resize((width, round(width * image.height / image.width)), Image.Resampling.LANCZOS)
+        if rotation:
+            image = image.rotate(rotation, Image.Resampling.BICUBIC, expand=True)
+        title.alpha_composite(image, (round(x - image.width / 2), round(y - image.height / 2)))
+
+    place(ui, "ui_logo", 384, 215, 605)
+    place(ui, "ui_bubble", 702, 66)
+    place(ui, "ui_icon_music_on", 702, 66, 49)
+    place(gameplay, "plat_normal", 384, 520, 230)
+    place(gameplay, "player_rise_0", 384, 419, 145)
+    for i, (x, y) in enumerate(((233, 360), (533, 328), (488, 441))):
+        place(gameplay, f"medal_{i}", x, y, 38)
+    place(gameplay, "fx_star_0", 272, 300, 32)
+    place(gameplay, "fx_star_0", 443, 281, 25)
+    place(ui, "ui_title_start", 384, 640)
+    place(ui, "txt_start", 384, 640)
+    place(ui, "ui_rules_card", 384, 875)
+    draw = ImageDraw.Draw(title)
+    for x in (271, 495):
+        draw.rectangle((x, 800, x + 1, 950), fill="#171c44")
+    place(ui, "ui_joy_base", 160, 839, 92)
+    place(ui, "ui_joy_knob", 175, 839, 48)
+    place(ui, "ui_joy_dir_left", 92, 839, 35, 45)
+    place(ui, "ui_joy_dir_right", 228, 839, 35, -45)
+    place(ui, "ui_joy_base", 384, 839, 92)
+    place(ui, "ui_joy_knob", 384, 822, 48)
+    place(ui, "ui_joy_dir_center", 384, 781, 30)
+    place(gameplay, "medal_0", 589, 842, 44)
+    place(gameplay, "medal_1", 630, 838, 38)
+    for x, term in zip((160, 384, 608), ("move", "up", "collect")):
+        place(ui, f"txt_{term}", x, 913)
+        place(ui, f"txt_{term}_detail", x, 947)
+    return title
+
+
 def review_sheet(gameplay, ui, clouds, share, title_preview):
     skies = {
         tone: open_rgba(OUTPUT / f"bg_{tone}_sky.jpg")
         for tone in TONES
     }
     w, h = skies["morning"].size
-    sheet = Image.new("RGBA", (2 * w, 4 * h), "#d9eef7")
-    sheet.paste(gameplay_preview(gameplay, skies["morning"]), (0, 0))
-    sheet.paste(ui_preview(ui, skies["morning"]), (w, 0))
+    sheet = Image.new("RGBA", (2 * w, 5 * h), "#d9eef7")
+    flags = {name: image for name, image in gameplay.items() if name.startswith("obj_flag_")}
+    labels = [image for name, image in ui.items() if name.startswith("txt_")]
+    sheet.paste(gameplay_preview({name: image for name, image in gameplay.items() if name not in flags},
+                                 skies["morning"]), (0, 0))
+    sheet.paste(ui_preview({name: image for name, image in ui.items()
+                           if name not in (*UI_M12, "ui_logo") and not name.startswith("txt_")},
+                          skies["morning"]), (w, 0))
     for index, (tone, sky) in enumerate(skies.items()):
         sky.alpha_composite(clouds[f"bg_{tone}_clouds"])
         sheet.paste(sky, (index % 2 * w, (1 + index // 2) * h))
@@ -247,6 +351,17 @@ def review_sheet(gameplay, ui, clouds, share, title_preview):
     sheet.alpha_composite(share, (w + (w - share.width) // 2, 3 * h + 180))
     icon = open_rgba(ART / "style" / "icon_144.png")
     sheet.alpha_composite(icon, (w + (w - icon.width) // 2, 3 * h + 650))
+    flag_ui = open_rgba(OUTPUT / "bg_morning_sky.jpg")
+    for (phase, count), baseline in zip(FLAG_PHASES.items(), (172, 329, 486)):
+        draw_row(flag_ui, [flags[f"obj_flag_{phase}_{i}"] for i in range(count)], baseline)
+    draw_row(flag_ui, [ui["ui_title_start"], ui["ui_bubble"]], 636)
+    draw_row(flag_ui, [ui["ui_rules_card"]], 895)
+    sheet.paste(flag_ui, (0, 4 * h))
+    lettering = open_rgba(OUTPUT / "bg_morning_sky.jpg")
+    draw_row(lettering, [ui["ui_pause_panel"]], 306)
+    for offset in range(0, len(labels), 3):
+        draw_row(lettering, labels[offset:offset + 3], 371 + 62 * (offset // 3))
+    sheet.paste(lettering, (w, 4 * h))
     return sheet
 
 
@@ -255,7 +370,7 @@ def build():
     aliases = {name: entry["reuse"] for name, entry in entries.items() if "reuse" in entry}
     missing = [
         name for name in entries
-        if name not in aliases and entries[name].get("kind") != "vector"
+        if name not in aliases and entries[name].get("kind") not in ("vector", "text", "checkpoint_flag")
         and not (ART / "source" / f"{name}.png").is_file()
     ]
     if missing:
@@ -264,11 +379,14 @@ def build():
     groups = {"gameplay": {}, "enemies": {}, "ui": {}, "parallax": {}}
     OUTPUT.mkdir(parents=True, exist_ok=True)
     for name, entry in entries.items():
-        if name in aliases or entry.get("kind") == "vector":
+        kind = entry.get("kind")
+        if name in aliases or kind in ("vector", "flag_part", "checkpoint_flag"):
+            continue
+        if kind == "text":
+            groups["ui"][name] = text_sprite(name, entry)
             continue
         image = open_rgba(ART / "source" / f"{name}.png")
         size = tuple(entry["size"])
-        kind = entry.get("kind")
         if kind == "release":
             opaque_art(image, size).save(ART / f"{name}.jpg", quality=93, optimize=True)
         elif kind == "parallax":
@@ -281,22 +399,21 @@ def build():
             group = "enemies" if name.startswith("enemy") else "ui" if name.startswith("ui_") else "gameplay"
             groups[group][name] = sprite(image, name, entry)
 
+    groups["gameplay"].update(flag_frames(entries))
     gameplay = write_atlas("atlas_main", groups["gameplay"], entries, aliases=aliases)
     gameplay.update(write_atlas("atlas_enemies", groups["enemies"], entries))
     logo = vector_sprite("ui_logo", entries["ui_logo"])
-    ui = write_atlas("atlas_ui", groups["ui"], entries, extra_frame=("ui_logo", logo))
+    ui = write_atlas("atlas_ui", groups["ui"], entries, width=768, extra_frame=("ui_logo", logo))
     clouds = write_atlas("atlas_parallax", groups["parallax"], entries, width=1536, gutter=0)
     share = open_rgba(ART / "share_500x400.jpg")
-    title_preview = open_rgba(OUTPUT / "ui_title_bg.jpg")
-    logo = ui.pop("ui_logo")
-    title_preview.alpha_composite(logo, ((title_preview.width - logo.width) // 2, 224))
+    title_preview = title_art(gameplay, ui)
     title_preview.save(ART / "ui_title_preview.png", optimize=True)
     review_sheet(gameplay, ui, clouds, share, title_preview).save(ART / "contact_sheet.png", optimize=True)
 
     package_size = sum(path.stat().st_size for path in OUTPUT.rglob("*") if path.is_file())
     if package_size > PACKAGE_LIMIT:
         raise ValueError(f"Processed assets exceed the 4 MB budget ({package_size:,} bytes)")
-    print(f"Packed {len(gameplay) + len(ui) + 1} sprites and four parallax sets ({package_size:,} bytes)")
+    print(f"Packed {len(gameplay) + len(ui)} sprites and four parallax sets ({package_size:,} bytes)")
 
 
 if __name__ == "__main__":

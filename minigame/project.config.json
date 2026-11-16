@@ -1,0 +1,15 @@
+{
+  "appid": "wxab026ea34cb20a55",
+  "projectname": "跳跳云团",
+  "compileType": "game",
+  "setting": {
+    "es6": false,
+    "minified": false
+  },
+  "packOptions": {
+    "ignore": [
+      {"type": "folder", "value": "src"},
+      {"type": "file", "value": "audio/LICENSE.md"}
+    ]
+  }
+}

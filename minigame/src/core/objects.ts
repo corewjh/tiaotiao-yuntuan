@@ -1,0 +1,51 @@
+import {
+  ENEMY_HIT_GRAVITY, OBJECT, OBJECT_BOX_PIXELS, ORIGINAL_HEIGHT,
+  ORIGINAL_WIDTH, PATROL_ABOVE_PX, PATROL_SPEED, VIEW,
+} from "./constants.ts";
+import type { LevelRows, StageObject } from "./types.ts";
+
+export const isPlatform = (type: number) => type >= OBJECT.platform && type <= OBJECT.spring;
+export const isEnemy = (type: number) => type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy;
+export function objectBox(type: number) {
+  const [width, height] = OBJECT_BOX_PIXELS[type];
+  return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
+}
+
+export function createObjects(rows: LevelRows): StageObject[] {
+  // TODO(ask): Confirm whether types 8/18 should get original-style decorative replacements.
+  return rows.filter(([, , type]) => type === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[type] !== undefined)
+    .map(([x, y, type, param]) => ({
+      x, y, px: x, py: y, type, param, startX: x, direction: param > x ? 1 : -1,
+      age: 0, vanish: 0, sink: 0, breaks: 0, pressed: 0, used: false, consumed: false, flagRaisedAt: null, hit: null,
+    }));
+}
+
+export function advanceObject(obj: StageObject, camera: number) {
+  obj.px = obj.x;
+  obj.py = obj.y;
+  if (obj.consumed) return;
+  if (obj.breaks > 0 && --obj.breaks === 0) obj.consumed = true;
+  if (obj.vanish > 0) obj.vanish--;
+  if (obj.sink > 0) obj.sink--;
+  if (obj.pressed > 0) obj.pressed--;
+  // x.java:4143–4158 discards gameplay objects below the upward-only camera.
+  const screenY = Math.floor(obj.y * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
+  if (screenY > ORIGINAL_HEIGHT) {
+    obj.consumed = true;
+    return;
+  }
+  if (obj.type === OBJECT.checkpointFlag) return;
+  if (obj.hit) {
+    obj.x += obj.hit.vx;
+    obj.y += obj.hit.vy;
+    obj.hit.vy += ENEMY_HIT_GRAVITY;
+    obj.hit.age++;
+    return;
+  }
+  if (screenY < -OBJECT_BOX_PIXELS[obj.type][1] - PATROL_ABOVE_PX) return;
+  obj.age++;
+  if (obj.param <= 0 || (!isPlatform(obj.type) && !isEnemy(obj.type))) return;
+  obj.x += obj.direction * PATROL_SPEED;
+  if (obj.x > Math.max(obj.param, obj.startX)) obj.direction = -1;
+  else if (obj.x < Math.min(obj.param, obj.startX)) obj.direction = 1;
+}

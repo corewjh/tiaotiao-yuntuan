@@ -1,0 +1,49 @@
+export interface WindowInfo {
+  windowWidth: number;
+  windowHeight: number;
+  pixelRatio: number;
+  safeArea?: { left: number; right: number; top: number; bottom: number };
+}
+interface TouchPoint { identifier: number; clientX: number; clientY: number }
+export interface TouchEvent { changedTouches: readonly TouchPoint[] }
+export interface KeyEvent { code?: string; key?: string; keyCode?: number }
+export interface AudioContext {
+  src: string;
+  loop: boolean;
+  volume: number;
+  play(): void;
+  pause(): void;
+  stop(): void;
+  onEnded(listener: () => void): void;
+  onError(listener: () => void): void;
+}
+interface WeChatGame {
+  createCanvas(): HTMLCanvasElement;
+  createImage(): HTMLImageElement;
+  createInnerAudioContext(): AudioContext;
+  getWindowInfo?(): WindowInfo;
+  getDeviceInfo?(): { platform: string };
+  getSystemInfoSync(): WindowInfo & { platform: string };
+  getAccountInfoSync?(): { miniProgram: { envVersion?: string } };
+  getMenuButtonBoundingClientRect?(): { left: number; right: number; top: number; bottom: number };
+  getStorageSync(key: string): unknown;
+  setStorageSync(key: string, data: unknown): void;
+  onWindowResize?(listener: () => void): void;
+  onTouchStart(listener: (event: TouchEvent) => void): void;
+  onTouchMove(listener: (event: TouchEvent) => void): void;
+  onTouchEnd(listener: (event: TouchEvent) => void): void;
+  onTouchCancel(listener: (event: TouchEvent) => void): void;
+  onKeyDown?(listener: (event: KeyEvent) => void): void;
+  onKeyUp?(listener: (event: KeyEvent) => void): void;
+  onHide(listener: () => void): void;
+  onShow(listener: () => void): void;
+}
+
+declare const wx: WeChatGame;
+export const platform = wx;
+
+export function useDevKeyboard() {
+  const device = platform.getDeviceInfo?.() ?? platform.getSystemInfoSync();
+  const version = platform.getAccountInfoSync?.().miniProgram.envVersion;
+  return device.platform === "devtools" && (version === undefined || version === "develop");
+}
