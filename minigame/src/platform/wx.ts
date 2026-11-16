@@ -12,6 +12,7 @@ export interface AudioContext {
   src: string;
   loop: boolean;
   volume: number;
+  readonly paused: boolean;
   play(): void;
   pause(): void;
   stop(): void;
@@ -32,6 +33,7 @@ interface WeChatGame {
   showShareMenu(options: { withShareTicket: boolean; menus: Array<"shareAppMessage" | "shareTimeline"> }): void;
   onShareAppMessage(listener: () => ShareCard): void;
   onShareTimeline?(listener: () => ShareCard): void;
+  loadSubpackage?(options: { name: string; success: () => void; fail: () => void }): void;
   onWindowResize?(listener: () => void): void;
   onTouchStart(listener: (event: TouchEvent) => void): void;
   onTouchMove(listener: (event: TouchEvent) => void): void;

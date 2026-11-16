@@ -1,7 +1,7 @@
 import { LEVELS } from "../core/levels.ts";
 import { missingFinalCollections } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
-import { DESIGN_HEIGHT, DESIGN_WIDTH, TONES } from "../render/artwork.ts";
+import { backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
 import { text } from "../render/renderer.ts";
 
@@ -62,14 +62,11 @@ function drawThumbnail(ctx: CanvasRenderingContext2D, art: Artwork, world: typeo
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
-  const tone = TONES.find(name => name === world.background);
-  if (tone) {
-    const height = w * DESIGN_HEIGHT / DESIGN_WIDTH;
-    art.background(ctx, tone, x, y + (h - height) / 2, w, height);
-  } else {
-    ctx.fillStyle = "#d7e7f5";
-    ctx.fillRect(x, y, w, h);
-  }
+  const tone = backgroundTone(world.background);
+  const height = w * DESIGN_HEIGHT / DESIGN_WIDTH;
+  const top = y + (h - height) / 4;
+  art.background(ctx, tone, x, top, w, height);
+  art.sprite(ctx, `bg_${tone}_clouds`, x, top, w, height);
   ctx.fillStyle = "rgba(23,28,68,0.78)";
   ctx.fillRect(x, y + h - 64, w, 64);
   text(ctx, world.name, CENTER, y + h - 32, 35, "#ffffff");

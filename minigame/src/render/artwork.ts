@@ -2,6 +2,7 @@ import main from "../../assets/atlas_main.json";
 import enemies from "../../assets/atlas_enemies.json";
 import ui from "../../assets/atlas_ui.json";
 import parallax from "../../assets/atlas_parallax.json";
+import parallaxM2 from "../../assets/atlas_parallax_m2.json";
 import { platform } from "../platform/wx.ts";
 
 interface Frame {
@@ -11,13 +12,17 @@ interface Frame {
 }
 interface Atlas { image: string; frames: Record<string, Frame> }
 
-export const TONES = ["morning", "day", "dusk", "night"] as const;
+const TONES = ["morning", "day", "dusk", "night", "cloudtop", "skysea", "desert", "storm"] as const;
 export type Tone = typeof TONES[number];
 export const DESIGN_WIDTH = 768;
 export const DESIGN_HEIGHT = 1024;
-const ATLASES: Atlas[] = [main, enemies, parallax, ui];
+const ATLASES: Atlas[] = [main, enemies, parallax, parallaxM2, ui];
 type Background = Tone | "title";
 const BACKGROUNDS: Background[] = [...TONES, "title"];
+
+export function backgroundTone(name: string): Tone {
+  return TONES.find(tone => tone === name) ?? "morning";
+}
 
 function image(path: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {

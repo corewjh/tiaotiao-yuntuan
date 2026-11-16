@@ -18,6 +18,7 @@ ATLAS_WIDTH = 512
 GUTTER = 2
 PACKAGE_LIMIT = 4_000_000
 TONES = ("morning", "day", "dusk", "night")
+M2_TONES = ("cloudtop", "skysea", "desert", "storm")
 UI_M12 = ("ui_title_start", "ui_rules_card", "ui_bubble", "ui_pause_panel")
 FLAG_PHASES = {"low": 3, "raise": 4, "high": 3}
 
@@ -177,12 +178,13 @@ def pack_atlas(sprites, entries, width=ATLAS_WIDTH, gutter=GUTTER):
     return atlas, frames
 
 
-def write_atlas(stem, sprites, entries, *, width=ATLAS_WIDTH, gutter=GUTTER, aliases=None, extra_frame=None):
+def write_atlas(stem, sprites, entries, *, width=ATLAS_WIDTH, gutter=GUTTER, aliases=None, extra_frame=None,
+                output=OUTPUT):
     atlas, frames = pack_atlas(sprites, entries, width, gutter)
     for name, source in (aliases or {}).items():
         frames[name] = frames[source]
-    path = OUTPUT / f"{stem}.png"
-    dithering = 0.8 if stem == "atlas_parallax" else 0.4
+    path = output / f"{stem}.png"
+    dithering = 0.8 if stem.startswith("atlas_parallax") else 0.4
     packed = quantize_pil_image(atlas, dithering_level=dithering)
     if extra_frame is not None:
         name, image = extra_frame
@@ -200,7 +202,7 @@ def write_atlas(stem, sprites, entries, *, width=ATLAS_WIDTH, gutter=GUTTER, ali
         packed = combined
     packed.save(path, optimize=True)
     metadata = {"image": path.name, "size": list(packed.size), "frames": frames}
-    (OUTPUT / f"{stem}.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    (output / f"{stem}.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
 
     # Review uses the saved artwork as it will appear in the game.
     with Image.open(path) as source:
@@ -416,10 +418,43 @@ def build():
     print(f"Packed {len(gameplay) + len(ui)} sprites and four parallax sets ({package_size:,} bytes)")
 
 
+def build_m2_backgrounds(output):
+    entries = json.loads((ART / "prompts.json").read_text(encoding="utf-8"))["m2Backgrounds"]
+    output.mkdir(parents=True, exist_ok=True)
+    layers = {}
+    for tone in M2_TONES:
+        sky = f"bg_{tone}_sky"
+        clouds = f"bg_{tone}_clouds"
+        sky_tile(open_rgba(ART / "source" / f"{sky}.png"), tuple(entries[sky]["size"])).save(
+            output / f"{sky}.jpg", quality=91, optimize=True)
+        layers[clouds] = parallax_tile(open_rgba(ART / "source" / f"{clouds}.png"), tuple(entries[clouds]["size"]))
+    clouds = write_atlas("atlas_parallax_m2", layers, entries, width=1536, gutter=0, output=output)
+
+    w, h = clouds[f"bg_{M2_TONES[0]}_clouds"].size
+    margin, heading = 28, 54
+    sheet = Image.new("RGBA", (2 * w + 3 * margin, 2 * (h + heading) + 3 * margin), "#eef3fa")
+    draw = ImageDraw.Draw(sheet)
+    font = ImageFont.load_default(size=24)
+    for index, tone in enumerate(M2_TONES):
+        sky = open_rgba(output / f"bg_{tone}_sky.jpg")
+        sky.alpha_composite(clouds[f"bg_{tone}_clouds"])
+        x = margin + index % 2 * (w + margin)
+        y = margin + index // 2 * (h + heading + margin)
+        draw.text((x, y + 10), f"{5 + index}  {tone.upper()}", fill="#171c44", font=font)
+        sheet.paste(sky, (x, y + heading))
+    sheet.convert("RGB").save(ART / "contact_sheet_m2.1_backgrounds.png", optimize=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
+    parser.add_argument("--backgrounds-m2", choices=("review", "install"),
+                        help="Create the M2.1 background review sheet or install the approved assets.")
+    args = parser.parse_args()
     try:
-        build()
+        if args.backgrounds_m2:
+            output = OUTPUT if args.backgrounds_m2 == "install" else ART / "source" / "m2.1-preview"
+            build_m2_backgrounds(output)
+        else:
+            build()
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")

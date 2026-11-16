@@ -5,11 +5,11 @@ import { fastForwardSettlement } from "./core/score.ts";
 import type { World } from "./core/types.ts";
 import { createWorld, stepWorld } from "./core/world.ts";
 import { Controller } from "./input/controller.ts";
-import { createAudio } from "./platform/audio.ts";
+import { createAudio, musicForWorld } from "./platform/audio.ts";
 import { loadProgress, saveProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import type { TouchEvent } from "./platform/wx.ts";
-import { Artwork, DESIGN_HEIGHT, DESIGN_WIDTH, TONES } from "./render/artwork.ts";
+import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
 import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
 import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
@@ -74,15 +74,19 @@ platform.onWindowResize?.(() => {
   controls.reset();
 });
 
-function startLevel(id: number) {
+async function startLevel(id: number) {
   const selected = LEVELS.find(entry => entry.id === id);
   if (!selected || (!progress[id].unlocked && !selection.unlockAll)) return;
+  scene = "loading";
+  world = null;
+  controls.reset();
+  await audio.setMusic(musicForWorld(selected.world));
   level = selected;
   world = createWorld(level.rows, undefined, level.kind === "boss");
+  world.paused = !visible;
   scene = "playing";
   accumulator = 0;
-  controls.reset();
-  audio.play("jump");
+  if (visible) audio.play("jump");
 }
 
 function activeScene(): Scene {
@@ -113,17 +117,18 @@ function choose(action: Action) {
     audio.play("ui_tap");
     return;
   }
-  audio.startMusic();
   audio.play(action === "title" || action === "select" ? "ui_back" : "ui_tap");
   if (action === "start" || action === "select") {
     scene = "select";
     world = null;
+    void audio.setMusic("title");
   } else if (action === "title") {
     scene = "title";
     titleTime = 0;
     world = null;
+    void audio.setMusic("title");
   } else {
-    startLevel(action === "retry" ? level.id : action);
+    void startLevel(action === "retry" ? level.id : action);
   }
 }
 
@@ -195,6 +200,7 @@ if (devKeyboard) {
 platform.onHide(() => {
   visible = false;
   previousTime = undefined;
+  audio.suspendMusic();
   if (scene === "playing") pauseGame();
   else audio.stopEffects();
 });
@@ -208,7 +214,7 @@ function render(alpha: number) {
   const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, pause } = screen;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   const active = activeScene();
-  const tone = TONES.find(name => name === level.background) ?? TONES[0];
+  const tone = backgroundTone(level.background);
   const stage = scene === "playing" || scene === "gameover" ? world : null;
   if (active === "loading" || active === "error") {
     context.fillStyle = "#e1f3fc";
