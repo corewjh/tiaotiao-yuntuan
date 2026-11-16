@@ -7,6 +7,7 @@ export interface WindowInfo {
 interface TouchPoint { identifier: number; clientX: number; clientY: number }
 export interface TouchEvent { changedTouches: readonly TouchPoint[] }
 export interface KeyEvent { code?: string; key?: string; keyCode?: number }
+interface ShareCard { title: string; imageUrl: string; query: string; imagePreviewUrl?: string }
 export interface AudioContext {
   src: string;
   loop: boolean;
@@ -28,6 +29,9 @@ interface WeChatGame {
   getMenuButtonBoundingClientRect?(): { left: number; right: number; top: number; bottom: number };
   getStorageSync(key: string): unknown;
   setStorageSync(key: string, data: unknown): void;
+  showShareMenu(options: { withShareTicket: boolean; menus: Array<"shareAppMessage" | "shareTimeline"> }): void;
+  onShareAppMessage(listener: () => ShareCard): void;
+  onShareTimeline?(listener: () => ShareCard): void;
   onWindowResize?(listener: () => void): void;
   onTouchStart(listener: (event: TouchEvent) => void): void;
   onTouchMove(listener: (event: TouchEvent) => void): void;
@@ -41,6 +45,14 @@ interface WeChatGame {
 
 declare const wx: WeChatGame;
 export const platform = wx;
+
+export function configureSharing() {
+  const card = { title: "跳跳云团：你能跳多高？", imageUrl: "assets/share.jpg", query: "" };
+  platform.onShareAppMessage(() => ({ ...card }));
+  // TODO(verify): Check the menu and card on supported WeChat clients with the experience build.
+  platform.onShareTimeline?.(() => ({ ...card, imagePreviewUrl: card.imageUrl }));
+  platform.showShareMenu({ withShareTicket: false, menus: ["shareAppMessage", "shareTimeline"] });
+}
 
 export function useDevKeyboard() {
   const device = platform.getDeviceInfo?.() ?? platform.getSystemInfoSync();

@@ -7,7 +7,7 @@ import { createWorld, stepWorld } from "./core/world.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio } from "./platform/audio.ts";
 import { loadProgress, saveProgress } from "./platform/storage.ts";
-import { platform, useDevKeyboard } from "./platform/wx.ts";
+import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import type { TouchEvent } from "./platform/wx.ts";
 import { Artwork, DESIGN_HEIGHT, DESIGN_WIDTH, TONES } from "./render/artwork.ts";
 import { drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
@@ -16,6 +16,7 @@ import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
 import { actionAt, drawBubble, drawLoading, drawMenu, MUSIC_BUBBLE, PAUSE_BUBBLE } from "./scenes/menu.ts";
 import type { Action, Bubble, Scene } from "./scenes/menu.ts";
 
+configureSharing();
 const canvas = platform.createCanvas();
 const ctx = canvas.getContext("2d");
 if (!ctx) throw new Error("无法创建小游戏画布");
