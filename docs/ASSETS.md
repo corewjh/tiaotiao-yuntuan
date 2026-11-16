@@ -90,13 +90,13 @@
 - 越往上越接近天空岛，最高处可出现天空岛轮廓。
 
 ### 4.9 Boss（M2.1 第二步）
-每个 Boss 的动作和帧数按 `docs/BOSS_ANIM.md`（从原版 .dat 解析）出，外形按 `docs/BOSSES.md`，绝不参考原版图。
+每个 Boss 的动作和帧数按 `docs/BOSS_ANIM.md`（从原版 .dat 解析，数据 `data/boss_anim.json`）出，**具体要画哪些帧、画布多大见 BOSS_ANIM §2、§5**；外形按 `docs/BOSSES.md`，绝不参考原版图。受击闪烁由代码做，不画变色帧。
 | 文件名前缀 | 内容 |
 |---|---|
 | `boss_<id>_*` | 本体各动作帧（待机 / 移动 / 攻击 / 受击 / 被击败），约 2–3 倍玩家大小 |
 | `boss_<id>_shot_*` | 投射物（有的 Boss） |
 | `boss_<id>_minion_*` | 召唤小怪外形（蒲公英、阿闷、沙漏骆驼、轰隆 4 个），2 帧待机 + 1 帧被撞飞，判定框沿用对应敌人类型 |
-| `ui_boss_hp` | Boss 血条（顶部，可选，原版无则不做，先问需求方） |
+| `ui_boss_hp` | Boss 血条：原版有（底部居中，受击闪烁），本作放顶部；底框 + 填充条 + 小图标 |
 id：dandelion、lantern_owl、lotus_bell、conch、gloom_cloud、bubble_whale、hourglass_camel、storm_king。
 选关页 Boss 按钮用对应 Boss 头像小图 `ui_boss_icon_<id>`。
 
