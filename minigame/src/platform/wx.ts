@@ -25,6 +25,8 @@ interface WeChatGame {
   getDeviceInfo?(): { platform: string };
   getSystemInfoSync(): WindowInfo & { platform: string };
   getAccountInfoSync?(): { miniProgram: { envVersion?: string } };
+  getStorageSync(key: string): unknown;
+  setStorageSync(key: string, data: unknown): void;
   onWindowResize?(listener: () => void): void;
   onTouchStart(listener: (event: TouchEvent) => void): void;
   onTouchMove(listener: (event: TouchEvent) => void): void;

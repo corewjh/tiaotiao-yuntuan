@@ -10,6 +10,7 @@ export const ORIGINAL_HEIGHT = 320;
 // GAME_RULES §2, PROTOTYPE_DIFFS B3. Default role, ac.java:112 and q.java:474–555.
 const RISE_BOXES = [[28, 27], [28, 29], [29, 27]] as const;
 export const PLAYER_BOX_PIXELS = {
+  standing: [[28, 36]], // q.java:472–476 and ac.java:112, default role's first frame.
   rise: RISE_BOXES, spring: RISE_BOXES, double: RISE_BOXES,
   boost: [[29, 36]], fall: [[29, 33]], hurt: [[35, 37]], dead: [[31, 33]],
 } as const;
@@ -26,6 +27,8 @@ export const COAST_INTERVAL = 2;
 export const LAND_WINDOW = 8;
 export const LAND_BASE = 2;
 export const PLATFORM_OFFSET = 3; // B4, c.java:143,157,169,183,707.
+export const PLATFORM_SINK_FRAMES = 3; // Contact (2), then q.java state 2 and state 1 updates (130–138, 122–129).
+export const FINISH_LAND_OFFSET = 1; // c.java:134–139.
 export const UNDERSIDE_BUFFER = 10;
 
 // GAME_RULES §5, §6, §9 and PROTOTYPE_DIFFS B5. ac.java:107; c.java:73–76.
@@ -53,7 +56,7 @@ export const ENEMY_HIT_Y = -12;
 export const ENEMY_HIT_GRAVITY = 2;
 export const ENEMY_HIT_TURN = Math.PI; // c.java:357–361, two directions alternate.
 
-// GAME_RULES §7 and §8 (HUD clock and A1–A5 only).
+// GAME_RULES §7–9b.
 export const BLINK_TICKS = 50;
 export const HURT_SPEED = -6;
 export const DEATH_SPEED = -13;
@@ -62,6 +65,9 @@ export const MEDAL_LOSS = 10;
 export const SMALL_SCATTER = 4;
 export const INITIAL_LIVES = 3;
 export const EXTRA_LIFE_MEDALS = 50;
+export const EXTRA_LIFE_FLASH_FRAMES = 19; // c.java:403–410, x.java:4988–4997.
+export const HUD_FLASH_PERIOD = 4;
+export const INVINCIBLE_FLASH_BELOW = 32; // x.java:4746–4752.
 export const INITIAL_SECONDS = 300;
 export const TICKS_PER_SECOND = 16;
 export const WARNING_SECONDS = 10;
@@ -69,6 +75,7 @@ export const MEDAL_POINTS = 100;
 export const ENEMY_POINTS = 2000;
 export const TIME_BONUS_MAX = 12000;
 export const TIME_BONUS_PER_SECOND = 100;
+export const FINISH_FRAMES = 33; // x.java:2268–2278, case 15.
 
 // B1/B2/B9. These animation coordinates are in the original screen's pixel space.
 export const CHECKPOINT_CAMERA_LINE = 0.9; // x.java:2185–2187.

@@ -1,12 +1,12 @@
 import {
-  CAMERA_LINE, CHECKPOINT_CAMERA_LINE, DEATH_MARGIN, FALL_CAP, INITIAL_LIVES, INITIAL_SECONDS,
+  CAMERA_LINE, CHECKPOINT_CAMERA_LINE, DEATH_MARGIN, FALL_CAP, FINISH_FRAMES, INITIAL_LIVES, INITIAL_SECONDS,
   LAND_BASE, MARKER, OBJECT, TICKS_PER_SECOND, VIEW, WARNING_SECONDS,
 } from "./constants.ts";
 import { collide, enterDeath } from "./collide.ts";
 import { advanceEffects } from "./effects.ts";
 import { advanceObject, createObjects, objectBox } from "./objects.ts";
 import { spawnPlayer, stepPlayer } from "./player.ts";
-import { scoreOnClear } from "./score.ts";
+import { advanceSettlement, scoreOnClear } from "./score.ts";
 import type { InputSnapshot, LevelRows, World } from "./types.ts";
 
 function playerAtMarker(objects: World["objects"], marker: number) {
@@ -26,8 +26,8 @@ export function createWorld(rows: LevelRows, random = Math.random): World {
   return {
     rows, objects, player, random, goal, camera, previousCamera: camera, tick: 0,
     checkpoint: MARKER.start, result: "playing", lives: INITIAL_LIVES, medals: 0,
-    seconds: INITIAL_SECONDS, score: 0, clearScore: null, medalChain: 0, enemyChain: 0,
-    extraLifeAwarded: false, combo: null, coins: [], sounds: [],
+    seconds: INITIAL_SECONDS, score: 0, finishFrames: 0, settlement: null, medalChain: 0, enemyChain: 0,
+    extraLifeAwarded: false, extraLifeFlash: 0, combo: null, coins: [], sounds: [],
   };
 }
 
@@ -47,20 +47,29 @@ function loseLife(world: World) {
   world.coins = [];
   world.combo = null;
   world.seconds = INITIAL_SECONDS;
+  world.extraLifeFlash = 0;
+  world.finishFrames = 0;
+  world.result = "playing";
 }
 
 export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   world.sounds.length = 0;
-  if (world.result !== "playing") return;
+  if (world.settlement) {
+    if (advanceSettlement(world.settlement)) world.sounds.push("score_roll");
+    return;
+  }
+  if (world.result === "gameover") return;
+  const finishing = world.result === "finishing";
   world.tick++;
   world.previousCamera = world.camera;
   const p = world.player;
   if (p.invincible > 0) p.invincible--;
   if (p.blink > 0) p.blink--;
+  if (world.extraLifeFlash > 0) world.extraLifeFlash--;
   advanceEffects(world);
   for (const obj of world.objects) advanceObject(obj, world.camera);
 
-  if (world.tick % TICKS_PER_SECOND === 0 && world.seconds > 0) {
+  if (!finishing && world.tick % TICKS_PER_SECOND === 0 && world.seconds > 0) {
     world.seconds--;
     if (world.seconds === 0 && p.state !== "dead") {
       p.px = p.x;
@@ -76,18 +85,24 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
 
   if (stepPlayer(p, input, world.tick)) world.sounds.push("double_jump");
   if (p.state === "dead") {
-    if (p.vy === FALL_CAP && p.y > world.camera + VIEW + DEATH_MARGIN) loseLife(world);
-    return;
+    if (p.vy === FALL_CAP && p.y > world.camera + VIEW + DEATH_MARGIN) {
+      loseLife(world);
+      return;
+    }
+  } else {
+    collide(world);
+    if (world.player.state !== "dead") {
+      if (!finishing && p.y < world.goal) {
+        world.result = "finishing";
+        world.sounds.push("clear");
+      }
+      world.camera = Math.max(0, Math.min(world.camera, p.y - VIEW * CAMERA_LINE));
+      if (p.y > world.camera + VIEW + DEATH_MARGIN) enterDeath(world);
+    }
   }
 
-  collide(world);
-  if (world.player.state === "dead") return;
-  if (p.y < world.goal) {
+  if (finishing && ++world.finishFrames === FINISH_FRAMES) {
     world.result = "clear";
-    world.clearScore = scoreOnClear(world.score, world.medals, world.seconds);
-    world.sounds.push("clear");
-    return;
+    world.settlement = scoreOnClear(world.score, world.medals, world.seconds);
   }
-  world.camera = Math.max(0, Math.min(world.camera, p.y - VIEW * CAMERA_LINE));
-  if (p.y > world.camera + VIEW + DEATH_MARGIN) enterDeath(world);
 }

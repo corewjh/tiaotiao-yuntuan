@@ -12,6 +12,8 @@
   var ORIGINAL_HEIGHT = 320;
   var RISE_BOXES = [[28, 27], [28, 29], [29, 27]];
   var PLAYER_BOX_PIXELS = {
+    standing: [[28, 36]],
+    // q.java:472–476 and ac.java:112, default role's first frame.
     rise: RISE_BOXES,
     spring: RISE_BOXES,
     double: RISE_BOXES,
@@ -31,6 +33,8 @@
   var LAND_WINDOW = 8;
   var LAND_BASE = 2;
   var PLATFORM_OFFSET = 3;
+  var PLATFORM_SINK_FRAMES = 3;
+  var FINISH_LAND_OFFSET = 1;
   var UNDERSIDE_BUFFER = 10;
   var OBJECT = {
     platform: 0,
@@ -85,6 +89,9 @@
   var SMALL_SCATTER = 4;
   var INITIAL_LIVES = 3;
   var EXTRA_LIFE_MEDALS = 50;
+  var EXTRA_LIFE_FLASH_FRAMES = 19;
+  var HUD_FLASH_PERIOD = 4;
+  var INVINCIBLE_FLASH_BELOW = 32;
   var INITIAL_SECONDS = 300;
   var TICKS_PER_SECOND = 16;
   var WARNING_SECONDS = 10;
@@ -92,6 +99,7 @@
   var ENEMY_POINTS = 2e3;
   var TIME_BONUS_MAX = 12e3;
   var TIME_BONUS_PER_SECOND = 100;
+  var FINISH_FRAMES = 33;
   var CHECKPOINT_CAMERA_LINE = 0.9;
   var COMBO_LABEL = { offset: 26, velocity: -20, gravity: 5, visible: 30 };
   var SCATTER = { min: 5, max: 60, slow: 6, fast: 12, precision: 100, margin: 30 };
@@ -173,6 +181,7 @@
       direction: param > x ? 1 : -1,
       age: 0,
       vanish: 0,
+      sink: 0,
       breaks: 0,
       pressed: 0,
       used: false,
@@ -186,6 +195,7 @@
     if (obj.consumed) return;
     if (obj.breaks > 0 && --obj.breaks === 0) obj.consumed = true;
     if (obj.vanish > 0) obj.vanish--;
+    if (obj.sink > 0) obj.sink--;
     if (obj.pressed > 0) obj.pressed--;
     const screenY2 = Math.floor(obj.y * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
     if (screenY2 > ORIGINAL_HEIGHT) {
@@ -214,7 +224,7 @@
     return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
   }
   function canDoubleJump(player) {
-    return player.state !== "hurt" && player.state !== "dead" && player.vy > JUMP.double && player.extraJumps < (player.invincible > 0 ? 2 : 1);
+    return player.state !== "standing" && player.state !== "hurt" && player.state !== "dead" && player.vy > JUMP.double && player.extraJumps < (player.invincible > 0 ? 2 : 1);
   }
   function startBounce(player, kind) {
     player.state = kind;
@@ -262,6 +272,7 @@
     player.previouslyLanded = player.landed;
     player.landed = false;
     player.age++;
+    if (player.state === "standing") return false;
     const jump = canDoubleJump(player) ? input.pressJump : null;
     if (player.state !== "dead") moveHorizontally(player, input, tick, jump);
     if (jump !== null) {
@@ -297,6 +308,7 @@
     setComboLabel(world2, points);
     if (world2.medals >= EXTRA_LIFE_MEDALS && !world2.extraLifeAwarded) {
       world2.extraLifeAwarded = true;
+      world2.extraLifeFlash = EXTRA_LIFE_FLASH_FRAMES;
       world2.lives++;
       world2.sounds.push("extra_life");
     }
@@ -309,8 +321,23 @@
   function pointsForRing(distance) {
     return RING_POINTS.find(([limit]) => distance < limit)[1];
   }
-  function scoreOnClear(score, medals, seconds) {
-    return score + medals * MEDAL_POINTS + Math.max(0, TIME_BONUS_MAX - (INITIAL_SECONDS - seconds) * TIME_BONUS_PER_SECOND);
+  function scoreOnClear(processScore, medals, seconds) {
+    const timeBonus = Math.max(0, TIME_BONUS_MAX - (INITIAL_SECONDS - seconds) * TIME_BONUS_PER_SECOND);
+    return {
+      processScore,
+      medals,
+      timeBonus,
+      total: processScore + medals * MEDAL_POINTS + timeBonus,
+      collectionComplete: medals >= EXTRA_LIFE_MEDALS,
+      shownMedals: 0,
+      shownTimeBonus: TIME_BONUS_MAX
+    };
+  }
+  function advanceSettlement(score) {
+    const rolling = score.shownTimeBonus > score.timeBonus || score.shownMedals < score.medals;
+    score.shownTimeBonus = Math.max(score.timeBonus, score.shownTimeBonus - TIME_BONUS_PER_SECOND);
+    score.shownMedals = Math.min(score.medals, score.shownMedals + 1);
+    return rolling;
   }
 
   // minigame/src/core/collide.ts
@@ -339,7 +366,6 @@
   }
   function land(world2, obj) {
     const p = world2.player;
-    p.y = obj.y + PLATFORM_OFFSET + LAND_BASE;
     if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
       world2.checkpoint = obj.param;
     }
@@ -347,11 +373,20 @@
       obj.vanish = VANISH_TICKS;
       world2.sounds.push("vanish");
     }
+    if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
+    if (world2.result === "finishing") {
+      p.y = obj.y + FINISH_LAND_OFFSET;
+      p.vx = p.vy = p.coast = 0;
+      p.age = 0;
+      p.state = "standing";
+      return;
+    }
+    p.y = obj.y + PLATFORM_OFFSET + LAND_BASE;
     if (obj.type === OBJECT.spring) {
-      obj.pressed = SPRING_PRESSED_TICKS;
       startBounce(p, "spring");
       world2.sounds.push("spring");
     } else {
+      obj.sink = PLATFORM_SINK_FRAMES;
       startBounce(p, "rise");
       world2.sounds.push("jump");
     }
@@ -376,7 +411,7 @@
       const head = p.y - box.height;
       const overlapsFromBelow = head > obj.y - UNDERSIDE_BUFFER && head < obj.y + height;
       const falling = p.state === "fall";
-      const rising = !p.landed && !falling && p.state !== "hurt" && p.y < p.py;
+      const rising = !p.landed && !falling && p.state !== "standing" && p.state !== "hurt" && p.y < p.py;
       const invincible = p.invincible > 0;
       if (isPlatform(obj.type)) {
         if ((falling || p.state === "hurt") && inLandingWindow && inside(quarter)) {
@@ -456,10 +491,12 @@
       medals: 0,
       seconds: INITIAL_SECONDS,
       score: 0,
-      clearScore: null,
+      finishFrames: 0,
+      settlement: null,
       medalChain: 0,
       enemyChain: 0,
       extraLifeAwarded: false,
+      extraLifeFlash: 0,
       combo: null,
       coins: [],
       sounds: []
@@ -479,18 +516,27 @@
     world2.coins = [];
     world2.combo = null;
     world2.seconds = INITIAL_SECONDS;
+    world2.extraLifeFlash = 0;
+    world2.finishFrames = 0;
+    world2.result = "playing";
   }
   function stepWorld(world2, input) {
     world2.sounds.length = 0;
-    if (world2.result !== "playing") return;
+    if (world2.settlement) {
+      if (advanceSettlement(world2.settlement)) world2.sounds.push("score_roll");
+      return;
+    }
+    if (world2.result === "gameover") return;
+    const finishing = world2.result === "finishing";
     world2.tick++;
     world2.previousCamera = world2.camera;
     const p = world2.player;
     if (p.invincible > 0) p.invincible--;
     if (p.blink > 0) p.blink--;
+    if (world2.extraLifeFlash > 0) world2.extraLifeFlash--;
     advanceEffects(world2);
     for (const obj of world2.objects) advanceObject(obj, world2.camera);
-    if (world2.tick % TICKS_PER_SECOND === 0 && world2.seconds > 0) {
+    if (!finishing && world2.tick % TICKS_PER_SECOND === 0 && world2.seconds > 0) {
       world2.seconds--;
       if (world2.seconds === 0 && p.state !== "dead") {
         p.px = p.x;
@@ -505,19 +551,25 @@
     }
     if (stepPlayer(p, input, world2.tick)) world2.sounds.push("double_jump");
     if (p.state === "dead") {
-      if (p.vy === FALL_CAP && p.y > world2.camera + VIEW + DEATH_MARGIN) loseLife(world2);
-      return;
+      if (p.vy === FALL_CAP && p.y > world2.camera + VIEW + DEATH_MARGIN) {
+        loseLife(world2);
+        return;
+      }
+    } else {
+      collide(world2);
+      if (world2.player.state !== "dead") {
+        if (!finishing && p.y < world2.goal) {
+          world2.result = "finishing";
+          world2.sounds.push("clear");
+        }
+        world2.camera = Math.max(0, Math.min(world2.camera, p.y - VIEW * CAMERA_LINE));
+        if (p.y > world2.camera + VIEW + DEATH_MARGIN) enterDeath(world2);
+      }
     }
-    collide(world2);
-    if (world2.player.state === "dead") return;
-    if (p.y < world2.goal) {
+    if (finishing && ++world2.finishFrames === FINISH_FRAMES) {
       world2.result = "clear";
-      world2.clearScore = scoreOnClear(world2.score, world2.medals, world2.seconds);
-      world2.sounds.push("clear");
-      return;
+      world2.settlement = scoreOnClear(world2.score, world2.medals, world2.seconds);
     }
-    world2.camera = Math.max(0, Math.min(world2.camera, p.y - VIEW * CAMERA_LINE));
-    if (p.y > world2.camera + VIEW + DEATH_MARGIN) enterDeath(world2);
   }
 
   // minigame/src/input/joystick.ts
@@ -706,11 +758,13 @@
   // minigame/src/platform/audio.ts
   var SFX_POOL_SIZE = 8;
   var MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"];
+  var MUSIC_KEY = "musicEnabled";
   function createAudio() {
     const bgm = platform.createInnerAudioContext();
     bgm.src = "audio/bgm_morning.mp3";
     bgm.loop = true;
     bgm.volume = 0.55;
+    let musicEnabled = platform.getStorageSync(MUSIC_KEY) !== false;
     const voices = Array.from({ length: SFX_POOL_SIZE }, () => {
       const audio2 = platform.createInnerAudioContext();
       const voice = { audio: audio2, busy: false, order: 0 };
@@ -725,7 +779,18 @@
     let serial = 0;
     let medal = 0;
     return {
-      startMusic: () => bgm.play(),
+      get musicEnabled() {
+        return musicEnabled;
+      },
+      startMusic() {
+        if (musicEnabled) bgm.play();
+      },
+      toggleMusic() {
+        musicEnabled = !musicEnabled;
+        platform.setStorageSync(MUSIC_KEY, musicEnabled);
+        if (musicEnabled) bgm.play();
+        else bgm.pause();
+      },
       suspend: () => {
         bgm.pause();
         for (const voice of voices) {
@@ -735,7 +800,7 @@
       },
       play(sound) {
         var _a2, _b2;
-        const file = sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound;
+        const file = sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound === "score_roll" ? "score_tick" : sound;
         const src = `audio/sfx_${file}.mp3`;
         const voice = (_b2 = (_a2 = voices.find((v) => !v.busy && v.audio.src === src)) != null ? _a2 : voices.find((v) => !v.busy)) != null ? _b2 : voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
         if (voice.busy) voice.audio.stop();
@@ -752,7 +817,7 @@
     image: "atlas_main.png",
     size: [
       512,
-      732
+      764
     ],
     frames: {
       player_rise_0: {
@@ -1031,7 +1096,7 @@
           y: 0
         }
       },
-      plat_spring: {
+      plat_spring_0: {
         rect: {
           x: 148,
           y: 460,
@@ -1040,10 +1105,10 @@
         },
         anchor: {
           x: 72,
-          y: 27
+          y: 9
         }
       },
-      plat_spring_pressed: {
+      plat_spring_1: {
         rect: {
           x: 294,
           y: 460,
@@ -1052,12 +1117,24 @@
         },
         anchor: {
           x: 72,
-          y: 27
+          y: 9
+        }
+      },
+      plat_spring_2: {
+        rect: {
+          x: 2,
+          y: 510,
+          w: 144,
+          h: 48
+        },
+        anchor: {
+          x: 72,
+          y: 9
         }
       },
       plat_goal: {
         rect: {
-          x: 2,
+          x: 148,
           y: 510,
           w: 144,
           h: 48
@@ -1069,7 +1146,7 @@
       },
       ring_score: {
         rect: {
-          x: 148,
+          x: 294,
           y: 510,
           w: 144,
           h: 56
@@ -1081,18 +1158,6 @@
       },
       ring_score_break_0: {
         rect: {
-          x: 294,
-          y: 510,
-          w: 144,
-          h: 56
-        },
-        anchor: {
-          x: 72,
-          y: 28
-        }
-      },
-      ring_score_break_1: {
-        rect: {
           x: 2,
           y: 568,
           w: 144,
@@ -1103,7 +1168,7 @@
           y: 28
         }
       },
-      ring_score_break_2: {
+      ring_score_break_1: {
         rect: {
           x: 148,
           y: 568,
@@ -1115,9 +1180,21 @@
           y: 28
         }
       },
-      orb_inv: {
+      ring_score_break_2: {
         rect: {
           x: 294,
+          y: 568,
+          w: 144,
+          h: 56
+        },
+        anchor: {
+          x: 72,
+          y: 28
+        }
+      },
+      orb_inv: {
+        rect: {
+          x: 440,
           y: 568,
           w: 60,
           h: 80
@@ -1129,8 +1206,8 @@
       },
       flag_goal: {
         rect: {
-          x: 356,
-          y: 568,
+          x: 2,
+          y: 650,
           w: 96,
           h: 112
         },
@@ -1141,8 +1218,8 @@
       },
       fx_star_1: {
         rect: {
-          x: 454,
-          y: 568,
+          x: 100,
+          y: 650,
           w: 32,
           h: 32
         },
@@ -1153,8 +1230,8 @@
       },
       fx_star_2: {
         rect: {
-          x: 2,
-          y: 682,
+          x: 134,
+          y: 650,
           w: 32,
           h: 32
         },
@@ -1165,8 +1242,8 @@
       },
       fx_spark: {
         rect: {
-          x: 36,
-          y: 682,
+          x: 168,
+          y: 650,
           w: 56,
           h: 48
         },
@@ -1177,8 +1254,8 @@
       },
       fx_dust: {
         rect: {
-          x: 94,
-          y: 682,
+          x: 226,
+          y: 650,
           w: 64,
           h: 36
         },
@@ -1189,8 +1266,8 @@
       },
       fx_score_bg: {
         rect: {
-          x: 160,
-          y: 682,
+          x: 292,
+          y: 650,
           w: 96,
           h: 40
         },
@@ -1482,7 +1559,7 @@
     image: "atlas_ui.png",
     size: [
       564,
-      626
+      1190
     ],
     frames: {
       ui_icon_pause: {
@@ -1671,10 +1748,94 @@
           y: 24
         }
       },
-      ui_logo: {
+      ui_icon_music_on: {
+        rect: {
+          x: 462,
+          y: 334,
+          w: 48,
+          h: 48
+        },
+        anchor: {
+          x: 24,
+          y: 24
+        }
+      },
+      ui_progress_track: {
         rect: {
           x: 2,
           y: 464,
+          w: 30,
+          h: 512
+        },
+        anchor: {
+          x: 15,
+          y: 0
+        }
+      },
+      ui_progress_fill: {
+        rect: {
+          x: 34,
+          y: 464,
+          w: 20,
+          h: 502
+        },
+        anchor: {
+          x: 10,
+          y: 0
+        }
+      },
+      ui_progress_marker: {
+        rect: {
+          x: 56,
+          y: 464,
+          w: 42,
+          h: 38
+        },
+        anchor: {
+          x: 21,
+          y: 19
+        }
+      },
+      ui_inv_track: {
+        rect: {
+          x: 100,
+          y: 464,
+          w: 384,
+          h: 20
+        },
+        anchor: {
+          x: 192,
+          y: 0
+        }
+      },
+      ui_inv_fill: {
+        rect: {
+          x: 2,
+          y: 978,
+          w: 374,
+          h: 12
+        },
+        anchor: {
+          x: 187,
+          y: 0
+        }
+      },
+      ui_icon_music_off: {
+        rect: {
+          x: 378,
+          y: 978,
+          w: 48,
+          h: 48
+        },
+        anchor: {
+          x: 24,
+          y: 24
+        }
+      },
+      ui_logo: {
+        rect: {
+          x: 2,
+          y: 1028,
           w: 560,
           h: 160
         },
@@ -1825,6 +1986,7 @@
   var SX = DESIGN_WIDTH / VIEW;
   var SY = DESIGN_HEIGHT / VIEW;
   var INK = "#171c44";
+  var MAP_HEIGHT = { morning: 2880, day: 2880, dusk: 2976, night: 2976 };
   var tween = (from, to, alpha) => from + (to - from) * alpha;
   var wrap = (n, period) => (n % period + period) % period;
   function objectSprite(obj) {
@@ -1837,7 +1999,7 @@
       case OBJECT.spike:
         return "plat_spike";
       case OBJECT.spring:
-        return obj.pressed ? "plat_spring_pressed" : "plat_spring";
+        return `plat_spring_${obj.pressed > 0 ? SPRING_PRESSED_TICKS - obj.pressed : 0}`;
       case OBJECT.boost:
         return "ring_boost";
       case OBJECT.ring:
@@ -1861,13 +2023,15 @@
         return "player_hurt";
       case "fall":
         return `player_fall_${Math.floor(p.age / 2) % 2}`;
+      case "standing":
+        return "player_fall_0";
       case "double":
         return p.age < 3 ? `player_dbl_${p.age}` : `player_rise_${p.age % 2}`;
       default:
         return `player_rise_${p.age % 2}`;
     }
   }
-  function drawObject(ctx2, art2, obj, camera, alpha) {
+  function drawObject(ctx2, art2, obj, camera, alpha, ordinaryTakeoff) {
     if (obj.consumed || obj.vanish && VANISH_TICKS - obj.vanish >= VANISH_VISIBLE_TICKS) return;
     const { width, height } = objectBox(obj.type);
     const x = (tween(obj.px, obj.x, alpha) + width / 2) * SX;
@@ -1875,7 +2039,7 @@
     if (y < -160 || y > DESIGN_HEIGHT + 160) return;
     const frame2 = objectSprite(obj);
     if (isPlatform(obj.type) || obj.type === OBJECT.finishFlag) {
-      art2.sprite(ctx2, frame2, x, y);
+      art2.sprite(ctx2, frame2, x, y + (ordinaryTakeoff && obj.sink > 0 ? PLATFORM_OFFSET * SY : 0));
       return;
     }
     const cy = y + height * SY / 2;
@@ -1912,22 +2076,58 @@
     ctx2.textBaseline = "middle";
     ctx2.fillText(label, x, y);
   }
-  function hud(ctx2, art2, world2) {
+  function hud(ctx2, art2, world2, camera, tone) {
     ctx2.fillStyle = "rgba(255,255,255,0.78)";
     ctx2.fillRect(0, 0, DESIGN_WIDTH, 76);
     const metrics = [
-      { icon: "ui_icon_medal", value: String(world2.medals), x: 115, color: INK },
-      { icon: "ui_icon_life", value: String(world2.lives), x: 320, color: INK },
+      { icon: "ui_icon_medal", value: String(world2.medals), x: 80, color: INK },
+      { icon: "ui_icon_life", value: String(world2.lives), x: 240, color: INK },
       {
         icon: "ui_icon_time",
         value: `${Math.floor(world2.seconds / 60)}:${String(world2.seconds % 60).padStart(2, "0")}`,
-        x: 550,
+        x: 650,
         color: world2.seconds < WARNING_SECONDS ? "#a22949" : INK
       }
     ];
     for (const { icon, value, x, color } of metrics) {
-      art2.sprite(ctx2, icon, x - 38, 38, 44);
-      text(ctx2, value, x + 30, 39, 31, color);
+      art2.sprite(ctx2, icon, x - 38, 45, 44);
+      text(ctx2, value, x + 30, 45, 31, color);
+    }
+    text(ctx2, `\u79EF\u5206 ${world2.score}`, 423, 45, 29);
+    const mapHeight = MAP_HEIGHT[tone];
+    const cameraPx = Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
+    const mapCamera = Math.max(0, cameraPx - mapHeight + Math.trunc((2 * mapHeight - ORIGINAL_HEIGHT - cameraPx) / 2));
+    const progress = 1 - Math.min(1, mapCamera / (mapHeight - ORIGINAL_HEIGHT));
+    const railX = DESIGN_WIDTH - 24;
+    const railY = DESIGN_HEIGHT / 4;
+    const railHeight = DESIGN_HEIGHT / 2;
+    const fillY = railY + 5;
+    const fillHeight = railHeight - 10;
+    art2.sprite(ctx2, "ui_progress_track", railX, railY);
+    ctx2.save();
+    ctx2.beginPath();
+    ctx2.rect(railX - 10, fillY + fillHeight * (1 - progress), 20, fillHeight * progress);
+    ctx2.clip();
+    art2.sprite(ctx2, "ui_progress_fill", railX, fillY);
+    ctx2.restore();
+    art2.sprite(ctx2, "ui_progress_marker", railX - 23, railY + railHeight * (1 - progress));
+    const remaining = world2.player.invincible;
+    if (remaining > 0) {
+      const center = DESIGN_WIDTH / 2;
+      const fillWidth = 374;
+      ctx2.save();
+      if (remaining < INVINCIBLE_FLASH_BELOW && remaining % HUD_FLASH_PERIOD >= HUD_FLASH_PERIOD / 2) {
+        ctx2.globalAlpha = 0.32;
+      }
+      art2.sprite(ctx2, "ui_inv_track", center, 3);
+      ctx2.beginPath();
+      ctx2.rect(center - fillWidth / 2, 7, fillWidth * remaining / INVINCIBLE_TICKS, 12);
+      ctx2.clip();
+      art2.sprite(ctx2, "ui_inv_fill", center, 7);
+      ctx2.restore();
+    }
+    if (world2.extraLifeFlash > 0 && world2.extraLifeFlash % HUD_FLASH_PERIOD < HUD_FLASH_PERIOD / 2) {
+      text(ctx2, "\u5956\u52B1\u751F\u547D", DESIGN_WIDTH / 2, DESIGN_HEIGHT / 10, 34);
     }
   }
   function drawWorld(ctx2, art2, world2, tone, alpha) {
@@ -1938,10 +2138,10 @@
     art2.background(ctx2, tone, sky + DESIGN_HEIGHT);
     art2.sprite(ctx2, `bg_${tone}_clouds`, 0, clouds);
     art2.sprite(ctx2, `bg_${tone}_clouds`, 0, clouds + DESIGN_HEIGHT);
-    for (const obj of world2.objects) drawObject(ctx2, art2, obj, camera, alpha);
     const p = world2.player;
+    for (const obj of world2.objects) drawObject(ctx2, art2, obj, camera, alpha, p.state === "rise");
     const x = tween(p.px, p.x, alpha) * SX;
-    const landingOffset = PLATFORM_OFFSET + LAND_BASE;
+    const landingOffset = p.state === "rise" ? LAND_BASE : PLATFORM_OFFSET + LAND_BASE;
     const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
     const currentY = p.landed ? p.y - landingOffset : p.y;
     const y = (tween(previousY, currentY, alpha) - camera) * SY;
@@ -1956,7 +2156,7 @@
       ctx2.restore();
     }
     effects(ctx2, art2, world2, alpha);
-    hud(ctx2, art2, world2);
+    hud(ctx2, art2, world2, camera, tone);
   }
   function drawJoystick(ctx2, art2, joystick, x, y, width, player) {
     ctx2.save();
@@ -1988,6 +2188,8 @@
   var CENTER = DESIGN_WIDTH / 2;
   var BUTTON_HEIGHT = 92;
   var START = { action: "start", label: "\u5F00\u59CB", x: CENTER, y: 532, w: 278 };
+  var MUSIC_X = DESIGN_WIDTH - 60;
+  var MUSIC_Y = 60;
   var SELECT = [
     { action: "0", label: "\u7B2C 1 \u5173 \xB7 \u6E05\u6668", x: 225, y: 442, w: 272 },
     { action: "2", label: "\u7B2C 2 \u5173 \xB7 \u767D\u5929", x: 543, y: 442, w: 272 },
@@ -2002,18 +2204,20 @@
   var MENU_BUTTONS = {
     title: [START],
     select: SELECT,
-    clear: OUTCOME,
+    clear: OUTCOME.map((button) => ({ ...button, y: 780 })),
     gameover: OUTCOME
   };
   function actionAt(scene2, x, y) {
     var _a2, _b2;
+    if (scene2 === "title" && Math.abs(x - MUSIC_X) <= 46 && Math.abs(y - MUSIC_Y) <= 46) return "music";
     return (_b2 = (_a2 = MENU_BUTTONS[scene2]) == null ? void 0 : _a2.find((b) => Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= BUTTON_HEIGHT / 2)) == null ? void 0 : _b2.action;
   }
-  function drawMenu(ctx2, art2, scene2, dev) {
+  function drawMenu(ctx2, art2, scene2, dev, musicEnabled, settlement) {
     var _a2;
     if (scene2 === "title") {
       art2.background(ctx2, "title");
       art2.sprite(ctx2, "ui_logo", CENTER, 304);
+      art2.sprite(ctx2, musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off", MUSIC_X, MUSIC_Y);
       text(ctx2, "\u5DE6\u53F3\u79FB\u52A8 \xB7 \u4E0A\u63A8\u4E8C\u6BB5\u8DF3", CENTER, 630, 28);
       if (dev) text(ctx2, "\u5F00\u53D1\u7248\u952E\u76D8  A / D \xB7 Q / W / E", CENTER, 678, 23);
     } else if (scene2 === "select") {
@@ -2021,9 +2225,25 @@
       text(ctx2, "\u9009\u62E9\u5173\u5361", CENTER, 300, 56);
     } else if (scene2 === "clear" || scene2 === "gameover") {
       ctx2.fillStyle = "rgba(23,28,68,0.28)";
-      ctx2.fillRect(0, 0, DESIGN_WIDTH, 1024);
-      art2.panel(ctx2, 68, 332, 632, 330);
-      text(ctx2, scene2 === "clear" ? "\u8FC7\u5173" : "\u6E38\u620F\u7ED3\u675F", CENTER, 438, 52);
+      ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+      if (settlement) {
+        art2.panel(ctx2, 61, 207, 646, 668);
+        text(ctx2, "\u8FC7\u5173", CENTER, 297, 56);
+        text(ctx2, "\u8FC7\u7A0B\u5206", 221, 396, 33);
+        text(ctx2, String(settlement.processScore), 522, 396, 33);
+        text(ctx2, "\u52CB\u7AE0\u5956\u52B1", 221, 462, 33);
+        text(ctx2, `${settlement.shownMedals} \xD7 ${MEDAL_POINTS}`, 522, 462, 33);
+        text(ctx2, "\u65F6\u95F4\u5956\u52B1", 221, 528, 33);
+        text(ctx2, String(settlement.shownTimeBonus), 522, 528, 33);
+        if (settlement.shownMedals === settlement.medals && settlement.shownTimeBonus === settlement.timeBonus) {
+          text(ctx2, "\u603B\u5206", 221, 609, 40);
+          text(ctx2, String(settlement.total), 522, 609, 43);
+        }
+        text(ctx2, settlement.collectionComplete ? "\u96C6\u7AE0\u4EFB\u52A1\u5B8C\u6210" : "\u96C6\u7AE0\u4EFB\u52A1\u672A\u5B8C\u6210", CENTER, 688, 29);
+      } else {
+        art2.panel(ctx2, 68, 332, 632, 330);
+        text(ctx2, "\u6E38\u620F\u7ED3\u675F", CENTER, 438, 52);
+      }
     }
     for (const b of (_a2 = MENU_BUTTONS[scene2]) != null ? _a2 : []) {
       art2.sprite(ctx2, b.secondary ? "ui_btn_secondary" : "ui_btn_primary", b.x, b.y, b.w, BUTTON_HEIGHT);
@@ -2083,6 +2303,11 @@
     audio.play("jump");
   }
   function choose(action) {
+    if (action === "music") {
+      audio.toggleMusic();
+      audio.play("ui_tap");
+      return;
+    }
     audio.startMusic();
     audio.play(action === "title" || action === "select" ? "ui_back" : "ui_tap");
     if (action === "start" || action === "select") {
@@ -2146,6 +2371,7 @@
     audio.startMusic();
   });
   function render(alpha) {
+    var _a2;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.fillStyle = "#e1f3fc";
@@ -2160,7 +2386,7 @@
       text(context, scene === "loading" ? "\u6B63\u5728\u52A0\u8F7D" : "\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u5C0F\u6E38\u620F", DESIGN_WIDTH / 2, DESIGN_HEIGHT / 2, 31);
     } else {
       if (world) drawWorld(context, art, world, TONES[LEVELS.indexOf(level)], scene === "playing" ? alpha : 1);
-      drawMenu(context, art, scene, devKeyboard);
+      drawMenu(context, art, scene, devKeyboard, audio.musicEnabled, (_a2 = world == null ? void 0 : world.settlement) != null ? _a2 : null);
     }
     context.restore();
     if (scene === "playing" && world) drawJoystick(context, art, controls.joystick, x, y + height, width, world.player);
@@ -2170,13 +2396,13 @@
     if (!visible) return;
     const elapsed = previousTime === void 0 ? 0 : Math.max(0, now - previousTime);
     previousTime = now;
-    if (scene === "playing" && world) {
+    if ((scene === "playing" || scene === "clear") && world) {
       accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
       for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
         accumulator -= TICK_MS;
         stepWorld(world, controls.take());
         for (const sound of world.sounds) audio.play(sound);
-        if (world.result !== "playing") {
+        if (scene === "playing" && (world.result === "clear" || world.result === "gameover")) {
           scene = world.result;
           controls.reset();
           accumulator = 0;

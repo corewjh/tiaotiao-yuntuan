@@ -11,7 +11,7 @@ export function playerBox(player: Readonly<Player>) {
 }
 
 export function canDoubleJump(player: Readonly<Player>): boolean {
-  return player.state !== "hurt" && player.state !== "dead" && player.vy > JUMP.double
+  return player.state !== "standing" && player.state !== "hurt" && player.state !== "dead" && player.vy > JUMP.double
     && player.extraJumps < (player.invincible > 0 ? 2 : 1);
 }
 
@@ -54,6 +54,8 @@ export function stepPlayer(player: Player, input: Readonly<InputSnapshot>, tick:
   player.previouslyLanded = player.landed;
   player.landed = false;
   player.age++;
+  // q.java:118–121,397–404: standing only resets key counters (f), never moves (g).
+  if (player.state === "standing") return false;
   const jump = canDoubleJump(player) ? input.pressJump : null;
   if (player.state !== "dead") moveHorizontally(player, input, tick, jump);
   if (jump !== null) {

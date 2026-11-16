@@ -48,7 +48,28 @@ test("spring lands at the original offset and rises 104 units", () => {
   assert.equal(w.player.y, 249);
   assert.equal(w.player.vy, -13);
   assert.deepEqual(w.sounds, ["spring"]);
+  const spring = w.objects.at(-1)!;
+  assert.equal(spring.pressed, 3);
+  assert.equal(spring.sink, 0);
+  for (const pressed of [2, 1, 0]) {
+    step(w);
+    assert.equal(spring.pressed, pressed);
+  }
   assert.equal(249 - toApex(w), 104);
+});
+
+test("the cloud sinks for its landing pose without moving its collision surface", () => {
+  for (const type of [0, 1, 2]) {
+    const w = fixture([[40, 300, type, 0]]);
+    pose(w, 48, 297, "fall", 5);
+    step(w);
+    const cloud = w.objects.at(-1)!;
+    assert.deepEqual([cloud.y, cloud.sink, w.player.y, w.player.vy], [300, 3, 305, -9]);
+    for (const sink of [2, 1, 0]) {
+      step(w);
+      assert.deepEqual([cloud.y, cloud.sink], [300, sink]);
+    }
+  }
 });
 
 test("boost triggers on the ascending head, rises 190, and awards points only once", () => {
@@ -224,7 +245,7 @@ test("single-use score ring awards once and displays three break frames", () => 
   assert.equal(ring.consumed, true);
 });
 
-test("feet must clear the goal row, and the source time and medal bonuses are correct", () => {
+test("only feet strictly above the goal row start the finish phase", () => {
   const w = fixture([[60, 92, 17, 0]]);
   pose(w, 60, 110, "rise", -8);
   step(w);
@@ -235,10 +256,70 @@ test("feet must clear the goal row, and the source time and medal bonuses are co
   assert.equal(w.player.y, 92);
   assert.equal(w.result, "playing");
   step(w);
+  assert.equal(w.result, "finishing");
+  assert.deepEqual(w.sounds, ["clear"]);
+});
+
+test("finish freezes the clock, runs physics and settles into an immobile standing pose", () => {
+  const w = fixture();
+  w.seconds = 246;
+  w.tick = 14;
+  pose(w, 12, 93, "rise", -3);
+  step(w);
+  assert.equal(w.result, "finishing");
+  const crossedY = w.player.y;
+  step(w);
+  assert.ok(w.player.y < crossedY, "airborne movement continues");
+  assert.equal(w.tick, 16);
+  for (let i = 0; i < 30 && w.player.state !== "standing"; i++) step(w);
+  assert.deepEqual([w.seconds, w.player.state, w.player.y, w.player.vy], [246, "standing", 93, 0]);
+  assert.equal(w.objects[1].sink, 0);
+  step(w, { pressR: true, heldR: true, pressJump: "R" });
+  step(w, { heldL: true });
+  assert.deepEqual([w.player.x, w.player.y, w.player.vx, w.player.vy], [12, 93, 0, 0]);
+});
+
+test("settlement opens on the 33rd finish frame and rolls both bonuses at source rates", () => {
+  const w = fixture();
+  w.seconds = 297;
+  w.medals = 2;
+  w.score = 800;
+  pose(w, 12, 93, "rise", -3);
+  step(w);
+  for (let i = 0; i < 32; i++) step(w);
+  assert.equal(w.result, "finishing");
+  assert.equal(w.settlement, null);
+  step(w);
   assert.equal(w.result, "clear");
-  assert.equal(w.clearScore, 12000);
-  assert.equal(scoreOnClear(800, 4, 250), 8200);
-  assert.equal(scoreOnClear(800, 4, 0), 1200);
+  const score = w.settlement!;
+  assert.deepEqual([score.shownMedals, score.shownTimeBonus, score.total], [0, 12000, 12700]);
+  for (const pair of [[1, 11900], [2, 11800], [2, 11700]]) {
+    step(w);
+    assert.deepEqual([score.shownMedals, score.shownTimeBonus], pair);
+    assert.deepEqual(w.sounds, ["score_roll"]);
+  }
+  step(w);
+  assert.deepEqual(w.sounds, []);
+});
+
+test("other platform types still animate when the player stands on them after clearing", () => {
+  for (const [type, vanish, pressed] of [[1, 49, 0], [2, 0, 0], [3, 0, 3]]) {
+    const w = fixture([[40, 300, type, 0]]);
+    w.result = "finishing";
+    pose(w, 48, 297, "fall", 5);
+    step(w);
+    const platform = w.objects.at(-1)!;
+    assert.deepEqual([w.player.state, w.player.y, w.player.vy], ["standing", 301, 0]);
+    assert.deepEqual([platform.vanish, platform.pressed, platform.sink], [vanish, pressed, 0]);
+  }
+});
+
+test("settlement uses process score, medal bonus and nonnegative time bonus, with collection at 50", () => {
+  const score = scoreOnClear(800, 4, 250);
+  assert.deepEqual([score.processScore, score.medals, score.timeBonus, score.total], [800, 4, 7000, 8200]);
+  assert.equal(scoreOnClear(800, 4, 0).total, 1200);
+  assert.equal(scoreOnClear(0, 49, 300).collectionComplete, false);
+  assert.equal(scoreOnClear(0, 50, 300).collectionComplete, true);
 });
 
 test("clock ticks every 16 frames, then enters the death animation on expiry", () => {
@@ -258,14 +339,28 @@ test("clock ticks every 16 frames, then enters the death animation on expiry", (
   assert.deepEqual(w.sounds, ["death"]);
 });
 
-test("award one life at 50 held medals per attempt, and expire both chains with their shared popup", () => {
+test("award one life and a 19-frame notice at 50 held medals, once per level attempt", () => {
   const w = fixture();
+  w.medals = 48;
+  addMedal(w);
+  assert.deepEqual([w.medals, w.lives, w.extraLifeFlash], [49, 3, 0]);
+  step(w);
+  addMedal(w);
+  assert.deepEqual([w.medals, w.lives, w.extraLifeFlash], [50, 4, 19]);
+  assert.ok(w.sounds.includes("extra_life"));
+  for (let remaining = 18; remaining >= 0; remaining--) {
+    step(w);
+    assert.equal(w.extraLifeFlash, remaining);
+  }
   w.medals = 49;
   addMedal(w);
-  assert.equal(w.lives, 4);
-  w.medals = 49;
+  assert.deepEqual([w.medals, w.lives, w.extraLifeFlash], [50, 4, 0]);
+  assert.ok(!w.sounds.includes("extra_life"));
+});
+
+test("both combo chains expire with their shared popup", () => {
+  const w = fixture();
   addMedal(w);
-  assert.equal(w.lives, 4);
   w.enemyChain = 4;
   assert.ok(w.combo);
   while (w.combo) advanceEffects(w);

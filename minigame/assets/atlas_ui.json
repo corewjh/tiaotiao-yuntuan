@@ -2,7 +2,7 @@
   "image": "atlas_ui.png",
   "size": [
     564,
-    626
+    1190
   ],
   "frames": {
     "ui_icon_pause": {
@@ -191,10 +191,94 @@
         "y": 24
       }
     },
-    "ui_logo": {
+    "ui_icon_music_on": {
+      "rect": {
+        "x": 462,
+        "y": 334,
+        "w": 48,
+        "h": 48
+      },
+      "anchor": {
+        "x": 24,
+        "y": 24
+      }
+    },
+    "ui_progress_track": {
       "rect": {
         "x": 2,
         "y": 464,
+        "w": 30,
+        "h": 512
+      },
+      "anchor": {
+        "x": 15,
+        "y": 0
+      }
+    },
+    "ui_progress_fill": {
+      "rect": {
+        "x": 34,
+        "y": 464,
+        "w": 20,
+        "h": 502
+      },
+      "anchor": {
+        "x": 10,
+        "y": 0
+      }
+    },
+    "ui_progress_marker": {
+      "rect": {
+        "x": 56,
+        "y": 464,
+        "w": 42,
+        "h": 38
+      },
+      "anchor": {
+        "x": 21,
+        "y": 19
+      }
+    },
+    "ui_inv_track": {
+      "rect": {
+        "x": 100,
+        "y": 464,
+        "w": 384,
+        "h": 20
+      },
+      "anchor": {
+        "x": 192,
+        "y": 0
+      }
+    },
+    "ui_inv_fill": {
+      "rect": {
+        "x": 2,
+        "y": 978,
+        "w": 374,
+        "h": 12
+      },
+      "anchor": {
+        "x": 187,
+        "y": 0
+      }
+    },
+    "ui_icon_music_off": {
+      "rect": {
+        "x": 378,
+        "y": 978,
+        "w": 48,
+        "h": 48
+      },
+      "anchor": {
+        "x": 24,
+        "y": 24
+      }
+    },
+    "ui_logo": {
+      "rect": {
+        "x": 2,
+        "y": 1028,
         "w": 560,
         "h": 160
       },

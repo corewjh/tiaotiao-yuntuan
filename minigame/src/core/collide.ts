@@ -1,6 +1,6 @@
 import {
-  BLINK_TICKS, DEATH_SPEED, ENEMY_HIT_X, ENEMY_HIT_Y, HURT_SPEED, INVINCIBLE_TICKS,
-  LAND_BASE, LAND_WINDOW, MARKER, MEDAL_LOSS, OBJECT, PLATFORM_OFFSET, RING_BREAK_TICKS,
+  BLINK_TICKS, DEATH_SPEED, ENEMY_HIT_X, ENEMY_HIT_Y, FINISH_LAND_OFFSET, HURT_SPEED, INVINCIBLE_TICKS,
+  LAND_BASE, LAND_WINDOW, MARKER, MEDAL_LOSS, OBJECT, PLATFORM_OFFSET, PLATFORM_SINK_FRAMES, RING_BREAK_TICKS,
   RING_VERTICAL_PADDING, SMALL_SCATTER, SPRING_PRESSED_TICKS, UNDERSIDE_BUFFER, VANISH_TICKS,
 } from "./constants.ts";
 import { scatterMedals } from "./effects.ts";
@@ -36,7 +36,6 @@ function hurt(world: World) {
 
 function land(world: World, obj: StageObject) {
   const p = world.player;
-  p.y = obj.y + PLATFORM_OFFSET + LAND_BASE;
   if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
     world.checkpoint = obj.param;
   }
@@ -44,11 +43,20 @@ function land(world: World, obj: StageObject) {
     obj.vanish = VANISH_TICKS;
     world.sounds.push("vanish");
   }
+  if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
+  if (world.result === "finishing") {
+    p.y = obj.y + FINISH_LAND_OFFSET;
+    p.vx = p.vy = p.coast = 0;
+    p.age = 0;
+    p.state = "standing";
+    return;
+  }
+  p.y = obj.y + PLATFORM_OFFSET + LAND_BASE;
   if (obj.type === OBJECT.spring) {
-    obj.pressed = SPRING_PRESSED_TICKS;
     startBounce(p, "spring");
     world.sounds.push("spring");
   } else {
+    obj.sink = PLATFORM_SINK_FRAMES;
     startBounce(p, "rise");
     world.sounds.push("jump");
   }
@@ -76,7 +84,7 @@ export function collide(world: World) {
     const head = p.y - box.height;
     const overlapsFromBelow = head > obj.y - UNDERSIDE_BUFFER && head < obj.y + height;
     const falling = p.state === "fall";
-    const rising = !p.landed && !falling && p.state !== "hurt" && p.y < p.py;
+    const rising = !p.landed && !falling && p.state !== "standing" && p.state !== "hurt" && p.y < p.py;
     const invincible = p.invincible > 0;
 
     if (isPlatform(obj.type)) {

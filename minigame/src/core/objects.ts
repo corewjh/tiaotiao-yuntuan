@@ -17,7 +17,7 @@ export function createObjects(rows: LevelRows): StageObject[] {
   return rows.filter(([, , type]) => OBJECT_BOX_PIXELS[type] !== undefined)
     .map(([x, y, type, param]) => ({
       x, y, px: x, py: y, type, param, startX: x, direction: param > x ? 1 : -1,
-      age: 0, vanish: 0, breaks: 0, pressed: 0, used: false, consumed: false, hit: null,
+      age: 0, vanish: 0, sink: 0, breaks: 0, pressed: 0, used: false, consumed: false, hit: null,
     }));
 }
 
@@ -27,6 +27,7 @@ export function advanceObject(obj: StageObject, camera: number) {
   if (obj.consumed) return;
   if (obj.breaks > 0 && --obj.breaks === 0) obj.consumed = true;
   if (obj.vanish > 0) obj.vanish--;
+  if (obj.sink > 0) obj.sink--;
   if (obj.pressed > 0) obj.pressed--;
   // x.java:4143–4158 discards gameplay objects below the upward-only camera.
   const screenY = Math.floor(obj.y * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW);

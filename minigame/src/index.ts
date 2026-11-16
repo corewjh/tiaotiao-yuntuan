@@ -62,6 +62,11 @@ function startLevel(key: Level) {
 }
 
 function choose(action: Action) {
+  if (action === "music") {
+    audio.toggleMusic();
+    audio.play("ui_tap");
+    return;
+  }
   audio.startMusic();
   audio.play(action === "title" || action === "select" ? "ui_back" : "ui_tap");
   if (action === "start" || action === "select") {
@@ -138,7 +143,7 @@ function render(alpha: number) {
     text(context, scene === "loading" ? "正在加载" : "加载失败，请重新打开小游戏", DESIGN_WIDTH / 2, DESIGN_HEIGHT / 2, 31);
   } else {
     if (world) drawWorld(context, art, world, TONES[LEVELS.indexOf(level)], scene === "playing" ? alpha : 1);
-    drawMenu(context, art, scene, devKeyboard);
+    drawMenu(context, art, scene, devKeyboard, audio.musicEnabled, world?.settlement ?? null);
   }
   context.restore();
   if (scene === "playing" && world) drawJoystick(context, art, controls.joystick, x, y + height, width, world.player);
@@ -149,13 +154,13 @@ function frame(now: number) {
   if (!visible) return;
   const elapsed = previousTime === undefined ? 0 : Math.max(0, now - previousTime);
   previousTime = now;
-  if (scene === "playing" && world) {
+  if ((scene === "playing" || scene === "clear") && world) {
     accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
     for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
       accumulator -= TICK_MS;
       stepWorld(world, controls.take());
       for (const sound of world.sounds) audio.play(sound);
-      if (world.result !== "playing") {
+      if (scene === "playing" && (world.result === "clear" || world.result === "gameover")) {
         scene = world.result;
         controls.reset();
         accumulator = 0;

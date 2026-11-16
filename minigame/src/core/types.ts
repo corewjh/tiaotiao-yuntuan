@@ -43,6 +43,7 @@ export interface StageObject {
   direction: -1 | 1;
   age: number;
   vanish: number;
+  sink: number;
   pressed: number;
   breaks: number;
   used: boolean;
@@ -53,13 +54,23 @@ export interface StageObject {
 export type WorldSound =
   | "jump" | "double_jump" | "spring" | "boost" | "ring_score" | "medal" | "enemy_hit"
   | "hurt" | "medal_scatter" | "vanish" | "spike" | "inv_get" | "extra_life" | "time_warn"
-  | "death" | "clear" | "gameover";
+  | "death" | "clear" | "gameover" | "score_roll";
 export type LevelRows = readonly (readonly number[])[];
 export interface ScreenPoint { x: number; y: number; px: number; py: number }
 export interface Coin extends ScreenPoint {
   sampleX: number; speed: number; direction: -1 | 1; a: number; b: number; c: number;
 }
 export interface ComboLabel extends ScreenPoint { points: number; age: number; vy: number }
+
+export interface Settlement {
+  processScore: number;
+  medals: number;
+  timeBonus: number;
+  total: number;
+  collectionComplete: boolean;
+  shownMedals: number;
+  shownTimeBonus: number;
+}
 
 export interface World {
   rows: LevelRows;
@@ -74,13 +85,15 @@ export interface World {
   medals: number;
   seconds: number;
   score: number;
-  clearScore: number | null;
+  finishFrames: number;
+  settlement: Settlement | null;
   medalChain: number;
   enemyChain: number;
   extraLifeAwarded: boolean;
+  extraLifeFlash: number;
   combo: ComboLabel | null;
   coins: Coin[];
   sounds: WorldSound[];
-  result: "playing" | "clear" | "gameover";
+  result: "playing" | "finishing" | "clear" | "gameover";
   random: () => number;
 }

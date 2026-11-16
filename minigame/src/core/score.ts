@@ -1,9 +1,9 @@
 import {
-  ENEMY_POINTS, EXTRA_LIFE_MEDALS, INITIAL_SECONDS, MEDAL_POINTS, RING_POINTS,
+  ENEMY_POINTS, EXTRA_LIFE_FLASH_FRAMES, EXTRA_LIFE_MEDALS, INITIAL_SECONDS, MEDAL_POINTS, RING_POINTS,
   TIME_BONUS_MAX, TIME_BONUS_PER_SECOND,
 } from "./constants.ts";
 import { setComboLabel } from "./effects.ts";
-import type { World } from "./types.ts";
+import type { Settlement, World } from "./types.ts";
 
 export function addMedal(world: World) {
   world.medals++;
@@ -13,6 +13,7 @@ export function addMedal(world: World) {
   setComboLabel(world, points);
   if (world.medals >= EXTRA_LIFE_MEDALS && !world.extraLifeAwarded) {
     world.extraLifeAwarded = true;
+    world.extraLifeFlash = EXTRA_LIFE_FLASH_FRAMES;
     world.lives++;
     world.sounds.push("extra_life");
   }
@@ -28,8 +29,19 @@ export function pointsForRing(distance: number) {
   return RING_POINTS.find(([limit]) => distance < limit)![1];
 }
 
-// A1/A2. The M1 result screen only shows outcome and navigation.
-export function scoreOnClear(score: number, medals: number, seconds: number) {
-  return score + medals * MEDAL_POINTS
-    + Math.max(0, TIME_BONUS_MAX - (INITIAL_SECONDS - seconds) * TIME_BONUS_PER_SECOND);
+// x.java:3632–3649 computes the final score using the stopped clock and current holdings.
+export function scoreOnClear(processScore: number, medals: number, seconds: number): Settlement {
+  const timeBonus = Math.max(0, TIME_BONUS_MAX - (INITIAL_SECONDS - seconds) * TIME_BONUS_PER_SECOND);
+  return {
+    processScore, medals, timeBonus, total: processScore + medals * MEDAL_POINTS + timeBonus,
+    collectionComplete: medals >= EXTRA_LIFE_MEDALS,
+    shownMedals: 0, shownTimeBonus: TIME_BONUS_MAX,
+  };
+}
+
+export function advanceSettlement(score: Settlement) {
+  const rolling = score.shownTimeBonus > score.timeBonus || score.shownMedals < score.medals;
+  score.shownTimeBonus = Math.max(score.timeBonus, score.shownTimeBonus - TIME_BONUS_PER_SECOND);
+  score.shownMedals = Math.min(score.medals, score.shownMedals + 1);
+  return rolling;
 }
