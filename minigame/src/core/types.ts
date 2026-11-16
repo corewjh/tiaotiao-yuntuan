@@ -48,6 +48,7 @@ export interface StageObject {
   breaks: number;
   used: boolean;
   consumed: boolean;
+  flagRaisedAt: number | null;
   hit: { age: number; vx: number; vy: number } | null;
 }
 
@@ -77,9 +78,12 @@ export interface World {
   player: Player;
   objects: StageObject[];
   tick: number;
+  paused: boolean;
   camera: number;
   previousCamera: number;
   goal: number;
+  autoRiseLine: number | null;
+  autoRiseUsed: boolean;
   checkpoint: number;
   lives: number;
   medals: number;

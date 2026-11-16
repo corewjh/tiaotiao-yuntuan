@@ -1,5 +1,5 @@
 import {
-  COAST_DECAY, COAST_INTERVAL, FALL_CAP, GRAVITY, JUMP, ORIGINAL_HEIGHT,
+  AUTO_RISE_STEP, COAST_DECAY, COAST_INTERVAL, FALL_CAP, GRAVITY, JUMP, ORIGINAL_HEIGHT,
   ORIGINAL_WIDTH, PLAYER_BOX_PIXELS, RUN, TAKEOFF_SPEED_FRAMES, VIEW, WALK,
 } from "./constants.ts";
 import type { InputSnapshot, Player } from "./types.ts";
@@ -11,7 +11,8 @@ export function playerBox(player: Readonly<Player>) {
 }
 
 export function canDoubleJump(player: Readonly<Player>): boolean {
-  return player.state !== "standing" && player.state !== "hurt" && player.state !== "dead" && player.vy > JUMP.double
+  return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt"
+    && player.state !== "dead" && player.vy > JUMP.double
     && player.extraJumps < (player.invincible > 0 ? 2 : 1);
 }
 
@@ -58,6 +59,10 @@ export function stepPlayer(player: Player, input: Readonly<InputSnapshot>, tick:
   if (player.state === "standing") return false;
   const jump = canDoubleJump(player) ? input.pressJump : null;
   if (player.state !== "dead") moveHorizontally(player, input, tick, jump);
+  if (player.state === "autoRise") {
+    player.y += AUTO_RISE_STEP;
+    return false;
+  }
   if (jump !== null) {
     player.y += JUMP.double;
     player.vy = player.extraJumps > 0 ? JUMP.triple : JUMP.double;

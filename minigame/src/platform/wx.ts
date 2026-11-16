@@ -25,6 +25,7 @@ interface WeChatGame {
   getDeviceInfo?(): { platform: string };
   getSystemInfoSync(): WindowInfo & { platform: string };
   getAccountInfoSync?(): { miniProgram: { envVersion?: string } };
+  getMenuButtonBoundingClientRect?(): { left: number; right: number; top: number; bottom: number };
   getStorageSync(key: string): unknown;
   setStorageSync(key: string, data: unknown): void;
   onWindowResize?(listener: () => void): void;

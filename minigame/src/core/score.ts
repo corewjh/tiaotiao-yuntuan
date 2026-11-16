@@ -40,8 +40,19 @@ export function scoreOnClear(processScore: number, medals: number, seconds: numb
 }
 
 export function advanceSettlement(score: Settlement) {
-  const rolling = score.shownTimeBonus > score.timeBonus || score.shownMedals < score.medals;
+  const rolling = isScoreRolling(score);
   score.shownTimeBonus = Math.max(score.timeBonus, score.shownTimeBonus - TIME_BONUS_PER_SECOND);
   score.shownMedals = Math.min(score.medals, score.shownMedals + 1);
   return rolling;
+}
+
+export function isScoreRolling(score: Readonly<Settlement>) {
+  return score.shownTimeBonus > score.timeBonus || score.shownMedals < score.medals;
+}
+
+export function fastForwardSettlement(score: Settlement): "score_roll" | null {
+  if (!isScoreRolling(score)) return null;
+  score.shownTimeBonus = score.timeBonus;
+  score.shownMedals = score.medals;
+  return "score_roll";
 }

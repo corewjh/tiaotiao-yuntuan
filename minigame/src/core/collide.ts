@@ -38,6 +38,19 @@ function land(world: World, obj: StageObject) {
   const p = world.player;
   if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
     world.checkpoint = obj.param;
+    const right = obj.x + objectBox(obj.type).width;
+    const flag = world.objects.find(item => item.type === OBJECT.checkpointFlag && item.y === obj.y + 1
+      && item.x > obj.x && item.x <= right);
+    if (flag?.flagRaisedAt === null) {
+      flag.flagRaisedAt = world.tick;
+      // TODO(ask): Approve the medal cue for checkpoint flags after listening (DEV_SPEC M1.2).
+      world.sounds.push("medal");
+    }
+  }
+  if (world.autoRiseLine !== null && obj.type === OBJECT.platform && obj.param === MARKER.goal
+      && world.result === "playing") {
+    world.result = "finishing";
+    world.sounds.push("clear");
   }
   if (obj.type === OBJECT.vanish) {
     obj.vanish = VANISH_TICKS;
@@ -74,7 +87,8 @@ export function collide(world: World) {
   const p = world.player;
   for (const obj of world.objects) {
     if (p.state === "dead") break;
-    if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag) continue;
+    if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag
+      || obj.type === OBJECT.checkpointFlag) continue;
     const { width, height } = objectBox(obj.type);
     const box = playerBox(p);
     const quarter = box.width >> 2;
@@ -84,10 +98,13 @@ export function collide(world: World) {
     const head = p.y - box.height;
     const overlapsFromBelow = head > obj.y - UNDERSIDE_BUFFER && head < obj.y + height;
     const falling = p.state === "fall";
-    const rising = !p.landed && !falling && p.state !== "standing" && p.state !== "hurt" && p.y < p.py;
+    const autoRising = p.state === "autoRise";
+    const rising = !p.landed && !falling && !autoRising && p.state !== "standing" && p.state !== "hurt" && p.y < p.py;
     const invincible = p.invincible > 0;
 
     if (isPlatform(obj.type)) {
+      // TODO(verify): The -4 marker row uses ordinary platforms outside state 13 (GAME_RULES §7).
+      if (autoRising) continue;
       if ((falling || p.state === "hurt") && inLandingWindow && inside(quarter)) {
         land(world, obj);
       } else if (obj.type === OBJECT.spike && rising && p.blink === 0 && !invincible
@@ -100,12 +117,12 @@ export function collide(world: World) {
     }
 
     if (obj.type === OBJECT.medal) {
-      if (inside(half) && ((falling && inLandingWindow) || (rising && overlapsFromBelow))) {
+      if (inside(half) && ((falling && inLandingWindow) || ((rising || autoRising) && overlapsFromBelow))) {
         obj.consumed = true;
         addMedal(world);
       }
     } else if (obj.type === OBJECT.orb) {
-      if ((rising || falling) && inside(half) && head < obj.y + height && p.y > obj.y) {
+      if ((rising || autoRising || falling) && inside(half) && head < obj.y + height && p.y > obj.y) {
         obj.consumed = true;
         p.invincible = INVINCIBLE_TICKS;
         world.sounds.push("inv_get");

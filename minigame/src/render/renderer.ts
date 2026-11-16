@@ -35,21 +35,30 @@ function objectSprite(obj: StageObject) {
   }
 }
 
-function playerSprite(p: Readonly<Player>) {
+function playerSprite(p: Readonly<Player>, tick: number) {
   if (p.landed) return "player_land";
   switch (p.state) {
     case "dead": return "player_dead";
     case "hurt": return "player_hurt";
     case "fall": return `player_fall_${Math.floor(p.age / 2) % 2}`;
     case "standing": return "player_fall_0";
+    case "autoRise": return `player_rise_${tick % 3}`;
     case "double": return p.age < 3 ? `player_dbl_${p.age}` : `player_rise_${p.age % 2}`;
     default: return `player_rise_${p.age % 2}`;
   }
 }
 
 function drawObject(ctx: CanvasRenderingContext2D, art: Artwork, obj: StageObject,
-                    camera: number, alpha: number, ordinaryTakeoff: boolean) {
+                    camera: number, alpha: number, ordinaryTakeoff: boolean, tick: number) {
   if (obj.consumed || (obj.vanish && VANISH_TICKS - obj.vanish >= VANISH_VISIBLE_TICKS)) return;
+  if (obj.type === OBJECT.checkpointFlag) {
+    // c.java:238–265 and flag.dat use 3 looping, 4 single-play, then 3 looping frames.
+    const raising = obj.flagRaisedAt === null ? null : tick - obj.flagRaisedAt;
+    const frame = raising === null ? `obj_flag_low_${tick % 3}`
+      : raising < 4 ? `obj_flag_raise_${raising}` : `obj_flag_high_${(raising - 4) % 3}`;
+    art.sprite(ctx, frame, obj.x * SX, (obj.y - camera) * SY);
+    return;
+  }
   const { width, height } = objectBox(obj.type);
   const x = (tween(obj.px, obj.x, alpha) + width / 2) * SX;
   const y = (tween(obj.py, obj.y, alpha) - camera) * SY;
@@ -101,8 +110,8 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
   ctx.fillStyle = "rgba(255,255,255,0.78)";
   ctx.fillRect(0, 0, DESIGN_WIDTH, 76);
   const metrics = [
-    { icon: "ui_icon_medal", value: String(world.medals), x: 80, color: INK },
-    { icon: "ui_icon_life", value: String(world.lives), x: 240, color: INK },
+    { icon: "ui_icon_medal", value: String(world.medals), x: 150, color: INK },
+    { icon: "ui_icon_life", value: String(world.lives), x: 280, color: INK },
     { icon: "ui_icon_time", value: `${Math.floor(world.seconds / 60)}:${String(world.seconds % 60).padStart(2, "0")}`,
       x: 650, color: world.seconds < WARNING_SECONDS ? "#a22949" : INK },
   ];
@@ -110,7 +119,8 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
     art.sprite(ctx, icon, x - 38, 45, 44);
     text(ctx, value, x + 30, 45, 31, color);
   }
-  text(ctx, `积分 ${world.score}`, 423, 45, 29);
+  art.sprite(ctx, "txt_score", 399, 45);
+  text(ctx, String(world.score), 506, 45, 29);
 
   // x.java N() and t(Graphics): convert the game camera to the parallax map camera.
   const mapHeight = MAP_HEIGHT[tone];
@@ -148,22 +158,27 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
     ctx.restore();
   }
   if (world.extraLifeFlash > 0 && world.extraLifeFlash % HUD_FLASH_PERIOD < HUD_FLASH_PERIOD / 2) {
-    text(ctx, "奖励生命", DESIGN_WIDTH / 2, DESIGN_HEIGHT / 10, 34);
+    art.sprite(ctx, "txt_extra_life", DESIGN_WIDTH / 2, DESIGN_HEIGHT / 10);
   }
+}
+
+export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, tone: Tone,
+                        alpha: number, width: number, height: number, originY: number) {
+  const scale = width / DESIGN_WIDTH;
+  const tile = DESIGN_HEIGHT * scale;
+  const camera = tween(world.previousCamera, world.camera, alpha) * SY * scale;
+  const sky = -wrap(camera * 0.18 - originY, tile);
+  const clouds = -wrap(camera * 0.43 - originY, tile);
+  for (let y = sky; y < height; y += tile) art.background(ctx, tone, 0, y, width, tile);
+  for (let y = clouds; y < height; y += tile) art.sprite(ctx, `bg_${tone}_clouds`, 0, y, width, tile);
 }
 
 export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>,
                           tone: Tone, alpha: number) {
   const camera = tween(world.previousCamera, world.camera, alpha);
-  const sky = -wrap(camera * SY * 0.18, DESIGN_HEIGHT);
-  const clouds = -wrap(camera * SY * 0.43, DESIGN_HEIGHT);
-  art.background(ctx, tone, sky);
-  art.background(ctx, tone, sky + DESIGN_HEIGHT);
-  art.sprite(ctx, `bg_${tone}_clouds`, 0, clouds);
-  art.sprite(ctx, `bg_${tone}_clouds`, 0, clouds + DESIGN_HEIGHT);
 
   const p = world.player;
-  for (const obj of world.objects) drawObject(ctx, art, obj, camera, alpha, p.state === "rise");
+  for (const obj of world.objects) drawObject(ctx, art, obj, camera, alpha, p.state === "rise", world.tick);
   const x = tween(p.px, p.x, alpha) * SX;
   const landingOffset = p.state === "rise" ? LAND_BASE : PLATFORM_OFFSET + LAND_BASE;
   const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
@@ -175,7 +190,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(p.facing, 1);
-    art.sprite(ctx, playerSprite(p), 0, 0);
+    art.sprite(ctx, playerSprite(p, world.tick), 0, 0);
     if (p.invincible > 0 && p.state !== "dead") art.sprite(ctx, "player_inv", 0, 0);
     ctx.restore();
   }
@@ -189,8 +204,6 @@ export function drawJoystick(ctx: CanvasRenderingContext2D, art: Artwork, joysti
   ctx.beginPath();
   ctx.rect(x, y, width, JOYSTICK.area);
   ctx.clip();
-  ctx.fillStyle = "#e1f3fc";
-  ctx.fillRect(x, y, width, JOYSTICK.area);
   const bx = joystick.id === null ? x + width / 2 : joystick.x;
   const by = joystick.id === null ? y + JOYSTICK.area / 2 : joystick.y;
   art.sprite(ctx, "ui_joy_base", bx, by, JOYSTICK.radius * 2);

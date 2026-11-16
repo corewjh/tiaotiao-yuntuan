@@ -41,8 +41,7 @@ export function createAudio() {
       if (musicEnabled) bgm.play();
       else bgm.pause();
     },
-    suspend: () => {
-      bgm.pause();
+    stopEffects() {
       for (const voice of voices) {
         if (voice.busy) voice.audio.stop();
         voice.busy = false;

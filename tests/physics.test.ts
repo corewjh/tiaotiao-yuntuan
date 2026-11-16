@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import levels from "../data/levels.json" with { type: "json" };
+import trialLevel from "../data/trial_rise_level0.json" with { type: "json" };
 import { FALL_CAP, INITIAL_SECONDS } from "../minigame/src/core/constants.ts";
 import { advanceEffects } from "../minigame/src/core/effects.ts";
 import { objectBox } from "../minigame/src/core/objects.ts";
 import { canDoubleJump, playerBox } from "../minigame/src/core/player.ts";
-import { addMedal, scoreOnClear } from "../minigame/src/core/score.ts";
+import { addMedal, fastForwardSettlement, isScoreRolling, scoreOnClear } from "../minigame/src/core/score.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { InputSnapshot, LevelRows, PlayerState, World } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
@@ -314,6 +315,58 @@ test("other platform types still animate when the player stands on them after cl
   }
 });
 
+test("fast-forward completes both rolls with one sound and ignores later blank taps", () => {
+  const w = fixture();
+  w.result = "clear";
+  w.settlement = scoreOnClear(800, 50, 280);
+  step(w);
+  assert.equal(isScoreRolling(w.settlement), true);
+  assert.equal(fastForwardSettlement(w.settlement), "score_roll");
+  assert.deepEqual([w.settlement.shownMedals, w.settlement.shownTimeBonus], [50, 10000]);
+  assert.equal(isScoreRolling(w.settlement), false);
+  assert.equal(fastForwardSettlement(w.settlement), null);
+  step(w);
+  assert.deepEqual(w.sounds, []);
+});
+
+test("the -4 row starts a controllable automatic rise, and -5 contact starts settlement", () => {
+  const w = fixture([[0, 262, 0, -4], [27, 241, 7, 0], [20, 248, 0, 0], [24, 92, 0, -5], [48, 92, 0, -5]]);
+  pose(w, 24, 264, "rise", -3);
+  step(w);
+  assert.deepEqual([w.player.state, w.player.y, w.autoRiseUsed], ["autoRise", 261, true]);
+  step(w, { pressR: true, heldR: true });
+  assert.deepEqual([w.player.x, w.player.y, w.medals], [26, 256, 1]);
+  step(w, { heldR: true });
+  assert.deepEqual([w.player.x, w.player.y, w.player.state], [30, 251, "autoRise"]);
+  for (let i = 0; i < 60 && w.player.state === "autoRise"; i++) {
+    const y = w.player.y;
+    step(w);
+    assert.equal(w.player.y, y - 5);
+    assert.equal(w.result, "playing");
+  }
+  assert.equal(w.player.state, "fall");
+  assert.ok(w.player.y < w.goal);
+  for (let i = 0; i < 60 && w.result === "playing"; i++) step(w);
+  assert.deepEqual([w.player.state, w.player.y, w.result], ["standing", 93, "finishing"]);
+  assert.deepEqual(w.sounds, ["clear"]);
+  for (let i = 0; i < 33; i++) step(w);
+  assert.equal(w.result, "clear");
+});
+
+test("pausing freezes logical ticks, platform animation, position and the clock until resume", () => {
+  const w = fixture([[40, 280, 0, 52]]);
+  const platform = w.objects.at(-1)!;
+  pose(w, 48, 250, "fall", 1);
+  w.tick = 15;
+  w.paused = true;
+  for (let i = 0; i < 32; i++) step(w, { heldR: true, pressJump: "R" });
+  assert.deepEqual([w.tick, w.seconds, w.player.x, w.player.y, platform.age], [15, 300, 48, 250, 0]);
+  assert.deepEqual(w.sounds, []);
+  w.paused = false;
+  step(w);
+  assert.deepEqual([w.tick, w.seconds, w.player.y, platform.age], [16, 299, 251, 1]);
+});
+
 test("settlement uses process score, medal bonus and nonnegative time bonus, with collection at 50", () => {
   const score = scoreOnClear(800, 4, 250);
   assert.deepEqual([score.processScore, score.medals, score.timeBonus, score.total], [800, 4, 7000, 8200]);
@@ -339,7 +392,7 @@ test("clock ticks every 16 frames, then enters the death animation on expiry", (
   assert.deepEqual(w.sounds, ["death"]);
 });
 
-test("award one life and a 19-frame notice at 50 held medals, once per level attempt", () => {
+test("award one life and a 19-frame notice at 50 held medals, once per life", () => {
   const w = fixture();
   w.medals = 48;
   addMedal(w);
@@ -394,30 +447,43 @@ test("source patrol travels one unit a tick without vertical oscillation", () =>
   assert.deepEqual(objectBox(13), { width: 31, height: 14 });
 });
 
-test("death reloads the marked checkpoint and preserves the attempt's one-life award", () => {
-  const w = fixture([[40, 280, 0, -2], [40, 260, 7, 0]]);
+test("death reloads the checkpoint and another 50 medals can award a life again", () => {
+  const w = fixture([[40, 280, 0, -2], [51, 281, 6, 0], [40, 260, 7, 0]]);
   pose(w, 48, 277, "fall", 5);
   step(w);
   assert.equal(w.checkpoint, -2);
+  assert.equal(w.objects[3].flagRaisedAt, w.tick);
+  assert.equal(w.sounds.filter(sound => sound === "medal").length, 1);
+  assert.equal(w.medals, 0);
+  pose(w, 48, 277, "fall", 5);
+  step(w);
+  assert.ok(!w.sounds.includes("medal"));
   const previousObjects = w.objects;
-  w.medals = 8;
-  w.extraLifeAwarded = true;
+  w.medals = 49;
+  addMedal(w);
+  assert.equal(w.lives, 4);
   pose(w, 117, 440, "dead", FALL_CAP);
   w.camera = 250;
   step(w);
-  assert.deepEqual([w.lives, w.player.x, w.player.y, w.medals, w.seconds], [2, 52, 282, 0, 300]);
-  assert.ok(w.extraLifeAwarded);
+  assert.deepEqual([w.lives, w.player.x, w.player.y, w.medals, w.score, w.seconds], [3, 52, 282, 0, 0, 300]);
+  assert.equal(w.extraLifeAwarded, false);
+  assert.equal(w.objects[3].flagRaisedAt, null);
   assert.notEqual(w.objects, previousObjects);
   assert.equal(w.result, "playing");
+  w.medals = 49;
+  addMedal(w);
+  assert.equal(w.lives, 4);
+  assert.ok(w.sounds.includes("extra_life"));
 });
 
-test("all four unchanged level arrays produce playable initial worlds", () => {
+test("the trial level and three regular levels produce playable initial worlds", () => {
   assert.deepEqual(Object.keys(levels), ["0", "2", "4", "6"]);
-  for (const rows of Object.values(levels)) {
+  for (const rows of [trialLevel.rows, levels["2"], levels["4"], levels["6"]]) {
     const w = createWorld(rows);
     for (let i = 0; i < 20; i++) step(w);
     assert.equal(w.result, "playing");
     assert.equal(w.goal, 92);
     assert.ok(w.objects.length > 180);
   }
+  assert.equal(createWorld(trialLevel.rows).autoRiseLine, 262);
 });

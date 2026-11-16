@@ -1323,6 +1323,660 @@
         "art/source/ui_icon_music_on.png"
       ],
       "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use icon_1024.png as style reference and ui_icon_music_on.png as the exact edit target. The same single rounded mint musical eighth note, navy outline, ivory highlights and lavender shadow in the same shape, angle and size. Add one clearly readable pastel coral diagonal mute slash edged in dark navy from upper left to lower right, crossing the note and ending only slightly past the silhouette. No enclosing circle or separate button. One isolated 48×48 px icon for muted music, on true transparency. No typography, logos, watermarks or existing IP."
+    },
+    "flag_pole_m12": {
+      "size": [
+        18,
+        120
+      ],
+      "kind": "flag_part",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Icon_1024.png is the line and lighting reference. One bare perfectly straight vertical checkpoint flagpole for a cloud platform, slim round cream shaft with a rounded gold knob at top, pale lavender shadow to the right, navy #171c44 contour, simple small rounded pedestal at the bottom. Game design size 18×120 px. No flag, no flag fabric, no letters, no shadows outside the pole. The pole must be separate from the cloth. Front view, isolate on true transparency."
+    },
+    "flag_cloth_m12": {
+      "size": [
+        56,
+        36
+      ],
+      "kind": "flag_part",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Icon_1024.png is the style reference. One short waving checkpoint FLAG CLOTH without pole, viewed from the front, straight LEFT HOIST edge, soft outward wave and rounded right pennant end. Warm peach-orange/coral cloth and a clearly readable golden medal star centered on cloth. Navy #171c44 outline and upper-left light, muted lavender shading. Simple chunky shape, game size 56×36 px, isolated on true transparency. No lettering, no drop shadow and no objects around it."
+    },
+    "ui_title_start": {
+      "size": [
+        334,
+        88
+      ],
+      "anchor": [
+        167,
+        44
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. First image icon_1024.png is the style reference. Second image title_v1.png is a composition guide, use its blue start button as shape reference only. Draw ONLY one empty blue-cyan horizontal pill-shaped mobile game primary button plate with slightly rounded flat sides, 4 px deep navy #171c44 outer stroke, beveled sky-blue rim, a subtle slight vertical gradient cyan to sky blue and two small white highlights at upper left. 334×88 final aspect. The EMPTY interior must remain flat, bright and spacious for dark letters to be added later. Single cutout on true transparency, absolutely no lettering, symbols or decoration.",
+      "additional_references": [
+        "art/mock/title_v1.png"
+      ],
+      "fit_mode": "resize"
+    },
+    "ui_rules_card": {
+      "size": [
+        672,
+        204
+      ],
+      "anchor": [
+        336,
+        102
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. First image icon_1024.png is the style reference. Second image title_v1.png shows layout; draw ONLY the empty white bottom rectangular instructions card backplate, 672×204 px aspect, wide with smoothly rounded corners (radius about 45 px), a simple thin deep navy #171c44 stroke, primarily neutral soft ice-white flat interior with minimal sheen. Keep all of the interior unobstructed, NO dividers, graphics, letter shapes, text, buttons or shadows. The card will receive icons, dividers and translucent fill in postprocessing. Isolate true transparency outside.",
+      "additional_references": [
+        "art/mock/title_v1.png"
+      ],
+      "fit_mode": "resize",
+      "opacity": 0.9
+    },
+    "ui_pause_panel": {
+      "size": [
+        384,
+        256
+      ],
+      "anchor": [
+        192,
+        128
+      ],
+      "slice": [
+        58,
+        58,
+        58,
+        58
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. First reference icon_1024.png defines lighting and navy palette. Second reference ui_panel.png is the exact design and silhouette reference. Redesign the same blank horizontal ROUNDED RECTANGLE pause dialog backplate, retaining four straight edges with rounded 4 corners, identical gentle framing proportions and border thickness. Change ONLY the existing cyan inner rim to soft lavender. Ivory smooth interior, restrained upper-left gleam matching reference. Empty artwork to accommodate separate buttons and content. 384×256 px design, intended for nine-slice; edges must be straight between corners. No cloud scallops, no cut-outs, no splash, blur or glow outside, no objects, no text. Real alpha transparency only outside the rectangle.",
+      "additional_references": [
+        "art/source/ui_panel.png"
+      ],
+      "fit_mode": "resize"
+    },
+    "ui_bubble": {
+      "size": [
+        84,
+        84
+      ],
+      "anchor": [
+        42,
+        42
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use icon_1024.png for line thickness, navy #171c44 outline and upper-left highlights. Draw only a single empty perfectly circular ivory-white control bubble, continuous 4 px navy outline at game scale, slightly cooler lavender shadow at lower edge, restrained highlight just inside upper-left rim, flat white interior. True transparency outside circle, 84×84 px final size. No icon, graphics, writing or protrusions, single clean circle.",
+      "fit_mode": "resize"
+    },
+    "player_rise_2": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        74,
+        76
+      ],
+      "additional_references": [
+        "art/source/player_rise_1.png"
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. First reference icon_1024.png defines the original cloud mascot identity. Second reference player_rise_1.png defines the exact compact tucked somersault pose, cloud scallops, deep navy #171c44 outline, glazed eyes, two pink cheeks, lavender-blue underside, upper-left white glints. Draw the next roll frame with the face upright and a subtle near-front tilt as the body continues its roll, arms together around the knees and feet tucked into the compact 74×76 contour. Keep exact character, line weight, proportion, smile and colors. 96×112 design frame with bottom-aligned artwork. One sprite, no stars, trails, or additional elements, true transparency, no IP or text."
+    },
+    "obj_flag_low_0": {
+      "kind": "checkpoint_flag",
+      "size": [
+        74,
+        120
+      ],
+      "anchor": [
+        9,
+        120
+      ],
+      "parts": [
+        "flag_pole_m12",
+        "flag_cloth_m12"
+      ]
+    },
+    "obj_flag_low_1": {
+      "kind": "checkpoint_flag",
+      "size": [
+        74,
+        120
+      ],
+      "anchor": [
+        9,
+        120
+      ],
+      "parts": [
+        "flag_pole_m12",
+        "flag_cloth_m12"
+      ]
+    },
+    "obj_flag_low_2": {
+      "kind": "checkpoint_flag",
+      "size": [
+        74,
+        120
+      ],
+      "anchor": [
+        9,
+        120
+      ],
+      "parts": [
+        "flag_pole_m12",
+        "flag_cloth_m12"
+      ]
+    },
+    "obj_flag_raise_0": {
+      "kind": "checkpoint_flag",
+      "size": [
+        74,
+        120
+      ],
+      "anchor": [
+        9,
+        120
+      ],
+      "parts": [
+        "flag_pole_m12",
+        "flag_cloth_m12"
+      ]
+    },
+    "obj_flag_raise_1": {
+      "kind": "checkpoint_flag",
+      "size": [
+        74,
+        120
+      ],
+      "anchor": [
+        9,
+        120
+      ],
+      "parts": [
+        "flag_pole_m12",
+        "flag_cloth_m12"
+      ]
+    },
+    "obj_flag_raise_2": {
+      "kind": "checkpoint_flag",
+      "size": [
+        74,
+        120
+      ],
+      "anchor": [
+        9,
+        120
+      ],
+      "parts": [
+        "flag_pole_m12",
+        "flag_cloth_m12"
+      ]
+    },
+    "obj_flag_raise_3": {
+      "kind": "checkpoint_flag",
+      "size": [
+        74,
+        120
+      ],
+      "anchor": [
+        9,
+        120
+      ],
+      "parts": [
+        "flag_pole_m12",
+        "flag_cloth_m12"
+      ]
+    },
+    "obj_flag_high_0": {
+      "kind": "checkpoint_flag",
+      "size": [
+        74,
+        120
+      ],
+      "anchor": [
+        9,
+        120
+      ],
+      "parts": [
+        "flag_pole_m12",
+        "flag_cloth_m12"
+      ]
+    },
+    "obj_flag_high_1": {
+      "kind": "checkpoint_flag",
+      "size": [
+        74,
+        120
+      ],
+      "anchor": [
+        9,
+        120
+      ],
+      "parts": [
+        "flag_pole_m12",
+        "flag_cloth_m12"
+      ]
+    },
+    "obj_flag_high_2": {
+      "kind": "checkpoint_flag",
+      "size": [
+        74,
+        120
+      ],
+      "anchor": [
+        9,
+        120
+      ],
+      "parts": [
+        "flag_pole_m12",
+        "flag_cloth_m12"
+      ]
+    },
+    "txt_start": {
+      "kind": "text",
+      "text": "开始游戏",
+      "font_size": 48,
+      "size": [
+        214,
+        56
+      ],
+      "anchor": [
+        107,
+        28
+      ]
+    },
+    "txt_move": {
+      "kind": "text",
+      "text": "左右推",
+      "font_size": 32,
+      "size": [
+        112,
+        38
+      ],
+      "anchor": [
+        56,
+        19
+      ]
+    },
+    "txt_move_detail": {
+      "kind": "text",
+      "text": "移动",
+      "font_size": 29,
+      "size": [
+        70,
+        36
+      ],
+      "anchor": [
+        35,
+        18
+      ],
+      "color": "#4e5a93"
+    },
+    "txt_up": {
+      "kind": "text",
+      "text": "往上推",
+      "font_size": 32,
+      "size": [
+        112,
+        38
+      ],
+      "anchor": [
+        56,
+        19
+      ]
+    },
+    "txt_up_detail": {
+      "kind": "text",
+      "text": "二段跳",
+      "font_size": 29,
+      "size": [
+        104,
+        36
+      ],
+      "anchor": [
+        52,
+        18
+      ],
+      "color": "#4e5a93"
+    },
+    "txt_collect": {
+      "kind": "text",
+      "text": "集满50枚",
+      "font_size": 32,
+      "size": [
+        176,
+        38
+      ],
+      "anchor": [
+        88,
+        19
+      ]
+    },
+    "txt_collect_detail": {
+      "kind": "text",
+      "text": "奖励生命",
+      "font_size": 29,
+      "size": [
+        130,
+        36
+      ],
+      "anchor": [
+        65,
+        18
+      ],
+      "color": "#4e5a93"
+    },
+    "txt_choose": {
+      "kind": "text",
+      "text": "选择关卡",
+      "font_size": 54,
+      "size": [
+        230,
+        66
+      ],
+      "anchor": [
+        115,
+        33
+      ]
+    },
+    "txt_level0": {
+      "kind": "text",
+      "text": "第 1 关 · 清晨",
+      "font_size": 31,
+      "size": [
+        232,
+        42
+      ],
+      "anchor": [
+        116,
+        21
+      ]
+    },
+    "txt_level2": {
+      "kind": "text",
+      "text": "第 2 关 · 白天",
+      "font_size": 31,
+      "size": [
+        232,
+        42
+      ],
+      "anchor": [
+        116,
+        21
+      ]
+    },
+    "txt_level4": {
+      "kind": "text",
+      "text": "第 3 关 · 黄昏",
+      "font_size": 31,
+      "size": [
+        232,
+        42
+      ],
+      "anchor": [
+        116,
+        21
+      ]
+    },
+    "txt_level6": {
+      "kind": "text",
+      "text": "第 4 关 · 星夜",
+      "font_size": 31,
+      "size": [
+        232,
+        42
+      ],
+      "anchor": [
+        116,
+        21
+      ]
+    },
+    "txt_back_title": {
+      "kind": "text",
+      "text": "回标题",
+      "font_size": 34,
+      "size": [
+        116,
+        42
+      ],
+      "anchor": [
+        58,
+        21
+      ]
+    },
+    "txt_paused": {
+      "kind": "text",
+      "text": "已暂停",
+      "font_size": 54,
+      "size": [
+        174,
+        66
+      ],
+      "anchor": [
+        87,
+        33
+      ]
+    },
+    "txt_resume": {
+      "kind": "text",
+      "text": "继续",
+      "font_size": 34,
+      "size": [
+        86,
+        42
+      ],
+      "anchor": [
+        43,
+        21
+      ]
+    },
+    "txt_restart_level": {
+      "kind": "text",
+      "text": "重玩本关",
+      "font_size": 34,
+      "size": [
+        154,
+        42
+      ],
+      "anchor": [
+        77,
+        21
+      ]
+    },
+    "txt_home": {
+      "kind": "text",
+      "text": "回首页",
+      "font_size": 34,
+      "size": [
+        116,
+        42
+      ],
+      "anchor": [
+        58,
+        21
+      ]
+    },
+    "txt_clear": {
+      "kind": "text",
+      "text": "过关",
+      "font_size": 56,
+      "size": [
+        132,
+        68
+      ],
+      "anchor": [
+        66,
+        34
+      ]
+    },
+    "txt_process_score": {
+      "kind": "text",
+      "text": "过程分",
+      "font_size": 34,
+      "size": [
+        116,
+        42
+      ],
+      "anchor": [
+        58,
+        21
+      ]
+    },
+    "txt_medal_bonus": {
+      "kind": "text",
+      "text": "勋章奖励",
+      "font_size": 34,
+      "size": [
+        150,
+        42
+      ],
+      "anchor": [
+        75,
+        21
+      ]
+    },
+    "txt_time_bonus": {
+      "kind": "text",
+      "text": "时间奖励",
+      "font_size": 34,
+      "size": [
+        150,
+        42
+      ],
+      "anchor": [
+        75,
+        21
+      ]
+    },
+    "txt_total": {
+      "kind": "text",
+      "text": "总分",
+      "font_size": 42,
+      "size": [
+        98,
+        52
+      ],
+      "anchor": [
+        49,
+        26
+      ]
+    },
+    "txt_collection_done": {
+      "kind": "text",
+      "text": "集章任务完成",
+      "font_size": 30,
+      "size": [
+        220,
+        38
+      ],
+      "anchor": [
+        110,
+        19
+      ]
+    },
+    "txt_collection_open": {
+      "kind": "text",
+      "text": "集章任务未完成",
+      "font_size": 30,
+      "size": [
+        238,
+        38
+      ],
+      "anchor": [
+        119,
+        19
+      ]
+    },
+    "txt_gameover": {
+      "kind": "text",
+      "text": "游戏结束",
+      "font_size": 52,
+      "size": [
+        226,
+        64
+      ],
+      "anchor": [
+        113,
+        32
+      ]
+    },
+    "txt_retry": {
+      "kind": "text",
+      "text": "重来",
+      "font_size": 34,
+      "size": [
+        86,
+        42
+      ],
+      "anchor": [
+        43,
+        21
+      ]
+    },
+    "txt_back_select": {
+      "kind": "text",
+      "text": "回选关",
+      "font_size": 34,
+      "size": [
+        116,
+        42
+      ],
+      "anchor": [
+        58,
+        21
+      ]
+    },
+    "txt_score": {
+      "kind": "text",
+      "text": "积分",
+      "font_size": 27,
+      "size": [
+        66,
+        34
+      ],
+      "anchor": [
+        33,
+        17
+      ]
+    },
+    "txt_extra_life": {
+      "kind": "text",
+      "text": "奖励生命",
+      "font_size": 34,
+      "size": [
+        152,
+        42
+      ],
+      "anchor": [
+        76,
+        21
+      ]
+    },
+    "txt_loading": {
+      "kind": "text",
+      "text": "正在加载",
+      "font_size": 31,
+      "size": [
+        148,
+        42
+      ],
+      "anchor": [
+        74,
+        21
+      ]
+    },
+    "txt_load_error": {
+      "kind": "text",
+      "text": "加载失败，请重新打开小游戏",
+      "font_size": 31,
+      "size": [
+        440,
+        42
+      ],
+      "anchor": [
+        220,
+        21
+      ]
     }
   }
 }

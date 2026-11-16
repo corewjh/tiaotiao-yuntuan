@@ -11,7 +11,7 @@ export const ORIGINAL_HEIGHT = 320;
 const RISE_BOXES = [[28, 27], [28, 29], [29, 27]] as const;
 export const PLAYER_BOX_PIXELS = {
   standing: [[28, 36]], // q.java:472–476 and ac.java:112, default role's first frame.
-  rise: RISE_BOXES, spring: RISE_BOXES, double: RISE_BOXES,
+  rise: RISE_BOXES, spring: RISE_BOXES, double: RISE_BOXES, autoRise: RISE_BOXES,
   boost: [[29, 36]], fall: [[29, 33]], hurt: [[35, 37]], dead: [[31, 33]],
 } as const;
 
@@ -29,14 +29,16 @@ export const LAND_BASE = 2;
 export const PLATFORM_OFFSET = 3; // B4, c.java:143,157,169,183,707.
 export const PLATFORM_SINK_FRAMES = 3; // Contact (2), then q.java state 2 and state 1 updates (130–138, 122–129).
 export const FINISH_LAND_OFFSET = 1; // c.java:134–139.
+export const AUTO_RISE_STEP = -5; // q.java:297–303, state 13.
+export const AUTO_RISE_CAMERA_END = VIEW / 4;
 export const UNDERSIDE_BUFFER = 10;
 
 // GAME_RULES §5, §6, §9 and PROTOTYPE_DIFFS B5. ac.java:107; c.java:73–76.
 export const OBJECT = {
-  platform: 0, vanish: 1, spike: 2, spring: 3, boost: 4, ring: 5, medal: 7, orb: 9,
+  platform: 0, vanish: 1, spike: 2, spring: 3, boost: 4, ring: 5, checkpointFlag: 6, medal: 7, orb: 9,
   firstEnemy: 10, lastEnemy: 16, finishFlag: 17,
 } as const;
-export const MARKER = { start: -1, checkpoint: -2, upperCheckpoint: -3, goal: -5 } as const;
+export const MARKER = { start: -1, checkpoint: -2, upperCheckpoint: -3, autoRise: -4, goal: -5 } as const;
 export const OBJECT_BOX_PIXELS: Readonly<Record<number, readonly [number, number]>> = {
   0: [46,18], 1: [46,18], 2: [46,18], 3: [46,18], 4: [67,20], 5: [70,20],
   7: [21,21], 9: [22,22], 10: [41,38], 11: [41,35], 12: [28,26], 13: [59,37],

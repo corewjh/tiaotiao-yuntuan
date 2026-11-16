@@ -13,11 +13,10 @@ export function objectBox(type: number) {
 
 export function createObjects(rows: LevelRows): StageObject[] {
   // TODO(ask): Confirm whether types 8/18 should get original-style decorative replacements.
-  // Type 6 events belong to M2 (DEV_SPEC §4/C4).
-  return rows.filter(([, , type]) => OBJECT_BOX_PIXELS[type] !== undefined)
+  return rows.filter(([, , type]) => type === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[type] !== undefined)
     .map(([x, y, type, param]) => ({
       x, y, px: x, py: y, type, param, startX: x, direction: param > x ? 1 : -1,
-      age: 0, vanish: 0, sink: 0, breaks: 0, pressed: 0, used: false, consumed: false, hit: null,
+      age: 0, vanish: 0, sink: 0, breaks: 0, pressed: 0, used: false, consumed: false, flagRaisedAt: null, hit: null,
     }));
 }
 
@@ -35,6 +34,7 @@ export function advanceObject(obj: StageObject, camera: number) {
     obj.consumed = true;
     return;
   }
+  if (obj.type === OBJECT.checkpointFlag) return;
   if (obj.hit) {
     obj.x += obj.hit.vx;
     obj.y += obj.hit.vy;

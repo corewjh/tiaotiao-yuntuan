@@ -44,8 +44,19 @@ export class Artwork {
     await Promise.all([...atlasJobs, ...backgroundJobs]);
   }
 
-  background(ctx: CanvasRenderingContext2D, name: Background, y = 0) {
-    ctx.drawImage(this.backgrounds.get(name)!, 0, y, DESIGN_WIDTH, DESIGN_HEIGHT);
+  background(ctx: CanvasRenderingContext2D, name: Background, x: number, y: number, w: number, h: number) {
+    ctx.drawImage(this.backgrounds.get(name)!, x, y, w, h);
+  }
+
+  cover(ctx: CanvasRenderingContext2D, name: Background, width: number, height: number) {
+    const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
+    const w = DESIGN_WIDTH * scale;
+    const h = DESIGN_HEIGHT * scale;
+    this.background(ctx, name, (width - w) / 2, (height - h) / 2, w, h);
+  }
+
+  hasSprite(key: string) {
+    return this.frames.has(key);
   }
 
   sprite(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, width?: number, height?: number) {
@@ -57,8 +68,8 @@ export class Artwork {
       x - anchor.x * w / rect.w, y - anchor.y * h / rect.h, w, h);
   }
 
-  panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
-    const { frame, image: img } = this.frames.get("ui_panel")!;
+  panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, key = "ui_panel") {
+    const { frame, image: img } = this.frames.get(key)!;
     const { rect, slice } = frame;
     const { left, right, top, bottom } = slice!;
     const sx = [0, left, rect.w - right, rect.w];
