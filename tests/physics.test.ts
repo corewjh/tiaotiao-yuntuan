@@ -161,17 +161,25 @@ test("0-medal damage enters death without an extra movement, then advances at -1
   assert.deepEqual([w.player.vy, w.player.y, w.player.x, w.camera], [-12, 290, 48, cam]);
 });
 
-test("ascending contact knocks an enemy away, with zero initial Y speed and +2 gravity", () => {
+test("ascending contact knocks an enemy away and awards points", () => {
   const w = fixture([[40, 300, 10, 0]]);
   pose(w, 46, 324, "rise", -8);
   step(w);
   const enemy = w.objects.at(-1)!;
-  assert.deepEqual(enemy.hit, { age: 0, vx: 3, vy: 0 });
+  assert.deepEqual(enemy.hit, { age: 0, vx: 3, vy: -12 });
   assert.equal(w.score, 2000);
+});
+
+test("knockback rises 12 then 10 units and moves 3 units horizontally per tick", () => {
+  const w = fixture([[40, 300, 10, 0]]);
+  pose(w, 46, 324, "rise", -8);
   step(w);
-  assert.deepEqual([enemy.x, enemy.y, enemy.hit?.vy], [43, 300, 2]);
-  step(w);
-  assert.deepEqual([enemy.x, enemy.y], [46, 302]);
+  const enemy = w.objects.at(-1)!;
+  for (const dy of [-12, -10]) {
+    const { x, y } = enemy;
+    step(w);
+    assert.deepEqual([enemy.x - x, enemy.y - y], [3, dy]);
+  }
 });
 
 test("invincible falling player knocks an enemy without bouncing", () => {

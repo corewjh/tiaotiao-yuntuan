@@ -74,7 +74,7 @@
   var RING_POINTS = [[3, 1e3], [6, 800], [9, 600], [Infinity, 400]];
   var INVINCIBLE_TICKS = 160;
   var ENEMY_HIT_X = 3;
-  var ENEMY_HIT_Y = 0;
+  var ENEMY_HIT_Y = -12;
   var ENEMY_HIT_GRAVITY = 2;
   var ENEMY_HIT_TURN = Math.PI;
   var BLINK_TICKS = 50;

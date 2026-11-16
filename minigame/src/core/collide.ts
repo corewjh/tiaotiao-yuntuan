@@ -55,7 +55,7 @@ function land(world: World, obj: StageObject) {
 }
 
 function knock(world: World, obj: StageObject, halfPlayer: number) {
-  // c.java:375–391. GAME_RULES §6 requires a starting vertical speed of zero.
+  // c.java:375–391, GAME_RULES §6.
   const vx = world.player.x < obj.x + halfPlayer ? ENEMY_HIT_X : -ENEMY_HIT_X;
   obj.hit = { age: 0, vx, vy: ENEMY_HIT_Y };
   addEnemyScore(world);

@@ -49,7 +49,7 @@ export const RING_VERTICAL_PADDING = 6;
 export const RING_POINTS = [[3,1000], [6,800], [9,600], [Infinity,400]] as const;
 export const INVINCIBLE_TICKS = 160;
 export const ENEMY_HIT_X = 3;
-export const ENEMY_HIT_Y = 0;
+export const ENEMY_HIT_Y = -12;
 export const ENEMY_HIT_GRAVITY = 2;
 export const ENEMY_HIT_TURN = Math.PI; // c.java:357–361, two directions alternate.
 
