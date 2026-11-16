@@ -36,7 +36,8 @@ minigame/
     input/           joystick.ts keyboard.ts (仅开发者工具)
     platform/        wx.ts storage.ts audio.ts
     scenes/          title.ts levelSelect.ts play.ts result.ts pause.ts
-  assets/            占位美术
+  assets/            图集与背景（M3 已入库）
+  audio/             音效与 bgm_morning（其余 BGM 在分包）
 tests/               Node 单元测试
 ```
 所有数值集中在 `src/core/constants.ts`，每个常量注释对应 GAME_RULES.md 的章节号。
@@ -57,6 +58,14 @@ tests/               Node 单元测试
   - 过关：脚 y < 顶部 −5 行的 y 才过关，头碰到不算。
 - 同时完成 PROTOTYPE_DIFFS.md 的 A 类（全部按原版改）和 B 类（对照 reference/src 核实后按原版实现）。
 - 验收：微信开发者工具真机预览能玩通第 1 关；和 `prototype/index.html` 同样操作下手感一致（需求方试玩确认）。
+
+#### M1 试玩版补充（2026-11-16，需求方定）
+M3 素材和音频已提前入库，M1 直接用正式素材，不再用几何占位：
+- 美术：`minigame/assets/` 的图集（atlas_main / atlas_enemies / atlas_parallax / atlas_ui，格式见各 JSON 的 rect + anchor）和背景图。第 0/2/4/6 关依次用 morning / day / dusk / night 背景，视差云层同名对应。碰撞盒仍按 GAME_RULES.md，不随图片大小改变。
+- 音频：`minigame/audio/` 按 `docs/AUDIO.md` 的触发时机接入全部音效；4 关都先用 `bgm_morning.mp3` 循环（`InnerAudioContext`，loop），标题页用同一首。其余 5 首 BGM 移到分包目录（如 `minigame/subpkg_bgm/`，在 game.json 声明 subpackages），M1 不加载。音效用预创建的 InnerAudioContext 池，避免连续触发时卡顿或吞音。
+- 为了能试 4 关，M1 额外做最简流程：标题页（ui_title_bg + ui_logo + 开始按钮）→ 选关页（4 个按钮，全部解锁）→ 游戏 → 过关/死亡后提示并可「重来」「回选关」；HUD 显示勋章数、命数、剩余时间。暂停、存档、正式结算公式仍留到 M2。
+- 主包 ≤ 4 MB，PR 里写明实测主包体积。
+- 开发者工具里保留键盘操作（仅开发版）方便调试。
 
 ### M2 完整单局
 - 第 8 节计分全部实现（含 50 勋章每关奖 1 命、结算公式、按逻辑帧计时）。
