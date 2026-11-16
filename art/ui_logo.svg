@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="320" viewBox="0 0 560 160" role="img" aria-labelledby="title">
+  <title id="title">跳跳云团</title>
+  <metadata>ZCOOL KuaiLe Regular (站酷快乐体), SIL Open Font License 1.1. Source: https://github.com/google/fonts/tree/main/ofl/zcoolkuaile</metadata>
+  <defs>
+    <path id="glyph-8df3" d="M25.54 43.36 21.48 37.13 25.54 -55.01 38.28 -54.47 37.47 -36.45 45.73 -40.79 51.83 -29.4 36.92 -21.41 36.11 -2.17 57.93 8.67 52.37 20.19 35.43 11.79 34.62 33.06 52.24 39.84 47.63 51.63ZM-54 -8.13 -57.93 -41.33 -52.64 -48.37 -23.92 -53.12 -16.46 -46.75 -17.14 -11.65 -22.7 -5.42 -27.44 -4.88 -26.63 1.49 -17.14 -0.81 -14.02 11.52 -25.14 14.36 -22.97 32.93 -14.84 29.67 -10.37 41.46 -44.65 55.01 -53.32 49.32 -54.54 10.03 -41.8 9.62 -40.85 39.84 -35.3 37.67 -40.18 -3.39 -46.95 -2.57ZM-15.11 -31.71 -4.27 -38.48 1.42 -29.27 0.75 -48.92 13.62 -49.46 16.33 25.2 15.24 28.86 -0.34 53.39 -11.04 46.61 3.46 23.71 3.18 16.26 -7.79 25.61 -16.06 15.99 2.51 0 1.96 -16.94 -3.73 -13.41ZM-42.21 -15.85 -29.74 -17.48 -29.34 -39.3 -44.51 -36.72Z"/>
+    <path id="glyph-4e91" d="M-42.55 -42.28 -42.68 -55.01 37.67 -56.23 37.94 -43.5ZM-11.25 -3.93 -34.82 40.38 28.32 29.4 22.49 18.7 33.88 12.74 53.93 50.13 42.82 56.23 34.69 41.19 -45.39 54.88 -52.17 45.8 -26.29 -2.98 -55.96 -1.36 -56.64 -14.23 55.83 -20.6 56.64 -7.86Z"/>
+    <path id="glyph-56e2" d="M-41.33 56.1 -47.83 50 -54.06 -47.56 -47.83 -54.34 47.43 -56.1 54.06 -49.32 46.88 49.86 40.51 55.83ZM-40.79 -41.6 -35.37 43.22 34.55 43.09 40.65 -43.22ZM19.24 36.31 -4.74 34.96 -3.93 22.22 12.47 23.31 9.21 -9.62 2.3 -9.35 -24.25 38.08 -35.37 31.71 -12.6 -8.81 -32.25 -7.99 -32.66 -20.73 7.86 -22.36 6.64 -35.77 19.24 -37.13 20.6 -22.9 31.16 -23.44 31.71 -10.7 21.95 -10.3 26.02 29.4Z"/>
+    <g id="wordmark">
+      <use href="#glyph-8df3" transform="translate(76 80) rotate(-6)"/>
+      <use href="#glyph-8df3" transform="translate(210 73) rotate(4)"/>
+      <use href="#glyph-4e91" transform="translate(350 81) rotate(-4)"/>
+      <use href="#glyph-56e2" transform="translate(483 77) rotate(4)"/>
+    </g>
+    <linearGradient id="face" x1="0" y1="0" x2="0.70" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#efeff9"/>
+      <stop offset="0.29" stop-color="#fdfbf5"/>
+      <stop offset="0.65" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#f4f6ff"/>
+    </linearGradient>
+    <linearGradient id="glint" x1="0" y1="0" x2="0.6" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.52" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="0.76" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="inside" maskUnits="userSpaceOnUse" x="0" y="0" width="560" height="160">
+      <use href="#wordmark" fill="#ffffff" stroke="#ffffff" stroke-width="3.2" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <use href="#wordmark" transform="translate(0 4.5)" fill="#171c44" stroke="#171c44" stroke-width="11" stroke-linejoin="round"/>
+  <use href="#wordmark" fill="#cbd5f0" stroke="#171c44" stroke-width="11" stroke-linejoin="round"/>
+  <g mask="url(#inside)">
+    <use href="#wordmark" transform="translate(-1.7 -3.1)" fill="url(#face)" stroke="url(#face)" stroke-width="3.2" stroke-linejoin="round"/>
+    <use href="#wordmark" transform="translate(2.6 2.6)" fill="none" stroke="url(#glint)" stroke-width="3.4" stroke-linejoin="round"/>
+  </g>
+</svg>

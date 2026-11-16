@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""Build the M3 sprite atlases and 1:1 review sheet. Requires Pillow, imagequant and resvg-py."""
+
+import argparse
+import json
+from io import BytesIO
+from pathlib import Path
+
+from PIL import Image, ImageChops, ImageOps
+from imagequant import quantize_pil_image
+from resvg_py import svg_to_bytes
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ART = ROOT / "art"
+OUTPUT = ROOT / "minigame" / "assets"
+ATLAS_WIDTH = 512
+GUTTER = 2
+PACKAGE_LIMIT = 4_000_000
+TONES = ("morning", "day", "dusk", "night")
+
+
+def cut_out(image, name):
+    red, green, blue, alpha = image.split()
+    magenta = ImageChops.subtract(ImageChops.darker(red, blue), green)
+    corners = [(x, y) for x in (0, image.width - 1) for y in (0, image.height - 1)]
+    if all(magenta.getpixel(point) >= 220 for point in corners):
+        # Remove the screen color, including near-magenta pixels along the edge.
+        key = magenta.point(lambda value: max(0, min(255, (value - 140) * 3)))
+        alpha = ImageChops.multiply(alpha, ImageChops.invert(key))
+    elif alpha.getextrema()[0] == 255:
+        raise ValueError(f"{name}: expected transparency or a #FF00FF screen")
+    # Ignore low-alpha speckles far outside the visible silhouette.
+    alpha = alpha.point(lambda value: value if value >= 8 else 0)
+    bounds = alpha.getbbox()
+    if bounds is None:
+        raise ValueError(f"{name}: empty cutout")
+    image.putalpha(alpha)
+    return image.crop(bounds)
+
+
+def sprite(image, name, entry):
+    art = cut_out(image, name)
+    size = tuple(entry["size"])
+    width, height = size
+    _, anchor_y = entry["anchor"]
+    inset = 3 if name.startswith("player_") and name != "player_inv" else 0
+    fit_width, fit_height = entry.get("content_size", (width - 2 * inset, height - inset))
+    if not (0 < fit_width <= width and 0 < fit_height <= height):
+        raise ValueError(f"{name}: content size must fit the frame")
+    scale = min(fit_width / art.width, fit_height / art.height)
+    art = art.resize(
+        (max(1, round(art.width * scale)), max(1, round(art.height * scale))),
+        Image.Resampling.LANCZOS,
+    )
+    if "opacity" in entry:
+        opacity = entry["opacity"]
+        art.putalpha(art.getchannel("A").point(lambda a: round(a * opacity)))
+    align_x, align_y = entry.get("alignment", (0.5, anchor_y / height))
+    x = int((width - art.width) * align_x)
+    y = round((height - art.height) * align_y)
+    canvas = Image.new("RGBA", size)
+    canvas.paste(art, (x, y))
+    return canvas
+
+
+def opaque_art(image, size):
+    if image.getchannel("A").getextrema()[0] < 255:
+        raise ValueError("Expected opaque background or release art")
+    return ImageOps.fit(image.convert("RGB"), size, Image.Resampling.LANCZOS)
+
+
+def sky_tile(image, size):
+    tile = opaque_art(image, size)
+    width, height = size
+    edge = Image.blend(tile.crop((0, 0, width, 1)), tile.crop((0, height - 1, width, height)), 0.5)
+    # Both borders fade into the same scanline for vertical tiling.
+    band = min(48, height // 2)
+    for offset in range(band):
+        progress = offset / band
+        weight = progress * progress * (3 - 2 * progress)
+        for y in (offset, height - 1 - offset):
+            row = tile.crop((0, y, width, y + 1))
+            tile.paste(Image.blend(edge, row, weight), (0, y))
+    return tile
+
+
+def parallax_tile(image, size):
+    if image.getchannel("A").getextrema()[0] == 255:
+        raise ValueError("The parallax cloud layer must have a transparent sky")
+    tile = ImageOps.fit(image, size, Image.Resampling.LANCZOS)
+    width, height = size
+    alpha = tile.getchannel("A").point(lambda a: round(a * 0.48) if a >= 8 else 0)
+    # Feather the tile boundaries so neighboring cloud layers join cleanly.
+    for offset in range(48):
+        weight = offset / 48
+        for y in (offset, height - 1 - offset):
+            row = alpha.crop((0, y, width, y + 1)).point(lambda a: round(a * weight))
+            alpha.paste(row, (0, y))
+    tile.putalpha(alpha)
+    return tile
+
+
+def pack_atlas(sprites, entries, width=ATLAS_WIDTH, gutter=GUTTER):
+    frames = {}
+    x = y = gutter
+    row_height = 0
+    for name, image in sprites.items():
+        frame_width, frame_height = image.size
+        if frame_width + 2 * gutter > width:
+            raise ValueError(f"{name}: exceeds the atlas width")
+        if x + frame_width + gutter > width:
+            x = gutter
+            y += row_height + gutter
+            row_height = 0
+        anchor_x, anchor_y = entries[name]["anchor"]
+        frames[name] = {
+            "rect": {"x": x, "y": y, "w": frame_width, "h": frame_height},
+            "anchor": {"x": anchor_x, "y": anchor_y},
+        }
+        if "slice" in entries[name]:
+            left, top, right, bottom = entries[name]["slice"]
+            frames[name]["slice"] = {"left": left, "top": top, "right": right, "bottom": bottom}
+        x += frame_width + gutter
+        row_height = max(row_height, frame_height)
+
+    atlas = Image.new("RGBA", (width, y + row_height + gutter))
+    for name, image in sprites.items():
+        rect = frames[name]["rect"]
+        atlas.paste(image, (rect["x"], rect["y"]))
+    return atlas, frames
+
+
+def write_atlas(stem, sprites, entries, *, width=ATLAS_WIDTH, gutter=GUTTER, aliases=None, extra_frame=None):
+    atlas, frames = pack_atlas(sprites, entries, width, gutter)
+    for name, source in (aliases or {}).items():
+        frames[name] = frames[source]
+    path = OUTPUT / f"{stem}.png"
+    dithering = 0.8 if stem == "atlas_parallax" else 0.4
+    packed = quantize_pil_image(atlas, dithering_level=dithering)
+    if extra_frame is not None:
+        name, image = extra_frame
+        # Append in RGBA to keep every existing quantized UI pixel and frame rectangle intact.
+        x, y = gutter, packed.height
+        combined = Image.new("RGBA", (max(packed.width, image.width + 2 * gutter),
+                                      y + image.height + gutter))
+        combined.paste(packed.convert("RGBA"))
+        combined.paste(image, (x, y))
+        anchor_x, anchor_y = entries[name]["anchor"]
+        frames[name] = {
+            "rect": {"x": x, "y": y, "w": image.width, "h": image.height},
+            "anchor": {"x": anchor_x, "y": anchor_y},
+        }
+        packed = combined
+    packed.save(path, optimize=True)
+    metadata = {"image": path.name, "size": list(packed.size), "frames": frames}
+    (OUTPUT / f"{stem}.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+
+    # Review uses the saved artwork as it will appear in the game.
+    with Image.open(path) as source:
+        packed = source.convert("RGBA")
+    previews = {}
+    for name, frame in frames.items():
+        rect = frame["rect"]
+        x, y, w, h = (rect[key] for key in ("x", "y", "w", "h"))
+        previews[name] = packed.crop((x, y, x + w, y + h))
+    return previews
+
+
+def draw_row(sheet, images, baseline):
+    if not images:
+        return
+    gap = (sheet.width - sum(image.width for image in images)) // (len(images) + 1)
+    if gap < 0:
+        raise ValueError("Review row exceeds the sheet width")
+    x = gap
+    for image in images:
+        sheet.alpha_composite(image, (x, baseline - image.height))
+        x += image.width + gap
+
+
+def gameplay_preview(sprites, background):
+    panel = background.copy()
+    sprites = sprites.copy()
+    sprites["player_inv"] = Image.alpha_composite(sprites["player_fall_0"], sprites["player_inv"])
+    players = [name for name in sprites if name.startswith("player_")]
+    rows = (
+        (players[:6], 122),
+        (players[6:], 246),
+        (["plat_normal", "plat_move", "plat_vanish", "plat_vanish_0", "plat_vanish_1"], 312),
+        (["plat_vanish_2", "plat_spike", "plat_spring", "plat_spring_pressed", "plat_goal"], 374),
+        (["ring_boost", "ring_score", "ring_score_break_0", "ring_score_break_1", "ring_score_break_2"], 446),
+        (["medal_0", "medal_1", "medal_2", "orb_inv", "flag_goal"], 561),
+        ([f"enemy{i}_{pose}" for i in (10, 11, 12) for pose in ("0", "1", "hit")], 653),
+        ([f"enemy{i}_{pose}" for i in (13, 14, 15) for pose in ("0", "1", "hit")], 745),
+        ([f"enemy{i}_{pose}" for i in (16,) for pose in ("0", "1", "hit")], 837),
+        ([name for name in sprites if name.startswith("fx_")], 939),
+    )
+    if {name for names, _ in rows for name in names} != set(sprites):
+        raise ValueError("Gameplay review rows must include every gameplay sprite")
+    for names, baseline in rows:
+        draw_row(panel, [sprites[name] for name in names], baseline)
+    return panel
+
+
+def ui_preview(sprites, background):
+    rows = (
+        (["ui_panel"], 275),
+        (["ui_btn_primary", "ui_btn_secondary"], 376),
+        (["ui_icon_medal", "ui_icon_life", "ui_icon_time", "ui_icon_pause", "ui_lock", "ui_star"], 463),
+        (["ui_joy_base", "ui_joy_knob", "ui_joy_dir_left", "ui_joy_dir_center", "ui_joy_dir_right"], 630),
+    )
+    if {name for names, _ in rows for name in names} != set(sprites):
+        raise ValueError("UI review rows must include every UI sprite")
+    panel = background.copy()
+    for names, baseline in rows:
+        draw_row(panel, [sprites[name] for name in names], baseline)
+    return panel
+
+
+def open_rgba(path):
+    with Image.open(path) as source:
+        return source.convert("RGBA")
+
+
+def vector_sprite(name, entry):
+    pixels = svg_to_bytes(svg_path=str(ROOT / entry["source"]), skip_system_fonts=True)
+    with Image.open(BytesIO(pixels)) as source:
+        image = source.convert("RGBA").resize(tuple(entry["size"]), Image.Resampling.LANCZOS)
+    image.save(ART / "source" / f"{name}.png", optimize=True)
+    return image
+
+
+def review_sheet(gameplay, ui, clouds, share, title_preview):
+    skies = {
+        tone: open_rgba(OUTPUT / f"bg_{tone}_sky.jpg")
+        for tone in TONES
+    }
+    w, h = skies["morning"].size
+    sheet = Image.new("RGBA", (2 * w, 4 * h), "#d9eef7")
+    sheet.paste(gameplay_preview(gameplay, skies["morning"]), (0, 0))
+    sheet.paste(ui_preview(ui, skies["morning"]), (w, 0))
+    for index, (tone, sky) in enumerate(skies.items()):
+        sky.alpha_composite(clouds[f"bg_{tone}_clouds"])
+        sheet.paste(sky, (index % 2 * w, (1 + index // 2) * h))
+    sheet.paste(title_preview, (0, 3 * h))
+    sheet.alpha_composite(share, (w + (w - share.width) // 2, 3 * h + 180))
+    icon = open_rgba(ART / "style" / "icon_144.png")
+    sheet.alpha_composite(icon, (w + (w - icon.width) // 2, 3 * h + 650))
+    return sheet
+
+
+def build():
+    entries = json.loads((ART / "prompts.json").read_text(encoding="utf-8"))["assets"]
+    aliases = {name: entry["reuse"] for name, entry in entries.items() if "reuse" in entry}
+    missing = [
+        name for name in entries
+        if name not in aliases and entries[name].get("kind") != "vector"
+        and not (ART / "source" / f"{name}.png").is_file()
+    ]
+    if missing:
+        raise ValueError(f"Missing art/source PNGs: {', '.join(missing)}")
+
+    groups = {"gameplay": {}, "enemies": {}, "ui": {}, "parallax": {}}
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    for name, entry in entries.items():
+        if name in aliases or entry.get("kind") == "vector":
+            continue
+        image = open_rgba(ART / "source" / f"{name}.png")
+        size = tuple(entry["size"])
+        kind = entry.get("kind")
+        if kind == "release":
+            opaque_art(image, size).save(ART / f"{name}.jpg", quality=93, optimize=True)
+        elif kind == "parallax":
+            groups["parallax"][name] = parallax_tile(image, size)
+        elif name.startswith("bg_"):
+            sky_tile(image, size).save(OUTPUT / f"{name}.jpg", quality=91, optimize=True)
+        elif kind == "background":
+            opaque_art(image, size).save(OUTPUT / f"{name}.jpg", quality=91, optimize=True)
+        else:
+            group = "enemies" if name.startswith("enemy") else "ui" if name.startswith("ui_") else "gameplay"
+            groups[group][name] = sprite(image, name, entry)
+
+    gameplay = write_atlas("atlas_main", groups["gameplay"], entries, aliases=aliases)
+    gameplay.update(write_atlas("atlas_enemies", groups["enemies"], entries))
+    logo = vector_sprite("ui_logo", entries["ui_logo"])
+    ui = write_atlas("atlas_ui", groups["ui"], entries, extra_frame=("ui_logo", logo))
+    clouds = write_atlas("atlas_parallax", groups["parallax"], entries, width=1536, gutter=0)
+    share = open_rgba(ART / "share_500x400.jpg")
+    title_preview = open_rgba(OUTPUT / "ui_title_bg.jpg")
+    logo = ui.pop("ui_logo")
+    title_preview.alpha_composite(logo, ((title_preview.width - logo.width) // 2, 224))
+    title_preview.save(ART / "ui_title_preview.png", optimize=True)
+    review_sheet(gameplay, ui, clouds, share, title_preview).save(ART / "contact_sheet.png", optimize=True)
+
+    package_size = sum(path.stat().st_size for path in OUTPUT.rglob("*") if path.is_file())
+    if package_size > PACKAGE_LIMIT:
+        raise ValueError(f"Processed assets exceed the 4 MB budget ({package_size:,} bytes)")
+    print(f"Packed {len(gameplay) + len(ui) + 1} sprites and four parallax sets ({package_size:,} bytes)")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.parse_args()
+    try:
+        build()
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
