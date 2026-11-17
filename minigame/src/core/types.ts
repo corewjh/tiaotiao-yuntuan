@@ -1,5 +1,6 @@
-import type { PLAYER_BOX_PIXELS } from "./constants.ts";
+import type { CHARACTER, PLAYER_BOX_PIXELS } from "./constants.ts";
 import type { Arena } from "./boss/arena.ts";
+import type { Boss } from "./boss/boss.ts";
 
 export type JumpDirection = "L" | "M" | "R";
 export interface InputSnapshot {
@@ -14,7 +15,9 @@ export const NO_INPUT: Readonly<InputSnapshot> = {
 };
 
 export type PlayerState = keyof typeof PLAYER_BOX_PIXELS;
+export type CharacterId = typeof CHARACTER[keyof typeof CHARACTER];
 export interface Player {
+  readonly character: CharacterId;
   x: number;
   y: number;
   px: number;
@@ -50,6 +53,7 @@ export interface StageObject {
   breaks: number;
   used: boolean;
   consumed: boolean;
+  curseLocked: boolean;
   flagRaisedAt: number | null;
   hit: { age: number; vx: number; vy: number } | null;
 }
@@ -57,15 +61,21 @@ export interface StageObject {
 export type WorldSound =
   | "jump" | "double_jump" | "spring" | "boost" | "ring_score" | "medal" | "enemy_hit"
   | "hurt" | "medal_scatter" | "vanish" | "spike" | "inv_get" | "extra_life" | "time_warn"
-  | "death" | "clear" | "gameover" | "score_roll";
+  | "death" | "clear" | "gameover" | "score_roll" | "curse_fire" | "new_friend";
 export type LevelRows = readonly (readonly number[])[];
 export interface ScreenPoint { x: number; y: number; px: number; py: number }
+export interface CurseShot extends ScreenPoint {
+  target: StageObject;
+  boss: Boss | null;
+}
 export interface Coin extends ScreenPoint {
   sampleX: number; speed: number; direction: -1 | 1; a: number; b: number; c: number;
 }
 export interface ComboLabel extends ScreenPoint { points: number; age: number; vy: number }
 
 export interface Settlement {
+  newFriend?: CharacterId;
+  newFriendSoundPlayed?: boolean;
   processScore: number;
   medals: number;
   timeBonus: number;
@@ -79,6 +89,7 @@ export interface Settlement {
 }
 
 export interface World {
+  readonly character: CharacterId;
   rows: LevelRows;
   player: Player;
   objects: StageObject[];
@@ -106,6 +117,7 @@ export interface World {
   extraLifeFlash: number;
   combo: ComboLabel | null;
   coins: Coin[];
+  curseShots: CurseShot[];
   sounds: WorldSound[];
   result: "playing" | "finishing" | "clear" | "gameover";
   random: () => number;

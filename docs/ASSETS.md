@@ -53,6 +53,8 @@
 
 另外三只角色（粉粉团、懒懒团、蛋蛋团）的外形、帧名和头像/光弹素材见 `docs/CHARACTERS.md` §5（M2.4）。动作帧与上表同规格，前缀 `p1_`/`p2_`/`p3_`，放 `atlas_chars`。
 
+`atlas_chars` 含 33 个 96×112 动作帧，脚底锚点均为 `(48,112)`。同图集还有 96×96 的 `ui_char_0..3` / `ui_char_locked`，以及两张 24×24、中心锚点的 `fx_curse_0..1`。光弹为白芯、粉紫光晕和小十字闪光，两帧光晕大小与闪光角度不同。逐帧原图放 `art/source/` 后，运行 `tools/process_assets --characters` 打包并生成 `art/characters/contact_sheet.png`。
+
 ### 4.2 踏板（类型 0–3）
 | 文件名 | 类型 | 说明 |
 |---|---|---|
@@ -112,6 +114,7 @@ id：dandelion、lantern_owl、lotus_bell、conch、gloom_cloud、bubble_whale�
 | `ui_lock` `ui_star` | 选关页锁和标记（如需要） |
 | `ui_crown_on` `ui_crown_off` | 结算和选关共用的王冠位。亮态金黄，暗态灰蓝。透明背景，64 × 48 px，中心锚点，收入 `atlas_ui`。风格参照 `art/style/icon_1024.png` |
 | `txt_next_level` `txt_try_again` | 结算按钮「下一关」与失败提示「再来一次？」。同 `txt_retry`，以 34 px 站酷快乐体预渲染，收入 `atlas_ui` |
+| `txt_char_name_0..3` `txt_char_unlock_1..3` `txt_new_friend_1..3` | 角色名、解锁关卡提示和结算新伙伴提示，使用站酷快乐体预渲染，收入 `atlas_ui` |
 | `ui_icon_music_on` `ui_icon_music_off` | 音乐开关：音符/喇叭图标；关闭态在同一图标上加斜杠禁止标志。与其他 HUD 图标同尺寸同风格 |
 | `ui_progress_track` `ui_progress_fill` `ui_progress_marker` | 右侧高度进度条：竖向细槽（约半屏高）、填充、小云团子头像标记 |
 | `ui_inv_track` `ui_inv_fill` | 顶部无敌计时条：横向槽和填充（彩虹/星光感，与光球呼应） |

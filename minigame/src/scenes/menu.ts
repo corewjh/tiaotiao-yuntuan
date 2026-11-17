@@ -1,7 +1,7 @@
 import { CROWN_COLLECTION_COUNT, EXTRA_LIFE_MEDALS, MAX_CROWNS, MEDAL_POINTS } from "../core/constants.ts";
 import { FINAL_LEVEL_ID } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
-import { isScoreRolling, shownCrowns } from "../core/score.ts";
+import { isScoreRolling, shownCrowns, visibleNewFriend } from "../core/score.ts";
 import type { Settlement } from "../core/types.ts";
 import type { ControlScheme } from "../input/controller.ts";
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
@@ -204,7 +204,8 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     drawAutoJumpSetting(ctx, art, PAUSE_AUTO_JUMP, autoDoubleJump);
   } else if (scene === "clear" && clear) {
     const { settlement } = clear;
-    art.panel(ctx, 61, 207, 646, 668);
+    const newFriend = visibleNewFriend(settlement);
+    art.panel(ctx, 61, 207, 646, newFriend === undefined ? 668 : 726);
     art.sprite(ctx, "txt_clear", CENTER, 297);
     art.sprite(ctx, "txt_process_score", 221, 396);
     text(ctx, String(settlement.processScore), 522, 396, 33);
@@ -221,6 +222,10 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
       } else if (settlement.crowns < MAX_CROWNS) {
         text(ctx, `再快一点，${settlement.crownTimeSeconds} 秒内过关`, CENTER, 713, 28);
       }
+    }
+    if (newFriend !== undefined) {
+      art.sprite(ctx, `ui_char_${newFriend}`, 190, 872, 60);
+      art.sprite(ctx, `txt_new_friend_${newFriend}`, 412, 872);
     }
   } else if (scene === "gameover") {
     art.panel(ctx, 68, 332, 632, 330);

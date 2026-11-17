@@ -1,8 +1,8 @@
 import {
-  AUTO_RISE_STEP, COAST_DECAY, COAST_INTERVAL, FALL_CAP, GRAVITY, JUMP, ORIGINAL_HEIGHT,
-  ORIGINAL_WIDTH, PLAYER_BOX_PIXELS, RUN, TAKEOFF_SPEED_FRAMES, VIEW, WALK,
+  AUTO_RISE_STEP, CHARACTER, COAST_DECAY, COAST_INTERVAL, FALL_CAP, GRAVITY, JUMP, ORIGINAL_HEIGHT,
+  ORIGINAL_WIDTH, PINK_INVINCIBLE_JUMP, PLAYER_BOX_PIXELS, RUN, TAKEOFF_SPEED_FRAMES, VIEW, WALK,
 } from "./constants.ts";
-import type { InputSnapshot, Player } from "./types.ts";
+import type { CharacterId, InputSnapshot, Player } from "./types.ts";
 
 export function playerBox(player: Readonly<Player>) {
   const frames = PLAYER_BOX_PIXELS[player.state];
@@ -11,23 +11,27 @@ export function playerBox(player: Readonly<Player>) {
 }
 
 export function canDoubleJump(player: Readonly<Player>): boolean {
+  // q.java:329–341 grants a second airborne jump only to character 0 while invincible.
+  const limit = player.character === CHARACTER.white && player.invincible > 0 ? 2 : 1;
   return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt"
     && player.state !== "dead" && player.vy > JUMP.double
-    && player.extraJumps < (player.invincible > 0 ? 2 : 1);
+    && player.extraJumps < limit;
 }
 
 export function startBounce(player: Player, kind: "rise" | "spring" | "boost") {
   player.state = kind;
-  player.vy = JUMP[kind];
+  // q.java:158–163 applies the high jump to ordinary takeoffs only.
+  player.vy = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0
+    ? PINK_INVINCIBLE_JUMP : JUMP[kind];
   player.age = 0;
   player.extraJumps = 0;
   player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
   player.landed = kind !== "boost";
 }
 
-export function spawnPlayer(x: number, y: number): Player {
+export function spawnPlayer(x: number, y: number, character: CharacterId = CHARACTER.white): Player {
   const player: Player = {
-    x, y, px: x, py: y, vx: 0, vy: 0, coast: 0, state: "rise", age: 0, heldGravity: 0,
+    character, x, y, px: x, py: y, vx: 0, vy: 0, coast: 0, state: "rise", age: 0, heldGravity: 0,
     extraJumps: 0, invincible: 0, blink: 0, facing: x > VIEW / 2 ? -1 : 1,
     landed: false, previouslyLanded: false,
   };

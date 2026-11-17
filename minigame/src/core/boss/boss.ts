@@ -29,7 +29,7 @@ export abstract class Boss {
   protected bodyEnabled = false;
   protected deferDefeat = false;
   protected hurtTicks = 32;
-  protected readonly minionCollisionScale: number = 1;
+  readonly minionCollisionScale: number = 1;
   private activeAction: string;
 
   constructor(id: BossId, x: number, y: number, action: string) {

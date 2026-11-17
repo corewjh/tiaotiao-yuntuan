@@ -63,6 +63,17 @@ export function shownCrowns(score: Readonly<Settlement>) {
   return Math.floor(score.crownRevealTicks / CROWN_REVEAL_TICKS);
 }
 
+export function visibleNewFriend(score: Readonly<Settlement>) {
+  return !isScoreRolling(score) && shownCrowns(score) >= score.crowns ? score.newFriend : undefined;
+}
+
+export function takeNewFriendSound(score: Settlement): "new_friend" | null {
+  // x.java:3840–3853 plays the unlock cue; CHARACTERS §5b ties it to the banner appearing.
+  if (score.newFriendSoundPlayed || visibleNewFriend(score) === undefined) return null;
+  score.newFriendSoundPlayed = true;
+  return "new_friend";
+}
+
 export function fastForwardSettlement(score: Settlement): "score_roll" | null {
   score.crownRevealTicks = score.crowns * CROWN_REVEAL_TICKS;
   if (!isScoreRolling(score)) return null;

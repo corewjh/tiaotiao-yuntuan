@@ -1,4 +1,7 @@
 import { CROWN_COLLECTION_COUNT } from "../core/constants.ts";
+import { CHARACTER_IDS } from "../core/characterProgress.ts";
+import type { CharacterProgress } from "../core/characterProgress.ts";
+import type { CharacterId } from "../core/types.ts";
 import { LEVELS } from "../core/levels.ts";
 import { BOSS_ORDER } from "../core/boss/animation.ts";
 import { missingFinalCrowns } from "../core/progress.ts";
@@ -7,11 +10,14 @@ import { backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.t
 import type { Artwork } from "../render/artwork.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 
-export type SelectAction = number | "previous" | "next" | "title" | "unlockAll" | "closeRequirements";
+export type SelectAction = number | "previous" | "next" | "title" | "unlockAll" | "closeRequirements"
+  | { character: CharacterId };
 export interface Selection {
   page: number;
   unlockAll: boolean;
   showFinalRequirements: boolean;
+  devCharacter: CharacterId | null;
+  lockedCharacterHint: CharacterId | null;
 }
 
 type Level = typeof LEVELS[number];
@@ -23,8 +29,8 @@ const WORLDS = LEVELS.filter(level => level.stage === 1).map(first => ({
 
 interface Box { x: number; y: number; w: number; h: number }
 const CENTER = DESIGN_WIDTH / 2;
-const THUMBNAIL = { x: 144, y: 150, w: 480, h: 240 };
-const PREVIOUS = { x: 44, y: 226, w: 88, h: 88 };
+const THUMBNAIL = { x: 144, y: 252, w: 480, h: 146 };
+const PREVIOUS = { x: 44, y: 281, w: 88, h: 88 };
 const NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
 const BACK = { x: 252, y: 798, w: 264, h: 82 };
 const UNLOCK = { ...BACK, y: 894, h: 54 };
@@ -34,6 +40,10 @@ const MUTED = "#495678";
 
 function levelBox(index: number): Box {
   return { x: 62, y: 418 + index * 120, w: 644, h: 106 };
+}
+
+function characterBox(id: CharacterId): Box {
+  return { x: 62 + id * 164, y: 87, w: 152, h: 106 };
 }
 
 function inside(box: Box, x: number, y: number) {
@@ -46,6 +56,8 @@ function stageLabel(level: Level) {
 
 export function selectActionAt(selection: Selection, devBuild: boolean, x: number, y: number): SelectAction | undefined {
   if (selection.showFinalRequirements) return inside(CLOSE, x, y) ? "closeRequirements" : undefined;
+  const character = CHARACTER_IDS.find(id => inside(characterBox(id), x, y));
+  if (character !== undefined) return { character };
   if (selection.page > 0 && inside(PREVIOUS, x, y)) return "previous";
   if (selection.page < WORLDS.length - 1 && inside(NEXT, x, y)) return "next";
   if (inside(BACK, x, y)) return "title";
@@ -93,11 +105,29 @@ function drawRequirements(ctx: CanvasRenderingContext2D, art: Artwork, progress:
   drawButton(ctx, art, CLOSE, "返回选关", true);
 }
 
+function drawCharacters(ctx: CanvasRenderingContext2D, art: Artwork, selection: Selection,
+                        characters: Readonly<CharacterProgress>) {
+  const active = selection.devCharacter ?? characters.character;
+  for (const id of CHARACTER_IDS) {
+    const open = selection.unlockAll || characters.unlockedCharacters[id];
+    const box = characterBox(id);
+    const x = box.x + box.w / 2;
+    art.panel(ctx, box.x, box.y, box.w, box.h, id === active ? "ui_btn_primary" : "ui_btn_secondary");
+    art.sprite(ctx, open ? `ui_char_${id}` : "ui_char_locked", x, box.y + 41, 64);
+    art.sprite(ctx, open ? `txt_char_name_${id}` : `txt_char_unlock_${id}`, x, box.y + 84);
+  }
+  if (selection.lockedCharacterHint !== null) {
+    art.panel(ctx, CENTER - 158, 199, 316, 47, "ui_btn_secondary");
+    art.sprite(ctx, `txt_char_unlock_${selection.lockedCharacterHint}`, CENTER, 222, 177);
+  }
+}
+
 export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, selection: Selection,
-                                progress: CampaignProgress, devBuild: boolean) {
+                                progress: CampaignProgress, characters: CharacterProgress, devBuild: boolean) {
   const { page, unlockAll, showFinalRequirements } = selection;
   const world = WORLDS[page];
-  art.sprite(ctx, "txt_choose", CENTER, 88);
+  art.sprite(ctx, "txt_choose", CENTER, 46);
+  drawCharacters(ctx, art, selection, characters);
   drawThumbnail(ctx, art, world, page);
   if (page > 0) drawButton(ctx, art, PREVIOUS, "‹");
   if (page < WORLDS.length - 1) drawButton(ctx, art, NEXT, "›");

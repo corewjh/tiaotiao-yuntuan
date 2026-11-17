@@ -1,13 +1,14 @@
 import { LEVELS } from "./core/levels.ts";
 import { BOSS_ORDER } from "./core/boss/animation.ts";
+import { selectCharacter, unlockCharacter } from "./core/characterProgress.ts";
 import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
-import { fastForwardSettlement } from "./core/score.ts";
+import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
 import type { World } from "./core/types.ts";
 import { createWorld } from "./core/world.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
-import { loadAutoDoubleJump, loadControlScheme, loadProgress, saveAutoDoubleJump, saveControlScheme,
+import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadProgress, saveAutoDoubleJump, saveCharacters, saveControlScheme,
   saveProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
@@ -30,7 +31,9 @@ const audio = createAudio();
 const devKeyboard = useDevKeyboard();
 const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
 const progress = loadProgress();
-const selection: Selection = { page: 0, unlockAll: false, showFinalRequirements: false };
+const characters = loadCharacters(progress);
+const selection: Selection = { page: 0, unlockAll: false, showFinalRequirements: false,
+  devCharacter: null, lockedCharacterHint: null };
 let scene: Scene = "loading";
 let level = LEVELS[0];
 let world: World | null = null;
@@ -99,7 +102,8 @@ async function startLevel(id: number) {
   void audio.setMusic(musicForWorld(selected.world));
   level = selected;
   selection.page = level.world - 1;
-  world = createWorld(level.rows, undefined, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null);
+  world = createWorld(level.rows, undefined, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null,
+    selection.devCharacter ?? characters.character);
   world.paused = !visible;
   scene = "playing";
   accumulator = 0;
@@ -127,6 +131,8 @@ function choose(action: Action) {
     if (!world?.settlement) return;
     const sound = fastForwardSettlement(world.settlement);
     if (sound) audio.play(sound);
+    const newFriend = takeNewFriendSound(world.settlement);
+    if (newFriend) audio.play(newFriend);
     return;
   }
   if (action === "controls" || action === "closeControls") {
@@ -169,6 +175,7 @@ function choose(action: Action) {
   if (action === "start" || toSelect) {
     scene = "select";
     selection.showFinalRequirements = action === "selectFinalRequirements";
+    selection.lockedCharacterHint = null;
     world = null;
     void audio.setMusic("title");
     // Warm up the portrait atlases in the background. Entering a Boss stage still awaits its assets.
@@ -184,10 +191,22 @@ function choose(action: Action) {
 }
 
 function chooseStage(action: SelectAction) {
-  if (action === "previous" || action === "next") {
+  selection.lockedCharacterHint = null;
+  if (typeof action === "object") {
+    const id = action.character;
+    if (selectCharacter(characters, id)) {
+      selection.devCharacter = null;
+      saveCharacters(characters);
+    } else if (selection.unlockAll) {
+      selection.devCharacter = id;
+    } else {
+      selection.lockedCharacterHint = id;
+    }
+  } else if (action === "previous" || action === "next") {
     selection.page += action === "next" ? 1 : -1;
   } else if (action === "unlockAll") {
     selection.unlockAll = !selection.unlockAll;
+    if (!selection.unlockAll) selection.devCharacter = null;
   } else if (action === "closeRequirements") {
     selection.showFinalRequirements = false;
   } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
@@ -294,7 +313,7 @@ function render(alpha: number) {
   context.translate(x, y);
   context.scale(scale, scale);
   if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
-  else if (active === "select") drawLevelSelect(context, art, selection, progress, devBuild);
+  else if (active === "select") drawLevelSelect(context, art, selection, progress, characters, devBuild);
   else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump);
   if (active === "title") {
     drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
@@ -328,6 +347,8 @@ function frame(now: number) {
         if (world.result === "clear" && world.settlement) {
           recordClear(progress, level.id, world.settlement);
           saveProgress(progress);
+          world.settlement.newFriend = unlockCharacter(characters, level.id);
+          if (world.settlement.newFriend !== undefined) saveCharacters(characters);
         }
         scene = world.result;
         controls.reset();

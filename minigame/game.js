@@ -16,6 +16,12 @@
   var CAMERA_LINE = 0.41;
   var ORIGINAL_WIDTH = 240;
   var ORIGINAL_HEIGHT = 320;
+  var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 };
+  var PINK_INVINCIBLE_JUMP = -11;
+  var MAGNET_STEP = 9;
+  var MAGNET_VIEW = { top: 12, bottom: 4 };
+  var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
+  var POWER_VIEW_PADDING = 2;
   var RISE_BOXES = [[28, 27], [28, 29], [29, 27]];
   var PLAYER_BOX_PIXELS = {
     standing: [[28, 36]],
@@ -195,6 +201,34 @@
     }
   };
 
+  // minigame/src/core/characterProgress.ts
+  var CHARACTER_IDS = Object.values(CHARACTER);
+  var CHARACTER_UNLOCKS = [
+    { character: CHARACTER.pink, level: 3 },
+    { character: CHARACTER.lazy, level: 12 },
+    { character: CHARACTER.egg, level: 21 }
+  ];
+  function restoreCharacters(progress2, selected, unlocked) {
+    var _a3, _b3;
+    const unlockedCharacters = CHARACTER_IDS.map((id) => id === CHARACTER.white || Array.isArray(unlocked) && unlocked[id] === true);
+    for (const entry of CHARACTER_UNLOCKS) {
+      if ((_a3 = progress2[entry.level]) == null ? void 0 : _a3.cleared) unlockedCharacters[entry.character] = true;
+    }
+    const character = (_b3 = CHARACTER_IDS.find((id) => selected === id && unlockedCharacters[id])) != null ? _b3 : CHARACTER.white;
+    return { character, unlockedCharacters };
+  }
+  function selectCharacter(progress2, id) {
+    if (!progress2.unlockedCharacters[id]) return false;
+    progress2.character = id;
+    return true;
+  }
+  function unlockCharacter(progress2, clearedLevel) {
+    const entry = CHARACTER_UNLOCKS.find((unlock) => unlock.level === clearedLevel);
+    if (!entry || progress2.unlockedCharacters[entry.character]) return void 0;
+    progress2.unlockedCharacters[entry.character] = true;
+    return entry.character;
+  }
+
   // minigame/src/core/progress.ts
   var FINAL_LEVEL_ID = LEVELS[LEVELS.length - 1].id;
   function missingFinalCrowns(progress2) {
@@ -340,6 +374,14 @@
   function shownCrowns(score) {
     return Math.floor(score.crownRevealTicks / CROWN_REVEAL_TICKS);
   }
+  function visibleNewFriend(score) {
+    return !isScoreRolling(score) && shownCrowns(score) >= score.crowns ? score.newFriend : void 0;
+  }
+  function takeNewFriendSound(score) {
+    if (score.newFriendSoundPlayed || visibleNewFriend(score) === void 0) return null;
+    score.newFriendSoundPlayed = true;
+    return "new_friend";
+  }
   function fastForwardSettlement(score) {
     score.crownRevealTicks = score.crowns * CROWN_REVEAL_TICKS;
     if (!isScoreRolling(score)) return null;
@@ -354,6 +396,12 @@
   function objectBox(type) {
     const [width, height] = OBJECT_BOX_PIXELS[type];
     return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
+  }
+  function objectBounds(obj, scale = 1) {
+    const size = objectBox(obj.type);
+    const width = size.width * scale;
+    const height = size.height * scale;
+    return { width, height, left: obj.x + (size.width - width) / 2, top: obj.y + (size.height - height) / 2 };
   }
   function createObject(x, y, type, param) {
     return {
@@ -372,6 +420,7 @@
       pressed: 0,
       used: false,
       consumed: false,
+      curseLocked: false,
       flagRaisedAt: null,
       hit: null
     };
@@ -379,7 +428,7 @@
   function createObjects(rows) {
     return rows.filter(([, , type]) => type === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[type] !== void 0).map(([x, y, type, param]) => createObject(x, y, type, param));
   }
-  function advanceObject(obj, camera) {
+  function advanceObject(obj, camera, bottomMargin = 0) {
     obj.px = obj.x;
     obj.py = obj.y;
     if (obj.consumed) return;
@@ -388,7 +437,7 @@
     if (obj.sink > 0) obj.sink--;
     if (obj.pressed > 0) obj.pressed--;
     const screenY2 = Math.floor(obj.y * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
-    if (screenY2 > ORIGINAL_HEIGHT) {
+    if (screenY2 > ORIGINAL_HEIGHT + bottomMargin * ORIGINAL_HEIGHT / VIEW) {
       obj.consumed = true;
       return;
     }
@@ -415,18 +464,20 @@
     return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
   }
   function canDoubleJump(player) {
-    return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt" && player.state !== "dead" && player.vy > JUMP.double && player.extraJumps < (player.invincible > 0 ? 2 : 1);
+    const limit = player.character === CHARACTER.white && player.invincible > 0 ? 2 : 1;
+    return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt" && player.state !== "dead" && player.vy > JUMP.double && player.extraJumps < limit;
   }
   function startBounce(player, kind) {
     player.state = kind;
-    player.vy = JUMP[kind];
+    player.vy = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0 ? PINK_INVINCIBLE_JUMP : JUMP[kind];
     player.age = 0;
     player.extraJumps = 0;
     player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
     player.landed = kind !== "boost";
   }
-  function spawnPlayer(x, y) {
+  function spawnPlayer(x, y, character = CHARACTER.white) {
     const player = {
+      character,
       x,
       y,
       px: x,
@@ -457,19 +508,19 @@
     player.age = player.heldGravity = 0;
   }
   function moveHorizontally(player, input, tick, jump) {
-    const knock2 = player.bossKnock;
-    if (knock2 == null ? void 0 : knock2.firstFrame) {
-      knock2.firstFrame = false;
+    const knock = player.bossKnock;
+    if (knock == null ? void 0 : knock.firstFrame) {
+      knock.firstFrame = false;
       player.vx = 0;
       return;
     }
     let move = jump === "L" ? -WALK : jump === "R" ? WALK : input.pressR ? WALK : input.pressL ? -WALK : input.heldR ? RUN : input.heldL ? -RUN : player.coast;
-    if (knock2 && Math.sign(move) === -knock2.direction) {
-      const held = knock2.direction === 1 ? input.heldL : input.heldR;
-      const fresh = knock2.direction === 1 ? input.pressL || jump === "L" : input.pressR || jump === "R";
+    if (knock && Math.sign(move) === -knock.direction) {
+      const held = knock.direction === 1 ? input.heldL : input.heldR;
+      const fresh = knock.direction === 1 ? input.pressL || jump === "L" : input.pressR || jump === "R";
       if (fresh) player.bossKnock = void 0;
-      else if (held && knock2.E > 0) {
-        knock2.E--;
+      else if (held && knock.E > 0) {
+        knock.E--;
         move = player.coast;
       }
     }
@@ -581,23 +632,19 @@
       world2.sounds.push("jump");
     }
   }
-  function knock(world2, obj, halfPlayer) {
-    var _a3;
+  function knockEnemy(world2, obj) {
+    const halfPlayer = playerBox(world2.player).width >> 1;
     const vx = world2.player.x < obj.x + halfPlayer ? ENEMY_HIT_X : -ENEMY_HIT_X;
     obj.hit = { age: 0, vx, vy: ENEMY_HIT_Y };
-    if (((_a3 = world2.arena) == null ? void 0 : _a3.phase) !== "fight") addEnemyScore(world2);
     world2.sounds.push("enemy_hit");
   }
   function collide(world2, objects = world2.objects, boxScale = 1) {
+    var _a3;
     const p = world2.player;
     for (const obj of objects) {
       if (p.state === "dead") break;
       if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag || obj.type === OBJECT.checkpointFlag) continue;
-      const size = objectBox(obj.type);
-      const width = size.width * boxScale;
-      const height = size.height * boxScale;
-      const left = obj.x + (size.width - width) / 2;
-      const top = obj.y + (size.height - height) / 2;
+      const { width, height, left, top } = objectBounds(obj, boxScale);
       const box = playerBox(p);
       const quarter = box.width >> 2;
       const half = box.width >> 1;
@@ -650,13 +697,77 @@
         }
       } else if (isEnemy(obj.type) && inside2(quarter)) {
         if (rising && overlapsFromBelow || falling && inLandingWindow && invincible) {
-          knock(world2, obj, half);
+          knockEnemy(world2, obj);
+          if (((_a3 = world2.arena) == null ? void 0 : _a3.phase) !== "fight") addEnemyScore(world2);
         } else if (falling && inLandingWindow) {
           p.y = top + LAND_BASE;
           hurt(world2);
         }
       }
     }
+  }
+
+  // minigame/src/core/characterPowers.ts
+  function steer(point, x, y, halfStep) {
+    const dx = x - point.x;
+    const dy = y - point.y;
+    const major = Math.max(Math.abs(dx), Math.abs(dy));
+    const step = (delta) => {
+      const amount = major > 0 ? Math.trunc(delta * MAGNET_STEP / major) : MAGNET_STEP;
+      return halfStep ? Math.trunc(amount / 2) : amount;
+    };
+    point.x += step(dx);
+    point.y += step(dy);
+  }
+  function withinView(object, camera, range) {
+    const height = OBJECT_BOX_PIXELS[object.type][1] * VIEW / ORIGINAL_HEIGHT;
+    const y = object.y - camera;
+    return y >= -height - POWER_VIEW_PADDING + range.top && y <= VIEW + range.bottom;
+  }
+  function attractsMedals(player) {
+    return player.character === CHARACTER.lazy && player.invincible > 0 && player.state !== "dead";
+  }
+  function attractMedals(world2) {
+    const { player } = world2;
+    if (!attractsMedals(player)) return;
+    for (const medal of world2.objects) {
+      if (medal.type === OBJECT.medal && !medal.consumed && withinView(medal, world2.camera, MAGNET_VIEW)) {
+        steer(medal, player.x, player.y, false);
+      }
+    }
+  }
+  function lockEnemy(world2, target, boss) {
+    if (!isEnemy(target.type) || target.consumed || target.hit || target.curseLocked || !withinView(target, world2.camera, CURSE_VIEW)) return;
+    const { x, y } = world2.player;
+    target.curseLocked = true;
+    world2.curseShots.push({ x, y, px: x, py: y, target, boss });
+    world2.sounds.push("curse_fire");
+  }
+  function advanceCurseShots(world2) {
+    var _a3;
+    if (world2.character !== CHARACTER.egg) return;
+    const activeBoss = ((_a3 = world2.arena) == null ? void 0 : _a3.phase) === "fight" ? world2.arena.boss : null;
+    if (world2.player.invincible > 0 && world2.player.state !== "dead") {
+      for (const target of world2.objects) lockEnemy(world2, target, null);
+      if (activeBoss && activeBoss.hp > 0) {
+        for (const minion of activeBoss.minions) {
+          if (minion) lockEnemy(world2, minion, activeBoss);
+        }
+      }
+    }
+    world2.curseShots = world2.curseShots.filter((shot) => {
+      const { target, boss } = shot;
+      if (target.consumed || target.hit || boss && (boss !== activeBoss || boss.hp === 0 || !boss.minions.includes(target))) {
+        return false;
+      }
+      shot.px = shot.x;
+      shot.py = shot.y;
+      const { left, top, width, height } = objectBounds(target, boss == null ? void 0 : boss.minionCollisionScale);
+      steer(shot, left + width / 2, top + height / 2, true);
+      if (shot.x <= left || shot.x >= left + width || shot.y <= top || shot.y >= top + height) return true;
+      knockEnemy(world2, target);
+      return false;
+    });
   }
 
   // minigame/src/core/boss/boss.ts
@@ -1290,16 +1401,16 @@
   var BOSS_EXIT_FRAMES = 21;
 
   // minigame/src/core/world.ts
-  function playerAtMarker(objects, marker) {
+  function playerAtMarker(objects, marker, character) {
     const platform2 = objects.find((obj) => obj.type === OBJECT.platform && obj.param === marker);
     if (!platform2) throw new Error(`Missing starting/checkpoint platform with marker ${marker}`);
     const { width } = objectBox(platform2.type);
-    return spawnPlayer(platform2.x + Math.floor(width / 2), platform2.y + LAND_BASE);
+    return spawnPlayer(platform2.x + Math.floor(width / 2), platform2.y + LAND_BASE, character);
   }
-  function createWorld(rows, random = Math.random, boss = null) {
+  function createWorld(rows, random = Math.random, boss = null, character = CHARACTER.white) {
     var _a3, _b3, _c, _d;
     const objects = createObjects(rows);
-    const player = playerAtMarker(objects, MARKER.start);
+    const player = playerAtMarker(objects, MARKER.start, character);
     const goal = (_b3 = (_a3 = objects.find((obj) => isPlatform(obj.type) && obj.param === MARKER.goal)) == null ? void 0 : _a3.y) != null ? _b3 : null;
     const autoRiseLine = (_d = (_c = objects.find((obj) => obj.type === OBJECT.platform && obj.param === MARKER.autoRise)) == null ? void 0 : _c.y) != null ? _d : null;
     const top = Math.min(...rows.map(([, y]) => y));
@@ -1307,6 +1418,7 @@
     const camera = Math.max(cameraTop, player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
     const mapHeight = camera - cameraTop + VIEW;
     return {
+      character,
       rows,
       objects,
       player,
@@ -1336,11 +1448,13 @@
       extraLifeFlash: 0,
       combo: null,
       coins: [],
+      curseShots: [],
       sounds: []
     };
   }
   function loseLife(world2) {
     world2.extraLifeAwarded = false;
+    world2.curseShots = [];
     if (--world2.lives === 0) {
       world2.result = "gameover";
       world2.sounds.push("gameover");
@@ -1351,7 +1465,7 @@
       if (world2.arena.phase === "fight") world2.checkpoint = MARKER.upperCheckpoint;
       resetArena(world2.arena);
     }
-    world2.player = playerAtMarker(world2.objects, world2.checkpoint);
+    world2.player = playerAtMarker(world2.objects, world2.checkpoint, world2.character);
     world2.camera = Math.max(world2.cameraTop, world2.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
     world2.previousCamera = world2.camera;
     world2.medals = world2.score = world2.medalChain = world2.enemyChain = 0;
@@ -1369,6 +1483,8 @@
     if (world2.paused) return;
     if (world2.settlement) {
       if (advanceSettlement(world2.settlement)) world2.sounds.push("score_roll");
+      const newFriend = takeNewFriendSound(world2.settlement);
+      if (newFriend) world2.sounds.push(newFriend);
       return;
     }
     if (world2.result === "gameover") return;
@@ -1394,7 +1510,10 @@
     if (p.blink > 0) p.blink--;
     if (world2.extraLifeFlash > 0) world2.extraLifeFlash--;
     advanceEffects(world2);
-    for (const obj of world2.objects) advanceObject(obj, world2.camera);
+    const magnet = attractsMedals(p);
+    for (const obj of world2.objects) {
+      advanceObject(obj, world2.camera, magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0);
+    }
     if (entering && ++arena.frames > 1) world2.camera = Math.max(world2.cameraTop, world2.camera - ENTRY_CAMERA_STEP);
     if (!finishing && !entering && world2.tick % TICKS_PER_SECOND === 0 && world2.seconds > 0) {
       world2.seconds--;
@@ -1416,6 +1535,7 @@
         return;
       }
     } else {
+      attractMedals(world2);
       collide(world2);
       if (world2.player.state !== "dead") {
         if (!finishing && !world2.finishOnGoalLanding && world2.goal !== null && p.y < world2.goal) {
@@ -1462,6 +1582,7 @@
         }
       }
     }
+    advanceCurseShots(world2);
     if (finishing && ++world2.finishFrames === FINISH_FRAMES) {
       world2.result = "clear";
       world2.settlement = scoreOnClear(world2.score, world2.medals, world2.seconds);
@@ -1919,6 +2040,28 @@
   var PROGRESS_KEY = "campaignProgress.v1";
   var CONTROL_SCHEME_KEY = "controlScheme";
   var AUTO_DOUBLE_JUMP_KEY = "autoDoubleJump";
+  var CHARACTER_KEY = "character";
+  var UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
+  function loadCharacters(progress2) {
+    try {
+      return restoreCharacters(
+        progress2,
+        platform.getStorageSync(CHARACTER_KEY),
+        platform.getStorageSync(UNLOCKED_CHARACTERS_KEY)
+      );
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u89D2\u8272\u5B58\u6863\u5931\u8D25", error);
+      return restoreCharacters(progress2);
+    }
+  }
+  function saveCharacters(progress2) {
+    try {
+      platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, progress2.unlockedCharacters);
+      platform.setStorageSync(CHARACTER_KEY, progress2.character);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u89D2\u8272\u5B58\u6863\u5931\u8D25", error);
+    }
+  }
   function loadControlScheme() {
     try {
       return platform.getStorageSync(CONTROL_SCHEME_KEY) === "wheel" ? "wheel" : "drag";
@@ -3662,6 +3805,617 @@
           x: 89,
           y: 21
         }
+      },
+      txt_new_friend_1: {
+        rect: {
+          x: 388,
+          y: 250,
+          w: 348,
+          h: 44
+        },
+        anchor: {
+          x: 174,
+          y: 22
+        }
+      },
+      txt_new_friend_2: {
+        rect: {
+          x: 364,
+          y: 356,
+          w: 348,
+          h: 44
+        },
+        anchor: {
+          x: 174,
+          y: 22
+        }
+      },
+      txt_new_friend_3: {
+        rect: {
+          x: 320,
+          y: 402,
+          w: 348,
+          h: 44
+        },
+        anchor: {
+          x: 174,
+          y: 22
+        }
+      },
+      txt_char_unlock_1: {
+        rect: {
+          x: 388,
+          y: 126,
+          w: 138,
+          h: 30
+        },
+        anchor: {
+          x: 69,
+          y: 15
+        }
+      },
+      txt_char_unlock_2: {
+        rect: {
+          x: 388,
+          y: 158,
+          w: 138,
+          h: 30
+        },
+        anchor: {
+          x: 69,
+          y: 15
+        }
+      },
+      txt_char_unlock_3: {
+        rect: {
+          x: 568,
+          y: 206,
+          w: 138,
+          h: 30
+        },
+        anchor: {
+          x: 69,
+          y: 15
+        }
+      },
+      txt_char_name_0: {
+        rect: {
+          x: 388,
+          y: 296,
+          w: 116,
+          h: 32
+        },
+        anchor: {
+          x: 58,
+          y: 16
+        }
+      },
+      txt_char_name_1: {
+        rect: {
+          x: 506,
+          y: 296,
+          w: 116,
+          h: 32
+        },
+        anchor: {
+          x: 58,
+          y: 16
+        }
+      },
+      txt_char_name_2: {
+        rect: {
+          x: 624,
+          y: 296,
+          w: 116,
+          h: 32
+        },
+        anchor: {
+          x: 58,
+          y: 16
+        }
+      },
+      txt_char_name_3: {
+        rect: {
+          x: 2,
+          y: 384,
+          w: 116,
+          h: 32
+        },
+        anchor: {
+          x: 58,
+          y: 16
+        }
+      }
+    }
+  };
+
+  // minigame/assets/atlas_chars.json
+  var atlas_chars_default = {
+    image: "atlas_chars.png",
+    size: [
+      512,
+      914
+    ],
+    frames: {
+      p1_rise_0: {
+        rect: {
+          x: 2,
+          y: 2,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_rise_1: {
+        rect: {
+          x: 100,
+          y: 2,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_rise_2: {
+        rect: {
+          x: 198,
+          y: 2,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_fall_0: {
+        rect: {
+          x: 296,
+          y: 2,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_fall_1: {
+        rect: {
+          x: 394,
+          y: 2,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_land: {
+        rect: {
+          x: 2,
+          y: 116,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_dbl_0: {
+        rect: {
+          x: 100,
+          y: 116,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_dbl_1: {
+        rect: {
+          x: 198,
+          y: 116,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_dbl_2: {
+        rect: {
+          x: 296,
+          y: 116,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_hurt: {
+        rect: {
+          x: 394,
+          y: 116,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_dead: {
+        rect: {
+          x: 2,
+          y: 230,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      ui_char_1: {
+        rect: {
+          x: 100,
+          y: 230,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      p2_rise_0: {
+        rect: {
+          x: 198,
+          y: 230,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_rise_1: {
+        rect: {
+          x: 296,
+          y: 230,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_rise_2: {
+        rect: {
+          x: 394,
+          y: 230,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_fall_0: {
+        rect: {
+          x: 2,
+          y: 344,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_fall_1: {
+        rect: {
+          x: 100,
+          y: 344,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_land: {
+        rect: {
+          x: 198,
+          y: 344,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_dbl_0: {
+        rect: {
+          x: 296,
+          y: 344,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_dbl_1: {
+        rect: {
+          x: 394,
+          y: 344,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_dbl_2: {
+        rect: {
+          x: 2,
+          y: 458,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_hurt: {
+        rect: {
+          x: 100,
+          y: 458,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_dead: {
+        rect: {
+          x: 198,
+          y: 458,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      ui_char_2: {
+        rect: {
+          x: 296,
+          y: 458,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      p3_rise_0: {
+        rect: {
+          x: 394,
+          y: 458,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_rise_1: {
+        rect: {
+          x: 2,
+          y: 572,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_rise_2: {
+        rect: {
+          x: 100,
+          y: 572,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_fall_0: {
+        rect: {
+          x: 198,
+          y: 572,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_fall_1: {
+        rect: {
+          x: 296,
+          y: 572,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_dbl_0: {
+        rect: {
+          x: 394,
+          y: 572,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_dbl_1: {
+        rect: {
+          x: 2,
+          y: 686,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_dbl_2: {
+        rect: {
+          x: 100,
+          y: 686,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_hurt: {
+        rect: {
+          x: 198,
+          y: 686,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_dead: {
+        rect: {
+          x: 296,
+          y: 686,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      ui_char_3: {
+        rect: {
+          x: 394,
+          y: 686,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      ui_char_0: {
+        rect: {
+          x: 2,
+          y: 800,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      ui_char_locked: {
+        rect: {
+          x: 100,
+          y: 800,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      fx_curse_0: {
+        rect: {
+          x: 198,
+          y: 800,
+          w: 24,
+          h: 24
+        },
+        anchor: {
+          x: 12,
+          y: 12
+        }
+      },
+      fx_curse_1: {
+        rect: {
+          x: 224,
+          y: 800,
+          w: 24,
+          h: 24
+        },
+        anchor: {
+          x: 12,
+          y: 12
+        }
+      },
+      p3_land: {
+        rect: {
+          x: 250,
+          y: 800,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
       }
     }
   };
@@ -3788,7 +4542,7 @@
   var TONES = ["morning", "day", "dusk", "night", "cloudtop", "skysea", "desert", "storm"];
   var DESIGN_WIDTH = 768;
   var DESIGN_HEIGHT = 1024;
-  var ATLASES = [atlas_main_default, atlas_enemies_default, atlas_parallax_default, atlas_parallax_m2_default, atlas_ui_default];
+  var ATLASES = [atlas_main_default, atlas_enemies_default, atlas_parallax_default, atlas_parallax_m2_default, atlas_ui_default, atlas_chars_default];
   var BACKGROUNDS = [...TONES, "title"];
   var BOSS_PACKAGE = "subpkg_boss";
   function backgroundTone(name) {
@@ -4091,22 +4845,24 @@
     }
   }
   function playerSprite(p, tick) {
-    if (p.landed) return "player_land";
+    const name = p.character === CHARACTER.white ? "player" : `p${p.character}`;
+    if (p.landed) return `${name}_land`;
     switch (p.state) {
       case "dead":
-        return "player_dead";
+        return `${name}_dead`;
       case "hurt":
-        return "player_hurt";
+        return `${name}_hurt`;
       case "fall":
-        return `player_fall_${Math.floor(p.age / 2) % 2}`;
+        return `${name}_fall_${Math.floor(p.age / 2) % 2}`;
       case "standing":
-        return "player_fall_0";
+        return `${name}_fall_0`;
       case "autoRise":
-        return `player_rise_${tick % 3}`;
+        return `${name}_rise_${tick % 3}`;
       case "double":
-        return p.age < 3 ? `player_dbl_${p.age}` : `player_rise_${p.age % 2}`;
+        return p.age < 3 ? `${name}_dbl_${p.age}` : `${name}_rise_${p.age % 3}`;
+      // q.java:459+ states 5/6/8/9 cycle three curled frames every logic tick.
       default:
-        return `player_rise_${p.age % 2}`;
+        return `${name}_rise_${p.age % 3}`;
     }
   }
   function drawObject(ctx2, art2, obj, camera, alpha, ordinaryTakeoff, tick, spritePrefix) {
@@ -4243,6 +4999,14 @@
         if (minion) drawObject(ctx2, art2, minion, camera, alpha, false, world2.tick, `boss_${boss.id}_minion`);
       }
     }
+    for (const shot of world2.curseShots) {
+      art2.sprite(
+        ctx2,
+        `fx_curse_${world2.tick % 2}`,
+        tween(shot.px, shot.x, alpha) * SX,
+        (tween(shot.py, shot.y, alpha) - camera) * SY
+      );
+    }
     const x = tween(p.px, p.x, alpha) * SX;
     const landingOffset = p.state === "rise" ? LAND_BASE : PLATFORM_OFFSET + LAND_BASE;
     const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
@@ -4292,8 +5056,8 @@
     levels: LEVELS.filter((level2) => level2.world === first.world)
   }));
   var CENTER = DESIGN_WIDTH / 2;
-  var THUMBNAIL = { x: 144, y: 150, w: 480, h: 240 };
-  var PREVIOUS = { x: 44, y: 226, w: 88, h: 88 };
+  var THUMBNAIL = { x: 144, y: 252, w: 480, h: 146 };
+  var PREVIOUS = { x: 44, y: 281, w: 88, h: 88 };
   var NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
   var BACK = { x: 252, y: 798, w: 264, h: 82 };
   var UNLOCK = { ...BACK, y: 894, h: 54 };
@@ -4302,6 +5066,9 @@
   var MUTED = "#495678";
   function levelBox(index) {
     return { x: 62, y: 418 + index * 120, w: 644, h: 106 };
+  }
+  function characterBox(id) {
+    return { x: 62 + id * 164, y: 87, w: 152, h: 106 };
   }
   function inside(box, x, y) {
     return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
@@ -4312,6 +5079,8 @@
   function selectActionAt(selection2, devBuild2, x, y) {
     var _a3;
     if (selection2.showFinalRequirements) return inside(CLOSE, x, y) ? "closeRequirements" : void 0;
+    const character = CHARACTER_IDS.find((id) => inside(characterBox(id), x, y));
+    if (character !== void 0) return { character };
     if (selection2.page > 0 && inside(PREVIOUS, x, y)) return "previous";
     if (selection2.page < WORLDS.length - 1 && inside(NEXT, x, y)) return "next";
     if (inside(BACK, x, y)) return "title";
@@ -4355,10 +5124,27 @@
     }
     drawButton(ctx2, art2, CLOSE, "\u8FD4\u56DE\u9009\u5173", true);
   }
-  function drawLevelSelect(ctx2, art2, selection2, progress2, devBuild2) {
+  function drawCharacters(ctx2, art2, selection2, characters2) {
+    var _a3;
+    const active = (_a3 = selection2.devCharacter) != null ? _a3 : characters2.character;
+    for (const id of CHARACTER_IDS) {
+      const open = selection2.unlockAll || characters2.unlockedCharacters[id];
+      const box = characterBox(id);
+      const x = box.x + box.w / 2;
+      art2.panel(ctx2, box.x, box.y, box.w, box.h, id === active ? "ui_btn_primary" : "ui_btn_secondary");
+      art2.sprite(ctx2, open ? `ui_char_${id}` : "ui_char_locked", x, box.y + 41, 64);
+      art2.sprite(ctx2, open ? `txt_char_name_${id}` : `txt_char_unlock_${id}`, x, box.y + 84);
+    }
+    if (selection2.lockedCharacterHint !== null) {
+      art2.panel(ctx2, CENTER - 158, 199, 316, 47, "ui_btn_secondary");
+      art2.sprite(ctx2, `txt_char_unlock_${selection2.lockedCharacterHint}`, CENTER, 222, 177);
+    }
+  }
+  function drawLevelSelect(ctx2, art2, selection2, progress2, characters2, devBuild2) {
     const { page, unlockAll, showFinalRequirements } = selection2;
     const world2 = WORLDS[page];
-    art2.sprite(ctx2, "txt_choose", CENTER, 88);
+    art2.sprite(ctx2, "txt_choose", CENTER, 46);
+    drawCharacters(ctx2, art2, selection2, characters2);
     drawThumbnail(ctx2, art2, world2, page);
     if (page > 0) drawButton(ctx2, art2, PREVIOUS, "\u2039");
     if (page < WORLDS.length - 1) drawButton(ctx2, art2, NEXT, "\u203A");
@@ -4558,7 +5344,8 @@
       drawAutoJumpSetting(ctx2, art2, PAUSE_AUTO_JUMP, autoDoubleJump);
     } else if (scene2 === "clear" && clear) {
       const { settlement } = clear;
-      art2.panel(ctx2, 61, 207, 646, 668);
+      const newFriend = visibleNewFriend(settlement);
+      art2.panel(ctx2, 61, 207, 646, newFriend === void 0 ? 668 : 726);
       art2.sprite(ctx2, "txt_clear", CENTER2, 297);
       art2.sprite(ctx2, "txt_process_score", 221, 396);
       text(ctx2, String(settlement.processScore), 522, 396, 33);
@@ -4575,6 +5362,10 @@
         } else if (settlement.crowns < MAX_CROWNS) {
           text(ctx2, `\u518D\u5FEB\u4E00\u70B9\uFF0C${settlement.crownTimeSeconds} \u79D2\u5185\u8FC7\u5173`, CENTER2, 713, 28);
         }
+      }
+      if (newFriend !== void 0) {
+        art2.sprite(ctx2, `ui_char_${newFriend}`, 190, 872, 60);
+        art2.sprite(ctx2, `txt_new_friend_${newFriend}`, 412, 872);
       }
     } else if (scene2 === "gameover") {
       art2.panel(ctx2, 68, 332, 632, 330);
@@ -4618,7 +5409,14 @@
   var _a, _b;
   var devBuild = ((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion) === "develop" || devKeyboard;
   var progress = loadProgress();
-  var selection = { page: 0, unlockAll: false, showFinalRequirements: false };
+  var characters = loadCharacters(progress);
+  var selection = {
+    page: 0,
+    unlockAll: false,
+    showFinalRequirements: false,
+    devCharacter: null,
+    lockedCharacterHint: null
+  };
   var scene = "loading";
   var level = LEVELS[0];
   var world = null;
@@ -4679,6 +5477,7 @@
     controls.reset();
   });
   async function startLevel(id) {
+    var _a3;
     const selected = LEVELS.find((entry) => entry.id === id);
     if (!selected || !progress[id].unlocked && !selection.unlockAll) return;
     scene = "loading";
@@ -4698,7 +5497,12 @@
     void audio.setMusic(musicForWorld(selected.world));
     level = selected;
     selection.page = level.world - 1;
-    world = createWorld(level.rows, void 0, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null);
+    world = createWorld(
+      level.rows,
+      void 0,
+      level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null,
+      (_a3 = selection.devCharacter) != null ? _a3 : characters.character
+    );
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
@@ -4722,6 +5526,8 @@
       if (!(world == null ? void 0 : world.settlement)) return;
       const sound = fastForwardSettlement(world.settlement);
       if (sound) audio.play(sound);
+      const newFriend = takeNewFriendSound(world.settlement);
+      if (newFriend) audio.play(newFriend);
       return;
     }
     if (action === "controls" || action === "closeControls") {
@@ -4764,6 +5570,7 @@
     if (action === "start" || toSelect) {
       scene = "select";
       selection.showFinalRequirements = action === "selectFinalRequirements";
+      selection.lockedCharacterHint = null;
       world = null;
       void audio.setMusic("title");
       void art.loadBoss().catch(() => {
@@ -4778,10 +5585,22 @@
     }
   }
   function chooseStage(action) {
-    if (action === "previous" || action === "next") {
+    selection.lockedCharacterHint = null;
+    if (typeof action === "object") {
+      const id = action.character;
+      if (selectCharacter(characters, id)) {
+        selection.devCharacter = null;
+        saveCharacters(characters);
+      } else if (selection.unlockAll) {
+        selection.devCharacter = id;
+      } else {
+        selection.lockedCharacterHint = id;
+      }
+    } else if (action === "previous" || action === "next") {
       selection.page += action === "next" ? 1 : -1;
     } else if (action === "unlockAll") {
       selection.unlockAll = !selection.unlockAll;
+      if (!selection.unlockAll) selection.devCharacter = null;
     } else if (action === "closeRequirements") {
       selection.showFinalRequirements = false;
     } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
@@ -4888,7 +5707,7 @@
     context.translate(x, y);
     context.scale(scale, scale);
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
-    else if (active === "select") drawLevelSelect(context, art, selection, progress, devBuild);
+    else if (active === "select") drawLevelSelect(context, art, selection, progress, characters, devBuild);
     else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump);
     if (active === "title") {
       drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
@@ -4922,6 +5741,8 @@
           if (world.result === "clear" && world.settlement) {
             recordClear(progress, level.id, world.settlement);
             saveProgress(progress);
+            world.settlement.newFriend = unlockCharacter(characters, level.id);
+            if (world.settlement.newFriend !== void 0) saveCharacters(characters);
           }
           scene = world.result;
           controls.reset();

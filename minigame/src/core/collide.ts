@@ -4,7 +4,7 @@ import {
   RING_VERTICAL_PADDING, SMALL_SCATTER, SPRING_PRESSED_TICKS, UNDERSIDE_BUFFER, VANISH_TICKS,
 } from "./constants.ts";
 import { scatterMedals } from "./effects.ts";
-import { isEnemy, isPlatform, objectBox } from "./objects.ts";
+import { isEnemy, isPlatform, objectBounds, objectBox } from "./objects.ts";
 import { playerBox, startBounce } from "./player.ts";
 import { addEnemyScore, addMedal, pointsForRing } from "./score.ts";
 import type { World, StageObject } from "./types.ts";
@@ -75,12 +75,11 @@ function land(world: World, obj: StageObject) {
   }
 }
 
-function knock(world: World, obj: StageObject, halfPlayer: number) {
+export function knockEnemy(world: World, obj: StageObject) {
   // c.java:375–391, GAME_RULES §6.
+  const halfPlayer = playerBox(world.player).width >> 1;
   const vx = world.player.x < obj.x + halfPlayer ? ENEMY_HIT_X : -ENEMY_HIT_X;
   obj.hit = { age: 0, vx, vy: ENEMY_HIT_Y };
-  // c.java:375–380 only grants the chain score in climbing state 14, not arena state 18.
-  if (world.arena?.phase !== "fight") addEnemyScore(world);
   world.sounds.push("enemy_hit");
 }
 
@@ -90,11 +89,7 @@ export function collide(world: World, objects: readonly StageObject[] = world.ob
     if (p.state === "dead") break;
     if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag
       || obj.type === OBJECT.checkpointFlag) continue;
-    const size = objectBox(obj.type);
-    const width = size.width * boxScale;
-    const height = size.height * boxScale;
-    const left = obj.x + (size.width - width) / 2;
-    const top = obj.y + (size.height - height) / 2;
+    const { width, height, left, top } = objectBounds(obj, boxScale);
     const box = playerBox(p);
     const quarter = box.width >> 2;
     const half = box.width >> 1;
@@ -152,7 +147,9 @@ export function collide(world: World, objects: readonly StageObject[] = world.ob
       }
     } else if (isEnemy(obj.type) && inside(quarter)) {
       if ((rising && overlapsFromBelow) || (falling && inLandingWindow && invincible)) {
-        knock(world, obj, half);
+        knockEnemy(world, obj);
+        // c.java:375–380 grants contact chain scoring in climbing state 14.
+        if (world.arena?.phase !== "fight") addEnemyScore(world);
       } else if (falling && inLandingWindow) {
         // GAME_RULES §6 specifies +2 for enemy contact, distinct from platform landing.
         p.y = top + LAND_BASE;

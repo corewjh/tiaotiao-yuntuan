@@ -7,6 +7,14 @@ export const CAMERA_LINE = 0.41;
 export const ORIGINAL_WIDTH = 240;
 export const ORIGINAL_HEIGHT = 320;
 
+export const CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 } as const; // q.java:161, 331–346; CHARACTERS §2.
+export const PINK_INVINCIBLE_JUMP = -11; // q.java:158–163; TODO(verify) CHARACTERS §2.
+// a.java:121–136, c.java:63–66,270–275 and q.java:346–361; TODO(verify) reference-screen conversion in CHARACTERS §3.
+export const MAGNET_STEP = 9;
+export const MAGNET_VIEW = { top: 12, bottom: 4 } as const;
+export const CURSE_VIEW = { top: VIEW / 10, bottom: 0 } as const;
+export const POWER_VIEW_PADDING = 2;
+
 // GAME_RULES §2, PROTOTYPE_DIFFS B3. Default role, ac.java:112 and q.java:474–555.
 const RISE_BOXES = [[28, 27], [28, 29], [29, 27]] as const;
 export const PLAYER_BOX_PIXELS = {

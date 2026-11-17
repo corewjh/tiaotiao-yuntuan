@@ -7,7 +7,7 @@ const MINION_X = [24, 64, 104] as const;
 const GLOOM_MINION_COLLISION_SCALE = 0.85;
 
 export class GloomCloud extends HorizontalBoss {
-  protected readonly minionCollisionScale = GLOOM_MINION_COLLISION_SCALE;
+  readonly minionCollisionScale = GLOOM_MINION_COLLISION_SCALE;
   private summonAge = 0;
   private attackDelay: number | null = null;
   private attackLeft = 16;
