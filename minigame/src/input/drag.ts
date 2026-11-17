@@ -1,4 +1,4 @@
-import { COAST_DECAY, COAST_INTERVAL, VIEW } from "../core/constants.ts";
+import { COAST_DECAY, COAST_INTERVAL, RUN, VIEW, WALK } from "../core/constants.ts";
 import type { Player } from "../core/types.ts";
 
 // GAME_RULES §10. TODO(verify): Tune these thresholds on a device.
@@ -16,7 +16,7 @@ export interface TouchScale {
   world: number; // Screen pixels per game unit, for the target position.
 }
 
-type Motion = Pick<Player, "x" | "vx" | "coast">;
+type Motion = Pick<Player, "x" | "vx">;
 
 interface Finger {
   id: number;
@@ -38,6 +38,11 @@ function coastDistance(coast: number, nextTick: number) {
     if (nextTick % COAST_INTERVAL === 0) speed = Math.max(0, speed - COAST_DECAY);
   }
   return distance;
+}
+
+function stoppingDistance(speed: number, tick: number) {
+  const coast = tick % COAST_INTERVAL === 0 ? Math.max(0, speed - COAST_DECAY) : speed;
+  return speed + coastDistance(coast, tick + 1);
 }
 
 export class Drag {
@@ -90,20 +95,25 @@ export class Drag {
     if (this.targetX === null) return;
     const diff = this.targetX - player.x;
     const distance = Math.abs(diff);
-    // After even-frame decay, coast can be zero a frame before vx becomes zero.
-    // Release through that last frame so a target within the arrival band can settle.
-    if (distance <= ARRIVAL_DISTANCE && player.coast === 0) {
-      if (player.vx === 0) this.targetX = null;
+    const direction = diff < 0 ? "L" : "R";
+    const continuing = direction === previous;
+    if (player.vx === 0) {
+      if (distance <= ARRIVAL_DISTANCE) this.targetX = null;
+      if (distance <= START_DISTANCE) return;
+    } else if (!continuing || Math.sign(player.vx) !== Math.sign(diff)) {
       return;
     }
-    const direction = diff < 0 ? "L" : "R";
-    const glide = Math.sign(player.coast) === Math.sign(diff) ? coastDistance(player.coast, nextTick) : 0;
-    if (direction !== previous) {
-      const sliding = previous === null && player.vx !== 0;
-      const start = START_DISTANCE + (sliding ? TARGET_CHANGE_DISTANCE : 0);
-      if (distance <= start || (sliding && distance - glide <= TARGET_CHANGE_DISTANCE)) return;
+
+    // Budget this tick's input and all later coast ticks. Holding can raise the speed to RUN immediately.
+    const speed = continuing ? RUN : WALK;
+    const stop = stoppingDistance(speed, nextTick);
+    if (distance < stop) return;
+    if (!continuing && distance - stop > ARRIVAL_DISTANCE) {
+      // A step after the next decay boundary can land closer without passing the target.
+      const delayedStop = stoppingDistance(speed, nextTick + 1);
+      if (distance >= delayedStop && distance - delayedStop <= ARRIVAL_DISTANCE) return;
     }
-    if (distance > glide) this.direction = direction;
+    this.direction = direction;
   }
 
   reset() {

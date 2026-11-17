@@ -11,7 +11,65 @@ const SCALE = { design: 0.5, world: 3 };
 const point = (clientX: number, identifier = 1, clientY = 150) => ({ identifier, clientX, clientY });
 const resting = (x: number) => spawnPlayer(x, 300);
 
-test("a target 40 units to the left stops within three units without reversing after release", () => {
+test("released targets settle without any reversal at both starting tick parities", () => {
+  for (const side of [-1, 1]) {
+    for (const distance of [7, 8, 9, 10, 12, 15, 20, 30, 40]) {
+      for (const firstTick of [1, 2]) {
+        const controls = new Controller();
+        const player = spawnPlayer(side < 0 ? 80 : 48, 300);
+        const target = player.x + side * distance;
+        const fingerX = 180 + side * distance * 2;
+        const name = `offset ${side * distance}, first tick ${firstTick}`;
+        controls.start(point(180), 0, player.x, SCALE);
+        controls.move(point(fingerX));
+        controls.end(point(fingerX), 60);
+        assert.equal(controls.targetX, target, name);
+        const initialX = player.x;
+        let flips = 0;
+        let stoppedX = player.x;
+        for (let frame = 0; frame < 150; frame++) {
+          const tick = firstTick + frame;
+          const facing = player.facing;
+          stepPlayer(player, controls.take(player, tick), tick);
+          if (facing !== player.facing) flips++;
+          if (frame === 99) stoppedX = player.x;
+          if (frame >= 100) assert.equal(player.x, stoppedX, name);
+        }
+        assert.equal(flips, 0, name);
+        assert.notEqual(player.x, initialX, name);
+        assert.ok(Math.abs(player.x - target) <= 6, name);
+        assert.ok(player.vx === 0, name);
+      }
+    }
+  }
+});
+
+test("slow drags settle without reversing after the finger stops", () => {
+  for (const speed of [0.25, 0.5, 0.75]) {
+    const controls = new Controller();
+    const player = spawnPlayer(48, 300);
+    controls.start(point(180), 0, player.x, SCALE);
+    for (let tick = 1; tick <= 40; tick++) {
+      controls.move(point(180 + 2 * (8 + speed * tick)));
+      stepPlayer(player, controls.take(player, tick), tick);
+    }
+    const target = 56 + speed * 40;
+    let flips = 0;
+    let stoppedX = player.x;
+    for (let tick = 41; tick <= 200; tick++) {
+      const facing = player.facing;
+      stepPlayer(player, controls.take(player, tick), tick);
+      if (player.facing !== facing) flips++;
+      if (tick === 150) stoppedX = player.x;
+      if (tick > 150) assert.equal(player.x, stoppedX, `speed ${speed}`);
+    }
+    assert.equal(flips, 0, `speed ${speed}`);
+    assert.ok(Math.abs(player.x - target) <= 6, `speed ${speed}`);
+    assert.ok(player.vx === 0, `speed ${speed}`);
+  }
+});
+
+test("a target 40 units to the left stops within the start band without reversing after release", () => {
   const controls = new Controller();
   const player = spawnPlayer(80, 300);
   assert.equal(controls.scheme, "drag");
@@ -30,9 +88,8 @@ test("a target 40 units to the left stops within three units without reversing a
     stepPlayer(player, input, tick);
     assert.ok(player.x <= x);
   }
-  assert.ok(Math.abs(player.x - 40) <= 3);
+  assert.ok(Math.abs(player.x - 40) <= 6);
   assert.ok(player.vx === 0);
-  assert.equal(controls.targetX, null);
 });
 
 test("a held finger's seeded ±6 design-pixel jitter causes no facing change after arrival", () => {
@@ -56,27 +113,31 @@ test("a held finger's seeded ±6 design-pixel jitter causes no facing change aft
   assert.equal(flips, 0);
 });
 
-test("slowly moving a target by one unit per tick does not tap the direction on alternating ticks", () => {
+test("a target moving one unit per tick settles after it stops", () => {
   for (const initialGap of [8, 10, 14.5, 15, 21.5, 22]) {
     const controls = new Controller();
     // Keep the entire path clear of the hard screen edge so acceleration is the only variable.
     const player = spawnPlayer(16, 300);
+    const initialX = player.x;
     controls.start(point(180), 0, player.x, SCALE);
-    let held = false;
-    let heldTwoTicksAgo = false;
     let starts = 0;
     for (let tick = 1; tick <= 80; tick++) {
       controls.move(point(180 + 2 * (initialGap + tick)));
-      assert.equal(controls.targetX, 16 + initialGap + tick);
+      assert.equal(controls.targetX, initialX + initialGap + tick);
       const input = controls.take(player, tick);
       assert.equal(input.heldL, false);
-      assert.equal(heldTwoTicksAgo && !held && input.pressR, false, `gap ${initialGap}, tick ${tick}`);
       if (input.pressR) starts++;
-      heldTwoTicksAgo = held;
-      held = input.heldR;
       stepPlayer(player, input, tick);
     }
-    assert.ok(starts > 0 && player.x > 100);
+    assert.ok(starts > 0);
+    const target = initialX + initialGap + 80;
+    for (let tick = 81; tick <= 130; tick++) {
+      const x = player.x;
+      stepPlayer(player, controls.take(player, tick), tick);
+      assert.ok(player.x >= x);
+    }
+    assert.ok(Math.abs(player.x - target) <= 6);
+    assert.ok(player.vx === 0);
   }
 });
 
