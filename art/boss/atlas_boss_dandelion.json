@@ -1,0 +1,117 @@
+{
+  "image": "atlas_boss_dandelion.png",
+  "size": [
+    492,
+    593
+  ],
+  "frames": {
+    "boss_dandelion_idle_0": {
+      "rect": {
+        "x": 2,
+        "y": 2,
+        "w": 243,
+        "h": 173
+      },
+      "anchor": {
+        "x": 121.6,
+        "y": 172.8
+      }
+    },
+    "boss_dandelion_idle_1": {
+      "rect": {
+        "x": 247,
+        "y": 2,
+        "w": 243,
+        "h": 173
+      },
+      "anchor": {
+        "x": 121.6,
+        "y": 172.8
+      }
+    },
+    "boss_dandelion_idle_2": {
+      "rect": {
+        "x": 2,
+        "y": 177,
+        "w": 243,
+        "h": 173
+      },
+      "anchor": {
+        "x": 121.6,
+        "y": 172.8
+      }
+    },
+    "boss_dandelion_idle_3": {
+      "rect": {
+        "x": 247,
+        "y": 177,
+        "w": 243,
+        "h": 173
+      },
+      "anchor": {
+        "x": 121.6,
+        "y": 172.8
+      }
+    },
+    "boss_dandelion_hurt": {
+      "rect": {
+        "x": 2,
+        "y": 352,
+        "w": 243,
+        "h": 173
+      },
+      "anchor": {
+        "x": 121.6,
+        "y": 172.8
+      }
+    },
+    "boss_dandelion_minion_0": {
+      "rect": {
+        "x": 247,
+        "y": 352,
+        "w": 72,
+        "h": 80
+      },
+      "anchor": {
+        "x": 36,
+        "y": 40
+      }
+    },
+    "boss_dandelion_minion_1": {
+      "rect": {
+        "x": 321,
+        "y": 352,
+        "w": 72,
+        "h": 80
+      },
+      "anchor": {
+        "x": 36,
+        "y": 40
+      }
+    },
+    "boss_dandelion_minion_hit": {
+      "rect": {
+        "x": 395,
+        "y": 352,
+        "w": 72,
+        "h": 80
+      },
+      "anchor": {
+        "x": 36,
+        "y": 40
+      }
+    },
+    "ui_boss_icon_dandelion": {
+      "rect": {
+        "x": 2,
+        "y": 527,
+        "w": 64,
+        "h": 64
+      },
+      "anchor": {
+        "x": 32,
+        "y": 32
+      }
+    }
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "image": "atlas_boss_storm_king.png",
+  "size": [
+    262,
+    440
+  ],
+  "frames": {
+    "boss_storm_king_move_0": {
+      "rect": {
+        "x": 2,
+        "y": 2,
+        "w": 128,
+        "h": 176
+      },
+      "anchor": {
+        "x": 64,
+        "y": 176
+      }
+    },
+    "boss_storm_king_move_1": {
+      "rect": {
+        "x": 132,
+        "y": 2,
+        "w": 128,
+        "h": 176
+      },
+      "anchor": {
+        "x": 64,
+        "y": 176
+      }
+    },
+    "boss_storm_king_hurt": {
+      "rect": {
+        "x": 2,
+        "y": 180,
+        "w": 128,
+        "h": 176
+      },
+      "anchor": {
+        "x": 64,
+        "y": 176
+      }
+    },
+    "boss_storm_king_minion_0": {
+      "rect": {
+        "x": 132,
+        "y": 180,
+        "w": 72,
+        "h": 80
+      },
+      "anchor": {
+        "x": 36,
+        "y": 40
+      }
+    },
+    "boss_storm_king_minion_1": {
+      "rect": {
+        "x": 2,
+        "y": 358,
+        "w": 72,
+        "h": 80
+      },
+      "anchor": {
+        "x": 36,
+        "y": 40
+      }
+    },
+    "boss_storm_king_minion_hit": {
+      "rect": {
+        "x": 76,
+        "y": 358,
+        "w": 72,
+        "h": 80
+      },
+      "anchor": {
+        "x": 36,
+        "y": 40
+      }
+    },
+    "ui_boss_icon_storm_king": {
+      "rect": {
+        "x": 150,
+        "y": 358,
+        "w": 64,
+        "h": 64
+      },
+      "anchor": {
+        "x": 32,
+        "y": 32
+      }
+    }
+  }
+}

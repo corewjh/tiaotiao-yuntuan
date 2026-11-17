@@ -2014,6 +2014,1198 @@
       "anchor": [56, 19]
     }
   },
+  "bossAssets": {
+    "boss_dandelion_idle_0": {
+      "atlas": "dandelion",
+      "kind": "body",
+      "size": [
+        243,
+        173
+      ],
+      "anchor": [
+        121.6,
+        172.8
+      ],
+      "content_box": [
+        14,
+        2,
+        215,
+        169
+      ],
+      "source_frame": 0,
+      "reference_frame": null,
+      "source": "art/source/boss/boss_dandelion_idle_0.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 243×173 pixels. Keep the content near the destination artwork aspect ratio 215:169 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nA large original floating dandelion puffball and a small five-petal flower crown. Warm ivory and vanilla fluffy seed head, tiny deep-navy oval button eyes and rose cheeks, short sage-green leaf ruff and a sunflower-yellow flower circlet toward the top, a touch of lavender shade. The ball is broad and round, with short soft feathery tufts that read as a dandelion, not a flower pot, lion or regular cloud. No stem, legs, wand or scenery.\nFront view and faint smile, cheek-height fluff open to each side, crown upright. Neutral hover."
+    },
+    "boss_dandelion_idle_1": {
+      "atlas": "dandelion",
+      "kind": "body",
+      "size": [
+        243,
+        173
+      ],
+      "anchor": [
+        121.6,
+        172.8
+      ],
+      "content_box": [
+        14,
+        2,
+        215,
+        169
+      ],
+      "source_frame": 1,
+      "reference_frame": "boss_dandelion_idle_0",
+      "source": "art/source/boss/boss_dandelion_idle_1.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 243×173 pixels. Keep the content near the destination artwork aspect ratio 215:169 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA large original floating dandelion puffball and a small five-petal flower crown. Warm ivory and vanilla fluffy seed head, tiny deep-navy oval button eyes and rose cheeks, short sage-green leaf ruff and a sunflower-yellow flower circlet toward the top, a touch of lavender shade. The ball is broad and round, with short soft feathery tufts that read as a dandelion, not a flower pot, lion or regular cloud. No stem, legs, wand or scenery.\nShift a few seed tuft tips and the leaf ruff a little inward, crown tilts a few degrees left. Preserve the main face location and the puff silhouette scale."
+    },
+    "boss_dandelion_idle_2": {
+      "atlas": "dandelion",
+      "kind": "body",
+      "size": [
+        243,
+        173
+      ],
+      "anchor": [
+        121.6,
+        172.8
+      ],
+      "content_box": [
+        14,
+        2,
+        215,
+        169
+      ],
+      "source_frame": 2,
+      "reference_frame": "boss_dandelion_idle_0",
+      "source": "art/source/boss/boss_dandelion_idle_2.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 243×173 pixels. Keep the content near the destination artwork aspect ratio 215:169 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA large original floating dandelion puffball and a small five-petal flower crown. Warm ivory and vanilla fluffy seed head, tiny deep-navy oval button eyes and rose cheeks, short sage-green leaf ruff and a sunflower-yellow flower circlet toward the top, a touch of lavender shade. The ball is broad and round, with short soft feathery tufts that read as a dandelion, not a flower pot, lion or regular cloud. No stem, legs, wand or scenery.\nSame front face and quiet smile, rotate the flower crown just a few degrees right and fan the edge tufts outward gently. Preserve the head position."
+    },
+    "boss_dandelion_idle_3": {
+      "atlas": "dandelion",
+      "kind": "body",
+      "size": [
+        243,
+        173
+      ],
+      "anchor": [
+        121.6,
+        172.8
+      ],
+      "content_box": [
+        14,
+        2,
+        215,
+        169
+      ],
+      "source_frame": 3,
+      "reference_frame": "boss_dandelion_idle_0",
+      "source": "art/source/boss/boss_dandelion_idle_3.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 243×173 pixels. Keep the content near the destination artwork aspect ratio 215:169 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA large original floating dandelion puffball and a small five-petal flower crown. Warm ivory and vanilla fluffy seed head, tiny deep-navy oval button eyes and rose cheeks, short sage-green leaf ruff and a sunflower-yellow flower circlet toward the top, a touch of lavender shade. The ball is broad and round, with short soft feathery tufts that read as a dandelion, not a flower pot, lion or regular cloud. No stem, legs, wand or scenery.\nReturn partway to neutral hover, leftmost small seed tuft curves lower and right cheek fluff rises a little. Preserve scale and contours."
+    },
+    "boss_dandelion_hurt": {
+      "atlas": "dandelion",
+      "kind": "body",
+      "size": [
+        243,
+        173
+      ],
+      "anchor": [
+        121.6,
+        172.8
+      ],
+      "content_box": [
+        14,
+        2,
+        215,
+        169
+      ],
+      "source_frame": 4,
+      "reference_frame": "boss_dandelion_idle_0",
+      "source": "art/source/boss/boss_dandelion_hurt.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 243×173 pixels. Keep the content near the destination artwork aspect ratio 215:169 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA large original floating dandelion puffball and a small five-petal flower crown. Warm ivory and vanilla fluffy seed head, tiny deep-navy oval button eyes and rose cheeks, short sage-green leaf ruff and a sunflower-yellow flower circlet toward the top, a touch of lavender shade. The ball is broad and round, with short soft feathery tufts that read as a dandelion, not a flower pot, lion or regular cloud. No stem, legs, wand or scenery.\nSingle distinct recoil pose: its eyes squeeze shut, mouth opens in a small surprised oval, flower crown tilts with an asymmetric squash. Same exact colors and outfit, no flash or effects."
+    },
+    "boss_lantern_owl_move_0": {
+      "atlas": "lantern_owl",
+      "kind": "body",
+      "size": [
+        176,
+        183
+      ],
+      "anchor": [
+        89.6,
+        179.2
+      ],
+      "content_box": [
+        4,
+        4,
+        168,
+        173
+      ],
+      "source_frame": 0,
+      "reference_frame": null,
+      "source": "art/source/boss/boss_lantern_owl_move_0.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 176×183 pixels. Keep the content near the destination artwork aspect ratio 168:173 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nAn original plump round night-forest owl whose entire belly IS a glowing paper lantern: amber honey oval with two curved rib lines and one cream window, fused to its small cool periwinkle feathered head. Tiny triangular ear tufts, small beak, navy eyes, blush dots, two short stylized rounded wings, little feet. Upright aerial silhouette, warm golden belly contrasts with lilac navy-violet feathers, no hanging handheld lantern, no glow outside the sprite.\nBalanced front hovering view, wings raised up and out, little feet tucked under body. Canonical body and face proportions."
+    },
+    "boss_lantern_owl_move_1": {
+      "atlas": "lantern_owl",
+      "kind": "body",
+      "size": [
+        176,
+        183
+      ],
+      "anchor": [
+        89.6,
+        179.2
+      ],
+      "content_box": [
+        4,
+        4,
+        168,
+        173
+      ],
+      "source_frame": 1,
+      "reference_frame": "boss_lantern_owl_move_0",
+      "source": "art/source/boss/boss_lantern_owl_move_1.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 176×183 pixels. Keep the content near the destination artwork aspect ratio 168:173 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nAn original plump round night-forest owl whose entire belly IS a glowing paper lantern: amber honey oval with two curved rib lines and one cream window, fused to its small cool periwinkle feathered head. Tiny triangular ear tufts, small beak, navy eyes, blush dots, two short stylized rounded wings, little feet. Upright aerial silhouette, warm golden belly contrasts with lilac navy-violet feathers, no hanging handheld lantern, no glow outside the sprite.\nOne mid-flight downstroke, wings clearly below their raised pose and close to the belly, still both visible. Eyes open, keep body shape, position and paper-lantern design identical."
+    },
+    "boss_lantern_owl_hurt": {
+      "atlas": "lantern_owl",
+      "kind": "body",
+      "size": [
+        176,
+        183
+      ],
+      "anchor": [
+        89.6,
+        179.2
+      ],
+      "content_box": [
+        4,
+        4,
+        168,
+        173
+      ],
+      "source_frame": 8,
+      "reference_frame": "boss_lantern_owl_move_0",
+      "source": "art/source/boss/boss_lantern_owl_hurt.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 176×183 pixels. Keep the content near the destination artwork aspect ratio 168:173 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nAn original plump round night-forest owl whose entire belly IS a glowing paper lantern: amber honey oval with two curved rib lines and one cream window, fused to its small cool periwinkle feathered head. Tiny triangular ear tufts, small beak, navy eyes, blush dots, two short stylized rounded wings, little feet. Upright aerial silhouette, warm golden belly contrasts with lilac navy-violet feathers, no hanging handheld lantern, no glow outside the sprite.\nOne recoil pose with both eyes squeezed shut, small open beak, asymmetric slightly splayed wings; retain its golden glowing paper lantern and original colors. No bright flashing, no lightning."
+    },
+    "boss_lotus_bell_sleep": {
+      "atlas": "lotus_bell",
+      "kind": "body",
+      "size": [
+        470,
+        579
+      ],
+      "anchor": [
+        236.8,
+        585.6
+      ],
+      "content_box": [
+        15,
+        4,
+        440,
+        574
+      ],
+      "source_frame": 0,
+      "reference_frame": "boss_lotus_bell_awake",
+      "source": "art/source/boss/boss_lotus_bell_sleep.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 470×579 pixels. Keep the content near the destination artwork aspect ratio 440:574 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA large upright original lotus seedpod flower-bud that is also a ringing garden bell. Tall full-body silhouette: broad tiered salmon-pink lotus petals cup a green lotus seedpod and warm pale-gold bell rim in the upper quarter, with a clearly visible central face / bell opening occupying the top roughly 25 percent. Tiny glossy navy oval eyes, blush, petal shapes with solid fills, one or two simple seafoam leaves around a single curved green stalk tapering to its base. Around mid-height, a short dark green rosette at the stalk is the attachment point for separate attack vines. No vines or whip, no ground or pot. The face must be high, around 16 percent down.\nSleep posture. Eyes closed as simple calm arcs, petal crown closes and narrow bell mouth is shut. Same tall stem and seedpod bell, still identifiable."
+    },
+    "boss_lotus_bell_awake": {
+      "atlas": "lotus_bell",
+      "kind": "body",
+      "size": [
+        470,
+        579
+      ],
+      "anchor": [
+        236.8,
+        585.6
+      ],
+      "content_box": [
+        15,
+        4,
+        440,
+        574
+      ],
+      "source_frame": 1,
+      "reference_frame": null,
+      "source": "art/source/boss/boss_lotus_bell_awake.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 470×579 pixels. Keep the content near the destination artwork aspect ratio 440:574 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nA large upright original lotus seedpod flower-bud that is also a ringing garden bell. Tall full-body silhouette: broad tiered salmon-pink lotus petals cup a green lotus seedpod and warm pale-gold bell rim in the upper quarter, with a clearly visible central face / bell opening occupying the top roughly 25 percent. Tiny glossy navy oval eyes, blush, petal shapes with solid fills, one or two simple seafoam leaves around a single curved green stalk tapering to its base. Around mid-height, a short dark green rosette at the stalk is the attachment point for separate attack vines. No vines or whip, no ground or pot. The face must be high, around 16 percent down.\nWake posture, face open with a neutral tiny smile and lotus bell opening still narrow, petals slightly unfurled. Upright full figure."
+    },
+    "boss_lotus_bell_attack": {
+      "atlas": "lotus_bell",
+      "kind": "body",
+      "size": [
+        470,
+        579
+      ],
+      "anchor": [
+        236.8,
+        585.6
+      ],
+      "content_box": [
+        15,
+        4,
+        440,
+        574
+      ],
+      "source_frame": 14,
+      "reference_frame": "boss_lotus_bell_awake",
+      "source": "art/source/boss/boss_lotus_bell_attack.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 470×579 pixels. Keep the content near the destination artwork aspect ratio 440:574 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA large upright original lotus seedpod flower-bud that is also a ringing garden bell. Tall full-body silhouette: broad tiered salmon-pink lotus petals cup a green lotus seedpod and warm pale-gold bell rim in the upper quarter, with a clearly visible central face / bell opening occupying the top roughly 25 percent. Tiny glossy navy oval eyes, blush, petal shapes with solid fills, one or two simple seafoam leaves around a single curved green stalk tapering to its base. Around mid-height, a short dark green rosette at the stalk is the attachment point for separate attack vines. No vines or whip, no ground or pot. The face must be high, around 16 percent down.\nAttack posture. The upper seedpod bell opens a broad dark bell aperture under the seedpod face and the pink petals swing outward slightly. Keep both the upper face position and the mid-stem rosette fixed. No vine segments and no effect.\nCRITICAL for comparison with the awake source: the seedpod's mouth/rim opens noticeably taller vertically, so there is a clearly deeper open bell window. Maintain the rosette location and same materials."
+    },
+    "boss_lotus_bell_hurt": {
+      "atlas": "lotus_bell",
+      "kind": "body",
+      "size": [
+        470,
+        579
+      ],
+      "anchor": [
+        236.8,
+        585.6
+      ],
+      "content_box": [
+        15,
+        4,
+        440,
+        574
+      ],
+      "source_frame": 73,
+      "reference_frame": "boss_lotus_bell_awake",
+      "source": "art/source/boss/boss_lotus_bell_hurt.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 470×579 pixels. Keep the content near the destination artwork aspect ratio 440:574 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA large upright original lotus seedpod flower-bud that is also a ringing garden bell. Tall full-body silhouette: broad tiered salmon-pink lotus petals cup a green lotus seedpod and warm pale-gold bell rim in the upper quarter, with a clearly visible central face / bell opening occupying the top roughly 25 percent. Tiny glossy navy oval eyes, blush, petal shapes with solid fills, one or two simple seafoam leaves around a single curved green stalk tapering to its base. Around mid-height, a short dark green rosette at the stalk is the attachment point for separate attack vines. No vines or whip, no ground or pot. The face must be high, around 16 percent down.\nOne hurt posture. Eyes tightly closed and mouth a tiny recoil oval, subtly lean the upper lotus bell a few degrees relative to the stalk while preserving the same material and botanical features. No effects."
+    },
+    "boss_conch_body_idle": {
+      "atlas": "conch",
+      "kind": "body",
+      "size": [
+        486,
+        403
+      ],
+      "anchor": [
+        339.2,
+        371.2
+      ],
+      "content_box": [
+        4,
+        3,
+        475,
+        396
+      ],
+      "source_frame": 1,
+      "reference_frame": null,
+      "source": "art/source/boss/boss_conch_body_idle.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 486×403 pixels. Keep the content near the destination artwork aspect ratio 475:396 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nOriginal round conch roly-poly boss. Dramatic asymmetric full silhouette on a near-landscape canvas, with a substantial peach and coral spiral shell leaning to the LEFT, lavender interior and a warm ivory glint. At the right upper third the shell curls into its small sea-creature operator face (round navy eyes, blush), with that face's crest close to the top edge. The entire balance body tapers to a round heavy base. Keep the signature face centered around 70% from left, close to 16% from top. A small dark seaweed shoulder socket is visible on the lower right side. This is body only: no seaweed hands, no dangling arms, no legs, no props or effects.\nStable neutral three-quarter pose, shell leans left and face peers out toward the right."
+    },
+    "boss_conch_body_attack": {
+      "atlas": "conch",
+      "kind": "body",
+      "size": [
+        486,
+        403
+      ],
+      "anchor": [
+        339.2,
+        371.2
+      ],
+      "content_box": [
+        4,
+        3,
+        475,
+        396
+      ],
+      "source_frame": 8,
+      "reference_frame": "boss_conch_body_idle",
+      "source": "art/source/boss/boss_conch_body_attack.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 486×403 pixels. Keep the content near the destination artwork aspect ratio 475:396 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nOriginal round conch roly-poly boss. Dramatic asymmetric full silhouette on a near-landscape canvas, with a substantial peach and coral spiral shell leaning to the LEFT, lavender interior and a warm ivory glint. At the right upper third the shell curls into its small sea-creature operator face (round navy eyes, blush), with that face's crest close to the top edge. The entire balance body tapers to a round heavy base. Keep the signature face centered around 70% from left, close to 16% from top. A small dark seaweed shoulder socket is visible on the lower right side. This is body only: no seaweed hands, no dangling arms, no legs, no props or effects.\nBraced attacking pose. Make its eyes focused, cheeks tense, slight lean from the same rounded base, same tall coral crest and position of the shoulder socket. No hand or kelp, no debris."
+    },
+    "boss_conch_hurt": {
+      "atlas": "conch",
+      "kind": "body",
+      "size": [
+        486,
+        403
+      ],
+      "anchor": [
+        339.2,
+        371.2
+      ],
+      "content_box": [
+        4,
+        3,
+        475,
+        396
+      ],
+      "source_frame": 22,
+      "reference_frame": "boss_conch_body_idle",
+      "source": "art/source/boss/boss_conch_hurt.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 486×403 pixels. Keep the content near the destination artwork aspect ratio 475:396 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nOriginal round conch roly-poly boss. Dramatic asymmetric full silhouette on a near-landscape canvas, with a substantial peach and coral spiral shell leaning to the LEFT, lavender interior and a warm ivory glint. At the right upper third the shell curls into its small sea-creature operator face (round navy eyes, blush), with that face's crest close to the top edge. The entire balance body tapers to a round heavy base. Keep the signature face centered around 70% from left, close to 16% from top. A small dark seaweed shoulder socket is visible on the lower right side. This is body only: no seaweed hands, no dangling arms, no legs, no props or effects.\nOne startled recoil pose, eyes squeezed shut and tiny mouth open, the same complete peach spiral shell rolls a few degrees toward left. No arms or glow."
+    },
+    "boss_gloom_cloud_idle": {
+      "atlas": "gloom_cloud",
+      "kind": "body",
+      "size": [
+        250,
+        218
+      ],
+      "anchor": [
+        112,
+        147.2
+      ],
+      "content_box": [
+        18,
+        8,
+        214,
+        191
+      ],
+      "alignment": [
+        0.5,
+        0
+      ],
+      "source_frame": 0,
+      "reference_frame": null,
+      "source": "art/source/boss/boss_gloom_cloud_idle.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 250×218 pixels. Keep the content near the destination artwork aspect ratio 214:191 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nOriginal grouchy rainy cousin of the official cloud mascot, a single dark gray-lavender cloud of rounded scallops with navy edge, subdued cool periwinkle lower shading, tiny glossy deep navy face and mauve cheek dots. Its round MAIN cloud and face occupy the upper-left 58 percent of the overall bounding silhouette. A small single wispy tail curves down-right and 2 short rounded blue rain droplets follow its right bottom edge, making the overall sprite asymmetrical. No lightning and no gloomy vignette.\nNeutral hover, pout with tired half-open eyes."
+    },
+    "boss_gloom_cloud_attack": {
+      "atlas": "gloom_cloud",
+      "kind": "body",
+      "size": [
+        250,
+        218
+      ],
+      "anchor": [
+        112,
+        147.2
+      ],
+      "content_box": [
+        18,
+        8,
+        214,
+        191
+      ],
+      "alignment": [
+        0.5,
+        0
+      ],
+      "source_frame": 1,
+      "reference_frame": "boss_gloom_cloud_idle",
+      "source": "art/source/boss/boss_gloom_cloud_attack.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 250×218 pixels. Keep the content near the destination artwork aspect ratio 214:191 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nOriginal grouchy rainy cousin of the official cloud mascot, a single dark gray-lavender cloud of rounded scallops with navy edge, subdued cool periwinkle lower shading, tiny glossy deep navy face and mauve cheek dots. Its round MAIN cloud and face occupy the upper-left 58 percent of the overall bounding silhouette. A small single wispy tail curves down-right and 2 short rounded blue rain droplets follow its right bottom edge, making the overall sprite asymmetrical. No lightning and no gloomy vignette.\nOnly its expression changes: eyebrows knit and cheeks inflate in a grouchy puff. Match the exact cloud silhouette, face placement, trailing shape and droplets of reference."
+    },
+    "boss_gloom_cloud_hurt": {
+      "atlas": "gloom_cloud",
+      "kind": "body",
+      "size": [
+        250,
+        218
+      ],
+      "anchor": [
+        112,
+        147.2
+      ],
+      "content_box": [
+        18,
+        8,
+        214,
+        191
+      ],
+      "alignment": [
+        0.5,
+        0
+      ],
+      "source_frame": 2,
+      "reference_frame": "boss_gloom_cloud_idle",
+      "source": "art/source/boss/boss_gloom_cloud_hurt.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 250×218 pixels. Keep the content near the destination artwork aspect ratio 214:191 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nOriginal grouchy rainy cousin of the official cloud mascot, a single dark gray-lavender cloud of rounded scallops with navy edge, subdued cool periwinkle lower shading, tiny glossy deep navy face and mauve cheek dots. Its round MAIN cloud and face occupy the upper-left 58 percent of the overall bounding silhouette. A small single wispy tail curves down-right and 2 short rounded blue rain droplets follow its right bottom edge, making the overall sprite asymmetrical. No lightning and no gloomy vignette.\nShort recoiling wince: slanted closed eyes and small gasp mouth, a slight lean in the puff, same droplets and same body colors."
+    },
+    "boss_bubble_whale_rest": {
+      "atlas": "bubble_whale",
+      "kind": "body",
+      "size": [
+        224,
+        278
+      ],
+      "anchor": [
+        112,
+        278.4
+      ],
+      "content_box": [
+        8,
+        3,
+        208,
+        267
+      ],
+      "opacity": 0.72,
+      "source_frame": 0,
+      "reference_frame": "boss_bubble_whale_move_0",
+      "source": "art/source/boss/boss_bubble_whale_rest.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 224×278 pixels. Keep the content near the destination artwork aspect ratio 208:267 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nOriginal rounded blue whale swimming in sky. Read instantly as a small whale with a cyan-blue broad head, paler aqua belly and a real two-lobed whale tail visible upward behind the head on the right, two rounded little fins. Curled diagonally in a tall sprite, face and body remain broad and fill most of the frame. Large friendly navy oval eyes and a soft gleam, solid smooth cel shading. No ambient bubbles, sprays, white aura, clouds or water surface.\nClearly untouchable resting pose: both eyes fully closed as clean relaxed navy arcs, calm small smile, fins and tail tucked / drooped, airy pale blue, diffuse translucent-looking fill like a sleeping cloud reflection. Preserve the actual whale anatomy. No Z letters or symbols and no bubble shield.\nReference is the exact cyan whale. Both eyes are visibly closed, never open or merely narrowed. Use a calm pale pastel upper-left glint and subtle outlines. Single silhouette with no sleep symbols."
+    },
+    "boss_bubble_whale_move_0": {
+      "atlas": "bubble_whale",
+      "kind": "body",
+      "size": [
+        224,
+        278
+      ],
+      "anchor": [
+        112,
+        278.4
+      ],
+      "content_box": [
+        8,
+        3,
+        208,
+        267
+      ],
+      "source_frame": 1,
+      "reference_frame": null,
+      "source": "art/source/boss/boss_bubble_whale_move_0.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 224×278 pixels. Keep the content near the destination artwork aspect ratio 208:267 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nOriginal rounded blue whale swimming in sky. Read instantly as a small whale with a cyan-blue broad head, paler aqua belly and a real two-lobed whale tail visible upward behind the head on the right, two rounded little fins. Curled diagonally in a tall sprite, face and body remain broad and fill most of the frame. Large friendly navy oval eyes and a soft gleam, solid smooth cel shading. No ambient bubbles, sprays, white aura, clouds or water surface.\nAlert swimming pose, eyes open, tail up and aft, visible fin curls up. Keep the tall turned silhouette and compact body."
+    },
+    "boss_bubble_whale_move_1": {
+      "atlas": "bubble_whale",
+      "kind": "body",
+      "size": [
+        224,
+        278
+      ],
+      "anchor": [
+        112,
+        278.4
+      ],
+      "content_box": [
+        8,
+        3,
+        208,
+        267
+      ],
+      "source_frame": 2,
+      "reference_frame": "boss_bubble_whale_move_0",
+      "source": "art/source/boss/boss_bubble_whale_move_1.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 224×278 pixels. Keep the content near the destination artwork aspect ratio 208:267 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nOriginal rounded blue whale swimming in sky. Read instantly as a small whale with a cyan-blue broad head, paler aqua belly and a real two-lobed whale tail visible upward behind the head on the right, two rounded little fins. Curled diagonally in a tall sprite, face and body remain broad and fill most of the frame. Large friendly navy oval eyes and a soft gleam, solid smooth cel shading. No ambient bubbles, sprays, white aura, clouds or water surface.\nSwimming downstroke, tail tips and fins tilt down or backward while the face and torso stay the same size and position. Eyes open."
+    },
+    "boss_bubble_whale_hurt": {
+      "atlas": "bubble_whale",
+      "kind": "body",
+      "size": [
+        224,
+        278
+      ],
+      "anchor": [
+        112,
+        278.4
+      ],
+      "content_box": [
+        8,
+        3,
+        208,
+        267
+      ],
+      "source_frame": 3,
+      "reference_frame": "boss_bubble_whale_move_0",
+      "source": "art/source/boss/boss_bubble_whale_hurt.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 224×278 pixels. Keep the content near the destination artwork aspect ratio 208:267 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nOriginal rounded blue whale swimming in sky. Read instantly as a small whale with a cyan-blue broad head, paler aqua belly and a real two-lobed whale tail visible upward behind the head on the right, two rounded little fins. Curled diagonally in a tall sprite, face and body remain broad and fill most of the frame. Large friendly navy oval eyes and a soft gleam, solid smooth cel shading. No ambient bubbles, sprays, white aura, clouds or water surface.\nOne recoiling flinch, eyes squeezed into angular wince marks and small open mouth, fin tucks forward with tail intact. Same vivid blue colors as active movement, no color flash."
+    },
+    "boss_hourglass_camel_idle_0": {
+      "atlas": "hourglass_camel",
+      "kind": "body",
+      "size": [
+        205,
+        266
+      ],
+      "anchor": [
+        99.2,
+        192
+      ],
+      "content_box": [
+        15,
+        4,
+        178,
+        254
+      ],
+      "source_frame": 0,
+      "reference_frame": null,
+      "source": "art/source/boss/boss_hourglass_camel_idle_0.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 205×266 pixels. Keep the content near the destination artwork aspect ratio 178:254 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nA single original cartoon camel in profile facing slightly right, rich sand-honey body with a dry pink scarf stripe and soft pastel navy contour. The one and only hump on its back IS a readable hourglass with two aqua glass bulbs and amber sand between two warm wood-coral caps. Make a narrow tall silhouette with the curved head and neck in the top half, hourglass near center and four short but readable legs in the bottom quarter. Tiny glossy navy eyes, simple clean pale-sand cel shading, no ground or extra objects.\nNeutral float-walk, nearer front hoof slightly forward and rear hoof tucked. Hourglass upright, bottom bulb holds most amber sand."
+    },
+    "boss_hourglass_camel_idle_1": {
+      "atlas": "hourglass_camel",
+      "kind": "body",
+      "size": [
+        205,
+        266
+      ],
+      "anchor": [
+        99.2,
+        192
+      ],
+      "content_box": [
+        15,
+        4,
+        178,
+        254
+      ],
+      "source_frame": 1,
+      "reference_frame": "boss_hourglass_camel_idle_0",
+      "source": "art/source/boss/boss_hourglass_camel_idle_1.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 205×266 pixels. Keep the content near the destination artwork aspect ratio 178:254 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA single original cartoon camel in profile facing slightly right, rich sand-honey body with a dry pink scarf stripe and soft pastel navy contour. The one and only hump on its back IS a readable hourglass with two aqua glass bulbs and amber sand between two warm wood-coral caps. Make a narrow tall silhouette with the curved head and neck in the top half, hourglass near center and four short but readable legs in the bottom quarter. Tiny glossy navy eyes, simple clean pale-sand cel shading, no ground or extra objects.\nOpposite little walk phase: near front hoof back and far hoof forward, subtle hourglass sway with sand visibly flowing. Keep silhouette proportions and head at the same height."
+    },
+    "boss_hourglass_camel_hurt": {
+      "atlas": "hourglass_camel",
+      "kind": "body",
+      "size": [
+        205,
+        266
+      ],
+      "anchor": [
+        99.2,
+        192
+      ],
+      "content_box": [
+        15,
+        4,
+        178,
+        254
+      ],
+      "source_frame": 2,
+      "reference_frame": "boss_hourglass_camel_idle_0",
+      "source": "art/source/boss/boss_hourglass_camel_hurt.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 205×266 pixels. Keep the content near the destination artwork aspect ratio 178:254 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA single original cartoon camel in profile facing slightly right, rich sand-honey body with a dry pink scarf stripe and soft pastel navy contour. The one and only hump on its back IS a readable hourglass with two aqua glass bulbs and amber sand between two warm wood-coral caps. Make a narrow tall silhouette with the curved head and neck in the top half, hourglass near center and four short but readable legs in the bottom quarter. Tiny glossy navy eyes, simple clean pale-sand cel shading, no ground or extra objects.\nSingle recoil pose, eyes close hard and hooves curl inward, hourglass hump still distinctly visible in the same design. Same warm colors, no stars or flash."
+    },
+    "boss_storm_king_move_0": {
+      "atlas": "storm_king",
+      "kind": "body",
+      "size": [
+        128,
+        176
+      ],
+      "anchor": [
+        64,
+        176
+      ],
+      "content_box": [
+        4,
+        2,
+        120,
+        172
+      ],
+      "source_frame": 0,
+      "reference_frame": null,
+      "source": "art/source/boss/boss_storm_king_move_0.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 128×176 pixels. Keep the content near the destination artwork aspect ratio 120:172 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nOriginal vertically tapered thunderstorm boss: a deep dusty purple head of three rounded storm-cloud lobes on top, one large unmistakable cyclonic spiral eye centered in its face in lavender-cyan and dark navy, and a short narrow dark curling vortex tail below. A broad body fills the top two thirds of a tall game sprite, a skinny tornado tip fills the bottom third. It is a weather creature, no owl feathers, no crown or limbs, no outside lightning, no aura. Limited lavender and cool indigo with upper-left highlight.\nHover pose with the one large open spiral eye, narrow lower tail curls left by a small amount."
+    },
+    "boss_storm_king_move_1": {
+      "atlas": "storm_king",
+      "kind": "body",
+      "size": [
+        128,
+        176
+      ],
+      "anchor": [
+        64,
+        176
+      ],
+      "content_box": [
+        4,
+        2,
+        120,
+        172
+      ],
+      "source_frame": 1,
+      "reference_frame": "boss_storm_king_move_0",
+      "source": "art/source/boss/boss_storm_king_move_1.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 128×176 pixels. Keep the content near the destination artwork aspect ratio 120:172 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nOriginal vertically tapered thunderstorm boss: a deep dusty purple head of three rounded storm-cloud lobes on top, one large unmistakable cyclonic spiral eye centered in its face in lavender-cyan and dark navy, and a short narrow dark curling vortex tail below. A broad body fills the top two thirds of a tall game sprite, a skinny tornado tip fills the bottom third. It is a weather creature, no owl feathers, no crown or limbs, no outside lightning, no aura. Limited lavender and cool indigo with upper-left highlight.\nKeep the broad cloud head and eye in the same place. Slightly reverse the taper's curl or switch the fold, keeping the bottom length and colors, eye remains open."
+    },
+    "boss_storm_king_hurt": {
+      "atlas": "storm_king",
+      "kind": "body",
+      "size": [
+        128,
+        176
+      ],
+      "anchor": [
+        64,
+        176
+      ],
+      "content_box": [
+        4,
+        2,
+        120,
+        172
+      ],
+      "source_frame": 8,
+      "reference_frame": "boss_storm_king_move_0",
+      "source": "art/source/boss/boss_storm_king_hurt.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 128×176 pixels. Keep the content near the destination artwork aspect ratio 120:172 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nOriginal vertically tapered thunderstorm boss: a deep dusty purple head of three rounded storm-cloud lobes on top, one large unmistakable cyclonic spiral eye centered in its face in lavender-cyan and dark navy, and a short narrow dark curling vortex tail below. A broad body fills the top two thirds of a tall game sprite, a skinny tornado tip fills the bottom third. It is a weather creature, no owl feathers, no crown or limbs, no outside lightning, no aura. Limited lavender and cool indigo with upper-left highlight.\nSingle recoil pose; the ONE cyclone eye squeezed shut in a clearly readable angled wince while the upper head tilts a few degrees and the tapered tail flicks. Same dark lavender colors and no effects."
+    },
+    "boss_lotus_bell_vine_seg": {
+      "atlas": "lotus_bell",
+      "kind": "part",
+      "size": [
+        58,
+        58
+      ],
+      "anchor": [
+        29,
+        29
+      ],
+      "reference_frame": "boss_lotus_bell_awake",
+      "source": "art/source/boss/boss_lotus_bell_vine_seg.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 58×58 pixels. Keep the content near the destination artwork aspect ratio 58:58 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA single curved plump seafoam-green vine joint, roughly square in silhouette, with a subtle central loop seam and one tiny leaf lobe. It must connect smoothly when centered on successive diagonal overlapping collision cells. Plain edges and constant dark-navy contour. Match the greenery on the lotus reference; show only one detached segment."
+    },
+    "boss_lotus_bell_vine_tip": {
+      "atlas": "lotus_bell",
+      "kind": "part",
+      "size": [
+        58,
+        58
+      ],
+      "anchor": [
+        29,
+        29
+      ],
+      "reference_frame": "boss_lotus_bell_awake",
+      "source": "art/source/boss/boss_lotus_bell_vine_tip.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 58×58 pixels. Keep the content near the destination artwork aspect ratio 58:58 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nSingle arrowless pointed lotus flower-bud at the end of a matching vine joint, tiny closed salmon lotus tip and rounded mint-green base. Square silhouette. Design oriented from bottom-left base to top-right flower tip. One isolated tip, no vine chain."
+    },
+    "boss_conch_hand": {
+      "atlas": "conch",
+      "kind": "part",
+      "size": [
+        192,
+        150
+      ],
+      "anchor": [
+        96,
+        75
+      ],
+      "reference_frame": "boss_conch_body_idle",
+      "source": "art/source/boss/boss_conch_hand.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 192×150 pixels. Keep the content near the destination artwork aspect ratio 192:150 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nSingle original conch-boss seaweed palm, a broadly mitten-shaped plump dark teal palm with three softly bent stubby fronds like rounded fingers, warmer mint ridges, thumb small at lower right, wrist opening at lower edge. Wide silhouette and navy contour. Upper-left light. No arm, no conch shell, no eyes."
+    },
+    "boss_conch_kelp_seg": {
+      "atlas": "conch",
+      "kind": "part",
+      "size": [
+        58,
+        58
+      ],
+      "anchor": [
+        29,
+        29
+      ],
+      "reference_frame": "boss_conch_hand",
+      "source": "art/source/boss/boss_conch_kelp_seg.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 58×58 pixels. Keep the content near the destination artwork aspect ratio 58:58 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nOne square-ish flexible emerald kelp link resembling a folded ribbon joint, darker than the palm, one small mint highlight. Keep both endpoints obvious and horizontally opposed so it can be rotated and repeated along an arm between shoulder and hand. One link only on alpha.\nOne ribbon, designed to join left to right, with almost horizontal end points. No fingers or trace of the hand in the reference."
+    },
+    "fx_boss_impact_0": {
+      "atlas": "conch",
+      "kind": "part",
+      "size": [
+        362,
+        294
+      ],
+      "anchor": [
+        181,
+        147
+      ],
+      "reference_frame": null,
+      "source": "art/source/boss/fx_boss_impact_0.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 362×294 pixels. Keep the content near the destination artwork aspect ratio 362:294 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nAn icy-cyan and warm-white cartoon impact spark of the same visual family as the existing atlas-main blue impact burst. Compact initial wedge with short icy cyan star spikes and a bright gold-white center. This is a pure centered comic hit effect with no object, gameplay UI, text, dust ground or scenery.",
+      "content_box": [
+        61,
+        48,
+        240,
+        198
+      ],
+      "opacity": 1
+    },
+    "fx_boss_impact_1": {
+      "atlas": "conch",
+      "kind": "part",
+      "size": [
+        362,
+        294
+      ],
+      "anchor": [
+        181,
+        147
+      ],
+      "reference_frame": "fx_boss_impact_0",
+      "source": "art/source/boss/fx_boss_impact_1.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 362×294 pixels. Keep the content near the destination artwork aspect ratio 362:294 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nAn icy-cyan and warm-white cartoon impact spark of the same visual family as the existing atlas-main blue impact burst. Maximum impact: a wider six-point icy cyan graphic starburst with golden center and very simple rightward rays. This is a pure centered comic hit effect with no object, gameplay UI, text, dust ground or scenery."
+    },
+    "fx_boss_impact_2": {
+      "atlas": "conch",
+      "kind": "part",
+      "size": [
+        362,
+        294
+      ],
+      "anchor": [
+        181,
+        147
+      ],
+      "reference_frame": "fx_boss_impact_0",
+      "source": "art/source/boss/fx_boss_impact_2.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 362×294 pixels. Keep the content near the destination artwork aspect ratio 362:294 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nAn icy-cyan and warm-white cartoon impact spark of the same visual family as the existing atlas-main blue impact burst. Open fading star shape with a few distinct pale aqua fragments close around the center. This is a pure centered comic hit effect with no object, gameplay UI, text, dust ground or scenery.\nSignificantly fragment the outer cyan rays from the main star. Use only thin spikes and small pale accents that already read as an aging afterimage.",
+      "content_box": [
+        37,
+        24,
+        288,
+        246
+      ],
+      "opacity": 0.86
+    },
+    "fx_boss_impact_3": {
+      "atlas": "conch",
+      "kind": "part",
+      "size": [
+        362,
+        294
+      ],
+      "anchor": [
+        181,
+        147
+      ],
+      "reference_frame": "fx_boss_impact_0",
+      "source": "art/source/boss/fx_boss_impact_3.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 362×294 pixels. Keep the content near the destination artwork aspect ratio 362:294 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nAn icy-cyan and warm-white cartoon impact spark of the same visual family as the existing atlas-main blue impact burst. Last quiet impact afterimage: very small thin icy-aqua rays and pastel yellow centered remnant; transparently faded. This is a pure centered comic hit effect with no object, gameplay UI, text, dust ground or scenery.\nKeep a faint small remnant: a compact pale yellow cross and a few airy very thin strokes. Remove the large dark navy star silhouette from the reference. This last animation cel must look nearly dissipated.",
+      "content_box": [
+        88,
+        70,
+        186,
+        154
+      ],
+      "opacity": 0.68
+    },
+    "boss_shot_lightning_0": {
+      "atlas": "shared",
+      "kind": "part",
+      "size": [
+        138,
+        138
+      ],
+      "anchor": [
+        69,
+        69
+      ],
+      "reference_frame": null,
+      "source": "art/source/boss/boss_shot_lightning_0.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 138×138 pixels. Keep the content near the destination artwork aspect ratio 138:138 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nOne compact original electric sphere projectile, flame-yellow center with violet electric tips, dark navy outer edge on ball, style of other action items. Short four-pronged electric branches around a fully round amber core. One isolated hazard, no trajectory or sprites around it."
+    },
+    "boss_shot_lightning_1": {
+      "atlas": "shared",
+      "kind": "part",
+      "size": [
+        138,
+        138
+      ],
+      "anchor": [
+        69,
+        69
+      ],
+      "reference_frame": "boss_shot_lightning_0",
+      "source": "art/source/boss/boss_shot_lightning_1.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 138×138 pixels. Keep the content near the destination artwork aspect ratio 138:138 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nOne compact original electric sphere projectile, flame-yellow center with violet electric tips, dark navy outer edge on ball, style of other action items. Arc spikes lean clockwise and spread a little, preserve the round core size and contour. One isolated hazard, no trajectory or sprites around it."
+    },
+    "boss_shot_lightning_2": {
+      "atlas": "shared",
+      "kind": "part",
+      "size": [
+        138,
+        138
+      ],
+      "anchor": [
+        69,
+        69
+      ],
+      "reference_frame": "boss_shot_lightning_0",
+      "source": "art/source/boss/boss_shot_lightning_2.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 138×138 pixels. Keep the content near the destination artwork aspect ratio 138:138 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nOne compact original electric sphere projectile, flame-yellow center with violet electric tips, dark navy outer edge on ball, style of other action items. Return toward compact branches, a different branch bent out, same round gold body. One isolated hazard, no trajectory or sprites around it."
+    },
+    "boss_shot_bubble_0": {
+      "atlas": "shared",
+      "kind": "part",
+      "size": [
+        112,
+        96
+      ],
+      "anchor": [
+        56,
+        48
+      ],
+      "reference_frame": null,
+      "source": "art/source/boss/boss_shot_bubble_0.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 112×96 pixels. Keep the content near the destination artwork aspect ratio 112:96 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nOne dangerous bubble projectile, translucent-looking glossy aqua orb, outlined in crisp navy-violet and outlined glint, bright little warm pink heart-shaped pearl suspended inside. Mostly round with upper-left highlight and a single compact pink pearl core. Do not draw an actual character or pop trail."
+    },
+    "boss_shot_bubble_1": {
+      "atlas": "shared",
+      "kind": "part",
+      "size": [
+        112,
+        96
+      ],
+      "anchor": [
+        56,
+        48
+      ],
+      "reference_frame": "boss_shot_bubble_0",
+      "source": "art/source/boss/boss_shot_bubble_1.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 112×96 pixels. Keep the content near the destination artwork aspect ratio 112:96 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nOne dangerous bubble projectile, translucent-looking glossy aqua orb, outlined in crisp navy-violet and outlined glint, bright little warm pink heart-shaped pearl suspended inside. The bubble rounds out a few pixels and the glint ripples, same material and central pearl core. Do not draw an actual character or pop trail."
+    },
+    "boss_dandelion_minion_0": {
+      "atlas": "dandelion",
+      "kind": "minion",
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "reference_frame": null,
+      "source": "art/source/boss/boss_dandelion_minion_0.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 72×80 pixels. Keep the content near the destination artwork aspect ratio 72:80 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nA tiny parachuting dandelion seed character: an ivory seed pappus canopy with 5 rounded spokes over one small honey seed body with navy eyes and a green sprout. Whimsical fat simple silhouette. Idle pose A, calm hovering silhouette. Clear forms that read on a 72×80 miniature game sprite and are distinct from the large Boss."
+    },
+    "boss_dandelion_minion_1": {
+      "atlas": "dandelion",
+      "kind": "minion",
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "reference_frame": "boss_dandelion_minion_0",
+      "source": "art/source/boss/boss_dandelion_minion_1.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 72×80 pixels. Keep the content near the destination artwork aspect ratio 72:80 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA tiny parachuting dandelion seed character: an ivory seed pappus canopy with 5 rounded spokes over one small honey seed body with navy eyes and a green sprout. Whimsical fat simple silhouette. Idle pose B, sway the top lobes or canopy slightly the other way, same face and color. Clear forms that read on a 72×80 miniature game sprite and are distinct from the large Boss."
+    },
+    "boss_dandelion_minion_hit": {
+      "atlas": "dandelion",
+      "kind": "minion",
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "reference_frame": "boss_dandelion_minion_0",
+      "source": "art/source/boss/boss_dandelion_minion_hit.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 72×80 pixels. Keep the content near the destination artwork aspect ratio 72:80 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA tiny parachuting dandelion seed character: an ivory seed pappus canopy with 5 rounded spokes over one small honey seed body with navy eyes and a green sprout. Whimsical fat simple silhouette. Hit pose, recoil tilted about 20 degrees with closed wince eyes and small gasp. Keep the same material and silhouette. No hit FX. Clear forms that read on a 72×80 miniature game sprite and are distinct from the large Boss."
+    },
+    "boss_gloom_cloud_minion_0": {
+      "atlas": "gloom_cloud",
+      "kind": "minion",
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "reference_frame": null,
+      "source": "art/source/boss/boss_gloom_cloud_minion_0.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 72×80 pixels. Keep the content near the destination artwork aspect ratio 72:80 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nSmall grumpy cloudlet, lumpy muted purple-gray puffs with two blue raindrops, cheeks and scowling oval eyes, distinct from the existing lightning minion because it has absolutely no bolt. Idle pose A, calm hovering silhouette. Clear forms that read on a 72×80 miniature game sprite and are distinct from the large Boss."
+    },
+    "boss_gloom_cloud_minion_1": {
+      "atlas": "gloom_cloud",
+      "kind": "minion",
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "reference_frame": "boss_gloom_cloud_minion_0",
+      "source": "art/source/boss/boss_gloom_cloud_minion_1.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 72×80 pixels. Keep the content near the destination artwork aspect ratio 72:80 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nSmall grumpy cloudlet, lumpy muted purple-gray puffs with two blue raindrops, cheeks and scowling oval eyes, distinct from the existing lightning minion because it has absolutely no bolt. Idle pose B, sway the top lobes or canopy slightly the other way, same face and color. Clear forms that read on a 72×80 miniature game sprite and are distinct from the large Boss."
+    },
+    "boss_gloom_cloud_minion_hit": {
+      "atlas": "gloom_cloud",
+      "kind": "minion",
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "reference_frame": "boss_gloom_cloud_minion_0",
+      "source": "art/source/boss/boss_gloom_cloud_minion_hit.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 72×80 pixels. Keep the content near the destination artwork aspect ratio 72:80 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nSmall grumpy cloudlet, lumpy muted purple-gray puffs with two blue raindrops, cheeks and scowling oval eyes, distinct from the existing lightning minion because it has absolutely no bolt. Hit pose, recoil tilted about 20 degrees with closed wince eyes and small gasp. Keep the same material and silhouette. No hit FX. Clear forms that read on a 72×80 miniature game sprite and are distinct from the large Boss."
+    },
+    "boss_hourglass_camel_minion_0": {
+      "atlas": "hourglass_camel",
+      "kind": "minion",
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "reference_frame": null,
+      "source": "art/source/boss/boss_hourglass_camel_minion_0.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 72×80 pixels. Keep the content near the destination artwork aspect ratio 72:80 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nA rolling tumbleweed with a friendly fierce little face, warm dusty cinnamon and gold curly twigs woven in a compact round ball. Dry grassy hooks, no cactus, no legs. Idle pose A, calm hovering silhouette. Clear forms that read on a 72×80 miniature game sprite and are distinct from the large Boss."
+    },
+    "boss_hourglass_camel_minion_1": {
+      "atlas": "hourglass_camel",
+      "kind": "minion",
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "reference_frame": "boss_hourglass_camel_minion_0",
+      "source": "art/source/boss/boss_hourglass_camel_minion_1.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 72×80 pixels. Keep the content near the destination artwork aspect ratio 72:80 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA rolling tumbleweed with a friendly fierce little face, warm dusty cinnamon and gold curly twigs woven in a compact round ball. Dry grassy hooks, no cactus, no legs. Idle pose B, sway the top lobes or canopy slightly the other way, same face and color. Clear forms that read on a 72×80 miniature game sprite and are distinct from the large Boss."
+    },
+    "boss_hourglass_camel_minion_hit": {
+      "atlas": "hourglass_camel",
+      "kind": "minion",
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "reference_frame": "boss_hourglass_camel_minion_0",
+      "source": "art/source/boss/boss_hourglass_camel_minion_hit.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 72×80 pixels. Keep the content near the destination artwork aspect ratio 72:80 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA rolling tumbleweed with a friendly fierce little face, warm dusty cinnamon and gold curly twigs woven in a compact round ball. Dry grassy hooks, no cactus, no legs. Hit pose, recoil tilted about 20 degrees with closed wince eyes and small gasp. Keep the same material and silhouette. No hit FX. Clear forms that read on a 72×80 miniature game sprite and are distinct from the large Boss."
+    },
+    "boss_storm_king_minion_0": {
+      "atlas": "storm_king",
+      "kind": "minion",
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "reference_frame": null,
+      "source": "art/source/boss/boss_storm_king_minion_0.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 72×80 pixels. Keep the content near the destination artwork aspect ratio 72:80 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nA short adorable rotating violet cyclone with curled teal streaks, two angry navy eyes near the broad top and narrow curling bottom. No extra halo or external electricity. Idle pose A, calm hovering silhouette. Clear forms that read on a 72×80 miniature game sprite and are distinct from the large Boss."
+    },
+    "boss_storm_king_minion_1": {
+      "atlas": "storm_king",
+      "kind": "minion",
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "reference_frame": "boss_storm_king_minion_0",
+      "source": "art/source/boss/boss_storm_king_minion_1.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 72×80 pixels. Keep the content near the destination artwork aspect ratio 72:80 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA short adorable rotating violet cyclone with curled teal streaks, two angry navy eyes near the broad top and narrow curling bottom. No extra halo or external electricity. Idle pose B, sway the top lobes or canopy slightly the other way, same face and color. Clear forms that read on a 72×80 miniature game sprite and are distinct from the large Boss."
+    },
+    "boss_storm_king_minion_hit": {
+      "atlas": "storm_king",
+      "kind": "minion",
+      "size": [
+        72,
+        80
+      ],
+      "anchor": [
+        36,
+        40
+      ],
+      "reference_frame": "boss_storm_king_minion_0",
+      "source": "art/source/boss/boss_storm_king_minion_hit.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 72×80 pixels. Keep the content near the destination artwork aspect ratio 72:80 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA short adorable rotating violet cyclone with curled teal streaks, two angry navy eyes near the broad top and narrow curling bottom. No extra halo or external electricity. Hit pose, recoil tilted about 20 degrees with closed wince eyes and small gasp. Keep the same material and silhouette. No hit FX. Clear forms that read on a 72×80 miniature game sprite and are distinct from the large Boss."
+    },
+    "ui_boss_hp_track": {
+      "atlas": "shared",
+      "kind": "ui",
+      "size": [
+        410,
+        125
+      ],
+      "anchor": [
+        205,
+        62.5
+      ],
+      "reference_frame": null,
+      "source": "art/source/boss/ui_boss_hp_track.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 410×125 pixels. Keep the content near the destination artwork aspect ratio 410:125 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nA SINGLE wide empty boss health meter track for a cute sky game HUD. Dark navy outer outline, polished pale lavender frame, interior an empty desaturated indigo inset slot at the vertical center. Compact rounded ends and generous symmetrical horizontal padding. Flat and readable, no numbers, heart, fill, words, medal, logo or decorations outside the frame."
+    },
+    "ui_boss_hp_fill": {
+      "atlas": "shared",
+      "kind": "ui",
+      "size": [
+        356,
+        44
+      ],
+      "anchor": [
+        0,
+        22
+      ],
+      "reference_frame": "ui_boss_hp_track",
+      "source": "art/source/boss/ui_boss_hp_fill.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 356×44 pixels. Keep the content near the destination artwork aspect ratio 356:44 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA SINGLE extremely wide, very shallow horizontal vivid coral-pink health fill strip that looks made for the inset of the track reference. Continuous flat pink and rose cel shading with a small top gleam, curved ends, keep center simple to crop at different lengths. No outer track, no detached accents, true transparency around strip.\nDraw the pink interior strip ALONE, outside-to-outside ratio at least 9:1, genuinely horizontal and ultra-thin. Do not copy the outer lavender frame from the reference. All above and below the strip must remain real transparency."
+    },
+    "ui_boss_hp_icon": {
+      "atlas": "shared",
+      "kind": "ui",
+      "size": [
+        61,
+        45
+      ],
+      "anchor": [
+        30.5,
+        22.5
+      ],
+      "reference_frame": null,
+      "source": "art/source/boss/ui_boss_hp_icon.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 61×45 pixels. Keep the content near the destination artwork aspect ratio 61:45 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\n\nSmall emblem for the left side of a shared boss HP meter: a compact pale gold and coral crown-like badge with three modest rounded points, lavender shadow and navy contour. One non-typographic emblem with clean outline that reads at 61×45. No heart, letters, gems floating outside, or track."
+    },
+    "ui_boss_icon_dandelion": {
+      "atlas": "dandelion",
+      "kind": "portrait",
+      "size": [
+        64,
+        64
+      ],
+      "anchor": [
+        32,
+        32
+      ],
+      "reference_frame": "boss_dandelion_idle_0",
+      "source": "art/source/boss/ui_boss_icon_dandelion.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 64×64 pixels. Keep the content near the destination artwork aspect ratio 64:64 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA close-up portrait HUD icon of the exact Boss in the identity reference, face centered with just its characteristic crown, shell edge, lantern, lotus petals, whale fin or hourglass detail as appropriate. Keep the defining anatomy and colors recognizable, simplify small details for 64 pixels. Compose a compact round silhouette, calmly alert face. No decorative frame, badge rim, or background.\nIDENTITY IS THE SECOND INPUT IMAGE ONLY: the golden-tan camel, not the white cloud mascot. Draw a close-up of that exact sand-colored CAMEL'S elongated muzzle, rounded tan ears, and pink neck scarf, with the cyan-and-amber hourglass peeking beside its head. Crop the lower torso and legs from the composition. A camel with its hourglass, never any cloud or floating white character in this asset."
+    },
+    "ui_boss_icon_lantern_owl": {
+      "atlas": "lantern_owl",
+      "kind": "portrait",
+      "size": [
+        64,
+        64
+      ],
+      "anchor": [
+        32,
+        32
+      ],
+      "reference_frame": "boss_lantern_owl_move_0",
+      "source": "art/source/boss/ui_boss_icon_lantern_owl.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 64×64 pixels. Keep the content near the destination artwork aspect ratio 64:64 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA close-up portrait HUD icon of the exact Boss in the identity reference, face centered with just its characteristic crown, shell edge, lantern, lotus petals, whale fin or hourglass detail as appropriate. Keep the defining anatomy and colors recognizable, simplify small details for 64 pixels. Compose a compact round silhouette, calmly alert face. No decorative frame, badge rim, or background."
+    },
+    "ui_boss_icon_lotus_bell": {
+      "atlas": "lotus_bell",
+      "kind": "portrait",
+      "size": [
+        64,
+        64
+      ],
+      "anchor": [
+        32,
+        32
+      ],
+      "reference_frame": "boss_lotus_bell_awake",
+      "source": "art/source/boss/ui_boss_icon_lotus_bell.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 64×64 pixels. Keep the content near the destination artwork aspect ratio 64:64 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA close-up portrait HUD icon of the exact Boss in the identity reference, face centered with just its characteristic crown, shell edge, lantern, lotus petals, whale fin or hourglass detail as appropriate. Keep the defining anatomy and colors recognizable, simplify small details for 64 pixels. Compose a compact round silhouette, calmly alert face. No decorative frame, badge rim, or background."
+    },
+    "ui_boss_icon_conch": {
+      "atlas": "conch",
+      "kind": "portrait",
+      "size": [
+        64,
+        64
+      ],
+      "anchor": [
+        32,
+        32
+      ],
+      "reference_frame": "boss_conch_body_idle",
+      "source": "art/source/boss/ui_boss_icon_conch.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 64×64 pixels. Keep the content near the destination artwork aspect ratio 64:64 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA close-up portrait HUD icon of the exact Boss in the identity reference, face centered with just its characteristic crown, shell edge, lantern, lotus petals, whale fin or hourglass detail as appropriate. Keep the defining anatomy and colors recognizable, simplify small details for 64 pixels. Compose a compact round silhouette, calmly alert face. No decorative frame, badge rim, or background."
+    },
+    "ui_boss_icon_gloom_cloud": {
+      "atlas": "gloom_cloud",
+      "kind": "portrait",
+      "size": [
+        64,
+        64
+      ],
+      "anchor": [
+        32,
+        32
+      ],
+      "reference_frame": "boss_gloom_cloud_idle",
+      "source": "art/source/boss/ui_boss_icon_gloom_cloud.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 64×64 pixels. Keep the content near the destination artwork aspect ratio 64:64 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA close-up portrait HUD icon of the exact Boss in the identity reference, face centered with just its characteristic crown, shell edge, lantern, lotus petals, whale fin or hourglass detail as appropriate. Keep the defining anatomy and colors recognizable, simplify small details for 64 pixels. Compose a compact round silhouette, calmly alert face. No decorative frame, badge rim, or background."
+    },
+    "ui_boss_icon_bubble_whale": {
+      "atlas": "bubble_whale",
+      "kind": "portrait",
+      "size": [
+        64,
+        64
+      ],
+      "anchor": [
+        32,
+        32
+      ],
+      "reference_frame": "boss_bubble_whale_move_0",
+      "source": "art/source/boss/ui_boss_icon_bubble_whale.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 64×64 pixels. Keep the content near the destination artwork aspect ratio 64:64 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA close-up portrait HUD icon of the exact Boss in the identity reference, face centered with just its characteristic crown, shell edge, lantern, lotus petals, whale fin or hourglass detail as appropriate. Keep the defining anatomy and colors recognizable, simplify small details for 64 pixels. Compose a compact round silhouette, calmly alert face. No decorative frame, badge rim, or background."
+    },
+    "ui_boss_icon_hourglass_camel": {
+      "atlas": "hourglass_camel",
+      "kind": "portrait",
+      "size": [
+        64,
+        64
+      ],
+      "anchor": [
+        32,
+        32
+      ],
+      "reference_frame": "boss_hourglass_camel_idle_0",
+      "source": "art/source/boss/ui_boss_icon_hourglass_camel.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 64×64 pixels. Keep the content near the destination artwork aspect ratio 64:64 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA close-up portrait HUD icon of the exact Boss in the identity reference, face centered with just its characteristic crown, shell edge, lantern, lotus petals, whale fin or hourglass detail as appropriate. Keep the defining anatomy and colors recognizable, simplify small details for 64 pixels. Compose a compact round silhouette, calmly alert face. No decorative frame, badge rim, or background."
+    },
+    "ui_boss_icon_storm_king": {
+      "atlas": "storm_king",
+      "kind": "portrait",
+      "size": [
+        64,
+        64
+      ],
+      "anchor": [
+        32,
+        32
+      ],
+      "reference_frame": "boss_storm_king_move_0",
+      "source": "art/source/boss/ui_boss_icon_storm_king.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nOriginal Jumping Cloud game art. First reference is the game icon for rounded silhouettes, very dark navy #171c44 outer contour, warm upper-left glint and two clean color levels. The existing game atlases are style references only; do not sample objects from them. One isolated cel on real transparent alpha, 2D orthographic game sprite with no background, ground shadow, letters, borders, inventory card, blurry outline, detached effect, or other character. Show the whole silhouette with a small transparent margin. Use a dark navy contour proportionate to the scale and clean pastel fills. Avoid textured, glossy 3D or IP-like motifs.\nThe final game canvas is 64×64 pixels. Keep the content near the destination artwork aspect ratio 64:64 and leave a margin on the transparent modeling canvas. Create a crisp upscale source suitable for downsampling.\nThe last reference is the accepted identity sprite. Preserve the same character design, facial proportions, recognizable details, outline and palette. Modify only the requested pose, expression or portrait framing.\nA close-up portrait HUD icon of the exact Boss in the identity reference, face centered with just its characteristic crown, shell edge, lantern, lotus petals, whale fin or hourglass detail as appropriate. Keep the defining anatomy and colors recognizable, simplify small details for 64 pixels. Compose a compact round silhouette, calmly alert face. No decorative frame, badge rim, or background."
+    }
+  },
   "m2Backgrounds": {
     "bg_cloudtop_sky": {
       "size": [
