@@ -4383,6 +4383,91 @@
       ],
       "prompt": "Use case: illustration-story. Original mobile-game STORY BANNER, final 750×420 wide landscape. Composition strictly reserves the LOWER 25% of the entire canvas as an EMPTY flat very pale ice-blue/ivory caption strip, no objects, shadows, frame decorations or scenery in that strip. Illustrate only the UPPER 75%, using the full width. A very subtle clean division at 75% height. NO text, letters, glyphs, labels, numbers, balloons or watermarks anywhere. Strong immediately readable storytelling silhouettes and generous negative space. The first attached game icon sets the exact style: cute soft 2D cartoon, thick rounded deep navy #171c44 contour, flat pastel colors and gentle cel shading, glossy upper-left highlights, no realistic texture. Other attached images define exact character designs; render them naturally in the scene, do not show reference sheet labels. Original characters only. Avoid sheep, wolves and existing cartoon IP.\nWORLD 4, dusk beach. The established large wobbly CONCH character on sand, exact reference 2: peach and warm coral spiral shell tipped on its rounded lavender soft base, lavender friendly face peeking within the cream lip; no snail stalk eyes. Make the giant conch tilted/swaying with curved rocking arcs in sand. From inside its shell opening a small lilac SLEEP CAP with a cream band and tiny pompom pokes out — same cap as the sleepy lavender cloud in reference 3. The sleeping cloud itself remains mostly hidden inside. Small airy breath bubbles imply a snore without lettering. Shoreline and calm lavender sea behind, dusky pink sky and an orange sun near the horizon left, a couple shells and seaweed. Clearly readable sleep-cap clue, preserve original conch body/shell shape.",
       "revision_prompt": "Refine this existing sunset beach story illustration. Preserve the exact peach spiral conch shell, lavender base, rocking arcs, shoreline, sunset and seaweed composition and the lower empty caption strip. Inside the conch's cream opening, the visible lavender cloud must be SLEEPING, with both eyes fully closed as gentle short eyelid curves and a tiny relaxed mouth, still partially hidden by the shell lip. Its floppy lilac sleeping cap is the recognizable clue: tuck the cap deeper inside the opening, leaving the folded tip, cream band and small cream pompom peeking out. The cap belongs to the sleeper inside, keep it in the opening. Keep the small breath bubbles. No lettering, speech balloons, snore characters or text anywhere. Cute clean navy-outlined pastel 2D original game style."
+    },
+    "story_w5": {
+      "output": "art/story/story_w5.jpg",
+      "size": [
+        750,
+        420
+      ],
+      "format": "JPEG",
+      "quality": 82,
+      "caption_area": [
+        0,
+        315,
+        750,
+        105
+      ],
+      "references": [
+        "art/style/icon_1024.png",
+        "art/boss/atlas_boss_gloom_cloud.png",
+        "art/characters/lineup.png"
+      ],
+      "prompt": "Use case: illustration-story. Original mobile-game STORY BANNER, final 750×420 wide landscape. Composition strictly reserves the LOWER 25% of the entire canvas as an EMPTY flat very pale ice-blue/ivory caption strip, no objects, shadows, frame decorations or scenery in that strip. Illustrate only the UPPER 75%, using the full width. A very subtle clean division at 75% height. NO text, letters, glyphs, labels, numbers, balloons or watermarks anywhere. Strong immediately readable storytelling silhouettes and generous negative space. The first attached game icon sets the exact style: cute soft 2D cartoon, thick rounded deep navy #171c44 contour, flat pastel colors and gentle cel shading, glossy upper-left highlights, no realistic texture. Other attached images define exact character designs; render them naturally in the scene, do not show reference sheet labels. Original characters only. Avoid sheep, wolves and existing cartoon IP.\nWORLD 5, cloudtops. A single forlorn GREY CLOUD CHILD, 阿闷, rests BACK TO THE VIEWER, three-quarter rear view, its soft scalloped body in cool medium grey with subtle lavender-blue shadow. Same plump cloud anatomy as the heroes but no hat, bow, shell or giant eye; tiny hands at its sides, little wisp tail, preserve reference 2's cloud profile and tear/rain associations. Turn just enough to show one downcast eye at the far cheek edge if needed, but the back view dominates. A small localized rain shower falls around it. Curling ribbons of grey fog flow outward from the lonely cloud into layers of white sky clouds. Compose the grey cloud on the right half, lots of receding cloud terraces to left, pale sunlight behind distant high cloud, melancholy gentle mood. Grey and navy outlines, not the lavender hero in a sleeping cap."
+    },
+    "story_w6": {
+      "output": "art/story/story_w6.jpg",
+      "size": [
+        750,
+        420
+      ],
+      "format": "JPEG",
+      "quality": 82,
+      "caption_area": [
+        0,
+        315,
+        750,
+        105
+      ],
+      "references": [
+        "art/style/icon_1024.png",
+        "art/boss/atlas_boss_bubble_whale.png",
+        "art/boss/atlas_boss_storm_king.png"
+      ],
+      "prompt": "Use case: illustration-story. Original mobile-game STORY BANNER, final 750×420 wide landscape. Composition strictly reserves the LOWER 25% of the entire canvas as an EMPTY flat very pale ice-blue/ivory caption strip, no objects, shadows, frame decorations or scenery in that strip. Illustrate only the UPPER 75%, using the full width. A very subtle clean division at 75% height. NO text, letters, glyphs, labels, numbers, balloons or watermarks anywhere. Strong immediately readable storytelling silhouettes and generous negative space. The first attached game icon sets the exact style: cute soft 2D cartoon, thick rounded deep navy #171c44 contour, flat pastel colors and gentle cel shading, glossy upper-left highlights, no realistic texture. Other attached images define exact character designs; render them naturally in the scene, do not show reference sheet labels. Original characters only. Avoid sheep, wolves and existing cartoon IP.\nWORLD 6, sky sea. An adorable small BLUE WHALE swims through rolling white cloud waves; exact reference 2 design, cerulean rounded body, pale blue belly, glossy oval eyes and pink cheeks, little flippers and curled upturned two-lobed tail. A dark lavender miniature STORM VORTEX sits tightly strapped to its back by two curling wind ribbons like a soft restraint; the storm belongs to the villain reference 3, recognizable purple spiral funnel, NOT a second separate whale or cloud child. The whale looks unhappy and constrained while swimming, not injured. White cloud surf spreads left, soft cerulean water-like sky, diffuse blue daylight. Make the restraint wind readable at a glance, keep the whale and storm both inside the art region.",
+      "revision_prompt": "Refine this sky-sea banner. Replace ONLY the huge one-eyed purple storm-cloud rider on the blue whale's back with a SMALL EYELESS PURPLE WHIRLWIND, a compact spiral of wind about one fifth the whale's body length, tied to its back by the existing curling white wind bands. It is a magical restraint, not a second character. Remove the villain cloud's face/eye and scalloped cloud body entirely from that spot, retain a tiny cone-shaped spiral gust instead. Leave the whale's sad face, blue body, pink cheeks, little flippers, upturned tail, cloud-sea waves and sky composition intact. Keep its broad white wind bands clear, so it visibly carries the storm king's wind bound to its back. Keep the lower quarter empty and pale. Match existing navy-outlined pastel 2D cartoon. No letters, text, labels, marks or balloons."
+    },
+    "story_w7": {
+      "output": "art/story/story_w7.jpg",
+      "size": [
+        750,
+        420
+      ],
+      "format": "JPEG",
+      "quality": 82,
+      "caption_area": [
+        0,
+        315,
+        750,
+        105
+      ],
+      "references": [
+        "art/style/icon_1024.png",
+        "art/boss/atlas_boss_hourglass_camel.png",
+        "art/characters/lineup.png"
+      ],
+      "prompt": "Use case: illustration-story. Original mobile-game STORY BANNER, final 750×420 wide landscape. Composition strictly reserves the LOWER 25% of the entire canvas as an EMPTY flat very pale ice-blue/ivory caption strip, no objects, shadows, frame decorations or scenery in that strip. Illustrate only the UPPER 75%, using the full width. A very subtle clean division at 75% height. NO text, letters, glyphs, labels, numbers, balloons or watermarks anywhere. Strong immediately readable storytelling silhouettes and generous negative space. The first attached game icon sets the exact style: cute soft 2D cartoon, thick rounded deep navy #171c44 contour, flat pastel colors and gentle cel shading, glossy upper-left highlights, no realistic texture. Other attached images define exact character designs; render them naturally in the scene, do not show reference sheet labels. Original characters only. Avoid sheep, wolves and existing cartoon IP.\nWORLD 7, desert. A friendly original tan CAMEL with an HOURGLASS AS ITS HUMP stands to the right among rounded peach sand dunes and a couple smooth rocks. Follow reference 2 exactly: camel long neck, large glossy eyes, tiny hooves, rosy cheeks, pink striped scarf, one transparent turquoise hourglass in a coral frame rising from its back. Trapped visibly inside the upper glass chamber is a SMALL CRACKED IVORY EGGSHELL HAT, the same hat worn by the buttery yellow cloud in reference 3. Show a little sand below around the hat; the hat remains empty with its jagged open rim clear. A faint grey-purple spiral around the camel/hourglass hints the storm controls it. Gentle worried camel expression, dusty aqua sky, cream sand, clean navy outlines. Make the glass, hat and pink scarf large/readable, no egg-shaped creature."
+    },
+    "story_w8": {
+      "output": "art/story/story_w8.jpg",
+      "size": [
+        750,
+        420
+      ],
+      "format": "JPEG",
+      "quality": 82,
+      "caption_area": [
+        0,
+        315,
+        750,
+        105
+      ],
+      "references": [
+        "art/style/icon_1024.png",
+        "art/boss/atlas_boss_storm_king.png",
+        "art/boss/atlas_boss_gloom_cloud.png"
+      ],
+      "prompt": "Use case: illustration-story. Original mobile-game STORY BANNER, final 750×420 wide landscape. Composition strictly reserves the LOWER 25% of the entire canvas as an EMPTY flat very pale ice-blue/ivory caption strip, no objects, shadows, frame decorations or scenery in that strip. Illustrate only the UPPER 75%, using the full width. A very subtle clean division at 75% height. NO text, letters, glyphs, labels, numbers, balloons or watermarks anywhere. Strong immediately readable storytelling silhouettes and generous negative space. The first attached game icon sets the exact style: cute soft 2D cartoon, thick rounded deep navy #171c44 contour, flat pastel colors and gentle cel shading, glossy upper-left highlights, no realistic texture. Other attached images define exact character designs; render them naturally in the scene, do not show reference sheet labels. Original characters only. Avoid sheep, wolves and existing cartoon IP.\nWORLD 8, thunder peak final approach. In the center/right of a powerful dark navy storm over rounded mountain/cloud peaks, the established storm king (reference 2) is a purple thundercloud with ONE LARGE mint-lilac SWIRLING VORTEX EYE and a twisting pointed funnel tail, exactly this silhouette. It draws a stream of GREY CLOUD ENERGY into its single vortex eye. The energy comes from 阿闷, the separate small GREY scalloped cloud child (reference 3) on the left, who looks weakened with tiny hands out and wispy grey edges being pulled toward the eye; no hats or bow. Show direction by 2–3 smooth ribbons connecting the grey child to the vortex; powerful yet child-friendly, no gore or horror. A couple stylized lavender lightning zigzags and indigo cloud terraces establish the high storm peak. Focus on the clear connection between two distinct clouds, villain MUCH larger than the grey child, readable contrast and one-eye villain identity."
     }
   }
 }
