@@ -526,7 +526,7 @@
     world2.sounds.push("death");
   }
   function hurt(world2) {
-    if (world2.medals === 0 && !world2.unlimitedStars) {
+    if (world2.medals === 0) {
       enterDeath(world2);
       return;
     }
@@ -536,7 +536,6 @@
     p.blink = BLINK_TICKS;
     p.age = 0;
     world2.sounds.push("hurt");
-    if (world2.unlimitedStars) return;
     scatterMedals(world2, world2.medals >= MEDAL_LOSS ? MEDAL_LOSS : SMALL_SCATTER);
     world2.medals = Math.max(0, world2.medals - MEDAL_LOSS);
     world2.sounds.push("medal_scatter");
@@ -1323,7 +1322,6 @@
       checkpoint: MARKER.start,
       result: "playing",
       lives: INITIAL_LIVES,
-      unlimitedStars: false,
       medals: 0,
       seconds: INITIAL_SECONDS,
       score: 0,
@@ -4272,7 +4270,6 @@
   var NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
   var BACK = { x: 252, y: 798, w: 264, h: 82 };
   var UNLOCK = { ...BACK, y: 894, h: 54 };
-  var UNLIMITED_STARS = { ...UNLOCK, y: 960 };
   var CLOSE = { ...BACK, y: 725 };
   var INK2 = "#171c44";
   var MUTED = "#495678";
@@ -4292,7 +4289,6 @@
     if (selection2.page < WORLDS.length - 1 && inside(NEXT, x, y)) return "next";
     if (inside(BACK, x, y)) return "title";
     if (devBuild2 && inside(UNLOCK, x, y)) return "unlockAll";
-    if (devBuild2 && inside(UNLIMITED_STARS, x, y)) return "unlimitedStars";
     return (_a3 = WORLDS[selection2.page].levels.find((_, index) => inside(levelBox(index), x, y))) == null ? void 0 : _a3.id;
   }
   function drawButton(ctx2, art2, box, label, primary = false) {
@@ -4333,7 +4329,7 @@
     drawButton(ctx2, art2, CLOSE, "\u8FD4\u56DE\u9009\u5173", true);
   }
   function drawLevelSelect(ctx2, art2, selection2, progress2, devBuild2) {
-    const { page, unlockAll, unlimitedStars, showFinalRequirements } = selection2;
+    const { page, unlockAll, showFinalRequirements } = selection2;
     const world2 = WORLDS[page];
     art2.sprite(ctx2, "txt_choose", CENTER, 88);
     drawThumbnail(ctx2, art2, world2, page);
@@ -4361,7 +4357,6 @@
     drawButton(ctx2, art2, BACK, "\u56DE\u9996\u9875");
     if (devBuild2) {
       drawButton(ctx2, art2, UNLOCK, `\u5168\u90E8\u89E3\u9501 ${unlockAll ? "\u5F00" : "\u5173"}`, unlockAll);
-      drawButton(ctx2, art2, UNLIMITED_STARS, `\u65E0\u9650\u661F\u661F ${unlimitedStars ? "\u5F00" : "\u5173"}`, unlimitedStars);
     }
     if (showFinalRequirements) drawRequirements(ctx2, art2, progress2);
   }
@@ -4580,7 +4575,7 @@
   var _a, _b;
   var devBuild = ((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion) === "develop" || devKeyboard;
   var progress = loadProgress();
-  var selection = { page: 0, unlockAll: false, unlimitedStars: false, showFinalRequirements: false };
+  var selection = { page: 0, unlockAll: false, showFinalRequirements: false };
   var scene = "loading";
   var level = LEVELS[0];
   var world = null;
@@ -4660,7 +4655,6 @@
     void audio.setMusic(musicForWorld(selected.world));
     level = selected;
     world = createWorld(level.rows, void 0, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null);
-    world.unlimitedStars = devBuild && selection.unlimitedStars;
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
@@ -4732,8 +4726,6 @@
       selection.page += action === "next" ? 1 : -1;
     } else if (action === "unlockAll") {
       selection.unlockAll = !selection.unlockAll;
-    } else if (action === "unlimitedStars") {
-      selection.unlimitedStars = !selection.unlimitedStars;
     } else if (action === "closeRequirements") {
       selection.showFinalRequirements = false;
     } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {

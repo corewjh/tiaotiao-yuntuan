@@ -186,19 +186,18 @@ test("0-medal damage enters death without an extra movement, then advances at -1
   assert.deepEqual([w.player.vy, w.player.y, w.player.x, w.camera], [-12, 290, 48, cam]);
 });
 
-test("unlimited stars keeps 0 or 15 stars after enemy contact and still plays the hurt response", () => {
-  for (const medals of [0, 15]) {
+test("enemy contact with stars plays the hurt response and scatters stars", () => {
+  for (const [medals, remaining, scattered] of [[5, 0, 4], [15, 5, 10]]) {
     const w = fixture([[40, 300, 10, 0]]);
-    w.unlimitedStars = true;
     w.medals = medals;
     const lives = w.lives;
     pose(w, 48, 297, "fall", 5);
     step(w);
-    assert.equal(w.medals, medals);
+    assert.equal(w.medals, remaining);
     assert.equal(w.lives, lives);
     assert.deepEqual([w.player.state, w.player.vy, w.player.blink], ["hurt", HURT_SPEED, BLINK_TICKS]);
-    assert.deepEqual(w.coins, []);
-    assert.deepEqual(w.sounds, ["hurt"]);
+    assert.equal(w.coins.length, scattered);
+    assert.deepEqual(w.sounds, ["hurt", "medal_scatter"]);
   }
 });
 

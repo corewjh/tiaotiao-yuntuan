@@ -20,7 +20,7 @@ export function enterDeath(world: World) {
 }
 
 export function hurt(world: World) {
-  if (world.medals === 0 && !world.unlimitedStars) {
+  if (world.medals === 0) {
     enterDeath(world);
     return;
   }
@@ -30,7 +30,6 @@ export function hurt(world: World) {
   p.blink = BLINK_TICKS;
   p.age = 0;
   world.sounds.push("hurt");
-  if (world.unlimitedStars) return;
   scatterMedals(world, world.medals >= MEDAL_LOSS ? MEDAL_LOSS : SMALL_SCATTER);
   world.medals = Math.max(0, world.medals - MEDAL_LOSS);
   world.sounds.push("medal_scatter");

@@ -33,7 +33,7 @@ export function createWorld(rows: LevelRows, random = Math.random, boss: BossId 
     rows, objects, player, random, goal, autoRiseLine, autoRiseUsed: false,
     arena: createArena(boss), finishOnGoalLanding: boss === null && autoRiseLine !== null,
     camera, previousCamera: camera, cameraTop, mapHeight, tick: 0, paused: false,
-    checkpoint: MARKER.start, result: "playing", lives: INITIAL_LIVES, unlimitedStars: false, medals: 0,
+    checkpoint: MARKER.start, result: "playing", lives: INITIAL_LIVES, medals: 0,
     seconds: INITIAL_SECONDS, score: 0, finishFrames: 0, settlement: null, medalChain: 0, enemyChain: 0,
     extraLifeAwarded: false, extraLifeFlash: 0, combo: null, coins: [], sounds: [],
   };

@@ -14,7 +14,7 @@ import { StormKing } from "../minigame/src/core/boss/stormKing.ts";
 import { BOSS_HP } from "../minigame/src/core/boss/boss.ts";
 import type { Boss } from "../minigame/src/core/boss/boss.ts";
 import { collide } from "../minigame/src/core/collide.ts";
-import { BLINK_TICKS, DEATH_MARGIN, FALL_CAP, HURT_SPEED, MARKER, VIEW } from "../minigame/src/core/constants.ts";
+import { BLINK_TICKS, DEATH_MARGIN, DEATH_SPEED, FALL_CAP, HURT_SPEED, MARKER, VIEW } from "../minigame/src/core/constants.ts";
 import { objectBox } from "../minigame/src/core/objects.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { World } from "../minigame/src/core/types.ts";
@@ -118,11 +118,11 @@ test("death in the arena sends the player to -3 and recreates a full-health Boss
   assert.equal(w.arena?.boss?.hp, BOSS_HP);
 });
 
-test("unlimited stars still costs a life on falling out of the arena and resets the Boss", () => {
+test("falling out of the arena with stars still costs a life and resets the Boss", () => {
   const w = arenaWorld();
+  w.medals = 15;
   const arena = w.arena!;
   w.lives = 2;
-  w.unlimitedStars = true;
   w.camera = 0;
   arena.phase = "fight";
   arena.frames = 1;
@@ -132,6 +132,7 @@ test("unlimited stars still costs a life on falling out of the arena and resets 
   Object.assign(player, { state: "fall", y: w.camera + VIEW + DEATH_MARGIN, vy: FALL_CAP });
   stepWorld(w, NO_INPUT);
   assert.equal(player.state, "dead");
+  assert.equal(w.medals, 15);
   assert.deepEqual(w.sounds, ["death"]);
   for (let i = 0; i < 60 && w.player === player; i++) stepWorld(w, NO_INPUT);
   assert.equal(w.lives, 1);
@@ -146,24 +147,34 @@ test("unlimited stars still costs a life on falling out of the arena and resets 
   assert.equal(w.arena?.boss?.hp, BOSS_HP);
 });
 
-test("unlimited stars keeps 0 or 15 stars on Boss projectile contact", () => {
-  for (const medals of [0, 15]) {
-    const w = arenaWorld("lantern_owl");
-    const arena = w.arena!;
-    arena.phase = "fight";
-    arena.frames = 1;
-    const boss = arena.boss = new LanternOwl();
-    boss.projectiles.push(new Lightning(64, 60, 0));
-    w.camera = 0;
-    w.unlimitedStars = true;
-    w.medals = medals;
-    Object.assign(w.player, { state: "fall", x: 64, y: 60, vy: 1 });
-    stepWorld(w, NO_INPUT);
-    assert.equal(w.medals, medals);
-    assert.deepEqual([w.player.state, w.player.vy, w.player.blink], ["hurt", HURT_SPEED, BLINK_TICKS]);
-    assert.deepEqual(w.coins, []);
-    assert.deepEqual(w.sounds, ["hurt"]);
-  }
+function worldWithIncomingLightning(medals: number) {
+  const w = arenaWorld("lantern_owl");
+  w.medals = medals;
+  const arena = w.arena!;
+  arena.phase = "fight";
+  arena.frames = 1;
+  const boss = arena.boss = new LanternOwl();
+  boss.projectiles.push(new Lightning(64, 60, 0));
+  w.camera = 0;
+  Object.assign(w.player, { state: "fall", x: 64, y: 60, vy: 1 });
+  return w;
+}
+
+test("Boss projectile contact causes hurt and scatters stars when the player has stars", () => {
+  const w = worldWithIncomingLightning(15);
+  stepWorld(w, NO_INPUT);
+  assert.equal(w.medals, 5);
+  assert.deepEqual([w.player.state, w.player.vy, w.player.blink], ["hurt", HURT_SPEED, BLINK_TICKS]);
+  assert.equal(w.coins.length, 10);
+  assert.deepEqual(w.sounds, ["hurt", "medal_scatter"]);
+});
+
+test("Boss projectile contact kills a player holding zero stars", () => {
+  const w = worldWithIncomingLightning(0);
+  stepWorld(w, NO_INPUT);
+  assert.deepEqual([w.player.state, w.player.vy, w.medals], ["dead", DEATH_SPEED, 0]);
+  assert.deepEqual(w.coins, []);
+  assert.deepEqual(w.sounds, ["death"]);
 });
 
 test("Dandelion arrives at y=34, reverses beyond x=25 and refills four type-10 slots after 81 ticks", () => {
