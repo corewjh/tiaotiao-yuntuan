@@ -180,12 +180,13 @@ def pack_atlas(sprites, entries, width=ATLAS_WIDTH, gutter=GUTTER):
 
 
 def write_atlas(stem, sprites, entries, *, width=ATLAS_WIDTH, gutter=GUTTER, aliases=None, extra_frame=None,
-                output=OUTPUT):
+                output=OUTPUT, dithering=None):
     atlas, frames = pack_atlas(sprites, entries, width, gutter)
     for name, source in (aliases or {}).items():
         frames[name] = frames[source]
     path = output / f"{stem}.png"
-    dithering = 0.8 if stem.startswith("atlas_parallax") else 0.4
+    if dithering is None:
+        dithering = 0.8 if stem.startswith("atlas_parallax") else 0.4
     packed = quantize_pil_image(atlas, dithering_level=dithering)
     if extra_frame is not None:
         name, image = extra_frame
@@ -515,9 +516,18 @@ def build_character_atlas():
     entries = json.loads((ART / "prompts.json").read_text(encoding="utf-8"))["characterAssets"]
     sprites = {name: sprite(open_rgba(ART / "source" / f"{name}.png"), name, entry)
                for name, entry in entries.items()}
-    frames = write_atlas("atlas_chars", sprites, entries)
+    # Error diffusion can introduce colored pixels outside the source sprite edges.
+    frames = write_atlas("atlas_chars", sprites, entries, dithering=0)
+    path = OUTPUT / "atlas_chars.png"
+    with Image.open(path) as atlas:
+        if atlas.mode != "P" or "transparency" not in atlas.info:
+            raise ValueError("atlas_chars must be a transparent palette PNG")
+    for name in ("fx_curse_0", "fx_curse_1"):
+        alpha = frames[name].getchannel("A")
+        if not any(0 < value < 255 for value in alpha.getdata()):
+            raise ValueError(f"{name}: the quantized glow must keep partial transparency")
     character_contact_sheet(frames)
-    print(f"atlas_chars: {len(frames)} frames")
+    print(f"atlas_chars: {len(frames)} frames, {path.stat().st_size:,} bytes (transparent palette)")
 
 
 def character_contact_sheet(frames):
