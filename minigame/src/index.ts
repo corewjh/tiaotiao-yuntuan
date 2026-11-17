@@ -6,6 +6,7 @@ import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
 import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
 import type { World } from "./core/types.ts";
 import { createWorld } from "./core/world.ts";
+import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
 import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadProgress, saveAutoDoubleJump, saveCharacters, saveControlScheme,
@@ -37,6 +38,7 @@ const selection: Selection = { page: 0, unlockAll: false, showFinalRequirements:
 let scene: Scene = "loading";
 let level = LEVELS[0];
 let world: World | null = null;
+let levelSession: LevelSession | null = null;
 let retryLevel: number | null = null;
 let visible = true;
 let controlPanel = false;
@@ -87,6 +89,7 @@ async function startLevel(id: number) {
   if (!selected || (!progress[id].unlocked && !selection.unlockAll)) return;
   scene = "loading";
   world = null;
+  levelSession = new LevelSession();
   retryLevel = null;
   controls.reset();
   if (selected.kind === "boss") {
@@ -103,7 +106,7 @@ async function startLevel(id: number) {
   level = selected;
   selection.page = level.world - 1;
   world = createWorld(level.rows, undefined, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null,
-    selection.devCharacter ?? characters.character);
+    selection.devCharacter ?? characters.character, levelSession);
   world.paused = !visible;
   scene = "playing";
   accumulator = 0;
@@ -177,6 +180,7 @@ function choose(action: Action) {
     selection.showFinalRequirements = action === "selectFinalRequirements";
     selection.lockedCharacterHint = null;
     world = null;
+    levelSession = null;
     void audio.setMusic("title");
     // Warm up the portrait atlases in the background. Entering a Boss stage still awaits its assets.
     void art.loadBoss().catch(() => {});
@@ -184,6 +188,7 @@ function choose(action: Action) {
     scene = "title";
     titleTime = 0;
     world = null;
+    levelSession = null;
     void audio.setMusic("title");
   } else {
     void startLevel(action === "retry" ? retryLevel ?? level.id : action);

@@ -101,7 +101,8 @@ export abstract class Boss {
   }
 
   protected canReceiveContact(player: Player) {
-    return !player.landed && (this.canHitBody(player) || player.state === "fall");
+    // TODO(verify): [本作] GAME_RULES §7. Flashing players pass through the body and attacks.
+    return player.blink === 0 && !player.landed && (this.canHitBody(player) || player.state === "fall");
   }
 
   protected spawnMinions(count: number, plan: (index: number) => [number, number, number, number]) {

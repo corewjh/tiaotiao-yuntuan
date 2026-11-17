@@ -1,5 +1,5 @@
 import {
-  CHARACTER, COMBO_LABEL, ENEMY_HIT_TURN, HUD_FLASH_PERIOD, INVINCIBLE_FLASH_BELOW, INVINCIBLE_TICKS,
+  ARENA_CLOUD_TICKS, CHARACTER, COMBO_LABEL, ENEMY_HIT_TURN, HUD_FLASH_PERIOD, INVINCIBLE_FLASH_BELOW, INVINCIBLE_TICKS,
   JOYSTICK, LAND_BASE, MARKER, MAX_CROWNS, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
   RING_BREAK_TICKS, SPRING_PRESSED_TICKS, VANISH_TICKS, VANISH_VISIBLE_TICKS, VIEW, WARNING_SECONDS,
 } from "../core/constants.ts";
@@ -187,6 +187,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   const camera = tween(world.previousCamera, world.camera, alpha);
 
   const p = world.player;
+  if (world.arenaCloud) {
+    ctx.save();
+    ctx.globalAlpha = world.arenaCloud.ticks / ARENA_CLOUD_TICKS;
+    art.sprite(ctx, "plat_normal", world.arenaCloud.x * SX, (world.arenaCloud.y - camera) * SY);
+    ctx.restore();
+  }
   for (const obj of world.objects) drawObject(ctx, art, obj, camera, alpha, p.state === "rise", world.tick);
   const boss = world.arena?.boss;
   if (boss) {

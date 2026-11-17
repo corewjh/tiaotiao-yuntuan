@@ -1,6 +1,7 @@
 import type { CHARACTER, PLAYER_BOX_PIXELS } from "./constants.ts";
 import type { Arena } from "./boss/arena.ts";
 import type { Boss } from "./boss/boss.ts";
+import type { LevelSession } from "./session.ts";
 
 export type JumpDirection = "L" | "M" | "R";
 export interface InputSnapshot {
@@ -89,6 +90,8 @@ export interface Settlement {
 }
 
 export interface World {
+  readonly session: LevelSession;
+  arenaCloud: { x: number; y: number; ticks: number } | null;
   readonly character: CharacterId;
   rows: LevelRows;
   player: Player;

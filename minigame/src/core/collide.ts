@@ -12,6 +12,9 @@ import type { World, StageObject } from "./types.ts";
 export function enterDeath(world: World) {
   const p = world.player;
   if (p.state === "dead") return;
+  if (world.arena?.phase === "fight" && world.arena.boss) {
+    world.session.bossHp = world.arena.boss.hp;
+  }
   p.state = "dead";
   p.vy = DEATH_SPEED;
   p.age = 0;
@@ -20,6 +23,8 @@ export function enterDeath(world: World) {
 }
 
 export function hurt(world: World) {
+  // TODO(verify): [本作] GAME_RULES §7. Blink protects against every damage source.
+  if (world.player.blink > 0 || world.player.state === "dead") return;
   if (world.medals === 0) {
     enterDeath(world);
     return;
@@ -145,7 +150,7 @@ export function collide(world: World, objects: readonly StageObject[] = world.ob
         world.score += pointsForRing(Math.abs(p.x - (obj.x + Math.floor(width / 2))));
         world.sounds.push("ring_score");
       }
-    } else if (isEnemy(obj.type) && inside(quarter)) {
+    } else if (isEnemy(obj.type) && p.blink === 0 && inside(quarter)) {
       if ((rising && overlapsFromBelow) || (falling && inLandingWindow && invincible)) {
         knockEnemy(world, obj);
         // c.java:375–380 grants contact chain scoring in climbing state 14.

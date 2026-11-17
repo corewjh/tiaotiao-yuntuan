@@ -71,6 +71,9 @@ export const BLINK_TICKS = 50;
 export const HURT_SPEED = -6;
 export const DEATH_SPEED = -13;
 export const DEATH_MARGIN = 20;
+// TODO(verify): [本作] M2.6, GAME_RULES §7 / BOSSES §1.
+export const HURT_RUN = RUN / 2;
+export const ARENA_CLOUD_TICKS = 10;
 export const MEDAL_LOSS = 10;
 export const SMALL_SCATTER = 4;
 export const INITIAL_LIVES = 3;

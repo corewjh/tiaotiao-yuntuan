@@ -163,7 +163,6 @@ test("falling side contact is harmless, but feet in the window trigger 15-unit h
   step(w);
   assert.equal(w.medals, 6);
   pose(w, 48, 297, "fall", 5);
-  w.player.blink = 20; // Enemy checks do not honor spike protection.
   step(w);
   assert.equal(w.player.y, 302);
   assert.equal(w.player.state, "hurt");

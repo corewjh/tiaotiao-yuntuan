@@ -1,5 +1,5 @@
 import {
-  AUTO_RISE_STEP, CHARACTER, COAST_DECAY, COAST_INTERVAL, FALL_CAP, GRAVITY, JUMP, ORIGINAL_HEIGHT,
+  AUTO_RISE_STEP, CHARACTER, COAST_DECAY, COAST_INTERVAL, FALL_CAP, GRAVITY, HURT_RUN, JUMP, ORIGINAL_HEIGHT,
   ORIGINAL_WIDTH, PINK_INVINCIBLE_JUMP, PLAYER_BOX_PIXELS, RUN, TAKEOFF_SPEED_FRAMES, VIEW, WALK,
 } from "./constants.ts";
 import type { CharacterId, InputSnapshot, Player } from "./types.ts";
@@ -70,6 +70,8 @@ function moveHorizontally(player: Player, input: Readonly<InputSnapshot>, tick: 
       move = player.coast;
     }
   }
+  // TODO(verify): [本作] GAME_RULES §7. Keep press/coast timing; cap only state 11.
+  if (player.state === "hurt") move = Math.max(-HURT_RUN, Math.min(HURT_RUN, move));
   if (move !== 0) player.facing = move < 0 ? -1 : 1;
   const x = player.x + move;
   player.x = Math.max(0, Math.min(VIEW, x));

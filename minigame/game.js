@@ -101,6 +101,8 @@
   var HURT_SPEED = -6;
   var DEATH_SPEED = -13;
   var DEATH_MARGIN = 20;
+  var HURT_RUN = RUN / 2;
+  var ARENA_CLOUD_TICKS = 10;
   var MEDAL_LOSS = 10;
   var SMALL_SCATTER = 4;
   var INITIAL_LIVES = 3;
@@ -524,6 +526,7 @@
         move = player.coast;
       }
     }
+    if (player.state === "hurt") move = Math.max(-HURT_RUN, Math.min(HURT_RUN, move));
     if (move !== 0) player.facing = move < 0 ? -1 : 1;
     const x = player.x + move;
     player.x = Math.max(0, Math.min(VIEW, x));
@@ -571,8 +574,12 @@
 
   // minigame/src/core/collide.ts
   function enterDeath(world2) {
+    var _a3;
     const p = world2.player;
     if (p.state === "dead") return;
+    if (((_a3 = world2.arena) == null ? void 0 : _a3.phase) === "fight" && world2.arena.boss) {
+      world2.session.bossHp = world2.arena.boss.hp;
+    }
     p.state = "dead";
     p.vy = DEATH_SPEED;
     p.age = 0;
@@ -580,6 +587,7 @@
     world2.sounds.push("death");
   }
   function hurt(world2) {
+    if (world2.player.blink > 0 || world2.player.state === "dead") return;
     if (world2.medals === 0) {
       enterDeath(world2);
       return;
@@ -695,7 +703,7 @@
           world2.score += pointsForRing(Math.abs(p.x - (obj.x + Math.floor(width / 2))));
           world2.sounds.push("ring_score");
         }
-      } else if (isEnemy(obj.type) && inside2(quarter)) {
+      } else if (isEnemy(obj.type) && p.blink === 0 && inside2(quarter)) {
         if (rising && overlapsFromBelow || falling && inLandingWindow && invincible) {
           knockEnemy(world2, obj);
           if (((_a3 = world2.arena) == null ? void 0 : _a3.phase) !== "fight") addEnemyScore(world2);
@@ -769,6 +777,13 @@
       return false;
     });
   }
+
+  // minigame/src/core/session.ts
+  var LevelSession = class {
+    constructor() {
+      this.bossHp = null;
+    }
+  };
 
   // minigame/src/core/boss/boss.ts
   var BOSS_HP = 60;
@@ -847,7 +862,7 @@
       return false;
     }
     canReceiveContact(player) {
-      return !player.landed && (this.canHitBody(player) || player.state === "fall");
+      return player.blink === 0 && !player.landed && (this.canHitBody(player) || player.state === "fall");
     }
     spawnMinions(count, plan) {
       for (let i = 0; i < count; i++) {
@@ -1407,7 +1422,7 @@
     const { width } = objectBox(platform2.type);
     return spawnPlayer(platform2.x + Math.floor(width / 2), platform2.y + LAND_BASE, character);
   }
-  function createWorld(rows, random = Math.random, boss = null, character = CHARACTER.white) {
+  function createWorld(rows, random = Math.random, boss = null, character = CHARACTER.white, session = new LevelSession()) {
     var _a3, _b3, _c, _d;
     const objects = createObjects(rows);
     const player = playerAtMarker(objects, MARKER.start, character);
@@ -1417,7 +1432,11 @@
     const cameraTop = Math.max(0, top - VIEW);
     const camera = Math.max(cameraTop, player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
     const mapHeight = camera - cameraTop + VIEW;
+    const arena = createArena(boss);
+    if ((arena == null ? void 0 : arena.boss) && session.bossHp !== null) arena.boss.hp = session.bossHp;
     return {
+      session,
+      arenaCloud: null,
       character,
       rows,
       objects,
@@ -1426,7 +1445,7 @@
       goal,
       autoRiseLine,
       autoRiseUsed: false,
-      arena: createArena(boss),
+      arena,
       finishOnGoalLanding: boss === null && autoRiseLine !== null,
       camera,
       previousCamera: camera,
@@ -1455,6 +1474,7 @@
   function loseLife(world2) {
     world2.extraLifeAwarded = false;
     world2.curseShots = [];
+    world2.arenaCloud = null;
     if (--world2.lives === 0) {
       world2.result = "gameover";
       world2.sounds.push("gameover");
@@ -1464,6 +1484,7 @@
     if (world2.arena) {
       if (world2.arena.phase === "fight") world2.checkpoint = MARKER.upperCheckpoint;
       resetArena(world2.arena);
+      if (world2.arena.boss && world2.session.bossHp !== null) world2.arena.boss.hp = world2.session.bossHp;
     }
     world2.player = playerAtMarker(world2.objects, world2.checkpoint, world2.character);
     world2.camera = Math.max(world2.cameraTop, world2.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
@@ -1508,6 +1529,7 @@
     }
     if (p.invincible > 0) p.invincible--;
     if (p.blink > 0) p.blink--;
+    if (world2.arenaCloud && --world2.arenaCloud.ticks === 0) world2.arenaCloud = null;
     if (world2.extraLifeFlash > 0) world2.extraLifeFlash--;
     advanceEffects(world2);
     const magnet = attractsMedals(p);
@@ -1559,12 +1581,21 @@
           world2.autoRiseUsed = true;
         }
         world2.camera = Math.max(world2.cameraTop, Math.min(world2.camera, p.y - VIEW * CAMERA_LINE));
-        if (p.y > world2.camera + VIEW + DEATH_MARGIN) enterDeath(world2);
+        if (p.y > world2.camera + VIEW + DEATH_MARGIN) {
+          if ((arena == null ? void 0 : arena.phase) === "fight" && (p.state === "fall" || p.state === "hurt")) {
+            const y = world2.camera + VIEW - objectBox(OBJECT.platform).height;
+            world2.arenaCloud = { x: p.x, y, ticks: ARENA_CLOUD_TICKS };
+            p.y = y + PLATFORM_OFFSET + LAND_BASE;
+            startBounce(p, "rise");
+            world2.sounds.push("spring");
+          } else enterDeath(world2);
+        }
       }
       if (arena && world2.player.state !== "dead") {
         if (entering) {
           if (arena.frames === ENTRY_FRAME) {
             (_a3 = arena.boss) != null ? _a3 : arena.boss = new arena.create();
+            if (world2.session.bossHp !== null) arena.boss.hp = world2.session.bossHp;
             arena.phase = "fight";
             arena.frames = 0;
           }
@@ -4991,6 +5022,12 @@
     var _a3, _b3;
     const camera = tween(world2.previousCamera, world2.camera, alpha);
     const p = world2.player;
+    if (world2.arenaCloud) {
+      ctx2.save();
+      ctx2.globalAlpha = world2.arenaCloud.ticks / ARENA_CLOUD_TICKS;
+      art2.sprite(ctx2, "plat_normal", world2.arenaCloud.x * SX, (world2.arenaCloud.y - camera) * SY);
+      ctx2.restore();
+    }
     for (const obj of world2.objects) drawObject(ctx2, art2, obj, camera, alpha, p.state === "rise", world2.tick);
     const boss = (_a3 = world2.arena) == null ? void 0 : _a3.boss;
     if (boss) {
@@ -5420,6 +5457,7 @@
   var scene = "loading";
   var level = LEVELS[0];
   var world = null;
+  var levelSession = null;
   var retryLevel = null;
   var visible = true;
   var controlPanel = false;
@@ -5482,6 +5520,7 @@
     if (!selected || !progress[id].unlocked && !selection.unlockAll) return;
     scene = "loading";
     world = null;
+    levelSession = new LevelSession();
     retryLevel = null;
     controls.reset();
     if (selected.kind === "boss") {
@@ -5501,7 +5540,8 @@
       level.rows,
       void 0,
       level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null,
-      (_a3 = selection.devCharacter) != null ? _a3 : characters.character
+      (_a3 = selection.devCharacter) != null ? _a3 : characters.character,
+      levelSession
     );
     world.paused = !visible;
     scene = "playing";
@@ -5572,6 +5612,7 @@
       selection.showFinalRequirements = action === "selectFinalRequirements";
       selection.lockedCharacterHint = null;
       world = null;
+      levelSession = null;
       void audio.setMusic("title");
       void art.loadBoss().catch(() => {
       });
@@ -5579,6 +5620,7 @@
       scene = "title";
       titleTime = 0;
       world = null;
+      levelSession = null;
       void audio.setMusic("title");
     } else {
       void startLevel(action === "retry" ? retryLevel != null ? retryLevel : level.id : action);
