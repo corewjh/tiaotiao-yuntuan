@@ -7,7 +7,7 @@ import { collide, enterDeath } from "./collide.ts";
 import { advanceEffects } from "./effects.ts";
 import { advanceObject, createObjects, isPlatform, objectBox } from "./objects.ts";
 import { spawnPlayer, stepPlayer } from "./player.ts";
-import { advanceSettlement, scoreOnClear } from "./score.ts";
+import { advanceSettlement, scoreOnClear, takeNewFriendSound } from "./score.ts";
 import type { CharacterId, InputSnapshot, LevelRows, World } from "./types.ts";
 import type { BossId } from "./boss/animation.ts";
 import { BOSS_EXIT_FRAMES, createArena, ENTRY_CAMERA_STEP, ENTRY_FRAME, resetArena } from "./boss/arena.ts";
@@ -74,6 +74,8 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   if (world.paused) return;
   if (world.settlement) {
     if (advanceSettlement(world.settlement)) world.sounds.push("score_roll");
+    const newFriend = takeNewFriendSound(world.settlement);
+    if (newFriend) world.sounds.push(newFriend);
     return;
   }
   if (world.result === "gameover") return;

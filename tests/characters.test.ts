@@ -92,11 +92,13 @@ test("Egg locks once, steers at four units per tick after invincibility, and kno
   world.player.invincible = 2;
   stepWorld(world, NO_INPUT);
   assert.equal(world.curseShots.length, 1);
+  assert.deepEqual(world.sounds, ["curse_fire"]);
   const shot = world.curseShots[0];
   assert.deepEqual([shot.px, shot.py, shot.x, shot.y], [64, 64, 68, 66]);
   assert.equal(shot.target, enemy);
   stepWorld(world, NO_INPUT);
   assert.equal(world.player.invincible, 0);
+  assert.deepEqual(world.sounds, []);
   assert.deepEqual([shot.x, shot.y], [72, 68]);
   for (let tick = 0; tick < 20 && !enemy.hit; tick++) stepWorld(world, NO_INPUT);
   assert.deepEqual(enemy.hit, { age: 0, vx: 3, vy: -12 });
@@ -126,6 +128,7 @@ test("Egg locks summoned minions and does not lock a Boss body or its shots", ()
   boss.projectiles.push(new Lightning(88, 36, 0));
   stepWorld(world, NO_INPUT);
   assert.equal(world.curseShots.length, 3);
+  assert.deepEqual(world.sounds, ["curse_fire", "curse_fire", "curse_fire"]);
   assert.deepEqual(world.curseShots.map(shot => shot.target), boss.minions);
   assert.equal(boss.projectiles.length, 1);
   assert.equal(boss.hp, 60);

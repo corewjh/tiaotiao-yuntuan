@@ -47,6 +47,7 @@ function lockEnemy(world: World, target: StageObject, boss: Boss | null) {
   // q.java:344–352 marks the target for its lifetime and launches from the player's feet.
   target.curseLocked = true;
   world.curseShots.push({ x, y, px: x, py: y, target, boss });
+  world.sounds.push("curse_fire"); // CHARACTERS §5b adds a cue to the launch in q.java:350–352.
 }
 
 export function advanceCurseShots(world: World) {

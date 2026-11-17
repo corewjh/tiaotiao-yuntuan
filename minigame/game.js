@@ -377,6 +377,11 @@
   function visibleNewFriend(score) {
     return !isScoreRolling(score) && shownCrowns(score) >= score.crowns ? score.newFriend : void 0;
   }
+  function takeNewFriendSound(score) {
+    if (score.newFriendSoundPlayed || visibleNewFriend(score) === void 0) return null;
+    score.newFriendSoundPlayed = true;
+    return "new_friend";
+  }
   function fastForwardSettlement(score) {
     score.crownRevealTicks = score.crowns * CROWN_REVEAL_TICKS;
     if (!isScoreRolling(score)) return null;
@@ -736,6 +741,7 @@
     const { x, y } = world2.player;
     target.curseLocked = true;
     world2.curseShots.push({ x, y, px: x, py: y, target, boss });
+    world2.sounds.push("curse_fire");
   }
   function advanceCurseShots(world2) {
     var _a3;
@@ -1477,6 +1483,8 @@
     if (world2.paused) return;
     if (world2.settlement) {
       if (advanceSettlement(world2.settlement)) world2.sounds.push("score_roll");
+      const newFriend = takeNewFriendSound(world2.settlement);
+      if (newFriend) world2.sounds.push(newFriend);
       return;
     }
     if (world2.result === "gameover") return;
@@ -5517,6 +5525,8 @@
       if (!(world == null ? void 0 : world.settlement)) return;
       const sound = fastForwardSettlement(world.settlement);
       if (sound) audio.play(sound);
+      const newFriend = takeNewFriendSound(world.settlement);
+      if (newFriend) audio.play(newFriend);
       return;
     }
     if (action === "controls" || action === "closeControls") {

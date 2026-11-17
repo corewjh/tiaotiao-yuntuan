@@ -61,7 +61,7 @@ export interface StageObject {
 export type WorldSound =
   | "jump" | "double_jump" | "spring" | "boost" | "ring_score" | "medal" | "enemy_hit"
   | "hurt" | "medal_scatter" | "vanish" | "spike" | "inv_get" | "extra_life" | "time_warn"
-  | "death" | "clear" | "gameover" | "score_roll";
+  | "death" | "clear" | "gameover" | "score_roll" | "curse_fire" | "new_friend";
 export type LevelRows = readonly (readonly number[])[];
 export interface ScreenPoint { x: number; y: number; px: number; py: number }
 export interface CurseShot extends ScreenPoint {
@@ -75,6 +75,7 @@ export interface ComboLabel extends ScreenPoint { points: number; age: number; v
 
 export interface Settlement {
   newFriend?: CharacterId;
+  newFriendSoundPlayed?: boolean;
   processScore: number;
   medals: number;
   timeBonus: number;

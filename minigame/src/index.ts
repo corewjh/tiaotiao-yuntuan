@@ -3,7 +3,7 @@ import { BOSS_ORDER } from "./core/boss/animation.ts";
 import { selectCharacter, unlockCharacter } from "./core/characterProgress.ts";
 import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
-import { fastForwardSettlement } from "./core/score.ts";
+import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
 import type { World } from "./core/types.ts";
 import { createWorld } from "./core/world.ts";
 import { Controller } from "./input/controller.ts";
@@ -131,6 +131,8 @@ function choose(action: Action) {
     if (!world?.settlement) return;
     const sound = fastForwardSettlement(world.settlement);
     if (sound) audio.play(sound);
+    const newFriend = takeNewFriendSound(world.settlement);
+    if (newFriend) audio.play(newFriend);
     return;
   }
   if (action === "controls" || action === "closeControls") {
