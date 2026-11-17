@@ -110,6 +110,7 @@ id：dandelion、lantern_owl、lotus_bell、conch、gloom_cloud、bubble_whale�
 | `ui_icon_medal` `ui_icon_life` `ui_icon_time` `ui_icon_pause` | HUD 图标 |
 | `ui_joy_base` `ui_joy_knob` `ui_joy_dir` | 摇杆底盘、摇杆头、左/中/右二段跳方向提示 |
 | `ui_lock` `ui_star` | 选关页锁和标记（如需要） |
+| `ui_crown_on` `ui_crown_off` | 结算和选关共用的王冠位。亮态金黄，暗态灰蓝。透明背景，64 × 48 px，中心锚点，收入 `atlas_ui`。风格参照 `art/style/icon_1024.png` |
 | `ui_icon_music_on` `ui_icon_music_off` | 音乐开关：音符/喇叭图标；关闭态在同一图标上加斜杠禁止标志。与其他 HUD 图标同尺寸同风格 |
 | `ui_progress_track` `ui_progress_fill` `ui_progress_marker` | 右侧高度进度条：竖向细槽（约半屏高）、填充、小云团子头像标记 |
 | `ui_inv_track` `ui_inv_fill` | 顶部无敌计时条：横向槽和填充（彩虹/星光感，与光球呼应） |

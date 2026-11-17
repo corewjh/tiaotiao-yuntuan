@@ -1,6 +1,6 @@
 import {
   COMBO_LABEL, ENEMY_HIT_TURN, HUD_FLASH_PERIOD, INVINCIBLE_FLASH_BELOW, INVINCIBLE_TICKS,
-  JOYSTICK, LAND_BASE, MARKER, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
+  JOYSTICK, LAND_BASE, MARKER, MAX_CROWNS, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
   RING_BREAK_TICKS, SPRING_PRESSED_TICKS, VANISH_TICKS, VANISH_VISIBLE_TICKS, VIEW, WARNING_SECONDS,
 } from "../core/constants.ts";
 import { isEnemy, isPlatform, objectBox } from "../core/objects.ts";
@@ -104,6 +104,15 @@ export function text(ctx: CanvasRenderingContext2D, label: string, x: number, y:
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(label, x, y);
+}
+
+export function drawCrowns(ctx: CanvasRenderingContext2D, art: Artwork, lit: number,
+                           x: number, y: number, width: number) {
+  const spacing = width * 1.18; // TODO(verify): crown spacing on small screens.
+  for (let slot = 0; slot < MAX_CROWNS; slot++) {
+    const frame = slot < lit ? "ui_crown_on" : "ui_crown_off";
+    art.sprite(ctx, frame, x + (slot - (MAX_CROWNS - 1) / 2) * spacing, y, width);
+  }
 }
 
 function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number) {

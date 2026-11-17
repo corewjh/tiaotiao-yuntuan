@@ -1,3 +1,4 @@
+import { CROWN_CLEAR_COUNT, CROWN_COLLECTION_COUNT, MAX_CROWNS } from "./constants.ts";
 import { LEVELS } from "./levels.ts";
 import type { Settlement } from "./types.ts";
 
@@ -6,13 +7,14 @@ interface LevelProgress {
   cleared: boolean;
   collected: boolean;
   bestScore: number;
+  bestCrowns: number;
 }
 
 export type CampaignProgress = Record<number, LevelProgress>;
 export const FINAL_LEVEL_ID = LEVELS[LEVELS.length - 1].id;
 
-export function missingFinalCollections(progress: CampaignProgress) {
-  return LEVELS.slice(0, -1).filter(level => !progress[level.id].collected);
+export function missingFinalCrowns(progress: CampaignProgress) {
+  return LEVELS.slice(0, -1).filter(level => progress[level.id].bestCrowns < CROWN_COLLECTION_COUNT);
 }
 
 export function restoreProgress(saved?: unknown): CampaignProgress {
@@ -21,27 +23,33 @@ export function restoreProgress(saved?: unknown): CampaignProgress {
   const progress: CampaignProgress = {};
   for (const { id } of LEVELS) {
     const entry = entries[id];
-    const collected = entry?.collected === true;
-    const cleared = collected || entry?.cleared === true;
+    const legacyCleared = entry?.cleared === true ? CROWN_CLEAR_COUNT : 0;
+    const legacyCrowns = entry?.collected === true ? CROWN_COLLECTION_COUNT : legacyCleared;
+    const savedCrowns = entry?.bestCrowns ?? 0;
+    const validCrowns = Number.isInteger(savedCrowns) && savedCrowns >= 0 && savedCrowns <= MAX_CROWNS ? savedCrowns : 0;
+    const bestCrowns = Math.max(legacyCrowns, validCrowns);
     const best = entry?.bestScore ?? 0;
     progress[id] = {
       unlocked: id === LEVELS[0].id || entry?.unlocked === true,
-      cleared, collected,
+      cleared: bestCrowns > 0,
+      collected: bestCrowns >= CROWN_COLLECTION_COUNT,
+      bestCrowns,
       bestScore: Number.isSafeInteger(best) && best > 0 ? best : 0,
     };
   }
-  progress[FINAL_LEVEL_ID].unlocked = missingFinalCollections(progress).length === 0;
+  progress[FINAL_LEVEL_ID].unlocked = missingFinalCrowns(progress).length === 0;
   return progress;
 }
 
-export function recordClear(progress: CampaignProgress, id: number, result: Pick<Settlement, "collectionComplete" | "total">) {
+export function recordClear(progress: CampaignProgress, id: number, result: Pick<Settlement, "crowns" | "total">) {
   const entry = progress[id];
   // x.java:3640–3663 keeps the best score, records collection and advances unlocks.
   entry.cleared = true;
-  entry.collected ||= result.collectionComplete;
+  entry.bestCrowns = Math.max(entry.bestCrowns, result.crowns);
+  entry.collected = entry.bestCrowns >= CROWN_COLLECTION_COUNT;
   entry.bestScore = Math.max(entry.bestScore, result.total);
   const next = LEVELS[LEVELS.findIndex(level => level.id === id) + 1];
   if (next && next.id !== FINAL_LEVEL_ID) progress[next.id].unlocked = true;
-  // LEVELS.md §4 adapts the original collection check (x.java:3920–3930) to all 23 earlier stages.
-  progress[FINAL_LEVEL_ID].unlocked = missingFinalCollections(progress).length === 0;
+  // GAME_RULES §8: The two-crown gate preserves the original collection requirement.
+  progress[FINAL_LEVEL_ID].unlocked = missingFinalCrowns(progress).length === 0;
 }

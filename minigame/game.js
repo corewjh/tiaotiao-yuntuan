@@ -109,6 +109,11 @@
   var ENEMY_POINTS = 2e3;
   var TIME_BONUS_MAX = 12e3;
   var TIME_BONUS_PER_SECOND = 100;
+  var CROWN_TIME_SECONDS = 120;
+  var CROWN_CLEAR_COUNT = 1;
+  var CROWN_COLLECTION_COUNT = 2;
+  var MAX_CROWNS = 3;
+  var CROWN_REVEAL_TICKS = 4;
   var FINISH_FRAMES = 33;
   var CHECKPOINT_CAMERA_LINE = 0.9;
   var COMBO_LABEL = { offset: 26, velocity: -20, gravity: 5, visible: 30 };
@@ -191,36 +196,41 @@
 
   // minigame/src/core/progress.ts
   var FINAL_LEVEL_ID = LEVELS[LEVELS.length - 1].id;
-  function missingFinalCollections(progress2) {
-    return LEVELS.slice(0, -1).filter((level2) => !progress2[level2.id].collected);
+  function missingFinalCrowns(progress2) {
+    return LEVELS.slice(0, -1).filter((level2) => progress2[level2.id].bestCrowns < CROWN_COLLECTION_COUNT);
   }
   function restoreProgress(saved) {
-    var _a3;
+    var _a3, _b3;
     const entries = saved !== null && typeof saved === "object" ? saved : {};
     const progress2 = {};
     for (const { id } of LEVELS) {
       const entry = entries[id];
-      const collected = (entry == null ? void 0 : entry.collected) === true;
-      const cleared = collected || (entry == null ? void 0 : entry.cleared) === true;
-      const best = (_a3 = entry == null ? void 0 : entry.bestScore) != null ? _a3 : 0;
+      const legacyCleared = (entry == null ? void 0 : entry.cleared) === true ? CROWN_CLEAR_COUNT : 0;
+      const legacyCrowns = (entry == null ? void 0 : entry.collected) === true ? CROWN_COLLECTION_COUNT : legacyCleared;
+      const savedCrowns = (_a3 = entry == null ? void 0 : entry.bestCrowns) != null ? _a3 : 0;
+      const validCrowns = Number.isInteger(savedCrowns) && savedCrowns >= 0 && savedCrowns <= MAX_CROWNS ? savedCrowns : 0;
+      const bestCrowns = Math.max(legacyCrowns, validCrowns);
+      const best = (_b3 = entry == null ? void 0 : entry.bestScore) != null ? _b3 : 0;
       progress2[id] = {
         unlocked: id === LEVELS[0].id || (entry == null ? void 0 : entry.unlocked) === true,
-        cleared,
-        collected,
+        cleared: bestCrowns > 0,
+        collected: bestCrowns >= CROWN_COLLECTION_COUNT,
+        bestCrowns,
         bestScore: Number.isSafeInteger(best) && best > 0 ? best : 0
       };
     }
-    progress2[FINAL_LEVEL_ID].unlocked = missingFinalCollections(progress2).length === 0;
+    progress2[FINAL_LEVEL_ID].unlocked = missingFinalCrowns(progress2).length === 0;
     return progress2;
   }
   function recordClear(progress2, id, result) {
     const entry = progress2[id];
     entry.cleared = true;
-    entry.collected || (entry.collected = result.collectionComplete);
+    entry.bestCrowns = Math.max(entry.bestCrowns, result.crowns);
+    entry.collected = entry.bestCrowns >= CROWN_COLLECTION_COUNT;
     entry.bestScore = Math.max(entry.bestScore, result.total);
     const next = LEVELS[LEVELS.findIndex((level2) => level2.id === id) + 1];
     if (next && next.id !== FINAL_LEVEL_ID) progress2[next.id].unlocked = true;
-    progress2[FINAL_LEVEL_ID].unlocked = missingFinalCollections(progress2).length === 0;
+    progress2[FINAL_LEVEL_ID].unlocked = missingFinalCrowns(progress2).length === 0;
   }
 
   // minigame/src/core/effects.ts
@@ -295,27 +305,40 @@
     return RING_POINTS.find(([limit]) => distance < limit)[1];
   }
   function scoreOnClear(processScore, medals, seconds) {
-    const timeBonus = Math.max(0, TIME_BONUS_MAX - (INITIAL_SECONDS - seconds) * TIME_BONUS_PER_SECOND);
+    const elapsed = INITIAL_SECONDS - seconds;
+    const timeBonus = Math.max(0, TIME_BONUS_MAX - elapsed * TIME_BONUS_PER_SECOND);
+    const collectionComplete = medals >= EXTRA_LIFE_MEDALS;
+    let crowns = CROWN_CLEAR_COUNT;
+    if (collectionComplete) crowns = elapsed <= CROWN_TIME_SECONDS ? MAX_CROWNS : CROWN_COLLECTION_COUNT;
     return {
       processScore,
       medals,
       timeBonus,
       total: processScore + medals * MEDAL_POINTS + timeBonus,
-      collectionComplete: medals >= EXTRA_LIFE_MEDALS,
+      collectionComplete,
+      crowns,
+      crownRevealTicks: 0,
       shownMedals: 0,
       shownTimeBonus: TIME_BONUS_MAX
     };
   }
   function advanceSettlement(score) {
-    const rolling = isScoreRolling(score);
+    if (!isScoreRolling(score)) {
+      score.crownRevealTicks = Math.min(score.crowns * CROWN_REVEAL_TICKS, score.crownRevealTicks + 1);
+      return false;
+    }
     score.shownTimeBonus = Math.max(score.timeBonus, score.shownTimeBonus - TIME_BONUS_PER_SECOND);
     score.shownMedals = Math.min(score.medals, score.shownMedals + 1);
-    return rolling;
+    return true;
   }
   function isScoreRolling(score) {
     return score.shownTimeBonus > score.timeBonus || score.shownMedals < score.medals;
   }
+  function shownCrowns(score) {
+    return Math.floor(score.crownRevealTicks / CROWN_REVEAL_TICKS);
+  }
   function fastForwardSettlement(score) {
+    score.crownRevealTicks = score.crowns * CROWN_REVEAL_TICKS;
     if (!isScoreRolling(score)) return null;
     score.shownTimeBonus = score.timeBonus;
     score.shownMedals = score.medals;
@@ -3590,6 +3613,30 @@
           x: 56,
           y: 19
         }
+      },
+      ui_crown_on: {
+        rect: {
+          x: 488,
+          y: 2,
+          w: 64,
+          h: 48
+        },
+        anchor: {
+          x: 32,
+          y: 24
+        }
+      },
+      ui_crown_off: {
+        rect: {
+          x: 554,
+          y: 2,
+          w: 64,
+          h: 48
+        },
+        anchor: {
+          x: 32,
+          y: 24
+        }
       }
     }
   };
@@ -4088,6 +4135,13 @@
     ctx2.textBaseline = "middle";
     ctx2.fillText(label, x, y);
   }
+  function drawCrowns(ctx2, art2, lit, x, y, width) {
+    const spacing = width * 1.18;
+    for (let slot = 0; slot < MAX_CROWNS; slot++) {
+      const frame2 = slot < lit ? "ui_crown_on" : "ui_crown_off";
+      art2.sprite(ctx2, frame2, x + (slot - (MAX_CROWNS - 1) / 2) * spacing, y, width);
+    }
+  }
   function hud(ctx2, art2, world2, camera) {
     ctx2.fillStyle = "rgba(255,255,255,0.78)";
     ctx2.fillRect(0, 0, DESIGN_WIDTH, 76);
@@ -4266,12 +4320,13 @@
     ctx2.strokeRect(x, y, w, h);
   }
   function drawRequirements(ctx2, art2, progress2) {
-    const missing = missingFinalCollections(progress2);
+    const missing = missingFinalCrowns(progress2);
     ctx2.fillStyle = "rgba(23,28,68,0.55)";
     ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
     art2.panel(ctx2, 62, 180, 644, 652);
     text(ctx2, "\u6700\u7EC8\u5173\u5C1A\u672A\u89E3\u9501", CENTER, 253, 43);
-    text(ctx2, `\u8FD8\u5DEE ${missing.length} \u5173\u5B8C\u6210\u661F\u661F\u6536\u96C6`, CENTER, 324, 30, MUTED);
+    text(ctx2, `\u524D ${LEVELS.length - 1} \u5173\u6BCF\u5173\u81F3\u5C11 ${CROWN_COLLECTION_COUNT} \u9876\u738B\u51A0`, CENTER, 315, 30, MUTED);
+    text(ctx2, `\u8FD8\u5DEE ${missing.length} \u5173`, CENTER, 353, 27, MUTED);
     for (const [index, level2] of missing.entries()) {
       text(ctx2, stageLabel(level2), 174 + index % 4 * 140, 407 + Math.floor(index / 4) * 54, 31);
     }
@@ -4299,7 +4354,7 @@
         if (level2.kind === "boss") text(ctx2, "Boss", 214, y + 77, 26);
       }
       text(ctx2, entry.cleared ? "\u5DF2\u8FC7\u5173" : "\u672A\u8FC7\u5173", 394, y + 33, 30, entry.cleared ? INK2 : MUTED);
-      text(ctx2, entry.collected ? "\u6536\u96C6\u5B8C\u6210" : "\u6536\u96C6\u672A\u5B8C\u6210", 394, y + 72, 27, entry.collected ? INK2 : MUTED);
+      drawCrowns(ctx2, art2, entry.bestCrowns, 394, y + 73, 36);
       text(ctx2, "\u6700\u9AD8\u5206", 580, y + 33, 26, MUTED);
       text(ctx2, entry.cleared ? entry.bestScore.toLocaleString("zh-CN") : "\u2014", 580, y + 72, 30);
     }
@@ -4477,8 +4532,13 @@
       if (!isScoreRolling(settlement)) {
         art2.sprite(ctx2, "txt_total", 221, 609);
         text(ctx2, String(settlement.total), 522, 609, 43);
+        drawCrowns(ctx2, art2, shownCrowns(settlement), CENTER2, 667, 64);
+        if (!settlement.collectionComplete) {
+          text(ctx2, `\u7ED3\u7B97\u65F6\u6301\u6709 ${EXTRA_LIFE_MEDALS} \u9897\u661F\u661F\u53EF\u83B7 ${CROWN_COLLECTION_COUNT} \u9876`, CENTER2, 713, 28);
+        } else if (settlement.crowns < MAX_CROWNS) {
+          text(ctx2, `\u518D\u5FEB\u4E00\u70B9\uFF0C${CROWN_TIME_SECONDS} \u79D2\u5185\u8FC7\u5173`, CENTER2, 713, 28);
+        }
       }
-      art2.sprite(ctx2, settlement.collectionComplete ? "txt_collection_done" : "txt_collection_open", CENTER2, 688);
     } else if (scene2 === "gameover") {
       art2.panel(ctx2, 68, 332, 632, 330);
       art2.sprite(ctx2, "txt_gameover", CENTER2, 438);

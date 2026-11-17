@@ -90,11 +90,13 @@ test("Dandelion starts at 60, is defeated in six hits, and awards exactly 10000 
   arena.phase = "fight";
   arena.frames = 1;
   arena.boss = boss;
+  w.medals = 50;
   Object.assign(w.player, { x: 12, y: 70, state: "standing" });
   for (let i = 0; i < 120 && !w.settlement; i++) stepWorld(w, NO_INPUT);
   assert.equal(w.result, "clear");
   assert.equal(boss.exited, true);
   assert.equal(w.settlement?.processScore, 10_000);
+  assert.equal(w.settlement?.crowns, 3);
 });
 
 test("death in the arena sends the player to -3 and recreates a full-health Boss", () => {

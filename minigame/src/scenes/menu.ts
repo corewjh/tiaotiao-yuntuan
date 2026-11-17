@@ -1,10 +1,10 @@
-import { MEDAL_POINTS } from "../core/constants.ts";
-import { isScoreRolling } from "../core/score.ts";
+import { CROWN_COLLECTION_COUNT, CROWN_TIME_SECONDS, EXTRA_LIFE_MEDALS, MAX_CROWNS, MEDAL_POINTS } from "../core/constants.ts";
+import { isScoreRolling, shownCrowns } from "../core/score.ts";
 import type { Settlement } from "../core/types.ts";
 import type { ControlScheme } from "../input/controller.ts";
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
-import { text } from "../render/renderer.ts";
+import { drawCrowns, text } from "../render/renderer.ts";
 
 export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover";
 export type Action = "start" | "retry" | "select" | "title" | "music" | "pause" | "resume"
@@ -191,8 +191,13 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     if (!isScoreRolling(settlement)) {
       art.sprite(ctx, "txt_total", 221, 609);
       text(ctx, String(settlement.total), 522, 609, 43);
+      drawCrowns(ctx, art, shownCrowns(settlement), CENTER, 667, 64);
+      if (!settlement.collectionComplete) {
+        text(ctx, `结算时持有 ${EXTRA_LIFE_MEDALS} 颗星星可获 ${CROWN_COLLECTION_COUNT} 顶`, CENTER, 713, 28);
+      } else if (settlement.crowns < MAX_CROWNS) {
+        text(ctx, `再快一点，${CROWN_TIME_SECONDS} 秒内过关`, CENTER, 713, 28);
+      }
     }
-    art.sprite(ctx, settlement.collectionComplete ? "txt_collection_done" : "txt_collection_open", CENTER, 688);
   } else if (scene === "gameover") {
     art.panel(ctx, 68, 332, 632, 330);
     art.sprite(ctx, "txt_gameover", CENTER, 438);

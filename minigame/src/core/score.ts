@@ -1,4 +1,5 @@
 import {
+  CROWN_CLEAR_COUNT, CROWN_COLLECTION_COUNT, CROWN_REVEAL_TICKS, CROWN_TIME_SECONDS, MAX_CROWNS,
   ENEMY_POINTS, EXTRA_LIFE_FLASH_FRAMES, EXTRA_LIFE_MEDALS, INITIAL_SECONDS, MEDAL_POINTS, RING_POINTS,
   TIME_BONUS_MAX, TIME_BONUS_PER_SECOND,
 } from "./constants.ts";
@@ -31,26 +32,38 @@ export function pointsForRing(distance: number) {
 
 // x.java:3632–3649 computes the final score using the stopped clock and current holdings.
 export function scoreOnClear(processScore: number, medals: number, seconds: number): Settlement {
-  const timeBonus = Math.max(0, TIME_BONUS_MAX - (INITIAL_SECONDS - seconds) * TIME_BONUS_PER_SECOND);
+  const elapsed = INITIAL_SECONDS - seconds;
+  const timeBonus = Math.max(0, TIME_BONUS_MAX - elapsed * TIME_BONUS_PER_SECOND);
+  const collectionComplete = medals >= EXTRA_LIFE_MEDALS;
+  let crowns = CROWN_CLEAR_COUNT;
+  if (collectionComplete) crowns = elapsed <= CROWN_TIME_SECONDS ? MAX_CROWNS : CROWN_COLLECTION_COUNT;
   return {
     processScore, medals, timeBonus, total: processScore + medals * MEDAL_POINTS + timeBonus,
-    collectionComplete: medals >= EXTRA_LIFE_MEDALS,
+    collectionComplete, crowns, crownRevealTicks: 0,
     shownMedals: 0, shownTimeBonus: TIME_BONUS_MAX,
   };
 }
 
 export function advanceSettlement(score: Settlement) {
-  const rolling = isScoreRolling(score);
+  if (!isScoreRolling(score)) {
+    score.crownRevealTicks = Math.min(score.crowns * CROWN_REVEAL_TICKS, score.crownRevealTicks + 1);
+    return false;
+  }
   score.shownTimeBonus = Math.max(score.timeBonus, score.shownTimeBonus - TIME_BONUS_PER_SECOND);
   score.shownMedals = Math.min(score.medals, score.shownMedals + 1);
-  return rolling;
+  return true;
 }
 
 export function isScoreRolling(score: Readonly<Settlement>) {
   return score.shownTimeBonus > score.timeBonus || score.shownMedals < score.medals;
 }
 
+export function shownCrowns(score: Readonly<Settlement>) {
+  return Math.floor(score.crownRevealTicks / CROWN_REVEAL_TICKS);
+}
+
 export function fastForwardSettlement(score: Settlement): "score_roll" | null {
+  score.crownRevealTicks = score.crowns * CROWN_REVEAL_TICKS;
   if (!isScoreRolling(score)) return null;
   score.shownTimeBonus = score.timeBonus;
   score.shownMedals = score.medals;

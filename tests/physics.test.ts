@@ -6,7 +6,7 @@ import { advanceEffects } from "../minigame/src/core/effects.ts";
 import { LEVELS } from "../minigame/src/core/levels.ts";
 import { isPlatform, objectBox } from "../minigame/src/core/objects.ts";
 import { canDoubleJump, playerBox } from "../minigame/src/core/player.ts";
-import { addMedal, fastForwardSettlement, isScoreRolling, scoreOnClear } from "../minigame/src/core/score.ts";
+import { addMedal, fastForwardSettlement, isScoreRolling, scoreOnClear, shownCrowns } from "../minigame/src/core/score.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { InputSnapshot, LevelRows, PlayerState, World } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
@@ -340,12 +340,35 @@ test("fast-forward completes both rolls with one sound and ignores later blank t
   w.settlement = scoreOnClear(800, 50, 280);
   step(w);
   assert.equal(isScoreRolling(w.settlement), true);
+  assert.equal(shownCrowns(w.settlement), 0);
   assert.equal(fastForwardSettlement(w.settlement), "score_roll");
   assert.deepEqual([w.settlement.shownMedals, w.settlement.shownTimeBonus], [50, 10000]);
   assert.equal(isScoreRolling(w.settlement), false);
+  assert.equal(shownCrowns(w.settlement), 3);
   assert.equal(fastForwardSettlement(w.settlement), null);
   step(w);
   assert.deepEqual(w.sounds, []);
+});
+
+test("crowns light one at a time after the last score tick and can be skipped during the reveal", () => {
+  const w = fixture();
+  w.result = "clear";
+  const settlement = w.settlement = scoreOnClear(0, 50, 300);
+  for (let tick = 0; tick < 50; tick++) {
+    step(w);
+    assert.equal(shownCrowns(settlement), 0);
+  }
+  assert.equal(isScoreRolling(settlement), false);
+  for (const lit of [1, 2]) {
+    for (let tick = 0; tick < 3; tick++) {
+      step(w);
+      assert.equal(shownCrowns(settlement), lit - 1);
+    }
+    step(w);
+    assert.equal(shownCrowns(settlement), lit);
+  }
+  assert.equal(fastForwardSettlement(settlement), null);
+  assert.equal(shownCrowns(settlement), 3);
 });
 
 test("the -4 row starts a controllable automatic rise, and -5 contact starts settlement", () => {
@@ -429,6 +452,16 @@ test("settlement uses process score, medal bonus and nonnegative time bonus, wit
   assert.equal(scoreOnClear(800, 4, 0).total, 1200);
   assert.equal(scoreOnClear(0, 49, 300).collectionComplete, false);
   assert.equal(scoreOnClear(0, 50, 300).collectionComplete, true);
+});
+
+test("crown boundaries are 50 medals and at most 120 elapsed seconds", () => {
+  for (const [medals, elapsed, crowns, timeBonus] of [
+    [49, 119, 1, 100], [49, 120, 1, 0], [49, 121, 1, 0],
+    [50, 119, 3, 100], [50, 120, 3, 0], [50, 121, 2, 0],
+  ]) {
+    const settlement = scoreOnClear(0, medals, INITIAL_SECONDS - elapsed);
+    assert.deepEqual([settlement.crowns, settlement.timeBonus], [crowns, timeBonus]);
+  }
 });
 
 test("clock ticks every 16 frames, then enters the death animation on expiry", () => {
