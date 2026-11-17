@@ -210,7 +210,7 @@ test("lightning hits inside its strict 20-pixel square using the player's feet",
   assert.equal(bolt.hits(w.player), true);
 });
 
-test("Lotus Bell is present at (64,82), opens after waking, and follows the vine's source steps", () => {
+test("Lotus Bell wakes at (64,82) and keeps the whip order with 16 rest ticks after each attack", () => {
   const w = arenaWorld("lotus_bell");
   const boss = w.arena?.boss;
   assert.ok(boss instanceof LotusBell);
@@ -224,14 +224,42 @@ test("Lotus Bell is present at (64,82), opens after waking, and follows the vine
   assert.equal(boss.hazards.length, 0);
   w.player.x = 128;
   boss.step(w, true);
+  const actions = ["attack_a", "attack_d", "attack_a", "attack_d", "attack_b", "attack_c", "attack_b", "attack_c"];
+  const finalFrames = [18, 72, 18, 72, 36, 54, 36, 54];
+  for (const [index, action] of actions.entries()) {
+    assert.equal(boss.animation.action, action);
+    assert.equal(boss.vine.done, false);
+    assert.equal(boss.hazards.length, 0);
+    tickBoss(boss, w, 2);
+    assert.ok(boss.hazards.length > 0);
+    tickBoss(boss, w, 8);
+    assert.equal(boss.vine.done, false);
+    boss.step(w, true);
+    for (let tick = 0; tick < 16; tick++) {
+      assert.equal(boss.vine.done, true);
+      assert.equal(boss.animation.frame, finalFrames[index]);
+      assert.equal(boss.hazards.length, 0);
+      assert.equal(boss.appendageBoxes.length, 0);
+      boss.step(w, true);
+    }
+  }
   assert.equal(boss.animation.action, "attack_a");
-  assert.equal(boss.vine.action, "whip_down_right");
-  assert.equal(boss.hazards.length, 0);
-  tickBoss(boss, w, 2);
-  assert.equal(boss.hazards.length, 3);
-  tickBoss(boss, w, 7);
-  assert.equal(boss.animation.action, "attack_d");
-  assert.equal(boss.vine.action, "whip_down_left");
+  assert.equal(boss.vine.done, false);
+});
+
+test("Lotus Bell's resting body takes a hit and returns to the same resting frame after recovery", () => {
+  const w = arenaWorld("lotus_bell");
+  const boss = new LotusBell();
+  tickBoss(boss, w, 33);
+  assert.equal(boss.vine.done, true);
+  assert.equal(boss.animation.frame, 18);
+  Object.assign(w.player, { x: 64, y: 22, state: "rise", landed: false });
+  boss.step(w, true);
+  assert.equal(boss.hp, 70);
+  assert.equal(boss.animation.action, "hurt");
+  w.player.x = 128;
+  tickBoss(boss, w, 32);
+  assert.equal(boss.animation.frame, 18);
   assert.equal(boss.hazards.length, 0);
 });
 

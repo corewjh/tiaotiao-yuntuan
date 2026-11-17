@@ -47,7 +47,6 @@ export class BossAnimation {
   }
 
   get frame() { return this.data.actions[this.action].steps[this.stepIndex][0]; }
-  get lastStep() { return this.stepIndex === this.data.actions[this.action].steps.length - 1; }
   get duration() { return this.data.actions[this.action].steps.reduce((sum, [, hold]) => sum + hold, 0); }
   get boxes(): BossBox[] {
     return this.data.frames[this.frame].boxes.flatMap((group, index) => {
@@ -61,6 +60,12 @@ export class BossAnimation {
     this.action = action;
     this.stepIndex = this.frameAge = 0;
     this.done = false;
+  }
+
+  holdLastFrame() {
+    this.stepIndex = this.data.actions[this.action].steps.length - 1;
+    this.frameAge = 0;
+    this.done = true;
   }
 
   // Each step is already in 60 ms ticks, including the source's extra hold tick.

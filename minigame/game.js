@@ -157,9 +157,6 @@
     get frame() {
       return this.data.actions[this.action].steps[this.stepIndex][0];
     }
-    get lastStep() {
-      return this.stepIndex === this.data.actions[this.action].steps.length - 1;
-    }
     get duration() {
       return this.data.actions[this.action].steps.reduce((sum, [, hold]) => sum + hold, 0);
     }
@@ -174,6 +171,11 @@
       this.action = action;
       this.stepIndex = this.frameAge = 0;
       this.done = false;
+    }
+    holdLastFrame() {
+      this.stepIndex = this.data.actions[this.action].steps.length - 1;
+      this.frameAge = 0;
+      this.done = true;
     }
     // Each step is already in 60 ms ticks, including the source's extra hold tick.
     tick() {
@@ -964,12 +966,14 @@
   var ORDER = [0, 3, 0, 3, 1, 2, 1, 2];
   var BODY_ACTIONS = ["attack_a", "attack_b", "attack_c", "attack_d"];
   var VINE_ACTIONS = ["whip_down_right", "whip_up_right", "whip_up_left", "whip_down_left"];
+  var LOTUS_REST_TICKS = 16;
   var LotusBell = class extends Boss {
     constructor() {
       super("lotus_bell", 64, 82, "sleep");
       this.vine = BossAnimation.lotusVine("whip_down_right");
       this.wakeAge = 0;
       this.attackIndex = 0;
+      this.restLeft = 0;
     }
     startAttack() {
       const direction = ORDER[this.attackIndex];
@@ -987,14 +991,23 @@
         return;
       }
       if (this.hurtAge !== null) return;
+      if (this.restLeft > 0) {
+        if (--this.restLeft === 0) {
+          this.attackIndex = (this.attackIndex + 1) % ORDER.length;
+          this.startAttack();
+        } else if (!this.animation.done) {
+          this.animation.holdLastFrame();
+        }
+        return;
+      }
       this.vine.tick();
-      if (this.vine.lastStep) {
-        this.attackIndex = (this.attackIndex + 1) % ORDER.length;
-        this.startAttack();
+      if (this.vine.done) {
+        this.restLeft = LOTUS_REST_TICKS;
+        this.animation.holdLastFrame();
       }
     }
     get appendageBoxes() {
-      return this.bodyEnabled && this.hp > 0 ? this.vine.boxes : [];
+      return this.bodyEnabled && this.hp > 0 && this.restLeft === 0 ? this.vine.boxes : [];
     }
     get hazards() {
       return this.hurtAge === null ? this.appendageBoxes : [];
