@@ -45,10 +45,10 @@
 动作帧与小白团完全同名同规格（96×112 画布，脚底基线对齐）：`p{n}_rise_0..2`、`p{n}_fall_0..1`、`p{n}_land`、`p{n}_dbl_0..2`、`p{n}_hurt`、`p{n}_dead`（n = 1/2/3），共用 `player_inv` 无敌光晕。另需：`ui_char_{0..3}` 选关页头像（含小白团）、`ui_char_locked` 剪影、`fx_curse_0..1` 蛋蛋团光弹（两帧闪烁，约 24×24）。吸星星不需要额外素材。
 
 ## 5b. 音效 [本作]
-先用现有音效：光弹发射不出声，光弹撞飞敌人用 `sfx_enemy_hit`，吸星星吃到照常 `sfx_medal_*`，解锁新伙伴用 `sfx_extra_life`。新音效已入库 minigame/audio/（2026-11-17），直接使用；代码仍保留文件缺失时回落到上面现有音效：
-- `sfx_curse_fire`：蛋蛋团放光弹，短促上扬的魔法「啾」，约 0.25 s。
-- `sfx_new_friend`：解锁新伙伴，明亮的三音上行小号角/钟琴，约 1.2 s。
-规格同 docs/AUDIO.md。
+- `sfx_curse_fire`（minigame/audio/，Muse，2026-11-17）：蛋蛋团每放出一颗光弹播一次。
+- `sfx_new_friend`（同上）：结算页「新伙伴加入」出现时播一次，代替 `sfx_extra_life`。
+- 光弹撞飞敌人用 `sfx_enemy_hit`；懒懒团吸到星星照常播吃星星音效。
+- 不需要文件缺失回落逻辑。规格见 docs/AUDIO.md，授权见 minigame/audio/LICENSE.md。
 
 ## 6. 还没定的
 - 吸星星速度 9、光弹速度 4、屏内范围：均 TODO(verify)，需求方试玩后调。
