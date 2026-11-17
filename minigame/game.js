@@ -138,6 +138,8 @@
   var BOSS_PIXELS_X = ORIGINAL_WIDTH / VIEW;
   var BOSS_PIXELS_Y = ORIGINAL_HEIGHT / VIEW;
   var IMPACT_ANIMATION = boss_anim_default.projectiles.impact;
+  var LIGHTNING_ANIMATION = boss_anim_default.projectiles.lightning_ball;
+  var BUBBLE_ANIMATION = boss_anim_default.projectiles.heart_bubble;
   var BossAnimation = class _BossAnimation {
     constructor(animation, firstAction) {
       this.stepIndex = 0;
@@ -875,10 +877,30 @@
       this.motion.aim(targetX, y + directionY * Math.abs(targetX - x), 4);
     }
     get frame() {
-      return (this.age - 1 + 3) % 3;
+      return Math.floor(Math.max(0, this.age - 1) / LIGHTNING_ANIMATION.ticks_per_frame) % LIGHTNING_ANIMATION.frames;
     }
     update() {
       return this.motion.step();
+    }
+  };
+  var BubbleShot = class extends Projectile {
+    constructor(x, y, random) {
+      super(x, y);
+      this.kind = "bubble";
+      this.radius = 15;
+      this.lifetime = randomInt(random, 64, 96);
+      this.pickTarget(random);
+    }
+    get frame() {
+      return Math.floor(Math.max(0, this.age - 1) / BUBBLE_ANIMATION.ticks_per_frame) % BUBBLE_ANIMATION.frames;
+    }
+    pickTarget(random) {
+      this.motion.aim(randomInt(random, 0, 127), randomInt(random, 0, 127), 1228 / 1024);
+    }
+    update(world2) {
+      if (this.age > this.lifetime) return true;
+      if (this.motion.step()) this.pickTarget(world2.random);
+      return false;
     }
   };
 
@@ -997,12 +1019,140 @@
     }
   };
 
+  // minigame/src/core/boss/horizontalBoss.ts
+  var HorizontalBoss = class extends Boss {
+    constructor(id, height) {
+      super(id, 32, -10, "idle");
+      this.motion = new Motion(32, -10);
+      this.phase = "entering";
+      this.waitAge = 0;
+      this.nextX = 96;
+      this.height = height;
+      this.motion.aim(32, height, 1);
+    }
+    onPatrol(_world) {
+    }
+    update(world2) {
+      if (this.phase === "entering") {
+        if (this.motion.step()) this.phase = "waiting";
+      } else if (this.phase === "waiting") {
+        this.bodyEnabled = true;
+        if (this.waitAge++ === 16) {
+          this.phase = "patrol";
+          this.motion.aim(this.nextX, this.height, 1);
+        }
+      } else {
+        if (this.motion.step()) {
+          this.nextX = this.nextX === 96 ? 32 : 96;
+          this.motion.aim(this.nextX, this.height, 1);
+        }
+        this.onPatrol(world2);
+      }
+      this.x = this.motion.x;
+      this.y = this.motion.y;
+    }
+    updateDefeat(_world, age) {
+      if (age === 0) this.motion.aim(this.x, -10, 1);
+      this.exited = this.motion.step();
+      this.y = this.motion.y;
+    }
+  };
+
+  // minigame/src/core/boss/gloomCloud.ts
+  var MINION_X = [24, 56, 88];
+  var GloomCloud = class extends HorizontalBoss {
+    constructor() {
+      super("gloom_cloud", 48);
+      this.summonAge = 0;
+      this.attackDelay = null;
+      this.attackLeft = 16;
+    }
+    update(world2) {
+      super.update(world2);
+      if (this.summonAge === 0) this.spawnMinions(MINION_X.length, (i) => [MINION_X[i], 74, 14, MINION_X[i]]);
+      this.summonAge = (this.summonAge + 1) % 160;
+    }
+    onPatrol(world2) {
+      var _a3;
+      (_a3 = this.attackDelay) != null ? _a3 : this.attackDelay = randomInt(world2.random, 32, 80);
+      if (this.attackDelay > 0) this.attackDelay--;
+      else if (this.attackLeft > 0) {
+        if (this.attackLeft === 16 && this.hurtAge === null) this.play("attack");
+        this.attackLeft--;
+      } else {
+        if (this.hurtAge === null) this.play("idle");
+        this.attackDelay = randomInt(world2.random, 32, 80);
+        this.attackLeft = 16;
+      }
+    }
+  };
+
+  // minigame/src/core/boss/bubbleWhale.ts
+  var WAYPOINTS = [[96, 64], [64, 96], [32, 64], [64, 32]];
+  var BubbleWhale = class extends Boss {
+    constructor() {
+      super("bubble_whale", 64, -10, "rest");
+      this.motion = new Motion(64, -10);
+      this.phase = "entering";
+      this.restAge = 0;
+      this.restTicks = 16;
+      this.nextPoint = 0;
+      this.motion.aim(64, 32, 1);
+    }
+    burst(world2) {
+      for (let i = 0; i < 3 && this.projectiles.length < 8; i++) {
+        this.projectiles.push(new BubbleShot(this.x, this.y, world2.random));
+      }
+    }
+    aimForNextPoint() {
+      const [x, y] = WAYPOINTS[this.nextPoint];
+      this.motion.aim(x, y, 1);
+    }
+    update(world2) {
+      if (this.phase === "entering") {
+        if (this.motion.step()) this.phase = "rest";
+      } else if (this.phase === "rest") {
+        if (this.restAge++ === this.restTicks) {
+          this.burst(world2);
+          this.phase = "patrol";
+          this.nextPoint = 0;
+          this.aimForNextPoint();
+          this.bodyEnabled = true;
+          this.play("move");
+        }
+      } else if (this.motion.step()) {
+        if (++this.nextPoint === WAYPOINTS.length) {
+          this.phase = "rest";
+          this.restAge = 0;
+          this.restTicks = 48;
+          this.play("rest");
+        } else {
+          if (this.nextPoint === 3) this.burst(world2);
+          this.aimForNextPoint();
+        }
+      }
+      this.x = this.motion.x;
+      this.y = this.motion.y;
+      this.updateProjectiles(world2);
+    }
+    updateDefeat(_world, age) {
+      if (age === 0) {
+        this.projectiles.length = 0;
+        this.motion.aim(this.x, -10, 1);
+      }
+      this.exited = this.motion.step();
+      this.y = this.motion.y;
+    }
+  };
+
   // minigame/src/core/boss/arena.ts
   var TYPES = {
     dandelion: Dandelion,
     lantern_owl: LanternOwl,
     lotus_bell: LotusBell,
-    conch: Conch
+    conch: Conch,
+    gloom_cloud: GloomCloud,
+    bubble_whale: BubbleWhale
   };
   function createArena(id) {
     const create = id === null ? void 0 : TYPES[id];
@@ -3517,6 +3667,10 @@
         return action === "wake" ? "awake" : action === "sleep" ? "sleep" : "attack";
       case "conch":
         return action === "intro" ? "body_idle" : "body_attack";
+      case "gloom_cloud":
+        return action;
+      case "bubble_whale":
+        return action === "rest" ? "rest" : `move_${frame2 - 1}`;
       default:
         return `move_${frame2 % 2}`;
     }

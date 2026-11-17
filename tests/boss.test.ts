@@ -4,9 +4,11 @@ import { BossAnimation } from "../minigame/src/core/boss/animation.ts";
 import type { BossId } from "../minigame/src/core/boss/animation.ts";
 import { Dandelion } from "../minigame/src/core/boss/dandelion.ts";
 import { LanternOwl } from "../minigame/src/core/boss/lanternOwl.ts";
-import { Lightning } from "../minigame/src/core/boss/projectile.ts";
+import { BubbleShot, Lightning } from "../minigame/src/core/boss/projectile.ts";
 import { LotusBell } from "../minigame/src/core/boss/lotusBell.ts";
 import { Conch } from "../minigame/src/core/boss/conch.ts";
+import { GloomCloud } from "../minigame/src/core/boss/gloomCloud.ts";
+import { BubbleWhale } from "../minigame/src/core/boss/bubbleWhale.ts";
 import type { Boss } from "../minigame/src/core/boss/boss.ts";
 import { FALL_CAP, MARKER } from "../minigame/src/core/constants.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
@@ -204,4 +206,62 @@ test("Conch uses both source attack sequences, takes a hit and plays four impact
   assert.equal(boss.impacts.length, 0);
   tickBoss(boss, w, 28);
   assert.equal(boss.animation.action, "attack_a");
+});
+
+test("Gloom Cloud cruises at y=48, attacks for 16 ticks, and refills type-14 minions on tick 161", () => {
+  const w = arenaWorld("gloom_cloud");
+  const boss = new GloomCloud();
+  tickBoss(boss, w, 58);
+  assert.deepEqual([boss.x, boss.y, boss.hp], [32, 48, 80]);
+  assert.deepEqual(boss.minions.map(minion => [minion?.startX, minion?.y, minion?.type]),
+    [[24, 74, 14], [56, 74, 14], [88, 74, 14]]);
+  boss.minions[0]!.consumed = true;
+  tickBoss(boss, w, 74);
+  assert.equal(boss.animation.action, "idle");
+  assert.equal(boss.x, 88);
+  boss.step(w, true);
+  assert.equal(boss.animation.action, "attack");
+  tickBoss(boss, w, 15);
+  assert.equal(boss.animation.action, "attack");
+  boss.step(w, true);
+  assert.equal(boss.animation.action, "idle");
+  tickBoss(boss, w, 11);
+  assert.equal(boss.minions.filter(Boolean).length, 2);
+  boss.step(w, true);
+  assert.equal(boss.minions.filter(Boolean).length, 3);
+});
+
+test("Bubble Whale fires from the top and left corners, then rests without a body box", () => {
+  const w = arenaWorld("bubble_whale");
+  const boss = new BubbleWhale();
+  tickBoss(boss, w, 59);
+  assert.deepEqual([boss.x, boss.y, boss.hp], [64, 32, 80]);
+  assert.equal(boss.animation.action, "rest");
+  boss.step(w, true);
+  assert.deepEqual(boss.projectiles.map(shot => [shot.px, shot.py]), [[64, 32], [64, 32], [64, 32]]);
+  tickBoss(boss, w, 140);
+  assert.equal(boss.projectiles.length, 0);
+  boss.step(w, true);
+  assert.deepEqual(boss.projectiles.map(shot => [shot.px, shot.py]), [[32, 64], [32, 64], [32, 64]]);
+  tickBoss(boss, w, 47);
+  assert.deepEqual([boss.x, boss.y, boss.animation.action], [64, 32, "rest"]);
+  Object.assign(w.player, { state: "rise", x: 64, y: 25 });
+  tickBoss(boss, w, 48);
+  assert.equal(boss.hp, 80);
+  assert.equal(boss.animation.boxes.length, 0);
+  w.player.x = 0;
+  boss.step(w, true);
+  assert.equal(boss.animation.action, "move");
+  assert.equal(boss.projectiles.length, 3);
+});
+
+test("bubble shots animate every three updates and expire after their source lifetime", () => {
+  const w = arenaWorld();
+  const bubble = new BubbleShot(64, 64, () => 0);
+  for (const frame of [0, 0, 0, 1]) {
+    assert.equal(bubble.step(w), false);
+    assert.equal(bubble.frame, frame);
+  }
+  for (let i = 4; i < 64; i++) assert.equal(bubble.step(w), false);
+  assert.equal(bubble.step(w), true);
 });

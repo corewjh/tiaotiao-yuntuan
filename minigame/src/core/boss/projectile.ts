@@ -1,6 +1,6 @@
 import type { Player, World } from "../types.ts";
-import { BOSS_PIXELS_X, BOSS_PIXELS_Y } from "./animation.ts";
-import { Motion } from "./motion.ts";
+import { BOSS_PIXELS_X, BOSS_PIXELS_Y, BUBBLE_ANIMATION, LIGHTNING_ANIMATION } from "./animation.ts";
+import { Motion, randomInt } from "./motion.ts";
 
 export abstract class Projectile {
   px: number;
@@ -41,7 +41,9 @@ export abstract class Projectile {
 export class Lightning extends Projectile {
   readonly kind = "lightning";
   protected readonly radius = 20;
-  get frame() { return (this.age - 1 + 3) % 3; }
+  get frame() {
+    return Math.floor(Math.max(0, this.age - 1) / LIGHTNING_ANIMATION.ticks_per_frame) % LIGHTNING_ANIMATION.frames;
+  }
 
   constructor(x: number, y: number, corner: number) {
     super(x, y);
@@ -52,5 +54,32 @@ export class Lightning extends Projectile {
 
   protected update() {
     return this.motion.step();
+  }
+}
+
+// d.java:22–50,55–74.
+export class BubbleShot extends Projectile {
+  readonly kind = "bubble";
+  protected readonly radius = 15;
+  private readonly lifetime: number;
+
+  constructor(x: number, y: number, random: () => number) {
+    super(x, y);
+    this.lifetime = randomInt(random, 64, 96);
+    this.pickTarget(random);
+  }
+
+  get frame() {
+    return Math.floor(Math.max(0, this.age - 1) / BUBBLE_ANIMATION.ticks_per_frame) % BUBBLE_ANIMATION.frames;
+  }
+
+  private pickTarget(random: () => number) {
+    this.motion.aim(randomInt(random, 0, 127), randomInt(random, 0, 127), 1228 / 1024);
+  }
+
+  protected update(world: World) {
+    if (this.age > this.lifetime) return true;
+    if (this.motion.step()) this.pickTarget(world.random);
+    return false;
   }
 }

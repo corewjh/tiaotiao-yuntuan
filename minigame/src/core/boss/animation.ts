@@ -9,6 +9,8 @@ export const BOSS_DESIGN_SCALE = data.scale_to_design;
 export const BOSS_PIXELS_X = ORIGINAL_WIDTH / VIEW;
 export const BOSS_PIXELS_Y = ORIGINAL_HEIGHT / VIEW;
 export const IMPACT_ANIMATION = data.projectiles.impact;
+export const LIGHTNING_ANIMATION = data.projectiles.lightning_ball;
+export const BUBBLE_ANIMATION = data.projectiles.heart_bubble;
 
 type BoxKind = "body" | "hazard";
 interface AnimationData {

@@ -5,12 +5,16 @@ import { Dandelion } from "./dandelion.ts";
 import { LanternOwl } from "./lanternOwl.ts";
 import { LotusBell } from "./lotusBell.ts";
 import { Conch } from "./conch.ts";
+import { GloomCloud } from "./gloomCloud.ts";
+import { BubbleWhale } from "./bubbleWhale.ts";
 
 const TYPES: Partial<Record<BossId, new () => Boss>> = {
   dandelion: Dandelion,
   lantern_owl: LanternOwl,
   lotus_bell: LotusBell,
   conch: Conch,
+  gloom_cloud: GloomCloud,
+  bubble_whale: BubbleWhale,
 };
 
 export interface Arena {
