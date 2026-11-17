@@ -516,6 +516,11 @@ def build_character_atlas():
     sprites = {name: sprite(open_rgba(ART / "source" / f"{name}.png"), name, entry)
                for name, entry in entries.items()}
     frames = write_atlas("atlas_chars", sprites, entries)
+    character_contact_sheet(frames)
+    print(f"atlas_chars: {len(frames)} frames")
+
+
+def character_contact_sheet(frames):
     actions = [name.removeprefix("p1_") for name in frames if name.startswith("p1_")]
     rows = [[f"p{character}_{action}" for action in actions] for character in (1, 2, 3)]
     rows.append([f"ui_char_{character}" for character in range(4)] + ["ui_char_locked", "fx_curse_0", "fx_curse_1"])
@@ -528,10 +533,13 @@ def build_character_atlas():
             frame = frames[name]
             center = col * cell_w + cell_w // 2
             baseline = row * cell_h + 116
+            if name.startswith("fx_curse_"):
+                draw.rounded_rectangle((center - 24, baseline - 85, center + 24, baseline - 45),
+                                       radius=5, fill="#202347")
+                sheet.alpha_composite(frame, (center - frame.width // 2, baseline - 77))
             sheet.alpha_composite(frame, (center - frame.width // 2, baseline - frame.height))
             draw.text((center, baseline + 8), name, font=font, fill="#171c44", anchor="mt")
     sheet.convert("RGB").save(ART / "characters" / "contact_sheet.png", optimize=True)
-    print(f"atlas_chars: {len(frames)} frames")
 
 
 if __name__ == "__main__":

@@ -2219,8 +2219,8 @@
       "frames": [
         "ui_char_0",
         "ui_char_locked",
-        "fx_curse_0",
-        "fx_curse_1"
+        null,
+        null
       ],
       "references": [
         "art/characters/lineup.png",
@@ -2244,6 +2244,21 @@
         "art/characters/lineup.png"
       ],
       "prompt": "Edit the transparent squash-frame sprite in the first image only. Keep the exact flattened low-and-wide body, tiny hands and feet, palette, open tongue grin, and ivory cracked eggshell hat. Change the viewer-left squeezed shut eye to the wide-open dark navy ROUND glossy eye found in the second approved reference: large open circle with ivory top-left highlight and one tiny glint. Recast the viewer-right squeezed eye as one closed curved navy wink. Clear playful wink + big open round eye, never half-lidded and never two closed eyes. Preserve the original pressed landing pose. A single centered clean original game sprite cutout on transparent alpha, no extra objects or effects."
+    },
+    "curse": {
+      "source": "art/source/character_sheet_curse.png",
+      "grid": [
+        2,
+        1
+      ],
+      "frames": [
+        "fx_curse_0",
+        "fx_curse_1"
+      ],
+      "references": [
+        "art/style/icon_1024.png"
+      ],
+      "prompt": "Create two animation frames for a tiny homing MAGIC SPARK projectile for 跳跳云团. Transparent PNG, horizontal row of EXACTLY TWO isolated distinct compact glows, fully transparent between and around them, no lettering. Asset reads at 24 by 24 px. Same crisp white luminous core in both (almost white, opaque, slightly off-center toward upper left), surrounded by a SATURATED pastel orchid pink and violet translucent halo with a readable lilac edge on pale sky. The attached icon is the original soft cartoon sky style reference; favor its tiny bright sparkles rather than outlines or its character. Left frame (dim): small magenta-violet halo with a clearly defined tiny four-point plus-shaped white sparkle at upper right intersecting the halo, white core. Right frame (bright): noticeably wider, stronger rose-lilac pulse and the small four-point sparkle turns to an X (45 degrees). Slight airy halo fade into real transparency. Strong contrast against both midnight navy and pale powder-blue skies: keep a faint colored magenta middle ring, not a fully white blob. No coins, face, gold, yellow, red specks, hard stroke, heavy dark outlines, opaque backdrop, motion trails, extra sparks, other objects or effects. Only the requested integrated one little cross per frame, all centered with plenty of transparent padding, scale and anchor consistent."
     }
   },
   "characterAssets": {
@@ -2812,10 +2827,10 @@
         12
       ],
       "content_size": [
-        22,
-        22
+        17,
+        17
       ],
-      "sheet": "extras"
+      "sheet": "curse"
     },
     "fx_curse_1": {
       "size": [
@@ -2830,7 +2845,7 @@
         22,
         22
       ],
-      "sheet": "extras"
+      "sheet": "curse"
     },
     "p3_land": {
       "size": [
