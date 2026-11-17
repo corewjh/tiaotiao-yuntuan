@@ -1,20 +1,20 @@
 import { LEVELS } from "./core/levels.ts";
-import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS } from "./core/constants.ts";
+import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
 import { fastForwardSettlement } from "./core/score.ts";
 import type { World } from "./core/types.ts";
-import { createWorld, stepWorld } from "./core/world.ts";
+import { createWorld } from "./core/world.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
 import { loadProgress, saveProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
-import type { TouchEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
-import { drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
+import { drawDragTarget, drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
 import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
 import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
 import { actionAt, drawBubble, drawLoading, drawMenu, MUSIC_BUBBLE, PAUSE_BUBBLE } from "./scenes/menu.ts";
 import type { Action, Bubble, Scene } from "./scenes/menu.ts";
+import { stepPlay } from "./scenes/play.ts";
 
 configureSharing();
 const canvas = platform.createCanvas();
@@ -22,7 +22,7 @@ const ctx = canvas.getContext("2d");
 if (!ctx) throw new Error("无法创建小游戏画布");
 const context = ctx;
 const art = new Artwork();
-const controls = new Controller();
+const controls = new Controller("wheel");
 const audio = createAudio();
 const devKeyboard = useDevKeyboard();
 const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
@@ -112,6 +112,7 @@ function choose(action: Action) {
   }
   if (action === "resume") {
     if (!world) return;
+    controls.reset();
     world.paused = false;
     previousTime = undefined;
     audio.play("ui_tap");
@@ -171,21 +172,24 @@ platform.onTouchStart(({ changedTouches }) => {
       if (sound) audio.play(sound);
       return;
     }
-    if (active === "playing" && x >= 0 && x <= screen.width
-      && y >= screen.height && y < screen.height + JOYSTICK.area) {
-      controls.joystick.start(touch.identifier, touch.clientX, touch.clientY);
+    const touchTop = controls.scheme === "drag" ? 0 : screen.height;
+    if (active === "playing" && world && x >= 0 && x <= screen.width
+      && y >= touchTop && y < screen.height + JOYSTICK.area) {
+      controls.start(touch, Date.now(), world.player.x, { design: screen.scale, world: screen.width / VIEW });
     }
   }
 });
 platform.onTouchMove(({ changedTouches }) => {
   if (activeScene() !== "playing") return;
-  for (const point of changedTouches) controls.move(point.identifier, point.clientX, point.clientY);
+  for (const point of changedTouches) controls.move(point);
 });
-const releaseTouch = ({ changedTouches }: TouchEvent) => {
-  for (const point of changedTouches) controls.joystick.end(point.identifier);
-};
-platform.onTouchEnd(releaseTouch);
-platform.onTouchCancel(releaseTouch);
+platform.onTouchEnd(({ changedTouches }) => {
+  const time = Date.now();
+  for (const point of changedTouches) controls.end(point, time);
+});
+platform.onTouchCancel(({ changedTouches }) => {
+  for (const point of changedTouches) controls.cancel(point.identifier);
+});
 
 if (devKeyboard) {
   console.info("开发版键盘：A/D 左右移动，Q/W/E 或空格二段跳");
@@ -229,9 +233,14 @@ function render(alpha: number) {
     context.translate(x, y);
     context.scale(scale, scale);
     drawWorld(context, art, stage, stageAlpha);
+    if (active === "playing" && controls.scheme === "drag" && controls.targetX !== null) {
+      drawDragTarget(context, controls.targetX);
+    }
     if (scene === "playing") drawBubble(context, art, pause, "ui_icon_pause");
     context.restore();
-    if (scene === "playing") drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player);
+    if (scene === "playing" && controls.scheme === "wheel") {
+      drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player);
+    }
   } else {
     art.cover(context, active === "clear" ? tone : "title", windowWidth, windowHeight);
   }
@@ -261,7 +270,7 @@ function frame(now: number) {
     accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
     for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
       accumulator -= TICK_MS;
-      stepWorld(world, controls.take());
+      stepPlay(world, controls);
       for (const sound of world.sounds) audio.play(sound);
       if (scene === "playing" && (world.result === "clear" || world.result === "gameover")) {
         if (world.result === "clear" && world.settlement) {

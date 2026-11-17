@@ -4,7 +4,7 @@ export interface WindowInfo {
   pixelRatio: number;
   safeArea?: { left: number; right: number; top: number; bottom: number };
 }
-interface TouchPoint { identifier: number; clientX: number; clientY: number }
+export interface TouchPoint { identifier: number; clientX: number; clientY: number }
 export interface TouchEvent { changedTouches: readonly TouchPoint[] }
 export interface KeyEvent { code?: string; key?: string; keyCode?: number }
 interface ShareCard { title: string; imageUrl: string; query: string; imagePreviewUrl?: string }

@@ -115,25 +115,28 @@ test("invincibility allows one extra jump with -7 speed and a 33-unit rise", () 
 });
 
 test("held keyboard and held upward joystick do not repeat the jump press", () => {
-  const c = new Controller();
+  const c = new Controller("wheel");
+  const player = { x: 64, vx: 0, coast: 0 };
+  const take = () => c.take(player, 1).pressJump;
   c.keyDown({ code: "KeyW" });
-  assert.equal(c.take().pressJump, "M");
+  assert.equal(take(), "M");
   c.keyDown({ code: "KeyW" });
-  assert.equal(c.take().pressJump, null);
+  assert.equal(take(), null);
   c.keyUp({ code: "KeyW" });
   c.keyDown({ key: "w" });
-  assert.equal(c.take().pressJump, "M");
+  assert.equal(take(), "M");
   c.reset();
-  c.joystick.start(1, 100, 100);
-  c.move(1, 70, 60);
-  assert.equal(c.take().pressJump, "L");
-  c.move(1, 130, 60);
-  assert.equal(c.take().pressJump, null);
-  c.move(1, 100, 100);
-  c.move(2, 100, 65);
-  assert.equal(c.take().pressJump, null);
-  c.move(1, 100, 65);
-  assert.equal(c.take().pressJump, "M");
+  c.start({ identifier: 1, clientX: 100, clientY: 100 }, 0, player.x, { design: 1, world: 6 });
+  const move = (identifier: number, clientX: number, clientY: number) => c.move({ identifier, clientX, clientY });
+  move(1, 70, 60);
+  assert.equal(take(), "L");
+  move(1, 130, 60);
+  assert.equal(take(), null);
+  move(1, 100, 100);
+  move(2, 100, 65);
+  assert.equal(take(), null);
+  move(1, 100, 65);
+  assert.equal(take(), "M");
 });
 
 test("walking is 2 on press, 4 on the next held tick, and decays every even tick on release", () => {
