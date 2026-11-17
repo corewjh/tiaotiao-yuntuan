@@ -1,5 +1,6 @@
 import { DIFFICULTY } from "../constants.ts";
 import type { Difficulty, Player, World } from "../types.ts";
+import { playerDamageBox } from "../player.ts";
 import { BOSS_PIXELS_X, BOSS_PIXELS_Y, BUBBLE_ANIMATION, LIGHTNING_ANIMATION } from "./animation.ts";
 import { Motion, randomInt } from "./motion.ts";
 
@@ -26,9 +27,12 @@ export abstract class Projectile {
   // j.java:82–86 and d.java:70–74 use only the player's feet and horizontal center.
   hits(player: Player) {
     const dx = Math.abs(Math.floor(player.x * BOSS_PIXELS_X) - Math.floor(this.x * BOSS_PIXELS_X));
-    const dy = Math.abs(Math.floor(player.y * BOSS_PIXELS_Y) - Math.floor(this.y * BOSS_PIXELS_Y));
+    const dy = Math.floor(player.y * BOSS_PIXELS_Y) - Math.floor(this.y * BOSS_PIXELS_Y);
     const radius = this.radius * DIFFICULTY[this.difficulty].hazardBox;
-    return dx < radius && dy < radius;
+    const damage = playerDamageBox(player, true);
+    // Source contact is a feet-centered square. Shrinking from the feet removes the
+    // player's horizontal edges and head margin without expanding that source square.
+    return dx < radius - damage.insetX && dy > -radius && dy < radius - damage.removedTop;
   }
 
   step(world: World) {

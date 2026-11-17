@@ -1,7 +1,7 @@
 import { collide, hurt } from "../collide.ts";
 import { DIFFICULTY, PLAYER_BOX_PIXELS } from "../constants.ts";
 import { advanceObject, createObject } from "../objects.ts";
-import { knockFromBoss } from "../player.ts";
+import { knockFromBoss, playerDamageBox } from "../player.ts";
 import type { Difficulty, Player, StageObject, World } from "../types.ts";
 import { BOSS_PIXELS_X, BOSS_PIXELS_Y, BossAnimation, IMPACT_ANIMATION } from "./animation.ts";
 import type { BossBox, BossId } from "./animation.ts";
@@ -76,14 +76,19 @@ export abstract class Boss {
 
   protected onHit(_world: World) {}
 
-  protected overlaps(p: Player, box: BossBox) {
+  protected overlaps(p: Player, box: BossBox, damaging = false) {
     const y = Math.floor(p.y * BOSS_PIXELS_Y);
     const x = Math.floor(p.x * BOSS_PIXELS_X);
     const heights = PLAYER_BOX_PIXELS[p.state];
     const [, height] = heights[p.age % heights.length];
+    const damage = playerDamageBox(p, true);
+    // The source uses center-x contact. Remove the shrunken player edges from that
+    // contact range rather than introducing a wider rectangle than the source had.
+    const inset = damaging ? damage.insetX : 0;
     const left = Math.floor(this.x * BOSS_PIXELS_X) + box.x;
     const top = Math.floor(this.y * BOSS_PIXELS_Y) + box.y;
-    return x > left && x < left + box.width && y > top && y - height < top + box.height;
+    return x > left + inset && x < left + box.width - inset && y > top
+      && y - (damaging ? damage.height : height) < top + box.height;
   }
 
   protected collide(world: World): boolean {
@@ -93,7 +98,7 @@ export abstract class Boss {
     const bodyBoxes = this.bodyEnabled && this.hurtAge === null
       ? this.animation.boxes.filter(box => box.kind === "body") : [];
     for (const box of [...bodyBoxes, ...this.damageHazards]) {
-      if (!this.overlaps(p, box)) continue;
+      if (!this.overlaps(p, box, box.kind === "hazard" || !attacksBody)) continue;
       if (box.kind === "hazard" || !attacksBody) hurt(world);
       else {
         knockFromBoss(p, this.id === "conch");

@@ -31,6 +31,7 @@ export interface Player {
   age: number;
   heldGravity: number;
   extraJumps: number;
+  jumpBuffer: { direction: JumpDirection; ticks: number } | null;
   invincible: number;
   blink: number;
   facing: -1 | 1;

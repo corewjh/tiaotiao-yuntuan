@@ -163,6 +163,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
         && world.goal !== null && world.autoRiseLine !== null && !world.autoRiseUsed
         && p.py >= world.autoRiseLine && p.y < world.autoRiseLine && p.y > world.goal) {
         p.state = "autoRise";
+        p.jumpBuffer = null;
         p.age = 0;
         p.landed = false;
         world.autoRiseUsed = true;

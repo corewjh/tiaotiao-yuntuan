@@ -107,6 +107,8 @@
     normal: { bossHp: 60, wait: 1, projectileSpeed: 1, hazardBox: 1, gloomSummonTicks: 160 },
     easy: { bossHp: 40, wait: 1.5, projectileSpeed: 0.75, hazardBox: 0.8, gloomSummonTicks: 240 }
   };
+  var PLAYER_DAMAGE_SCALE = 0.8;
+  var DOUBLE_JUMP_BUFFER_TICKS = 2;
   var MEDAL_LOSS = 10;
   var SMALL_SCATTER = 4;
   var INITIAL_LIVES = 3;
@@ -469,6 +471,17 @@
     const [width, height] = frames[player.age % frames.length];
     return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
   }
+  function playerDamageBox(player, pixels = false) {
+    const frames = PLAYER_BOX_PIXELS[player.state];
+    const [w, h] = frames[player.age % frames.length];
+    const { width, height } = pixels ? { width: w, height: h } : playerBox(player);
+    return {
+      width: width * PLAYER_DAMAGE_SCALE,
+      height: height * PLAYER_DAMAGE_SCALE,
+      insetX: width * (1 - PLAYER_DAMAGE_SCALE) / 2,
+      removedTop: height * (1 - PLAYER_DAMAGE_SCALE)
+    };
+  }
   function canDoubleJump(player) {
     const limit = player.character === CHARACTER.white && player.invincible > 0 ? 2 : 1;
     return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt" && player.state !== "dead" && player.vy > JUMP.double && player.extraJumps < limit;
@@ -478,6 +491,7 @@
     player.vy = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0 ? PINK_INVINCIBLE_JUMP : JUMP[kind];
     player.age = 0;
     player.extraJumps = 0;
+    player.jumpBuffer = null;
     player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
     player.landed = kind !== "boost";
   }
@@ -495,6 +509,7 @@
       age: 0,
       heldGravity: 0,
       extraJumps: 0,
+      jumpBuffer: null,
       invincible: 0,
       blink: 0,
       facing: x > VIEW / 2 ? -1 : 1,
@@ -510,6 +525,7 @@
     player.bossKnock = { E: 8, direction, firstFrame: true };
     player.vx = player.coast = direction * 6;
     player.state = "double";
+    player.jumpBuffer = null;
     player.vy = JUMP.double;
     player.age = player.heldGravity = 0;
   }
@@ -539,14 +555,22 @@
     player.coast = Math.sign(player.vx) * Math.max(0, Math.abs(player.vx) - decay);
   }
   function stepPlayer(player, input, tick) {
-    var _a3;
+    var _a3, _b3, _c;
     player.px = player.x;
     player.py = player.y;
     player.previouslyLanded = player.landed;
     player.landed = false;
     player.age++;
+    const blocked = player.state === "standing" || player.state === "hurt" || player.state === "dead" || player.state === "autoRise";
+    if (blocked) player.jumpBuffer = null;
     if (player.state === "standing") return false;
-    const jump = !((_a3 = player.bossKnock) == null ? void 0 : _a3.firstFrame) && canDoubleJump(player) ? input.pressJump : null;
+    const fresh = input.pressJump !== null;
+    const requested = fresh ? input.pressJump : (_b3 = (_a3 = player.jumpBuffer) == null ? void 0 : _a3.direction) != null ? _b3 : null;
+    const opensThisTick = !fresh && player.jumpBuffer !== null && player.heldGravity === 0 && canDoubleJump({ ...player, vy: Math.min(FALL_CAP, player.vy + GRAVITY) });
+    const jump = !blocked && !((_c = player.bossKnock) == null ? void 0 : _c.firstFrame) && (canDoubleJump(player) || opensThisTick) ? requested : null;
+    if (jump !== null) player.jumpBuffer = null;
+    else if (!blocked && fresh) player.jumpBuffer = { direction: input.pressJump, ticks: DOUBLE_JUMP_BUFFER_TICKS };
+    else if (player.jumpBuffer && --player.jumpBuffer.ticks === 0) player.jumpBuffer = null;
     if (player.state !== "dead") moveHorizontally(player, input, tick, jump);
     if (player.state === "autoRise") {
       player.y += AUTO_RISE_STEP;
@@ -585,6 +609,7 @@
       world2.session.bossHp = world2.arena.boss.hp;
     }
     p.state = "dead";
+    p.jumpBuffer = null;
     p.vy = DEATH_SPEED;
     p.age = 0;
     p.vx = p.coast = p.blink = 0;
@@ -598,6 +623,7 @@
     }
     const p = world2.player;
     p.state = "hurt";
+    p.jumpBuffer = null;
     p.vy = HURT_SPEED;
     p.blink = BLINK_TICKS;
     p.age = 0;
@@ -632,6 +658,7 @@
       p.vx = p.vy = p.coast = 0;
       p.age = 0;
       p.state = "standing";
+      p.jumpBuffer = null;
       return;
     }
     p.y = obj.y + PLATFORM_OFFSET + LAND_BASE;
@@ -658,6 +685,7 @@
       if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag || obj.type === OBJECT.checkpointFlag) continue;
       const { width, height, left, top } = objectBounds(obj, boxScale);
       const box = playerBox(p);
+      const damage = playerDamageBox(p);
       const quarter = box.width >> 2;
       const half = box.width >> 1;
       const inside2 = (margin) => p.x > left - margin && p.x < left + width + margin;
@@ -672,7 +700,7 @@
         if (autoRising) continue;
         if ((falling || p.state === "hurt") && inLandingWindow && inside2(quarter)) {
           land(world2, obj);
-        } else if (obj.type === OBJECT.spike && rising && p.blink === 0 && !invincible && inside2(0) && overlapsFromBelow) {
+        } else if (obj.type === OBJECT.spike && rising && p.blink === 0 && !invincible && inside2(-damage.insetX) && overlapsFromBelow && p.y - damage.height > top - UNDERSIDE_BUFFER && p.y - damage.height < top + height) {
           p.y = obj.y - LAND_BASE;
           world2.sounds.push("spike");
           hurt(world2);
@@ -711,7 +739,7 @@
         if (rising && overlapsFromBelow || falling && inLandingWindow && invincible) {
           knockEnemy(world2, obj);
           if (((_a3 = world2.arena) == null ? void 0 : _a3.phase) !== "fight") addEnemyScore(world2);
-        } else if (falling && inLandingWindow) {
+        } else if (falling && inLandingWindow && inside2(quarter * PLAYER_DAMAGE_SCALE)) {
           p.y = top + LAND_BASE;
           hurt(world2);
         }
@@ -849,14 +877,16 @@
     }
     onHit(_world) {
     }
-    overlaps(p, box) {
+    overlaps(p, box, damaging = false) {
       const y = Math.floor(p.y * BOSS_PIXELS_Y);
       const x = Math.floor(p.x * BOSS_PIXELS_X);
       const heights = PLAYER_BOX_PIXELS[p.state];
       const [, height] = heights[p.age % heights.length];
+      const damage = playerDamageBox(p, true);
+      const inset = damaging ? damage.insetX : 0;
       const left = Math.floor(this.x * BOSS_PIXELS_X) + box.x;
       const top = Math.floor(this.y * BOSS_PIXELS_Y) + box.y;
-      return x > left && x < left + box.width && y > top && y - height < top + box.height;
+      return x > left + inset && x < left + box.width - inset && y > top && y - (damaging ? damage.height : height) < top + box.height;
     }
     collide(world2) {
       const p = world2.player;
@@ -864,7 +894,7 @@
       if (!this.canReceiveContact(p)) return false;
       const bodyBoxes = this.bodyEnabled && this.hurtAge === null ? this.animation.boxes.filter((box) => box.kind === "body") : [];
       for (const box of [...bodyBoxes, ...this.damageHazards]) {
-        if (!this.overlaps(p, box)) continue;
+        if (!this.overlaps(p, box, box.kind === "hazard" || !attacksBody)) continue;
         if (box.kind === "hazard" || !attacksBody) hurt(world2);
         else {
           knockFromBoss(p, this.id === "conch");
@@ -1042,9 +1072,10 @@
     // j.java:82–86 and d.java:70–74 use only the player's feet and horizontal center.
     hits(player) {
       const dx = Math.abs(Math.floor(player.x * BOSS_PIXELS_X) - Math.floor(this.x * BOSS_PIXELS_X));
-      const dy = Math.abs(Math.floor(player.y * BOSS_PIXELS_Y) - Math.floor(this.y * BOSS_PIXELS_Y));
+      const dy = Math.floor(player.y * BOSS_PIXELS_Y) - Math.floor(this.y * BOSS_PIXELS_Y);
       const radius = this.radius * DIFFICULTY[this.difficulty].hazardBox;
-      return dx < radius && dy < radius;
+      const damage = playerDamageBox(player, true);
+      return dx < radius - damage.insetX && dy > -radius && dy < radius - damage.removedTop;
     }
     step(world2) {
       this.px = this.x;
@@ -1608,6 +1639,7 @@
           }
         } else if (world2.result === "playing" && (!arena || arena.phase === "climb") && world2.goal !== null && world2.autoRiseLine !== null && !world2.autoRiseUsed && p.py >= world2.autoRiseLine && p.y < world2.autoRiseLine && p.y > world2.goal) {
           p.state = "autoRise";
+          p.jumpBuffer = null;
           p.age = 0;
           p.landed = false;
           world2.autoRiseUsed = true;

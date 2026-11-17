@@ -231,12 +231,12 @@ test("Lantern Owl crosses to the first corner and launches lightning every six t
   assert.deepEqual([boss.x, boss.y], [32, 96]);
 });
 
-test("lightning hits inside its strict 20-pixel square using the player's feet", () => {
+test("lightning applies player damage insets inside its original strict 20-pixel square", () => {
   const w = arenaWorld();
   const bolt = new Lightning(32, 22, 0);
   Object.assign(w.player, { x: 32, y: 22 + 8, state: "rise" });
   assert.equal(bolt.hits(w.player), false);
-  w.player.y--;
+  w.player.y = 22 + 5;
   assert.equal(bolt.hits(w.player), true);
 });
 
@@ -387,7 +387,7 @@ test("Gloom Cloud cruises at y=48, attacks for 16 ticks, and refills type-14 min
 });
 
 test("only Gloom Cloud's summoned type-14 enemies use the 85% contact box", () => {
-  for (const [dx, dy, expected] of [[-2.5, 5, "fall"], [-2, 5, "hurt"], [6, 1, "fall"], [6, 2, "hurt"]] as const) {
+  for (const [dx, dy, expected] of [[-1.5, 5, "fall"], [-1.4, 5, "hurt"], [6, 1, "fall"], [6, 2, "hurt"]] as const) {
     const w = arenaWorld("gloom_cloud");
     w.camera = 0;
     const boss = new GloomCloud();
