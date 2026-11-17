@@ -49,9 +49,11 @@ def medal_path(world):
         cx = max(10, min(118, cx))
         rows.append([int(cx - 8), y, 7, 0])
         rows.append([int(cx + 6), y, 7, 0])
-    if world in (3, 5, 7, 8):  # 后期世界在路两旁加诱饵勋章，吃满要更大横移
-        for y in (236, 188, 140):
-            rows.append([4 if (y // 12) % 2 else 112, y, 7, 0])
+        # [本作] Boss 关星星加量（2026-11-17 用户：Boss 战易受伤，保持 ≥50 门槛、多放星星）：每行中间再加一颗
+        rows.append([int(cx - 1), y - 6, 7, 0])
+    # 路两旁的诱饵星星：原只在第 3/5/7/8 世界，2026-11-17 起所有世界都放
+    for y in (236, 188, 140):
+        rows.append([4 if (y // 12) % 2 else 112, y, 7, 0])
     return rows
 
 
