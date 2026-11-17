@@ -1,0 +1,129 @@
+{
+  "image": "atlas_boss_conch.png",
+  "size": [
+    978,
+    1404
+  ],
+  "frames": {
+    "boss_conch_body_idle": {
+      "rect": {
+        "x": 2,
+        "y": 2,
+        "w": 486,
+        "h": 403
+      },
+      "anchor": {
+        "x": 339.2,
+        "y": 371.2
+      }
+    },
+    "boss_conch_body_attack": {
+      "rect": {
+        "x": 490,
+        "y": 2,
+        "w": 486,
+        "h": 403
+      },
+      "anchor": {
+        "x": 339.2,
+        "y": 371.2
+      }
+    },
+    "boss_conch_hurt": {
+      "rect": {
+        "x": 2,
+        "y": 407,
+        "w": 486,
+        "h": 403
+      },
+      "anchor": {
+        "x": 339.2,
+        "y": 371.2
+      }
+    },
+    "boss_conch_hand": {
+      "rect": {
+        "x": 490,
+        "y": 407,
+        "w": 192,
+        "h": 150
+      },
+      "anchor": {
+        "x": 96,
+        "y": 75
+      }
+    },
+    "boss_conch_kelp_seg": {
+      "rect": {
+        "x": 684,
+        "y": 407,
+        "w": 58,
+        "h": 58
+      },
+      "anchor": {
+        "x": 29,
+        "y": 29
+      }
+    },
+    "fx_boss_impact_0": {
+      "rect": {
+        "x": 2,
+        "y": 812,
+        "w": 362,
+        "h": 294
+      },
+      "anchor": {
+        "x": 181,
+        "y": 147
+      }
+    },
+    "fx_boss_impact_1": {
+      "rect": {
+        "x": 366,
+        "y": 812,
+        "w": 362,
+        "h": 294
+      },
+      "anchor": {
+        "x": 181,
+        "y": 147
+      }
+    },
+    "fx_boss_impact_2": {
+      "rect": {
+        "x": 2,
+        "y": 1108,
+        "w": 362,
+        "h": 294
+      },
+      "anchor": {
+        "x": 181,
+        "y": 147
+      }
+    },
+    "fx_boss_impact_3": {
+      "rect": {
+        "x": 366,
+        "y": 1108,
+        "w": 362,
+        "h": 294
+      },
+      "anchor": {
+        "x": 181,
+        "y": 147
+      }
+    },
+    "ui_boss_icon_conch": {
+      "rect": {
+        "x": 730,
+        "y": 1108,
+        "w": 64,
+        "h": 64
+      },
+      "anchor": {
+        "x": 32,
+        "y": 32
+      }
+    }
+  }
+}

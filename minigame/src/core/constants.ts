@@ -77,6 +77,13 @@ export const MEDAL_POINTS = 100;
 export const ENEMY_POINTS = 2000;
 export const TIME_BONUS_MAX = 12000;
 export const TIME_BONUS_PER_SECOND = 100;
+// TODO(verify): [本作] Crown rating thresholds and reveal interval (GAME_RULES §8).
+export const CROWN_TIME_SECONDS = 120;
+export const CROWN_TIME_SECONDS_BOSS = 180; // TODO(verify): [本作] Boss third crown (GAME_RULES §8).
+export const CROWN_CLEAR_COUNT = 1;
+export const CROWN_COLLECTION_COUNT = 2;
+export const MAX_CROWNS = 3;
+export const CROWN_REVEAL_TICKS = 4;
 export const FINISH_FRAMES = 33; // x.java:2268–2278, case 15.
 
 // B1/B2/B9. These animation coordinates are in the original screen's pixel space.

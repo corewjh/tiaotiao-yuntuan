@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EXTRA_LIFE_MEDALS, FALL_CAP, INITIAL_SECONDS, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
+import { BOSS_HP } from "../minigame/src/core/boss/boss.ts";
+import { BLINK_TICKS, EXTRA_LIFE_MEDALS, FALL_CAP, HURT_SPEED, INITIAL_SECONDS, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
 import { advanceEffects } from "../minigame/src/core/effects.ts";
 import { LEVELS } from "../minigame/src/core/levels.ts";
 import { isPlatform, objectBox } from "../minigame/src/core/objects.ts";
 import { canDoubleJump, playerBox } from "../minigame/src/core/player.ts";
-import { addMedal, fastForwardSettlement, isScoreRolling, scoreOnClear } from "../minigame/src/core/score.ts";
+import { addMedal, fastForwardSettlement, isScoreRolling, scoreOnClear, shownCrowns } from "../minigame/src/core/score.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { InputSnapshot, LevelRows, PlayerState, World } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
@@ -115,8 +116,8 @@ test("invincibility allows one extra jump with -7 speed and a 33-unit rise", () 
 });
 
 test("held keyboard and held upward joystick do not repeat the jump press", () => {
-  const c = new Controller("wheel");
-  const player = { x: 64, vx: 0, coast: 0 };
+  const c = new Controller("wheel", false);
+  const player = fixture().player;
   const take = () => c.take(player, 1).pressJump;
   c.keyDown({ code: "KeyW" });
   assert.equal(take(), "M");
@@ -183,6 +184,21 @@ test("0-medal damage enters death without an extra movement, then advances at -1
   assert.deepEqual([w.player.state, w.player.vy, w.player.y], ["dead", -13, 302]);
   step(w, { pressR: true, pressJump: "R" });
   assert.deepEqual([w.player.vy, w.player.y, w.player.x, w.camera], [-12, 290, 48, cam]);
+});
+
+test("enemy contact with stars plays the hurt response and scatters stars", () => {
+  for (const [medals, remaining, scattered] of [[5, 0, 4], [15, 5, 10]]) {
+    const w = fixture([[40, 300, 10, 0]]);
+    w.medals = medals;
+    const lives = w.lives;
+    pose(w, 48, 297, "fall", 5);
+    step(w);
+    assert.equal(w.medals, remaining);
+    assert.equal(w.lives, lives);
+    assert.deepEqual([w.player.state, w.player.vy, w.player.blink], ["hurt", HURT_SPEED, BLINK_TICKS]);
+    assert.equal(w.coins.length, scattered);
+    assert.deepEqual(w.sounds, ["hurt", "medal_scatter"]);
+  }
 });
 
 test("ascending contact knocks an enemy away and awards points", () => {
@@ -323,12 +339,35 @@ test("fast-forward completes both rolls with one sound and ignores later blank t
   w.settlement = scoreOnClear(800, 50, 280);
   step(w);
   assert.equal(isScoreRolling(w.settlement), true);
+  assert.equal(shownCrowns(w.settlement), 0);
   assert.equal(fastForwardSettlement(w.settlement), "score_roll");
   assert.deepEqual([w.settlement.shownMedals, w.settlement.shownTimeBonus], [50, 10000]);
   assert.equal(isScoreRolling(w.settlement), false);
+  assert.equal(shownCrowns(w.settlement), 3);
   assert.equal(fastForwardSettlement(w.settlement), null);
   step(w);
   assert.deepEqual(w.sounds, []);
+});
+
+test("crowns light one at a time after the last score tick and can be skipped during the reveal", () => {
+  const w = fixture();
+  w.result = "clear";
+  const settlement = w.settlement = scoreOnClear(0, 50, 300);
+  for (let tick = 0; tick < 50; tick++) {
+    step(w);
+    assert.equal(shownCrowns(settlement), 0);
+  }
+  assert.equal(isScoreRolling(settlement), false);
+  for (const lit of [1, 2]) {
+    for (let tick = 0; tick < 3; tick++) {
+      step(w);
+      assert.equal(shownCrowns(settlement), lit - 1);
+    }
+    step(w);
+    assert.equal(shownCrowns(settlement), lit);
+  }
+  assert.equal(fastForwardSettlement(settlement), null);
+  assert.equal(shownCrowns(settlement), 3);
 });
 
 test("the -4 row starts a controllable automatic rise, and -5 contact starts settlement", () => {
@@ -373,19 +412,23 @@ test("world 5 stage 2 clears when automatic rise is followed by landing on a dis
   assert.equal(w.result, "clear");
 });
 
-test("a Boss stage starts its temporary clear as soon as automatic rise crosses -5", () => {
-  const level = LEVELS.find(entry => entry.world === 4 && entry.stage === 3)!;
-  const w = createWorld(level.rows, () => 0.5, true);
+test("a Boss stage enters the arena as soon as automatic rise crosses -5", () => {
+  const level = LEVELS.find(entry => entry.world === 1 && entry.stage === 3)!;
+  const w = createWorld(level.rows, () => 0.5, "dandelion");
   pose(w, 46, 284, "rise", -3);
   step(w);
   assert.equal(w.player.state, "autoRise");
-  for (let i = 0; i < 60 && w.result === "playing"; i++) step(w);
-  assert.equal(w.result, "finishing");
+  for (let i = 0; i < 60 && w.arena?.phase === "climb"; i++) step(w);
+  assert.equal(w.arena?.phase, "entry");
+  assert.equal(w.result, "playing");
   assert.equal(w.player.state, "autoRise");
   assert.ok(w.goal !== null && w.player.y < w.goal && w.player.py >= w.goal);
-  assert.ok(w.sounds.includes("clear"));
-  for (let i = 0; i < 33; i++) step(w);
-  assert.equal(w.result, "clear");
+  assert.equal(w.sounds.includes("clear"), false);
+  for (let i = 0; i < 22; i++) step(w);
+  assert.equal(w.arena?.boss?.hp ?? null, null);
+  step(w);
+  assert.equal(w.arena?.phase, "fight");
+  assert.equal(w.arena?.boss?.hp, BOSS_HP);
 });
 
 test("pausing freezes logical ticks, platform animation, position and the clock until resume", () => {
@@ -408,6 +451,16 @@ test("settlement uses process score, medal bonus and nonnegative time bonus, wit
   assert.equal(scoreOnClear(800, 4, 0).total, 1200);
   assert.equal(scoreOnClear(0, 49, 300).collectionComplete, false);
   assert.equal(scoreOnClear(0, 50, 300).collectionComplete, true);
+});
+
+test("crown boundaries are 50 medals and at most 120 elapsed seconds", () => {
+  for (const [medals, elapsed, crowns, timeBonus] of [
+    [49, 119, 1, 100], [49, 120, 1, 0], [49, 121, 1, 0],
+    [50, 119, 3, 100], [50, 120, 3, 0], [50, 121, 2, 0],
+  ]) {
+    const settlement = scoreOnClear(0, medals, INITIAL_SECONDS - elapsed);
+    assert.deepEqual([settlement.crowns, settlement.timeBonus], [crowns, timeBonus]);
+  }
 });
 
 test("clock ticks every 16 frames, then enters the death animation on expiry", () => {

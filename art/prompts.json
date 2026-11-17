@@ -1251,6 +1251,39 @@
       ],
       "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached icon_1024.png as the style and palette reference, with a clean deep navy #171c44 outline and upper-left white sheen. Original artwork, no existing IP, sheep, or wolves. One isolated sprite on true transparency. Single bold mint-cyan musical eighth note with a rounded bulb, navy edge, ivory gleam and pale lavender shadow. Large, standalone 48×48 px title-screen icon, centered, no circular button behind it and no slash. Use the second reference ui_icon_time.png only to match the button icon line weight and shading."
     },
+    "ui_crown_on": {
+      "size": [
+        64,
+        48
+      ],
+      "anchor": [
+        32,
+        24
+      ],
+      "content_size": [
+        60,
+        44
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Make a single front-facing crown icon for the earned stage rating in 跳跳云团, to be used at 64 × 48 px and smaller. The attached game icon is a style reference for its dark navy rounded stroke, cel shading and soft upper-left highlight. A symmetrical toy crown, three rounded peaks with the center peak a little taller, compact band at the bottom, wide silhouette about 4:3. Warm golden yellow face with a small peach-gold shaded band. No jewels, stars, sparkles, face, ground shadow or scenery. One isolated cutout, centered with padding in a square transparent PNG."
+    },
+    "ui_crown_off": {
+      "size": [
+        64,
+        48
+      ],
+      "anchor": [
+        32,
+        24
+      ],
+      "content_size": [
+        60,
+        44
+      ],
+      "additional_references": [
+        "art/source/ui_crown_on.png"
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Recolor the first image, the earned crown icon, for the unearned state of the same 64 × 48 px game sprite. Preserve the exact shape, aspect ratio, outline placement, stroke weight, crown band, symmetry and three rounded peaks so it can swap in place. Replace all gold, yellow and peach with cool muted slate blue and lavender gray. Use a soft, dull lighter slate patch instead of the shiny cream reflections, with a muted dark blue-gray outline. The second attached game icon is a style reference only. One identical cutout, same centered placement and actual transparent alpha, with no extras."
+    },
     "ui_progress_track": {
       "size": [
         30,
@@ -1923,6 +1956,32 @@
       ],
       "anchor": [
         58,
+        21
+      ]
+    },
+    "txt_next_level": {
+      "kind": "text",
+      "text": "下一关",
+      "font_size": 34,
+      "size": [
+        116,
+        42
+      ],
+      "anchor": [
+        58,
+        21
+      ]
+    },
+    "txt_try_again": {
+      "kind": "text",
+      "text": "再来一次？",
+      "font_size": 34,
+      "size": [
+        178,
+        42
+      ],
+      "anchor": [
+        89,
         21
       ]
     },

@@ -1,9 +1,11 @@
+import { CROWN_COLLECTION_COUNT } from "../core/constants.ts";
 import { LEVELS } from "../core/levels.ts";
-import { missingFinalCollections } from "../core/progress.ts";
+import { BOSS_ORDER } from "../core/boss/animation.ts";
+import { missingFinalCrowns } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
 import { backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
-import { text } from "../render/renderer.ts";
+import { drawCrowns, text } from "../render/renderer.ts";
 
 export type SelectAction = number | "previous" | "next" | "title" | "unlockAll" | "closeRequirements";
 export interface Selection {
@@ -25,7 +27,7 @@ const THUMBNAIL = { x: 144, y: 150, w: 480, h: 240 };
 const PREVIOUS = { x: 44, y: 226, w: 88, h: 88 };
 const NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
 const BACK = { x: 252, y: 798, w: 264, h: 82 };
-const UNLOCK = { ...BACK, y: 906, h: 74 };
+const UNLOCK = { ...BACK, y: 894, h: 54 };
 const CLOSE = { ...BACK, y: 725 };
 const INK = "#171c44";
 const MUTED = "#495678";
@@ -78,12 +80,13 @@ function drawThumbnail(ctx: CanvasRenderingContext2D, art: Artwork, world: typeo
 }
 
 function drawRequirements(ctx: CanvasRenderingContext2D, art: Artwork, progress: CampaignProgress) {
-  const missing = missingFinalCollections(progress);
+  const missing = missingFinalCrowns(progress);
   ctx.fillStyle = "rgba(23,28,68,0.55)";
   ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
   art.panel(ctx, 62, 180, 644, 652);
   text(ctx, "最终关尚未解锁", CENTER, 253, 43);
-  text(ctx, `还差 ${missing.length} 关完成星星收集`, CENTER, 324, 30, MUTED);
+  text(ctx, `前 ${LEVELS.length - 1} 关每关至少 ${CROWN_COLLECTION_COUNT} 顶王冠`, CENTER, 315, 30, MUTED);
+  text(ctx, `还差 ${missing.length} 关`, CENTER, 353, 27, MUTED);
   for (const [index, level] of missing.entries()) {
     text(ctx, stageLabel(level), 174 + index % 4 * 140, 407 + Math.floor(index / 4) * 54, 31);
   }
@@ -104,14 +107,22 @@ export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, sel
     const { x, y, w, h } = levelBox(index);
     art.panel(ctx, x, y, w, h, open ? "ui_btn_primary" : "ui_btn_secondary");
     if (!open) art.sprite(ctx, "ui_lock", 116, y + h / 2, 42);
-    text(ctx, stageLabel(level), 214, y + (level.kind === "boss" ? 40 : h / 2), 42);
-    if (level.kind === "boss") text(ctx, "Boss", 214, y + 77, 26);
+    const portrait = `ui_boss_icon_${BOSS_ORDER[level.world - 1]}`;
+    if (level.kind === "boss" && art.hasSprite(portrait)) {
+      art.sprite(ctx, portrait, 175, y + h / 2, 64);
+      text(ctx, stageLabel(level), 248, y + h / 2, 42);
+    } else {
+      text(ctx, stageLabel(level), 214, y + (level.kind === "boss" ? 40 : h / 2), 42);
+      if (level.kind === "boss") text(ctx, "Boss", 214, y + 77, 26);
+    }
     text(ctx, entry.cleared ? "已过关" : "未过关", 394, y + 33, 30, entry.cleared ? INK : MUTED);
-    text(ctx, entry.collected ? "收集完成" : "收集未完成", 394, y + 72, 27, entry.collected ? INK : MUTED);
+    drawCrowns(ctx, art, entry.bestCrowns, 394, y + 73, 36);
     text(ctx, "最高分", 580, y + 33, 26, MUTED);
     text(ctx, entry.cleared ? entry.bestScore.toLocaleString("zh-CN") : "—", 580, y + 72, 30);
   }
   drawButton(ctx, art, BACK, "回首页");
-  if (devBuild) drawButton(ctx, art, UNLOCK, `全部解锁 ${unlockAll ? "开" : "关"}`, unlockAll);
+  if (devBuild) {
+    drawButton(ctx, art, UNLOCK, `全部解锁 ${unlockAll ? "开" : "关"}`, unlockAll);
+  }
   if (showFinalRequirements) drawRequirements(ctx, art, progress);
 }

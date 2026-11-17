@@ -11,14 +11,18 @@ export function objectBox(type: number) {
   return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
 }
 
+export function createObject(x: number, y: number, type: number, param: number): StageObject {
+  return {
+    x, y, px: x, py: y, type, param, startX: x, direction: param > x ? 1 : -1,
+    age: 0, vanish: 0, sink: 0, breaks: 0, pressed: 0, used: false, consumed: false, flagRaisedAt: null, hit: null,
+  };
+}
+
 export function createObjects(rows: LevelRows): StageObject[] {
   // TODO(ask): Confirm replacements for types 8/18 and tutorial markers -10/-11/-12
   // (LEVELS §5; c.java:114–134 triggers the original tutorials in its first level).
   return rows.filter(([, , type]) => type === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[type] !== undefined)
-    .map(([x, y, type, param]) => ({
-      x, y, px: x, py: y, type, param, startX: x, direction: param > x ? 1 : -1,
-      age: 0, vanish: 0, sink: 0, breaks: 0, pressed: 0, used: false, consumed: false, flagRaisedAt: null, hit: null,
-    }));
+    .map(([x, y, type, param]) => createObject(x, y, type, param));
 }
 
 export function advanceObject(obj: StageObject, camera: number) {

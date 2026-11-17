@@ -1,3 +1,4 @@
+import { canDoubleJump } from "../core/player.ts";
 import type { InputSnapshot, JumpDirection, Player } from "../core/types.ts";
 import type { KeyEvent, TouchPoint } from "../platform/wx.ts";
 import { Drag } from "./drag.ts";
@@ -15,18 +16,27 @@ export class Controller {
   private pressR = false;
   private pressJump: JumpDirection | null = null;
   private controlScheme: ControlScheme;
+  private autoJumpEnabled: boolean;
 
-  constructor(controlScheme: ControlScheme = "drag") {
+  constructor(controlScheme: ControlScheme = "drag", autoDoubleJump = true) {
     this.controlScheme = controlScheme;
+    this.autoJumpEnabled = autoDoubleJump;
   }
 
   get scheme() { return this.controlScheme; }
   get targetX() { return this.drag.targetX; }
+  get autoDoubleJump() { return this.autoJumpEnabled; }
 
   setScheme(scheme: ControlScheme) {
     if (scheme === this.controlScheme) return;
     this.reset();
     this.controlScheme = scheme;
+  }
+
+  setAutoDoubleJump(enabled: boolean) {
+    if (enabled === this.autoJumpEnabled) return;
+    this.reset();
+    this.autoJumpEnabled = enabled;
   }
 
   private get heldL() {
@@ -46,18 +56,23 @@ export class Controller {
   }
 
   start({ identifier, clientX, clientY }: TouchPoint, time: number, playerX: number, scale: TouchScale) {
-    if (this.scheme === "drag") this.drag.start(identifier, clientX, time, playerX, scale);
+    if (this.scheme === "drag") this.drag.start(identifier, clientX, clientY, time, playerX, scale);
     else this.joystick.start(identifier, clientX, clientY);
   }
 
   move({ identifier, clientX, clientY }: TouchPoint) {
-    if (this.scheme === "drag") this.drag.move(identifier, clientX);
-    else this.latch(() => this.joystick.move(identifier, clientX, clientY));
+    if (this.scheme === "drag") this.drag.move(identifier, clientX, clientY);
+    else this.latch(() => {
+      const jump = this.joystick.move(identifier, clientX, clientY);
+      return this.autoDoubleJump ? null : jump;
+    });
   }
 
-  end({ identifier, clientX }: TouchPoint, time: number) {
+  end({ identifier, clientX, clientY }: TouchPoint, time: number) {
     if (this.scheme === "wheel") this.joystick.end(identifier);
-    else if (this.drag.end(identifier, clientX, time)) this.pressJump = this.heldR ? "R" : this.heldL ? "L" : "M";
+    else if (this.drag.end(identifier, clientX, clientY, time)) {
+      this.pressJump = this.heldR ? "R" : this.heldL ? "L" : "M";
+    }
   }
 
   cancel(identifier: number) {
@@ -68,16 +83,20 @@ export class Controller {
   keyDown(event: KeyEvent) { this.latch(() => this.keyboard.press(event)); }
   keyUp(event: KeyEvent) { this.keyboard.release(event); }
 
-  take(player: Readonly<Pick<Player, "x" | "vx" | "coast">>, nextTick: number): InputSnapshot {
+  take(player: Readonly<Player>, nextTick: number): InputSnapshot {
     if (this.scheme === "drag") {
       this.latch(() => {
         this.drag.update(player, nextTick);
         return null;
       });
     }
+    // stepPlayer consumes this window by advancing extraJumps and changing vy.
+    // Latching at the touch event would lose an up push made before the window opens.
+    const heldJump = this.autoDoubleJump && canDoubleJump(player)
+      ? (this.scheme === "drag" ? this.drag.heldJump : this.joystick.heldJump) : null;
     const snapshot = {
       heldL: this.heldL, heldR: this.heldR,
-      pressL: this.pressL, pressR: this.pressR, pressJump: this.pressJump,
+      pressL: this.pressL, pressR: this.pressR, pressJump: this.pressJump ?? heldJump,
     };
     this.clearPresses();
     return snapshot;

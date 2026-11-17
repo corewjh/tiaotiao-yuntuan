@@ -7,7 +7,7 @@ const SFX_POOL_SIZE = 8;
 const MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"] as const;
 const MUSIC_KEY = "musicEnabled";
 const WORLD_MUSIC = ["morning", "night", "day", "dusk", "morning", "day", "dusk", "night"] as const;
-type Track = "title" | typeof WORLD_MUSIC[number];
+type Track = "title" | "boss" | typeof WORLD_MUSIC[number];
 
 export function musicForWorld(world: number): Track {
   return WORLD_MUSIC[world - 1];

@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { INITIAL_SECONDS } from "../minigame/src/core/constants.ts";
+import { FINAL_LEVEL_ID, recordClear, restoreProgress } from "../minigame/src/core/progress.ts";
+import type { CampaignProgress } from "../minigame/src/core/progress.ts";
+import { advanceSettlement, fastForwardSettlement, isScoreRolling, scoreOnClear, shownCrowns } from "../minigame/src/core/score.ts";
+import type { Artwork } from "../minigame/src/render/artwork.ts";
+import type { ClearMenu, Scene } from "../minigame/src/scenes/menu.ts";
+
+// Menu tests inspect actions and drawing calls without a WeChat runtime or a canvas.
+Object.defineProperty(globalThis, "wx", { value: {}, configurable: true });
+const { actionAt, clearContinuation, drawMenu, MUSIC_BUBBLE, CONTROL_BUBBLE, PAUSE_BUBBLE } =
+  await import("../minigame/src/scenes/menu.ts");
+Reflect.deleteProperty(globalThis, "wx");
+const bubbles = { music: MUSIC_BUBBLE, control: CONTROL_BUBBLE, pause: PAUSE_BUBBLE };
+
+function finishedMenu(level: number, progress: CampaignProgress): ClearMenu {
+  const settlement = scoreOnClear(0, 50, INITIAL_SECONDS);
+  fastForwardSettlement(settlement);
+  return { settlement, continuation: clearContinuation(level, progress) };
+}
+
+function tapClear(menu: ClearMenu, x = 538, y = 780) {
+  return actionAt("clear", x, y, bubbles, false, false, menu);
+}
+
+function menuDraws(scene: Scene, clear: ClearMenu | null) {
+  const sprites: { key: string; x: number; y: number; height?: number }[] = [];
+  const labels: string[] = [];
+  const ctx = { fillText: (label: string) => labels.push(label) } as unknown as CanvasRenderingContext2D;
+  const art = {
+    panel() {},
+    sprite(_ctx: unknown, key: string, x: number, y: number, _width?: number, height?: number) {
+      sprites.push({ key, x, y, height });
+    },
+  } as unknown as Artwork;
+  drawMenu(ctx, art, scene, 0, clear, "drag", true);
+  return { sprites, labels };
+}
+
+test("a normal clear routes Next Level to the next unlocked id and makes Retry secondary", () => {
+  const progress = restoreProgress();
+  recordClear(progress, 1, scoreOnClear(0, 0, INITIAL_SECONDS));
+  assert.equal(progress[2].unlocked, true);
+  const menu = finishedMenu(1, progress);
+  assert.equal(tapClear(menu), 2);
+  assert.equal(tapClear(menu, 230), "retry");
+  assert.deepEqual(menuDraws("clear", menu).sprites.filter(({ y }) => y === 780).map(({ key }) => key),
+    ["ui_btn_secondary", "txt_retry", "ui_btn_primary", "txt_next_level"]);
+});
+
+test("stage 23 routes to stage 24 only when all previous stages have two crowns", () => {
+  const progress = restoreProgress();
+  for (let id = 1; id < FINAL_LEVEL_ID; id++) {
+    recordClear(progress, id, scoreOnClear(0, id === 11 ? 49 : 50, INITIAL_SECONDS));
+  }
+  const locked = finishedMenu(23, progress);
+  assert.equal(tapClear(locked), "selectFinalRequirements");
+  assert.ok(menuDraws("clear", locked).sprites.some(({ key }) => key === "txt_back_select"));
+  recordClear(progress, 11, scoreOnClear(0, 50, INITIAL_SECONDS));
+  const unlocked = finishedMenu(23, progress);
+  assert.equal(tapClear(unlocked), 24);
+  assert.ok(menuDraws("clear", unlocked).sprites.some(({ key }) => key === "txt_next_level"));
+});
+
+test("the last stage shows Back to Select with no requirements prompt", () => {
+  const menu = finishedMenu(24, restoreProgress());
+  assert.equal(tapClear(menu), "select");
+  assert.ok(menuDraws("clear", menu).sprites.some(({ key }) => key === "txt_back_select"));
+});
+
+test("tapping a clear button during either animation only fast-forwards the result", () => {
+  for (const finishRolling of [false, true]) {
+    const settlement = scoreOnClear(0, 50, INITIAL_SECONDS);
+    if (finishRolling) while (isScoreRolling(settlement)) advanceSettlement(settlement);
+    const menu = { settlement, continuation: 2 };
+    assert.equal(shownCrowns(settlement), 0);
+    assert.equal(tapClear(menu), "skipSettlement");
+    assert.equal(tapClear(menu, 230), "skipSettlement");
+    assert.equal(fastForwardSettlement(settlement), finishRolling ? null : "score_roll");
+    assert.equal(tapClear(menu), 2);
+    assert.equal(tapClear(menu, 230), "retry");
+    assert.equal(tapClear(menu, 20, 20), undefined);
+  }
+});
+
+test("the third-crown hint shows the settlement's time limit", () => {
+  for (const [kind, time] of [["climb", 120], ["boss", 180]] as const) {
+    const settlement = scoreOnClear(0, 50, INITIAL_SECONDS - time - 1, kind);
+    fastForwardSettlement(settlement);
+    assert.ok(menuDraws("clear", { settlement, continuation: 2 }).labels.includes(`再快一点，${time} 秒内过关`));
+  }
+});
+
+test("game over draws the new prompt above Retry and Back to Select", () => {
+  const { sprites } = menuDraws("gameover", null);
+  const prompt = sprites.find(({ key }) => key === "txt_try_again");
+  assert.ok(prompt);
+  const buttons = sprites.filter(({ key }) => key.startsWith("ui_btn_"));
+  assert.equal(buttons.length, 2);
+  for (const button of buttons) assert.ok(button.y - button.height! / 2 > prompt.y + 42 / 2);
+  assert.deepEqual(buttons.map(({ x, y }) => actionAt("gameover", x, y, bubbles, false)), ["retry", "select"]);
+});

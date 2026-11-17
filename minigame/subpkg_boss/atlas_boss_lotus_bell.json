@@ -1,0 +1,93 @@
+{
+  "image": "atlas_boss_lotus_bell.png",
+  "size": [
+    946,
+    1230
+  ],
+  "frames": {
+    "boss_lotus_bell_sleep": {
+      "rect": {
+        "x": 2,
+        "y": 2,
+        "w": 470,
+        "h": 579
+      },
+      "anchor": {
+        "x": 236.8,
+        "y": 585.6
+      }
+    },
+    "boss_lotus_bell_awake": {
+      "rect": {
+        "x": 474,
+        "y": 2,
+        "w": 470,
+        "h": 579
+      },
+      "anchor": {
+        "x": 236.8,
+        "y": 585.6
+      }
+    },
+    "boss_lotus_bell_attack": {
+      "rect": {
+        "x": 2,
+        "y": 583,
+        "w": 470,
+        "h": 579
+      },
+      "anchor": {
+        "x": 236.8,
+        "y": 585.6
+      }
+    },
+    "boss_lotus_bell_hurt": {
+      "rect": {
+        "x": 474,
+        "y": 583,
+        "w": 470,
+        "h": 579
+      },
+      "anchor": {
+        "x": 236.8,
+        "y": 585.6
+      }
+    },
+    "boss_lotus_bell_vine_seg": {
+      "rect": {
+        "x": 2,
+        "y": 1164,
+        "w": 58,
+        "h": 58
+      },
+      "anchor": {
+        "x": 29,
+        "y": 29
+      }
+    },
+    "boss_lotus_bell_vine_tip": {
+      "rect": {
+        "x": 62,
+        "y": 1164,
+        "w": 58,
+        "h": 58
+      },
+      "anchor": {
+        "x": 29,
+        "y": 29
+      }
+    },
+    "ui_boss_icon_lotus_bell": {
+      "rect": {
+        "x": 122,
+        "y": 1164,
+        "w": 64,
+        "h": 64
+      },
+      "anchor": {
+        "x": 32,
+        "y": 32
+      }
+    }
+  }
+}

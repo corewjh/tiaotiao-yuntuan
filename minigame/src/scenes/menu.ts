@@ -1,14 +1,21 @@
-import { MEDAL_POINTS } from "../core/constants.ts";
-import { isScoreRolling } from "../core/score.ts";
+import { CROWN_COLLECTION_COUNT, EXTRA_LIFE_MEDALS, MAX_CROWNS, MEDAL_POINTS } from "../core/constants.ts";
+import { FINAL_LEVEL_ID } from "../core/progress.ts";
+import type { CampaignProgress } from "../core/progress.ts";
+import { isScoreRolling, shownCrowns } from "../core/score.ts";
 import type { Settlement } from "../core/types.ts";
 import type { ControlScheme } from "../input/controller.ts";
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
-import { text } from "../render/renderer.ts";
+import { drawCrowns, text } from "../render/renderer.ts";
 
 export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover";
-export type Action = "start" | "retry" | "select" | "title" | "music" | "pause" | "resume"
-  | "controls" | "closeControls" | "toggleControls" | ControlScheme | number;
+type ClearContinuation = number | "select" | "selectFinalRequirements";
+export interface ClearMenu {
+  settlement: Readonly<Settlement>;
+  continuation: ClearContinuation;
+}
+export type Action = "start" | "retry" | "title" | "music" | "pause" | "resume" | "skipSettlement"
+  | "controls" | "closeControls" | "toggleControls" | "toggleAutoJump" | ControlScheme | ClearContinuation;
 export interface Bubble { x: number; y: number; size: number }
 export const MUSIC_BUBBLE: Bubble = { x: 702, y: 66, size: 84 };
 export const CONTROL_BUBBLE: Bubble = { ...MUSIC_BUBBLE, x: 598 };
@@ -20,25 +27,40 @@ interface Button extends ButtonBox { action: Action; label: string; secondary?: 
 const CENTER = DESIGN_WIDTH / 2;
 const BUTTON_HEIGHT = 92;
 const PAUSE_CONTROL_HEIGHT = 76;
-const PAUSE_CONTROL: ButtonBox = { x: CENTER, y: 475, w: 396 };
+const PAUSE_CONTROL: ButtonBox = { x: CENTER, y: 448, w: 396 };
+const PAUSE_AUTO_JUMP: ButtonBox = { x: CENTER, y: 534, w: 396 };
+const TITLE_AUTO_JUMP: ButtonBox = { x: CENTER, y: 640, w: 396 };
 const CONTROL_OPTIONS = [
-  { action: "drag", label: "drag_option", x: CENTER, y: 467, w: 342 },
-  { action: "wheel", label: "wheel_option", x: CENTER, y: 585, w: 342 },
+  { action: "drag", label: "drag_option", x: CENTER, y: 425, w: 342 },
+  { action: "wheel", label: "wheel_option", x: CENTER, y: 535, w: 342 },
 ] as const;
 const START: Button = { action: "start", label: "start", x: CENTER, y: 640, w: 334 };
-const OUTCOME: Button[] = [
-  { action: "retry", label: "retry", x: 230, y: 554, w: 254 },
-  { action: "select", label: "back_select", x: 538, y: 554, w: 254, secondary: true },
+const LOAD_RETRY: Button = { action: "retry", label: "retry", x: CENTER, y: 632, w: 260 };
+const GAME_OVER: Button[] = [
+  { action: "retry", label: "retry", x: 230, y: 584, w: 254 },
+  { action: "select", label: "back_select", x: 538, y: 584, w: 254, secondary: true },
 ];
+const CLEAR_RETRY: Button = { action: "retry", label: "retry", x: 230, y: 780, w: 254, secondary: true };
 const PAUSE: Button[] = [
-  { action: "resume", label: "resume", x: CENTER, y: 372, w: 312 },
-  { action: "retry", label: "restart_level", x: CENTER, y: 586, w: 312, secondary: true },
-  { action: "title", label: "home", x: CENTER, y: 708, w: 312, secondary: true },
+  { action: "resume", label: "resume", x: CENTER, y: 351, w: 312 },
+  { action: "retry", label: "restart_level", x: CENTER, y: 629, w: 312, secondary: true },
+  { action: "title", label: "home", x: CENTER, y: 743, w: 312, secondary: true },
 ];
 const MENU_BUTTONS: Partial<Record<Scene, readonly Button[]>> = {
-  title: [START], paused: PAUSE,
-  clear: OUTCOME.map(button => ({ ...button, y: 780 })), gameover: OUTCOME,
+  title: [START], paused: PAUSE, gameover: GAME_OVER,
 };
+
+export function clearContinuation(levelId: number, progress: CampaignProgress): ClearContinuation {
+  if (levelId === FINAL_LEVEL_ID) return "select";
+  const next = levelId + 1;
+  return next === FINAL_LEVEL_ID && !progress[next].unlocked ? "selectFinalRequirements" : next;
+}
+
+function menuButtons(scene: Scene, clear: ClearMenu | null): readonly Button[] {
+  if (scene !== "clear" || !clear) return MENU_BUTTONS[scene] ?? [];
+  const label = typeof clear.continuation === "number" ? "next_level" : "back_select";
+  return [CLEAR_RETRY, { action: clear.continuation, label, x: 538, y: 780, w: 254 }];
+}
 
 function inBubble(x: number, y: number, bubble: Bubble) {
   return Math.hypot(x - bubble.x, y - bubble.y) <= bubble.size / 2;
@@ -48,15 +70,27 @@ function inButton(x: number, y: number, button: ButtonBox, height = BUTTON_HEIGH
   return Math.abs(x - button.x) <= button.w / 2 && Math.abs(y - button.y) <= height / 2;
 }
 
-export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubbles, controlPanel: boolean): Action | undefined {
+export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubbles, controlPanel: boolean,
+                         canRetryLoad = false, clear: ClearMenu | null = null): Action | undefined {
+  if (scene === "clear" && clear) {
+    const { settlement } = clear;
+    if (isScoreRolling(settlement) || shownCrowns(settlement) < settlement.crowns) return "skipSettlement";
+  }
   if (scene === "title") {
-    if (controlPanel) return CONTROL_OPTIONS.find(button => inButton(x, y, button))?.action ?? "closeControls";
+    if (controlPanel) {
+      if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
+      return CONTROL_OPTIONS.find(button => inButton(x, y, button))?.action ?? "closeControls";
+    }
     if (inBubble(x, y, bubbles.music)) return "music";
     if (inBubble(x, y, bubbles.control)) return "controls";
   }
   if (scene === "playing" && inBubble(x, y, bubbles.pause)) return "pause";
-  if (scene === "paused" && inButton(x, y, PAUSE_CONTROL, PAUSE_CONTROL_HEIGHT)) return "toggleControls";
-  return MENU_BUTTONS[scene]?.find(button => inButton(x, y, button))?.action;
+  if (scene === "error" && canRetryLoad && inButton(x, y, LOAD_RETRY)) return LOAD_RETRY.action;
+  if (scene === "paused") {
+    if (inButton(x, y, PAUSE_CONTROL, PAUSE_CONTROL_HEIGHT)) return "toggleControls";
+    if (inButton(x, y, PAUSE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
+  }
+  return menuButtons(scene, clear).find(button => inButton(x, y, button))?.action;
 }
 
 export function drawBubble(ctx: CanvasRenderingContext2D, art: Artwork, bubble: Bubble, icon: string) {
@@ -64,7 +98,8 @@ export function drawBubble(ctx: CanvasRenderingContext2D, art: Artwork, bubble: 
   art.sprite(ctx, icon, bubble.x, bubble.y, bubble.size * 0.58);
 }
 
-function drawTitle(ctx: CanvasRenderingContext2D, art: Artwork, time: number, scheme: ControlScheme) {
+function drawTitle(ctx: CanvasRenderingContext2D, art: Artwork, time: number, scheme: ControlScheme,
+                   autoDoubleJump: boolean) {
   art.sprite(ctx, "ui_logo", CENTER, 215 + Math.sin(time / 470) * 5, 605);
   art.sprite(ctx, "plat_normal", CENTER, 482, 230);
   const jump = time % 1600 / 1600;
@@ -95,12 +130,14 @@ function drawTitle(ctx: CanvasRenderingContext2D, art: Artwork, time: number, sc
   art.sprite(ctx, "medal_1", 630, 838, 38);
   const labels = [
     [scheme === "drag" ? "slide" : "move", "move_detail"],
-    [scheme === "drag" ? "tap" : "up", "up_detail"],
+    ["tap", "up_detail"],
     ["collect", "collect_detail"],
   ];
   for (const [i, [first, second]] of labels.entries()) {
     const x = 160 + 224 * i;
-    art.sprite(ctx, `txt_${first}`, x, 913);
+    if (i === 1 && scheme === "wheel") text(ctx, "上推", x, 913, 32);
+    else if (i === 1 && autoDoubleJump) text(ctx, "上推 / 点一下", x, 913, 29);
+    else art.sprite(ctx, `txt_${first}`, x, 913);
     art.sprite(ctx, `txt_${second}`, x, 947);
   }
 }
@@ -132,30 +169,41 @@ function drawRuleArrows(ctx: CanvasRenderingContext2D, art: Artwork, x: number, 
   }
 }
 
-export function drawControlPanel(ctx: CanvasRenderingContext2D, art: Artwork, scheme: ControlScheme) {
-  art.panel(ctx, 114, 324, 540, 348, "ui_pause_panel");
-  art.sprite(ctx, "txt_controls", CENTER, 386);
+function drawAutoJumpSetting(ctx: CanvasRenderingContext2D, art: Artwork, box: ButtonBox, enabled: boolean) {
+  const { x, y, w } = box;
+  const frame = enabled ? "ui_btn_primary" : "ui_btn_secondary";
+  art.panel(ctx, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, frame);
+  text(ctx, `上推自动二段跳 ${enabled ? "开" : "关"}`, x, y, 30);
+}
+
+export function drawControlPanel(ctx: CanvasRenderingContext2D, art: Artwork, scheme: ControlScheme,
+                                 autoDoubleJump: boolean) {
+  art.panel(ctx, 114, 288, 540, 448, "ui_pause_panel");
+  art.sprite(ctx, "txt_controls", CENTER, 345);
   for (const button of CONTROL_OPTIONS) {
     const frame = button.action === scheme ? "ui_btn_primary" : "ui_btn_secondary";
     art.panel(ctx, button.x - button.w / 2, button.y - BUTTON_HEIGHT / 2, button.w, BUTTON_HEIGHT, frame);
     art.sprite(ctx, `txt_${button.label}`, button.x, button.y);
   }
+  drawAutoJumpSetting(ctx, art, TITLE_AUTO_JUMP, autoDoubleJump);
 }
 
 export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Scene, titleTime: number,
-                         settlement: Readonly<Settlement> | null, scheme: ControlScheme) {
+                         clear: ClearMenu | null, scheme: ControlScheme, autoDoubleJump: boolean) {
   if (scene === "title") {
-    drawTitle(ctx, art, titleTime, scheme);
+    drawTitle(ctx, art, titleTime, scheme, autoDoubleJump);
   } else if (scene === "paused") {
     art.panel(ctx, 68, 196, 632, 624, "ui_pause_panel");
-    art.sprite(ctx, "txt_paused", CENTER, 279);
+    art.sprite(ctx, "txt_paused", CENTER, 252);
     const { x, y, w } = PAUSE_CONTROL;
     art.panel(ctx, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, "ui_btn_secondary");
     text(ctx, "操控：", x - 115, y, 30);
     text(ctx, "拖动", x - 24, y, 30, scheme === "drag" ? "#171c44" : "#596579");
     text(ctx, "⇄", x + 43, y, 32);
     text(ctx, "轮盘", x + 109, y, 30, scheme === "wheel" ? "#171c44" : "#596579");
-  } else if (scene === "clear" && settlement) {
+    drawAutoJumpSetting(ctx, art, PAUSE_AUTO_JUMP, autoDoubleJump);
+  } else if (scene === "clear" && clear) {
+    const { settlement } = clear;
     art.panel(ctx, 61, 207, 646, 668);
     art.sprite(ctx, "txt_clear", CENTER, 297);
     art.sprite(ctx, "txt_process_score", 221, 396);
@@ -167,21 +215,33 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     if (!isScoreRolling(settlement)) {
       art.sprite(ctx, "txt_total", 221, 609);
       text(ctx, String(settlement.total), 522, 609, 43);
+      drawCrowns(ctx, art, shownCrowns(settlement), CENTER, 667, 64);
+      if (!settlement.collectionComplete) {
+        text(ctx, `结算时持有 ${EXTRA_LIFE_MEDALS} 颗星星可获 ${CROWN_COLLECTION_COUNT} 顶`, CENTER, 713, 28);
+      } else if (settlement.crowns < MAX_CROWNS) {
+        text(ctx, `再快一点，${settlement.crownTimeSeconds} 秒内过关`, CENTER, 713, 28);
+      }
     }
-    art.sprite(ctx, settlement.collectionComplete ? "txt_collection_done" : "txt_collection_open", CENTER, 688);
   } else if (scene === "gameover") {
     art.panel(ctx, 68, 332, 632, 330);
     art.sprite(ctx, "txt_gameover", CENTER, 438);
+    art.sprite(ctx, "txt_try_again", CENTER, 504);
   }
-  for (const b of MENU_BUTTONS[scene] ?? []) {
+  for (const b of menuButtons(scene, clear)) {
     const frame = b.action === "start" ? "ui_title_start" : b.secondary ? "ui_btn_secondary" : "ui_btn_primary";
     art.sprite(ctx, frame, b.x, b.y, b.w, b.action === "start" ? 88 : BUTTON_HEIGHT);
     art.sprite(ctx, `txt_${b.label}`, b.x, b.y);
   }
 }
 
-export function drawLoading(ctx: CanvasRenderingContext2D, art: Artwork, scene: "loading" | "error") {
+export function drawLoading(ctx: CanvasRenderingContext2D, art: Artwork, scene: "loading" | "error",
+                            canRetryLoad = false) {
   const frame = scene === "loading" ? "txt_loading" : "txt_load_error";
-  if (art.hasSprite(frame)) art.sprite(ctx, frame, CENTER, DESIGN_HEIGHT / 2);
+  if (scene === "error" && canRetryLoad) text(ctx, "加载失败，请重试", CENTER, DESIGN_HEIGHT / 2, 31);
+  else if (art.hasSprite(frame)) art.sprite(ctx, frame, CENTER, DESIGN_HEIGHT / 2);
   else if (scene === "error") text(ctx, "加载失败，请重新打开小游戏", CENTER, DESIGN_HEIGHT / 2, 31);
+  if (scene === "error" && canRetryLoad) {
+    art.sprite(ctx, "ui_btn_primary", LOAD_RETRY.x, LOAD_RETRY.y, LOAD_RETRY.w, BUTTON_HEIGHT);
+    art.sprite(ctx, `txt_${LOAD_RETRY.label}`, LOAD_RETRY.x, LOAD_RETRY.y);
+  }
 }

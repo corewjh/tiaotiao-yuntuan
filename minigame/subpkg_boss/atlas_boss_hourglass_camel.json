@@ -1,0 +1,93 @@
+{
+  "image": "atlas_boss_hourglass_camel.png",
+  "size": [
+    416,
+    620
+  ],
+  "frames": {
+    "boss_hourglass_camel_idle_0": {
+      "rect": {
+        "x": 2,
+        "y": 2,
+        "w": 205,
+        "h": 266
+      },
+      "anchor": {
+        "x": 99.2,
+        "y": 192
+      }
+    },
+    "boss_hourglass_camel_idle_1": {
+      "rect": {
+        "x": 209,
+        "y": 2,
+        "w": 205,
+        "h": 266
+      },
+      "anchor": {
+        "x": 99.2,
+        "y": 192
+      }
+    },
+    "boss_hourglass_camel_hurt": {
+      "rect": {
+        "x": 2,
+        "y": 270,
+        "w": 205,
+        "h": 266
+      },
+      "anchor": {
+        "x": 99.2,
+        "y": 192
+      }
+    },
+    "boss_hourglass_camel_minion_0": {
+      "rect": {
+        "x": 209,
+        "y": 270,
+        "w": 72,
+        "h": 80
+      },
+      "anchor": {
+        "x": 36,
+        "y": 40
+      }
+    },
+    "boss_hourglass_camel_minion_1": {
+      "rect": {
+        "x": 283,
+        "y": 270,
+        "w": 72,
+        "h": 80
+      },
+      "anchor": {
+        "x": 36,
+        "y": 40
+      }
+    },
+    "boss_hourglass_camel_minion_hit": {
+      "rect": {
+        "x": 2,
+        "y": 538,
+        "w": 72,
+        "h": 80
+      },
+      "anchor": {
+        "x": 36,
+        "y": 40
+      }
+    },
+    "ui_boss_icon_hourglass_camel": {
+      "rect": {
+        "x": 76,
+        "y": 538,
+        "w": 64,
+        "h": 64
+      },
+      "anchor": {
+        "x": 32,
+        "y": 32
+      }
+    }
+  }
+}

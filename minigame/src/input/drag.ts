@@ -1,4 +1,4 @@
-import { COAST_DECAY, COAST_INTERVAL, VIEW } from "../core/constants.ts";
+import { COAST_DECAY, COAST_INTERVAL, RUN, VIEW, WALK } from "../core/constants.ts";
 import type { Player } from "../core/types.ts";
 
 // GAME_RULES §10. TODO(verify): Tune these thresholds on a device.
@@ -6,22 +6,29 @@ const DRAG_GAIN = 1.5;
 const TAP_TIME_MS = 180;
 const DRAG_DISTANCE = 8;
 const ARRIVAL_DISTANCE = 2;
+const START_DISTANCE = 6;
+const TARGET_CHANGE_DISTANCE = 1;
+const PUSH_UP_DISTANCE = 24;
+const RELEASE_UP_DISTANCE = 12;
 
 export interface TouchScale {
   design: number; // Screen pixels per design pixel, for the gesture threshold.
   world: number; // Screen pixels per game unit, for the target position.
 }
 
-type Motion = Pick<Player, "x" | "vx" | "coast">;
+type Motion = Pick<Player, "x" | "vx">;
 
 interface Finger {
   id: number;
   startX: number;
+  startY: number;
   startedAt: number;
   anchorX: number;
   anchorTarget: number;
+  acceptedTarget: number;
   scale: TouchScale;
   maxTravel: number;
+  pushingUp: boolean;
 }
 
 function coastDistance(coast: number, nextTick: number) {
@@ -33,34 +40,47 @@ function coastDistance(coast: number, nextTick: number) {
   return distance;
 }
 
+function stoppingDistance(speed: number, tick: number) {
+  const coast = tick % COAST_INTERVAL === 0 ? Math.max(0, speed - COAST_DECAY) : speed;
+  return speed + coastDistance(coast, tick + 1);
+}
+
 export class Drag {
   targetX: number | null = null;
   direction: "L" | "R" | null = null;
   private finger: Finger | null = null;
 
-  start(id: number, x: number, time: number, playerX: number, scale: TouchScale) {
+  get heldJump() { return this.finger?.pushingUp ? this.direction ?? "M" : null; }
+
+  start(id: number, x: number, y: number, time: number, playerX: number, scale: TouchScale) {
     if (this.finger) return;
-    this.finger = { id, startX: x, startedAt: time, anchorX: x,
-      anchorTarget: this.targetX ?? playerX, scale, maxTravel: 0 };
+    const target = this.targetX ?? playerX;
+    this.finger = { id, startX: x, startY: y, startedAt: time, anchorX: x,
+      anchorTarget: target, acceptedTarget: target, scale, maxTravel: 0, pushingUp: false };
   }
 
-  move(id: number, x: number) {
+  move(id: number, x: number, y: number) {
     const finger = this.finger;
     if (!finger || finger.id !== id) return;
+    const up = (finger.startY - y) / finger.scale.design;
+    finger.pushingUp = finger.pushingUp ? up >= RELEASE_UP_DISTANCE : up > PUSH_UP_DISTANCE;
     finger.maxTravel = Math.max(finger.maxTravel, Math.abs(x - finger.startX) / finger.scale.design);
     if (finger.maxTravel <= DRAG_DISTANCE) return;
-    const target = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * DRAG_GAIN;
-    this.targetX = Math.max(0, Math.min(VIEW, target));
-    if (this.targetX === 0 || this.targetX === VIEW) {
+    const rawTarget = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * DRAG_GAIN;
+    const target = Math.max(0, Math.min(VIEW, rawTarget));
+    if (Math.abs(target - finger.acceptedTarget) >= TARGET_CHANGE_DISTANCE) {
+      this.targetX = finger.acceptedTarget = target;
+    }
+    if (target === 0 || target === VIEW) {
       finger.anchorX = x;
-      finger.anchorTarget = this.targetX;
+      finger.anchorTarget = target;
     }
   }
 
-  end(id: number, x: number, time: number) {
+  end(id: number, x: number, y: number, time: number) {
     const finger = this.finger;
     if (!finger || finger.id !== id) return false;
-    this.move(id, x);
+    this.move(id, x, y);
     this.finger = null;
     return time - finger.startedAt < TAP_TIME_MS && finger.maxTravel < DRAG_DISTANCE;
   }
@@ -70,16 +90,30 @@ export class Drag {
   }
 
   update(player: Readonly<Motion>, nextTick: number) {
+    const previous = this.direction;
     this.direction = null;
     if (this.targetX === null) return;
     const diff = this.targetX - player.x;
-    // After even-frame decay, coast can be zero a frame before vx becomes zero.
-    // Release through that last frame so a target within the arrival band can settle.
-    if (Math.abs(diff) <= ARRIVAL_DISTANCE && player.coast === 0) {
-      if (player.vx === 0) this.targetX = null;
+    const distance = Math.abs(diff);
+    const direction = diff < 0 ? "L" : "R";
+    const continuing = direction === previous;
+    if (player.vx === 0) {
+      if (distance <= ARRIVAL_DISTANCE) this.targetX = null;
+      if (distance <= START_DISTANCE) return;
+    } else if (!continuing || Math.sign(player.vx) !== Math.sign(diff)) {
       return;
     }
-    if (Math.abs(diff) > coastDistance(player.coast, nextTick)) this.direction = diff < 0 ? "L" : "R";
+
+    // Budget this tick's input and all later coast ticks. Holding can raise the speed to RUN immediately.
+    const speed = continuing ? RUN : WALK;
+    const stop = stoppingDistance(speed, nextTick);
+    if (distance < stop) return;
+    if (!continuing && distance - stop > ARRIVAL_DISTANCE) {
+      // A step after the next decay boundary can land closer without passing the target.
+      const delayedStop = stoppingDistance(speed, nextTick + 1);
+      if (distance >= delayedStop && distance - delayedStop <= ARRIVAL_DISTANCE) return;
+    }
+    this.direction = direction;
   }
 
   reset() {

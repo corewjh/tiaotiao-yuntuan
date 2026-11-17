@@ -19,19 +19,20 @@ export function enterDeath(world: World) {
   world.sounds.push("death");
 }
 
-function hurt(world: World) {
+export function hurt(world: World) {
   if (world.medals === 0) {
     enterDeath(world);
     return;
   }
   const p = world.player;
-  scatterMedals(world, world.medals >= MEDAL_LOSS ? MEDAL_LOSS : SMALL_SCATTER);
-  world.medals = Math.max(0, world.medals - MEDAL_LOSS);
   p.state = "hurt";
   p.vy = HURT_SPEED;
   p.blink = BLINK_TICKS;
   p.age = 0;
-  world.sounds.push("hurt", "medal_scatter");
+  world.sounds.push("hurt");
+  scatterMedals(world, world.medals >= MEDAL_LOSS ? MEDAL_LOSS : SMALL_SCATTER);
+  world.medals = Math.max(0, world.medals - MEDAL_LOSS);
+  world.sounds.push("medal_scatter");
 }
 
 function land(world: World, obj: StageObject) {
@@ -56,7 +57,7 @@ function land(world: World, obj: StageObject) {
     world.sounds.push("vanish");
   }
   if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
-  if (world.result === "finishing") {
+  if (world.result === "finishing" || world.arena?.boss?.hp === 0) {
     p.y = obj.y + FINISH_LAND_OFFSET;
     p.vx = p.vy = p.coast = 0;
     p.age = 0;
@@ -78,24 +79,29 @@ function knock(world: World, obj: StageObject, halfPlayer: number) {
   // c.java:375–391, GAME_RULES §6.
   const vx = world.player.x < obj.x + halfPlayer ? ENEMY_HIT_X : -ENEMY_HIT_X;
   obj.hit = { age: 0, vx, vy: ENEMY_HIT_Y };
-  addEnemyScore(world);
+  // c.java:375–380 only grants the chain score in climbing state 14, not arena state 18.
+  if (world.arena?.phase !== "fight") addEnemyScore(world);
   world.sounds.push("enemy_hit");
 }
 
-export function collide(world: World) {
+export function collide(world: World, objects: readonly StageObject[] = world.objects, boxScale = 1) {
   const p = world.player;
-  for (const obj of world.objects) {
+  for (const obj of objects) {
     if (p.state === "dead") break;
     if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag
       || obj.type === OBJECT.checkpointFlag) continue;
-    const { width, height } = objectBox(obj.type);
+    const size = objectBox(obj.type);
+    const width = size.width * boxScale;
+    const height = size.height * boxScale;
+    const left = obj.x + (size.width - width) / 2;
+    const top = obj.y + (size.height - height) / 2;
     const box = playerBox(p);
     const quarter = box.width >> 2;
     const half = box.width >> 1;
-    const inside = (margin: number) => p.x > obj.x - margin && p.x < obj.x + width + margin;
-    const inLandingWindow = p.y > obj.y && p.y < obj.y + LAND_WINDOW;
+    const inside = (margin: number) => p.x > left - margin && p.x < left + width + margin;
+    const inLandingWindow = p.y > top && p.y < top + LAND_WINDOW;
     const head = p.y - box.height;
-    const overlapsFromBelow = head > obj.y - UNDERSIDE_BUFFER && head < obj.y + height;
+    const overlapsFromBelow = head > top - UNDERSIDE_BUFFER && head < top + height;
     const falling = p.state === "fall";
     const autoRising = p.state === "autoRise";
     const rising = !p.landed && !falling && !autoRising && p.state !== "standing" && p.state !== "hurt" && p.y < p.py;
@@ -149,7 +155,7 @@ export function collide(world: World) {
         knock(world, obj, half);
       } else if (falling && inLandingWindow) {
         // GAME_RULES §6 specifies +2 for enemy contact, distinct from platform landing.
-        p.y = obj.y + LAND_BASE;
+        p.y = top + LAND_BASE;
         hurt(world);
       }
     }

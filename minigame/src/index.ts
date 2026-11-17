@@ -1,4 +1,5 @@
 import { LEVELS } from "./core/levels.ts";
+import { BOSS_ORDER } from "./core/boss/animation.ts";
 import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
 import { fastForwardSettlement } from "./core/score.ts";
@@ -6,13 +7,14 @@ import type { World } from "./core/types.ts";
 import { createWorld } from "./core/world.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
-import { loadControlScheme, loadProgress, saveControlScheme, saveProgress } from "./platform/storage.ts";
+import { loadAutoDoubleJump, loadControlScheme, loadProgress, saveAutoDoubleJump, saveControlScheme,
+  saveProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
-import { drawDragTarget, drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
+import { drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
 import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
 import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
-import { actionAt, CONTROL_BUBBLE, drawBubble, drawControlPanel, drawLoading, drawMenu,
+import { actionAt, clearContinuation, CONTROL_BUBBLE, drawBubble, drawControlPanel, drawLoading, drawMenu,
   MUSIC_BUBBLE, PAUSE_BUBBLE } from "./scenes/menu.ts";
 import type { Action, Bubble, Scene } from "./scenes/menu.ts";
 import { stepPlay } from "./scenes/play.ts";
@@ -23,7 +25,7 @@ const ctx = canvas.getContext("2d");
 if (!ctx) throw new Error("无法创建小游戏画布");
 const context = ctx;
 const art = new Artwork();
-const controls = new Controller(loadControlScheme());
+const controls = new Controller(loadControlScheme(), loadAutoDoubleJump());
 const audio = createAudio();
 const devKeyboard = useDevKeyboard();
 const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
@@ -32,6 +34,7 @@ const selection: Selection = { page: 0, unlockAll: false, showFinalRequirements:
 let scene: Scene = "loading";
 let level = LEVELS[0];
 let world: World | null = null;
+let retryLevel: number | null = null;
 let visible = true;
 let controlPanel = false;
 let titleTime = 0;
@@ -81,10 +84,22 @@ async function startLevel(id: number) {
   if (!selected || (!progress[id].unlocked && !selection.unlockAll)) return;
   scene = "loading";
   world = null;
+  retryLevel = null;
   controls.reset();
-  await audio.setMusic(musicForWorld(selected.world));
+  if (selected.kind === "boss") {
+    try {
+      await art.loadBoss();
+    } catch (error) {
+      console.warn("Boss 素材加载失败", error);
+      retryLevel = id;
+      scene = "error";
+      return;
+    }
+  }
+  void audio.setMusic(musicForWorld(selected.world));
   level = selected;
-  world = createWorld(level.rows, undefined, level.kind === "boss");
+  selection.page = level.world - 1;
+  world = createWorld(level.rows, undefined, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null);
   world.paused = !visible;
   scene = "playing";
   accumulator = 0;
@@ -95,6 +110,11 @@ function activeScene(): Scene {
   return scene === "playing" && world?.paused ? "paused" : scene;
 }
 
+function clearMenu() {
+  const settlement = world?.settlement;
+  return settlement ? { settlement, continuation: clearContinuation(level.id, progress) } : null;
+}
+
 function pauseGame() {
   if (scene !== "playing" || !world) return;
   world.paused = true;
@@ -103,6 +123,12 @@ function pauseGame() {
 }
 
 function choose(action: Action) {
+  if (action === "skipSettlement") {
+    if (!world?.settlement) return;
+    const sound = fastForwardSettlement(world.settlement);
+    if (sound) audio.play(sound);
+    return;
+  }
   if (action === "controls" || action === "closeControls") {
     controlPanel = action === "controls";
     audio.play(controlPanel ? "ui_tap" : "ui_back");
@@ -112,6 +138,12 @@ function choose(action: Action) {
     const scheme = action === "toggleControls" ? (controls.scheme === "drag" ? "wheel" : "drag") : action;
     controls.setScheme(scheme);
     saveControlScheme(scheme);
+    audio.play("ui_tap");
+    return;
+  }
+  if (action === "toggleAutoJump") {
+    controls.setAutoDoubleJump(!controls.autoDoubleJump);
+    saveAutoDoubleJump(controls.autoDoubleJump);
     audio.play("ui_tap");
     return;
   }
@@ -132,18 +164,22 @@ function choose(action: Action) {
     audio.play("ui_tap");
     return;
   }
-  audio.play(action === "title" || action === "select" ? "ui_back" : "ui_tap");
-  if (action === "start" || action === "select") {
+  const toSelect = action === "select" || action === "selectFinalRequirements";
+  audio.play(action === "title" || toSelect ? "ui_back" : "ui_tap");
+  if (action === "start" || toSelect) {
     scene = "select";
+    selection.showFinalRequirements = action === "selectFinalRequirements";
     world = null;
     void audio.setMusic("title");
+    // Warm up the portrait atlases in the background. Entering a Boss stage still awaits its assets.
+    void art.loadBoss().catch(() => {});
   } else if (action === "title") {
     scene = "title";
     titleTime = 0;
     world = null;
     void audio.setMusic("title");
   } else {
-    void startLevel(action === "retry" ? level.id : action);
+    void startLevel(action === "retry" ? retryLevel ?? level.id : action);
   }
 }
 
@@ -176,14 +212,9 @@ platform.onTouchStart(({ changedTouches }) => {
       }
       continue;
     }
-    const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel);
+    const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel, retryLevel !== null, clearMenu());
     if (action) {
       choose(action);
-      return;
-    }
-    if (active === "clear" && world?.settlement) {
-      const sound = fastForwardSettlement(world.settlement);
-      if (sound) audio.play(sound);
       return;
     }
     const touchTop = controls.scheme === "drag" ? 0 : screen.height;
@@ -247,9 +278,6 @@ function render(alpha: number) {
     context.translate(x, y);
     context.scale(scale, scale);
     drawWorld(context, art, stage, stageAlpha);
-    if (active === "playing" && controls.scheme === "drag" && controls.targetX !== null) {
-      drawDragTarget(context, controls.targetX);
-    }
     if (scene === "playing") drawBubble(context, art, pause, "ui_icon_pause");
     context.restore();
     if (scene === "playing" && controls.scheme === "wheel") {
@@ -265,9 +293,9 @@ function render(alpha: number) {
   context.save();
   context.translate(x, y);
   context.scale(scale, scale);
-  if (active === "loading" || active === "error") drawLoading(context, art, active);
+  if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
   else if (active === "select") drawLevelSelect(context, art, selection, progress, devBuild);
-  else drawMenu(context, art, active, titleTime, world?.settlement ?? null, controls.scheme);
+  else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump);
   if (active === "title") {
     drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
@@ -275,7 +303,7 @@ function render(alpha: number) {
     if (controlPanel) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-      drawControlPanel(context, art, controls.scheme);
+      drawControlPanel(context, art, controls.scheme, controls.autoDoubleJump);
     }
   }
   context.restore();
@@ -291,7 +319,10 @@ function frame(now: number) {
     accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
     for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
       accumulator -= TICK_MS;
+      const wasFighting = world.arena?.phase === "fight";
       stepPlay(world, controls);
+      const fighting = world.arena?.phase === "fight";
+      if (fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
       for (const sound of world.sounds) audio.play(sound);
       if (scene === "playing" && (world.result === "clear" || world.result === "gameover")) {
         if (world.result === "clear" && world.settlement) {

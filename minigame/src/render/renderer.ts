@@ -1,6 +1,6 @@
 import {
   COMBO_LABEL, ENEMY_HIT_TURN, HUD_FLASH_PERIOD, INVINCIBLE_FLASH_BELOW, INVINCIBLE_TICKS,
-  JOYSTICK, LAND_BASE, MARKER, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
+  JOYSTICK, LAND_BASE, MARKER, MAX_CROWNS, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
   RING_BREAK_TICKS, SPRING_PRESSED_TICKS, VANISH_TICKS, VANISH_VISIBLE_TICKS, VIEW, WARNING_SECONDS,
 } from "../core/constants.ts";
 import { isEnemy, isPlatform, objectBox } from "../core/objects.ts";
@@ -9,6 +9,8 @@ import type { Player, StageObject, World } from "../core/types.ts";
 import type { Joystick } from "../input/joystick.ts";
 import type { Artwork, Tone } from "./artwork.ts";
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
+import { drawBoss, drawBossHealth } from "./boss.ts";
+import { drawArenaSky } from "./arenaSky.ts";
 
 const SX = DESIGN_WIDTH / VIEW;
 const SY = DESIGN_HEIGHT / VIEW;
@@ -47,7 +49,7 @@ function playerSprite(p: Readonly<Player>, tick: number) {
 }
 
 function drawObject(ctx: CanvasRenderingContext2D, art: Artwork, obj: StageObject,
-                    camera: number, alpha: number, ordinaryTakeoff: boolean, tick: number) {
+                    camera: number, alpha: number, ordinaryTakeoff: boolean, tick: number, spritePrefix?: string) {
   if (obj.consumed || (obj.vanish && VANISH_TICKS - obj.vanish >= VANISH_VISIBLE_TICKS)) return;
   if (obj.type === OBJECT.checkpointFlag) {
     // c.java:238–265 and flag.dat use 3 looping, 4 single-play, then 3 looping frames.
@@ -61,7 +63,7 @@ function drawObject(ctx: CanvasRenderingContext2D, art: Artwork, obj: StageObjec
   const x = (tween(obj.px, obj.x, alpha) + width / 2) * SX;
   const y = (tween(obj.py, obj.y, alpha) - camera) * SY;
   if (y < -160 || y > DESIGN_HEIGHT + 160) return;
-  const frame = objectSprite(obj);
+  const frame = spritePrefix ? `${spritePrefix}_${obj.hit ? "hit" : Math.floor(obj.age / 2) % 2}` : objectSprite(obj);
   if (isPlatform(obj.type) || obj.type === OBJECT.finishFlag) {
     art.sprite(ctx, frame, x, y + (ordinaryTakeoff && obj.sink > 0 ? PLATFORM_OFFSET * SY : 0));
     return;
@@ -102,6 +104,15 @@ export function text(ctx: CanvasRenderingContext2D, label: string, x: number, y:
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(label, x, y);
+}
+
+export function drawCrowns(ctx: CanvasRenderingContext2D, art: Artwork, lit: number,
+                           x: number, y: number, width: number) {
+  const spacing = width * 1.18; // TODO(verify): crown spacing on small screens.
+  for (let slot = 0; slot < MAX_CROWNS; slot++) {
+    const frame = slot < lit ? "ui_crown_on" : "ui_crown_off";
+    art.sprite(ctx, frame, x + (slot - (MAX_CROWNS - 1) / 2) * spacing, y, width);
+  }
 }
 
 function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number) {
@@ -164,7 +175,9 @@ export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Read
   const sky = -wrap(camera * 0.18 - originY, tile);
   const clouds = -wrap(camera * 0.43 - originY, tile);
   for (let y = sky; y < height; y += tile) art.background(ctx, tone, 0, y, width, tile);
+  drawArenaSky(ctx, world.arena, world.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
   for (let y = clouds; y < height; y += tile) art.sprite(ctx, `bg_${tone}_clouds`, 0, y, width, tile);
+  drawArenaSky(ctx, world.arena, world.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
 }
 
 export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>,
@@ -173,6 +186,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
 
   const p = world.player;
   for (const obj of world.objects) drawObject(ctx, art, obj, camera, alpha, p.state === "rise", world.tick);
+  const boss = world.arena?.boss;
+  if (boss) {
+    drawBoss(ctx, art, boss, camera, alpha);
+    for (const minion of boss.minions) {
+      if (minion) drawObject(ctx, art, minion, camera, alpha, false, world.tick, `boss_${boss.id}_minion`);
+    }
+  }
   const x = tween(p.px, p.x, alpha) * SX;
   const landingOffset = p.state === "rise" ? LAND_BASE : PLATFORM_OFFSET + LAND_BASE;
   const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
@@ -190,22 +210,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   }
   effects(ctx, art, world, alpha);
   hud(ctx, art, world, camera);
-}
-
-export function drawDragTarget(ctx: CanvasRenderingContext2D, targetX: number) {
-  const x = targetX * SX;
-  const y = DESIGN_HEIGHT - 18;
-  ctx.strokeStyle = "rgba(23,28,68,0.24)";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x, y - 72);
-  ctx.lineTo(x, y);
-  ctx.stroke();
-  ctx.fillStyle = "rgba(255,255,255,0.64)";
-  ctx.beginPath();
-  ctx.arc(x, y, 6, 0, 2 * Math.PI);
-  ctx.fill();
-  ctx.stroke();
+  if (boss && world.arena?.phase === "fight" && !boss.exited) drawBossHealth(ctx, art, boss);
 }
 
 export function drawJoystick(ctx: CanvasRenderingContext2D, art: Artwork, joystick: Readonly<Joystick>,

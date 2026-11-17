@@ -2,6 +2,7 @@
   "deviceOrientation": "portrait",
   "showStatusBar": false,
   "subpackages": [
-    {"name": "bgm", "root": "subpkg_bgm"}
+    {"name": "bgm", "root": "subpkg_bgm"},
+    {"name": "boss", "root": "subpkg_boss"}
   ]
 }
