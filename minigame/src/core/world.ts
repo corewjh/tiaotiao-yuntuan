@@ -1,26 +1,28 @@
 import {
-  AUTO_RISE_CAMERA_END, CAMERA_LINE, CHECKPOINT_CAMERA_LINE, DEATH_MARGIN, FALL_CAP, FINISH_FRAMES, INITIAL_LIVES, INITIAL_SECONDS,
-  LAND_BASE, MARKER, OBJECT, TICKS_PER_SECOND, VIEW, WARNING_SECONDS,
+  AUTO_RISE_CAMERA_END, CAMERA_LINE, CHARACTER, CHECKPOINT_CAMERA_LINE, DEATH_MARGIN, FALL_CAP, FINISH_FRAMES, INITIAL_LIVES,
+  INITIAL_SECONDS, LAND_BASE, MAGNET_VIEW, MARKER, OBJECT, TICKS_PER_SECOND, VIEW, WARNING_SECONDS,
 } from "./constants.ts";
+import { advanceCurseShots, attractMedals, attractsMedals } from "./characterPowers.ts";
 import { collide, enterDeath } from "./collide.ts";
 import { advanceEffects } from "./effects.ts";
 import { advanceObject, createObjects, isPlatform, objectBox } from "./objects.ts";
 import { spawnPlayer, stepPlayer } from "./player.ts";
 import { advanceSettlement, scoreOnClear } from "./score.ts";
-import type { InputSnapshot, LevelRows, World } from "./types.ts";
+import type { CharacterId, InputSnapshot, LevelRows, World } from "./types.ts";
 import type { BossId } from "./boss/animation.ts";
 import { BOSS_EXIT_FRAMES, createArena, ENTRY_CAMERA_STEP, ENTRY_FRAME, resetArena } from "./boss/arena.ts";
 
-function playerAtMarker(objects: World["objects"], marker: number) {
+function playerAtMarker(objects: World["objects"], marker: number, character: CharacterId) {
   const platform = objects.find(obj => obj.type === OBJECT.platform && obj.param === marker);
   if (!platform) throw new Error(`Missing starting/checkpoint platform with marker ${marker}`);
   const { width } = objectBox(platform.type);
-  return spawnPlayer(platform.x + Math.floor(width / 2), platform.y + LAND_BASE);
+  return spawnPlayer(platform.x + Math.floor(width / 2), platform.y + LAND_BASE, character);
 }
 
-export function createWorld(rows: LevelRows, random = Math.random, boss: BossId | null = null): World {
+export function createWorld(rows: LevelRows, random = Math.random, boss: BossId | null = null,
+                            character: CharacterId = CHARACTER.white): World {
   const objects = createObjects(rows);
-  const player = playerAtMarker(objects, MARKER.start);
+  const player = playerAtMarker(objects, MARKER.start, character);
   // x.java:2219–2220 and 3166–3172 pick the first -5 marker, including disappearing platforms.
   const goal = objects.find(obj => isPlatform(obj.type) && obj.param === MARKER.goal)?.y ?? null;
   const autoRiseLine = objects.find(obj => obj.type === OBJECT.platform && obj.param === MARKER.autoRise)?.y ?? null;
@@ -30,17 +32,18 @@ export function createWorld(rows: LevelRows, random = Math.random, boss: BossId 
   const camera = Math.max(cameraTop, player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
   const mapHeight = camera - cameraTop + VIEW;
   return {
-    rows, objects, player, random, goal, autoRiseLine, autoRiseUsed: false,
+    character, rows, objects, player, random, goal, autoRiseLine, autoRiseUsed: false,
     arena: createArena(boss), finishOnGoalLanding: boss === null && autoRiseLine !== null,
     camera, previousCamera: camera, cameraTop, mapHeight, tick: 0, paused: false,
     checkpoint: MARKER.start, result: "playing", lives: INITIAL_LIVES, medals: 0,
     seconds: INITIAL_SECONDS, score: 0, finishFrames: 0, settlement: null, medalChain: 0, enemyChain: 0,
-    extraLifeAwarded: false, extraLifeFlash: 0, combo: null, coins: [], sounds: [],
+    extraLifeAwarded: false, extraLifeFlash: 0, combo: null, coins: [], curseShots: [], sounds: [],
   };
 }
 
 function loseLife(world: World) {
   world.extraLifeAwarded = false;
+  world.curseShots = []; // q.java:103–104 also clears target references on restart.
   if (--world.lives === 0) {
     world.result = "gameover";
     world.sounds.push("gameover");
@@ -53,7 +56,7 @@ function loseLife(world: World) {
     if (world.arena.phase === "fight") world.checkpoint = MARKER.upperCheckpoint;
     resetArena(world.arena);
   }
-  world.player = playerAtMarker(world.objects, world.checkpoint);
+  world.player = playerAtMarker(world.objects, world.checkpoint, world.character);
   world.camera = Math.max(world.cameraTop, world.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
   world.previousCamera = world.camera;
   world.medals = world.score = world.medalChain = world.enemyChain = 0;
@@ -97,7 +100,11 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   if (p.blink > 0) p.blink--;
   if (world.extraLifeFlash > 0) world.extraLifeFlash--;
   advanceEffects(world);
-  for (const obj of world.objects) advanceObject(obj, world.camera);
+  const magnet = attractsMedals(p);
+  for (const obj of world.objects) {
+    // c.java:271: keep stars in the magnet's bottom margin until this tick's pull.
+    advanceObject(obj, world.camera, magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0);
+  }
   if (entering && ++arena.frames > 1) world.camera = Math.max(world.cameraTop, world.camera - ENTRY_CAMERA_STEP);
 
   if (!finishing && !entering && world.tick % TICKS_PER_SECOND === 0 && world.seconds > 0) {
@@ -121,6 +128,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
       return;
     }
   } else {
+    attractMedals(world);
     collide(world);
     if (world.player.state !== "dead") {
       if (!finishing && !world.finishOnGoalLanding && world.goal !== null && p.y < world.goal) {
@@ -171,6 +179,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
     }
   }
 
+  advanceCurseShots(world);
   if (finishing && ++world.finishFrames === FINISH_FRAMES) {
     world.result = "clear";
     world.settlement = scoreOnClear(world.score, world.medals, world.seconds);

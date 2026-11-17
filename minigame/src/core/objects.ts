@@ -11,10 +11,18 @@ export function objectBox(type: number) {
   return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
 }
 
+export function objectBounds(obj: Readonly<StageObject>, scale = 1) {
+  const size = objectBox(obj.type);
+  const width = size.width * scale;
+  const height = size.height * scale;
+  return { width, height, left: obj.x + (size.width - width) / 2, top: obj.y + (size.height - height) / 2 };
+}
+
 export function createObject(x: number, y: number, type: number, param: number): StageObject {
   return {
     x, y, px: x, py: y, type, param, startX: x, direction: param > x ? 1 : -1,
-    age: 0, vanish: 0, sink: 0, breaks: 0, pressed: 0, used: false, consumed: false, flagRaisedAt: null, hit: null,
+    age: 0, vanish: 0, sink: 0, breaks: 0, pressed: 0, used: false, consumed: false, curseLocked: false,
+    flagRaisedAt: null, hit: null,
   };
 }
 
@@ -25,7 +33,7 @@ export function createObjects(rows: LevelRows): StageObject[] {
     .map(([x, y, type, param]) => createObject(x, y, type, param));
 }
 
-export function advanceObject(obj: StageObject, camera: number) {
+export function advanceObject(obj: StageObject, camera: number, bottomMargin = 0) {
   obj.px = obj.x;
   obj.py = obj.y;
   if (obj.consumed) return;
@@ -35,7 +43,7 @@ export function advanceObject(obj: StageObject, camera: number) {
   if (obj.pressed > 0) obj.pressed--;
   // x.java:4143–4158 discards gameplay objects below the upward-only camera.
   const screenY = Math.floor(obj.y * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
-  if (screenY > ORIGINAL_HEIGHT) {
+  if (screenY > ORIGINAL_HEIGHT + bottomMargin * ORIGINAL_HEIGHT / VIEW) {
     obj.consumed = true;
     return;
   }

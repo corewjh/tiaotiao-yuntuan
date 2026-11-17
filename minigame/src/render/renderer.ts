@@ -1,5 +1,5 @@
 import {
-  COMBO_LABEL, ENEMY_HIT_TURN, HUD_FLASH_PERIOD, INVINCIBLE_FLASH_BELOW, INVINCIBLE_TICKS,
+  CHARACTER, COMBO_LABEL, ENEMY_HIT_TURN, HUD_FLASH_PERIOD, INVINCIBLE_FLASH_BELOW, INVINCIBLE_TICKS,
   JOYSTICK, LAND_BASE, MARKER, MAX_CROWNS, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
   RING_BREAK_TICKS, SPRING_PRESSED_TICKS, VANISH_TICKS, VANISH_VISIBLE_TICKS, VIEW, WARNING_SECONDS,
 } from "../core/constants.ts";
@@ -36,15 +36,16 @@ function objectSprite(obj: StageObject) {
 }
 
 function playerSprite(p: Readonly<Player>, tick: number) {
-  if (p.landed) return "player_land";
+  const name = p.character === CHARACTER.white ? "player" : `p${p.character}`;
+  if (p.landed) return `${name}_land`;
   switch (p.state) {
-    case "dead": return "player_dead";
-    case "hurt": return "player_hurt";
-    case "fall": return `player_fall_${Math.floor(p.age / 2) % 2}`;
-    case "standing": return "player_fall_0";
-    case "autoRise": return `player_rise_${tick % 3}`;
-    case "double": return p.age < 3 ? `player_dbl_${p.age}` : `player_rise_${p.age % 2}`;
-    default: return `player_rise_${p.age % 2}`;
+    case "dead": return `${name}_dead`;
+    case "hurt": return `${name}_hurt`;
+    case "fall": return `${name}_fall_${Math.floor(p.age / 2) % 2}`;
+    case "standing": return `${name}_fall_0`;
+    case "autoRise": return `${name}_rise_${tick % 3}`;
+    case "double": return p.age < 3 ? `${name}_dbl_${p.age}` : `${name}_rise_${p.age % 2}`;
+    default: return `${name}_rise_${p.age % 2}`;
   }
 }
 
@@ -192,6 +193,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     for (const minion of boss.minions) {
       if (minion) drawObject(ctx, art, minion, camera, alpha, false, world.tick, `boss_${boss.id}_minion`);
     }
+  }
+  for (const shot of world.curseShots) {
+    art.sprite(ctx, `fx_curse_${world.tick % 2}`, tween(shot.px, shot.x, alpha) * SX,
+      (tween(shot.py, shot.y, alpha) - camera) * SY);
   }
   const x = tween(p.px, p.x, alpha) * SX;
   const landingOffset = p.state === "rise" ? LAND_BASE : PLATFORM_OFFSET + LAND_BASE;

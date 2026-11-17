@@ -16,6 +16,12 @@
   var CAMERA_LINE = 0.41;
   var ORIGINAL_WIDTH = 240;
   var ORIGINAL_HEIGHT = 320;
+  var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 };
+  var PINK_INVINCIBLE_JUMP = -11;
+  var MAGNET_STEP = 9;
+  var MAGNET_VIEW = { top: 12, bottom: 4 };
+  var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
+  var POWER_VIEW_PADDING = 2;
   var RISE_BOXES = [[28, 27], [28, 29], [29, 27]];
   var PLAYER_BOX_PIXELS = {
     standing: [[28, 36]],
@@ -355,6 +361,12 @@
     const [width, height] = OBJECT_BOX_PIXELS[type];
     return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
   }
+  function objectBounds(obj, scale = 1) {
+    const size = objectBox(obj.type);
+    const width = size.width * scale;
+    const height = size.height * scale;
+    return { width, height, left: obj.x + (size.width - width) / 2, top: obj.y + (size.height - height) / 2 };
+  }
   function createObject(x, y, type, param) {
     return {
       x,
@@ -372,6 +384,7 @@
       pressed: 0,
       used: false,
       consumed: false,
+      curseLocked: false,
       flagRaisedAt: null,
       hit: null
     };
@@ -379,7 +392,7 @@
   function createObjects(rows) {
     return rows.filter(([, , type]) => type === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[type] !== void 0).map(([x, y, type, param]) => createObject(x, y, type, param));
   }
-  function advanceObject(obj, camera) {
+  function advanceObject(obj, camera, bottomMargin = 0) {
     obj.px = obj.x;
     obj.py = obj.y;
     if (obj.consumed) return;
@@ -388,7 +401,7 @@
     if (obj.sink > 0) obj.sink--;
     if (obj.pressed > 0) obj.pressed--;
     const screenY2 = Math.floor(obj.y * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
-    if (screenY2 > ORIGINAL_HEIGHT) {
+    if (screenY2 > ORIGINAL_HEIGHT + bottomMargin * ORIGINAL_HEIGHT / VIEW) {
       obj.consumed = true;
       return;
     }
@@ -415,18 +428,20 @@
     return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
   }
   function canDoubleJump(player) {
-    return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt" && player.state !== "dead" && player.vy > JUMP.double && player.extraJumps < (player.invincible > 0 ? 2 : 1);
+    const limit = player.character === CHARACTER.white && player.invincible > 0 ? 2 : 1;
+    return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt" && player.state !== "dead" && player.vy > JUMP.double && player.extraJumps < limit;
   }
   function startBounce(player, kind) {
     player.state = kind;
-    player.vy = JUMP[kind];
+    player.vy = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0 ? PINK_INVINCIBLE_JUMP : JUMP[kind];
     player.age = 0;
     player.extraJumps = 0;
     player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
     player.landed = kind !== "boost";
   }
-  function spawnPlayer(x, y) {
+  function spawnPlayer(x, y, character = CHARACTER.white) {
     const player = {
+      character,
       x,
       y,
       px: x,
@@ -457,19 +472,19 @@
     player.age = player.heldGravity = 0;
   }
   function moveHorizontally(player, input, tick, jump) {
-    const knock2 = player.bossKnock;
-    if (knock2 == null ? void 0 : knock2.firstFrame) {
-      knock2.firstFrame = false;
+    const knock = player.bossKnock;
+    if (knock == null ? void 0 : knock.firstFrame) {
+      knock.firstFrame = false;
       player.vx = 0;
       return;
     }
     let move = jump === "L" ? -WALK : jump === "R" ? WALK : input.pressR ? WALK : input.pressL ? -WALK : input.heldR ? RUN : input.heldL ? -RUN : player.coast;
-    if (knock2 && Math.sign(move) === -knock2.direction) {
-      const held = knock2.direction === 1 ? input.heldL : input.heldR;
-      const fresh = knock2.direction === 1 ? input.pressL || jump === "L" : input.pressR || jump === "R";
+    if (knock && Math.sign(move) === -knock.direction) {
+      const held = knock.direction === 1 ? input.heldL : input.heldR;
+      const fresh = knock.direction === 1 ? input.pressL || jump === "L" : input.pressR || jump === "R";
       if (fresh) player.bossKnock = void 0;
-      else if (held && knock2.E > 0) {
-        knock2.E--;
+      else if (held && knock.E > 0) {
+        knock.E--;
         move = player.coast;
       }
     }
@@ -581,23 +596,19 @@
       world2.sounds.push("jump");
     }
   }
-  function knock(world2, obj, halfPlayer) {
-    var _a3;
+  function knockEnemy(world2, obj) {
+    const halfPlayer = playerBox(world2.player).width >> 1;
     const vx = world2.player.x < obj.x + halfPlayer ? ENEMY_HIT_X : -ENEMY_HIT_X;
     obj.hit = { age: 0, vx, vy: ENEMY_HIT_Y };
-    if (((_a3 = world2.arena) == null ? void 0 : _a3.phase) !== "fight") addEnemyScore(world2);
     world2.sounds.push("enemy_hit");
   }
   function collide(world2, objects = world2.objects, boxScale = 1) {
+    var _a3;
     const p = world2.player;
     for (const obj of objects) {
       if (p.state === "dead") break;
       if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag || obj.type === OBJECT.checkpointFlag) continue;
-      const size = objectBox(obj.type);
-      const width = size.width * boxScale;
-      const height = size.height * boxScale;
-      const left = obj.x + (size.width - width) / 2;
-      const top = obj.y + (size.height - height) / 2;
+      const { width, height, left, top } = objectBounds(obj, boxScale);
       const box = playerBox(p);
       const quarter = box.width >> 2;
       const half = box.width >> 1;
@@ -650,13 +661,76 @@
         }
       } else if (isEnemy(obj.type) && inside2(quarter)) {
         if (rising && overlapsFromBelow || falling && inLandingWindow && invincible) {
-          knock(world2, obj, half);
+          knockEnemy(world2, obj);
+          if (((_a3 = world2.arena) == null ? void 0 : _a3.phase) !== "fight") addEnemyScore(world2);
         } else if (falling && inLandingWindow) {
           p.y = top + LAND_BASE;
           hurt(world2);
         }
       }
     }
+  }
+
+  // minigame/src/core/characterPowers.ts
+  function steer(point, x, y, halfStep) {
+    const dx = x - point.x;
+    const dy = y - point.y;
+    const major = Math.max(Math.abs(dx), Math.abs(dy));
+    const step = (delta) => {
+      const amount = major > 0 ? Math.trunc(delta * MAGNET_STEP / major) : MAGNET_STEP;
+      return halfStep ? Math.trunc(amount / 2) : amount;
+    };
+    point.x += step(dx);
+    point.y += step(dy);
+  }
+  function withinView(object, camera, range) {
+    const height = OBJECT_BOX_PIXELS[object.type][1] * VIEW / ORIGINAL_HEIGHT;
+    const y = object.y - camera;
+    return y >= -height - POWER_VIEW_PADDING + range.top && y <= VIEW + range.bottom;
+  }
+  function attractsMedals(player) {
+    return player.character === CHARACTER.lazy && player.invincible > 0 && player.state !== "dead";
+  }
+  function attractMedals(world2) {
+    const { player } = world2;
+    if (!attractsMedals(player)) return;
+    for (const medal of world2.objects) {
+      if (medal.type === OBJECT.medal && !medal.consumed && withinView(medal, world2.camera, MAGNET_VIEW)) {
+        steer(medal, player.x, player.y, false);
+      }
+    }
+  }
+  function lockEnemy(world2, target, boss) {
+    if (!isEnemy(target.type) || target.consumed || target.hit || target.curseLocked || !withinView(target, world2.camera, CURSE_VIEW)) return;
+    const { x, y } = world2.player;
+    target.curseLocked = true;
+    world2.curseShots.push({ x, y, px: x, py: y, target, boss });
+  }
+  function advanceCurseShots(world2) {
+    var _a3;
+    if (world2.character !== CHARACTER.egg) return;
+    const activeBoss = ((_a3 = world2.arena) == null ? void 0 : _a3.phase) === "fight" ? world2.arena.boss : null;
+    if (world2.player.invincible > 0 && world2.player.state !== "dead") {
+      for (const target of world2.objects) lockEnemy(world2, target, null);
+      if (activeBoss && activeBoss.hp > 0) {
+        for (const minion of activeBoss.minions) {
+          if (minion) lockEnemy(world2, minion, activeBoss);
+        }
+      }
+    }
+    world2.curseShots = world2.curseShots.filter((shot) => {
+      const { target, boss } = shot;
+      if (target.consumed || target.hit || boss && (boss !== activeBoss || boss.hp === 0 || !boss.minions.includes(target))) {
+        return false;
+      }
+      shot.px = shot.x;
+      shot.py = shot.y;
+      const { left, top, width, height } = objectBounds(target, boss == null ? void 0 : boss.minionCollisionScale);
+      steer(shot, left + width / 2, top + height / 2, true);
+      if (shot.x <= left || shot.x >= left + width || shot.y <= top || shot.y >= top + height) return true;
+      knockEnemy(world2, target);
+      return false;
+    });
   }
 
   // minigame/src/core/boss/boss.ts
@@ -1290,16 +1364,16 @@
   var BOSS_EXIT_FRAMES = 21;
 
   // minigame/src/core/world.ts
-  function playerAtMarker(objects, marker) {
+  function playerAtMarker(objects, marker, character) {
     const platform2 = objects.find((obj) => obj.type === OBJECT.platform && obj.param === marker);
     if (!platform2) throw new Error(`Missing starting/checkpoint platform with marker ${marker}`);
     const { width } = objectBox(platform2.type);
-    return spawnPlayer(platform2.x + Math.floor(width / 2), platform2.y + LAND_BASE);
+    return spawnPlayer(platform2.x + Math.floor(width / 2), platform2.y + LAND_BASE, character);
   }
-  function createWorld(rows, random = Math.random, boss = null) {
+  function createWorld(rows, random = Math.random, boss = null, character = CHARACTER.white) {
     var _a3, _b3, _c, _d;
     const objects = createObjects(rows);
-    const player = playerAtMarker(objects, MARKER.start);
+    const player = playerAtMarker(objects, MARKER.start, character);
     const goal = (_b3 = (_a3 = objects.find((obj) => isPlatform(obj.type) && obj.param === MARKER.goal)) == null ? void 0 : _a3.y) != null ? _b3 : null;
     const autoRiseLine = (_d = (_c = objects.find((obj) => obj.type === OBJECT.platform && obj.param === MARKER.autoRise)) == null ? void 0 : _c.y) != null ? _d : null;
     const top = Math.min(...rows.map(([, y]) => y));
@@ -1307,6 +1381,7 @@
     const camera = Math.max(cameraTop, player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
     const mapHeight = camera - cameraTop + VIEW;
     return {
+      character,
       rows,
       objects,
       player,
@@ -1336,11 +1411,13 @@
       extraLifeFlash: 0,
       combo: null,
       coins: [],
+      curseShots: [],
       sounds: []
     };
   }
   function loseLife(world2) {
     world2.extraLifeAwarded = false;
+    world2.curseShots = [];
     if (--world2.lives === 0) {
       world2.result = "gameover";
       world2.sounds.push("gameover");
@@ -1351,7 +1428,7 @@
       if (world2.arena.phase === "fight") world2.checkpoint = MARKER.upperCheckpoint;
       resetArena(world2.arena);
     }
-    world2.player = playerAtMarker(world2.objects, world2.checkpoint);
+    world2.player = playerAtMarker(world2.objects, world2.checkpoint, world2.character);
     world2.camera = Math.max(world2.cameraTop, world2.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
     world2.previousCamera = world2.camera;
     world2.medals = world2.score = world2.medalChain = world2.enemyChain = 0;
@@ -1394,7 +1471,10 @@
     if (p.blink > 0) p.blink--;
     if (world2.extraLifeFlash > 0) world2.extraLifeFlash--;
     advanceEffects(world2);
-    for (const obj of world2.objects) advanceObject(obj, world2.camera);
+    const magnet = attractsMedals(p);
+    for (const obj of world2.objects) {
+      advanceObject(obj, world2.camera, magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0);
+    }
     if (entering && ++arena.frames > 1) world2.camera = Math.max(world2.cameraTop, world2.camera - ENTRY_CAMERA_STEP);
     if (!finishing && !entering && world2.tick % TICKS_PER_SECOND === 0 && world2.seconds > 0) {
       world2.seconds--;
@@ -1416,6 +1496,7 @@
         return;
       }
     } else {
+      attractMedals(world2);
       collide(world2);
       if (world2.player.state !== "dead") {
         if (!finishing && !world2.finishOnGoalLanding && world2.goal !== null && p.y < world2.goal) {
@@ -1462,6 +1543,7 @@
         }
       }
     }
+    advanceCurseShots(world2);
     if (finishing && ++world2.finishFrames === FINISH_FRAMES) {
       world2.result = "clear";
       world2.settlement = scoreOnClear(world2.score, world2.medals, world2.seconds);
@@ -4582,22 +4664,23 @@
     }
   }
   function playerSprite(p, tick) {
-    if (p.landed) return "player_land";
+    const name = p.character === CHARACTER.white ? "player" : `p${p.character}`;
+    if (p.landed) return `${name}_land`;
     switch (p.state) {
       case "dead":
-        return "player_dead";
+        return `${name}_dead`;
       case "hurt":
-        return "player_hurt";
+        return `${name}_hurt`;
       case "fall":
-        return `player_fall_${Math.floor(p.age / 2) % 2}`;
+        return `${name}_fall_${Math.floor(p.age / 2) % 2}`;
       case "standing":
-        return "player_fall_0";
+        return `${name}_fall_0`;
       case "autoRise":
-        return `player_rise_${tick % 3}`;
+        return `${name}_rise_${tick % 3}`;
       case "double":
-        return p.age < 3 ? `player_dbl_${p.age}` : `player_rise_${p.age % 2}`;
+        return p.age < 3 ? `${name}_dbl_${p.age}` : `${name}_rise_${p.age % 2}`;
       default:
-        return `player_rise_${p.age % 2}`;
+        return `${name}_rise_${p.age % 2}`;
     }
   }
   function drawObject(ctx2, art2, obj, camera, alpha, ordinaryTakeoff, tick, spritePrefix) {
@@ -4733,6 +4816,14 @@
       for (const minion of boss.minions) {
         if (minion) drawObject(ctx2, art2, minion, camera, alpha, false, world2.tick, `boss_${boss.id}_minion`);
       }
+    }
+    for (const shot of world2.curseShots) {
+      art2.sprite(
+        ctx2,
+        `fx_curse_${world2.tick % 2}`,
+        tween(shot.px, shot.x, alpha) * SX,
+        (tween(shot.py, shot.y, alpha) - camera) * SY
+      );
     }
     const x = tween(p.px, p.x, alpha) * SX;
     const landingOffset = p.state === "rise" ? LAND_BASE : PLATFORM_OFFSET + LAND_BASE;

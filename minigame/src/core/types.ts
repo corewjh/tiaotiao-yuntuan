@@ -1,5 +1,6 @@
-import type { PLAYER_BOX_PIXELS } from "./constants.ts";
+import type { CHARACTER, PLAYER_BOX_PIXELS } from "./constants.ts";
 import type { Arena } from "./boss/arena.ts";
+import type { Boss } from "./boss/boss.ts";
 
 export type JumpDirection = "L" | "M" | "R";
 export interface InputSnapshot {
@@ -14,7 +15,9 @@ export const NO_INPUT: Readonly<InputSnapshot> = {
 };
 
 export type PlayerState = keyof typeof PLAYER_BOX_PIXELS;
+export type CharacterId = typeof CHARACTER[keyof typeof CHARACTER];
 export interface Player {
+  readonly character: CharacterId;
   x: number;
   y: number;
   px: number;
@@ -50,6 +53,7 @@ export interface StageObject {
   breaks: number;
   used: boolean;
   consumed: boolean;
+  curseLocked: boolean;
   flagRaisedAt: number | null;
   hit: { age: number; vx: number; vy: number } | null;
 }
@@ -60,6 +64,10 @@ export type WorldSound =
   | "death" | "clear" | "gameover" | "score_roll";
 export type LevelRows = readonly (readonly number[])[];
 export interface ScreenPoint { x: number; y: number; px: number; py: number }
+export interface CurseShot extends ScreenPoint {
+  target: StageObject;
+  boss: Boss | null;
+}
 export interface Coin extends ScreenPoint {
   sampleX: number; speed: number; direction: -1 | 1; a: number; b: number; c: number;
 }
@@ -79,6 +87,7 @@ export interface Settlement {
 }
 
 export interface World {
+  readonly character: CharacterId;
   rows: LevelRows;
   player: Player;
   objects: StageObject[];
@@ -106,6 +115,7 @@ export interface World {
   extraLifeFlash: number;
   combo: ComboLabel | null;
   coins: Coin[];
+  curseShots: CurseShot[];
   sounds: WorldSound[];
   result: "playing" | "finishing" | "clear" | "gameover";
   random: () => number;
