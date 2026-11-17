@@ -258,6 +258,27 @@ test("Conch uses both source attack sequences, takes a hit and plays four impact
   assert.equal(boss.animation.action, "attack_a");
 });
 
+test("Conch's retracted hands are visible and harmless while an extended hand hurts", () => {
+  const frames = [["intro", 3], ["attack_a", 11], ["attack_a", 27], ["attack_a", 4]] as const;
+  for (const [action, frame] of frames) {
+    const w = arenaWorld("conch");
+    const boss = new Conch();
+    boss.animation.play(action);
+    for (let tick = 0; tick < boss.animation.duration && boss.animation.frame !== frame; tick++) boss.animation.tick();
+    const [hand] = boss.appendageBoxes;
+    assert.ok(hand, `hand should be drawn on frame ${frame}`);
+    Object.assign(w.player, {
+      state: "fall", landed: false,
+      x: boss.x + (hand.x + hand.width / 2) / BOSS_PIXELS_X,
+      y: boss.y + (hand.y + hand.height / 2) / BOSS_PIXELS_Y,
+    });
+    w.medals = 20;
+    boss.step(w, true);
+    assert.equal(boss.animation.frame, frame);
+    assert.equal(w.player.state, frame === 4 ? "hurt" : "fall", `contact on frame ${frame}`);
+  }
+});
+
 test("Gloom Cloud cruises at y=48, attacks for 16 ticks, and refills type-14 minions on tick 161", () => {
   const w = arenaWorld("gloom_cloud");
   const boss = new GloomCloud();

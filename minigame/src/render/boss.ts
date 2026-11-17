@@ -30,8 +30,8 @@ function drawPart(ctx: CanvasRenderingContext2D, art: Artwork, sprite: string,
 
 function drawAppendages(ctx: CanvasRenderingContext2D, art: Artwork, boss: Boss, x: number, y: number) {
   if (boss.id !== "lotus_bell" && boss.id !== "conch") return;
-  // BOSS_ANIM §3. Placement and collision use the same active .dat-derived rectangles.
-  const centers = boss.hazards.map(box => ({
+  // BOSS_ANIM §3. Draw from the original .dat-derived rectangles.
+  const centers = boss.appendageBoxes.map(box => ({
     x: (box.x + box.width / 2) * BOSS_DESIGN_SCALE,
     y: (box.y + box.height / 2) * BOSS_DESIGN_SCALE,
   }));

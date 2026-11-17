@@ -1,6 +1,9 @@
 import type { World } from "../types.ts";
 import { Boss } from "./boss.ts";
 
+// TODO(verify): [本作] Retracted hand frames remain visible without dealing damage (BOSSES §1).
+const CONCH_RETRACTED_FRAMES = new Set([3, 11, 21, 27]);
+
 export class Conch extends Boss {
   private attackSide = 0;
 
@@ -8,6 +11,10 @@ export class Conch extends Boss {
     // o.java:28–45,82–96.
     super("conch", 104, 86, "intro");
     this.bodyEnabled = true;
+  }
+
+  get hazards() {
+    return CONCH_RETRACTED_FRAMES.has(this.animation.frame) ? [] : this.appendageBoxes;
   }
 
   protected update() {

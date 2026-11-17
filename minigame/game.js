@@ -653,8 +653,12 @@
     get flashing() {
       return this.hurtAge !== null && this.hurtAge % 2 === 1;
     }
+    get appendageBoxes() {
+      return this.hp > 0 ? this.animation.boxes.filter((box) => box.kind === "hazard") : [];
+    }
+    // Appendages only deal damage when a subclass exposes an active attack box.
     get hazards() {
-      return this.hp > 0 ? this.contactBoxes().filter((box) => box.kind === "hazard") : [];
+      return [];
     }
     play(action) {
       this.activeAction = action;
@@ -664,9 +668,6 @@
       return p.state === "rise" || p.state === "double" || p.state === "spring";
     }
     onHit(_world) {
-    }
-    contactBoxes() {
-      return this.animation.boxes;
     }
     overlaps(p, box) {
       const y = Math.floor(p.y * BOSS_PIXELS_Y);
@@ -681,8 +682,9 @@
       const p = world2.player;
       const attacksBody = this.canHitBody(p);
       if (!this.canReceiveContact(p)) return false;
-      for (const box of this.contactBoxes()) {
-        if (box.kind === "body" && (!this.bodyEnabled || this.hurtAge !== null) || !this.overlaps(p, box)) continue;
+      const bodyBoxes = this.bodyEnabled && this.hurtAge === null ? this.animation.boxes.filter((box) => box.kind === "body") : [];
+      for (const box of [...bodyBoxes, ...this.hazards]) {
+        if (!this.overlaps(p, box)) continue;
         if (box.kind === "hazard" || !attacksBody) hurt(world2);
         else {
           knockFromBoss(p, this.id === "conch");
@@ -991,8 +993,11 @@
         this.startAttack();
       }
     }
-    contactBoxes() {
-      return this.bodyEnabled && this.hp > 0 ? [...this.animation.boxes, ...this.vine.boxes] : [];
+    get appendageBoxes() {
+      return this.bodyEnabled && this.hp > 0 ? this.vine.boxes : [];
+    }
+    get hazards() {
+      return this.hurtAge === null ? this.appendageBoxes : [];
     }
     updateDefeat(_world, age) {
       this.exited = age >= 32;
@@ -1000,11 +1005,15 @@
   };
 
   // minigame/src/core/boss/conch.ts
+  var CONCH_RETRACTED_FRAMES = /* @__PURE__ */ new Set([3, 11, 21, 27]);
   var Conch = class extends Boss {
     constructor() {
       super("conch", 104, 86, "intro");
       this.attackSide = 0;
       this.bodyEnabled = true;
+    }
+    get hazards() {
+      return CONCH_RETRACTED_FRAMES.has(this.animation.frame) ? [] : this.appendageBoxes;
     }
     update() {
       if (!this.animation.done) return;
@@ -3825,7 +3834,7 @@
   function drawAppendages(ctx2, art2, boss, x, y) {
     var _a3, _b3;
     if (boss.id !== "lotus_bell" && boss.id !== "conch") return;
-    const centers = boss.hazards.map((box) => ({
+    const centers = boss.appendageBoxes.map((box) => ({
       x: (box.x + box.width / 2) * BOSS_DESIGN_SCALE,
       y: (box.y + box.height / 2) * BOSS_DESIGN_SCALE
     }));

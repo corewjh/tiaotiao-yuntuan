@@ -40,9 +40,12 @@ export abstract class Boss {
   }
 
   get flashing() { return this.hurtAge !== null && this.hurtAge % 2 === 1; }
-  get hazards() {
-    return this.hp > 0 ? this.contactBoxes().filter(box => box.kind === "hazard") : [];
+  get appendageBoxes(): readonly BossBox[] {
+    return this.hp > 0 ? this.animation.boxes.filter(box => box.kind === "hazard") : [];
   }
+
+  // Appendages only deal damage when a subclass exposes an active attack box.
+  get hazards(): readonly BossBox[] { return []; }
 
   protected play(action: string) {
     this.activeAction = action;
@@ -59,8 +62,6 @@ export abstract class Boss {
 
   protected onHit(_world: World) {}
 
-  protected contactBoxes(): readonly BossBox[] { return this.animation.boxes; }
-
   protected overlaps(p: Player, box: BossBox) {
     const y = Math.floor(p.y * BOSS_PIXELS_Y);
     const x = Math.floor(p.x * BOSS_PIXELS_X);
@@ -75,8 +76,10 @@ export abstract class Boss {
     const p = world.player;
     const attacksBody = this.canHitBody(p);
     if (!this.canReceiveContact(p)) return false;
-    for (const box of this.contactBoxes()) {
-      if ((box.kind === "body" && (!this.bodyEnabled || this.hurtAge !== null)) || !this.overlaps(p, box)) continue;
+    const bodyBoxes = this.bodyEnabled && this.hurtAge === null
+      ? this.animation.boxes.filter(box => box.kind === "body") : [];
+    for (const box of [...bodyBoxes, ...this.hazards]) {
+      if (!this.overlaps(p, box)) continue;
       if (box.kind === "hazard" || !attacksBody) hurt(world);
       else {
         knockFromBoss(p, this.id === "conch");

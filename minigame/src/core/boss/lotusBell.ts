@@ -41,8 +41,12 @@ export class LotusBell extends Boss {
     }
   }
 
-  protected contactBoxes() {
-    return this.bodyEnabled && this.hp > 0 ? [...this.animation.boxes, ...this.vine.boxes] : [];
+  get appendageBoxes() {
+    return this.bodyEnabled && this.hp > 0 ? this.vine.boxes : [];
+  }
+
+  get hazards() {
+    return this.hurtAge === null ? this.appendageBoxes : [];
   }
 
   protected updateDefeat(_world: World, age: number) {
