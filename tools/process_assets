@@ -14,6 +14,7 @@ from resvg_py import svg_to_bytes
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "art"
 OUTPUT = ROOT / "minigame" / "assets"
+BOSS_OUTPUT = ART / "boss"
 ATLAS_WIDTH = 512
 GUTTER = 2
 PACKAGE_LIMIT = 4_000_000
@@ -481,12 +482,42 @@ def update_ui_text(names):
     metadata_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
 
 
+def boss_sprite(name, entry):
+    canvas = Image.new("RGBA", tuple(entry["size"]))
+    x, y, width, height = entry.get("content_box", (0, 0, canvas.width, canvas.height))
+    if not (0 <= x < x + width <= canvas.width and 0 <= y < y + height <= canvas.height):
+        raise ValueError(f"{name}: content box exceeds its design canvas")
+    art = cut_out(open_rgba(ROOT / entry["source"]), name)
+    fit = min(width / art.width, height / art.height)
+    art = art.resize((max(1, round(art.width * fit)), max(1, round(art.height * fit))), Image.Resampling.LANCZOS)
+    if "opacity" in entry:
+        art.putalpha(art.getchannel("A").point(lambda alpha: round(alpha * entry["opacity"])))
+    ax, ay = entry.get("alignment", (0.5, 0.5))
+    canvas.paste(art, (x + round((width - art.width) * ax), y + round((height - art.height) * ay)))
+    return canvas
+
+
+def build_boss_atlases():
+    entries = json.loads((ART / "prompts.json").read_text(encoding="utf-8"))["bossAssets"]
+    groups = {}
+    for name, entry in entries.items():
+        groups.setdefault(entry["atlas"], {})[name] = boss_sprite(name, entry)
+    BOSS_OUTPUT.mkdir(parents=True, exist_ok=True)
+    for group, sprites in groups.items():
+        width = max(256, 2 * max(sprite.width for sprite in sprites.values()) + 3 * GUTTER)
+        stem = f"atlas_boss_{group}"
+        write_atlas(stem, sprites, entries, width=width, output=BOSS_OUTPUT)
+        size = sum((BOSS_OUTPUT / f"{stem}.{ext}").stat().st_size for ext in ("png", "json"))
+        print(f"{stem}: {len(sprites)} frames, {size:,} bytes")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--backgrounds-m2", choices=("review", "install"),
                        help="Create the M2.1 background review sheet or install the approved assets.")
     modes.add_argument("--ui-text", nargs="+", help="Render selected text sprites into the existing UI atlas.")
+    modes.add_argument("--boss", action="store_true", help="Pack the Boss art into art/boss for review.")
     args = parser.parse_args()
     try:
         if args.backgrounds_m2:
@@ -494,6 +525,8 @@ if __name__ == "__main__":
             build_m2_backgrounds(output)
         elif args.ui_text:
             update_ui_text(args.ui_text)
+        elif args.boss:
+            build_boss_atlases()
         else:
             build()
     except (OSError, ValueError) as error:
