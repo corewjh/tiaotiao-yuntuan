@@ -663,6 +663,76 @@
     }
   }
 
+  // minigame/src/input/drag.ts
+  var DRAG_GAIN = 1.5;
+  var TAP_TIME_MS = 180;
+  var DRAG_DISTANCE = 8;
+  var ARRIVAL_DISTANCE = 2;
+  function coastDistance(coast, nextTick) {
+    let distance = 0;
+    for (let speed = Math.abs(coast); speed > 0; nextTick++) {
+      distance += speed;
+      if (nextTick % COAST_INTERVAL === 0) speed = Math.max(0, speed - COAST_DECAY);
+    }
+    return distance;
+  }
+  var Drag = class {
+    constructor() {
+      this.targetX = null;
+      this.direction = null;
+      this.finger = null;
+    }
+    start(id, x, time, playerX, scale) {
+      var _a3;
+      if (this.finger) return;
+      this.finger = {
+        id,
+        startX: x,
+        startedAt: time,
+        anchorX: x,
+        anchorTarget: (_a3 = this.targetX) != null ? _a3 : playerX,
+        scale,
+        maxTravel: 0
+      };
+    }
+    move(id, x) {
+      const finger = this.finger;
+      if (!finger || finger.id !== id) return;
+      finger.maxTravel = Math.max(finger.maxTravel, Math.abs(x - finger.startX) / finger.scale.design);
+      if (finger.maxTravel <= DRAG_DISTANCE) return;
+      const target = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * DRAG_GAIN;
+      this.targetX = Math.max(0, Math.min(VIEW, target));
+      if (this.targetX === 0 || this.targetX === VIEW) {
+        finger.anchorX = x;
+        finger.anchorTarget = this.targetX;
+      }
+    }
+    end(id, x, time) {
+      const finger = this.finger;
+      if (!finger || finger.id !== id) return false;
+      this.move(id, x);
+      this.finger = null;
+      return time - finger.startedAt < TAP_TIME_MS && finger.maxTravel < DRAG_DISTANCE;
+    }
+    cancel(id) {
+      var _a3;
+      if (((_a3 = this.finger) == null ? void 0 : _a3.id) === id) this.finger = null;
+    }
+    update(player, nextTick) {
+      this.direction = null;
+      if (this.targetX === null) return;
+      const diff = this.targetX - player.x;
+      if (Math.abs(diff) <= ARRIVAL_DISTANCE && player.coast === 0) {
+        if (player.vx === 0) this.targetX = null;
+        return;
+      }
+      if (Math.abs(diff) > coastDistance(player.coast, nextTick)) this.direction = diff < 0 ? "L" : "R";
+    }
+    reset() {
+      this.finger = this.targetX = this.direction = null;
+    }
+  };
+
   // minigame/src/input/joystick.ts
   var Joystick = class {
     constructor() {
@@ -785,18 +855,31 @@
 
   // minigame/src/input/controller.ts
   var Controller = class {
-    constructor() {
+    constructor(controlScheme = "drag") {
       this.joystick = new Joystick();
+      this.drag = new Drag();
       this.keyboard = new Keyboard();
       this.pressL = false;
       this.pressR = false;
       this.pressJump = null;
+      this.controlScheme = controlScheme;
+    }
+    get scheme() {
+      return this.controlScheme;
+    }
+    get targetX() {
+      return this.drag.targetX;
+    }
+    setScheme(scheme) {
+      if (scheme === this.controlScheme) return;
+      this.reset();
+      this.controlScheme = scheme;
     }
     get heldL() {
-      return this.joystick.heldL || this.keyboard.heldL;
+      return (this.scheme === "drag" ? this.drag.direction === "L" : this.joystick.heldL) || this.keyboard.heldL;
     }
     get heldR() {
-      return this.joystick.heldR || this.keyboard.heldR;
+      return (this.scheme === "drag" ? this.drag.direction === "R" : this.joystick.heldR) || this.keyboard.heldR;
     }
     latch(update) {
       const left = this.heldL;
@@ -806,8 +889,21 @@
       this.pressR || (this.pressR = !right && this.heldR);
       this.pressJump = jump != null ? jump : this.pressJump;
     }
-    move(id, x, y) {
-      this.latch(() => this.joystick.move(id, x, y));
+    start({ identifier, clientX, clientY }, time, playerX, scale) {
+      if (this.scheme === "drag") this.drag.start(identifier, clientX, time, playerX, scale);
+      else this.joystick.start(identifier, clientX, clientY);
+    }
+    move({ identifier, clientX, clientY }) {
+      if (this.scheme === "drag") this.drag.move(identifier, clientX);
+      else this.latch(() => this.joystick.move(identifier, clientX, clientY));
+    }
+    end({ identifier, clientX }, time) {
+      if (this.scheme === "wheel") this.joystick.end(identifier);
+      else if (this.drag.end(identifier, clientX, time)) this.pressJump = this.heldR ? "R" : this.heldL ? "L" : "M";
+    }
+    cancel(identifier) {
+      if (this.scheme === "drag") this.drag.cancel(identifier);
+      else this.joystick.end(identifier);
     }
     keyDown(event) {
       this.latch(() => this.keyboard.press(event));
@@ -815,7 +911,13 @@
     keyUp(event) {
       this.keyboard.release(event);
     }
-    take() {
+    take(player, nextTick) {
+      if (this.scheme === "drag") {
+        this.latch(() => {
+          this.drag.update(player, nextTick);
+          return null;
+        });
+      }
       const snapshot = {
         heldL: this.heldL,
         heldR: this.heldR,
@@ -828,6 +930,7 @@
     }
     reset() {
       this.joystick.end();
+      this.drag.reset();
       this.keyboard.reset();
       this.clearPresses();
     }
@@ -953,6 +1056,22 @@
 
   // minigame/src/platform/storage.ts
   var PROGRESS_KEY = "campaignProgress.v1";
+  var CONTROL_SCHEME_KEY = "controlScheme";
+  function loadControlScheme() {
+    try {
+      return platform.getStorageSync(CONTROL_SCHEME_KEY) === "wheel" ? "wheel" : "drag";
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u64CD\u63A7\u8BBE\u7F6E\u5931\u8D25", error);
+      return "drag";
+    }
+  }
+  function saveControlScheme(scheme) {
+    try {
+      platform.setStorageSync(CONTROL_SCHEME_KEY, scheme);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u64CD\u63A7\u8BBE\u7F6E\u5931\u8D25", error);
+    }
+  }
   function loadProgress() {
     try {
       return restoreProgress(platform.getStorageSync(PROGRESS_KEY));
@@ -1848,7 +1967,7 @@
     image: "atlas_ui.png",
     size: [
       768,
-      1974
+      2020
     ],
     frames: {
       ui_icon_pause: {
@@ -2558,6 +2677,66 @@
           x: 280,
           y: 80
         }
+      },
+      txt_controls: {
+        rect: {
+          x: 2,
+          y: 1976,
+          w: 72,
+          h: 40
+        },
+        anchor: {
+          x: 36,
+          y: 20
+        }
+      },
+      txt_drag_option: {
+        rect: {
+          x: 76,
+          y: 1976,
+          w: 204,
+          h: 42
+        },
+        anchor: {
+          x: 102,
+          y: 21
+        }
+      },
+      txt_wheel_option: {
+        rect: {
+          x: 282,
+          y: 1976,
+          w: 84,
+          h: 42
+        },
+        anchor: {
+          x: 42,
+          y: 21
+        }
+      },
+      txt_slide: {
+        rect: {
+          x: 368,
+          y: 1976,
+          w: 112,
+          h: 38
+        },
+        anchor: {
+          x: 56,
+          y: 19
+        }
+      },
+      txt_tap: {
+        rect: {
+          x: 482,
+          y: 1976,
+          w: 112,
+          h: 38
+        },
+        anchor: {
+          x: 56,
+          y: 19
+        }
       }
     }
   };
@@ -2954,6 +3133,21 @@
     effects(ctx2, art2, world2, alpha);
     hud(ctx2, art2, world2, camera);
   }
+  function drawDragTarget(ctx2, targetX) {
+    const x = targetX * SX;
+    const y = DESIGN_HEIGHT - 18;
+    ctx2.strokeStyle = "rgba(23,28,68,0.24)";
+    ctx2.lineWidth = 2;
+    ctx2.beginPath();
+    ctx2.moveTo(x, y - 72);
+    ctx2.lineTo(x, y);
+    ctx2.stroke();
+    ctx2.fillStyle = "rgba(255,255,255,0.64)";
+    ctx2.beginPath();
+    ctx2.arc(x, y, 6, 0, 2 * Math.PI);
+    ctx2.fill();
+    ctx2.stroke();
+  }
   function drawJoystick(ctx2, art2, joystick, x, y, width, player) {
     ctx2.save();
     ctx2.beginPath();
@@ -3040,7 +3234,7 @@
     ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
     art2.panel(ctx2, 62, 180, 644, 652);
     text(ctx2, "\u6700\u7EC8\u5173\u5C1A\u672A\u89E3\u9501", CENTER, 253, 43);
-    text(ctx2, `\u8FD8\u5DEE ${missing.length} \u5173\u5B8C\u6210\u52CB\u7AE0\u6536\u96C6`, CENTER, 324, 30, MUTED);
+    text(ctx2, `\u8FD8\u5DEE ${missing.length} \u5173\u5B8C\u6210\u661F\u661F\u6536\u96C6`, CENTER, 324, 30, MUTED);
     for (const [index, level2] of missing.entries()) {
       text(ctx2, stageLabel(level2), 174 + index % 4 * 140, 407 + Math.floor(index / 4) * 54, 31);
     }
@@ -3073,18 +3267,25 @@
 
   // minigame/src/scenes/menu.ts
   var MUSIC_BUBBLE = { x: 702, y: 66, size: 84 };
+  var CONTROL_BUBBLE = { ...MUSIC_BUBBLE, x: 598 };
   var PAUSE_BUBBLE = { x: 48, y: 45, size: 64 };
   var CENTER2 = DESIGN_WIDTH / 2;
   var BUTTON_HEIGHT = 92;
+  var PAUSE_CONTROL_HEIGHT = 76;
+  var PAUSE_CONTROL = { x: CENTER2, y: 475, w: 396 };
+  var CONTROL_OPTIONS = [
+    { action: "drag", label: "drag_option", x: CENTER2, y: 467, w: 342 },
+    { action: "wheel", label: "wheel_option", x: CENTER2, y: 585, w: 342 }
+  ];
   var START = { action: "start", label: "start", x: CENTER2, y: 640, w: 334 };
   var OUTCOME = [
     { action: "retry", label: "retry", x: 230, y: 554, w: 254 },
     { action: "select", label: "back_select", x: 538, y: 554, w: 254, secondary: true }
   ];
   var PAUSE = [
-    { action: "resume", label: "resume", x: CENTER2, y: 452, w: 312 },
-    { action: "retry", label: "restart_level", x: CENTER2, y: 574, w: 312, secondary: true },
-    { action: "title", label: "home", x: CENTER2, y: 696, w: 312, secondary: true }
+    { action: "resume", label: "resume", x: CENTER2, y: 372, w: 312 },
+    { action: "retry", label: "restart_level", x: CENTER2, y: 586, w: 312, secondary: true },
+    { action: "title", label: "home", x: CENTER2, y: 708, w: 312, secondary: true }
   ];
   var MENU_BUTTONS = {
     title: [START],
@@ -3095,17 +3296,25 @@
   function inBubble(x, y, bubble) {
     return Math.hypot(x - bubble.x, y - bubble.y) <= bubble.size / 2;
   }
-  function actionAt(scene2, x, y, music, pause) {
-    var _a3, _b3;
-    if (scene2 === "title" && inBubble(x, y, music)) return "music";
-    if (scene2 === "playing" && inBubble(x, y, pause)) return "pause";
-    return (_b3 = (_a3 = MENU_BUTTONS[scene2]) == null ? void 0 : _a3.find((b) => Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= BUTTON_HEIGHT / 2)) == null ? void 0 : _b3.action;
+  function inButton(x, y, button, height = BUTTON_HEIGHT) {
+    return Math.abs(x - button.x) <= button.w / 2 && Math.abs(y - button.y) <= height / 2;
+  }
+  function actionAt(scene2, x, y, bubbles, controlPanel2) {
+    var _a3, _b3, _c, _d;
+    if (scene2 === "title") {
+      if (controlPanel2) return (_b3 = (_a3 = CONTROL_OPTIONS.find((button) => inButton(x, y, button))) == null ? void 0 : _a3.action) != null ? _b3 : "closeControls";
+      if (inBubble(x, y, bubbles.music)) return "music";
+      if (inBubble(x, y, bubbles.control)) return "controls";
+    }
+    if (scene2 === "playing" && inBubble(x, y, bubbles.pause)) return "pause";
+    if (scene2 === "paused" && inButton(x, y, PAUSE_CONTROL, PAUSE_CONTROL_HEIGHT)) return "toggleControls";
+    return (_d = (_c = MENU_BUTTONS[scene2]) == null ? void 0 : _c.find((button) => inButton(x, y, button))) == null ? void 0 : _d.action;
   }
   function drawBubble(ctx2, art2, bubble, icon) {
     art2.sprite(ctx2, "ui_bubble", bubble.x, bubble.y, bubble.size);
     art2.sprite(ctx2, icon, bubble.x, bubble.y, bubble.size * 0.58);
   }
-  function drawTitle(ctx2, art2, time) {
+  function drawTitle(ctx2, art2, time, scheme) {
     art2.sprite(ctx2, "ui_logo", CENTER2, 215 + Math.sin(time / 470) * 5, 605);
     art2.sprite(ctx2, "plat_normal", CENTER2, 482, 230);
     const jump = time % 1600 / 1600;
@@ -3125,15 +3334,30 @@
     ctx2.fillStyle = "#171c44";
     ctx2.fillRect(271, 800, 2, 151);
     ctx2.fillRect(495, 800, 2, 151);
-    drawRuleStick(ctx2, art2, 160, false);
-    drawRuleStick(ctx2, art2, 384, true);
+    if (scheme === "drag") {
+      drawDragRules(ctx2, art2);
+    } else {
+      drawRuleStick(ctx2, art2, 160, false);
+      drawRuleStick(ctx2, art2, 384, true);
+    }
     art2.sprite(ctx2, "medal_0", 589, 842, 44);
     art2.sprite(ctx2, "medal_1", 630, 838, 38);
-    for (const [i, [first, second]] of [["move", "move_detail"], ["up", "up_detail"], ["collect", "collect_detail"]].entries()) {
+    const labels = [
+      [scheme === "drag" ? "slide" : "move", "move_detail"],
+      [scheme === "drag" ? "tap" : "up", "up_detail"],
+      ["collect", "collect_detail"]
+    ];
+    for (const [i, [first, second]] of labels.entries()) {
       const x = 160 + 224 * i;
       art2.sprite(ctx2, `txt_${first}`, x, 913);
       art2.sprite(ctx2, `txt_${second}`, x, 947);
     }
+  }
+  function drawDragRules(ctx2, art2) {
+    art2.sprite(ctx2, "ui_joy_knob", 160, 839, 50);
+    drawRuleArrows(ctx2, art2, 160, 54, 32);
+    art2.sprite(ctx2, "ui_joy_base", 384, 839, 75);
+    art2.sprite(ctx2, "ui_joy_knob", 384, 839, 35);
   }
   function drawRuleStick(ctx2, art2, x, up) {
     art2.sprite(ctx2, "ui_joy_base", x, 839, 92);
@@ -3142,21 +3366,39 @@
       art2.sprite(ctx2, "ui_joy_dir_center", x, 781, 30);
       return;
     }
+    drawRuleArrows(ctx2, art2, x, 68, 35);
+  }
+  function drawRuleArrows(ctx2, art2, x, spacing, size) {
     for (const direction of [-1, 1]) {
       ctx2.save();
-      ctx2.translate(x + direction * 68, 839);
+      ctx2.translate(x + direction * spacing, 839);
       ctx2.rotate(direction * Math.PI / 4);
-      art2.sprite(ctx2, direction < 0 ? "ui_joy_dir_left" : "ui_joy_dir_right", 0, 0, 35);
+      art2.sprite(ctx2, direction < 0 ? "ui_joy_dir_left" : "ui_joy_dir_right", 0, 0, size);
       ctx2.restore();
     }
   }
-  function drawMenu(ctx2, art2, scene2, titleTime2, settlement) {
+  function drawControlPanel(ctx2, art2, scheme) {
+    art2.panel(ctx2, 114, 324, 540, 348, "ui_pause_panel");
+    art2.sprite(ctx2, "txt_controls", CENTER2, 386);
+    for (const button of CONTROL_OPTIONS) {
+      const frame2 = button.action === scheme ? "ui_btn_primary" : "ui_btn_secondary";
+      art2.panel(ctx2, button.x - button.w / 2, button.y - BUTTON_HEIGHT / 2, button.w, BUTTON_HEIGHT, frame2);
+      art2.sprite(ctx2, `txt_${button.label}`, button.x, button.y);
+    }
+  }
+  function drawMenu(ctx2, art2, scene2, titleTime2, settlement, scheme) {
     var _a3;
     if (scene2 === "title") {
-      drawTitle(ctx2, art2, titleTime2);
+      drawTitle(ctx2, art2, titleTime2, scheme);
     } else if (scene2 === "paused") {
-      art2.panel(ctx2, 68, 242, 632, 538, "ui_pause_panel");
-      art2.sprite(ctx2, "txt_paused", CENTER2, 345);
+      art2.panel(ctx2, 68, 196, 632, 624, "ui_pause_panel");
+      art2.sprite(ctx2, "txt_paused", CENTER2, 279);
+      const { x, y, w } = PAUSE_CONTROL;
+      art2.panel(ctx2, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, "ui_btn_secondary");
+      text(ctx2, "\u64CD\u63A7\uFF1A", x - 115, y, 30);
+      text(ctx2, "\u62D6\u52A8", x - 24, y, 30, scheme === "drag" ? "#171c44" : "#596579");
+      text(ctx2, "\u21C4", x + 43, y, 32);
+      text(ctx2, "\u8F6E\u76D8", x + 109, y, 30, scheme === "wheel" ? "#171c44" : "#596579");
     } else if (scene2 === "clear" && settlement) {
       art2.panel(ctx2, 61, 207, 646, 668);
       art2.sprite(ctx2, "txt_clear", CENTER2, 297);
@@ -3187,6 +3429,13 @@
     else if (scene2 === "error") text(ctx2, "\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u5C0F\u6E38\u620F", CENTER2, DESIGN_HEIGHT / 2, 31);
   }
 
+  // minigame/src/scenes/play.ts
+  function stepPlay(world2, controls2) {
+    const player = world2.player;
+    stepWorld(world2, controls2.take(player, world2.tick + 1));
+    if (world2.player !== player) controls2.reset();
+  }
+
   // minigame/src/index.ts
   configureSharing();
   var canvas = platform.createCanvas();
@@ -3194,7 +3443,7 @@
   if (!ctx) throw new Error("\u65E0\u6CD5\u521B\u5EFA\u5C0F\u6E38\u620F\u753B\u5E03");
   var context = ctx;
   var art = new Artwork();
-  var controls = new Controller();
+  var controls = new Controller(loadControlScheme());
   var audio = createAudio();
   var devKeyboard = useDevKeyboard();
   var _a, _b;
@@ -3205,6 +3454,7 @@
   var level = LEVELS[0];
   var world = null;
   var visible = true;
+  var controlPanel = false;
   var titleTime = 0;
   var accumulator = 0;
   var previousTime;
@@ -3248,6 +3498,7 @@
       height,
       scale,
       music: clearCapsule(MUSIC_BUBBLE),
+      control: clearCapsule(CONTROL_BUBBLE),
       pause: clearCapsule(PAUSE_BUBBLE)
     };
   }
@@ -3281,6 +3532,18 @@
     audio.stopEffects();
   }
   function choose(action) {
+    if (action === "controls" || action === "closeControls") {
+      controlPanel = action === "controls";
+      audio.play(controlPanel ? "ui_tap" : "ui_back");
+      return;
+    }
+    if (action === "drag" || action === "wheel" || action === "toggleControls") {
+      const scheme = action === "toggleControls" ? controls.scheme === "drag" ? "wheel" : "drag" : action;
+      controls.setScheme(scheme);
+      saveControlScheme(scheme);
+      audio.play("ui_tap");
+      return;
+    }
     if (action === "music") {
       audio.toggleMusic();
       audio.play("ui_tap");
@@ -3292,6 +3555,7 @@
     }
     if (action === "resume") {
       if (!world) return;
+      controls.reset();
       world.paused = false;
       previousTime = void 0;
       audio.play("ui_tap");
@@ -3339,7 +3603,7 @@
         }
         continue;
       }
-      const action = actionAt(active, x / screen.scale, y / screen.scale, screen.music, screen.pause);
+      const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel);
       if (action) {
         choose(action);
         return;
@@ -3349,20 +3613,23 @@
         if (sound) audio.play(sound);
         return;
       }
-      if (active === "playing" && x >= 0 && x <= screen.width && y >= screen.height && y < screen.height + JOYSTICK.area) {
-        controls.joystick.start(touch.identifier, touch.clientX, touch.clientY);
+      const touchTop = controls.scheme === "drag" ? 0 : screen.height;
+      if (active === "playing" && world && x >= 0 && x <= screen.width && y >= touchTop && y < screen.height + JOYSTICK.area) {
+        controls.start(touch, Date.now(), world.player.x, { design: screen.scale, world: screen.width / VIEW });
       }
     }
   });
   platform.onTouchMove(({ changedTouches }) => {
     if (activeScene() !== "playing") return;
-    for (const point of changedTouches) controls.move(point.identifier, point.clientX, point.clientY);
+    for (const point of changedTouches) controls.move(point);
   });
-  var releaseTouch = ({ changedTouches }) => {
-    for (const point of changedTouches) controls.joystick.end(point.identifier);
-  };
-  platform.onTouchEnd(releaseTouch);
-  platform.onTouchCancel(releaseTouch);
+  platform.onTouchEnd(({ changedTouches }) => {
+    const time = Date.now();
+    for (const point of changedTouches) controls.end(point, time);
+  });
+  platform.onTouchCancel(({ changedTouches }) => {
+    for (const point of changedTouches) controls.cancel(point.identifier);
+  });
   if (devKeyboard) {
     console.info("\u5F00\u53D1\u7248\u952E\u76D8\uFF1AA/D \u5DE6\u53F3\u79FB\u52A8\uFF0CQ/W/E \u6216\u7A7A\u683C\u4E8C\u6BB5\u8DF3");
     if (platform.onKeyDown && platform.onKeyUp) {
@@ -3391,7 +3658,7 @@
   });
   function render(alpha) {
     var _a3;
-    const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, pause } = screen;
+    const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const active = activeScene();
     const tone = backgroundTone(level.background);
@@ -3409,9 +3676,14 @@
       context.translate(x, y);
       context.scale(scale, scale);
       drawWorld(context, art, stage, stageAlpha);
+      if (active === "playing" && controls.scheme === "drag" && controls.targetX !== null) {
+        drawDragTarget(context, controls.targetX);
+      }
       if (scene === "playing") drawBubble(context, art, pause, "ui_icon_pause");
       context.restore();
-      if (scene === "playing") drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player);
+      if (scene === "playing" && controls.scheme === "wheel") {
+        drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player);
+      }
     } else {
       art.cover(context, active === "clear" ? tone : "title", windowWidth, windowHeight);
     }
@@ -3424,9 +3696,16 @@
     context.scale(scale, scale);
     if (active === "loading" || active === "error") drawLoading(context, art, active);
     else if (active === "select") drawLevelSelect(context, art, selection, progress, devBuild);
-    else drawMenu(context, art, active, titleTime, (_a3 = world == null ? void 0 : world.settlement) != null ? _a3 : null);
+    else drawMenu(context, art, active, titleTime, (_a3 = world == null ? void 0 : world.settlement) != null ? _a3 : null, controls.scheme);
     if (active === "title") {
       drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
+      art.sprite(context, "ui_bubble", control.x, control.y, control.size);
+      art.sprite(context, "txt_controls", control.x, control.y);
+      if (controlPanel) {
+        context.fillStyle = "rgba(23,28,68,0.38)";
+        context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
+        drawControlPanel(context, art, controls.scheme);
+      }
     }
     context.restore();
   }
@@ -3440,7 +3719,7 @@
       accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
       for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
         accumulator -= TICK_MS;
-        stepWorld(world, controls.take());
+        stepPlay(world, controls);
         for (const sound of world.sounds) audio.play(sound);
         if (scene === "playing" && (world.result === "clear" || world.result === "gameover")) {
           if (world.result === "clear" && world.settlement) {
