@@ -44,8 +44,9 @@ function playerSprite(p: Readonly<Player>, tick: number) {
     case "fall": return `${name}_fall_${Math.floor(p.age / 2) % 2}`;
     case "standing": return `${name}_fall_0`;
     case "autoRise": return `${name}_rise_${tick % 3}`;
-    case "double": return p.age < 3 ? `${name}_dbl_${p.age}` : `${name}_rise_${p.age % 2}`;
-    default: return `${name}_rise_${p.age % 2}`;
+    case "double": return p.age < 3 ? `${name}_dbl_${p.age}` : `${name}_rise_${p.age % 3}`;
+    // q.java:459+ states 5/6/8/9 cycle three curled frames every logic tick.
+    default: return `${name}_rise_${p.age % 3}`;
   }
 }
 

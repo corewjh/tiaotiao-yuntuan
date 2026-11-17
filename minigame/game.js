@@ -4859,9 +4859,10 @@
       case "autoRise":
         return `${name}_rise_${tick % 3}`;
       case "double":
-        return p.age < 3 ? `${name}_dbl_${p.age}` : `${name}_rise_${p.age % 2}`;
+        return p.age < 3 ? `${name}_dbl_${p.age}` : `${name}_rise_${p.age % 3}`;
+      // q.java:459+ states 5/6/8/9 cycle three curled frames every logic tick.
       default:
-        return `${name}_rise_${p.age % 2}`;
+        return `${name}_rise_${p.age % 3}`;
     }
   }
   function drawObject(ctx2, art2, obj, camera, alpha, ordinaryTakeoff, tick, spritePrefix) {
