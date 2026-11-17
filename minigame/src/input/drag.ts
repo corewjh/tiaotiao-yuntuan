@@ -6,6 +6,8 @@ const DRAG_GAIN = 1.5;
 const TAP_TIME_MS = 180;
 const DRAG_DISTANCE = 8;
 const ARRIVAL_DISTANCE = 2;
+const START_DISTANCE = 6;
+const TARGET_CHANGE_DISTANCE = 1;
 
 export interface TouchScale {
   design: number; // Screen pixels per design pixel, for the gesture threshold.
@@ -20,6 +22,7 @@ interface Finger {
   startedAt: number;
   anchorX: number;
   anchorTarget: number;
+  acceptedTarget: number;
   scale: TouchScale;
   maxTravel: number;
 }
@@ -40,8 +43,9 @@ export class Drag {
 
   start(id: number, x: number, time: number, playerX: number, scale: TouchScale) {
     if (this.finger) return;
+    const target = this.targetX ?? playerX;
     this.finger = { id, startX: x, startedAt: time, anchorX: x,
-      anchorTarget: this.targetX ?? playerX, scale, maxTravel: 0 };
+      anchorTarget: target, acceptedTarget: target, scale, maxTravel: 0 };
   }
 
   move(id: number, x: number) {
@@ -49,11 +53,14 @@ export class Drag {
     if (!finger || finger.id !== id) return;
     finger.maxTravel = Math.max(finger.maxTravel, Math.abs(x - finger.startX) / finger.scale.design);
     if (finger.maxTravel <= DRAG_DISTANCE) return;
-    const target = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * DRAG_GAIN;
-    this.targetX = Math.max(0, Math.min(VIEW, target));
-    if (this.targetX === 0 || this.targetX === VIEW) {
+    const rawTarget = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * DRAG_GAIN;
+    const target = Math.max(0, Math.min(VIEW, rawTarget));
+    if (Math.abs(target - finger.acceptedTarget) >= TARGET_CHANGE_DISTANCE) {
+      this.targetX = finger.acceptedTarget = target;
+    }
+    if (target === 0 || target === VIEW) {
       finger.anchorX = x;
-      finger.anchorTarget = this.targetX;
+      finger.anchorTarget = target;
     }
   }
 
@@ -70,16 +77,25 @@ export class Drag {
   }
 
   update(player: Readonly<Motion>, nextTick: number) {
+    const previous = this.direction;
     this.direction = null;
     if (this.targetX === null) return;
     const diff = this.targetX - player.x;
+    const distance = Math.abs(diff);
     // After even-frame decay, coast can be zero a frame before vx becomes zero.
     // Release through that last frame so a target within the arrival band can settle.
-    if (Math.abs(diff) <= ARRIVAL_DISTANCE && player.coast === 0) {
+    if (distance <= ARRIVAL_DISTANCE && player.coast === 0) {
       if (player.vx === 0) this.targetX = null;
       return;
     }
-    if (Math.abs(diff) > coastDistance(player.coast, nextTick)) this.direction = diff < 0 ? "L" : "R";
+    const direction = diff < 0 ? "L" : "R";
+    const glide = Math.sign(player.coast) === Math.sign(diff) ? coastDistance(player.coast, nextTick) : 0;
+    if (direction !== previous) {
+      const sliding = previous === null && player.vx !== 0;
+      const start = START_DISTANCE + (sliding ? TARGET_CHANGE_DISTANCE : 0);
+      if (distance <= start || (sliding && distance - glide <= TARGET_CHANGE_DISTANCE)) return;
+    }
+    if (distance > glide) this.direction = direction;
   }
 
   reset() {

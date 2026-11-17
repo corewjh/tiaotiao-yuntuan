@@ -204,22 +204,6 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   if (boss && world.arena?.phase === "fight" && !boss.exited) drawBossHealth(ctx, art, boss);
 }
 
-export function drawDragTarget(ctx: CanvasRenderingContext2D, targetX: number) {
-  const x = targetX * SX;
-  const y = DESIGN_HEIGHT - 18;
-  ctx.strokeStyle = "rgba(23,28,68,0.24)";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x, y - 72);
-  ctx.lineTo(x, y);
-  ctx.stroke();
-  ctx.fillStyle = "rgba(255,255,255,0.64)";
-  ctx.beginPath();
-  ctx.arc(x, y, 6, 0, 2 * Math.PI);
-  ctx.fill();
-  ctx.stroke();
-}
-
 export function drawJoystick(ctx: CanvasRenderingContext2D, art: Artwork, joystick: Readonly<Joystick>,
                              x: number, y: number, width: number, player: Readonly<Player>) {
   ctx.save();

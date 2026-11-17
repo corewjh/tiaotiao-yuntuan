@@ -10,7 +10,7 @@ import { createAudio, musicForWorld } from "./platform/audio.ts";
 import { loadControlScheme, loadProgress, saveControlScheme, saveProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
-import { drawDragTarget, drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
+import { drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
 import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
 import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
 import { actionAt, CONTROL_BUBBLE, drawBubble, drawControlPanel, drawLoading, drawMenu,
@@ -262,9 +262,6 @@ function render(alpha: number) {
     context.translate(x, y);
     context.scale(scale, scale);
     drawWorld(context, art, stage, stageAlpha);
-    if (active === "playing" && controls.scheme === "drag" && controls.targetX !== null) {
-      drawDragTarget(context, controls.targetX);
-    }
     if (scene === "playing") drawBubble(context, art, pause, "ui_icon_pause");
     context.restore();
     if (scene === "playing" && controls.scheme === "wheel") {

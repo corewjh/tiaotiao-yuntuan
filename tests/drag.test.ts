@@ -35,6 +35,62 @@ test("a target 40 units to the left stops within three units without reversing a
   assert.equal(controls.targetX, null);
 });
 
+test("a held finger's seeded ±6 design-pixel jitter causes no facing change after arrival", () => {
+  const controls = new Controller();
+  const player = spawnPlayer(80, 300);
+  controls.start(point(180), 0, player.x, SCALE);
+  controls.move(point(99));
+  for (let tick = 1; tick <= 30; tick++) stepPlayer(player, controls.take(player, tick), tick);
+  assert.ok(Math.abs(player.x - 39.5) <= 2);
+  assert.ok(player.vx === 0);
+  let seed = 6418;
+  let flips = 0;
+  for (let tick = 31; tick <= 110; tick++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const jitter = seed % 13 - 6;
+    controls.move(point(99 + jitter * SCALE.design));
+    const facing = player.facing;
+    stepPlayer(player, controls.take(player, tick), tick);
+    if (facing !== player.facing) flips++;
+  }
+  assert.equal(flips, 0);
+});
+
+test("slowly moving a target by one unit per tick does not tap the direction on alternating ticks", () => {
+  for (const initialGap of [8, 10, 14.5, 15, 21.5, 22]) {
+    const controls = new Controller();
+    // Keep the entire path clear of the hard screen edge so acceleration is the only variable.
+    const player = spawnPlayer(16, 300);
+    controls.start(point(180), 0, player.x, SCALE);
+    let held = false;
+    let heldTwoTicksAgo = false;
+    let starts = 0;
+    for (let tick = 1; tick <= 80; tick++) {
+      controls.move(point(180 + 2 * (initialGap + tick)));
+      assert.equal(controls.targetX, 16 + initialGap + tick);
+      const input = controls.take(player, tick);
+      assert.equal(input.heldL, false);
+      assert.equal(heldTwoTicksAgo && !held && input.pressR, false, `gap ${initialGap}, tick ${tick}`);
+      if (input.pressR) starts++;
+      heldTwoTicksAgo = held;
+      held = input.heldR;
+      stepPlayer(player, input, tick);
+    }
+    assert.ok(starts > 0 && player.x > 100);
+  }
+});
+
+test("target movement is accumulated from the last accepted game-unit value", () => {
+  const controls = new Controller();
+  controls.start(point(180), 0, 64, SCALE);
+  controls.move(point(200));
+  assert.equal(controls.targetX, 74);
+  controls.move(point(201));
+  assert.equal(controls.targetX, 74);
+  controls.move(point(202));
+  assert.equal(controls.targetX, 75);
+});
+
 test("a tap queues one L, R or M jump from held movement and leaves the target alone", () => {
   for (const [movement, jump] of [[-80, "L"], [80, "R"], [0, "M"]] as const) {
     const controls = new Controller();

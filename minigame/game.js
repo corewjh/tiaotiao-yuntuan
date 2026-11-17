@@ -1411,6 +1411,8 @@
   var TAP_TIME_MS = 180;
   var DRAG_DISTANCE = 8;
   var ARRIVAL_DISTANCE = 2;
+  var START_DISTANCE = 6;
+  var TARGET_CHANGE_DISTANCE = 1;
   function coastDistance(coast, nextTick) {
     let distance = 0;
     for (let speed = Math.abs(coast); speed > 0; nextTick++) {
@@ -1428,12 +1430,14 @@
     start(id, x, time, playerX, scale) {
       var _a3;
       if (this.finger) return;
+      const target = (_a3 = this.targetX) != null ? _a3 : playerX;
       this.finger = {
         id,
         startX: x,
         startedAt: time,
         anchorX: x,
-        anchorTarget: (_a3 = this.targetX) != null ? _a3 : playerX,
+        anchorTarget: target,
+        acceptedTarget: target,
         scale,
         maxTravel: 0
       };
@@ -1443,11 +1447,14 @@
       if (!finger || finger.id !== id) return;
       finger.maxTravel = Math.max(finger.maxTravel, Math.abs(x - finger.startX) / finger.scale.design);
       if (finger.maxTravel <= DRAG_DISTANCE) return;
-      const target = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * DRAG_GAIN;
-      this.targetX = Math.max(0, Math.min(VIEW, target));
-      if (this.targetX === 0 || this.targetX === VIEW) {
+      const rawTarget = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * DRAG_GAIN;
+      const target = Math.max(0, Math.min(VIEW, rawTarget));
+      if (Math.abs(target - finger.acceptedTarget) >= TARGET_CHANGE_DISTANCE) {
+        this.targetX = finger.acceptedTarget = target;
+      }
+      if (target === 0 || target === VIEW) {
         finger.anchorX = x;
-        finger.anchorTarget = this.targetX;
+        finger.anchorTarget = target;
       }
     }
     end(id, x, time) {
@@ -1462,14 +1469,23 @@
       if (((_a3 = this.finger) == null ? void 0 : _a3.id) === id) this.finger = null;
     }
     update(player, nextTick) {
+      const previous = this.direction;
       this.direction = null;
       if (this.targetX === null) return;
       const diff = this.targetX - player.x;
-      if (Math.abs(diff) <= ARRIVAL_DISTANCE && player.coast === 0) {
+      const distance = Math.abs(diff);
+      if (distance <= ARRIVAL_DISTANCE && player.coast === 0) {
         if (player.vx === 0) this.targetX = null;
         return;
       }
-      if (Math.abs(diff) > coastDistance(player.coast, nextTick)) this.direction = diff < 0 ? "L" : "R";
+      const direction = diff < 0 ? "L" : "R";
+      const glide = Math.sign(player.coast) === Math.sign(diff) ? coastDistance(player.coast, nextTick) : 0;
+      if (direction !== previous) {
+        const sliding = previous === null && player.vx !== 0;
+        const start = START_DISTANCE + (sliding ? TARGET_CHANGE_DISTANCE : 0);
+        if (distance <= start || sliding && distance - glide <= TARGET_CHANGE_DISTANCE) return;
+      }
+      if (distance > glide) this.direction = direction;
     }
     reset() {
       this.finger = this.targetX = this.direction = null;
@@ -4073,21 +4089,6 @@
     hud(ctx2, art2, world2, camera);
     if (boss && ((_b3 = world2.arena) == null ? void 0 : _b3.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
   }
-  function drawDragTarget(ctx2, targetX) {
-    const x = targetX * SX;
-    const y = DESIGN_HEIGHT - 18;
-    ctx2.strokeStyle = "rgba(23,28,68,0.24)";
-    ctx2.lineWidth = 2;
-    ctx2.beginPath();
-    ctx2.moveTo(x, y - 72);
-    ctx2.lineTo(x, y);
-    ctx2.stroke();
-    ctx2.fillStyle = "rgba(255,255,255,0.64)";
-    ctx2.beginPath();
-    ctx2.arc(x, y, 6, 0, 2 * Math.PI);
-    ctx2.fill();
-    ctx2.stroke();
-  }
   function drawJoystick(ctx2, art2, joystick, x, y, width, player) {
     ctx2.save();
     ctx2.beginPath();
@@ -4643,9 +4644,6 @@
       context.translate(x, y);
       context.scale(scale, scale);
       drawWorld(context, art, stage, stageAlpha);
-      if (active === "playing" && controls.scheme === "drag" && controls.targetX !== null) {
-        drawDragTarget(context, controls.targetX);
-      }
       if (scene === "playing") drawBubble(context, art, pause, "ui_icon_pause");
       context.restore();
       if (scene === "playing" && controls.scheme === "wheel") {
