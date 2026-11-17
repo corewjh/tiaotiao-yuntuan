@@ -78,13 +78,14 @@ function knock(world: World, obj: StageObject, halfPlayer: number) {
   // c.java:375–391, GAME_RULES §6.
   const vx = world.player.x < obj.x + halfPlayer ? ENEMY_HIT_X : -ENEMY_HIT_X;
   obj.hit = { age: 0, vx, vy: ENEMY_HIT_Y };
-  addEnemyScore(world);
+  // c.java:375–380 only grants the chain score in climbing state 14, not arena state 18.
+  if (world.arena?.phase !== "fight") addEnemyScore(world);
   world.sounds.push("enemy_hit");
 }
 
-export function collide(world: World) {
+export function collide(world: World, objects: readonly StageObject[] = world.objects) {
   const p = world.player;
-  for (const obj of world.objects) {
+  for (const obj of objects) {
     if (p.state === "dead") break;
     if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag
       || obj.type === OBJECT.checkpointFlag) continue;

@@ -5,12 +5,17 @@ import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
 import type { Artwork } from "./artwork.ts";
 
 export function drawBoss(ctx: CanvasRenderingContext2D, art: Artwork, boss: Boss, camera: number, alpha: number) {
-  if (boss.exited) return;
-  const x = (boss.px + (boss.x - boss.px) * alpha) * DESIGN_WIDTH / VIEW;
-  const y = (boss.py + (boss.y - boss.py) * alpha - camera) * DESIGN_HEIGHT / VIEW;
-  const { frame, action } = boss.animation;
-  const sprite = action === "hurt" ? "hurt" : `idle_${frame}`;
-  art.sprite(ctx, `boss_${boss.id}_${sprite}`, x, y, undefined, undefined, boss.flashing);
+  const x = (previous: number, current: number) => (previous + (current - previous) * alpha) * DESIGN_WIDTH / VIEW;
+  const y = (previous: number, current: number) =>
+    (previous + (current - previous) * alpha - camera) * DESIGN_HEIGHT / VIEW;
+  if (!boss.exited) {
+    const { frame, action } = boss.animation;
+    const sprite = action === "hurt" ? "hurt" : boss.id === "dandelion" ? `idle_${frame}` : `move_${frame % 2}`;
+    art.sprite(ctx, `boss_${boss.id}_${sprite}`, x(boss.px, boss.x), y(boss.py, boss.y), undefined, undefined, boss.flashing);
+  }
+  for (const shot of boss.projectiles) {
+    art.sprite(ctx, `boss_shot_${shot.kind}_${shot.frame}`, x(shot.px, shot.x), y(shot.py, shot.y));
+  }
 }
 
 export function drawBossHealth(ctx: CanvasRenderingContext2D, art: Artwork, boss: Boss) {

@@ -48,7 +48,7 @@ function playerSprite(p: Readonly<Player>, tick: number) {
 }
 
 function drawObject(ctx: CanvasRenderingContext2D, art: Artwork, obj: StageObject,
-                    camera: number, alpha: number, ordinaryTakeoff: boolean, tick: number) {
+                    camera: number, alpha: number, ordinaryTakeoff: boolean, tick: number, spritePrefix?: string) {
   if (obj.consumed || (obj.vanish && VANISH_TICKS - obj.vanish >= VANISH_VISIBLE_TICKS)) return;
   if (obj.type === OBJECT.checkpointFlag) {
     // c.java:238–265 and flag.dat use 3 looping, 4 single-play, then 3 looping frames.
@@ -62,7 +62,7 @@ function drawObject(ctx: CanvasRenderingContext2D, art: Artwork, obj: StageObjec
   const x = (tween(obj.px, obj.x, alpha) + width / 2) * SX;
   const y = (tween(obj.py, obj.y, alpha) - camera) * SY;
   if (y < -160 || y > DESIGN_HEIGHT + 160) return;
-  const frame = objectSprite(obj);
+  const frame = spritePrefix ? `${spritePrefix}_${obj.hit ? "hit" : Math.floor(obj.age / 2) % 2}` : objectSprite(obj);
   if (isPlatform(obj.type) || obj.type === OBJECT.finishFlag) {
     art.sprite(ctx, frame, x, y + (ordinaryTakeoff && obj.sink > 0 ? PLATFORM_OFFSET * SY : 0));
     return;
@@ -175,7 +175,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   const p = world.player;
   for (const obj of world.objects) drawObject(ctx, art, obj, camera, alpha, p.state === "rise", world.tick);
   const boss = world.arena?.boss;
-  if (boss) drawBoss(ctx, art, boss, camera, alpha);
+  if (boss) {
+    drawBoss(ctx, art, boss, camera, alpha);
+    for (const minion of boss.minions) {
+      if (minion) drawObject(ctx, art, minion, camera, alpha, false, world.tick, `boss_${boss.id}_minion`);
+    }
+  }
   const x = tween(p.px, p.x, alpha) * SX;
   const landingOffset = p.state === "rise" ? LAND_BASE : PLATFORM_OFFSET + LAND_BASE;
   const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;

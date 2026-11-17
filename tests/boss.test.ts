@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BossAnimation } from "../minigame/src/core/boss/animation.ts";
 import { Dandelion } from "../minigame/src/core/boss/dandelion.ts";
+import { LanternOwl } from "../minigame/src/core/boss/lanternOwl.ts";
+import { Lightning } from "../minigame/src/core/boss/projectile.ts";
+import type { Boss } from "../minigame/src/core/boss/boss.ts";
 import { FALL_CAP, MARKER } from "../minigame/src/core/constants.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { World } from "../minigame/src/core/types.ts";
@@ -12,7 +15,7 @@ function arenaWorld() {
     () => 0.5, "dandelion");
 }
 
-function tickBoss(boss: Dandelion, world: World, count: number) {
+function tickBoss(boss: Boss, world: World, count: number) {
   for (let i = 0; i < count; i++) boss.step(world, true);
 }
 
@@ -101,4 +104,53 @@ test("death in the arena sends the player to -3 and recreates a full-health Boss
   for (let i = 0; i < 23; i++) stepWorld(w, NO_INPUT);
   assert.notEqual(arena.boss, oldBoss);
   assert.equal(w.arena?.boss?.hp, 80);
+});
+
+test("Dandelion arrives at y=34, reverses beyond x=25 and refills four type-10 slots after 81 ticks", () => {
+  const w = arenaWorld();
+  const boss = new Dandelion();
+  boss.step(w, true);
+  assert.deepEqual(boss.minions.map(minion => [minion?.type, minion?.startX, minion?.y, minion?.param]),
+    Array.from({ length: 4 }, () => [10, 128, 65, 10]));
+  boss.minions[0]!.consumed = true;
+  tickBoss(boss, w, 21);
+  assert.deepEqual([boss.x, boss.y], [64, 34]);
+  tickBoss(boss, w, 20);
+  assert.equal(boss.x, 24);
+  boss.step(w, true);
+  assert.equal(boss.x, 26);
+  tickBoss(boss, w, 38);
+  assert.equal(boss.minions.filter(Boolean).length, 3);
+  boss.step(w, true);
+  assert.equal(boss.minions[0]?.type, 10);
+  assert.equal(boss.minions.filter(Boolean).length, 4);
+});
+
+test("Lantern Owl crosses to the first corner and launches lightning every six ticks", () => {
+  const w = arenaWorld();
+  const boss = new LanternOwl();
+  tickBoss(boss, w, 30);
+  assert.deepEqual([boss.x, boss.y, boss.hp], [32, 32, 80]);
+  assert.equal(boss.projectiles.length, 0);
+  tickBoss(boss, w, 2);
+  const first = boss.projectiles[0];
+  assert.ok(first instanceof Lightning);
+  assert.deepEqual([first.px, first.py, first.x, first.y, first.frame], [32, 22, 34, 24, 0]);
+  tickBoss(boss, w, 5);
+  assert.equal(boss.projectiles.length, 1);
+  boss.step(w, true);
+  assert.equal(boss.projectiles.length, 2);
+  tickBoss(boss, w, 89);
+  assert.deepEqual([boss.x, boss.y], [32, 95]);
+  boss.step(w, true);
+  assert.deepEqual([boss.x, boss.y], [32, 96]);
+});
+
+test("lightning hits inside its strict 20-pixel square using the player's feet", () => {
+  const w = arenaWorld();
+  const bolt = new Lightning(32, 22, 0);
+  Object.assign(w.player, { x: 32, y: 22 + 8, state: "rise" });
+  assert.equal(bolt.hits(w.player), false);
+  w.player.y--;
+  assert.equal(bolt.hits(w.player), true);
 });

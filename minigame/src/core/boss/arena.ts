@@ -2,9 +2,11 @@ import type { BossId } from "./animation.ts";
 import { BOSS_PIXELS_Y } from "./animation.ts";
 import type { Boss } from "./boss.ts";
 import { Dandelion } from "./dandelion.ts";
+import { LanternOwl } from "./lanternOwl.ts";
 
 const TYPES: Partial<Record<BossId, new () => Boss>> = {
   dandelion: Dandelion,
+  lantern_owl: LanternOwl,
 };
 
 export interface Arena {

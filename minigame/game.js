@@ -315,8 +315,8 @@
     const [width, height] = OBJECT_BOX_PIXELS[type];
     return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
   }
-  function createObjects(rows) {
-    return rows.filter(([, , type]) => type === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[type] !== void 0).map(([x, y, type, param]) => ({
+  function createObject(x, y, type, param) {
+    return {
       x,
       y,
       px: x,
@@ -334,7 +334,10 @@
       consumed: false,
       flagRaisedAt: null,
       hit: null
-    }));
+    };
+  }
+  function createObjects(rows) {
+    return rows.filter(([, , type]) => type === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[type] !== void 0).map(([x, y, type, param]) => createObject(x, y, type, param));
   }
   function advanceObject(obj, camera) {
     obj.px = obj.x;
@@ -538,14 +541,15 @@
     }
   }
   function knock(world2, obj, halfPlayer) {
+    var _a3;
     const vx = world2.player.x < obj.x + halfPlayer ? ENEMY_HIT_X : -ENEMY_HIT_X;
     obj.hit = { age: 0, vx, vy: ENEMY_HIT_Y };
-    addEnemyScore(world2);
+    if (((_a3 = world2.arena) == null ? void 0 : _a3.phase) !== "fight") addEnemyScore(world2);
     world2.sounds.push("enemy_hit");
   }
-  function collide(world2) {
+  function collide(world2, objects = world2.objects) {
     const p = world2.player;
-    for (const obj of world2.objects) {
+    for (const obj of objects) {
       if (p.state === "dead") break;
       if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag || obj.type === OBJECT.checkpointFlag) continue;
       const { width, height } = objectBox(obj.type);
@@ -620,7 +624,10 @@
       this.hurtAge = null;
       this.defeatAge = null;
       this.exited = false;
+      this.minions = [];
+      this.projectiles = [];
       this.bodyEnabled = false;
+      this.deferDefeat = false;
       this.hurtTicks = 32;
       this.id = id;
       this.x = this.px = x;
@@ -655,9 +662,9 @@
     collide(world2) {
       const p = world2.player;
       const attacksBody = this.canHitBody(p);
-      if (p.landed || !attacksBody && p.state !== "fall") return;
+      if (!this.canReceiveContact(p)) return false;
       for (const box of this.contactBoxes()) {
-        if (box.kind === "body" && !this.bodyEnabled || !this.overlaps(p, box)) continue;
+        if (box.kind === "body" && (!this.bodyEnabled || this.hurtAge !== null) || !this.overlaps(p, box)) continue;
         if (box.kind === "hazard" || !attacksBody) hurt(world2);
         else {
           knockFromBoss(p, this.id === "conch");
@@ -666,9 +673,40 @@
           this.hurtAge = 0;
           this.animation.play("hurt");
           this.onHit(world2);
+          if (this.hp === 0 && !this.deferDefeat) this.beginDefeat(world2);
         }
-        return;
+        return true;
       }
+      if (this.projectiles.some((shot) => shot.hits(p))) {
+        hurt(world2);
+        return true;
+      }
+      return false;
+    }
+    canReceiveContact(player) {
+      return !player.landed && (this.canHitBody(player) || player.state === "fall");
+    }
+    spawnMinions(count, plan) {
+      for (let i = 0; i < count; i++) {
+        if (!this.minions[i]) this.minions[i] = createObject(...plan(i));
+      }
+    }
+    updateMinions(world2) {
+      for (const [index, minion] of this.minions.entries()) {
+        if (!minion) continue;
+        advanceObject(minion, world2.camera);
+        if (minion.consumed) this.minions[index] = null;
+        else collide(world2, [minion]);
+      }
+    }
+    updateProjectiles(world2) {
+      this.projectiles = this.projectiles.filter((shot) => !shot.step(world2));
+    }
+    beginDefeat(world2) {
+      this.defeatAge = 0;
+      this.hurtAge = null;
+      this.minions.length = 0;
+      world2.score += DEFEAT_POINTS;
     }
     step(world2, fighting) {
       this.px = this.x;
@@ -676,11 +714,7 @@
       if (this.exited) return;
       this.animation.tick();
       if (this.hp === 0) {
-        if (this.defeatAge === null) {
-          this.defeatAge = 0;
-          this.hurtAge = null;
-          world2.score += DEFEAT_POINTS;
-        }
+        if (this.defeatAge === null) this.beginDefeat(world2);
         this.updateDefeat(world2, this.defeatAge++);
         return;
       }
@@ -689,26 +723,95 @@
         this.animation.play(this.activeAction);
       }
       this.update(world2, fighting);
-      if (fighting && this.hurtAge === null) this.collide(world2);
+      if (fighting) {
+        this.collide(world2);
+        this.updateMinions(world2);
+      }
     }
   };
 
+  // minigame/src/core/boss/motion.ts
+  var FIXED = 1024;
+  var sin = (quarterDegrees) => {
+    const radians = quarterDegrees * Math.PI / 720;
+    return Math.sign(Math.sin(radians)) * Math.floor(Math.abs(Math.sin(radians)) * FIXED);
+  };
+  var tangent = Array.from({ length: 360 }, (_, i) => Math.floor(Math.tan(i * Math.PI / 720) * FIXED));
+  function angle(dx, dy) {
+    if (dx === 0) return dy >= 0 ? 360 : 1080;
+    const slope = Math.floor(Math.abs(dy * FIXED / dx));
+    let low = 0;
+    let high = 360;
+    while (high - low > 1) {
+      const middle = low + high >> 1;
+      if (tangent[middle] > slope) high = middle;
+      else low = middle;
+    }
+    if (dx < 0) return dy < 0 ? 720 + low : 720 - low;
+    return dy < 0 ? 1440 - low : low;
+  }
+  var Motion = class {
+    constructor(x, y) {
+      this.vx = 0;
+      this.vy = 0;
+      this.xFixed = this.targetX = x * FIXED;
+      this.yFixed = this.targetY = y * FIXED;
+    }
+    get x() {
+      return Math.floor(this.xFixed / FIXED);
+    }
+    get y() {
+      return Math.floor(this.yFixed / FIXED);
+    }
+    aim(x, y, speed) {
+      this.targetX = x * FIXED;
+      this.targetY = y * FIXED;
+      const heading = angle(this.targetX - this.xFixed, this.targetY - this.yFixed);
+      this.vx = Math.floor(speed * sin(360 - heading));
+      this.vy = Math.floor(speed * sin(heading));
+      if (this.vx === 0) this.xFixed = this.targetX;
+      if (this.vy === 0) this.yFixed = this.targetY;
+    }
+    // The source reports arrival on the update after the final move.
+    step() {
+      if (this.xFixed === this.targetX && this.yFixed === this.targetY) return true;
+      this.xFixed = this.vx < 0 ? Math.max(this.targetX, this.xFixed + this.vx) : Math.min(this.targetX, this.xFixed + this.vx);
+      this.yFixed = this.vy < 0 ? Math.max(this.targetY, this.yFixed + this.vy) : Math.min(this.targetY, this.yFixed + this.vy);
+      return false;
+    }
+  };
+  function randomInt(random, min, max) {
+    return min + Math.floor(random() * (max - min + 1));
+  }
+
   // minigame/src/core/boss/dandelion.ts
+  var SPAWN_X = [-30, -50, 128, 148];
+  var PATROL_X = [108, 118, 10, 20];
   var Dandelion = class extends Boss {
     constructor() {
       super("dandelion", 64, -10, "idle");
       this.direction = -1;
+      this.summonIn = 0;
       this.hurtTicks = 21;
+      this.deferDefeat = true;
     }
     canHitBody(p) {
       return p.state === "rise" || p.state === "double";
     }
-    update(_world) {
-      if (!this.bodyEnabled) {
+    update(world2) {
+      if (this.summonIn-- === 0) {
+        this.summonIn = 80;
+        this.spawnMinions(4, () => {
+          const y = randomInt(world2.random, 50, 80);
+          const side = randomInt(world2.random, 0, 3);
+          return [SPAWN_X[side], y, 10, PATROL_X[side]];
+        });
+      }
+      if (this.y <= 32) {
         this.y += 2;
-        this.bodyEnabled = this.y > 32;
         return;
       }
+      this.bodyEnabled = true;
       this.x += this.direction * 2;
       if (this.x < 25) this.direction = 1;
       if (this.x > 102) this.direction = -1;
@@ -719,9 +822,106 @@
     }
   };
 
+  // minigame/src/core/boss/projectile.ts
+  var Projectile = class {
+    constructor(x, y) {
+      this.age = 0;
+      this.motion = new Motion(x, y);
+      this.px = x;
+      this.py = y;
+    }
+    get x() {
+      return this.motion.x;
+    }
+    get y() {
+      return this.motion.y;
+    }
+    // j.java:82–86 and d.java:70–74 use only the player's feet and horizontal center.
+    hits(player) {
+      const dx = Math.abs(Math.floor(player.x * BOSS_PIXELS_X) - Math.floor(this.x * BOSS_PIXELS_X));
+      const dy = Math.abs(Math.floor(player.y * BOSS_PIXELS_Y) - Math.floor(this.y * BOSS_PIXELS_Y));
+      return dx < this.radius && dy < this.radius;
+    }
+    step(world2) {
+      this.px = this.x;
+      this.py = this.y;
+      this.age++;
+      return this.update(world2);
+    }
+  };
+  var Lightning = class extends Projectile {
+    constructor(x, y, corner) {
+      super(x, y);
+      this.kind = "lightning";
+      this.radius = 20;
+      const targetX = corner < 2 ? 148 : -20;
+      const directionY = corner === 0 || corner === 3 ? 1 : -1;
+      this.motion.aim(targetX, y + directionY * Math.abs(targetX - x), 4);
+    }
+    get frame() {
+      return (this.age - 1 + 3) % 3;
+    }
+    update() {
+      return this.motion.step();
+    }
+  };
+
+  // minigame/src/core/boss/lanternOwl.ts
+  var CORNERS = [[32, 32], [32, 96], [96, 96], [96, 32]];
+  var LanternOwl = class extends Boss {
+    constructor(id = "lantern_owl") {
+      super(id, 150, 32, "move");
+      this.motion = new Motion(150, 32);
+      this.corner = 0;
+      this.phase = "entering";
+      this.volleyAge = 0;
+      this.volleyLeft = 0;
+      this.shotDelay = 0;
+      this.motion.aim(...CORNERS[0], 4);
+    }
+    startVolley(world2) {
+      this.phase = "volley";
+      this.volleyAge = -1;
+      this.shotDelay = 0;
+      this.volleyLeft = randomInt(world2.random, 3, 6);
+      this.play("attack");
+    }
+    update(world2) {
+      if (this.phase !== "entering") this.bodyEnabled = true;
+      if (this.phase !== "volley") {
+        if (this.motion.step()) this.startVolley(world2);
+      } else if (this.volleyAge >= 32) {
+        if (this.hurtAge === null) {
+          this.phase = "moving";
+          this.corner = (this.corner + 1) % CORNERS.length;
+          const [x, y] = CORNERS[this.corner];
+          this.motion.aim(x, y, 1);
+          this.play("move");
+        }
+      } else if (this.hurtAge === null && this.volleyLeft > 0) {
+        if (this.shotDelay === 0) {
+          if (this.projectiles.length < 16) this.projectiles.push(new Lightning(this.x, this.y - 10, this.corner));
+          this.volleyLeft--;
+        }
+        this.shotDelay = (this.shotDelay + 1) % 6;
+      }
+      if (this.phase === "volley") this.volleyAge++;
+      this.x = this.motion.x;
+      this.y = this.motion.y;
+      this.updateProjectiles(world2);
+    }
+    updateDefeat(world2, age) {
+      if (age === 0) this.motion.aim(this.x, -10, 1);
+      this.exited = this.motion.step();
+      this.y = this.motion.y;
+      this.updateProjectiles(world2);
+    }
+  };
+
   // minigame/src/core/boss/arena.ts
   var TYPES = {
-    dandelion: Dandelion
+    dandelion: Dandelion,
+    lantern_owl: LanternOwl
   };
   function createArena(id) {
     const create = id === null ? void 0 : TYPES[id];
@@ -1006,8 +1206,8 @@
       }
       if (!this.armed || this.dy >= JOYSTICK.jump) return null;
       this.armed = false;
-      const angle = Math.atan2(this.dx, -this.dy);
-      this.direction = angle < -JOYSTICK.angle ? "L" : angle > JOYSTICK.angle ? "R" : "M";
+      const angle2 = Math.atan2(this.dx, -this.dy);
+      this.direction = angle2 < -JOYSTICK.angle ? "L" : angle2 > JOYSTICK.angle ? "R" : "M";
       return this.direction;
     }
     end(id = this.id) {
@@ -3215,12 +3415,16 @@
 
   // minigame/src/render/boss.ts
   function drawBoss(ctx2, art2, boss, camera, alpha) {
-    if (boss.exited) return;
-    const x = (boss.px + (boss.x - boss.px) * alpha) * DESIGN_WIDTH / VIEW;
-    const y = (boss.py + (boss.y - boss.py) * alpha - camera) * DESIGN_HEIGHT / VIEW;
-    const { frame: frame2, action } = boss.animation;
-    const sprite = action === "hurt" ? "hurt" : `idle_${frame2}`;
-    art2.sprite(ctx2, `boss_${boss.id}_${sprite}`, x, y, void 0, void 0, boss.flashing);
+    const x = (previous, current) => (previous + (current - previous) * alpha) * DESIGN_WIDTH / VIEW;
+    const y = (previous, current) => (previous + (current - previous) * alpha - camera) * DESIGN_HEIGHT / VIEW;
+    if (!boss.exited) {
+      const { frame: frame2, action } = boss.animation;
+      const sprite = action === "hurt" ? "hurt" : boss.id === "dandelion" ? `idle_${frame2}` : `move_${frame2 % 2}`;
+      art2.sprite(ctx2, `boss_${boss.id}_${sprite}`, x(boss.px, boss.x), y(boss.py, boss.y), void 0, void 0, boss.flashing);
+    }
+    for (const shot of boss.projectiles) {
+      art2.sprite(ctx2, `boss_shot_${shot.kind}_${shot.frame}`, x(shot.px, shot.x), y(shot.py, shot.y));
+    }
   }
   function drawBossHealth(ctx2, art2, boss) {
     const x = DESIGN_WIDTH / 2;
@@ -3288,7 +3492,7 @@
         return `player_rise_${p.age % 2}`;
     }
   }
-  function drawObject(ctx2, art2, obj, camera, alpha, ordinaryTakeoff, tick) {
+  function drawObject(ctx2, art2, obj, camera, alpha, ordinaryTakeoff, tick, spritePrefix) {
     if (obj.consumed || obj.vanish && VANISH_TICKS - obj.vanish >= VANISH_VISIBLE_TICKS) return;
     if (obj.type === OBJECT.checkpointFlag) {
       const raising = obj.flagRaisedAt === null ? null : tick - obj.flagRaisedAt;
@@ -3300,7 +3504,7 @@
     const x = (tween(obj.px, obj.x, alpha) + width / 2) * SX;
     const y = (tween(obj.py, obj.y, alpha) - camera) * SY;
     if (y < -160 || y > DESIGN_HEIGHT + 160) return;
-    const frame2 = objectSprite(obj);
+    const frame2 = spritePrefix ? `${spritePrefix}_${obj.hit ? "hit" : Math.floor(obj.age / 2) % 2}` : objectSprite(obj);
     if (isPlatform(obj.type) || obj.type === OBJECT.finishFlag) {
       art2.sprite(ctx2, frame2, x, y + (ordinaryTakeoff && obj.sink > 0 ? PLATFORM_OFFSET * SY : 0));
       return;
@@ -3407,7 +3611,12 @@
     const p = world2.player;
     for (const obj of world2.objects) drawObject(ctx2, art2, obj, camera, alpha, p.state === "rise", world2.tick);
     const boss = (_a3 = world2.arena) == null ? void 0 : _a3.boss;
-    if (boss) drawBoss(ctx2, art2, boss, camera, alpha);
+    if (boss) {
+      drawBoss(ctx2, art2, boss, camera, alpha);
+      for (const minion of boss.minions) {
+        if (minion) drawObject(ctx2, art2, minion, camera, alpha, false, world2.tick, `boss_${boss.id}_minion`);
+      }
+    }
     const x = tween(p.px, p.x, alpha) * SX;
     const landingOffset = p.state === "rise" ? LAND_BASE : PLATFORM_OFFSET + LAND_BASE;
     const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;

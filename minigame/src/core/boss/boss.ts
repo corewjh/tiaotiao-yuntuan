@@ -1,9 +1,11 @@
-import { hurt } from "../collide.ts";
+import { collide, hurt } from "../collide.ts";
 import { PLAYER_BOX_PIXELS } from "../constants.ts";
+import { advanceObject, createObject } from "../objects.ts";
 import { knockFromBoss } from "../player.ts";
-import type { Player, World } from "../types.ts";
+import type { Player, StageObject, World } from "../types.ts";
 import { BOSS_PIXELS_X, BOSS_PIXELS_Y, BossAnimation } from "./animation.ts";
 import type { BossBox, BossId } from "./animation.ts";
+import type { Projectile } from "./projectile.ts";
 
 // i.java:26–43,69–75; q.java:650–652. s.java has its own recovery and exit timing.
 export const BOSS_HP = 80;
@@ -21,7 +23,10 @@ export abstract class Boss {
   hurtAge: number | null = null;
   defeatAge: number | null = null;
   exited = false;
+  minions: (StageObject | null)[] = [];
+  projectiles: Projectile[] = [];
   protected bodyEnabled = false;
+  protected deferDefeat = false;
   protected hurtTicks = 32;
   private activeAction: string;
 
@@ -62,12 +67,12 @@ export abstract class Boss {
     return x > left && x < left + box.width && y > top && y - height < top + box.height;
   }
 
-  protected collide(world: World) {
+  protected collide(world: World): boolean {
     const p = world.player;
     const attacksBody = this.canHitBody(p);
-    if (p.landed || (!attacksBody && p.state !== "fall")) return;
+    if (!this.canReceiveContact(p)) return false;
     for (const box of this.contactBoxes()) {
-      if ((box.kind === "body" && !this.bodyEnabled) || !this.overlaps(p, box)) continue;
+      if ((box.kind === "body" && (!this.bodyEnabled || this.hurtAge !== null)) || !this.overlaps(p, box)) continue;
       if (box.kind === "hazard" || !attacksBody) hurt(world);
       else {
         knockFromBoss(p, this.id === "conch");
@@ -76,9 +81,45 @@ export abstract class Boss {
         this.hurtAge = 0;
         this.animation.play("hurt");
         this.onHit(world);
+        if (this.hp === 0 && !this.deferDefeat) this.beginDefeat(world);
       }
-      return;
+      return true;
     }
+    if (this.projectiles.some(shot => shot.hits(p))) {
+      hurt(world);
+      return true;
+    }
+    return false;
+  }
+
+  protected canReceiveContact(player: Player) {
+    return !player.landed && (this.canHitBody(player) || player.state === "fall");
+  }
+
+  protected spawnMinions(count: number, plan: (index: number) => [number, number, number, number]) {
+    for (let i = 0; i < count; i++) {
+      if (!this.minions[i]) this.minions[i] = createObject(...plan(i));
+    }
+  }
+
+  protected updateMinions(world: World) {
+    for (const [index, minion] of this.minions.entries()) {
+      if (!minion) continue;
+      advanceObject(minion, world.camera);
+      if (minion.consumed) this.minions[index] = null;
+      else collide(world, [minion]);
+    }
+  }
+
+  protected updateProjectiles(world: World) {
+    this.projectiles = this.projectiles.filter(shot => !shot.step(world));
+  }
+
+  private beginDefeat(world: World) {
+    this.defeatAge = 0;
+    this.hurtAge = null;
+    this.minions.length = 0;
+    world.score += DEFEAT_POINTS;
   }
 
   step(world: World, fighting: boolean) {
@@ -87,12 +128,8 @@ export abstract class Boss {
     if (this.exited) return;
     this.animation.tick();
     if (this.hp === 0) {
-      if (this.defeatAge === null) {
-        this.defeatAge = 0;
-        this.hurtAge = null;
-        world.score += DEFEAT_POINTS;
-      }
-      this.updateDefeat(world, this.defeatAge++);
+      if (this.defeatAge === null) this.beginDefeat(world);
+      this.updateDefeat(world, this.defeatAge!++);
       return;
     }
     if (this.hurtAge !== null && ++this.hurtAge >= this.hurtTicks) {
@@ -100,6 +137,9 @@ export abstract class Boss {
       this.animation.play(this.activeAction);
     }
     this.update(world, fighting);
-    if (fighting && this.hurtAge === null) this.collide(world);
+    if (fighting) {
+      this.collide(world);
+      this.updateMinions(world);
+    }
   }
 }
