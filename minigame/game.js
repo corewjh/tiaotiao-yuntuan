@@ -1019,6 +1019,7 @@
 
   // minigame/src/core/boss/conch.ts
   var CONCH_RETRACTED_FRAMES = /* @__PURE__ */ new Set([3, 11, 21, 27]);
+  var CONCH_HAZARD_SCALE = 0.75;
   var Conch = class extends Boss {
     constructor() {
       super("conch", 104, 86, "intro");
@@ -1026,7 +1027,12 @@
       this.bodyEnabled = true;
     }
     get hazards() {
-      return CONCH_RETRACTED_FRAMES.has(this.animation.frame) ? [] : this.appendageBoxes;
+      if (CONCH_RETRACTED_FRAMES.has(this.animation.frame)) return [];
+      return this.appendageBoxes.map((box) => {
+        const width = box.width * CONCH_HAZARD_SCALE;
+        const height = box.height * CONCH_HAZARD_SCALE;
+        return { ...box, x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height };
+      });
     }
     update() {
       if (!this.animation.done) return;

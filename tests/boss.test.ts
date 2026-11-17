@@ -307,6 +307,26 @@ test("Conch's retracted hands are visible and harmless while an extended hand hu
   }
 });
 
+test("Conch's hand collision box is centered at 75% of the visible box", () => {
+  const w = arenaWorld("conch");
+  const boss = new Conch();
+  tickBoss(boss, w, 8);
+  const [original] = boss.appendageBoxes;
+  const [scaled] = boss.hazards;
+  const center = (box: typeof original) => [box.x + box.width / 2, box.y + box.height / 2];
+  assert.deepEqual(center(scaled), center(original));
+  assert.deepEqual([scaled.width, scaled.height], [original.width * 0.75, original.height * 0.75]);
+  Object.assign(w.player, {
+    state: "fall", landed: false,
+    x: boss.x + (original.x + 3) / BOSS_PIXELS_X,
+    y: boss.y + center(original)[1] / BOSS_PIXELS_Y,
+  });
+  w.medals = 20;
+  boss.step(w, true);
+  assert.equal(w.player.state, "fall");
+  assert.equal(w.medals, 20);
+});
+
 test("Gloom Cloud cruises at y=48, attacks for 16 ticks, and refills type-14 minions on tick 161", () => {
   const w = arenaWorld("gloom_cloud");
   const boss = new GloomCloud();
