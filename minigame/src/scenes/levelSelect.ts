@@ -83,7 +83,7 @@ function drawRequirements(ctx: CanvasRenderingContext2D, art: Artwork, progress:
   ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
   art.panel(ctx, 62, 180, 644, 652);
   text(ctx, "最终关尚未解锁", CENTER, 253, 43);
-  text(ctx, `还差 ${missing.length} 关完成勋章收集`, CENTER, 324, 30, MUTED);
+  text(ctx, `还差 ${missing.length} 关完成星星收集`, CENTER, 324, 30, MUTED);
   for (const [index, level] of missing.entries()) {
     text(ctx, stageLabel(level), 174 + index % 4 * 140, 407 + Math.floor(index / 4) * 54, 31);
   }

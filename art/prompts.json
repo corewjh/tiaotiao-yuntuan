@@ -1641,8 +1641,8 @@
     },
     "txt_collect": {
       "kind": "text",
-      "text": "集满50枚",
-      "font_size": 32,
+      "text": "集满 50 颗星星",
+      "font_size": 26,
       "size": [
         176,
         38
@@ -1824,7 +1824,7 @@
     },
     "txt_medal_bonus": {
       "kind": "text",
-      "text": "勋章奖励",
+      "text": "星星奖励",
       "font_size": 34,
       "size": [
         150,
@@ -1863,7 +1863,7 @@
     },
     "txt_collection_done": {
       "kind": "text",
-      "text": "集章任务完成",
+      "text": "星星收集完成",
       "font_size": 30,
       "size": [
         220,
@@ -1876,7 +1876,7 @@
     },
     "txt_collection_open": {
       "kind": "text",
-      "text": "集章任务未完成",
+      "text": "星星收集未完成",
       "font_size": 30,
       "size": [
         238,
