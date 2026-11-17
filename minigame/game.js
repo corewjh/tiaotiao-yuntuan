@@ -1145,6 +1145,55 @@
     }
   };
 
+  // minigame/src/core/boss/hourglassCamel.ts
+  var SPAWNS = [[24, 40], [96, 64]];
+  var MINION_TYPE = 16;
+  var HourglassCamel = class extends HorizontalBoss {
+    constructor() {
+      super("hourglass_camel", 32);
+      this.summonAge = 0;
+    }
+    update(world2) {
+      super.update(world2);
+      if (this.summonAge === 0) this.spawnMinions(SPAWNS.length, (index) => {
+        const [x, y] = SPAWNS[index];
+        return [x, y, MINION_TYPE, x];
+      });
+      this.summonAge = (this.summonAge + 1) % 80;
+    }
+    updateMinions(world2) {
+      const goal = world2.goal;
+      const targets = goal === null ? [] : world2.objects.filter((obj) => !obj.consumed && obj.y < goal).slice(0, SPAWNS.length);
+      super.updateMinions(world2);
+      for (const [index, minion] of this.minions.entries()) {
+        if (!minion || minion.hit) continue;
+        const platform2 = targets[index];
+        minion.x = platform2 ? platform2.x + 4 : -1;
+        minion.y = platform2 ? platform2.y - objectBox(MINION_TYPE).height : -1;
+      }
+    }
+  };
+
+  // minigame/src/core/boss/stormKing.ts
+  var SPAWNS2 = [
+    [-30, 40, Math.trunc(ORIGINAL_WIDTH * 54 / 100)],
+    [168, 80, Math.trunc(ORIGINAL_WIDTH * 19 / 100)]
+  ];
+  var StormKing = class extends LanternOwl {
+    constructor() {
+      super("storm_king");
+      this.summonAge = 0;
+    }
+    update(world2) {
+      super.update(world2);
+      if (this.summonAge === 0) this.spawnMinions(SPAWNS2.length, (index) => {
+        const [x, y, end] = SPAWNS2[index];
+        return [x, y, 11, end];
+      });
+      this.summonAge = (this.summonAge + 1) % 160;
+    }
+  };
+
   // minigame/src/core/boss/arena.ts
   var TYPES = {
     dandelion: Dandelion,
@@ -1152,11 +1201,13 @@
     lotus_bell: LotusBell,
     conch: Conch,
     gloom_cloud: GloomCloud,
-    bubble_whale: BubbleWhale
+    bubble_whale: BubbleWhale,
+    hourglass_camel: HourglassCamel,
+    storm_king: StormKing
   };
   function createArena(id) {
-    const create = id === null ? void 0 : TYPES[id];
-    if (!create) return null;
+    if (id === null) return null;
+    const create = TYPES[id];
     const presentDuringClimb = id === "lotus_bell";
     return {
       phase: "climb",
@@ -3671,6 +3722,8 @@
         return action;
       case "bubble_whale":
         return action === "rest" ? "rest" : `move_${frame2 - 1}`;
+      case "hourglass_camel":
+        return `idle_${frame2}`;
       default:
         return `move_${frame2 % 2}`;
     }

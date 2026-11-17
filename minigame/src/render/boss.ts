@@ -14,6 +14,7 @@ function bodyFrame(boss: Boss) {
     case "conch": return action === "intro" ? "body_idle" : "body_attack";
     case "gloom_cloud": return action;
     case "bubble_whale": return action === "rest" ? "rest" : `move_${frame - 1}`;
+    case "hourglass_camel": return `idle_${frame}`;
     default: return `move_${frame % 2}`;
   }
 }

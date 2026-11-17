@@ -7,14 +7,18 @@ import { LotusBell } from "./lotusBell.ts";
 import { Conch } from "./conch.ts";
 import { GloomCloud } from "./gloomCloud.ts";
 import { BubbleWhale } from "./bubbleWhale.ts";
+import { HourglassCamel } from "./hourglassCamel.ts";
+import { StormKing } from "./stormKing.ts";
 
-const TYPES: Partial<Record<BossId, new () => Boss>> = {
+const TYPES: Record<BossId, new () => Boss> = {
   dandelion: Dandelion,
   lantern_owl: LanternOwl,
   lotus_bell: LotusBell,
   conch: Conch,
   gloom_cloud: GloomCloud,
   bubble_whale: BubbleWhale,
+  hourglass_camel: HourglassCamel,
+  storm_king: StormKing,
 };
 
 export interface Arena {
@@ -27,8 +31,8 @@ export interface Arena {
 }
 
 export function createArena(id: BossId | null): Arena | null {
-  const create = id === null ? undefined : TYPES[id];
-  if (!create) return null;
+  if (id === null) return null;
+  const create = TYPES[id];
   const presentDuringClimb = id === "lotus_bell"; // x.java:2199–2200.
   return { phase: "climb", frames: 0, exitFrames: 0, boss: presentDuringClimb ? new create() : null,
     create, presentDuringClimb };

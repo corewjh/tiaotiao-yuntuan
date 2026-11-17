@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BossAnimation } from "../minigame/src/core/boss/animation.ts";
+import { BOSS_ORDER, BOSS_PIXELS_X, BOSS_PIXELS_Y, BossAnimation } from "../minigame/src/core/boss/animation.ts";
 import type { BossId } from "../minigame/src/core/boss/animation.ts";
 import { Dandelion } from "../minigame/src/core/boss/dandelion.ts";
 import { LanternOwl } from "../minigame/src/core/boss/lanternOwl.ts";
@@ -9,6 +9,8 @@ import { LotusBell } from "../minigame/src/core/boss/lotusBell.ts";
 import { Conch } from "../minigame/src/core/boss/conch.ts";
 import { GloomCloud } from "../minigame/src/core/boss/gloomCloud.ts";
 import { BubbleWhale } from "../minigame/src/core/boss/bubbleWhale.ts";
+import { HourglassCamel } from "../minigame/src/core/boss/hourglassCamel.ts";
+import { StormKing } from "../minigame/src/core/boss/stormKing.ts";
 import type { Boss } from "../minigame/src/core/boss/boss.ts";
 import { FALL_CAP, MARKER } from "../minigame/src/core/constants.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
@@ -264,4 +266,65 @@ test("bubble shots animate every three updates and expire after their source lif
   }
   for (let i = 4; i < 64; i++) assert.equal(bubble.step(w), false);
   assert.equal(bubble.step(w), true);
+});
+
+test("Hourglass Camel moves at y=32 and replenishes the two anchored type-16 enemies", () => {
+  const w = createWorld([[0, 500, 0, -1], [10, 322, 0, -3], [0, 112, 0, -5], [20, 79, 0, 0], [74, 54, 0, 0]],
+    () => 0.5, "hourglass_camel");
+  const boss = new HourglassCamel();
+  boss.step(w, true);
+  assert.deepEqual(boss.minions.map(minion => [minion?.x, minion?.y, minion?.type]),
+    [[24, 61, 16], [78, 36, 16]]);
+  boss.minions[0]!.consumed = true;
+  tickBoss(boss, w, 41);
+  assert.deepEqual([boss.x, boss.y, boss.hp], [32, 32, 80]);
+  tickBoss(boss, w, 38);
+  assert.equal(boss.minions.filter(Boolean).length, 1);
+  boss.step(w, true);
+  assert.equal(boss.minions.filter(Boolean).length, 2);
+  tickBoss(boss, w, 43);
+  assert.deepEqual([boss.x, boss.y], [96, 32]);
+});
+
+test("Storm King inherits lightning and refills type-11 enemies on its 160-tick cadence", () => {
+  const w = arenaWorld("storm_king");
+  const boss = new StormKing();
+  boss.step(w, true);
+  assert.equal(boss.hp, 80);
+  assert.deepEqual(boss.minions.map(minion => [minion?.startX, minion?.y, minion?.type, minion?.param]),
+    [[-30, 40, 11, 129], [168, 80, 11, 45]]);
+  boss.minions[1]!.consumed = true;
+  tickBoss(boss, w, 31);
+  assert.equal(boss.projectiles.length, 1);
+  assert.ok(boss.projectiles[0] instanceof Lightning);
+  tickBoss(boss, w, 128);
+  assert.equal(boss.minions.filter(Boolean).length, 1);
+  boss.step(w, true);
+  assert.equal(boss.minions.filter(Boolean).length, 2);
+});
+
+test("all eight arenas register the expected Boss and exactly eight body hits defeat each", () => {
+  for (const id of BOSS_ORDER) {
+    const world = arenaWorld(id);
+    const arena = world.arena!;
+    const boss = arena.boss ?? new arena.create();
+    assert.equal(boss.id, id);
+    assert.equal(boss.hp, 80);
+    for (let hit = 1; hit <= 8; hit++) {
+      const hpBefore = boss.hp;
+      for (let age = 0; age < 320 && boss.hp === hpBefore; age++) {
+        const box = boss.animation.boxes.find(candidate => candidate.kind === "body");
+        world.player.state = box ? "rise" : "standing";
+        if (box) {
+          world.player.x = boss.x + (box.x + box.width / 2) / BOSS_PIXELS_X;
+          world.player.y = boss.y + (box.y + box.height / 2) / BOSS_PIXELS_Y;
+        }
+        world.medals = 20;
+        boss.step(world, true);
+      }
+      assert.equal(boss.hp, 80 - 10 * hit, id);
+    }
+    boss.step(world, true);
+    assert.equal(world.score, 10_000, id);
+  }
 });
