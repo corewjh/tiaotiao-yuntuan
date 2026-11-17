@@ -7,8 +7,8 @@ import { BOSS_PIXELS_X, BOSS_PIXELS_Y, BossAnimation, IMPACT_ANIMATION } from ".
 import type { BossBox, BossId } from "./animation.ts";
 import type { Projectile } from "./projectile.ts";
 
+export const BOSS_HP = 60; // TODO(verify): [本作] Bosses start at 60 HP (BOSSES §1).
 // i.java:26–43,69–75; q.java:650–652. s.java has its own recovery and exit timing.
-export const BOSS_HP = 80;
 const HIT_DAMAGE = 10;
 const DEFEAT_POINTS = 10_000;
 

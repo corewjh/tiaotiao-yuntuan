@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { BOSS_HP } from "../minigame/src/core/boss/boss.ts";
 import { BLINK_TICKS, EXTRA_LIFE_MEDALS, FALL_CAP, HURT_SPEED, INITIAL_SECONDS, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
 import { advanceEffects } from "../minigame/src/core/effects.ts";
 import { LEVELS } from "../minigame/src/core/levels.ts";
@@ -405,7 +406,7 @@ test("a Boss stage enters the arena as soon as automatic rise crosses -5", () =>
   assert.equal(w.arena?.boss?.hp ?? null, null);
   step(w);
   assert.equal(w.arena?.phase, "fight");
-  assert.equal(w.arena?.boss?.hp, 80);
+  assert.equal(w.arena?.boss?.hp, BOSS_HP);
 });
 
 test("pausing freezes logical ticks, platform animation, position and the clock until resume", () => {

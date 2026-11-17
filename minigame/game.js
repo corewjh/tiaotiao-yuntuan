@@ -635,7 +635,7 @@
   }
 
   // minigame/src/core/boss/boss.ts
-  var BOSS_HP = 80;
+  var BOSS_HP = 60;
   var HIT_DAMAGE = 10;
   var DEFEAT_POINTS = 1e4;
   var Boss = class {

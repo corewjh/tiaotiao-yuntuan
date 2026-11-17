@@ -11,6 +11,7 @@ import { GloomCloud } from "../minigame/src/core/boss/gloomCloud.ts";
 import { BubbleWhale } from "../minigame/src/core/boss/bubbleWhale.ts";
 import { HourglassCamel } from "../minigame/src/core/boss/hourglassCamel.ts";
 import { StormKing } from "../minigame/src/core/boss/stormKing.ts";
+import { BOSS_HP } from "../minigame/src/core/boss/boss.ts";
 import type { Boss } from "../minigame/src/core/boss/boss.ts";
 import { collide } from "../minigame/src/core/collide.ts";
 import { BLINK_TICKS, DEATH_MARGIN, FALL_CAP, HURT_SPEED, MARKER, VIEW } from "../minigame/src/core/constants.ts";
@@ -61,29 +62,29 @@ test("Boss body damages a falling player and an ascending hit sets E=8", () => {
   boss.step(w, true);
   assert.equal(w.player.state, "hurt");
   assert.equal(w.medals, 0);
-  assert.equal(boss.hp, 80);
+  assert.equal(boss.hp, BOSS_HP);
 
   putPlayerAtBoss(w, boss, true);
   boss.step(w, true);
-  assert.equal(boss.hp, 70);
+  assert.equal(boss.hp, BOSS_HP - 10);
   assert.equal(w.player.bossKnock?.E, 8);
   assert.equal(w.player.vx, -6);
   putPlayerAtBoss(w, boss, true);
   tickBoss(boss, w, 20);
-  assert.equal(boss.hp, 70);
+  assert.equal(boss.hp, BOSS_HP - 10);
 });
 
-test("Dandelion starts at 80, is defeated in eight hits, and awards exactly 10000 before exit", () => {
+test("Dandelion starts at 60, is defeated in six hits, and awards exactly 10000 before exit", () => {
   const w = arenaWorld();
   const boss = new Dandelion();
   tickBoss(boss, w, 23);
-  assert.equal(boss.hp, 80);
-  for (let hit = 1; hit <= 8; hit++) {
+  assert.equal(boss.hp, 60);
+  for (let hit = 1; hit <= 6; hit++) {
     w.player.x = 128;
     if (hit > 1) tickBoss(boss, w, 20);
     putPlayerAtBoss(w, boss, true);
     boss.step(w, true);
-    assert.equal(boss.hp, 80 - 10 * hit);
+    assert.equal(boss.hp, BOSS_HP - 10 * hit);
   }
   const arena = w.arena!;
   arena.phase = "fight";
@@ -112,7 +113,7 @@ test("death in the arena sends the player to -3 and recreates a full-health Boss
   stepWorld(w, NO_INPUT);
   for (let i = 0; i < 23; i++) stepWorld(w, NO_INPUT);
   assert.notEqual(arena.boss, oldBoss);
-  assert.equal(w.arena?.boss?.hp, 80);
+  assert.equal(w.arena?.boss?.hp, BOSS_HP);
 });
 
 test("unlimited stars still costs a life on falling out of the arena and resets the Boss", () => {
@@ -140,7 +141,7 @@ test("unlimited stars still costs a life on falling out of the arena and resets 
   stepWorld(w, NO_INPUT);
   for (let i = 0; i < 23; i++) stepWorld(w, NO_INPUT);
   assert.notEqual(arena.boss, oldBoss);
-  assert.equal(w.arena?.boss?.hp, 80);
+  assert.equal(w.arena?.boss?.hp, BOSS_HP);
 });
 
 test("unlimited stars keeps 0 or 15 stars on Boss projectile contact", () => {
@@ -187,7 +188,7 @@ test("Lantern Owl crosses to the first corner and launches lightning every six t
   const w = arenaWorld();
   const boss = new LanternOwl();
   tickBoss(boss, w, 30);
-  assert.deepEqual([boss.x, boss.y, boss.hp], [32, 32, 80]);
+  assert.deepEqual([boss.x, boss.y, boss.hp], [32, 32, BOSS_HP]);
   assert.equal(boss.projectiles.length, 0);
   tickBoss(boss, w, 2);
   const first = boss.projectiles[0];
@@ -216,13 +217,13 @@ test("Lotus Bell wakes at (64,82) and keeps the whip order with 16 rest ticks af
   const w = arenaWorld("lotus_bell");
   const boss = w.arena?.boss;
   assert.ok(boss instanceof LotusBell);
-  assert.deepEqual([boss.x, boss.y, boss.hp], [64, 82, 80]);
+  assert.deepEqual([boss.x, boss.y, boss.hp], [64, 82, BOSS_HP]);
   Object.assign(w.player, { x: 64, y: 22, state: "rise" });
   boss.step(w, false);
   assert.equal(boss.animation.action, "sleep");
   tickBoss(boss, w, 21);
   assert.equal(boss.animation.action, "wake");
-  assert.equal(boss.hp, 80);
+  assert.equal(boss.hp, BOSS_HP);
   assert.equal(boss.hazards.length, 0);
   w.player.x = 128;
   boss.step(w, true);
@@ -257,7 +258,7 @@ test("Lotus Bell's resting body takes a hit and returns to the same resting fram
   assert.equal(boss.animation.frame, 18);
   Object.assign(w.player, { x: 64, y: 22, state: "rise", landed: false });
   boss.step(w, true);
-  assert.equal(boss.hp, 70);
+  assert.equal(boss.hp, BOSS_HP - 10);
   assert.equal(boss.animation.action, "hurt");
   w.player.x = 128;
   tickBoss(boss, w, 32);
@@ -268,14 +269,14 @@ test("Lotus Bell's resting body takes a hit and returns to the same resting fram
 test("Conch uses both source attack sequences, takes a hit and plays four impact frames", () => {
   const w = arenaWorld("conch");
   const boss = new Conch();
-  assert.deepEqual([boss.x, boss.y, boss.hp], [104, 86, 80]);
+  assert.deepEqual([boss.x, boss.y, boss.hp], [104, 86, BOSS_HP]);
   tickBoss(boss, w, 8);
   assert.equal(boss.animation.action, "attack_a");
   tickBoss(boss, w, 48);
   assert.equal(boss.animation.action, "attack_b");
   Object.assign(w.player, { state: "rise", x: 104, y: 49, vx: -2 });
   boss.step(w, true);
-  assert.equal(boss.hp, 70);
+  assert.equal(boss.hp, BOSS_HP - 10);
   assert.equal(w.player.vx, -6);
   assert.deepEqual(boss.impacts, [{ x: 104, y: 49, age: 0 }]);
   assert.equal(boss.hazards.length, 0);
@@ -334,7 +335,7 @@ test("Gloom Cloud cruises at y=48, attacks for 16 ticks, and refills type-14 min
   w.camera = 0;
   const boss = new GloomCloud();
   tickBoss(boss, w, 58);
-  assert.deepEqual([boss.x, boss.y, boss.hp], [32, 48, 80]);
+  assert.deepEqual([boss.x, boss.y, boss.hp], [32, 48, BOSS_HP]);
   assert.deepEqual(boss.minions.map(minion => [minion?.startX, minion?.y, minion?.type, minion?.param]),
     [[16, 74, 14, 16], [64, 74, 14, 64], [112, 74, 14, 112]]);
   boss.minions[0]!.consumed = true;
@@ -384,7 +385,7 @@ test("Bubble Whale fires from the top and left corners, then rests without a bod
   const w = arenaWorld("bubble_whale");
   const boss = new BubbleWhale();
   tickBoss(boss, w, 59);
-  assert.deepEqual([boss.x, boss.y, boss.hp], [64, 32, 80]);
+  assert.deepEqual([boss.x, boss.y, boss.hp], [64, 32, BOSS_HP]);
   assert.equal(boss.animation.action, "rest");
   boss.step(w, true);
   assert.deepEqual(boss.projectiles.map(shot => [shot.px, shot.py]), [[64, 32], [64, 32], [64, 32]]);
@@ -396,7 +397,7 @@ test("Bubble Whale fires from the top and left corners, then rests without a bod
   assert.deepEqual([boss.x, boss.y, boss.animation.action], [64, 32, "rest"]);
   Object.assign(w.player, { state: "rise", x: 64, y: 25 });
   tickBoss(boss, w, 48);
-  assert.equal(boss.hp, 80);
+  assert.equal(boss.hp, BOSS_HP);
   assert.equal(boss.animation.boxes.length, 0);
   w.player.x = 0;
   boss.step(w, true);
@@ -424,7 +425,7 @@ test("Hourglass Camel moves at y=32 and replenishes the two anchored type-16 ene
     [[24, 61, 16], [78, 36, 16]]);
   boss.minions[0]!.consumed = true;
   tickBoss(boss, w, 41);
-  assert.deepEqual([boss.x, boss.y, boss.hp], [32, 32, 80]);
+  assert.deepEqual([boss.x, boss.y, boss.hp], [32, 32, BOSS_HP]);
   tickBoss(boss, w, 38);
   assert.equal(boss.minions.filter(Boolean).length, 1);
   boss.step(w, true);
@@ -437,7 +438,7 @@ test("Storm King inherits lightning and refills type-11 enemies on its 160-tick 
   const w = arenaWorld("storm_king");
   const boss = new StormKing();
   boss.step(w, true);
-  assert.equal(boss.hp, 80);
+  assert.equal(boss.hp, BOSS_HP);
   assert.deepEqual(boss.minions.map(minion => [minion?.startX, minion?.y, minion?.type, minion?.param]),
     [[-30, 40, 11, 129], [168, 80, 11, 45]]);
   boss.minions[1]!.consumed = true;
@@ -450,14 +451,14 @@ test("Storm King inherits lightning and refills type-11 enemies on its 160-tick 
   assert.equal(boss.minions.filter(Boolean).length, 2);
 });
 
-test("all eight arenas register the expected Boss and exactly eight body hits defeat each", () => {
+test("all eight arenas register the expected Boss and exactly six body hits defeat each", () => {
   for (const id of BOSS_ORDER) {
     const world = arenaWorld(id);
     const arena = world.arena!;
     const boss = arena.boss ?? new arena.create();
     assert.equal(boss.id, id);
-    assert.equal(boss.hp, 80);
-    for (let hit = 1; hit <= 8; hit++) {
+    assert.equal(boss.hp, BOSS_HP);
+    for (let hit = 1; hit <= 6; hit++) {
       const hpBefore: number = boss.hp;
       for (let age = 0; age < 320 && boss.hp === hpBefore; age++) {
         const box = boss.animation.boxes.find(candidate => candidate.kind === "body");
@@ -469,7 +470,7 @@ test("all eight arenas register the expected Boss and exactly eight body hits de
         world.medals = 20;
         boss.step(world, true);
       }
-      assert.equal(boss.hp, 80 - 10 * hit, id);
+      assert.equal(boss.hp, BOSS_HP - 10 * hit, id);
     }
     boss.step(world, true);
     assert.equal(world.score, 10_000, id);
