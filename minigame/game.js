@@ -1424,6 +1424,10 @@
     }
     return distance;
   }
+  function stoppingDistance(speed, tick) {
+    const coast = tick % COAST_INTERVAL === 0 ? Math.max(0, speed - COAST_DECAY) : speed;
+    return speed + coastDistance(coast, tick + 1);
+  }
   var Drag = class {
     constructor() {
       this.targetX = null;
@@ -1485,18 +1489,22 @@
       if (this.targetX === null) return;
       const diff = this.targetX - player.x;
       const distance = Math.abs(diff);
-      if (distance <= ARRIVAL_DISTANCE && player.coast === 0) {
-        if (player.vx === 0) this.targetX = null;
+      const direction = diff < 0 ? "L" : "R";
+      const continuing = direction === previous;
+      if (player.vx === 0) {
+        if (distance <= ARRIVAL_DISTANCE) this.targetX = null;
+        if (distance <= START_DISTANCE) return;
+      } else if (!continuing || Math.sign(player.vx) !== Math.sign(diff)) {
         return;
       }
-      const direction = diff < 0 ? "L" : "R";
-      const glide = Math.sign(player.coast) === Math.sign(diff) ? coastDistance(player.coast, nextTick) : 0;
-      if (direction !== previous) {
-        const sliding = previous === null && player.vx !== 0;
-        const start = START_DISTANCE + (sliding ? TARGET_CHANGE_DISTANCE : 0);
-        if (distance <= start || sliding && distance - glide <= TARGET_CHANGE_DISTANCE) return;
+      const speed = continuing ? RUN : WALK;
+      const stop = stoppingDistance(speed, nextTick);
+      if (distance < stop) return;
+      if (!continuing && distance - stop > ARRIVAL_DISTANCE) {
+        const delayedStop = stoppingDistance(speed, nextTick + 1);
+        if (distance >= delayedStop && distance - delayedStop <= ARRIVAL_DISTANCE) return;
       }
-      if (distance > glide) this.direction = direction;
+      this.direction = direction;
     }
     reset() {
       this.finger = this.targetX = this.direction = null;
