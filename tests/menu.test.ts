@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { INITIAL_SECONDS } from "../minigame/src/core/constants.ts";
+import { CHARACTER, INITIAL_SECONDS } from "../minigame/src/core/constants.ts";
 import { FINAL_LEVEL_ID, recordClear, restoreProgress } from "../minigame/src/core/progress.ts";
 import type { CampaignProgress } from "../minigame/src/core/progress.ts";
 import { advanceSettlement, fastForwardSettlement, isScoreRolling, scoreOnClear, shownCrowns } from "../minigame/src/core/score.ts";
@@ -11,6 +11,7 @@ import type { ClearMenu, Scene } from "../minigame/src/scenes/menu.ts";
 Object.defineProperty(globalThis, "wx", { value: {}, configurable: true });
 const { actionAt, clearContinuation, drawMenu, MUSIC_BUBBLE, CONTROL_BUBBLE, PAUSE_BUBBLE } =
   await import("../minigame/src/scenes/menu.ts");
+const { selectActionAt } = await import("../minigame/src/scenes/levelSelect.ts");
 Reflect.deleteProperty(globalThis, "wx");
 const bubbles = { music: MUSIC_BUBBLE, control: CONTROL_BUBBLE, pause: PAUSE_BUBBLE };
 
@@ -100,4 +101,31 @@ test("game over draws the new prompt above Retry and Back to Select", () => {
   assert.equal(buttons.length, 2);
   for (const button of buttons) assert.ok(button.y - button.height! / 2 > prompt.y + 42 / 2);
   assert.deepEqual(buttons.map(({ x, y }) => actionAt("gameover", x, y, bubbles, false)), ["retry", "select"]);
+});
+
+test("the four character slots route separately from stage taps", () => {
+  const selection = {
+    page: 0, unlockAll: false, showFinalRequirements: false, lockedCharacterHint: null, devCharacter: null,
+  };
+  for (const [index, id] of Object.values(CHARACTER).entries()) {
+    assert.deepEqual(selectActionAt(selection, false, 138 + 164 * index, 134), { character: id });
+  }
+  assert.equal(selectActionAt(selection, false, 300, 470), 1);
+  assert.equal(selectActionAt({ ...selection, showFinalRequirements: true }, false, 302, 134), undefined);
+});
+
+test("new friend copy and portrait appear below the unchanged buttons only after the crowns", () => {
+  const settlement = scoreOnClear(0, 50, INITIAL_SECONDS);
+  settlement.newFriend = CHARACTER.egg;
+  const clear = { settlement, continuation: 22 };
+  const spriteKeys = () => menuDraws("clear", clear).sprites.map(sprite => sprite.key);
+  assert.equal(spriteKeys().includes("txt_new_friend_3"), false);
+  while (isScoreRolling(settlement)) advanceSettlement(settlement);
+  assert.equal(spriteKeys().includes("txt_new_friend_3"), false);
+  fastForwardSettlement(settlement);
+  const sprites = menuDraws("clear", clear).sprites;
+  assert.ok(sprites.some(({ key, y }) => key === "ui_char_3" && y > 826));
+  assert.ok(sprites.some(({ key, y }) => key === "txt_new_friend_3" && y > 826));
+  assert.equal(tapClear(clear), 22);
+  assert.equal(tapClear(clear, 230), "retry");
 });

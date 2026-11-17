@@ -201,6 +201,34 @@
     }
   };
 
+  // minigame/src/core/characterProgress.ts
+  var CHARACTER_IDS = Object.values(CHARACTER);
+  var CHARACTER_UNLOCKS = [
+    { character: CHARACTER.pink, level: 3 },
+    { character: CHARACTER.lazy, level: 12 },
+    { character: CHARACTER.egg, level: 21 }
+  ];
+  function restoreCharacters(progress2, selected, unlocked) {
+    var _a3, _b3;
+    const unlockedCharacters = CHARACTER_IDS.map((id) => id === CHARACTER.white || Array.isArray(unlocked) && unlocked[id] === true);
+    for (const entry of CHARACTER_UNLOCKS) {
+      if ((_a3 = progress2[entry.level]) == null ? void 0 : _a3.cleared) unlockedCharacters[entry.character] = true;
+    }
+    const character = (_b3 = CHARACTER_IDS.find((id) => selected === id && unlockedCharacters[id])) != null ? _b3 : CHARACTER.white;
+    return { character, unlockedCharacters };
+  }
+  function selectCharacter(progress2, id) {
+    if (!progress2.unlockedCharacters[id]) return false;
+    progress2.character = id;
+    return true;
+  }
+  function unlockCharacter(progress2, clearedLevel) {
+    const entry = CHARACTER_UNLOCKS.find((unlock) => unlock.level === clearedLevel);
+    if (!entry || progress2.unlockedCharacters[entry.character]) return void 0;
+    progress2.unlockedCharacters[entry.character] = true;
+    return entry.character;
+  }
+
   // minigame/src/core/progress.ts
   var FINAL_LEVEL_ID = LEVELS[LEVELS.length - 1].id;
   function missingFinalCrowns(progress2) {
@@ -345,6 +373,9 @@
   }
   function shownCrowns(score) {
     return Math.floor(score.crownRevealTicks / CROWN_REVEAL_TICKS);
+  }
+  function visibleNewFriend(score) {
+    return !isScoreRolling(score) && shownCrowns(score) >= score.crowns ? score.newFriend : void 0;
   }
   function fastForwardSettlement(score) {
     score.crownRevealTicks = score.crowns * CROWN_REVEAL_TICKS;
@@ -2001,6 +2032,28 @@
   var PROGRESS_KEY = "campaignProgress.v1";
   var CONTROL_SCHEME_KEY = "controlScheme";
   var AUTO_DOUBLE_JUMP_KEY = "autoDoubleJump";
+  var CHARACTER_KEY = "character";
+  var UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
+  function loadCharacters(progress2) {
+    try {
+      return restoreCharacters(
+        progress2,
+        platform.getStorageSync(CHARACTER_KEY),
+        platform.getStorageSync(UNLOCKED_CHARACTERS_KEY)
+      );
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u89D2\u8272\u5B58\u6863\u5931\u8D25", error);
+      return restoreCharacters(progress2);
+    }
+  }
+  function saveCharacters(progress2) {
+    try {
+      platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, progress2.unlockedCharacters);
+      platform.setStorageSync(CHARACTER_KEY, progress2.character);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u89D2\u8272\u5B58\u6863\u5931\u8D25", error);
+    }
+  }
   function loadControlScheme() {
     try {
       return platform.getStorageSync(CONTROL_SCHEME_KEY) === "wheel" ? "wheel" : "drag";
@@ -3744,6 +3797,126 @@
           x: 89,
           y: 21
         }
+      },
+      txt_new_friend_1: {
+        rect: {
+          x: 388,
+          y: 250,
+          w: 348,
+          h: 44
+        },
+        anchor: {
+          x: 174,
+          y: 22
+        }
+      },
+      txt_new_friend_2: {
+        rect: {
+          x: 364,
+          y: 356,
+          w: 348,
+          h: 44
+        },
+        anchor: {
+          x: 174,
+          y: 22
+        }
+      },
+      txt_new_friend_3: {
+        rect: {
+          x: 320,
+          y: 402,
+          w: 348,
+          h: 44
+        },
+        anchor: {
+          x: 174,
+          y: 22
+        }
+      },
+      txt_char_unlock_1: {
+        rect: {
+          x: 388,
+          y: 126,
+          w: 138,
+          h: 30
+        },
+        anchor: {
+          x: 69,
+          y: 15
+        }
+      },
+      txt_char_unlock_2: {
+        rect: {
+          x: 388,
+          y: 158,
+          w: 138,
+          h: 30
+        },
+        anchor: {
+          x: 69,
+          y: 15
+        }
+      },
+      txt_char_unlock_3: {
+        rect: {
+          x: 568,
+          y: 206,
+          w: 138,
+          h: 30
+        },
+        anchor: {
+          x: 69,
+          y: 15
+        }
+      },
+      txt_char_name_0: {
+        rect: {
+          x: 388,
+          y: 296,
+          w: 116,
+          h: 32
+        },
+        anchor: {
+          x: 58,
+          y: 16
+        }
+      },
+      txt_char_name_1: {
+        rect: {
+          x: 506,
+          y: 296,
+          w: 116,
+          h: 32
+        },
+        anchor: {
+          x: 58,
+          y: 16
+        }
+      },
+      txt_char_name_2: {
+        rect: {
+          x: 624,
+          y: 296,
+          w: 116,
+          h: 32
+        },
+        anchor: {
+          x: 58,
+          y: 16
+        }
+      },
+      txt_char_name_3: {
+        rect: {
+          x: 2,
+          y: 384,
+          w: 116,
+          h: 32
+        },
+        anchor: {
+          x: 58,
+          y: 16
+        }
       }
     }
   };
@@ -4874,8 +5047,8 @@
     levels: LEVELS.filter((level2) => level2.world === first.world)
   }));
   var CENTER = DESIGN_WIDTH / 2;
-  var THUMBNAIL = { x: 144, y: 150, w: 480, h: 240 };
-  var PREVIOUS = { x: 44, y: 226, w: 88, h: 88 };
+  var THUMBNAIL = { x: 144, y: 252, w: 480, h: 146 };
+  var PREVIOUS = { x: 44, y: 281, w: 88, h: 88 };
   var NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
   var BACK = { x: 252, y: 798, w: 264, h: 82 };
   var UNLOCK = { ...BACK, y: 894, h: 54 };
@@ -4884,6 +5057,9 @@
   var MUTED = "#495678";
   function levelBox(index) {
     return { x: 62, y: 418 + index * 120, w: 644, h: 106 };
+  }
+  function characterBox(id) {
+    return { x: 62 + id * 164, y: 87, w: 152, h: 106 };
   }
   function inside(box, x, y) {
     return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
@@ -4894,6 +5070,8 @@
   function selectActionAt(selection2, devBuild2, x, y) {
     var _a3;
     if (selection2.showFinalRequirements) return inside(CLOSE, x, y) ? "closeRequirements" : void 0;
+    const character = CHARACTER_IDS.find((id) => inside(characterBox(id), x, y));
+    if (character !== void 0) return { character };
     if (selection2.page > 0 && inside(PREVIOUS, x, y)) return "previous";
     if (selection2.page < WORLDS.length - 1 && inside(NEXT, x, y)) return "next";
     if (inside(BACK, x, y)) return "title";
@@ -4937,10 +5115,27 @@
     }
     drawButton(ctx2, art2, CLOSE, "\u8FD4\u56DE\u9009\u5173", true);
   }
-  function drawLevelSelect(ctx2, art2, selection2, progress2, devBuild2) {
+  function drawCharacters(ctx2, art2, selection2, characters2) {
+    var _a3;
+    const active = (_a3 = selection2.devCharacter) != null ? _a3 : characters2.character;
+    for (const id of CHARACTER_IDS) {
+      const open = selection2.unlockAll || characters2.unlockedCharacters[id];
+      const box = characterBox(id);
+      const x = box.x + box.w / 2;
+      art2.panel(ctx2, box.x, box.y, box.w, box.h, id === active ? "ui_btn_primary" : "ui_btn_secondary");
+      art2.sprite(ctx2, open ? `ui_char_${id}` : "ui_char_locked", x, box.y + 41, 64);
+      art2.sprite(ctx2, open ? `txt_char_name_${id}` : `txt_char_unlock_${id}`, x, box.y + 84);
+    }
+    if (selection2.lockedCharacterHint !== null) {
+      art2.panel(ctx2, CENTER - 158, 199, 316, 47, "ui_btn_secondary");
+      art2.sprite(ctx2, `txt_char_unlock_${selection2.lockedCharacterHint}`, CENTER, 222, 177);
+    }
+  }
+  function drawLevelSelect(ctx2, art2, selection2, progress2, characters2, devBuild2) {
     const { page, unlockAll, showFinalRequirements } = selection2;
     const world2 = WORLDS[page];
-    art2.sprite(ctx2, "txt_choose", CENTER, 88);
+    art2.sprite(ctx2, "txt_choose", CENTER, 46);
+    drawCharacters(ctx2, art2, selection2, characters2);
     drawThumbnail(ctx2, art2, world2, page);
     if (page > 0) drawButton(ctx2, art2, PREVIOUS, "\u2039");
     if (page < WORLDS.length - 1) drawButton(ctx2, art2, NEXT, "\u203A");
@@ -5140,7 +5335,8 @@
       drawAutoJumpSetting(ctx2, art2, PAUSE_AUTO_JUMP, autoDoubleJump);
     } else if (scene2 === "clear" && clear) {
       const { settlement } = clear;
-      art2.panel(ctx2, 61, 207, 646, 668);
+      const newFriend = visibleNewFriend(settlement);
+      art2.panel(ctx2, 61, 207, 646, newFriend === void 0 ? 668 : 726);
       art2.sprite(ctx2, "txt_clear", CENTER2, 297);
       art2.sprite(ctx2, "txt_process_score", 221, 396);
       text(ctx2, String(settlement.processScore), 522, 396, 33);
@@ -5157,6 +5353,10 @@
         } else if (settlement.crowns < MAX_CROWNS) {
           text(ctx2, `\u518D\u5FEB\u4E00\u70B9\uFF0C${settlement.crownTimeSeconds} \u79D2\u5185\u8FC7\u5173`, CENTER2, 713, 28);
         }
+      }
+      if (newFriend !== void 0) {
+        art2.sprite(ctx2, `ui_char_${newFriend}`, 190, 872, 60);
+        art2.sprite(ctx2, `txt_new_friend_${newFriend}`, 412, 872);
       }
     } else if (scene2 === "gameover") {
       art2.panel(ctx2, 68, 332, 632, 330);
@@ -5200,7 +5400,14 @@
   var _a, _b;
   var devBuild = ((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion) === "develop" || devKeyboard;
   var progress = loadProgress();
-  var selection = { page: 0, unlockAll: false, showFinalRequirements: false };
+  var characters = loadCharacters(progress);
+  var selection = {
+    page: 0,
+    unlockAll: false,
+    showFinalRequirements: false,
+    devCharacter: null,
+    lockedCharacterHint: null
+  };
   var scene = "loading";
   var level = LEVELS[0];
   var world = null;
@@ -5261,6 +5468,7 @@
     controls.reset();
   });
   async function startLevel(id) {
+    var _a3;
     const selected = LEVELS.find((entry) => entry.id === id);
     if (!selected || !progress[id].unlocked && !selection.unlockAll) return;
     scene = "loading";
@@ -5280,7 +5488,12 @@
     void audio.setMusic(musicForWorld(selected.world));
     level = selected;
     selection.page = level.world - 1;
-    world = createWorld(level.rows, void 0, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null);
+    world = createWorld(
+      level.rows,
+      void 0,
+      level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null,
+      (_a3 = selection.devCharacter) != null ? _a3 : characters.character
+    );
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
@@ -5346,6 +5559,7 @@
     if (action === "start" || toSelect) {
       scene = "select";
       selection.showFinalRequirements = action === "selectFinalRequirements";
+      selection.lockedCharacterHint = null;
       world = null;
       void audio.setMusic("title");
       void art.loadBoss().catch(() => {
@@ -5360,10 +5574,22 @@
     }
   }
   function chooseStage(action) {
-    if (action === "previous" || action === "next") {
+    selection.lockedCharacterHint = null;
+    if (typeof action === "object") {
+      const id = action.character;
+      if (selectCharacter(characters, id)) {
+        selection.devCharacter = null;
+        saveCharacters(characters);
+      } else if (selection.unlockAll) {
+        selection.devCharacter = id;
+      } else {
+        selection.lockedCharacterHint = id;
+      }
+    } else if (action === "previous" || action === "next") {
       selection.page += action === "next" ? 1 : -1;
     } else if (action === "unlockAll") {
       selection.unlockAll = !selection.unlockAll;
+      if (!selection.unlockAll) selection.devCharacter = null;
     } else if (action === "closeRequirements") {
       selection.showFinalRequirements = false;
     } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
@@ -5470,7 +5696,7 @@
     context.translate(x, y);
     context.scale(scale, scale);
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
-    else if (active === "select") drawLevelSelect(context, art, selection, progress, devBuild);
+    else if (active === "select") drawLevelSelect(context, art, selection, progress, characters, devBuild);
     else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump);
     if (active === "title") {
       drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
@@ -5504,6 +5730,8 @@
           if (world.result === "clear" && world.settlement) {
             recordClear(progress, level.id, world.settlement);
             saveProgress(progress);
+            world.settlement.newFriend = unlockCharacter(characters, level.id);
+            if (world.settlement.newFriend !== void 0) saveCharacters(characters);
           }
           scene = world.result;
           controls.reset();

@@ -63,6 +63,10 @@ export function shownCrowns(score: Readonly<Settlement>) {
   return Math.floor(score.crownRevealTicks / CROWN_REVEAL_TICKS);
 }
 
+export function visibleNewFriend(score: Readonly<Settlement>) {
+  return !isScoreRolling(score) && shownCrowns(score) >= score.crowns ? score.newFriend : undefined;
+}
+
 export function fastForwardSettlement(score: Settlement): "score_roll" | null {
   score.crownRevealTicks = score.crowns * CROWN_REVEAL_TICKS;
   if (!isScoreRolling(score)) return null;

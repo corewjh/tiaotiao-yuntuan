@@ -74,6 +74,7 @@ export interface Coin extends ScreenPoint {
 export interface ComboLabel extends ScreenPoint { points: number; age: number; vy: number }
 
 export interface Settlement {
+  newFriend?: CharacterId;
   processScore: number;
   medals: number;
   timeBonus: number;

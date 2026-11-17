@@ -1,3 +1,5 @@
+import { restoreCharacters } from "../core/characterProgress.ts";
+import type { CharacterProgress } from "../core/characterProgress.ts";
 import { restoreProgress } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
 import type { ControlScheme } from "../input/controller.ts";
@@ -6,6 +8,27 @@ import { platform } from "./wx.ts";
 const PROGRESS_KEY = "campaignProgress.v1";
 const CONTROL_SCHEME_KEY = "controlScheme";
 const AUTO_DOUBLE_JUMP_KEY = "autoDoubleJump";
+const CHARACTER_KEY = "character";
+const UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
+
+export function loadCharacters(progress: CampaignProgress) {
+  try {
+    return restoreCharacters(progress, platform.getStorageSync(CHARACTER_KEY),
+      platform.getStorageSync(UNLOCKED_CHARACTERS_KEY));
+  } catch (error) {
+    console.warn("读取角色存档失败", error);
+    return restoreCharacters(progress);
+  }
+}
+
+export function saveCharacters(progress: CharacterProgress) {
+  try {
+    platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, progress.unlockedCharacters);
+    platform.setStorageSync(CHARACTER_KEY, progress.character);
+  } catch (error) {
+    console.warn("保存角色存档失败", error);
+  }
+}
 
 export function loadControlScheme(): ControlScheme {
   try {

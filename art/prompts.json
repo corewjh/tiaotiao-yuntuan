@@ -2071,6 +2071,136 @@
       "font_size": 32,
       "size": [112, 38],
       "anchor": [56, 19]
+    },
+    "txt_char_name_0": {
+      "kind": "text",
+      "text": "小白团",
+      "font_size": 26,
+      "size": [
+        116,
+        32
+      ],
+      "anchor": [
+        58,
+        16
+      ]
+    },
+    "txt_char_name_1": {
+      "kind": "text",
+      "text": "粉粉团",
+      "font_size": 26,
+      "size": [
+        116,
+        32
+      ],
+      "anchor": [
+        58,
+        16
+      ]
+    },
+    "txt_char_unlock_1": {
+      "kind": "text",
+      "text": "通过 1-3 解锁",
+      "font_size": 20,
+      "size": [
+        138,
+        30
+      ],
+      "anchor": [
+        69,
+        15
+      ]
+    },
+    "txt_new_friend_1": {
+      "kind": "text",
+      "text": "新伙伴加入：粉粉团！",
+      "font_size": 31,
+      "size": [
+        348,
+        44
+      ],
+      "anchor": [
+        174,
+        22
+      ]
+    },
+    "txt_char_name_2": {
+      "kind": "text",
+      "text": "懒懒团",
+      "font_size": 26,
+      "size": [
+        116,
+        32
+      ],
+      "anchor": [
+        58,
+        16
+      ]
+    },
+    "txt_char_unlock_2": {
+      "kind": "text",
+      "text": "通过 4-3 解锁",
+      "font_size": 20,
+      "size": [
+        138,
+        30
+      ],
+      "anchor": [
+        69,
+        15
+      ]
+    },
+    "txt_new_friend_2": {
+      "kind": "text",
+      "text": "新伙伴加入：懒懒团！",
+      "font_size": 31,
+      "size": [
+        348,
+        44
+      ],
+      "anchor": [
+        174,
+        22
+      ]
+    },
+    "txt_char_name_3": {
+      "kind": "text",
+      "text": "蛋蛋团",
+      "font_size": 26,
+      "size": [
+        116,
+        32
+      ],
+      "anchor": [
+        58,
+        16
+      ]
+    },
+    "txt_char_unlock_3": {
+      "kind": "text",
+      "text": "通过 7-3 解锁",
+      "font_size": 20,
+      "size": [
+        138,
+        30
+      ],
+      "anchor": [
+        69,
+        15
+      ]
+    },
+    "txt_new_friend_3": {
+      "kind": "text",
+      "text": "新伙伴加入：蛋蛋团！",
+      "font_size": 31,
+      "size": [
+        348,
+        44
+      ],
+      "anchor": [
+        174,
+        22
+      ]
     }
   },
   "characterConcepts": {
