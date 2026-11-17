@@ -1117,8 +1117,8 @@
   };
 
   // minigame/src/core/boss/gloomCloud.ts
-  var MINION_X = [16, 64, 112];
-  var GLOOM_MINION_COLLISION_SCALE = 0.7;
+  var MINION_X = [24, 64, 104];
+  var GLOOM_MINION_COLLISION_SCALE = 0.85;
   var GloomCloud = class extends HorizontalBoss {
     constructor() {
       super("gloom_cloud", 48);

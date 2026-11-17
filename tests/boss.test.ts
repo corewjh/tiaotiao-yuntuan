@@ -339,7 +339,7 @@ test("Gloom Cloud cruises at y=48, attacks for 16 ticks, and refills type-14 min
   tickBoss(boss, w, 58);
   assert.deepEqual([boss.x, boss.y, boss.hp], [32, 48, BOSS_HP]);
   assert.deepEqual(boss.minions.map(minion => [minion?.startX, minion?.y, minion?.type, minion?.param]),
-    [[16, 74, 14, 16], [64, 74, 14, 64], [112, 74, 14, 112]]);
+    [[24, 74, 14, 24], [64, 74, 14, 64], [104, 74, 14, 104]]);
   boss.minions[0]!.consumed = true;
   tickBoss(boss, w, 74);
   assert.equal(boss.animation.action, "idle");
@@ -361,8 +361,8 @@ test("Gloom Cloud cruises at y=48, attacks for 16 ticks, and refills type-14 min
   assert.equal(boss.minions.filter(Boolean).length, 3);
 });
 
-test("only Gloom Cloud's summoned type-14 enemies use the smaller contact box", () => {
-  for (const [dx, dy, expected] of [[-2, 5, "fall"], [6, 1, "fall"], [6, 5, "hurt"]] as const) {
+test("only Gloom Cloud's summoned type-14 enemies use the 85% contact box", () => {
+  for (const [dx, dy, expected] of [[-2.5, 5, "fall"], [-2, 5, "hurt"], [6, 1, "fall"], [6, 2, "hurt"]] as const) {
     const w = arenaWorld("gloom_cloud");
     w.camera = 0;
     const boss = new GloomCloud();
