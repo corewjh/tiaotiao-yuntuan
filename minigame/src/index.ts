@@ -6,13 +6,14 @@ import type { World } from "./core/types.ts";
 import { createWorld } from "./core/world.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
-import { loadProgress, saveProgress } from "./platform/storage.ts";
+import { loadControlScheme, loadProgress, saveControlScheme, saveProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { drawDragTarget, drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
 import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
 import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
-import { actionAt, drawBubble, drawLoading, drawMenu, MUSIC_BUBBLE, PAUSE_BUBBLE } from "./scenes/menu.ts";
+import { actionAt, CONTROL_BUBBLE, drawBubble, drawControlPanel, drawLoading, drawMenu,
+  MUSIC_BUBBLE, PAUSE_BUBBLE } from "./scenes/menu.ts";
 import type { Action, Bubble, Scene } from "./scenes/menu.ts";
 import { stepPlay } from "./scenes/play.ts";
 
@@ -22,7 +23,7 @@ const ctx = canvas.getContext("2d");
 if (!ctx) throw new Error("无法创建小游戏画布");
 const context = ctx;
 const art = new Artwork();
-const controls = new Controller("wheel");
+const controls = new Controller(loadControlScheme());
 const audio = createAudio();
 const devKeyboard = useDevKeyboard();
 const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
@@ -32,6 +33,7 @@ let scene: Scene = "loading";
 let level = LEVELS[0];
 let world: World | null = null;
 let visible = true;
+let controlPanel = false;
 let titleTime = 0;
 let accumulator = 0;
 let previousTime: number | undefined;
@@ -66,7 +68,7 @@ function fitCanvas() {
     return { ...bubble, y: (capsule.bottom + gap + radius - y) / scale };
   }
   return { ratio, windowWidth, windowHeight, x, y, width, height, scale,
-    music: clearCapsule(MUSIC_BUBBLE), pause: clearCapsule(PAUSE_BUBBLE) };
+    music: clearCapsule(MUSIC_BUBBLE), control: clearCapsule(CONTROL_BUBBLE), pause: clearCapsule(PAUSE_BUBBLE) };
 }
 screen = fitCanvas();
 platform.onWindowResize?.(() => {
@@ -101,6 +103,18 @@ function pauseGame() {
 }
 
 function choose(action: Action) {
+  if (action === "controls" || action === "closeControls") {
+    controlPanel = action === "controls";
+    audio.play(controlPanel ? "ui_tap" : "ui_back");
+    return;
+  }
+  if (action === "drag" || action === "wheel" || action === "toggleControls") {
+    const scheme = action === "toggleControls" ? (controls.scheme === "drag" ? "wheel" : "drag") : action;
+    controls.setScheme(scheme);
+    saveControlScheme(scheme);
+    audio.play("ui_tap");
+    return;
+  }
   if (action === "music") {
     audio.toggleMusic();
     audio.play("ui_tap");
@@ -162,7 +176,7 @@ platform.onTouchStart(({ changedTouches }) => {
       }
       continue;
     }
-    const action = actionAt(active, x / screen.scale, y / screen.scale, screen.music, screen.pause);
+    const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel);
     if (action) {
       choose(action);
       return;
@@ -215,7 +229,7 @@ platform.onShow(() => {
 });
 
 function render(alpha: number) {
-  const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, pause } = screen;
+  const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   const active = activeScene();
   const tone = backgroundTone(level.background);
@@ -253,9 +267,16 @@ function render(alpha: number) {
   context.scale(scale, scale);
   if (active === "loading" || active === "error") drawLoading(context, art, active);
   else if (active === "select") drawLevelSelect(context, art, selection, progress, devBuild);
-  else drawMenu(context, art, active, titleTime, world?.settlement ?? null);
+  else drawMenu(context, art, active, titleTime, world?.settlement ?? null, controls.scheme);
   if (active === "title") {
     drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
+    art.sprite(context, "ui_bubble", control.x, control.y, control.size);
+    art.sprite(context, "txt_controls", control.x, control.y);
+    if (controlPanel) {
+      context.fillStyle = "rgba(23,28,68,0.38)";
+      context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
+      drawControlPanel(context, art, controls.scheme);
+    }
   }
   context.restore();
 }

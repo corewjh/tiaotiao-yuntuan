@@ -362,7 +362,7 @@ def review_sheet(gameplay, ui, clouds, share, title_preview):
     lettering = open_rgba(OUTPUT / "bg_morning_sky.jpg")
     draw_row(lettering, [ui["ui_pause_panel"]], 306)
     for offset in range(0, len(labels), 3):
-        draw_row(lettering, labels[offset:offset + 3], 371 + 62 * (offset // 3))
+        draw_row(lettering, labels[offset:offset + 3], 371 + 58 * (offset // 3))
     sheet.paste(lettering, (w, 4 * h))
     return sheet
 
@@ -445,15 +445,55 @@ def build_m2_backgrounds(output):
     sheet.convert("RGB").save(ART / "contact_sheet_m2.1_backgrounds.png", optimize=True)
 
 
+def update_ui_text(names):
+    entries = json.loads((ART / "prompts.json").read_text(encoding="utf-8"))["assets"]
+    metadata_path = OUTPUT / "atlas_ui.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    frames = metadata["frames"]
+    image_path = OUTPUT / metadata["image"]
+    atlas = open_rgba(image_path)
+    new_sprites = {}
+    for name in names:
+        entry = entries.get(name)
+        if entry is None or entry.get("kind") != "text":
+            raise ValueError(f"{name}: expected a UI text entry")
+        sprite = text_sprite(name, entry)
+        if name not in frames:
+            new_sprites[name] = sprite
+            continue
+        rect = frames[name]["rect"]
+        if sprite.size != (rect["w"], rect["h"]):
+            raise ValueError(f"{name}: replacement must fit its existing frame")
+        atlas.paste(sprite, (rect["x"], rect["y"]))
+
+    if new_sprites:
+        extra, extra_frames = pack_atlas(new_sprites, entries, width=atlas.width)
+        merged = Image.new("RGBA", (atlas.width, atlas.height + extra.height))
+        merged.paste(atlas)
+        merged.paste(extra, (0, atlas.height))
+        for name, frame in extra_frames.items():
+            frame["rect"]["y"] += atlas.height
+            frames[name] = frame
+        atlas = merged
+
+    atlas.save(image_path, optimize=True)
+    metadata["size"] = list(atlas.size)
+    metadata_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--backgrounds-m2", choices=("review", "install"),
-                        help="Create the M2.1 background review sheet or install the approved assets.")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--backgrounds-m2", choices=("review", "install"),
+                       help="Create the M2.1 background review sheet or install the approved assets.")
+    modes.add_argument("--ui-text", nargs="+", help="Render selected text sprites into the existing UI atlas.")
     args = parser.parse_args()
     try:
         if args.backgrounds_m2:
             output = OUTPUT if args.backgrounds_m2 == "install" else ART / "source" / "m2.1-preview"
             build_m2_backgrounds(output)
+        elif args.ui_text:
+            update_ui_text(args.ui_text)
         else:
             build()
     except (OSError, ValueError) as error:

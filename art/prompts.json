@@ -1977,6 +1977,41 @@
         220,
         21
       ]
+    },
+    "txt_controls": {
+      "kind": "text",
+      "text": "操控",
+      "font_size": 31,
+      "size": [72, 40],
+      "anchor": [36, 20]
+    },
+    "txt_drag_option": {
+      "kind": "text",
+      "text": "拖动（单手）",
+      "font_size": 32,
+      "size": [204, 42],
+      "anchor": [102, 21]
+    },
+    "txt_wheel_option": {
+      "kind": "text",
+      "text": "轮盘",
+      "font_size": 34,
+      "size": [84, 42],
+      "anchor": [42, 21]
+    },
+    "txt_slide": {
+      "kind": "text",
+      "text": "左右滑",
+      "font_size": 32,
+      "size": [112, 38],
+      "anchor": [56, 19]
+    },
+    "txt_tap": {
+      "kind": "text",
+      "text": "点一下",
+      "font_size": 32,
+      "size": [112, 38],
+      "anchor": [56, 19]
     }
   },
   "m2Backgrounds": {
