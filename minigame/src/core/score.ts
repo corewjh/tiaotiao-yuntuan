@@ -1,5 +1,5 @@
 import {
-  CROWN_CLEAR_COUNT, CROWN_COLLECTION_COUNT, CROWN_REVEAL_TICKS, CROWN_TIME_SECONDS, MAX_CROWNS,
+  CROWN_CLEAR_COUNT, CROWN_COLLECTION_COUNT, CROWN_REVEAL_TICKS, CROWN_TIME_SECONDS, CROWN_TIME_SECONDS_BOSS, MAX_CROWNS,
   ENEMY_POINTS, EXTRA_LIFE_FLASH_FRAMES, EXTRA_LIFE_MEDALS, INITIAL_SECONDS, MEDAL_POINTS, RING_POINTS,
   TIME_BONUS_MAX, TIME_BONUS_PER_SECOND,
 } from "./constants.ts";
@@ -31,15 +31,16 @@ export function pointsForRing(distance: number) {
 }
 
 // x.java:3632–3649 computes the final score using the stopped clock and current holdings.
-export function scoreOnClear(processScore: number, medals: number, seconds: number): Settlement {
+export function scoreOnClear(processScore: number, medals: number, seconds: number, kind: "climb" | "boss" = "climb"): Settlement {
   const elapsed = INITIAL_SECONDS - seconds;
   const timeBonus = Math.max(0, TIME_BONUS_MAX - elapsed * TIME_BONUS_PER_SECOND);
   const collectionComplete = medals >= EXTRA_LIFE_MEDALS;
+  const crownTimeSeconds = kind === "boss" ? CROWN_TIME_SECONDS_BOSS : CROWN_TIME_SECONDS;
   let crowns = CROWN_CLEAR_COUNT;
-  if (collectionComplete) crowns = elapsed <= CROWN_TIME_SECONDS ? MAX_CROWNS : CROWN_COLLECTION_COUNT;
+  if (collectionComplete) crowns = elapsed <= crownTimeSeconds ? MAX_CROWNS : CROWN_COLLECTION_COUNT;
   return {
     processScore, medals, timeBonus, total: processScore + medals * MEDAL_POINTS + timeBonus,
-    collectionComplete, crowns, crownRevealTicks: 0,
+    collectionComplete, crowns, crownTimeSeconds, crownRevealTicks: 0,
     shownMedals: 0, shownTimeBonus: TIME_BONUS_MAX,
   };
 }

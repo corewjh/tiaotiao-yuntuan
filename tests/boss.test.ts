@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BOSS_ORDER, BOSS_PIXELS_X, BOSS_PIXELS_Y, BossAnimation } from "../minigame/src/core/boss/animation.ts";
 import type { BossId } from "../minigame/src/core/boss/animation.ts";
+import { BOSS_EXIT_FRAMES } from "../minigame/src/core/boss/arena.ts";
 import { Dandelion } from "../minigame/src/core/boss/dandelion.ts";
 import { LanternOwl } from "../minigame/src/core/boss/lanternOwl.ts";
 import { BubbleShot, Lightning } from "../minigame/src/core/boss/projectile.ts";
@@ -14,7 +15,7 @@ import { StormKing } from "../minigame/src/core/boss/stormKing.ts";
 import { BOSS_HP } from "../minigame/src/core/boss/boss.ts";
 import type { Boss } from "../minigame/src/core/boss/boss.ts";
 import { collide } from "../minigame/src/core/collide.ts";
-import { BLINK_TICKS, DEATH_MARGIN, DEATH_SPEED, FALL_CAP, HURT_SPEED, MARKER, VIEW } from "../minigame/src/core/constants.ts";
+import { BLINK_TICKS, DEATH_MARGIN, DEATH_SPEED, FALL_CAP, HURT_SPEED, INITIAL_SECONDS, MARKER, VIEW } from "../minigame/src/core/constants.ts";
 import { objectBox } from "../minigame/src/core/objects.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { World } from "../minigame/src/core/types.ts";
@@ -97,6 +98,24 @@ test("Dandelion starts at 60, is defeated in six hits, and awards exactly 10000 
   assert.equal(boss.exited, true);
   assert.equal(w.settlement?.processScore, 10_000);
   assert.equal(w.settlement?.crowns, 3);
+});
+
+test("Boss settlement gives a third crown at 180 seconds and a second at 181 with 50 stars", () => {
+  for (const [medals, elapsed, crowns] of [[49, 180, 1], [50, 180, 3], [50, 181, 2]]) {
+    const w = arenaWorld();
+    w.medals = medals;
+    w.seconds = INITIAL_SECONDS - elapsed;
+    Object.assign(w.player, { x: 12, y: 70, state: "standing" });
+    const arena = w.arena!;
+    arena.phase = "fight";
+    arena.frames = 1;
+    arena.exitFrames = BOSS_EXIT_FRAMES - 1;
+    arena.boss = new Dandelion();
+    arena.boss.exited = true;
+    stepWorld(w, NO_INPUT);
+    assert.equal(w.result, "clear");
+    assert.deepEqual([w.settlement?.crowns, w.settlement?.timeBonus, w.settlement?.crownTimeSeconds], [crowns, 0, 180]);
+  }
 });
 
 test("death in the arena sends the player to -3 and recreates a full-health Boss", () => {

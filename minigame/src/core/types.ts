@@ -72,6 +72,7 @@ export interface Settlement {
   total: number;
   collectionComplete: boolean;
   crowns: number;
+  crownTimeSeconds: number;
   crownRevealTicks: number;
   shownMedals: number;
   shownTimeBonus: number;

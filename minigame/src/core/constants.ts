@@ -79,6 +79,7 @@ export const TIME_BONUS_MAX = 12000;
 export const TIME_BONUS_PER_SECOND = 100;
 // TODO(verify): [本作] Crown rating thresholds and reveal interval (GAME_RULES §8).
 export const CROWN_TIME_SECONDS = 120;
+export const CROWN_TIME_SECONDS_BOSS = 180; // TODO(verify): [本作] Boss third crown (GAME_RULES §8).
 export const CROWN_CLEAR_COUNT = 1;
 export const CROWN_COLLECTION_COUNT = 2;
 export const MAX_CROWNS = 3;

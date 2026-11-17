@@ -159,7 +159,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
       } else if (fighting && arena.boss) {
         if (arena.boss.exited && ++arena.exitFrames === BOSS_EXIT_FRAMES) {
           world.result = "clear";
-          world.settlement = scoreOnClear(world.score, world.medals, world.seconds);
+          world.settlement = scoreOnClear(world.score, world.medals, world.seconds, "boss");
           world.sounds.push("clear");
           return;
         }

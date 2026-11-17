@@ -110,6 +110,7 @@
   var TIME_BONUS_MAX = 12e3;
   var TIME_BONUS_PER_SECOND = 100;
   var CROWN_TIME_SECONDS = 120;
+  var CROWN_TIME_SECONDS_BOSS = 180;
   var CROWN_CLEAR_COUNT = 1;
   var CROWN_COLLECTION_COUNT = 2;
   var MAX_CROWNS = 3;
@@ -304,12 +305,13 @@
   function pointsForRing(distance) {
     return RING_POINTS.find(([limit]) => distance < limit)[1];
   }
-  function scoreOnClear(processScore, medals, seconds) {
+  function scoreOnClear(processScore, medals, seconds, kind = "climb") {
     const elapsed = INITIAL_SECONDS - seconds;
     const timeBonus = Math.max(0, TIME_BONUS_MAX - elapsed * TIME_BONUS_PER_SECOND);
     const collectionComplete = medals >= EXTRA_LIFE_MEDALS;
+    const crownTimeSeconds = kind === "boss" ? CROWN_TIME_SECONDS_BOSS : CROWN_TIME_SECONDS;
     let crowns = CROWN_CLEAR_COUNT;
-    if (collectionComplete) crowns = elapsed <= CROWN_TIME_SECONDS ? MAX_CROWNS : CROWN_COLLECTION_COUNT;
+    if (collectionComplete) crowns = elapsed <= crownTimeSeconds ? MAX_CROWNS : CROWN_COLLECTION_COUNT;
     return {
       processScore,
       medals,
@@ -317,6 +319,7 @@
       total: processScore + medals * MEDAL_POINTS + timeBonus,
       collectionComplete,
       crowns,
+      crownTimeSeconds,
       crownRevealTicks: 0,
       shownMedals: 0,
       shownTimeBonus: TIME_BONUS_MAX
@@ -1448,7 +1451,7 @@
         } else if (fighting && arena.boss) {
           if (arena.boss.exited && ++arena.exitFrames === BOSS_EXIT_FRAMES) {
             world2.result = "clear";
-            world2.settlement = scoreOnClear(world2.score, world2.medals, world2.seconds);
+            world2.settlement = scoreOnClear(world2.score, world2.medals, world2.seconds, "boss");
             world2.sounds.push("clear");
             return;
           }
