@@ -1,30 +1,39 @@
-import levelData from "../../data/levels.json";
-import { rows as trialRows } from "../../data/trial_rise_level0.json";
-import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS } from "./core/constants.ts";
+import { LEVELS } from "./core/levels.ts";
+import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
+import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
 import { fastForwardSettlement } from "./core/score.ts";
 import type { World } from "./core/types.ts";
-import { createWorld, stepWorld } from "./core/world.ts";
+import { createWorld } from "./core/world.ts";
 import { Controller } from "./input/controller.ts";
-import { createAudio } from "./platform/audio.ts";
-import { platform, useDevKeyboard } from "./platform/wx.ts";
-import type { TouchEvent } from "./platform/wx.ts";
-import { Artwork, DESIGN_HEIGHT, DESIGN_WIDTH, TONES } from "./render/artwork.ts";
-import { drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
-import { actionAt, drawBubble, drawLoading, drawMenu, LEVELS, MUSIC_BUBBLE, PAUSE_BUBBLE } from "./scenes/menu.ts";
-import type { Action, Bubble, Level, Scene } from "./scenes/menu.ts";
+import { createAudio, musicForWorld } from "./platform/audio.ts";
+import { loadControlScheme, loadProgress, saveControlScheme, saveProgress } from "./platform/storage.ts";
+import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
+import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
+import { drawDragTarget, drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
+import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
+import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
+import { actionAt, CONTROL_BUBBLE, drawBubble, drawControlPanel, drawLoading, drawMenu,
+  MUSIC_BUBBLE, PAUSE_BUBBLE } from "./scenes/menu.ts";
+import type { Action, Bubble, Scene } from "./scenes/menu.ts";
+import { stepPlay } from "./scenes/play.ts";
 
+configureSharing();
 const canvas = platform.createCanvas();
 const ctx = canvas.getContext("2d");
 if (!ctx) throw new Error("无法创建小游戏画布");
 const context = ctx;
 const art = new Artwork();
-const controls = new Controller();
+const controls = new Controller(loadControlScheme());
 const audio = createAudio();
 const devKeyboard = useDevKeyboard();
+const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
+const progress = loadProgress();
+const selection: Selection = { page: 0, unlockAll: false, showFinalRequirements: false };
 let scene: Scene = "loading";
-let level: Level = "0";
+let level = LEVELS[0];
 let world: World | null = null;
 let visible = true;
+let controlPanel = false;
 let titleTime = 0;
 let accumulator = 0;
 let previousTime: number | undefined;
@@ -59,7 +68,7 @@ function fitCanvas() {
     return { ...bubble, y: (capsule.bottom + gap + radius - y) / scale };
   }
   return { ratio, windowWidth, windowHeight, x, y, width, height, scale,
-    music: clearCapsule(MUSIC_BUBBLE), pause: clearCapsule(PAUSE_BUBBLE) };
+    music: clearCapsule(MUSIC_BUBBLE), control: clearCapsule(CONTROL_BUBBLE), pause: clearCapsule(PAUSE_BUBBLE) };
 }
 screen = fitCanvas();
 platform.onWindowResize?.(() => {
@@ -67,13 +76,19 @@ platform.onWindowResize?.(() => {
   controls.reset();
 });
 
-function startLevel(key: Level) {
-  level = key;
-  world = createWorld(key === "0" ? trialRows : levelData[key]);
+async function startLevel(id: number) {
+  const selected = LEVELS.find(entry => entry.id === id);
+  if (!selected || (!progress[id].unlocked && !selection.unlockAll)) return;
+  scene = "loading";
+  world = null;
+  controls.reset();
+  await audio.setMusic(musicForWorld(selected.world));
+  level = selected;
+  world = createWorld(level.rows, undefined, level.kind === "boss");
+  world.paused = !visible;
   scene = "playing";
   accumulator = 0;
-  controls.reset();
-  audio.play("jump");
+  if (visible) audio.play("jump");
 }
 
 function activeScene(): Scene {
@@ -88,6 +103,18 @@ function pauseGame() {
 }
 
 function choose(action: Action) {
+  if (action === "controls" || action === "closeControls") {
+    controlPanel = action === "controls";
+    audio.play(controlPanel ? "ui_tap" : "ui_back");
+    return;
+  }
+  if (action === "drag" || action === "wheel" || action === "toggleControls") {
+    const scheme = action === "toggleControls" ? (controls.scheme === "drag" ? "wheel" : "drag") : action;
+    controls.setScheme(scheme);
+    saveControlScheme(scheme);
+    audio.play("ui_tap");
+    return;
+  }
   if (action === "music") {
     audio.toggleMusic();
     audio.play("ui_tap");
@@ -99,23 +126,41 @@ function choose(action: Action) {
   }
   if (action === "resume") {
     if (!world) return;
+    controls.reset();
     world.paused = false;
     previousTime = undefined;
     audio.play("ui_tap");
     return;
   }
-  audio.startMusic();
   audio.play(action === "title" || action === "select" ? "ui_back" : "ui_tap");
   if (action === "start" || action === "select") {
     scene = "select";
     world = null;
+    void audio.setMusic("title");
   } else if (action === "title") {
     scene = "title";
     titleTime = 0;
     world = null;
+    void audio.setMusic("title");
   } else {
-    startLevel(action === "retry" ? level : action);
+    void startLevel(action === "retry" ? level.id : action);
   }
+}
+
+function chooseStage(action: SelectAction) {
+  if (action === "previous" || action === "next") {
+    selection.page += action === "next" ? 1 : -1;
+  } else if (action === "unlockAll") {
+    selection.unlockAll = !selection.unlockAll;
+  } else if (action === "closeRequirements") {
+    selection.showFinalRequirements = false;
+  } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
+    selection.showFinalRequirements = true;
+  } else {
+    choose(action);
+    return;
+  }
+  audio.play("ui_tap");
 }
 
 platform.onTouchStart(({ changedTouches }) => {
@@ -123,7 +168,15 @@ platform.onTouchStart(({ changedTouches }) => {
   for (const touch of changedTouches) {
     const x = touch.clientX - screen.x;
     const y = touch.clientY - screen.y;
-    const action = actionAt(active, x / screen.scale, y / screen.scale, screen.music, screen.pause);
+    if (active === "select") {
+      const action = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale);
+      if (action !== undefined) {
+        chooseStage(action);
+        return;
+      }
+      continue;
+    }
+    const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel);
     if (action) {
       choose(action);
       return;
@@ -133,21 +186,24 @@ platform.onTouchStart(({ changedTouches }) => {
       if (sound) audio.play(sound);
       return;
     }
-    if (active === "playing" && x >= 0 && x <= screen.width
-      && y >= screen.height && y < screen.height + JOYSTICK.area) {
-      controls.joystick.start(touch.identifier, touch.clientX, touch.clientY);
+    const touchTop = controls.scheme === "drag" ? 0 : screen.height;
+    if (active === "playing" && world && x >= 0 && x <= screen.width
+      && y >= touchTop && y < screen.height + JOYSTICK.area) {
+      controls.start(touch, Date.now(), world.player.x, { design: screen.scale, world: screen.width / VIEW });
     }
   }
 });
 platform.onTouchMove(({ changedTouches }) => {
   if (activeScene() !== "playing") return;
-  for (const point of changedTouches) controls.move(point.identifier, point.clientX, point.clientY);
+  for (const point of changedTouches) controls.move(point);
 });
-const releaseTouch = ({ changedTouches }: TouchEvent) => {
-  for (const point of changedTouches) controls.joystick.end(point.identifier);
-};
-platform.onTouchEnd(releaseTouch);
-platform.onTouchCancel(releaseTouch);
+platform.onTouchEnd(({ changedTouches }) => {
+  const time = Date.now();
+  for (const point of changedTouches) controls.end(point, time);
+});
+platform.onTouchCancel(({ changedTouches }) => {
+  for (const point of changedTouches) controls.cancel(point.identifier);
+});
 
 if (devKeyboard) {
   console.info("开发版键盘：A/D 左右移动，Q/W/E 或空格二段跳");
@@ -162,6 +218,7 @@ if (devKeyboard) {
 platform.onHide(() => {
   visible = false;
   previousTime = undefined;
+  audio.suspendMusic();
   if (scene === "playing") pauseGame();
   else audio.stopEffects();
 });
@@ -172,10 +229,10 @@ platform.onShow(() => {
 });
 
 function render(alpha: number) {
-  const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, pause } = screen;
+  const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   const active = activeScene();
-  const tone = TONES[LEVELS.indexOf(level)];
+  const tone = backgroundTone(level.background);
   const stage = scene === "playing" || scene === "gameover" ? world : null;
   if (active === "loading" || active === "error") {
     context.fillStyle = "#e1f3fc";
@@ -189,10 +246,15 @@ function render(alpha: number) {
     context.clip();
     context.translate(x, y);
     context.scale(scale, scale);
-    drawWorld(context, art, stage, tone, stageAlpha);
+    drawWorld(context, art, stage, stageAlpha);
+    if (active === "playing" && controls.scheme === "drag" && controls.targetX !== null) {
+      drawDragTarget(context, controls.targetX);
+    }
     if (scene === "playing") drawBubble(context, art, pause, "ui_icon_pause");
     context.restore();
-    if (scene === "playing") drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player);
+    if (scene === "playing" && controls.scheme === "wheel") {
+      drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player);
+    }
   } else {
     art.cover(context, active === "clear" ? tone : "title", windowWidth, windowHeight);
   }
@@ -204,9 +266,17 @@ function render(alpha: number) {
   context.translate(x, y);
   context.scale(scale, scale);
   if (active === "loading" || active === "error") drawLoading(context, art, active);
-  else drawMenu(context, art, active, titleTime, world?.settlement ?? null);
+  else if (active === "select") drawLevelSelect(context, art, selection, progress, devBuild);
+  else drawMenu(context, art, active, titleTime, world?.settlement ?? null, controls.scheme);
   if (active === "title") {
     drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
+    art.sprite(context, "ui_bubble", control.x, control.y, control.size);
+    art.sprite(context, "txt_controls", control.x, control.y);
+    if (controlPanel) {
+      context.fillStyle = "rgba(23,28,68,0.38)";
+      context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
+      drawControlPanel(context, art, controls.scheme);
+    }
   }
   context.restore();
 }
@@ -221,9 +291,13 @@ function frame(now: number) {
     accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
     for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
       accumulator -= TICK_MS;
-      stepWorld(world, controls.take());
+      stepPlay(world, controls);
       for (const sound of world.sounds) audio.play(sound);
       if (scene === "playing" && (world.result === "clear" || world.result === "gameover")) {
+        if (world.result === "clear" && world.settlement) {
+          recordClear(progress, level.id, world.settlement);
+          saveProgress(progress);
+        }
         scene = world.result;
         controls.reset();
         accumulator = 0;

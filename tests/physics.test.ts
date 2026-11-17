@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import levels from "../data/levels.json" with { type: "json" };
-import trialLevel from "../data/trial_rise_level0.json" with { type: "json" };
-import { FALL_CAP, INITIAL_SECONDS } from "../minigame/src/core/constants.ts";
+import { EXTRA_LIFE_MEDALS, FALL_CAP, INITIAL_SECONDS, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
 import { advanceEffects } from "../minigame/src/core/effects.ts";
-import { objectBox } from "../minigame/src/core/objects.ts";
+import { LEVELS } from "../minigame/src/core/levels.ts";
+import { isPlatform, objectBox } from "../minigame/src/core/objects.ts";
 import { canDoubleJump, playerBox } from "../minigame/src/core/player.ts";
 import { addMedal, fastForwardSettlement, isScoreRolling, scoreOnClear } from "../minigame/src/core/score.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
@@ -116,25 +115,28 @@ test("invincibility allows one extra jump with -7 speed and a 33-unit rise", () 
 });
 
 test("held keyboard and held upward joystick do not repeat the jump press", () => {
-  const c = new Controller();
+  const c = new Controller("wheel");
+  const player = { x: 64, vx: 0, coast: 0 };
+  const take = () => c.take(player, 1).pressJump;
   c.keyDown({ code: "KeyW" });
-  assert.equal(c.take().pressJump, "M");
+  assert.equal(take(), "M");
   c.keyDown({ code: "KeyW" });
-  assert.equal(c.take().pressJump, null);
+  assert.equal(take(), null);
   c.keyUp({ code: "KeyW" });
   c.keyDown({ key: "w" });
-  assert.equal(c.take().pressJump, "M");
+  assert.equal(take(), "M");
   c.reset();
-  c.joystick.start(1, 100, 100);
-  c.move(1, 70, 60);
-  assert.equal(c.take().pressJump, "L");
-  c.move(1, 130, 60);
-  assert.equal(c.take().pressJump, null);
-  c.move(1, 100, 100);
-  c.move(2, 100, 65);
-  assert.equal(c.take().pressJump, null);
-  c.move(1, 100, 65);
-  assert.equal(c.take().pressJump, "M");
+  c.start({ identifier: 1, clientX: 100, clientY: 100 }, 0, player.x, { design: 1, world: 6 });
+  const move = (identifier: number, clientX: number, clientY: number) => c.move({ identifier, clientX, clientY });
+  move(1, 70, 60);
+  assert.equal(take(), "L");
+  move(1, 130, 60);
+  assert.equal(take(), null);
+  move(1, 100, 100);
+  move(2, 100, 65);
+  assert.equal(take(), null);
+  move(1, 100, 65);
+  assert.equal(take(), "M");
 });
 
 test("walking is 2 on press, 4 on the next held tick, and decays every even tick on release", () => {
@@ -345,10 +347,43 @@ test("the -4 row starts a controllable automatic rise, and -5 contact starts set
     assert.equal(w.result, "playing");
   }
   assert.equal(w.player.state, "fall");
-  assert.ok(w.player.y < w.goal);
+  assert.ok(w.goal !== null && w.player.y < w.goal);
   for (let i = 0; i < 60 && w.result === "playing"; i++) step(w);
   assert.deepEqual([w.player.state, w.player.y, w.result], ["standing", 93, "finishing"]);
   assert.deepEqual(w.sounds, ["clear"]);
+  for (let i = 0; i < 33; i++) step(w);
+  assert.equal(w.result, "clear");
+});
+
+test("world 5 stage 2 clears when automatic rise is followed by landing on a disappearing goal platform", () => {
+  const level = LEVELS.find(entry => entry.world === 5 && entry.stage === 2)!;
+  const w = createWorld(level.rows, () => 0.5);
+  pose(w, 33, 284, "rise", -3);
+  step(w);
+  assert.equal(w.player.state, "autoRise");
+  for (let i = 0; i < 60 && w.player.state === "autoRise"; i++) {
+    step(w);
+    assert.equal(w.result, "playing");
+  }
+  assert.equal(w.player.state, "fall");
+  for (let i = 0; i < 60 && w.result === "playing"; i++) step(w);
+  assert.deepEqual([w.result, w.player.state, w.player.y], ["finishing", "standing", 113]);
+  assert.ok(w.sounds.includes("clear"));
+  for (let i = 0; i < 33; i++) step(w);
+  assert.equal(w.result, "clear");
+});
+
+test("a Boss stage starts its temporary clear as soon as automatic rise crosses -5", () => {
+  const level = LEVELS.find(entry => entry.world === 4 && entry.stage === 3)!;
+  const w = createWorld(level.rows, () => 0.5, true);
+  pose(w, 46, 284, "rise", -3);
+  step(w);
+  assert.equal(w.player.state, "autoRise");
+  for (let i = 0; i < 60 && w.result === "playing"; i++) step(w);
+  assert.equal(w.result, "finishing");
+  assert.equal(w.player.state, "autoRise");
+  assert.ok(w.goal !== null && w.player.y < w.goal && w.player.py >= w.goal);
+  assert.ok(w.sounds.includes("clear"));
   for (let i = 0; i < 33; i++) step(w);
   assert.equal(w.result, "clear");
 });
@@ -476,14 +511,15 @@ test("death reloads the checkpoint and another 50 medals can award a life again"
   assert.ok(w.sounds.includes("extra_life"));
 });
 
-test("the trial level and three regular levels produce playable initial worlds", () => {
-  assert.deepEqual(Object.keys(levels), ["0", "2", "4", "6"]);
-  for (const rows of [trialLevel.rows, levels["2"], levels["4"], levels["6"]]) {
+test("the campaign has 24 ordered stages, each with a single spawn and enough medals", () => {
+  assert.deepEqual(LEVELS.map(level => level.id), Array.from({ length: 24 }, (_, i) => i + 1));
+  for (const { id, stage, rows } of LEVELS) {
+    assert.equal(rows.filter(([, , type, param]) => type === OBJECT.platform && param === MARKER.start).length, 1, `level ${id}`);
+    assert.ok(rows.filter(([, , type]) => type === OBJECT.medal).length >= EXTRA_LIFE_MEDALS, `level ${id}`);
     const w = createWorld(rows);
-    for (let i = 0; i < 20; i++) step(w);
-    assert.equal(w.result, "playing");
-    assert.equal(w.goal, 92);
-    assert.ok(w.objects.length > 180);
+    const goal = rows.find(([, , type, param]) => isPlatform(type) && param === MARKER.goal);
+    assert.equal(w.goal, goal?.[1] ?? null, `level ${id}`);
+    assert.equal(w.autoRiseLine === null, stage === 1, `level ${id}`);
+    assert.equal(w.mapHeight, w.camera - w.cameraTop + VIEW);
   }
-  assert.equal(createWorld(trialLevel.rows).autoRiseLine, 262);
 });

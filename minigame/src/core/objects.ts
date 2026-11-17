@@ -12,7 +12,8 @@ export function objectBox(type: number) {
 }
 
 export function createObjects(rows: LevelRows): StageObject[] {
-  // TODO(ask): Confirm whether types 8/18 should get original-style decorative replacements.
+  // TODO(ask): Confirm replacements for types 8/18 and tutorial markers -10/-11/-12
+  // (LEVELS §5; c.java:114–134 triggers the original tutorials in its first level).
   return rows.filter(([, , type]) => type === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[type] !== undefined)
     .map(([x, y, type, param]) => ({
       x, y, px: x, py: y, type, param, startX: x, direction: param > x ? 1 : -1,

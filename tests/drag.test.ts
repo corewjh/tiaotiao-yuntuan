@@ -1,0 +1,154 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { DEATH_MARGIN, FALL_CAP, VIEW } from "../minigame/src/core/constants.ts";
+import { spawnPlayer, stepPlayer } from "../minigame/src/core/player.ts";
+import { NO_INPUT } from "../minigame/src/core/types.ts";
+import { createWorld } from "../minigame/src/core/world.ts";
+import { Controller } from "../minigame/src/input/controller.ts";
+import { stepPlay } from "../minigame/src/scenes/play.ts";
+
+const SCALE = { design: 0.5, world: 3 };
+const point = (clientX: number, identifier = 1, clientY = 150) => ({ identifier, clientX, clientY });
+const resting = (x: number) => ({ x, vx: 0, coast: 0 });
+
+test("a target 40 units to the left stops within three units without reversing after release", () => {
+  const controls = new Controller();
+  const player = spawnPlayer(80, 300);
+  assert.equal(controls.scheme, "drag");
+  controls.start(point(180), 0, player.x, SCALE);
+  assert.equal(controls.targetX, null);
+  controls.move(point(100));
+  controls.end(point(100), 60);
+  assert.equal(controls.targetX, 40);
+
+  for (let tick = 1; tick <= 30; tick++) {
+    const input = controls.take(player, tick);
+    assert.equal(input.pressL, tick === 1);
+    assert.equal(input.heldR || input.pressR, false);
+    assert.equal(input.pressJump, null);
+    const x = player.x;
+    stepPlayer(player, input, tick);
+    assert.ok(player.x <= x);
+  }
+  assert.ok(Math.abs(player.x - 40) <= 3);
+  assert.ok(player.vx === 0);
+  assert.equal(controls.targetX, null);
+});
+
+test("a tap queues one L, R or M jump from held movement and leaves the target alone", () => {
+  for (const [movement, jump] of [[-80, "L"], [80, "R"], [0, "M"]] as const) {
+    const controls = new Controller();
+    const player = resting(64);
+    if (movement) {
+      controls.start(point(180), 0, player.x, SCALE);
+      controls.move(point(180 + movement));
+      controls.end(point(180 + movement), 10);
+    }
+    controls.take(player, 1);
+    const target = controls.targetX;
+    controls.start(point(180, 2), 20, player.x, SCALE);
+    assert.equal(controls.take(player, 2).pressJump, null);
+    controls.end(point(183, 2, 490), 199); // Six design pixels and 179 ms. Vertical travel is ignored.
+    assert.equal(controls.targetX, target);
+    assert.equal(controls.take(player, 3).pressJump, jump);
+    assert.equal(controls.take(player, 4).pressJump, null);
+  }
+});
+
+test("tap distance and duration are strict, and cancel or a second finger cannot queue a jump", () => {
+  const controls = new Controller();
+  const player = resting(64);
+  controls.start(point(180), 0, player.x, SCALE);
+  controls.start(point(150, 2), 1, player.x, SCALE);
+  controls.move(point(240, 2));
+  controls.end(point(150, 2), 30);
+  assert.equal(controls.targetX, null);
+  assert.deepEqual(controls.take(player, 1), NO_INPUT);
+  controls.move(point(184)); // Exactly eight design pixels is neither a drag nor a tap.
+  controls.end(point(180), 40);
+  assert.equal(controls.targetX, null);
+  assert.deepEqual(controls.take(player, 2), NO_INPUT);
+
+  controls.start(point(180), 100, player.x, SCALE);
+  controls.end(point(180), 280);
+  assert.deepEqual(controls.take(player, 3), NO_INPUT);
+  controls.start(point(180), 300, player.x, SCALE);
+  controls.cancel(1);
+  controls.end(point(180), 320);
+  assert.deepEqual(controls.take(player, 4), NO_INPUT);
+});
+
+test("dragging past each edge reanchors the target for immediate reverse movement and never taps", () => {
+  const controls = new Controller();
+  const player = resting(64);
+  controls.start(point(180), 0, player.x, SCALE);
+  controls.move(point(250));
+  assert.equal(controls.targetX, 99);
+  controls.move(point(0));
+  assert.ok(controls.targetX === 0);
+  controls.move(point(2));
+  assert.equal(controls.targetX, 1);
+  controls.move(point(300));
+  assert.equal(controls.targetX, VIEW);
+  controls.move(point(298));
+  assert.equal(controls.targetX, VIEW - 1);
+  controls.end(point(298), 40);
+  assert.equal(controls.take(player, 1).pressJump, null);
+  assert.equal(controls.targetX, VIEW - 1);
+});
+
+test("a tap also supplies the input for the invincible third jump", () => {
+  const controls = new Controller();
+  const player = spawnPlayer(64, 300);
+  player.vy = 0;
+  player.invincible = 60;
+  controls.start(point(180), 0, player.x, SCALE);
+  controls.end(point(180), 30);
+  assert.equal(stepPlayer(player, controls.take(player, 1), 1), true);
+  assert.equal(stepPlayer(player, controls.take(player, 2), 2), false);
+  controls.start(point(180), 100, player.x, SCALE);
+  controls.end(point(180), 130);
+  assert.equal(stepPlayer(player, controls.take(player, 3), 3), true);
+  assert.equal(player.extraJumps, 2);
+});
+
+test("switching schemes clears the target, pressed inputs and any finger from either scheme", () => {
+  const controls = new Controller();
+  const player = resting(64);
+  controls.start(point(180), 0, player.x, SCALE);
+  controls.move(point(240));
+  controls.take(player, 1);
+  controls.keyDown({ code: "KeyW" });
+  controls.setScheme("wheel");
+  controls.move(point(240));
+  controls.end(point(240), 60);
+  assert.equal(controls.targetX, null);
+  assert.deepEqual(controls.take(player, 2), NO_INPUT);
+  controls.start(point(180, 2), 100, player.x, SCALE);
+  controls.move(point(180, 2, 110));
+  controls.setScheme("drag");
+  controls.end(point(180, 2), 130);
+  assert.equal(controls.joystick.id, null);
+  assert.deepEqual(controls.take(player, 3), NO_INPUT);
+  controls.start(point(180, 3), 140, player.x, SCALE);
+  controls.end(point(180, 3), 150);
+  assert.equal(controls.take(player, 4).pressJump, "M");
+});
+
+test("the play step clears the target and finger when the player respawns", () => {
+  const world = createWorld([[50, 600, 0, -1], [0, 92, 0, -5]]);
+  const controls = new Controller();
+  const player = world.player;
+  controls.start(point(180), 0, player.x, SCALE);
+  controls.move(point(220));
+  assert.notEqual(controls.targetX, null);
+  player.state = "dead";
+  player.vy = FALL_CAP;
+  player.y = world.camera + VIEW + DEATH_MARGIN;
+  stepPlay(world, controls);
+  assert.notEqual(world.player, player);
+  controls.move(point(260));
+  controls.end(point(260), 60);
+  assert.equal(controls.targetX, null);
+  assert.deepEqual(controls.take(world.player, world.tick + 1), NO_INPUT);
+});

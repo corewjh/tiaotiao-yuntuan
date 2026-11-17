@@ -6,6 +6,28 @@ type Sound = WorldSound | "ui_tap" | "ui_back";
 const SFX_POOL_SIZE = 8;
 const MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"] as const;
 const MUSIC_KEY = "musicEnabled";
+const WORLD_MUSIC = ["morning", "night", "day", "dusk", "morning", "day", "dusk", "night"] as const;
+type Track = "title" | typeof WORLD_MUSIC[number];
+
+export function musicForWorld(world: number): Track {
+  return WORLD_MUSIC[world - 1];
+}
+
+let bgmPackage: Promise<boolean> | undefined;
+
+function loadBgmPackage() {
+  bgmPackage ??= new Promise<boolean>(resolve => {
+    if (!platform.loadSubpackage) {
+      resolve(false);
+      return;
+    }
+    platform.loadSubpackage({ name: "bgm", success: () => resolve(true), fail: () => resolve(false) });
+  }).catch(() => false).then(loaded => {
+    if (!loaded) bgmPackage = undefined;
+    return loaded;
+  });
+  return bgmPackage;
+}
 
 interface Voice {
   audio: AudioContext;
@@ -15,10 +37,30 @@ interface Voice {
 
 export function createAudio() {
   const bgm = platform.createInnerAudioContext();
-  bgm.src = "audio/bgm_morning.mp3";
   bgm.loop = true;
   bgm.volume = 0.55;
   let musicEnabled = platform.getStorageSync(MUSIC_KEY) !== false;
+  let track: Track = "title";
+  let foreground = true;
+
+  async function setMusic(next: Track) {
+    try {
+      if (track !== next) {
+        track = next;
+        if (bgm.src) bgm.stop();
+      }
+      if (!musicEnabled || !foreground) return;
+      // TODO(verify): Check subpackage BGM playback and silent entry after a download failure on device.
+      if (next !== "morning" && !await loadBgmPackage()) return;
+      if (track !== next || !musicEnabled || !foreground) return;
+      const src = `${next === "morning" ? "audio" : "subpkg_bgm"}/bgm_${next}.mp3`;
+      const changed = bgm.src !== src;
+      if (changed) bgm.src = src;
+      if (changed || bgm.paused) bgm.play();
+    } catch (error) {
+      console.warn("背景音乐播放失败", error);
+    }
+  }
 
   const voices = Array.from({ length: SFX_POOL_SIZE }, (): Voice => {
     const audio = platform.createInnerAudioContext();
@@ -32,14 +74,20 @@ export function createAudio() {
 
   return {
     get musicEnabled() { return musicEnabled; },
+    setMusic,
     startMusic() {
-      if (musicEnabled) bgm.play();
+      foreground = true;
+      void setMusic(track);
+    },
+    suspendMusic() {
+      foreground = false;
+      if (bgm.src) bgm.pause();
     },
     toggleMusic() {
       musicEnabled = !musicEnabled;
       platform.setStorageSync(MUSIC_KEY, musicEnabled);
-      if (musicEnabled) bgm.play();
-      else bgm.pause();
+      if (musicEnabled) void setMusic(track);
+      else if (bgm.src) bgm.pause();
     },
     stopEffects() {
       for (const voice of voices) {

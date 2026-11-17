@@ -1,0 +1,57 @@
+{
+  "image": "atlas_parallax_m2.png",
+  "size": [
+    1536,
+    2048
+  ],
+  "frames": {
+    "bg_cloudtop_clouds": {
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 768,
+        "h": 1024
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "bg_skysea_clouds": {
+      "rect": {
+        "x": 768,
+        "y": 0,
+        "w": 768,
+        "h": 1024
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "bg_desert_clouds": {
+      "rect": {
+        "x": 0,
+        "y": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "bg_storm_clouds": {
+      "rect": {
+        "x": 768,
+        "y": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  }
+}

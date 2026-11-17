@@ -1,40 +1,42 @@
 import { MEDAL_POINTS } from "../core/constants.ts";
 import { isScoreRolling } from "../core/score.ts";
 import type { Settlement } from "../core/types.ts";
+import type { ControlScheme } from "../input/controller.ts";
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
 import { text } from "../render/renderer.ts";
 
-export const LEVELS = ["0", "2", "4", "6"] as const;
-export type Level = typeof LEVELS[number];
 export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover";
-export type Action = "start" | "retry" | "select" | "title" | "music" | "pause" | "resume" | Level;
+export type Action = "start" | "retry" | "select" | "title" | "music" | "pause" | "resume"
+  | "controls" | "closeControls" | "toggleControls" | ControlScheme | number;
 export interface Bubble { x: number; y: number; size: number }
 export const MUSIC_BUBBLE: Bubble = { x: 702, y: 66, size: 84 };
+export const CONTROL_BUBBLE: Bubble = { ...MUSIC_BUBBLE, x: 598 };
 export const PAUSE_BUBBLE: Bubble = { x: 48, y: 45, size: 64 };
 
-interface Button { action: Action; label: string; x: number; y: number; w: number; secondary?: boolean }
+interface MenuBubbles { music: Bubble; control: Bubble; pause: Bubble }
+interface ButtonBox { x: number; y: number; w: number }
+interface Button extends ButtonBox { action: Action; label: string; secondary?: boolean }
 const CENTER = DESIGN_WIDTH / 2;
 const BUTTON_HEIGHT = 92;
+const PAUSE_CONTROL_HEIGHT = 76;
+const PAUSE_CONTROL: ButtonBox = { x: CENTER, y: 475, w: 396 };
+const CONTROL_OPTIONS = [
+  { action: "drag", label: "drag_option", x: CENTER, y: 467, w: 342 },
+  { action: "wheel", label: "wheel_option", x: CENTER, y: 585, w: 342 },
+] as const;
 const START: Button = { action: "start", label: "start", x: CENTER, y: 640, w: 334 };
-const SELECT: Button[] = [
-  { action: "0", label: "level0", x: 225, y: 442, w: 272 },
-  { action: "2", label: "level2", x: 543, y: 442, w: 272 },
-  { action: "4", label: "level4", x: 225, y: 574, w: 272 },
-  { action: "6", label: "level6", x: 543, y: 574, w: 272 },
-  { action: "title", label: "back_title", x: CENTER, y: 714, w: 235, secondary: true },
-];
 const OUTCOME: Button[] = [
   { action: "retry", label: "retry", x: 230, y: 554, w: 254 },
   { action: "select", label: "back_select", x: 538, y: 554, w: 254, secondary: true },
 ];
 const PAUSE: Button[] = [
-  { action: "resume", label: "resume", x: CENTER, y: 452, w: 312 },
-  { action: "retry", label: "restart_level", x: CENTER, y: 574, w: 312, secondary: true },
-  { action: "title", label: "home", x: CENTER, y: 696, w: 312, secondary: true },
+  { action: "resume", label: "resume", x: CENTER, y: 372, w: 312 },
+  { action: "retry", label: "restart_level", x: CENTER, y: 586, w: 312, secondary: true },
+  { action: "title", label: "home", x: CENTER, y: 708, w: 312, secondary: true },
 ];
 const MENU_BUTTONS: Partial<Record<Scene, readonly Button[]>> = {
-  title: [START], select: SELECT, paused: PAUSE,
+  title: [START], paused: PAUSE,
   clear: OUTCOME.map(button => ({ ...button, y: 780 })), gameover: OUTCOME,
 };
 
@@ -42,11 +44,19 @@ function inBubble(x: number, y: number, bubble: Bubble) {
   return Math.hypot(x - bubble.x, y - bubble.y) <= bubble.size / 2;
 }
 
-export function actionAt(scene: Scene, x: number, y: number, music: Bubble, pause: Bubble): Action | undefined {
-  if (scene === "title" && inBubble(x, y, music)) return "music";
-  if (scene === "playing" && inBubble(x, y, pause)) return "pause";
-  return MENU_BUTTONS[scene]?.find(b => Math.abs(x - b.x) <= b.w / 2
-    && Math.abs(y - b.y) <= BUTTON_HEIGHT / 2)?.action;
+function inButton(x: number, y: number, button: ButtonBox, height = BUTTON_HEIGHT) {
+  return Math.abs(x - button.x) <= button.w / 2 && Math.abs(y - button.y) <= height / 2;
+}
+
+export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubbles, controlPanel: boolean): Action | undefined {
+  if (scene === "title") {
+    if (controlPanel) return CONTROL_OPTIONS.find(button => inButton(x, y, button))?.action ?? "closeControls";
+    if (inBubble(x, y, bubbles.music)) return "music";
+    if (inBubble(x, y, bubbles.control)) return "controls";
+  }
+  if (scene === "playing" && inBubble(x, y, bubbles.pause)) return "pause";
+  if (scene === "paused" && inButton(x, y, PAUSE_CONTROL, PAUSE_CONTROL_HEIGHT)) return "toggleControls";
+  return MENU_BUTTONS[scene]?.find(button => inButton(x, y, button))?.action;
 }
 
 export function drawBubble(ctx: CanvasRenderingContext2D, art: Artwork, bubble: Bubble, icon: string) {
@@ -54,7 +64,7 @@ export function drawBubble(ctx: CanvasRenderingContext2D, art: Artwork, bubble: 
   art.sprite(ctx, icon, bubble.x, bubble.y, bubble.size * 0.58);
 }
 
-function drawTitle(ctx: CanvasRenderingContext2D, art: Artwork, time: number) {
+function drawTitle(ctx: CanvasRenderingContext2D, art: Artwork, time: number, scheme: ControlScheme) {
   art.sprite(ctx, "ui_logo", CENTER, 215 + Math.sin(time / 470) * 5, 605);
   art.sprite(ctx, "plat_normal", CENTER, 482, 230);
   const jump = time % 1600 / 1600;
@@ -75,15 +85,31 @@ function drawTitle(ctx: CanvasRenderingContext2D, art: Artwork, time: number) {
   ctx.fillStyle = "#171c44";
   ctx.fillRect(271, 800, 2, 151);
   ctx.fillRect(495, 800, 2, 151);
-  drawRuleStick(ctx, art, 160, false);
-  drawRuleStick(ctx, art, 384, true);
+  if (scheme === "drag") {
+    drawDragRules(ctx, art);
+  } else {
+    drawRuleStick(ctx, art, 160, false);
+    drawRuleStick(ctx, art, 384, true);
+  }
   art.sprite(ctx, "medal_0", 589, 842, 44);
   art.sprite(ctx, "medal_1", 630, 838, 38);
-  for (const [i, [first, second]] of [["move", "move_detail"], ["up", "up_detail"], ["collect", "collect_detail"]].entries()) {
+  const labels = [
+    [scheme === "drag" ? "slide" : "move", "move_detail"],
+    [scheme === "drag" ? "tap" : "up", "up_detail"],
+    ["collect", "collect_detail"],
+  ];
+  for (const [i, [first, second]] of labels.entries()) {
     const x = 160 + 224 * i;
     art.sprite(ctx, `txt_${first}`, x, 913);
     art.sprite(ctx, `txt_${second}`, x, 947);
   }
+}
+
+function drawDragRules(ctx: CanvasRenderingContext2D, art: Artwork) {
+  art.sprite(ctx, "ui_joy_knob", 160, 839, 50);
+  drawRuleArrows(ctx, art, 160, 54, 32);
+  art.sprite(ctx, "ui_joy_base", 384, 839, 75);
+  art.sprite(ctx, "ui_joy_knob", 384, 839, 35);
 }
 
 function drawRuleStick(ctx: CanvasRenderingContext2D, art: Artwork, x: number, up: boolean) {
@@ -93,24 +119,42 @@ function drawRuleStick(ctx: CanvasRenderingContext2D, art: Artwork, x: number, u
     art.sprite(ctx, "ui_joy_dir_center", x, 781, 30);
     return;
   }
+  drawRuleArrows(ctx, art, x, 68, 35);
+}
+
+function drawRuleArrows(ctx: CanvasRenderingContext2D, art: Artwork, x: number, spacing: number, size: number) {
   for (const direction of [-1, 1]) {
     ctx.save();
-    ctx.translate(x + direction * 68, 839);
+    ctx.translate(x + direction * spacing, 839);
     ctx.rotate(direction * Math.PI / 4);
-    art.sprite(ctx, direction < 0 ? "ui_joy_dir_left" : "ui_joy_dir_right", 0, 0, 35);
+    art.sprite(ctx, direction < 0 ? "ui_joy_dir_left" : "ui_joy_dir_right", 0, 0, size);
     ctx.restore();
   }
 }
 
+export function drawControlPanel(ctx: CanvasRenderingContext2D, art: Artwork, scheme: ControlScheme) {
+  art.panel(ctx, 114, 324, 540, 348, "ui_pause_panel");
+  art.sprite(ctx, "txt_controls", CENTER, 386);
+  for (const button of CONTROL_OPTIONS) {
+    const frame = button.action === scheme ? "ui_btn_primary" : "ui_btn_secondary";
+    art.panel(ctx, button.x - button.w / 2, button.y - BUTTON_HEIGHT / 2, button.w, BUTTON_HEIGHT, frame);
+    art.sprite(ctx, `txt_${button.label}`, button.x, button.y);
+  }
+}
+
 export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Scene, titleTime: number,
-                         settlement: Readonly<Settlement> | null) {
+                         settlement: Readonly<Settlement> | null, scheme: ControlScheme) {
   if (scene === "title") {
-    drawTitle(ctx, art, titleTime);
-  } else if (scene === "select") {
-    art.sprite(ctx, "txt_choose", CENTER, 300);
+    drawTitle(ctx, art, titleTime, scheme);
   } else if (scene === "paused") {
-    art.panel(ctx, 68, 242, 632, 538, "ui_pause_panel");
-    art.sprite(ctx, "txt_paused", CENTER, 345);
+    art.panel(ctx, 68, 196, 632, 624, "ui_pause_panel");
+    art.sprite(ctx, "txt_paused", CENTER, 279);
+    const { x, y, w } = PAUSE_CONTROL;
+    art.panel(ctx, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, "ui_btn_secondary");
+    text(ctx, "操控：", x - 115, y, 30);
+    text(ctx, "拖动", x - 24, y, 30, scheme === "drag" ? "#171c44" : "#596579");
+    text(ctx, "⇄", x + 43, y, 32);
+    text(ctx, "轮盘", x + 109, y, 30, scheme === "wheel" ? "#171c44" : "#596579");
   } else if (scene === "clear" && settlement) {
     art.panel(ctx, 61, 207, 646, 668);
     art.sprite(ctx, "txt_clear", CENTER, 297);

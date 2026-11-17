@@ -1,1 +1,1 @@
-// Reserved for later milestones. M1 never loads this subpackage.
+// Audio files are played by the main package after this subpackage loads.

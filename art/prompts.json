@@ -1641,8 +1641,8 @@
     },
     "txt_collect": {
       "kind": "text",
-      "text": "集满50枚",
-      "font_size": 32,
+      "text": "集满 50 颗星星",
+      "font_size": 26,
       "size": [
         176,
         38
@@ -1824,7 +1824,7 @@
     },
     "txt_medal_bonus": {
       "kind": "text",
-      "text": "勋章奖励",
+      "text": "星星奖励",
       "font_size": 34,
       "size": [
         150,
@@ -1863,7 +1863,7 @@
     },
     "txt_collection_done": {
       "kind": "text",
-      "text": "集章任务完成",
+      "text": "星星收集完成",
       "font_size": 30,
       "size": [
         220,
@@ -1876,7 +1876,7 @@
     },
     "txt_collection_open": {
       "kind": "text",
-      "text": "集章任务未完成",
+      "text": "星星收集未完成",
       "font_size": 30,
       "size": [
         238,
@@ -1977,6 +1977,139 @@
         220,
         21
       ]
+    },
+    "txt_controls": {
+      "kind": "text",
+      "text": "操控",
+      "font_size": 31,
+      "size": [72, 40],
+      "anchor": [36, 20]
+    },
+    "txt_drag_option": {
+      "kind": "text",
+      "text": "拖动（单手）",
+      "font_size": 32,
+      "size": [204, 42],
+      "anchor": [102, 21]
+    },
+    "txt_wheel_option": {
+      "kind": "text",
+      "text": "轮盘",
+      "font_size": 34,
+      "size": [84, 42],
+      "anchor": [42, 21]
+    },
+    "txt_slide": {
+      "kind": "text",
+      "text": "左右滑",
+      "font_size": 32,
+      "size": [112, 38],
+      "anchor": [56, 19]
+    },
+    "txt_tap": {
+      "kind": "text",
+      "text": "点一下",
+      "font_size": 32,
+      "size": [112, 38],
+      "anchor": [56, 19]
+    }
+  },
+  "m2Backgrounds": {
+    "bg_cloudtop_sky": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "kind": "sky",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nUse case: stylized-concept. Original backdrop tile for 跳跳云团, a vertical 2D cloud jumping game. The provided icon is a STYLE reference for pastel shading, rounded silhouettes and top-left light only, never depict the mascot, lettering, an island, collectibles, platforms or UI. Low detail, no strong outlines in background layers. Designed for a 768×1024 (3:4 portrait) tile. Keep the middle half horizontally very calm so interactable objects remain readable. Do not give it a frame or vignette.\nAsset type: full-bleed opaque far sky tile; the style prefix's transparency instruction is superseded for this layer. High-altitude silver-white cloudtops at the side edges, a quiet pearl-blue and cool icy-teal upper atmosphere, one faint translucent mint aurora ribbon that stays subtle, light airy feel. Upper and lower edges must return to the same quiet horizontal sky color across the full width, so repeating vertically will be seamless, with no major shapes or bright features within the topmost or bottommost eighth. This is an environment plate, not a poster or a film still."
+    },
+    "bg_cloudtop_clouds": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "kind": "parallax",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nUse case: stylized-concept. Original backdrop tile for 跳跳云团, a vertical 2D cloud jumping game. The provided icon is a STYLE reference for pastel shading, rounded silhouettes and top-left light only, never depict the mascot, lettering, an island, collectibles, platforms or UI. Low detail, no strong outlines in background layers. Designed for a 768×1024 (3:4 portrait) tile. Keep the middle half horizontally very calm so interactable objects remain readable. Do not give it a frame or vignette.\nAsset type: one truly transparent near cloud parallax tile. Wisps of silvery-white cloud frost at the edges, two delicate silver-and-pale lavender rounded cloud banks, sparse, very airy. Only the isolated cloud motifs, with clear alpha between them and around the motifs, especially across middle of the tile and topmost and bottommost eighths. Bias the clouds toward alternating side edges at separate heights so their vertical repetition feels relaxed. Use actual transparent alpha, not a filled sky or painted checkerboard. Keep the whole 3:4 canvas so the parallax coordinates remain reproducible."
+    },
+    "bg_skysea_sky": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "kind": "sky",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nUse case: stylized-concept. Original backdrop tile for 跳跳云团, a vertical 2D cloud jumping game. The provided icon is a STYLE reference for pastel shading, rounded silhouettes and top-left light only, never depict the mascot, lettering, an island, collectibles, platforms or UI. Low detail, no strong outlines in background layers. Designed for a 768×1024 (3:4 portrait) tile. Keep the middle half horizontally very calm so interactable objects remain readable. Do not give it a frame or vignette.\nAsset type: full-bleed opaque far sky tile; the style prefix's transparency instruction is superseded for this layer. A deep marine-blue ocean of cloud waves in the sky, an indigo and cobalt atmospheric gradient, distant softly rounded deep-blue cloud crests and one faint whale-shaped cloud made entirely of vapor, with no eyes, fins as clouds, no character. Upper and lower edges must return to the same quiet horizontal sky color across the full width, so repeating vertically will be seamless, with no major shapes or bright features within the topmost or bottommost eighth. This is an environment plate, not a poster or a film still."
+    },
+    "bg_skysea_clouds": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "kind": "parallax",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nUse case: stylized-concept. Original backdrop tile for 跳跳云团, a vertical 2D cloud jumping game. The provided icon is a STYLE reference for pastel shading, rounded silhouettes and top-left light only, never depict the mascot, lettering, an island, collectibles, platforms or UI. Low detail, no strong outlines in background layers. Designed for a 768×1024 (3:4 portrait) tile. Keep the middle half horizontally very calm so interactable objects remain readable. Do not give it a frame or vignette.\nAsset type: one truly transparent near cloud parallax tile. Soft marine-blue and muted periwinkle ribbons of cloud foam, curling wave-like outlines, with one small softly rounded distant cloud silhouette shaped like a whale with no facial features if needed. Only the isolated cloud motifs, with clear alpha between them and around the motifs, especially across middle of the tile and topmost and bottommost eighths. Bias the clouds toward alternating side edges at separate heights so their vertical repetition feels relaxed. Use actual transparent alpha, not a filled sky or painted checkerboard. Keep the whole 3:4 canvas so the parallax coordinates remain reproducible."
+    },
+    "bg_desert_sky": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "kind": "sky",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nUse case: stylized-concept. Original backdrop tile for 跳跳云团, a vertical 2D cloud jumping game. The provided icon is a STYLE reference for pastel shading, rounded silhouettes and top-left light only, never depict the mascot, lettering, an island, collectibles, platforms or UI. Low detail, no strong outlines in background layers. Designed for a 768×1024 (3:4 portrait) tile. Keep the middle half horizontally very calm so interactable objects remain readable. Do not give it a frame or vignette.\nAsset type: full-bleed opaque far sky tile; the style prefix's transparency instruction is superseded for this layer. A sandy amber and warm peach sky, very distant soft peach sand dunes low and toward the sides, faint horizontal heat shimmer, honey-colored clouds. It is a sky view, not a ground scene. Upper and lower edges must return to the same quiet horizontal sky color across the full width, so repeating vertically will be seamless, with no major shapes or bright features within the topmost or bottommost eighth. This is an environment plate, not a poster or a film still."
+    },
+    "bg_desert_clouds": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "kind": "parallax",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nUse case: stylized-concept. Original backdrop tile for 跳跳云团, a vertical 2D cloud jumping game. The provided icon is a STYLE reference for pastel shading, rounded silhouettes and top-left light only, never depict the mascot, lettering, an island, collectibles, platforms or UI. Low detail, no strong outlines in background layers. Designed for a 768×1024 (3:4 portrait) tile. Keep the middle half horizontally very calm so interactable objects remain readable. Do not give it a frame or vignette.\nAsset type: one truly transparent near cloud parallax tile. A small number of elongated cream and pale peach clouds with softened golden rims, warm amber heat haze as thin strips at the side edges. Only the isolated cloud motifs, with clear alpha between them and around the motifs, especially across middle of the tile and topmost and bottommost eighths. Bias the clouds toward alternating side edges at separate heights so their vertical repetition feels relaxed. Use actual transparent alpha, not a filled sky or painted checkerboard. Keep the whole 3:4 canvas so the parallax coordinates remain reproducible."
+    },
+    "bg_storm_sky": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "kind": "sky",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nUse case: stylized-concept. Original backdrop tile for 跳跳云团, a vertical 2D cloud jumping game. The provided icon is a STYLE reference for pastel shading, rounded silhouettes and top-left light only, never depict the mascot, lettering, an island, collectibles, platforms or UI. Low detail, no strong outlines in background layers. Designed for a 768×1024 (3:4 portrait) tile. Keep the middle half horizontally very calm so interactable objects remain readable. Do not give it a frame or vignette.\nAsset type: full-bleed opaque far sky tile; the style prefix's transparency instruction is superseded for this layer. An atmospheric deep smoky purple thunder sky, pointed cloud peaks at the sides, dark lavender cloud formations and one tiny soft muted distant lightning flicker near a side. Keep the open center medium purple for gameplay readability. Upper and lower edges must return to the same quiet horizontal sky color across the full width, so repeating vertically will be seamless, with no major shapes or bright features within the topmost or bottommost eighth. This is an environment plate, not a poster or a film still."
+    },
+    "bg_storm_clouds": {
+      "size": [
+        768,
+        1024
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "kind": "parallax",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background.\nUse case: stylized-concept. Original backdrop tile for 跳跳云团, a vertical 2D cloud jumping game. The provided icon is a STYLE reference for pastel shading, rounded silhouettes and top-left light only, never depict the mascot, lettering, an island, collectibles, platforms or UI. Low detail, no strong outlines in background layers. Designed for a 768×1024 (3:4 portrait) tile. Keep the middle half horizontally very calm so interactable objects remain readable. Do not give it a frame or vignette.\nAsset type: one truly transparent near cloud parallax tile. Wisps of lavender storm cloud and long smoky violet ridges with softly tapered peaks, understated and muted, without bolts in this layer. Only the isolated cloud motifs, with clear alpha between them and around the motifs, especially across middle of the tile and topmost and bottommost eighths. Bias the clouds toward alternating side edges at separate heights so their vertical repetition feels relaxed. Use actual transparent alpha, not a filled sky or painted checkerboard. Keep the whole 3:4 canvas so the parallax coordinates remain reproducible."
     }
   }
 }

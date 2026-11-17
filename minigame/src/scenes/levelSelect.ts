@@ -1,0 +1,117 @@
+import { LEVELS } from "../core/levels.ts";
+import { missingFinalCollections } from "../core/progress.ts";
+import type { CampaignProgress } from "../core/progress.ts";
+import { backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
+import type { Artwork } from "../render/artwork.ts";
+import { text } from "../render/renderer.ts";
+
+export type SelectAction = number | "previous" | "next" | "title" | "unlockAll" | "closeRequirements";
+export interface Selection {
+  page: number;
+  unlockAll: boolean;
+  showFinalRequirements: boolean;
+}
+
+type Level = typeof LEVELS[number];
+const WORLDS = LEVELS.filter(level => level.stage === 1).map(first => ({
+  name: first.worldName,
+  background: first.background,
+  levels: LEVELS.filter(level => level.world === first.world),
+}));
+
+interface Box { x: number; y: number; w: number; h: number }
+const CENTER = DESIGN_WIDTH / 2;
+const THUMBNAIL = { x: 144, y: 150, w: 480, h: 240 };
+const PREVIOUS = { x: 44, y: 226, w: 88, h: 88 };
+const NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
+const BACK = { x: 252, y: 798, w: 264, h: 82 };
+const UNLOCK = { ...BACK, y: 906, h: 74 };
+const CLOSE = { ...BACK, y: 725 };
+const INK = "#171c44";
+const MUTED = "#495678";
+
+function levelBox(index: number): Box {
+  return { x: 62, y: 418 + index * 120, w: 644, h: 106 };
+}
+
+function inside(box: Box, x: number, y: number) {
+  return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+}
+
+function stageLabel(level: Level) {
+  return `${level.world}-${level.stage}`;
+}
+
+export function selectActionAt(selection: Selection, devBuild: boolean, x: number, y: number): SelectAction | undefined {
+  if (selection.showFinalRequirements) return inside(CLOSE, x, y) ? "closeRequirements" : undefined;
+  if (selection.page > 0 && inside(PREVIOUS, x, y)) return "previous";
+  if (selection.page < WORLDS.length - 1 && inside(NEXT, x, y)) return "next";
+  if (inside(BACK, x, y)) return "title";
+  if (devBuild && inside(UNLOCK, x, y)) return "unlockAll";
+  return WORLDS[selection.page].levels.find((_, index) => inside(levelBox(index), x, y))?.id;
+}
+
+function drawButton(ctx: CanvasRenderingContext2D, art: Artwork, box: Box, label: string, primary = false) {
+  art.panel(ctx, box.x, box.y, box.w, box.h, primary ? "ui_btn_primary" : "ui_btn_secondary");
+  text(ctx, label, box.x + box.w / 2, box.y + box.h / 2, 31);
+}
+
+function drawThumbnail(ctx: CanvasRenderingContext2D, art: Artwork, world: typeof WORLDS[number], page: number) {
+  const { x, y, w, h } = THUMBNAIL;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  const tone = backgroundTone(world.background);
+  const height = w * DESIGN_HEIGHT / DESIGN_WIDTH;
+  const top = y + (h - height) / 4;
+  art.background(ctx, tone, x, top, w, height);
+  art.sprite(ctx, `bg_${tone}_clouds`, x, top, w, height);
+  ctx.fillStyle = "rgba(23,28,68,0.78)";
+  ctx.fillRect(x, y + h - 64, w, 64);
+  text(ctx, world.name, CENTER, y + h - 32, 35, "#ffffff");
+  text(ctx, `${page + 1} / ${WORLDS.length}`, x + w - 62, y + h - 32, 26, "#ffffff");
+  ctx.restore();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = INK;
+  ctx.strokeRect(x, y, w, h);
+}
+
+function drawRequirements(ctx: CanvasRenderingContext2D, art: Artwork, progress: CampaignProgress) {
+  const missing = missingFinalCollections(progress);
+  ctx.fillStyle = "rgba(23,28,68,0.55)";
+  ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+  art.panel(ctx, 62, 180, 644, 652);
+  text(ctx, "最终关尚未解锁", CENTER, 253, 43);
+  text(ctx, `还差 ${missing.length} 关完成星星收集`, CENTER, 324, 30, MUTED);
+  for (const [index, level] of missing.entries()) {
+    text(ctx, stageLabel(level), 174 + index % 4 * 140, 407 + Math.floor(index / 4) * 54, 31);
+  }
+  drawButton(ctx, art, CLOSE, "返回选关", true);
+}
+
+export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, selection: Selection,
+                                progress: CampaignProgress, devBuild: boolean) {
+  const { page, unlockAll, showFinalRequirements } = selection;
+  const world = WORLDS[page];
+  art.sprite(ctx, "txt_choose", CENTER, 88);
+  drawThumbnail(ctx, art, world, page);
+  if (page > 0) drawButton(ctx, art, PREVIOUS, "‹");
+  if (page < WORLDS.length - 1) drawButton(ctx, art, NEXT, "›");
+  for (const [index, level] of world.levels.entries()) {
+    const entry = progress[level.id];
+    const open = entry.unlocked || unlockAll;
+    const { x, y, w, h } = levelBox(index);
+    art.panel(ctx, x, y, w, h, open ? "ui_btn_primary" : "ui_btn_secondary");
+    if (!open) art.sprite(ctx, "ui_lock", 116, y + h / 2, 42);
+    text(ctx, stageLabel(level), 214, y + (level.kind === "boss" ? 40 : h / 2), 42);
+    if (level.kind === "boss") text(ctx, "Boss", 214, y + 77, 26);
+    text(ctx, entry.cleared ? "已过关" : "未过关", 394, y + 33, 30, entry.cleared ? INK : MUTED);
+    text(ctx, entry.collected ? "收集完成" : "收集未完成", 394, y + 72, 27, entry.collected ? INK : MUTED);
+    text(ctx, "最高分", 580, y + 33, 26, MUTED);
+    text(ctx, entry.cleared ? entry.bestScore.toLocaleString("zh-CN") : "—", 580, y + 72, 30);
+  }
+  drawButton(ctx, art, BACK, "回首页");
+  if (devBuild) drawButton(ctx, art, UNLOCK, `全部解锁 ${unlockAll ? "开" : "关"}`, unlockAll);
+  if (showFinalRequirements) drawRequirements(ctx, art, progress);
+}
