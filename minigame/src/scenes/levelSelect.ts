@@ -1,4 +1,5 @@
 import { LEVELS } from "../core/levels.ts";
+import { BOSS_ORDER } from "../core/boss/animation.ts";
 import { missingFinalCollections } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
 import { backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
@@ -104,8 +105,14 @@ export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, sel
     const { x, y, w, h } = levelBox(index);
     art.panel(ctx, x, y, w, h, open ? "ui_btn_primary" : "ui_btn_secondary");
     if (!open) art.sprite(ctx, "ui_lock", 116, y + h / 2, 42);
-    text(ctx, stageLabel(level), 214, y + (level.kind === "boss" ? 40 : h / 2), 42);
-    if (level.kind === "boss") text(ctx, "Boss", 214, y + 77, 26);
+    const portrait = `ui_boss_icon_${BOSS_ORDER[level.world - 1]}`;
+    if (level.kind === "boss" && art.hasSprite(portrait)) {
+      art.sprite(ctx, portrait, 175, y + h / 2, 64);
+      text(ctx, stageLabel(level), 248, y + h / 2, 42);
+    } else {
+      text(ctx, stageLabel(level), 214, y + (level.kind === "boss" ? 40 : h / 2), 42);
+      if (level.kind === "boss") text(ctx, "Boss", 214, y + 77, 26);
+    }
     text(ctx, entry.cleared ? "已过关" : "未过关", 394, y + 33, 30, entry.cleared ? INK : MUTED);
     text(ctx, entry.collected ? "收集完成" : "收集未完成", 394, y + 72, 27, entry.collected ? INK : MUTED);
     text(ctx, "最高分", 580, y + 33, 26, MUTED);

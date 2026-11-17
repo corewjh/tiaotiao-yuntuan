@@ -95,7 +95,7 @@ async function startLevel(id: number) {
       return;
     }
   }
-  await audio.setMusic(musicForWorld(selected.world));
+  void audio.setMusic(musicForWorld(selected.world));
   level = selected;
   world = createWorld(level.rows, undefined, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null);
   world.paused = !visible;
@@ -150,6 +150,8 @@ function choose(action: Action) {
     scene = "select";
     world = null;
     void audio.setMusic("title");
+    // Warm up the portrait atlases in the background. Entering a Boss stage still awaits its assets.
+    void art.loadBoss().catch(() => {});
   } else if (action === "title") {
     scene = "title";
     titleTime = 0;
@@ -304,7 +306,10 @@ function frame(now: number) {
     accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
     for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
       accumulator -= TICK_MS;
+      const wasFighting = world.arena?.phase === "fight";
       stepPlay(world, controls);
+      const fighting = world.arena?.phase === "fight";
+      if (fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
       for (const sound of world.sounds) audio.play(sound);
       if (scene === "playing" && (world.result === "clear" || world.result === "gameover")) {
         if (world.result === "clear" && world.settlement) {

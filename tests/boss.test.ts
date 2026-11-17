@@ -311,7 +311,7 @@ test("all eight arenas register the expected Boss and exactly eight body hits de
     assert.equal(boss.id, id);
     assert.equal(boss.hp, 80);
     for (let hit = 1; hit <= 8; hit++) {
-      const hpBefore = boss.hp;
+      const hpBefore: number = boss.hp;
       for (let age = 0; age < 320 && boss.hp === hpBefore; age++) {
         const box = boss.animation.boxes.find(candidate => candidate.kind === "body");
         world.player.state = box ? "rise" : "standing";

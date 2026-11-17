@@ -10,6 +10,7 @@ import type { Joystick } from "../input/joystick.ts";
 import type { Artwork, Tone } from "./artwork.ts";
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
 import { drawBoss, drawBossHealth } from "./boss.ts";
+import { drawArenaSky } from "./arenaSky.ts";
 
 const SX = DESIGN_WIDTH / VIEW;
 const SY = DESIGN_HEIGHT / VIEW;
@@ -165,7 +166,9 @@ export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Read
   const sky = -wrap(camera * 0.18 - originY, tile);
   const clouds = -wrap(camera * 0.43 - originY, tile);
   for (let y = sky; y < height; y += tile) art.background(ctx, tone, 0, y, width, tile);
+  drawArenaSky(ctx, world.arena, world.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
   for (let y = clouds; y < height; y += tile) art.sprite(ctx, `bg_${tone}_clouds`, 0, y, width, tile);
+  drawArenaSky(ctx, world.arena, world.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
 }
 
 export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>,

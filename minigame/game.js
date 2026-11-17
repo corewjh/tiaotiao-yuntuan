@@ -1317,6 +1317,17 @@
     world2.tick++;
     world2.previousCamera = world2.camera;
     const p = world2.player;
+    if (arena && (entering || fighting) && arena.frames === 0 && p.state !== "dead") {
+      arena.frames = 1;
+      p.px = p.x;
+      p.py = p.y;
+      p.previouslyLanded = p.landed;
+      for (const obj of world2.objects) {
+        obj.px = obj.x;
+        obj.py = obj.y;
+      }
+      return;
+    }
     if (p.invincible > 0) p.invincible--;
     if (p.blink > 0) p.blink--;
     if (world2.extraLifeFlash > 0) world2.extraLifeFlash--;
@@ -1382,7 +1393,8 @@
             world2.sounds.push("clear");
             return;
           }
-          if (++arena.frames > 1) arena.boss.step(world2, true);
+          arena.frames++;
+          arena.boss.step(world2, true);
         } else {
           (_b3 = arena.boss) == null ? void 0 : _b3.step(world2, false);
         }
@@ -3814,6 +3826,57 @@
     ctx2.restore();
   }
 
+  // minigame/src/render/arenaSky.ts
+  var FOCUS = {
+    dandelion: [120, 0],
+    lantern_owl: [240, 50],
+    lotus_bell: [120, 160],
+    conch: [240, 160],
+    gloom_cloud: [60, 0],
+    bubble_whale: [120, 0],
+    hourglass_camel: [60, 0],
+    storm_king: [240, 50]
+  };
+  var INTRO_HIGHLIGHTS = ["#fff2d4", "#f9bfdb"];
+  var DEFEAT_HIGHLIGHTS = ["#392747", "#c54567"];
+  function drawArenaSky(ctx2, arena, tick, width, height, originY, designScale, overClouds) {
+    const boss = arena == null ? void 0 : arena.boss;
+    if (!boss || arena.phase !== "fight") return;
+    const front = boss.id === "dandelion" || boss.id === "hourglass_camel";
+    if (front !== overClouds) return;
+    const red = boss.defeatAge !== null && boss.defeatAge <= 24;
+    if (!red && arena.frames > 20) return;
+    const flash = tick % 4 < 2 ? 0 : 1;
+    ctx2.save();
+    ctx2.globalAlpha = red ? 0.66 : 0.58;
+    ctx2.fillStyle = red ? DEFEAT_HIGHLIGHTS[flash] : INTRO_HIGHLIGHTS[flash];
+    ctx2.fillRect(0, 0, width, height);
+    if (!red) {
+      const [sourceX, sourceY] = FOCUS[boss.id];
+      const x = sourceX * width / ORIGINAL_WIDTH;
+      const y = originY + sourceY * designScale;
+      ctx2.fillStyle = INTRO_HIGHLIGHTS[1 - flash];
+      const ray = (ax, ay, bx, by) => {
+        ctx2.beginPath();
+        ctx2.moveTo(x, y);
+        ctx2.lineTo(ax, ay);
+        ctx2.lineTo(bx, by);
+        ctx2.closePath();
+        ctx2.fill();
+      };
+      for (let i = 0; i <= 2; i++) {
+        const a = 2 * i / 5;
+        const b = (2 * i + 1) / 5;
+        const c = (2 * i + 2) / 5;
+        ray(a * width, 0, b * width, 0);
+        ray(a * width, height, b * width, height);
+        ray(0, b * height, 0, c * height);
+        ray(width, b * height, width, c * height);
+      }
+    }
+    ctx2.restore();
+  }
+
   // minigame/src/render/renderer.ts
   var SX = DESIGN_WIDTH / VIEW;
   var SY = DESIGN_HEIGHT / VIEW;
@@ -3975,7 +4038,9 @@
     const sky = -wrap(camera * 0.18 - originY, tile);
     const clouds = -wrap(camera * 0.43 - originY, tile);
     for (let y = sky; y < height; y += tile) art2.background(ctx2, tone, 0, y, width, tile);
+    drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
     for (let y = clouds; y < height; y += tile) art2.sprite(ctx2, `bg_${tone}_clouds`, 0, y, width, tile);
+    drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
   }
   function drawWorld(ctx2, art2, world2, alpha) {
     var _a3, _b3;
@@ -4128,8 +4193,14 @@
       const { x, y, w, h } = levelBox(index);
       art2.panel(ctx2, x, y, w, h, open ? "ui_btn_primary" : "ui_btn_secondary");
       if (!open) art2.sprite(ctx2, "ui_lock", 116, y + h / 2, 42);
-      text(ctx2, stageLabel(level2), 214, y + (level2.kind === "boss" ? 40 : h / 2), 42);
-      if (level2.kind === "boss") text(ctx2, "Boss", 214, y + 77, 26);
+      const portrait = `ui_boss_icon_${BOSS_ORDER[level2.world - 1]}`;
+      if (level2.kind === "boss" && art2.hasSprite(portrait)) {
+        art2.sprite(ctx2, portrait, 175, y + h / 2, 64);
+        text(ctx2, stageLabel(level2), 248, y + h / 2, 42);
+      } else {
+        text(ctx2, stageLabel(level2), 214, y + (level2.kind === "boss" ? 40 : h / 2), 42);
+        if (level2.kind === "boss") text(ctx2, "Boss", 214, y + 77, 26);
+      }
       text(ctx2, entry.cleared ? "\u5DF2\u8FC7\u5173" : "\u672A\u8FC7\u5173", 394, y + 33, 30, entry.cleared ? INK2 : MUTED);
       text(ctx2, entry.collected ? "\u6536\u96C6\u5B8C\u6210" : "\u6536\u96C6\u672A\u5B8C\u6210", 394, y + 72, 27, entry.collected ? INK2 : MUTED);
       text(ctx2, "\u6700\u9AD8\u5206", 580, y + 33, 26, MUTED);
@@ -4408,7 +4479,7 @@
         return;
       }
     }
-    await audio.setMusic(musicForWorld(selected.world));
+    void audio.setMusic(musicForWorld(selected.world));
     level = selected;
     world = createWorld(level.rows, void 0, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null);
     world.paused = !visible;
@@ -4460,6 +4531,8 @@
       scene = "select";
       world = null;
       void audio.setMusic("title");
+      void art.loadBoss().catch(() => {
+      });
     } else if (action === "title") {
       scene = "title";
       titleTime = 0;
@@ -4604,6 +4677,7 @@
     context.restore();
   }
   function frame(now) {
+    var _a3, _b3;
     requestAnimationFrame(frame);
     if (!visible) return;
     const elapsed = previousTime === void 0 ? 0 : Math.max(0, now - previousTime);
@@ -4613,7 +4687,10 @@
       accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
       for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
         accumulator -= TICK_MS;
+        const wasFighting = ((_a3 = world.arena) == null ? void 0 : _a3.phase) === "fight";
         stepPlay(world, controls);
+        const fighting = ((_b3 = world.arena) == null ? void 0 : _b3.phase) === "fight";
+        if (fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
         for (const sound of world.sounds) audio.play(sound);
         if (scene === "playing" && (world.result === "clear" || world.result === "gameover")) {
           if (world.result === "clear" && world.settlement) {

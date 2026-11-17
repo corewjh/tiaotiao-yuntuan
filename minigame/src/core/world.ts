@@ -81,6 +81,18 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   world.tick++;
   world.previousCamera = world.camera;
   const p = world.player;
+  // x.java:2271–2273,3693–3712. The opening tick of states 15/18 initializes the state.
+  if (arena && (entering || fighting) && arena.frames === 0 && p.state !== "dead") {
+    arena.frames = 1;
+    p.px = p.x;
+    p.py = p.y;
+    p.previouslyLanded = p.landed;
+    for (const obj of world.objects) {
+      obj.px = obj.x;
+      obj.py = obj.y;
+    }
+    return;
+  }
   if (p.invincible > 0) p.invincible--;
   if (p.blink > 0) p.blink--;
   if (world.extraLifeFlash > 0) world.extraLifeFlash--;
@@ -151,8 +163,8 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
           world.sounds.push("clear");
           return;
         }
-        // State 18's first tick initializes the battle without updating the Boss.
-        if (++arena.frames > 1) arena.boss.step(world, true);
+        arena.frames++;
+        arena.boss.step(world, true);
       } else {
         arena.boss?.step(world, false);
       }
