@@ -1,5 +1,5 @@
 import { ORIGINAL_WIDTH } from "../constants.ts";
-import type { World } from "../types.ts";
+import type { Difficulty, World } from "../types.ts";
 import { LanternOwl } from "./lanternOwl.ts";
 
 const SPAWNS = [
@@ -10,7 +10,7 @@ const SPAWNS = [
 export class StormKing extends LanternOwl {
   private summonAge = 0;
 
-  constructor() { super("storm_king"); }
+  constructor(difficulty: Difficulty = "normal") { super(difficulty, "storm_king"); }
 
   protected update(world: World) {
     super.update(world);
@@ -19,6 +19,6 @@ export class StormKing extends LanternOwl {
       const [x, y, end] = SPAWNS[index];
       return [x, y, 11, end];
     });
-    this.summonAge = (this.summonAge + 1) % 160;
+    this.summonAge = (this.summonAge + 1) % this.wait(160);
   }
 }

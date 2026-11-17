@@ -1,4 +1,4 @@
-import type { World } from "../types.ts";
+import type { Difficulty, World } from "../types.ts";
 import { Boss } from "./boss.ts";
 import { Motion } from "./motion.ts";
 import { BubbleShot } from "./projectile.ts";
@@ -12,15 +12,15 @@ export class BubbleWhale extends Boss {
   private restTicks = 16;
   private nextPoint = 0;
 
-  constructor() {
-    super("bubble_whale", 64, -10, "rest");
+  constructor(difficulty: Difficulty = "normal") {
+    super("bubble_whale", 64, -10, "rest", difficulty);
     this.motion.aim(64, 32, 1);
   }
 
   private burst(world: World) {
     // w.java:199–208. Spawn three with at most eight active.
     for (let i = 0; i < 3 && this.projectiles.length < 8; i++) {
-      this.projectiles.push(new BubbleShot(this.x, this.y, world.random));
+      this.projectiles.push(new BubbleShot(this.x, this.y, world.random, this.difficulty));
     }
   }
 
@@ -34,7 +34,7 @@ export class BubbleWhale extends Boss {
     if (this.phase === "entering") {
       if (this.motion.step()) this.phase = "rest";
     } else if (this.phase === "rest") {
-      if (this.restAge++ === this.restTicks) {
+      if (this.restAge++ === this.wait(this.restTicks)) {
         this.burst(world);
         this.phase = "patrol";
         this.nextPoint = 0;

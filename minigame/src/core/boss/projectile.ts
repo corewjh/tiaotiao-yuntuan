@@ -1,4 +1,5 @@
-import type { Player, World } from "../types.ts";
+import { DIFFICULTY } from "../constants.ts";
+import type { Difficulty, Player, World } from "../types.ts";
 import { BOSS_PIXELS_X, BOSS_PIXELS_Y, BUBBLE_ANIMATION, LIGHTNING_ANIMATION } from "./animation.ts";
 import { Motion, randomInt } from "./motion.ts";
 
@@ -7,11 +8,13 @@ export abstract class Projectile {
   py: number;
   protected readonly motion: Motion;
   protected age = 0;
+  protected readonly difficulty: Difficulty;
   abstract kind: string;
   abstract frame: number;
   protected abstract radius: number;
 
-  constructor(x: number, y: number) {
+  constructor(x: number, y: number, difficulty: Difficulty = "normal") {
+    this.difficulty = difficulty;
     this.motion = new Motion(x, y);
     this.px = x;
     this.py = y;
@@ -24,7 +27,8 @@ export abstract class Projectile {
   hits(player: Player) {
     const dx = Math.abs(Math.floor(player.x * BOSS_PIXELS_X) - Math.floor(this.x * BOSS_PIXELS_X));
     const dy = Math.abs(Math.floor(player.y * BOSS_PIXELS_Y) - Math.floor(this.y * BOSS_PIXELS_Y));
-    return dx < this.radius && dy < this.radius;
+    const radius = this.radius * DIFFICULTY[this.difficulty].hazardBox;
+    return dx < radius && dy < radius;
   }
 
   step(world: World) {
@@ -45,11 +49,11 @@ export class Lightning extends Projectile {
     return Math.floor(Math.max(0, this.age - 1) / LIGHTNING_ANIMATION.ticks_per_frame) % LIGHTNING_ANIMATION.frames;
   }
 
-  constructor(x: number, y: number, corner: number) {
-    super(x, y);
+  constructor(x: number, y: number, corner: number, difficulty: Difficulty = "normal") {
+    super(x, y, difficulty);
     const targetX = corner < 2 ? 148 : -20;
     const directionY = corner === 0 || corner === 3 ? 1 : -1;
-    this.motion.aim(targetX, y + directionY * Math.abs(targetX - x), 4);
+    this.motion.aim(targetX, y + directionY * Math.abs(targetX - x), 4 * DIFFICULTY[this.difficulty].projectileSpeed);
   }
 
   protected update() {
@@ -63,8 +67,8 @@ export class BubbleShot extends Projectile {
   protected readonly radius = 15;
   private readonly lifetime: number;
 
-  constructor(x: number, y: number, random: () => number) {
-    super(x, y);
+  constructor(x: number, y: number, random: () => number, difficulty: Difficulty = "normal") {
+    super(x, y, difficulty);
     this.lifetime = randomInt(random, 64, 96);
     this.pickTarget(random);
   }
@@ -74,7 +78,7 @@ export class BubbleShot extends Projectile {
   }
 
   private pickTarget(random: () => number) {
-    this.motion.aim(randomInt(random, 0, 127), randomInt(random, 0, 127), 1228 / 1024);
+    this.motion.aim(randomInt(random, 0, 127), randomInt(random, 0, 127), 1228 / 1024 * DIFFICULTY[this.difficulty].projectileSpeed);
   }
 
   protected update(world: World) {

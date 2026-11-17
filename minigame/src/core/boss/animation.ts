@@ -69,10 +69,10 @@ export class BossAnimation {
   }
 
   // Each step is already in 60 ms ticks, including the source's extra hold tick.
-  tick() {
+  tick(waitScale = 1) {
     if (this.done) return;
     const { steps, loop } = this.data.actions[this.action];
-    if (++this.frameAge < steps[this.stepIndex][1]) return;
+    if (++this.frameAge < Math.trunc(steps[this.stepIndex][1] * waitScale)) return;
     this.frameAge = 0;
     if (this.stepIndex + 1 < steps.length) this.stepIndex++;
     else if (loop) this.stepIndex = 0;

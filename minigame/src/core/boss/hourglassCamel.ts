@@ -1,5 +1,5 @@
 import { objectBox } from "../objects.ts";
-import type { World } from "../types.ts";
+import type { Difficulty, World } from "../types.ts";
 import { HorizontalBoss } from "./horizontalBoss.ts";
 
 const SPAWNS = [[24, 40], [96, 64]] as const;
@@ -8,7 +8,7 @@ const MINION_TYPE = 16;
 export class HourglassCamel extends HorizontalBoss {
   private summonAge = 0;
 
-  constructor() { super("hourglass_camel", 32); }
+  constructor(difficulty: Difficulty = "normal") { super("hourglass_camel", 32, difficulty); }
 
   protected update(world: World) {
     super.update(world);
@@ -17,7 +17,7 @@ export class HourglassCamel extends HorizontalBoss {
       const [x, y] = SPAWNS[index];
       return [x, y, MINION_TYPE, x];
     });
-    this.summonAge = (this.summonAge + 1) % 80;
+    this.summonAge = (this.summonAge + 1) % this.wait(80);
   }
 
   protected updateMinions(world: World) {

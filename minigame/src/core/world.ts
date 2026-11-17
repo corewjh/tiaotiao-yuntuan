@@ -32,10 +32,11 @@ export function createWorld(rows: LevelRows, random = Math.random, boss: BossId 
   // TODO(ask): Confirm the starting framing. x.java:2182 reads original background-map height.
   const camera = Math.max(cameraTop, player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
   const mapHeight = camera - cameraTop + VIEW;
-  const arena = createArena(boss);
-  if (arena?.boss && session.bossHp !== null) arena.boss.hp = session.bossHp;
+  const difficulty = session.difficulty;
+  const arena = createArena(boss, difficulty);
+  if (arena?.boss && session.bossHp !== null) arena.boss.hp = Math.min(session.bossHp, arena.boss.maxHp);
   return {
-    session, arenaCloud: null,
+    session, difficulty, arenaCloud: null,
     character, rows, objects, player, random, goal, autoRiseLine, autoRiseUsed: false,
     arena, finishOnGoalLanding: boss === null && autoRiseLine !== null,
     camera, previousCamera: camera, cameraTop, mapHeight, tick: 0, paused: false,
@@ -57,10 +58,13 @@ function loseLife(world: World) {
   // x.java:3778–3792 re-enters case 13. It reloads the layout and visits
   // the last marked -1/-2/-3 platform (2163–2193), then restarts the clock (2222).
   world.objects = createObjects(world.rows);
+  world.difficulty = world.session.difficulty;
   if (world.arena) {
     if (world.arena.phase === "fight") world.checkpoint = MARKER.upperCheckpoint;
-    resetArena(world.arena);
-    if (world.arena.boss && world.session.bossHp !== null) world.arena.boss.hp = world.session.bossHp;
+    resetArena(world.arena, world.difficulty);
+    if (world.arena.boss && world.session.bossHp !== null) {
+      world.arena.boss.hp = Math.min(world.session.bossHp, world.arena.boss.maxHp);
+    }
   }
   world.player = playerAtMarker(world.objects, world.checkpoint, world.character);
   world.camera = Math.max(world.cameraTop, world.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
@@ -178,8 +182,8 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
     if (arena && world.player.state !== "dead") {
       if (entering) {
         if (arena.frames === ENTRY_FRAME) {
-          arena.boss ??= new arena.create();
-          if (world.session.bossHp !== null) arena.boss.hp = world.session.bossHp;
+          arena.boss ??= new arena.create(world.difficulty);
+          if (world.session.bossHp !== null) arena.boss.hp = Math.min(world.session.bossHp, arena.boss.maxHp);
           arena.phase = "fight";
           arena.frames = 0;
         }

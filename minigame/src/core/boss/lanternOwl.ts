@@ -1,4 +1,4 @@
-import type { World } from "../types.ts";
+import type { Difficulty, World } from "../types.ts";
 import { Boss } from "./boss.ts";
 import { Motion, randomInt } from "./motion.ts";
 import { Lightning } from "./projectile.ts";
@@ -13,9 +13,9 @@ export class LanternOwl extends Boss {
   private volleyLeft = 0;
   private shotDelay = 0;
 
-  constructor(id: "lantern_owl" | "storm_king" = "lantern_owl") {
+  constructor(difficulty: Difficulty = "normal", id: "lantern_owl" | "storm_king" = "lantern_owl") {
     // r.java:70–96,104–137,219–221.
-    super(id, 150, 32, "move");
+    super(id, 150, 32, "move", difficulty);
     this.motion.aim(...CORNERS[0], 4);
   }
 
@@ -33,7 +33,7 @@ export class LanternOwl extends Boss {
     if (this.phase !== "entering") this.bodyEnabled = true;
     if (this.phase !== "volley") {
       if (this.motion.step()) this.startVolley(world);
-    } else if (this.volleyAge >= 32) {
+    } else if (this.volleyAge >= this.wait(32)) {
       if (this.hurtAge === null) {
         this.phase = "moving";
         this.corner = (this.corner + 1) % CORNERS.length;
@@ -43,10 +43,10 @@ export class LanternOwl extends Boss {
       }
     } else if (this.hurtAge === null && this.volleyLeft > 0) {
       if (this.shotDelay === 0) {
-        if (this.projectiles.length < 16) this.projectiles.push(new Lightning(this.x, this.y - 10, this.corner));
+        if (this.projectiles.length < 16) this.projectiles.push(new Lightning(this.x, this.y - 10, this.corner, this.difficulty));
         this.volleyLeft--;
       }
-      this.shotDelay = (this.shotDelay + 1) % 6;
+      this.shotDelay = (this.shotDelay + 1) % this.wait(6);
     }
     if (this.phase === "volley") this.volleyAge++;
     this.x = this.motion.x;

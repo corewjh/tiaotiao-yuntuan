@@ -3,11 +3,13 @@ import type { CharacterProgress } from "../core/characterProgress.ts";
 import { restoreProgress } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
 import type { ControlScheme } from "../input/controller.ts";
+import type { Difficulty } from "../core/types.ts";
 import { platform } from "./wx.ts";
 
 const PROGRESS_KEY = "campaignProgress.v1";
 const CONTROL_SCHEME_KEY = "controlScheme";
 const AUTO_DOUBLE_JUMP_KEY = "autoDoubleJump";
+const DIFFICULTY_KEY = "difficulty";
 const CHARACTER_KEY = "character";
 const UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
 
@@ -36,6 +38,23 @@ export function loadControlScheme(): ControlScheme {
   } catch (error) {
     console.warn("读取操控设置失败", error);
     return "drag";
+  }
+}
+
+export function loadDifficulty(): Difficulty {
+  try {
+    return platform.getStorageSync(DIFFICULTY_KEY) === "easy" ? "easy" : "normal";
+  } catch (error) {
+    console.warn("读取难度设置失败", error);
+    return "normal";
+  }
+}
+
+export function saveDifficulty(difficulty: Difficulty) {
+  try {
+    platform.setStorageSync(DIFFICULTY_KEY, difficulty);
+  } catch (error) {
+    console.warn("保存难度设置失败", error);
   }
 }
 

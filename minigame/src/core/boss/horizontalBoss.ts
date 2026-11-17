@@ -1,4 +1,4 @@
-import type { World } from "../types.ts";
+import type { Difficulty, World } from "../types.ts";
 import { Boss } from "./boss.ts";
 import { Motion } from "./motion.ts";
 
@@ -10,8 +10,8 @@ export abstract class HorizontalBoss extends Boss {
   private waitAge = 0;
   private nextX = 96;
 
-  constructor(id: "gloom_cloud" | "hourglass_camel", height: number) {
-    super(id, 32, -10, "idle");
+  constructor(id: "gloom_cloud" | "hourglass_camel", height: number, difficulty: Difficulty = "normal") {
+    super(id, 32, -10, "idle", difficulty);
     this.height = height;
     this.motion.aim(32, height, 1);
   }
@@ -23,7 +23,7 @@ export abstract class HorizontalBoss extends Boss {
       if (this.motion.step()) this.phase = "waiting";
     } else if (this.phase === "waiting") {
       this.bodyEnabled = true;
-      if (this.waitAge++ === 16) {
+      if (this.waitAge++ === this.wait(16)) {
         this.phase = "patrol";
         this.motion.aim(this.nextX, this.height, 1);
       }

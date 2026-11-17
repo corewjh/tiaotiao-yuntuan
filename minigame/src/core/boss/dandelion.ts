@@ -1,4 +1,4 @@
-import type { Player, World } from "../types.ts";
+import type { Difficulty, Player, World } from "../types.ts";
 import { Boss } from "./boss.ts";
 import { randomInt } from "./motion.ts";
 
@@ -9,9 +9,9 @@ export class Dandelion extends Boss {
   private direction = -1;
   private summonIn = 0;
 
-  constructor() {
+  constructor(difficulty: Difficulty = "normal") {
     // s.java:39–56,66–76,101–127,159–170.
-    super("dandelion", 64, -10, "idle");
+    super("dandelion", 64, -10, "idle", difficulty);
     this.hurtTicks = 21;
     this.deferDefeat = true;
   }
@@ -23,7 +23,7 @@ export class Dandelion extends Boss {
   protected update(world: World) {
     // s.java:130–152 fills the vacant slots immediately, then every 81 updates.
     if (this.summonIn-- === 0) {
-      this.summonIn = 80;
+      this.summonIn = this.wait(80);
       this.spawnMinions(4, () => {
         const y = randomInt(world.random, 50, 80);
         const side = randomInt(world.random, 0, 3);

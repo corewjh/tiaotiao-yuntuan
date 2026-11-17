@@ -1,4 +1,3 @@
-import { BOSS_HP } from "../core/boss/boss.ts";
 import type { Boss } from "../core/boss/boss.ts";
 import { BOSS_DESIGN_SCALE, IMPACT_ANIMATION } from "../core/boss/animation.ts";
 import { VIEW } from "../core/constants.ts";
@@ -92,7 +91,7 @@ export function drawBossHealth(ctx: CanvasRenderingContext2D, art: Artwork, boss
   const start = x - 178 * scale;
   ctx.save();
   ctx.beginPath();
-  ctx.rect(start, y - 22 * scale, 356 * scale * boss.hp / BOSS_HP, 44 * scale);
+  ctx.rect(start, y - 22 * scale, 356 * scale * boss.hp / boss.maxHp, 44 * scale);
   ctx.clip();
   art.sprite(ctx, "ui_boss_hp_fill", start, y, 356 * scale, 44 * scale, boss.flashing);
   ctx.restore();

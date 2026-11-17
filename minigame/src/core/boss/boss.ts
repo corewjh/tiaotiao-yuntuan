@@ -1,13 +1,13 @@
 import { collide, hurt } from "../collide.ts";
-import { PLAYER_BOX_PIXELS } from "../constants.ts";
+import { DIFFICULTY, PLAYER_BOX_PIXELS } from "../constants.ts";
 import { advanceObject, createObject } from "../objects.ts";
 import { knockFromBoss } from "../player.ts";
-import type { Player, StageObject, World } from "../types.ts";
+import type { Difficulty, Player, StageObject, World } from "../types.ts";
 import { BOSS_PIXELS_X, BOSS_PIXELS_Y, BossAnimation, IMPACT_ANIMATION } from "./animation.ts";
 import type { BossBox, BossId } from "./animation.ts";
 import type { Projectile } from "./projectile.ts";
 
-export const BOSS_HP = 60; // TODO(verify): [本作] Bosses start at 60 HP (BOSSES §1).
+export const BOSS_HP = DIFFICULTY.normal.bossHp;
 // i.java:26–43,69–75; q.java:650–652. s.java has its own recovery and exit timing.
 const HIT_DAMAGE = 10;
 const DEFEAT_POINTS = 10_000;
@@ -19,7 +19,9 @@ export abstract class Boss {
   y: number;
   px: number;
   py: number;
-  hp = BOSS_HP;
+  readonly difficulty: Difficulty;
+  readonly maxHp: number;
+  hp: number;
   hurtAge: number | null = null;
   defeatAge: number | null = null;
   exited = false;
@@ -32,7 +34,9 @@ export abstract class Boss {
   readonly minionCollisionScale: number = 1;
   private activeAction: string;
 
-  constructor(id: BossId, x: number, y: number, action: string) {
+  constructor(id: BossId, x: number, y: number, action: string, difficulty: Difficulty = "normal") {
+    this.difficulty = difficulty;
+    this.hp = this.maxHp = DIFFICULTY[difficulty].bossHp;
     this.id = id;
     this.x = this.px = x;
     this.y = this.py = y;
@@ -47,6 +51,15 @@ export abstract class Boss {
 
   // Appendages only deal damage when a subclass exposes an active attack box.
   get hazards(): readonly BossBox[] { return []; }
+
+  get damageHazards(): readonly BossBox[] {
+    const scale = DIFFICULTY[this.difficulty].hazardBox;
+    return this.hazards.map(box => ({ ...box, width: box.width * scale, height: box.height * scale,
+      x: box.x + box.width * (1 - scale) / 2, y: box.y + box.height * (1 - scale) / 2 }));
+  }
+
+  protected wait(ticks: number) { return Math.trunc(ticks * DIFFICULTY[this.difficulty].wait); }
+  protected get animationWaitScale(): number { return 1; }
 
   protected play(action: string) {
     this.activeAction = action;
@@ -79,7 +92,7 @@ export abstract class Boss {
     if (!this.canReceiveContact(p)) return false;
     const bodyBoxes = this.bodyEnabled && this.hurtAge === null
       ? this.animation.boxes.filter(box => box.kind === "body") : [];
-    for (const box of [...bodyBoxes, ...this.hazards]) {
+    for (const box of [...bodyBoxes, ...this.damageHazards]) {
       if (!this.overlaps(p, box)) continue;
       if (box.kind === "hazard" || !attacksBody) hurt(world);
       else {
@@ -137,7 +150,7 @@ export abstract class Boss {
     if (this.exited) return;
     for (const impact of this.impacts) impact.age++;
     this.impacts = this.impacts.filter(impact => impact.age < IMPACT_ANIMATION.frames * IMPACT_ANIMATION.ticks_per_frame);
-    this.animation.tick();
+    this.animation.tick(this.animationWaitScale);
     if (this.hp === 0) {
       if (this.defeatAge === null) this.beginDefeat(world);
       this.updateDefeat(world, this.defeatAge!++);

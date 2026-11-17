@@ -4,20 +4,20 @@ import { selectCharacter, unlockCharacter } from "./core/characterProgress.ts";
 import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
 import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
-import type { World } from "./core/types.ts";
+import type { Difficulty, World } from "./core/types.ts";
 import { createWorld } from "./core/world.ts";
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
-import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadProgress, saveAutoDoubleJump, saveCharacters, saveControlScheme,
-  saveProgress } from "./platform/storage.ts";
+import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadProgress, saveAutoDoubleJump, saveCharacters, saveControlScheme,
+  saveDifficulty, saveProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
 import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
 import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
 import { actionAt, clearContinuation, CONTROL_BUBBLE, drawBubble, drawControlPanel, drawLoading, drawMenu,
-  MUSIC_BUBBLE, PAUSE_BUBBLE } from "./scenes/menu.ts";
+  DIFFICULTY_BUBBLE, drawDifficultySetting, MUSIC_BUBBLE, PAUSE_BUBBLE } from "./scenes/menu.ts";
 import type { Action, Bubble, Scene } from "./scenes/menu.ts";
 import { stepPlay } from "./scenes/play.ts";
 
@@ -39,6 +39,7 @@ let scene: Scene = "loading";
 let level = LEVELS[0];
 let world: World | null = null;
 let levelSession: LevelSession | null = null;
+let difficulty: Difficulty = loadDifficulty();
 let retryLevel: number | null = null;
 let visible = true;
 let controlPanel = false;
@@ -75,8 +76,11 @@ function fitCanvas() {
       || cy + radius + gap <= capsule.top || cy - radius - gap >= capsule.bottom) return bubble;
     return { ...bubble, y: (capsule.bottom + gap + radius - y) / scale };
   }
-  return { ratio, windowWidth, windowHeight, x, y, width, height, scale,
-    music: clearCapsule(MUSIC_BUBBLE), control: clearCapsule(CONTROL_BUBBLE), pause: clearCapsule(PAUSE_BUBBLE) };
+  const music = clearCapsule(MUSIC_BUBBLE);
+  const control = clearCapsule(CONTROL_BUBBLE);
+  return { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control,
+    difficulty: { ...DIFFICULTY_BUBBLE, y: Math.max(music.y, control.y) + 90 },
+    pause: clearCapsule(PAUSE_BUBBLE) };
 }
 screen = fitCanvas();
 platform.onWindowResize?.(() => {
@@ -89,7 +93,7 @@ async function startLevel(id: number) {
   if (!selected || (!progress[id].unlocked && !selection.unlockAll)) return;
   scene = "loading";
   world = null;
-  levelSession = new LevelSession();
+  levelSession = new LevelSession(difficulty);
   retryLevel = null;
   controls.reset();
   if (selected.kind === "boss") {
@@ -130,6 +134,13 @@ function pauseGame() {
 }
 
 function choose(action: Action) {
+  if (action === "toggleDifficulty") {
+    difficulty = difficulty === "normal" ? "easy" : "normal";
+    saveDifficulty(difficulty);
+    if (levelSession) levelSession.difficulty = difficulty;
+    audio.play("ui_tap");
+    return;
+  }
   if (action === "skipSettlement") {
     if (!world?.settlement) return;
     const sound = fastForwardSettlement(world.settlement);
@@ -319,11 +330,12 @@ function render(alpha: number) {
   context.scale(scale, scale);
   if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
   else if (active === "select") drawLevelSelect(context, art, selection, progress, characters, devBuild);
-  else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump);
+  else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump, difficulty);
   if (active === "title") {
     drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
     art.sprite(context, "txt_controls", control.x, control.y);
+    drawDifficultySetting(context, art, screen.difficulty, difficulty, screen.difficulty.height);
     if (controlPanel) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);

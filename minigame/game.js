@@ -103,6 +103,10 @@
   var DEATH_MARGIN = 20;
   var HURT_RUN = RUN / 2;
   var ARENA_CLOUD_TICKS = 10;
+  var DIFFICULTY = {
+    normal: { bossHp: 60, wait: 1, projectileSpeed: 1, hazardBox: 1, gloomSummonTicks: 160 },
+    easy: { bossHp: 40, wait: 1.5, projectileSpeed: 0.75, hazardBox: 0.8, gloomSummonTicks: 240 }
+  };
   var MEDAL_LOSS = 10;
   var SMALL_SCATTER = 4;
   var INITIAL_LIVES = 3;
@@ -192,10 +196,10 @@
       this.done = true;
     }
     // Each step is already in 60 ms ticks, including the source's extra hold tick.
-    tick() {
+    tick(waitScale = 1) {
       if (this.done) return;
       const { steps, loop } = this.data.actions[this.action];
-      if (++this.frameAge < steps[this.stepIndex][1]) return;
+      if (++this.frameAge < Math.trunc(steps[this.stepIndex][1] * waitScale)) return;
       this.frameAge = 0;
       if (this.stepIndex + 1 < steps.length) this.stepIndex++;
       else if (loop) this.stepIndex = 0;
@@ -780,18 +784,18 @@
 
   // minigame/src/core/session.ts
   var LevelSession = class {
-    constructor() {
+    constructor(difficulty2 = "normal") {
       this.bossHp = null;
+      this.difficulty = difficulty2;
     }
   };
 
   // minigame/src/core/boss/boss.ts
-  var BOSS_HP = 60;
+  var BOSS_HP = DIFFICULTY.normal.bossHp;
   var HIT_DAMAGE = 10;
   var DEFEAT_POINTS = 1e4;
   var Boss = class {
-    constructor(id, x, y, action) {
-      this.hp = BOSS_HP;
+    constructor(id, x, y, action, difficulty2 = "normal") {
       this.hurtAge = null;
       this.defeatAge = null;
       this.exited = false;
@@ -802,6 +806,8 @@
       this.deferDefeat = false;
       this.hurtTicks = 32;
       this.minionCollisionScale = 1;
+      this.difficulty = difficulty2;
+      this.hp = this.maxHp = DIFFICULTY[difficulty2].bossHp;
       this.id = id;
       this.x = this.px = x;
       this.y = this.py = y;
@@ -817,6 +823,22 @@
     // Appendages only deal damage when a subclass exposes an active attack box.
     get hazards() {
       return [];
+    }
+    get damageHazards() {
+      const scale = DIFFICULTY[this.difficulty].hazardBox;
+      return this.hazards.map((box) => ({
+        ...box,
+        width: box.width * scale,
+        height: box.height * scale,
+        x: box.x + box.width * (1 - scale) / 2,
+        y: box.y + box.height * (1 - scale) / 2
+      }));
+    }
+    wait(ticks) {
+      return Math.trunc(ticks * DIFFICULTY[this.difficulty].wait);
+    }
+    get animationWaitScale() {
+      return 1;
     }
     play(action) {
       this.activeAction = action;
@@ -841,7 +863,7 @@
       const attacksBody = this.canHitBody(p);
       if (!this.canReceiveContact(p)) return false;
       const bodyBoxes = this.bodyEnabled && this.hurtAge === null ? this.animation.boxes.filter((box) => box.kind === "body") : [];
-      for (const box of [...bodyBoxes, ...this.hazards]) {
+      for (const box of [...bodyBoxes, ...this.damageHazards]) {
         if (!this.overlaps(p, box)) continue;
         if (box.kind === "hazard" || !attacksBody) hurt(world2);
         else {
@@ -892,7 +914,7 @@
       if (this.exited) return;
       for (const impact of this.impacts) impact.age++;
       this.impacts = this.impacts.filter((impact) => impact.age < IMPACT_ANIMATION.frames * IMPACT_ANIMATION.ticks_per_frame);
-      this.animation.tick();
+      this.animation.tick(this.animationWaitScale);
       if (this.hp === 0) {
         if (this.defeatAge === null) this.beginDefeat(world2);
         this.updateDefeat(world2, this.defeatAge++);
@@ -968,8 +990,8 @@
   var SPAWN_X = [-30, -50, 128, 148];
   var PATROL_X = [108, 118, 10, 20];
   var Dandelion = class extends Boss {
-    constructor() {
-      super("dandelion", 64, -10, "idle");
+    constructor(difficulty2 = "normal") {
+      super("dandelion", 64, -10, "idle", difficulty2);
       this.direction = -1;
       this.summonIn = 0;
       this.hurtTicks = 21;
@@ -980,7 +1002,7 @@
     }
     update(world2) {
       if (this.summonIn-- === 0) {
-        this.summonIn = 80;
+        this.summonIn = this.wait(80);
         this.spawnMinions(4, () => {
           const y = randomInt(world2.random, 50, 80);
           const side = randomInt(world2.random, 0, 3);
@@ -1004,8 +1026,9 @@
 
   // minigame/src/core/boss/projectile.ts
   var Projectile = class {
-    constructor(x, y) {
+    constructor(x, y, difficulty2 = "normal") {
       this.age = 0;
+      this.difficulty = difficulty2;
       this.motion = new Motion(x, y);
       this.px = x;
       this.py = y;
@@ -1020,7 +1043,8 @@
     hits(player) {
       const dx = Math.abs(Math.floor(player.x * BOSS_PIXELS_X) - Math.floor(this.x * BOSS_PIXELS_X));
       const dy = Math.abs(Math.floor(player.y * BOSS_PIXELS_Y) - Math.floor(this.y * BOSS_PIXELS_Y));
-      return dx < this.radius && dy < this.radius;
+      const radius = this.radius * DIFFICULTY[this.difficulty].hazardBox;
+      return dx < radius && dy < radius;
     }
     step(world2) {
       this.px = this.x;
@@ -1030,13 +1054,13 @@
     }
   };
   var Lightning = class extends Projectile {
-    constructor(x, y, corner) {
-      super(x, y);
+    constructor(x, y, corner, difficulty2 = "normal") {
+      super(x, y, difficulty2);
       this.kind = "lightning";
       this.radius = 20;
       const targetX = corner < 2 ? 148 : -20;
       const directionY = corner === 0 || corner === 3 ? 1 : -1;
-      this.motion.aim(targetX, y + directionY * Math.abs(targetX - x), 4);
+      this.motion.aim(targetX, y + directionY * Math.abs(targetX - x), 4 * DIFFICULTY[this.difficulty].projectileSpeed);
     }
     get frame() {
       return Math.floor(Math.max(0, this.age - 1) / LIGHTNING_ANIMATION.ticks_per_frame) % LIGHTNING_ANIMATION.frames;
@@ -1046,8 +1070,8 @@
     }
   };
   var BubbleShot = class extends Projectile {
-    constructor(x, y, random) {
-      super(x, y);
+    constructor(x, y, random, difficulty2 = "normal") {
+      super(x, y, difficulty2);
       this.kind = "bubble";
       this.radius = 15;
       this.lifetime = randomInt(random, 64, 96);
@@ -1057,7 +1081,7 @@
       return Math.floor(Math.max(0, this.age - 1) / BUBBLE_ANIMATION.ticks_per_frame) % BUBBLE_ANIMATION.frames;
     }
     pickTarget(random) {
-      this.motion.aim(randomInt(random, 0, 127), randomInt(random, 0, 127), 1228 / 1024);
+      this.motion.aim(randomInt(random, 0, 127), randomInt(random, 0, 127), 1228 / 1024 * DIFFICULTY[this.difficulty].projectileSpeed);
     }
     update(world2) {
       if (this.age > this.lifetime) return true;
@@ -1069,8 +1093,8 @@
   // minigame/src/core/boss/lanternOwl.ts
   var CORNERS = [[32, 32], [32, 96], [96, 96], [96, 32]];
   var LanternOwl = class extends Boss {
-    constructor(id = "lantern_owl") {
-      super(id, 150, 32, "move");
+    constructor(difficulty2 = "normal", id = "lantern_owl") {
+      super(id, 150, 32, "move", difficulty2);
       this.motion = new Motion(150, 32);
       this.corner = 0;
       this.phase = "entering";
@@ -1090,7 +1114,7 @@
       if (this.phase !== "entering") this.bodyEnabled = true;
       if (this.phase !== "volley") {
         if (this.motion.step()) this.startVolley(world2);
-      } else if (this.volleyAge >= 32) {
+      } else if (this.volleyAge >= this.wait(32)) {
         if (this.hurtAge === null) {
           this.phase = "moving";
           this.corner = (this.corner + 1) % CORNERS.length;
@@ -1100,10 +1124,10 @@
         }
       } else if (this.hurtAge === null && this.volleyLeft > 0) {
         if (this.shotDelay === 0) {
-          if (this.projectiles.length < 16) this.projectiles.push(new Lightning(this.x, this.y - 10, this.corner));
+          if (this.projectiles.length < 16) this.projectiles.push(new Lightning(this.x, this.y - 10, this.corner, this.difficulty));
           this.volleyLeft--;
         }
-        this.shotDelay = (this.shotDelay + 1) % 6;
+        this.shotDelay = (this.shotDelay + 1) % this.wait(6);
       }
       if (this.phase === "volley") this.volleyAge++;
       this.x = this.motion.x;
@@ -1124,8 +1148,8 @@
   var VINE_ACTIONS = ["whip_down_right", "whip_up_right", "whip_up_left", "whip_down_left"];
   var LOTUS_REST_TICKS = 6;
   var LotusBell = class extends Boss {
-    constructor() {
-      super("lotus_bell", 64, 82, "sleep");
+    constructor(difficulty2 = "normal") {
+      super("lotus_bell", 64, 82, "sleep", difficulty2);
       this.vine = BossAnimation.lotusVine("whip_down_right");
       this.wakeAge = 0;
       this.attackIndex = 0;
@@ -1140,7 +1164,7 @@
       if (!fighting) return;
       if (!this.bodyEnabled) {
         if (this.animation.action === "sleep") this.play("wake");
-        else if (++this.wakeAge === this.animation.duration) {
+        else if (++this.wakeAge === this.wait(this.animation.duration)) {
           this.bodyEnabled = true;
           this.startAttack();
         }
@@ -1158,7 +1182,7 @@
       }
       this.vine.tick();
       if (this.vine.done) {
-        this.restLeft = LOTUS_REST_TICKS;
+        this.restLeft = this.wait(LOTUS_REST_TICKS);
         this.animation.holdLastFrame();
       }
     }
@@ -1177,8 +1201,8 @@
   var CONCH_RETRACTED_FRAMES = /* @__PURE__ */ new Set([3, 11, 21, 27]);
   var CONCH_HAZARD_SCALE = 0.75;
   var Conch = class extends Boss {
-    constructor() {
-      super("conch", 104, 86, "intro");
+    constructor(difficulty2 = "normal") {
+      super("conch", 104, 86, "intro", difficulty2);
       this.attackSide = 0;
       this.bodyEnabled = true;
     }
@@ -1189,6 +1213,9 @@
         const height = box.height * CONCH_HAZARD_SCALE;
         return { ...box, x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height };
       });
+    }
+    get animationWaitScale() {
+      return this.animation.action !== "hurt" && CONCH_RETRACTED_FRAMES.has(this.animation.frame) ? DIFFICULTY[this.difficulty].wait : 1;
     }
     update() {
       if (!this.animation.done) return;
@@ -1207,8 +1234,8 @@
 
   // minigame/src/core/boss/horizontalBoss.ts
   var HorizontalBoss = class extends Boss {
-    constructor(id, height) {
-      super(id, 32, -10, "idle");
+    constructor(id, height, difficulty2 = "normal") {
+      super(id, 32, -10, "idle", difficulty2);
       this.motion = new Motion(32, -10);
       this.phase = "entering";
       this.waitAge = 0;
@@ -1223,7 +1250,7 @@
         if (this.motion.step()) this.phase = "waiting";
       } else if (this.phase === "waiting") {
         this.bodyEnabled = true;
-        if (this.waitAge++ === 16) {
+        if (this.waitAge++ === this.wait(16)) {
           this.phase = "patrol";
           this.motion.aim(this.nextX, this.height, 1);
         }
@@ -1248,8 +1275,8 @@
   var MINION_X = [24, 64, 104];
   var GLOOM_MINION_COLLISION_SCALE = 0.85;
   var GloomCloud = class extends HorizontalBoss {
-    constructor() {
-      super("gloom_cloud", 48);
+    constructor(difficulty2 = "normal") {
+      super("gloom_cloud", 48, difficulty2);
       this.minionCollisionScale = GLOOM_MINION_COLLISION_SCALE;
       this.summonAge = 0;
       this.attackDelay = null;
@@ -1258,18 +1285,18 @@
     update(world2) {
       super.update(world2);
       if (this.summonAge === 0) this.spawnMinions(MINION_X.length, (i) => [MINION_X[i], 74, 14, MINION_X[i]]);
-      this.summonAge = (this.summonAge + 1) % 160;
+      this.summonAge = (this.summonAge + 1) % DIFFICULTY[this.difficulty].gloomSummonTicks;
     }
     onPatrol(world2) {
       var _a3;
-      (_a3 = this.attackDelay) != null ? _a3 : this.attackDelay = randomInt(world2.random, 32, 80);
+      (_a3 = this.attackDelay) != null ? _a3 : this.attackDelay = randomInt(world2.random, this.wait(32), this.wait(80));
       if (this.attackDelay > 0) this.attackDelay--;
       else if (this.attackLeft > 0) {
         if (this.attackLeft === 16 && this.hurtAge === null) this.play("attack");
         this.attackLeft--;
       } else {
         if (this.hurtAge === null) this.play("idle");
-        this.attackDelay = randomInt(world2.random, 32, 80);
+        this.attackDelay = randomInt(world2.random, this.wait(32), this.wait(80));
         this.attackLeft = 16;
       }
     }
@@ -1278,8 +1305,8 @@
   // minigame/src/core/boss/bubbleWhale.ts
   var WAYPOINTS = [[96, 64], [64, 96], [32, 64], [64, 32]];
   var BubbleWhale = class extends Boss {
-    constructor() {
-      super("bubble_whale", 64, -10, "rest");
+    constructor(difficulty2 = "normal") {
+      super("bubble_whale", 64, -10, "rest", difficulty2);
       this.motion = new Motion(64, -10);
       this.phase = "entering";
       this.restAge = 0;
@@ -1289,7 +1316,7 @@
     }
     burst(world2) {
       for (let i = 0; i < 3 && this.projectiles.length < 8; i++) {
-        this.projectiles.push(new BubbleShot(this.x, this.y, world2.random));
+        this.projectiles.push(new BubbleShot(this.x, this.y, world2.random, this.difficulty));
       }
     }
     aimForNextPoint() {
@@ -1300,7 +1327,7 @@
       if (this.phase === "entering") {
         if (this.motion.step()) this.phase = "rest";
       } else if (this.phase === "rest") {
-        if (this.restAge++ === this.restTicks) {
+        if (this.restAge++ === this.wait(this.restTicks)) {
           this.burst(world2);
           this.phase = "patrol";
           this.nextPoint = 0;
@@ -1337,8 +1364,8 @@
   var SPAWNS = [[24, 40], [96, 64]];
   var MINION_TYPE = 16;
   var HourglassCamel = class extends HorizontalBoss {
-    constructor() {
-      super("hourglass_camel", 32);
+    constructor(difficulty2 = "normal") {
+      super("hourglass_camel", 32, difficulty2);
       this.summonAge = 0;
     }
     update(world2) {
@@ -1347,7 +1374,7 @@
         const [x, y] = SPAWNS[index];
         return [x, y, MINION_TYPE, x];
       });
-      this.summonAge = (this.summonAge + 1) % 80;
+      this.summonAge = (this.summonAge + 1) % this.wait(80);
     }
     updateMinions(world2) {
       const goal = world2.goal;
@@ -1368,8 +1395,8 @@
     [168, 80, Math.trunc(ORIGINAL_WIDTH * 19 / 100)]
   ];
   var StormKing = class extends LanternOwl {
-    constructor() {
-      super("storm_king");
+    constructor(difficulty2 = "normal") {
+      super(difficulty2, "storm_king");
       this.summonAge = 0;
     }
     update(world2) {
@@ -1378,7 +1405,7 @@
         const [x, y, end] = SPAWNS2[index];
         return [x, y, 11, end];
       });
-      this.summonAge = (this.summonAge + 1) % 160;
+      this.summonAge = (this.summonAge + 1) % this.wait(160);
     }
   };
 
@@ -1393,7 +1420,7 @@
     hourglass_camel: HourglassCamel,
     storm_king: StormKing
   };
-  function createArena(id) {
+  function createArena(id, difficulty2 = "normal") {
     if (id === null) return null;
     const create = TYPES[id];
     const presentDuringClimb = id === "lotus_bell";
@@ -1401,15 +1428,15 @@
       phase: "climb",
       frames: 0,
       exitFrames: 0,
-      boss: presentDuringClimb ? new create() : null,
+      boss: presentDuringClimb ? new create(difficulty2) : null,
       create,
       presentDuringClimb
     };
   }
-  function resetArena(arena) {
+  function resetArena(arena, difficulty2 = "normal") {
     arena.phase = "climb";
     arena.frames = arena.exitFrames = 0;
-    arena.boss = arena.presentDuringClimb ? new arena.create() : null;
+    arena.boss = arena.presentDuringClimb ? new arena.create(difficulty2) : null;
   }
   var ENTRY_FRAME = 23;
   var ENTRY_CAMERA_STEP = 3 / BOSS_PIXELS_Y;
@@ -1432,10 +1459,12 @@
     const cameraTop = Math.max(0, top - VIEW);
     const camera = Math.max(cameraTop, player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
     const mapHeight = camera - cameraTop + VIEW;
-    const arena = createArena(boss);
-    if ((arena == null ? void 0 : arena.boss) && session.bossHp !== null) arena.boss.hp = session.bossHp;
+    const difficulty2 = session.difficulty;
+    const arena = createArena(boss, difficulty2);
+    if ((arena == null ? void 0 : arena.boss) && session.bossHp !== null) arena.boss.hp = Math.min(session.bossHp, arena.boss.maxHp);
     return {
       session,
+      difficulty: difficulty2,
       arenaCloud: null,
       character,
       rows,
@@ -1481,10 +1510,13 @@
       return;
     }
     world2.objects = createObjects(world2.rows);
+    world2.difficulty = world2.session.difficulty;
     if (world2.arena) {
       if (world2.arena.phase === "fight") world2.checkpoint = MARKER.upperCheckpoint;
-      resetArena(world2.arena);
-      if (world2.arena.boss && world2.session.bossHp !== null) world2.arena.boss.hp = world2.session.bossHp;
+      resetArena(world2.arena, world2.difficulty);
+      if (world2.arena.boss && world2.session.bossHp !== null) {
+        world2.arena.boss.hp = Math.min(world2.session.bossHp, world2.arena.boss.maxHp);
+      }
     }
     world2.player = playerAtMarker(world2.objects, world2.checkpoint, world2.character);
     world2.camera = Math.max(world2.cameraTop, world2.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
@@ -1594,8 +1626,8 @@
       if (arena && world2.player.state !== "dead") {
         if (entering) {
           if (arena.frames === ENTRY_FRAME) {
-            (_a3 = arena.boss) != null ? _a3 : arena.boss = new arena.create();
-            if (world2.session.bossHp !== null) arena.boss.hp = world2.session.bossHp;
+            (_a3 = arena.boss) != null ? _a3 : arena.boss = new arena.create(world2.difficulty);
+            if (world2.session.bossHp !== null) arena.boss.hp = Math.min(world2.session.bossHp, arena.boss.maxHp);
             arena.phase = "fight";
             arena.frames = 0;
           }
@@ -2071,6 +2103,7 @@
   var PROGRESS_KEY = "campaignProgress.v1";
   var CONTROL_SCHEME_KEY = "controlScheme";
   var AUTO_DOUBLE_JUMP_KEY = "autoDoubleJump";
+  var DIFFICULTY_KEY = "difficulty";
   var CHARACTER_KEY = "character";
   var UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
   function loadCharacters(progress2) {
@@ -2099,6 +2132,21 @@
     } catch (error) {
       console.warn("\u8BFB\u53D6\u64CD\u63A7\u8BBE\u7F6E\u5931\u8D25", error);
       return "drag";
+    }
+  }
+  function loadDifficulty() {
+    try {
+      return platform.getStorageSync(DIFFICULTY_KEY) === "easy" ? "easy" : "normal";
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u96BE\u5EA6\u8BBE\u7F6E\u5931\u8D25", error);
+      return "normal";
+    }
+  }
+  function saveDifficulty(difficulty2) {
+    try {
+      platform.setStorageSync(DIFFICULTY_KEY, difficulty2);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u96BE\u5EA6\u8BBE\u7F6E\u5931\u8D25", error);
     }
   }
   function saveControlScheme(scheme) {
@@ -4787,7 +4835,7 @@
     const start = x - 178 * scale;
     ctx2.save();
     ctx2.beginPath();
-    ctx2.rect(start, y - 22 * scale, 356 * scale * boss.hp / BOSS_HP, 44 * scale);
+    ctx2.rect(start, y - 22 * scale, 356 * scale * boss.hp / boss.maxHp, 44 * scale);
     ctx2.clip();
     art2.sprite(ctx2, "ui_boss_hp_fill", start, y, 356 * scale, 44 * scale, boss.flashing);
     ctx2.restore();
@@ -5215,11 +5263,13 @@
   var MUSIC_BUBBLE = { x: 702, y: 66, size: 84 };
   var CONTROL_BUBBLE = { ...MUSIC_BUBBLE, x: 598 };
   var PAUSE_BUBBLE = { x: 48, y: 45, size: 64 };
+  var DIFFICULTY_BUBBLE = { x: 598, y: 156, w: 292, height: 64 };
   var CENTER2 = DESIGN_WIDTH / 2;
   var BUTTON_HEIGHT = 92;
   var PAUSE_CONTROL_HEIGHT = 76;
   var PAUSE_CONTROL = { x: CENTER2, y: 448, w: 396 };
   var PAUSE_AUTO_JUMP = { x: CENTER2, y: 534, w: 396 };
+  var PAUSE_DIFFICULTY = { x: CENTER2, y: 620, w: 396 };
   var TITLE_AUTO_JUMP = { x: CENTER2, y: 640, w: 396 };
   var CONTROL_OPTIONS = [
     { action: "drag", label: "drag_option", x: CENTER2, y: 425, w: 342 },
@@ -5234,8 +5284,8 @@
   var CLEAR_RETRY = { action: "retry", label: "retry", x: 230, y: 780, w: 254, secondary: true };
   var PAUSE = [
     { action: "resume", label: "resume", x: CENTER2, y: 351, w: 312 },
-    { action: "retry", label: "restart_level", x: CENTER2, y: 629, w: 312, secondary: true },
-    { action: "title", label: "home", x: CENTER2, y: 743, w: 312, secondary: true }
+    { action: "retry", label: "restart_level", x: CENTER2, y: 735, w: 312, secondary: true },
+    { action: "title", label: "home", x: CENTER2, y: 849, w: 312, secondary: true }
   ];
   var MENU_BUTTONS = {
     title: [START],
@@ -5260,7 +5310,7 @@
     return Math.abs(x - button.x) <= button.w / 2 && Math.abs(y - button.y) <= height / 2;
   }
   function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null) {
-    var _a3, _b3, _c;
+    var _a3, _b3, _c, _d;
     if (scene2 === "clear" && clear) {
       const { settlement } = clear;
       if (isScoreRolling(settlement) || shownCrowns(settlement) < settlement.crowns) return "skipSettlement";
@@ -5272,21 +5322,24 @@
       }
       if (inBubble(x, y, bubbles.music)) return "music";
       if (inBubble(x, y, bubbles.control)) return "controls";
+      const difficulty2 = (_c = bubbles.difficulty) != null ? _c : DIFFICULTY_BUBBLE;
+      if (inButton(x, y, difficulty2, difficulty2.height)) return "toggleDifficulty";
     }
     if (scene2 === "playing" && inBubble(x, y, bubbles.pause)) return "pause";
     if (scene2 === "error" && canRetryLoad && inButton(x, y, LOAD_RETRY)) return LOAD_RETRY.action;
     if (scene2 === "paused") {
       if (inButton(x, y, PAUSE_CONTROL, PAUSE_CONTROL_HEIGHT)) return "toggleControls";
       if (inButton(x, y, PAUSE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
+      if (inButton(x, y, PAUSE_DIFFICULTY, PAUSE_CONTROL_HEIGHT)) return "toggleDifficulty";
     }
-    return (_c = menuButtons(scene2, clear).find((button) => inButton(x, y, button))) == null ? void 0 : _c.action;
+    return (_d = menuButtons(scene2, clear).find((button) => inButton(x, y, button))) == null ? void 0 : _d.action;
   }
   function drawBubble(ctx2, art2, bubble, icon) {
     art2.sprite(ctx2, "ui_bubble", bubble.x, bubble.y, bubble.size);
     art2.sprite(ctx2, icon, bubble.x, bubble.y, bubble.size * 0.58);
   }
   function drawTitle(ctx2, art2, time, scheme, autoDoubleJump) {
-    art2.sprite(ctx2, "ui_logo", CENTER2, 215 + Math.sin(time / 470) * 5, 605);
+    art2.sprite(ctx2, "ui_logo", CENTER2, 270 + Math.sin(time / 470) * 5, 560);
     art2.sprite(ctx2, "plat_normal", CENTER2, 482, 230);
     const jump = time % 1600 / 1600;
     const bounce = Math.sin(jump * Math.PI) * 86;
@@ -5356,6 +5409,13 @@
     art2.panel(ctx2, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, frame2);
     text(ctx2, `\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3 ${enabled ? "\u5F00" : "\u5173"}`, x, y, 30);
   }
+  function drawDifficultySetting(ctx2, art2, box, difficulty2, height = PAUSE_CONTROL_HEIGHT) {
+    art2.panel(ctx2, box.x - box.w / 2, box.y - height / 2, box.w, height, "ui_btn_secondary");
+    text(ctx2, "\u96BE\u5EA6\uFF1A", box.x - 94, box.y, 27);
+    text(ctx2, "\u7B80\u5355", box.x - 18, box.y, 27, difficulty2 === "easy" ? "#171c44" : "#596579");
+    text(ctx2, "/", box.x + 31, box.y, 27);
+    text(ctx2, "\u666E\u901A", box.x + 80, box.y, 27, difficulty2 === "normal" ? "#171c44" : "#596579");
+  }
   function drawControlPanel(ctx2, art2, scheme, autoDoubleJump) {
     art2.panel(ctx2, 114, 288, 540, 448, "ui_pause_panel");
     art2.sprite(ctx2, "txt_controls", CENTER2, 345);
@@ -5366,11 +5426,11 @@
     }
     drawAutoJumpSetting(ctx2, art2, TITLE_AUTO_JUMP, autoDoubleJump);
   }
-  function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump) {
+  function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal") {
     if (scene2 === "title") {
       drawTitle(ctx2, art2, titleTime2, scheme, autoDoubleJump);
     } else if (scene2 === "paused") {
-      art2.panel(ctx2, 68, 196, 632, 624, "ui_pause_panel");
+      art2.panel(ctx2, 68, 196, 632, 730, "ui_pause_panel");
       art2.sprite(ctx2, "txt_paused", CENTER2, 252);
       const { x, y, w } = PAUSE_CONTROL;
       art2.panel(ctx2, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, "ui_btn_secondary");
@@ -5379,6 +5439,8 @@
       text(ctx2, "\u21C4", x + 43, y, 32);
       text(ctx2, "\u8F6E\u76D8", x + 109, y, 30, scheme === "wheel" ? "#171c44" : "#596579");
       drawAutoJumpSetting(ctx2, art2, PAUSE_AUTO_JUMP, autoDoubleJump);
+      drawDifficultySetting(ctx2, art2, PAUSE_DIFFICULTY, difficulty2);
+      text(ctx2, "\u4E0B\u6B21\u8FDB\u5173\u6216\u91CD\u751F\u751F\u6548", CENTER2, 677, 25);
     } else if (scene2 === "clear" && clear) {
       const { settlement } = clear;
       const newFriend = visibleNewFriend(settlement);
@@ -5458,6 +5520,7 @@
   var level = LEVELS[0];
   var world = null;
   var levelSession = null;
+  var difficulty = loadDifficulty();
   var retryLevel = null;
   var visible = true;
   var controlPanel = false;
@@ -5494,6 +5557,8 @@
       if (cx + radius + gap <= capsule.left || cx - radius - gap >= capsule.right || cy + radius + gap <= capsule.top || cy - radius - gap >= capsule.bottom) return bubble;
       return { ...bubble, y: (capsule.bottom + gap + radius - y) / scale };
     }
+    const music = clearCapsule(MUSIC_BUBBLE);
+    const control = clearCapsule(CONTROL_BUBBLE);
     return {
       ratio,
       windowWidth,
@@ -5503,8 +5568,9 @@
       width,
       height,
       scale,
-      music: clearCapsule(MUSIC_BUBBLE),
-      control: clearCapsule(CONTROL_BUBBLE),
+      music,
+      control,
+      difficulty: { ...DIFFICULTY_BUBBLE, y: Math.max(music.y, control.y) + 90 },
       pause: clearCapsule(PAUSE_BUBBLE)
     };
   }
@@ -5520,7 +5586,7 @@
     if (!selected || !progress[id].unlocked && !selection.unlockAll) return;
     scene = "loading";
     world = null;
-    levelSession = new LevelSession();
+    levelSession = new LevelSession(difficulty);
     retryLevel = null;
     controls.reset();
     if (selected.kind === "boss") {
@@ -5562,6 +5628,13 @@
     audio.stopEffects();
   }
   function choose(action) {
+    if (action === "toggleDifficulty") {
+      difficulty = difficulty === "normal" ? "easy" : "normal";
+      saveDifficulty(difficulty);
+      if (levelSession) levelSession.difficulty = difficulty;
+      audio.play("ui_tap");
+      return;
+    }
     if (action === "skipSettlement") {
       if (!(world == null ? void 0 : world.settlement)) return;
       const sound = fastForwardSettlement(world.settlement);
@@ -5750,11 +5823,12 @@
     context.scale(scale, scale);
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
     else if (active === "select") drawLevelSelect(context, art, selection, progress, characters, devBuild);
-    else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump);
+    else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump, difficulty);
     if (active === "title") {
       drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
       art.sprite(context, "ui_bubble", control.x, control.y, control.size);
       art.sprite(context, "txt_controls", control.x, control.y);
+      drawDifficultySetting(context, art, screen.difficulty, difficulty, screen.difficulty.height);
       if (controlPanel) {
         context.fillStyle = "rgba(23,28,68,0.38)";
         context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
