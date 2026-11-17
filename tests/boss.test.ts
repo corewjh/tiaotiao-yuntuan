@@ -12,7 +12,7 @@ import { BubbleWhale } from "../minigame/src/core/boss/bubbleWhale.ts";
 import { HourglassCamel } from "../minigame/src/core/boss/hourglassCamel.ts";
 import { StormKing } from "../minigame/src/core/boss/stormKing.ts";
 import type { Boss } from "../minigame/src/core/boss/boss.ts";
-import { FALL_CAP, MARKER } from "../minigame/src/core/constants.ts";
+import { BLINK_TICKS, DEATH_MARGIN, FALL_CAP, HURT_SPEED, MARKER, VIEW } from "../minigame/src/core/constants.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { World } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
@@ -113,16 +113,22 @@ test("death in the arena sends the player to -3 and recreates a full-health Boss
   assert.equal(w.arena?.boss?.hp, 80);
 });
 
-test("unlimited lives preserves the arena's -3 checkpoint and full-health reset", () => {
+test("unlimited stars still costs a life on falling out of the arena and resets the Boss", () => {
   const w = arenaWorld();
   const arena = w.arena!;
-  w.lives = 1;
-  w.unlimitedLives = true;
+  w.lives = 2;
+  w.unlimitedStars = true;
+  w.camera = 0;
   arena.phase = "fight";
+  arena.frames = 1;
   const oldBoss = arena.boss = new Dandelion();
   oldBoss.hp = 20;
-  Object.assign(w.player, { state: "dead", y: w.camera + 200, vy: FALL_CAP });
+  const player = w.player;
+  Object.assign(player, { state: "fall", y: w.camera + VIEW + DEATH_MARGIN, vy: FALL_CAP });
   stepWorld(w, NO_INPUT);
+  assert.equal(player.state, "dead");
+  assert.deepEqual(w.sounds, ["death"]);
+  for (let i = 0; i < 60 && w.player === player; i++) stepWorld(w, NO_INPUT);
   assert.equal(w.lives, 1);
   assert.equal(w.checkpoint, MARKER.upperCheckpoint);
   assert.equal(w.player.y, 324);
@@ -133,6 +139,26 @@ test("unlimited lives preserves the arena's -3 checkpoint and full-health reset"
   for (let i = 0; i < 23; i++) stepWorld(w, NO_INPUT);
   assert.notEqual(arena.boss, oldBoss);
   assert.equal(w.arena?.boss?.hp, 80);
+});
+
+test("unlimited stars keeps 0 or 15 stars on Boss projectile contact", () => {
+  for (const medals of [0, 15]) {
+    const w = arenaWorld("lantern_owl");
+    const arena = w.arena!;
+    arena.phase = "fight";
+    arena.frames = 1;
+    const boss = arena.boss = new LanternOwl();
+    boss.projectiles.push(new Lightning(64, 60, 0));
+    w.camera = 0;
+    w.unlimitedStars = true;
+    w.medals = medals;
+    Object.assign(w.player, { state: "fall", x: 64, y: 60, vy: 1 });
+    stepWorld(w, NO_INPUT);
+    assert.equal(w.medals, medals);
+    assert.deepEqual([w.player.state, w.player.vy, w.player.blink], ["hurt", HURT_SPEED, BLINK_TICKS]);
+    assert.deepEqual(w.coins, []);
+    assert.deepEqual(w.sounds, ["hurt"]);
+  }
 });
 
 test("Dandelion arrives at y=34, reverses beyond x=25 and refills four type-10 slots after 81 ticks", () => {

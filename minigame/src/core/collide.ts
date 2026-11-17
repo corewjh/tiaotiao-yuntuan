@@ -20,18 +20,20 @@ export function enterDeath(world: World) {
 }
 
 export function hurt(world: World) {
-  if (world.medals === 0) {
+  if (world.medals === 0 && !world.unlimitedStars) {
     enterDeath(world);
     return;
   }
   const p = world.player;
-  scatterMedals(world, world.medals >= MEDAL_LOSS ? MEDAL_LOSS : SMALL_SCATTER);
-  world.medals = Math.max(0, world.medals - MEDAL_LOSS);
   p.state = "hurt";
   p.vy = HURT_SPEED;
   p.blink = BLINK_TICKS;
   p.age = 0;
-  world.sounds.push("hurt", "medal_scatter");
+  world.sounds.push("hurt");
+  if (world.unlimitedStars) return;
+  scatterMedals(world, world.medals >= MEDAL_LOSS ? MEDAL_LOSS : SMALL_SCATTER);
+  world.medals = Math.max(0, world.medals - MEDAL_LOSS);
+  world.sounds.push("medal_scatter");
 }
 
 function land(world: World, obj: StageObject) {

@@ -30,7 +30,7 @@ const audio = createAudio();
 const devKeyboard = useDevKeyboard();
 const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
 const progress = loadProgress();
-const selection: Selection = { page: 0, unlockAll: false, unlimitedLives: false, showFinalRequirements: false };
+const selection: Selection = { page: 0, unlockAll: false, unlimitedStars: false, showFinalRequirements: false };
 let scene: Scene = "loading";
 let level = LEVELS[0];
 let world: World | null = null;
@@ -99,7 +99,7 @@ async function startLevel(id: number) {
   void audio.setMusic(musicForWorld(selected.world));
   level = selected;
   world = createWorld(level.rows, undefined, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null);
-  world.unlimitedLives = devBuild && selection.unlimitedLives;
+  world.unlimitedStars = devBuild && selection.unlimitedStars;
   world.paused = !visible;
   scene = "playing";
   accumulator = 0;
@@ -175,8 +175,8 @@ function chooseStage(action: SelectAction) {
     selection.page += action === "next" ? 1 : -1;
   } else if (action === "unlockAll") {
     selection.unlockAll = !selection.unlockAll;
-  } else if (action === "unlimitedLives") {
-    selection.unlimitedLives = !selection.unlimitedLives;
+  } else if (action === "unlimitedStars") {
+    selection.unlimitedStars = !selection.unlimitedStars;
   } else if (action === "closeRequirements") {
     selection.showFinalRequirements = false;
   } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
