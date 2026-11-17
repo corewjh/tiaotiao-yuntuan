@@ -1,0 +1,30 @@
+import { BOSS_HP } from "../core/boss/boss.ts";
+import type { Boss } from "../core/boss/boss.ts";
+import { VIEW } from "../core/constants.ts";
+import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
+import type { Artwork } from "./artwork.ts";
+
+export function drawBoss(ctx: CanvasRenderingContext2D, art: Artwork, boss: Boss, camera: number, alpha: number) {
+  if (boss.exited) return;
+  const x = (boss.px + (boss.x - boss.px) * alpha) * DESIGN_WIDTH / VIEW;
+  const y = (boss.py + (boss.y - boss.py) * alpha - camera) * DESIGN_HEIGHT / VIEW;
+  const { frame, action } = boss.animation;
+  const sprite = action === "hurt" ? "hurt" : `idle_${frame}`;
+  art.sprite(ctx, `boss_${boss.id}_${sprite}`, x, y, undefined, undefined, boss.flashing);
+}
+
+export function drawBossHealth(ctx: CanvasRenderingContext2D, art: Artwork, boss: Boss) {
+  const x = DESIGN_WIDTH / 2;
+  const y = 140;
+  const scale = 0.76;
+  art.sprite(ctx, "ui_boss_hp_track", x, y, 410 * scale, 125 * scale, boss.flashing);
+  art.sprite(ctx, "ui_boss_hp_icon", x - 195 * scale, y, 61 * scale, 45 * scale, boss.flashing);
+  if (boss.hp === 0) return;
+  const start = x - 178 * scale;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(start, y - 22 * scale, 356 * scale * boss.hp / BOSS_HP, 44 * scale);
+  ctx.clip();
+  art.sprite(ctx, "ui_boss_hp_fill", start, y, 356 * scale, 44 * scale, boss.flashing);
+  ctx.restore();
+}

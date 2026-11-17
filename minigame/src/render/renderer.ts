@@ -9,6 +9,7 @@ import type { Player, StageObject, World } from "../core/types.ts";
 import type { Joystick } from "../input/joystick.ts";
 import type { Artwork, Tone } from "./artwork.ts";
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
+import { drawBoss, drawBossHealth } from "./boss.ts";
 
 const SX = DESIGN_WIDTH / VIEW;
 const SY = DESIGN_HEIGHT / VIEW;
@@ -173,6 +174,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
 
   const p = world.player;
   for (const obj of world.objects) drawObject(ctx, art, obj, camera, alpha, p.state === "rise", world.tick);
+  const boss = world.arena?.boss;
+  if (boss) drawBoss(ctx, art, boss, camera, alpha);
   const x = tween(p.px, p.x, alpha) * SX;
   const landingOffset = p.state === "rise" ? LAND_BASE : PLATFORM_OFFSET + LAND_BASE;
   const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
@@ -190,6 +193,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   }
   effects(ctx, art, world, alpha);
   hud(ctx, art, world, camera);
+  if (boss && world.arena?.phase === "fight" && !boss.exited) drawBossHealth(ctx, art, boss);
 }
 
 export function drawDragTarget(ctx: CanvasRenderingContext2D, targetX: number) {

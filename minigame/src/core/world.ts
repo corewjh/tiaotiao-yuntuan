@@ -8,6 +8,8 @@ import { advanceObject, createObjects, isPlatform, objectBox } from "./objects.t
 import { spawnPlayer, stepPlayer } from "./player.ts";
 import { advanceSettlement, scoreOnClear } from "./score.ts";
 import type { InputSnapshot, LevelRows, World } from "./types.ts";
+import type { BossId } from "./boss/animation.ts";
+import { BOSS_EXIT_FRAMES, createArena, ENTRY_CAMERA_STEP, ENTRY_FRAME, resetArena } from "./boss/arena.ts";
 
 function playerAtMarker(objects: World["objects"], marker: number) {
   const platform = objects.find(obj => obj.type === OBJECT.platform && obj.param === marker);
@@ -16,7 +18,7 @@ function playerAtMarker(objects: World["objects"], marker: number) {
   return spawnPlayer(platform.x + Math.floor(width / 2), platform.y + LAND_BASE);
 }
 
-export function createWorld(rows: LevelRows, random = Math.random, boss = false): World {
+export function createWorld(rows: LevelRows, random = Math.random, boss: BossId | null = null): World {
   const objects = createObjects(rows);
   const player = playerAtMarker(objects, MARKER.start);
   // x.java:2219–2220 and 3166–3172 pick the first -5 marker, including disappearing platforms.
@@ -29,7 +31,7 @@ export function createWorld(rows: LevelRows, random = Math.random, boss = false)
   const mapHeight = camera - cameraTop + VIEW;
   return {
     rows, objects, player, random, goal, autoRiseLine, autoRiseUsed: false,
-    finishOnGoalLanding: !boss && autoRiseLine !== null,
+    arena: createArena(boss), finishOnGoalLanding: boss === null && autoRiseLine !== null,
     camera, previousCamera: camera, cameraTop, mapHeight, tick: 0, paused: false,
     checkpoint: MARKER.start, result: "playing", lives: INITIAL_LIVES, medals: 0,
     seconds: INITIAL_SECONDS, score: 0, finishFrames: 0, settlement: null, medalChain: 0, enemyChain: 0,
@@ -47,6 +49,10 @@ function loseLife(world: World) {
   // x.java:3778–3792 re-enters case 13. It reloads the layout and visits
   // the last marked -1/-2/-3 platform (2163–2193), then restarts the clock (2222).
   world.objects = createObjects(world.rows);
+  if (world.arena) {
+    if (world.arena.phase === "fight") world.checkpoint = MARKER.upperCheckpoint;
+    resetArena(world.arena);
+  }
   world.player = playerAtMarker(world.objects, world.checkpoint);
   world.camera = Math.max(world.cameraTop, world.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
   world.previousCamera = world.camera;
@@ -69,6 +75,9 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   }
   if (world.result === "gameover") return;
   const finishing = world.result === "finishing";
+  const arena = world.arena;
+  const entering = arena?.phase === "entry";
+  const fighting = arena?.phase === "fight";
   world.tick++;
   world.previousCamera = world.camera;
   const p = world.player;
@@ -77,8 +86,9 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   if (world.extraLifeFlash > 0) world.extraLifeFlash--;
   advanceEffects(world);
   for (const obj of world.objects) advanceObject(obj, world.camera);
+  if (entering && ++arena.frames > 1) world.camera = Math.max(world.cameraTop, world.camera - ENTRY_CAMERA_STEP);
 
-  if (!finishing && world.tick % TICKS_PER_SECOND === 0 && world.seconds > 0) {
+  if (!finishing && !entering && world.tick % TICKS_PER_SECOND === 0 && world.seconds > 0) {
     world.seconds--;
     if (world.seconds === 0 && p.state !== "dead") {
       p.px = p.x;
@@ -102,9 +112,13 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
     collide(world);
     if (world.player.state !== "dead") {
       if (!finishing && !world.finishOnGoalLanding && world.goal !== null && p.y < world.goal) {
-        // TODO(boss): Boss stages will enter their arena sequence here in M2.1 step 2.
-        world.result = "finishing";
-        world.sounds.push("clear");
+        if (!arena) {
+          world.result = "finishing";
+          world.sounds.push("clear");
+        } else if (arena.phase === "climb") {
+          arena.phase = "entry";
+          arena.frames = 0;
+        }
       }
       if (p.state === "autoRise") {
         // q.java case 13 checks the camera from the preceding update and keeps the saved vertical speed.
@@ -112,7 +126,8 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
           p.state = "fall";
           p.age = p.heldGravity = 0;
         }
-      } else if (world.result === "playing" && world.goal !== null && world.autoRiseLine !== null && !world.autoRiseUsed
+      } else if (world.result === "playing" && (!arena || arena.phase === "climb")
+        && world.goal !== null && world.autoRiseLine !== null && !world.autoRiseUsed
         && p.py >= world.autoRiseLine && p.y < world.autoRiseLine && p.y > world.goal) {
         p.state = "autoRise";
         p.age = 0;
@@ -121,6 +136,24 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
       }
       world.camera = Math.max(world.cameraTop, Math.min(world.camera, p.y - VIEW * CAMERA_LINE));
       if (p.y > world.camera + VIEW + DEATH_MARGIN) enterDeath(world);
+    }
+    if (arena && world.player.state !== "dead") {
+      if (entering) {
+        if (arena.frames === ENTRY_FRAME) {
+          arena.boss = new arena.create();
+          arena.phase = "fight";
+          arena.frames = 0;
+        }
+      } else if (fighting && arena.boss) {
+        if (arena.boss.exited && ++arena.exitFrames === BOSS_EXIT_FRAMES) {
+          world.result = "clear";
+          world.settlement = scoreOnClear(world.score, world.medals, world.seconds);
+          world.sounds.push("clear");
+          return;
+        }
+        // State 18's first tick initializes the battle without updating the Boss.
+        if (++arena.frames > 1) arena.boss.step(world, true);
+      }
     }
   }
 

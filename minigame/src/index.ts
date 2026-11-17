@@ -1,4 +1,5 @@
 import { LEVELS } from "./core/levels.ts";
+import { BOSS_ORDER } from "./core/boss/animation.ts";
 import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
 import { fastForwardSettlement } from "./core/score.ts";
@@ -32,6 +33,7 @@ const selection: Selection = { page: 0, unlockAll: false, showFinalRequirements:
 let scene: Scene = "loading";
 let level = LEVELS[0];
 let world: World | null = null;
+let retryLevel: number | null = null;
 let visible = true;
 let controlPanel = false;
 let titleTime = 0;
@@ -81,10 +83,21 @@ async function startLevel(id: number) {
   if (!selected || (!progress[id].unlocked && !selection.unlockAll)) return;
   scene = "loading";
   world = null;
+  retryLevel = null;
   controls.reset();
+  if (selected.kind === "boss") {
+    try {
+      await art.loadBoss();
+    } catch (error) {
+      console.warn("Boss 素材加载失败", error);
+      retryLevel = id;
+      scene = "error";
+      return;
+    }
+  }
   await audio.setMusic(musicForWorld(selected.world));
   level = selected;
-  world = createWorld(level.rows, undefined, level.kind === "boss");
+  world = createWorld(level.rows, undefined, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null);
   world.paused = !visible;
   scene = "playing";
   accumulator = 0;
@@ -143,7 +156,7 @@ function choose(action: Action) {
     world = null;
     void audio.setMusic("title");
   } else {
-    void startLevel(action === "retry" ? level.id : action);
+    void startLevel(action === "retry" ? retryLevel ?? level.id : action);
   }
 }
 
@@ -176,7 +189,7 @@ platform.onTouchStart(({ changedTouches }) => {
       }
       continue;
     }
-    const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel);
+    const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel, retryLevel !== null);
     if (action) {
       choose(action);
       return;
@@ -265,7 +278,7 @@ function render(alpha: number) {
   context.save();
   context.translate(x, y);
   context.scale(scale, scale);
-  if (active === "loading" || active === "error") drawLoading(context, art, active);
+  if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
   else if (active === "select") drawLevelSelect(context, art, selection, progress, devBuild);
   else drawMenu(context, art, active, titleTime, world?.settlement ?? null, controls.scheme);
   if (active === "title") {

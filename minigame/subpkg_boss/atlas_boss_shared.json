@@ -1,0 +1,105 @@
+{
+  "image": "atlas_boss_shared.png",
+  "size": [
+    826,
+    316
+  ],
+  "frames": {
+    "boss_shot_lightning_0": {
+      "rect": {
+        "x": 2,
+        "y": 2,
+        "w": 138,
+        "h": 138
+      },
+      "anchor": {
+        "x": 69,
+        "y": 69
+      }
+    },
+    "boss_shot_lightning_1": {
+      "rect": {
+        "x": 142,
+        "y": 2,
+        "w": 138,
+        "h": 138
+      },
+      "anchor": {
+        "x": 69,
+        "y": 69
+      }
+    },
+    "boss_shot_lightning_2": {
+      "rect": {
+        "x": 282,
+        "y": 2,
+        "w": 138,
+        "h": 138
+      },
+      "anchor": {
+        "x": 69,
+        "y": 69
+      }
+    },
+    "boss_shot_bubble_0": {
+      "rect": {
+        "x": 422,
+        "y": 2,
+        "w": 112,
+        "h": 96
+      },
+      "anchor": {
+        "x": 56,
+        "y": 48
+      }
+    },
+    "boss_shot_bubble_1": {
+      "rect": {
+        "x": 536,
+        "y": 2,
+        "w": 112,
+        "h": 96
+      },
+      "anchor": {
+        "x": 56,
+        "y": 48
+      }
+    },
+    "ui_boss_hp_track": {
+      "rect": {
+        "x": 2,
+        "y": 142,
+        "w": 410,
+        "h": 125
+      },
+      "anchor": {
+        "x": 205,
+        "y": 62.5
+      }
+    },
+    "ui_boss_hp_fill": {
+      "rect": {
+        "x": 414,
+        "y": 142,
+        "w": 356,
+        "h": 44
+      },
+      "anchor": {
+        "x": 0,
+        "y": 22
+      }
+    },
+    "ui_boss_hp_icon": {
+      "rect": {
+        "x": 2,
+        "y": 269,
+        "w": 61,
+        "h": 45
+      },
+      "anchor": {
+        "x": 30.5,
+        "y": 22.5
+      }
+    }
+  }
+}

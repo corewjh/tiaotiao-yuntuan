@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { BossAnimation } from "../minigame/src/core/boss/animation.ts";
+import { Dandelion } from "../minigame/src/core/boss/dandelion.ts";
+import { FALL_CAP, MARKER } from "../minigame/src/core/constants.ts";
+import { NO_INPUT } from "../minigame/src/core/types.ts";
+import type { World } from "../minigame/src/core/types.ts";
+import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
+
+function arenaWorld() {
+  return createWorld([[25, 500, 0, -1], [45, 322, 0, -3], [0, 282, 0, -4], [0, 112, 0, -5]],
+    () => 0.5, "dandelion");
+}
+
+function tickBoss(boss: Dandelion, world: World, count: number) {
+  for (let i = 0; i < count; i++) boss.step(world, true);
+}
+
+function putPlayerAtBoss(world: World, boss: Dandelion, rising: boolean) {
+  Object.assign(world.player, {
+    x: boss.x, y: boss.y - 3, vx: 4, state: rising ? "rise" : "fall", landed: false,
+  });
+}
+
+test("Boss animation uses the source duration, loops, and holds the final non-looping frame", () => {
+  const idle = BossAnimation.body("dandelion", "idle");
+  for (const frame of [0, 1, 2, 3, 0]) {
+    assert.equal(idle.frame, frame);
+    assert.equal(idle.done, false);
+    idle.tick();
+  }
+  const intro = BossAnimation.body("conch", "intro");
+  intro.tick();
+  assert.equal(intro.frame, 0);
+  intro.tick();
+  assert.equal(intro.frame, 1);
+  for (let i = 0; i < 6; i++) intro.tick();
+  assert.equal(intro.done, true);
+  intro.tick();
+  assert.equal(intro.frame, 3);
+});
+
+test("Boss body damages a falling player and an ascending hit sets E=8", () => {
+  const w = arenaWorld();
+  const boss = new Dandelion();
+  tickBoss(boss, w, 23);
+  w.medals = 10;
+  putPlayerAtBoss(w, boss, false);
+  boss.step(w, true);
+  assert.equal(w.player.state, "hurt");
+  assert.equal(w.medals, 0);
+  assert.equal(boss.hp, 80);
+
+  putPlayerAtBoss(w, boss, true);
+  boss.step(w, true);
+  assert.equal(boss.hp, 70);
+  assert.equal(w.player.bossKnock?.E, 8);
+  assert.equal(w.player.vx, -6);
+  putPlayerAtBoss(w, boss, true);
+  tickBoss(boss, w, 20);
+  assert.equal(boss.hp, 70);
+});
+
+test("Dandelion starts at 80, is defeated in eight hits, and awards exactly 10000 before exit", () => {
+  const w = arenaWorld();
+  const boss = new Dandelion();
+  tickBoss(boss, w, 23);
+  assert.equal(boss.hp, 80);
+  for (let hit = 1; hit <= 8; hit++) {
+    w.player.x = 128;
+    if (hit > 1) tickBoss(boss, w, 20);
+    putPlayerAtBoss(w, boss, true);
+    boss.step(w, true);
+    assert.equal(boss.hp, 80 - 10 * hit);
+  }
+  const arena = w.arena!;
+  arena.phase = "fight";
+  arena.frames = 1;
+  arena.boss = boss;
+  Object.assign(w.player, { x: 12, y: 70, state: "standing" });
+  for (let i = 0; i < 120 && !w.settlement; i++) stepWorld(w, NO_INPUT);
+  assert.equal(w.result, "clear");
+  assert.equal(boss.exited, true);
+  assert.equal(w.settlement?.processScore, 10_000);
+});
+
+test("death in the arena sends the player to -3 and recreates a full-health Boss", () => {
+  const w = arenaWorld();
+  const arena = w.arena!;
+  arena.phase = "fight";
+  const oldBoss = arena.boss = new Dandelion();
+  oldBoss.hp = 10;
+  Object.assign(w.player, { state: "dead", y: w.camera + 200, vy: FALL_CAP });
+  stepWorld(w, NO_INPUT);
+  assert.equal(w.checkpoint, MARKER.upperCheckpoint);
+  assert.equal(w.player.y, 324);
+  assert.equal(arena.phase, "climb");
+  assert.equal(arena.boss, null);
+  Object.assign(w.player, { y: 110, vy: -5, state: "autoRise" });
+  stepWorld(w, NO_INPUT);
+  for (let i = 0; i < 23; i++) stepWorld(w, NO_INPUT);
+  assert.notEqual(arena.boss, oldBoss);
+  assert.equal(w.arena?.boss?.hp, 80);
+});

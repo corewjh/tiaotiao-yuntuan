@@ -36,11 +36,36 @@ export function spawnPlayer(x: number, y: number): Player {
   return player;
 }
 
+export function knockFromBoss(player: Player, alwaysLeft: boolean) {
+  // q.java:370–395,406–456,662–668. The opposing held key has an eight-tick acceleration delay.
+  const direction = alwaysLeft || player.vx > 0 ? -1 : 1;
+  player.bossKnock = { E: 8, direction, firstFrame: true };
+  player.vx = player.coast = direction * 6;
+  player.state = "double";
+  player.vy = JUMP.double;
+  player.age = player.heldGravity = 0;
+}
+
 function moveHorizontally(player: Player, input: Readonly<InputSnapshot>, tick: number,
                           jump: InputSnapshot["pressJump"]) {
-  const move = jump === "L" ? -WALK : jump === "R" ? WALK
+  const knock = player.bossKnock;
+  if (knock?.firstFrame) {
+    knock.firstFrame = false;
+    player.vx = 0;
+    return;
+  }
+  let move = jump === "L" ? -WALK : jump === "R" ? WALK
     : input.pressR ? WALK : input.pressL ? -WALK
     : input.heldR ? RUN : input.heldL ? -RUN : player.coast;
+  if (knock && Math.sign(move) === -knock.direction) {
+    const held = knock.direction === 1 ? input.heldL : input.heldR;
+    const fresh = knock.direction === 1 ? input.pressL || jump === "L" : input.pressR || jump === "R";
+    if (fresh) player.bossKnock = undefined;
+    else if (held && knock.E > 0) {
+      knock.E--;
+      move = player.coast;
+    }
+  }
   if (move !== 0) player.facing = move < 0 ? -1 : 1;
   const x = player.x + move;
   player.x = Math.max(0, Math.min(VIEW, x));
@@ -57,7 +82,7 @@ export function stepPlayer(player: Player, input: Readonly<InputSnapshot>, tick:
   player.age++;
   // q.java:118–121,397–404: standing only resets key counters (f), never moves (g).
   if (player.state === "standing") return false;
-  const jump = canDoubleJump(player) ? input.pressJump : null;
+  const jump = !player.bossKnock?.firstFrame && canDoubleJump(player) ? input.pressJump : null;
   if (player.state !== "dead") moveHorizontally(player, input, tick, jump);
   if (player.state === "autoRise") {
     player.y += AUTO_RISE_STEP;

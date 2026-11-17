@@ -373,19 +373,23 @@ test("world 5 stage 2 clears when automatic rise is followed by landing on a dis
   assert.equal(w.result, "clear");
 });
 
-test("a Boss stage starts its temporary clear as soon as automatic rise crosses -5", () => {
-  const level = LEVELS.find(entry => entry.world === 4 && entry.stage === 3)!;
-  const w = createWorld(level.rows, () => 0.5, true);
+test("a Boss stage enters the arena as soon as automatic rise crosses -5", () => {
+  const level = LEVELS.find(entry => entry.world === 1 && entry.stage === 3)!;
+  const w = createWorld(level.rows, () => 0.5, "dandelion");
   pose(w, 46, 284, "rise", -3);
   step(w);
   assert.equal(w.player.state, "autoRise");
-  for (let i = 0; i < 60 && w.result === "playing"; i++) step(w);
-  assert.equal(w.result, "finishing");
+  for (let i = 0; i < 60 && w.arena?.phase === "climb"; i++) step(w);
+  assert.equal(w.arena?.phase, "entry");
+  assert.equal(w.result, "playing");
   assert.equal(w.player.state, "autoRise");
   assert.ok(w.goal !== null && w.player.y < w.goal && w.player.py >= w.goal);
-  assert.ok(w.sounds.includes("clear"));
-  for (let i = 0; i < 33; i++) step(w);
-  assert.equal(w.result, "clear");
+  assert.equal(w.sounds.includes("clear"), false);
+  for (let i = 0; i < 22; i++) step(w);
+  assert.equal(w.arena?.boss?.hp ?? null, null);
+  step(w);
+  assert.equal(w.arena?.phase, "fight");
+  assert.equal(w.arena?.boss?.hp, 80);
 });
 
 test("pausing freezes logical ticks, platform animation, position and the clock until resume", () => {

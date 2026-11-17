@@ -34,6 +34,7 @@ interface WeChatGame {
   onShareAppMessage(listener: () => ShareCard): void;
   onShareTimeline?(listener: () => ShareCard): void;
   loadSubpackage?(options: { name: string; success: () => void; fail: () => void }): void;
+  getFileSystemManager(): { readFileSync(path: string, encoding: "utf8"): string };
   onWindowResize?(listener: () => void): void;
   onTouchStart(listener: (event: TouchEvent) => void): void;
   onTouchMove(listener: (event: TouchEvent) => void): void;

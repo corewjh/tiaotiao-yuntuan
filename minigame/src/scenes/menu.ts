@@ -26,6 +26,7 @@ const CONTROL_OPTIONS = [
   { action: "wheel", label: "wheel_option", x: CENTER, y: 585, w: 342 },
 ] as const;
 const START: Button = { action: "start", label: "start", x: CENTER, y: 640, w: 334 };
+const LOAD_RETRY: Button = { action: "retry", label: "retry", x: CENTER, y: 632, w: 260 };
 const OUTCOME: Button[] = [
   { action: "retry", label: "retry", x: 230, y: 554, w: 254 },
   { action: "select", label: "back_select", x: 538, y: 554, w: 254, secondary: true },
@@ -48,13 +49,15 @@ function inButton(x: number, y: number, button: ButtonBox, height = BUTTON_HEIGH
   return Math.abs(x - button.x) <= button.w / 2 && Math.abs(y - button.y) <= height / 2;
 }
 
-export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubbles, controlPanel: boolean): Action | undefined {
+export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubbles, controlPanel: boolean,
+                         canRetryLoad = false): Action | undefined {
   if (scene === "title") {
     if (controlPanel) return CONTROL_OPTIONS.find(button => inButton(x, y, button))?.action ?? "closeControls";
     if (inBubble(x, y, bubbles.music)) return "music";
     if (inBubble(x, y, bubbles.control)) return "controls";
   }
   if (scene === "playing" && inBubble(x, y, bubbles.pause)) return "pause";
+  if (scene === "error" && canRetryLoad && inButton(x, y, LOAD_RETRY)) return LOAD_RETRY.action;
   if (scene === "paused" && inButton(x, y, PAUSE_CONTROL, PAUSE_CONTROL_HEIGHT)) return "toggleControls";
   return MENU_BUTTONS[scene]?.find(button => inButton(x, y, button))?.action;
 }
@@ -180,8 +183,14 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
   }
 }
 
-export function drawLoading(ctx: CanvasRenderingContext2D, art: Artwork, scene: "loading" | "error") {
+export function drawLoading(ctx: CanvasRenderingContext2D, art: Artwork, scene: "loading" | "error",
+                            canRetryLoad = false) {
   const frame = scene === "loading" ? "txt_loading" : "txt_load_error";
-  if (art.hasSprite(frame)) art.sprite(ctx, frame, CENTER, DESIGN_HEIGHT / 2);
+  if (scene === "error" && canRetryLoad) text(ctx, "加载失败，请重试", CENTER, DESIGN_HEIGHT / 2, 31);
+  else if (art.hasSprite(frame)) art.sprite(ctx, frame, CENTER, DESIGN_HEIGHT / 2);
   else if (scene === "error") text(ctx, "加载失败，请重新打开小游戏", CENTER, DESIGN_HEIGHT / 2, 31);
+  if (scene === "error" && canRetryLoad) {
+    art.sprite(ctx, "ui_btn_primary", LOAD_RETRY.x, LOAD_RETRY.y, LOAD_RETRY.w, BUTTON_HEIGHT);
+    art.sprite(ctx, `txt_${LOAD_RETRY.label}`, LOAD_RETRY.x, LOAD_RETRY.y);
+  }
 }

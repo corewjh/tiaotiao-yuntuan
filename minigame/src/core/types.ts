@@ -1,4 +1,5 @@
 import type { PLAYER_BOX_PIXELS } from "./constants.ts";
+import type { Arena } from "./boss/arena.ts";
 
 export type JumpDirection = "L" | "M" | "R";
 export interface InputSnapshot {
@@ -30,6 +31,7 @@ export interface Player {
   facing: -1 | 1;
   landed: boolean;
   previouslyLanded: boolean;
+  bossKnock?: { E: number; direction: -1 | 1; firstFrame: boolean };
 }
 
 export interface StageObject {
@@ -87,6 +89,7 @@ export interface World {
   finishOnGoalLanding: boolean;
   autoRiseLine: number | null;
   autoRiseUsed: boolean;
+  arena: Arena | null;
   checkpoint: number;
   lives: number;
   medals: number;

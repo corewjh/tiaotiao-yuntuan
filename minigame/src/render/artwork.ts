@@ -3,6 +3,7 @@ import enemies from "../../assets/atlas_enemies.json";
 import ui from "../../assets/atlas_ui.json";
 import parallax from "../../assets/atlas_parallax.json";
 import parallaxM2 from "../../assets/atlas_parallax_m2.json";
+import { BOSS_ORDER } from "../core/boss/animation.ts";
 import { platform } from "../platform/wx.ts";
 
 interface Frame {
@@ -19,6 +20,7 @@ export const DESIGN_HEIGHT = 1024;
 const ATLASES: Atlas[] = [main, enemies, parallax, parallaxM2, ui];
 type Background = Tone | "title";
 const BACKGROUNDS: Background[] = [...TONES, "title"];
+const BOSS_PACKAGE = "subpkg_boss";
 
 export function backgroundTone(name: string): Tone {
   return TONES.find(tone => tone === name) ?? "morning";
@@ -29,24 +31,46 @@ function image(path: string): Promise<HTMLImageElement> {
     const sprite = platform.createImage();
     sprite.onload = () => resolve(sprite);
     sprite.onerror = () => reject(new Error(`素材加载失败 ${path}`));
-    sprite.src = `assets/${path}`;
+    sprite.src = path;
   });
 }
 
 export class Artwork {
   private frames = new Map<string, { image: HTMLImageElement; frame: Frame }>();
   private backgrounds = new Map<Background, HTMLImageElement>();
+  private highlights = new Map<string, HTMLCanvasElement>();
+  private bossLoad: Promise<void> | undefined;
 
   async load() {
-    const atlasJobs = ATLASES.map(async atlas => {
-      const img = await image(atlas.image);
-      for (const [name, frame] of Object.entries(atlas.frames)) this.frames.set(name, { image: img, frame });
-    });
     const backgroundJobs = BACKGROUNDS.map(async name => {
       const file = name === "title" ? "ui_title_bg.jpg" : `bg_${name}_sky.jpg`;
-      this.backgrounds.set(name, await image(file));
+      this.backgrounds.set(name, await image(`assets/${file}`));
     });
-    await Promise.all([...atlasJobs, ...backgroundJobs]);
+    await Promise.all([this.loadAtlases("assets", ATLASES), ...backgroundJobs]);
+  }
+
+  private async loadAtlases(directory: string, atlases: readonly Atlas[]) {
+    const images = await Promise.all(atlases.map(atlas => image(`${directory}/${atlas.image}`)));
+    for (const [index, atlas] of atlases.entries()) {
+      for (const [name, frame] of Object.entries(atlas.frames)) this.frames.set(name, { image: images[index], frame });
+    }
+  }
+
+  loadBoss() {
+    this.bossLoad ??= new Promise<void>((resolve, reject) => {
+      const fail = () => reject(new Error("Boss 分包加载失败"));
+      if (platform.loadSubpackage) platform.loadSubpackage({ name: "boss", success: resolve, fail });
+      else fail();
+    }).then(() => {
+      const fs = platform.getFileSystemManager();
+      const atlases: Atlas[] = [...BOSS_ORDER, "shared"].map(id =>
+        JSON.parse(fs.readFileSync(`${BOSS_PACKAGE}/atlas_boss_${id}.json`, "utf8")));
+      return this.loadAtlases(BOSS_PACKAGE, atlases);
+    }).catch((error: unknown) => {
+      this.bossLoad = undefined;
+      throw error;
+    });
+    return this.bossLoad;
   }
 
   background(ctx: CanvasRenderingContext2D, name: Background, x: number, y: number, w: number, h: number) {
@@ -64,13 +88,31 @@ export class Artwork {
     return this.frames.has(key);
   }
 
-  sprite(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, width?: number, height?: number) {
+  sprite(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, width?: number, height?: number,
+         bright = false) {
     const { frame, image: img } = this.frames.get(key)!;
     const { rect, anchor } = frame;
     const w = width ?? rect.w;
     const h = height ?? rect.h * w / rect.w;
-    ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h,
-      x - anchor.x * w / rect.w, y - anchor.y * h / rect.h, w, h);
+    const left = x - anchor.x * w / rect.w;
+    const top = y - anchor.y * h / rect.h;
+    if (!bright) {
+      ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h, left, top, w, h);
+      return;
+    }
+    let highlight = this.highlights.get(key);
+    if (!highlight) {
+      highlight = platform.createCanvas();
+      highlight.width = rect.w;
+      highlight.height = rect.h;
+      const tint = highlight.getContext("2d")!;
+      tint.drawImage(img, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h);
+      tint.globalCompositeOperation = "source-atop";
+      tint.fillStyle = "rgba(255,255,255,0.48)";
+      tint.fillRect(0, 0, rect.w, rect.h);
+      this.highlights.set(key, highlight);
+    }
+    ctx.drawImage(highlight, left, top, w, h);
   }
 
   panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, key = "ui_panel") {
