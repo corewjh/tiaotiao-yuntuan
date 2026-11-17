@@ -215,7 +215,7 @@ test("lightning hits inside its strict 20-pixel square using the player's feet",
   assert.equal(bolt.hits(w.player), true);
 });
 
-test("Lotus Bell wakes at (64,82) and keeps the whip order with 16 rest ticks after each attack", () => {
+test("Lotus Bell wakes at (64,82) and keeps the whip order with 6 rest ticks after each attack", () => {
   const w = arenaWorld("lotus_bell");
   const boss = w.arena?.boss;
   assert.ok(boss instanceof LotusBell);
@@ -240,7 +240,7 @@ test("Lotus Bell wakes at (64,82) and keeps the whip order with 16 rest ticks af
     tickBoss(boss, w, 8);
     assert.equal(boss.vine.done, false);
     boss.step(w, true);
-    for (let tick = 0; tick < 16; tick++) {
+    for (let tick = 0; tick < 6; tick++) {
       assert.equal(boss.vine.done, true);
       assert.equal(boss.animation.frame, finalFrames[index]);
       assert.equal(boss.hazards.length, 0);

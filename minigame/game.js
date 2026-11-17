@@ -994,7 +994,7 @@
   var ORDER = [0, 3, 0, 3, 1, 2, 1, 2];
   var BODY_ACTIONS = ["attack_a", "attack_b", "attack_c", "attack_d"];
   var VINE_ACTIONS = ["whip_down_right", "whip_up_right", "whip_up_left", "whip_down_left"];
-  var LOTUS_REST_TICKS = 16;
+  var LOTUS_REST_TICKS = 6;
   var LotusBell = class extends Boss {
     constructor() {
       super("lotus_bell", 64, 82, "sleep");

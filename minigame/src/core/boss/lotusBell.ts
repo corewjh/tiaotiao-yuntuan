@@ -5,7 +5,7 @@ import { Boss } from "./boss.ts";
 const ORDER = [0, 3, 0, 3, 1, 2, 1, 2] as const;
 const BODY_ACTIONS = ["attack_a", "attack_b", "attack_c", "attack_d"] as const;
 const VINE_ACTIONS = ["whip_down_right", "whip_up_right", "whip_up_left", "whip_down_left"] as const;
-const LOTUS_REST_TICKS = 16; // TODO(verify): [本作] rest after each whip (BOSSES §2).
+const LOTUS_REST_TICKS = 6; // TODO(verify): [本作] rest after each whip (BOSSES §2).
 
 export class LotusBell extends Boss {
   readonly vine = BossAnimation.lotusVine("whip_down_right");
