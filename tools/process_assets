@@ -511,6 +511,29 @@ def build_boss_atlases():
         print(f"{stem}: {len(sprites)} frames, {size:,} bytes")
 
 
+def build_character_atlas():
+    entries = json.loads((ART / "prompts.json").read_text(encoding="utf-8"))["characterAssets"]
+    sprites = {name: sprite(open_rgba(ART / "source" / f"{name}.png"), name, entry)
+               for name, entry in entries.items()}
+    frames = write_atlas("atlas_chars", sprites, entries)
+    actions = [name.removeprefix("p1_") for name in frames if name.startswith("p1_")]
+    rows = [[f"p{character}_{action}" for action in actions] for character in (1, 2, 3)]
+    rows.append([f"ui_char_{character}" for character in range(4)] + ["ui_char_locked", "fx_curse_0", "fx_curse_1"])
+    cell_w, cell_h = 116, 144
+    sheet = Image.new("RGBA", (cell_w * max(map(len, rows)), cell_h * len(rows)), "#edf6ff")
+    draw = ImageDraw.Draw(sheet)
+    font = ImageFont.load_default(size=13)
+    for row, names in enumerate(rows):
+        for col, name in enumerate(names):
+            frame = frames[name]
+            center = col * cell_w + cell_w // 2
+            baseline = row * cell_h + 116
+            sheet.alpha_composite(frame, (center - frame.width // 2, baseline - frame.height))
+            draw.text((center, baseline + 8), name, font=font, fill="#171c44", anchor="mt")
+    sheet.convert("RGB").save(ART / "characters" / "contact_sheet.png", optimize=True)
+    print(f"atlas_chars: {len(frames)} frames")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
@@ -518,6 +541,7 @@ if __name__ == "__main__":
                        help="Create the M2.1 background review sheet or install the approved assets.")
     modes.add_argument("--ui-text", nargs="+", help="Render selected text sprites into the existing UI atlas.")
     modes.add_argument("--boss", action="store_true", help="Pack the Boss art into art/boss for review.")
+    modes.add_argument("--characters", action="store_true", help="Pack character art into its own atlas and review sheet.")
     args = parser.parse_args()
     try:
         if args.backgrounds_m2:
@@ -527,6 +551,8 @@ if __name__ == "__main__":
             update_ui_text(args.ui_text)
         elif args.boss:
             build_boss_atlases()
+        elif args.characters:
+            build_character_atlas()
         else:
             build()
     except (OSError, ValueError) as error:

@@ -2125,6 +2125,729 @@
       "prompt": "Create an isolated facial expression decal for the cream-yellow cloud mascot with an eggshell cap in the reference art. This is a face-only bitmap decal with true transparent alpha. Match the existing mascot eye and mouth style exactly, using the round glossy eye of the WHITE or PINK cloud in Reference 2, and deep navy #171c44 lines. Draw exactly three free-floating distinct elements with clear air between them: on the viewer's left, one wide-open big almost round dark navy eye, with a large upper-left ivory highlight and a tiny cool-white lower-right glint; on the viewer's right, one closed playful WINK, defined by a simple upward curved navy eyelid, a smooth inverted-U arc with rounded tapered tips, no iris and no half-lidded shape; below and centered between the eyes, a wide open mischievous laugh with rounded upward corners, a deep berry interior and a small coral-pink tongue visible at the bottom of the mouth. The eyes sit at the same height. The wink is a noticeably low, curved line, the open eye is a full upright glossy oval. Each element should have room around it for cutting out individually. The mouth is roughly the width of the open eye. Use clean original game sprite linework and no outlines around the transparent canvas. Exactly one open eye, one clearly closed wink, one open smile with tongue. No head, skin, body, hat, cheek blush, nose, eyebrow, extra eyelash, arms, words, lettering, background fill, stickers, glow, shadow or ground. Flat opaque color inside each element. The face will be placed over the original warm yellow cloud, so leave all spaces between the elements fully transparent."
     }
   },
+  "characterSheets": {
+    "p1": {
+      "source": "art/source/character_sheet_p1.png",
+      "grid": [
+        4,
+        3
+      ],
+      "frames": [
+        "p1_rise_0",
+        "p1_rise_1",
+        "p1_rise_2",
+        "p1_fall_0",
+        "p1_fall_1",
+        "p1_land",
+        "p1_dbl_0",
+        "p1_dbl_1",
+        "p1_dbl_2",
+        "p1_hurt",
+        "p1_dead",
+        "ui_char_1"
+      ],
+      "references": [
+        "art/characters/lineup.png",
+        "art/characters/poses.png",
+        "minigame/assets/atlas_main.png",
+        "art/style/icon_1024.png"
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark navy #171c44 outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Create ONE Production PNG sprite sheet with exact even grid of FOUR columns and THREE rows, 12 isolated centered sprites with ample unpainted transparent space between them and around every edge. Landscape ratio 4:3. All cells the same size, every whole sprite within its cell; centered in each cell, do not add delimiters. This is one original character repeated throughout; the first reference is the design identity and the second reference is its approved rise/fall/hurt. Match the anatomy and exact expression faithfully, except for the hurt and dead expressions defined below. The third reference is a grid of WHITE mascot sprites, use it ONLY for precise POSES, angles, limb positions and slot order; draw NO white mascot. The fourth is the style ref. Scale each full-body figure similarly, about 65–75% of its cell width, enough clearance for limbs/hat. Preserve the same tiny arms, feet, cloud body and one head accessory whenever possible. First row left to right: (1) tucked rise ball leaning clockwise, arms close around knees, face visible; (2) tucked rise ball leaning counterclockwise; (3) upright tucked rise facing front; (4) first fall facing viewer, arms up wide, feet apart, match the approved fall pose. Second row left to right: (5) alternate fall, one arm a little lower, feet apart, same signature character face; (6) striking ground, whole cloud briefly flattened low and wide, tiny arms out and feet to sides, cap lowered with the head, match reference pose; (7) double jump start, upright cheerful spring up, one arm raised to left, both feet gathered, tiny gold star; (8) double jump middle, rotate the WHOLE pose upside down including head accessory, feet up in the air, open arms, tiny gold star. Third row left to right: (9) double jump finish upright slightly leaned, one arm up and other straight out, two dangling feet, tiny star; (10) hurt, body off-balance, EXACTLY two spiral eyes, small round O mouth, arms at different angles, two tiny gold dash flecks, match approved hurt frame; (11) dead, TWO X eyes, open small O mouth, short arms drooped at sides, feet hanging, slightly tilted as reference and recognizable cap; (12) large front-facing CHARACTER PORTRAIT icon, just the cloud head/body silhouette and accessory with its normal signature face, no legs, arms, border or backplate. No scenery, text or cell graphics, no aura, no crop, no trails. True transparent background; each cell has one sprite.\nCharacter for ALL 12 cells: 粉粉团, blush-pink soft cloud, one little coral bow on the top cloud lobe, bright round glossy eyes, cheery open smile. "
+    },
+    "p2": {
+      "source": "art/source/character_sheet_p2.png",
+      "grid": [
+        4,
+        3
+      ],
+      "frames": [
+        "p2_rise_0",
+        "p2_rise_1",
+        "p2_rise_2",
+        "p2_fall_0",
+        "p2_fall_1",
+        "p2_land",
+        "p2_dbl_0",
+        "p2_dbl_1",
+        "p2_dbl_2",
+        "p2_hurt",
+        "p2_dead",
+        "ui_char_2"
+      ],
+      "references": [
+        "art/characters/lineup.png",
+        "art/characters/poses.png",
+        "minigame/assets/atlas_main.png",
+        "art/style/icon_1024.png"
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark navy #171c44 outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Create ONE Production PNG sprite sheet with exact even grid of FOUR columns and THREE rows, 12 isolated centered sprites with ample unpainted transparent space between them and around every edge. Landscape ratio 4:3. All cells the same size, every whole sprite within its cell; centered in each cell, do not add delimiters. This is one original character repeated throughout; the first reference is the design identity and the second reference is its approved rise/fall/hurt. Match the anatomy and exact expression faithfully, except for the hurt and dead expressions defined below. The third reference is a grid of WHITE mascot sprites, use it ONLY for precise POSES, angles, limb positions and slot order; draw NO white mascot. The fourth is the style ref. Scale each full-body figure similarly, about 65–75% of its cell width, enough clearance for limbs/hat. Preserve the same tiny arms, feet, cloud body and one head accessory whenever possible. First row left to right: (1) tucked rise ball leaning clockwise, arms close around knees, face visible; (2) tucked rise ball leaning counterclockwise; (3) upright tucked rise facing front; (4) first fall facing viewer, arms up wide, feet apart, match the approved fall pose. Second row left to right: (5) alternate fall, one arm a little lower, feet apart, same signature character face; (6) striking ground, whole cloud briefly flattened low and wide, tiny arms out and feet to sides, cap lowered with the head, match reference pose; (7) double jump start, upright cheerful spring up, one arm raised to left, both feet gathered, tiny gold star; (8) double jump middle, rotate the WHOLE pose upside down including head accessory, feet up in the air, open arms, tiny gold star. Third row left to right: (9) double jump finish upright slightly leaned, one arm up and other straight out, two dangling feet, tiny star; (10) hurt, body off-balance, EXACTLY two spiral eyes, small round O mouth, arms at different angles, two tiny gold dash flecks, match approved hurt frame; (11) dead, TWO X eyes, open small O mouth, short arms drooped at sides, feet hanging, slightly tilted as reference and recognizable cap; (12) large front-facing CHARACTER PORTRAIT icon, just the cloud head/body silhouette and accessory with its normal signature face, no legs, arms, border or backplate. No scenery, text or cell graphics, no aura, no crop, no trails. True transparent background; each cell has one sprite.\nCharacter for ALL 12 cells: 懒懒团, pale lavender soft cloud, one floppy lilac sleeping cap with a cream pompom, half-lidded sleepy eyes and a tiny relaxed smile. "
+    },
+    "p3": {
+      "source": "art/source/character_sheet_p3.png",
+      "grid": [
+        4,
+        3
+      ],
+      "frames": [
+        "p3_rise_0",
+        "p3_rise_1",
+        "p3_rise_2",
+        "p3_fall_0",
+        "p3_fall_1",
+        "p3_land",
+        "p3_dbl_0",
+        "p3_dbl_1",
+        "p3_dbl_2",
+        "p3_hurt",
+        "p3_dead",
+        "ui_char_3"
+      ],
+      "references": [
+        "art/characters/lineup.png",
+        "art/characters/poses.png",
+        "minigame/assets/atlas_main.png",
+        "art/style/icon_1024.png"
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark navy #171c44 outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Create ONE Production PNG sprite sheet with exact even grid of FOUR columns and THREE rows, 12 isolated centered sprites with ample unpainted transparent space between them and around every edge. Landscape ratio 4:3. All cells the same size, every whole sprite within its cell; centered in each cell, do not add delimiters. This is one original character repeated throughout; the first reference is the design identity and the second reference is its approved rise/fall/hurt. Match the anatomy and exact expression faithfully, except for the hurt and dead expressions defined below. The third reference is a grid of WHITE mascot sprites, use it ONLY for precise POSES, angles, limb positions and slot order; draw NO white mascot. The fourth is the style ref. Scale each full-body figure similarly, about 65–75% of its cell width, enough clearance for limbs/hat. Preserve the same tiny arms, feet, cloud body and one head accessory whenever possible. First row left to right: (1) tucked rise ball leaning clockwise, arms close around knees, face visible; (2) tucked rise ball leaning counterclockwise; (3) upright tucked rise facing front; (4) first fall facing viewer, arms up wide, feet apart, match the approved fall pose. Second row left to right: (5) alternate fall, one arm a little lower, feet apart, same signature character face; (6) striking ground, whole cloud briefly flattened low and wide, tiny arms out and feet to sides, cap lowered with the head, match reference pose; (7) double jump start, upright cheerful spring up, one arm raised to left, both feet gathered, tiny gold star; (8) double jump middle, rotate the WHOLE pose upside down including head accessory, feet up in the air, open arms, tiny gold star. Third row left to right: (9) double jump finish upright slightly leaned, one arm up and other straight out, two dangling feet, tiny star; (10) hurt, body off-balance, EXACTLY two spiral eyes, small round O mouth, arms at different angles, two tiny gold dash flecks, match approved hurt frame; (11) dead, TWO X eyes, open small O mouth, short arms drooped at sides, feet hanging, slightly tilted as reference and recognizable cap; (12) large front-facing CHARACTER PORTRAIT icon, just the cloud head/body silhouette and accessory with its normal signature face, no legs, arms, border or backplate. No scenery, text or cell graphics, no aura, no crop, no trails. True transparent background; each cell has one sprite.\nCharacter for ALL 12 cells: 蛋蛋团, buttercream yellow scalloped cloud wearing the tiny cracked white eggshell cap from the approved design. Its signature expression is one large round glossy open eye, the other curved closed in a joyful wink, with a big playful open mouth showing coral tongue. Match the approved corrected reference. No half-lidded eyes, keep its yellow cloud proportions. Maintain the round-eye and wink smile on rise, fall, and double-jump; on the squashed land retain the expressive wink and grin adapted to the squash. The hurt and dead expressions are the required exceptions."
+    },
+    "extras": {
+      "source": "art/source/character_sheet_extras.png",
+      "grid": [
+        2,
+        2
+      ],
+      "frames": [
+        "ui_char_0",
+        "ui_char_locked",
+        "fx_curse_0",
+        "fx_curse_1"
+      ],
+      "references": [
+        "art/characters/lineup.png",
+        "art/characters/poses.png",
+        "minigame/assets/atlas_main.png",
+        "art/style/icon_1024.png"
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark navy #171c44 outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark. Make a square 2×2 game icon sheet, exactly one independent object in each quarter, very ample negative space and separation, on true alpha transparency. Top left: portrait of the same existing white mascot from images one and two, head only: rounded warm white scalloped soft cloud silhouette, navy outlines, ivory upper-left shine, lavender shading, pink cheeks, smiling open berry mouth and round bright eyes; no arms/legs here. Top right: a locked character grey-blue cloud profile silhouette with the same round scalloped shape and matte navy-grey rim, no facial features, no lock or other additions. Bottom left and right: two frames of the same tiny ORIGINAL magical homing orb for the egg character, round cream core and pale golden yellow glow with soft honey ring, crisp thin navy edge and small near-white glint. Left frame brighter slightly larger core; right frame slightly dimmer core and same overall round outline. Minimal readable silhouette and no rays trailing outside. Do not add badges, backplates, cell dividers, text, icons besides these four, background fill or checkerboard."
+    },
+    "egg_land": {
+      "source": "art/source/character_sheet_egg_land.png",
+      "grid": [
+        1,
+        1
+      ],
+      "frames": [
+        "p3_land"
+      ],
+      "references": [
+        "art/source/character_sheet_p3.png (row 2 column 2)",
+        "art/characters/lineup.png"
+      ],
+      "prompt": "Edit the transparent squash-frame sprite in the first image only. Keep the exact flattened low-and-wide body, tiny hands and feet, palette, open tongue grin, and ivory cracked eggshell hat. Change the viewer-left squeezed shut eye to the wide-open dark navy ROUND glossy eye found in the second approved reference: large open circle with ivory top-left highlight and one tiny glint. Recast the viewer-right squeezed eye as one closed curved navy wink. Clear playful wink + big open round eye, never half-lidded and never two closed eyes. Preserve the original pressed landing pose. A single centered clean original game sprite cutout on transparent alpha, no extra objects or effects."
+    }
+  },
+  "characterAssets": {
+    "p1_rise_0": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        74,
+        82
+      ],
+      "sheet": "p1"
+    },
+    "p1_rise_1": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        74,
+        82
+      ],
+      "sheet": "p1"
+    },
+    "p1_rise_2": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        74,
+        82
+      ],
+      "sheet": "p1"
+    },
+    "p1_fall_0": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p1"
+    },
+    "p1_fall_1": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p1"
+    },
+    "p1_land": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p1"
+    },
+    "p1_dbl_0": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p1"
+    },
+    "p1_dbl_1": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p1"
+    },
+    "p1_dbl_2": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p1"
+    },
+    "p1_hurt": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p1"
+    },
+    "p1_dead": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p1"
+    },
+    "ui_char_1": {
+      "size": [
+        96,
+        96
+      ],
+      "anchor": [
+        48,
+        48
+      ],
+      "content_size": [
+        90,
+        90
+      ],
+      "sheet": "p1"
+    },
+    "p2_rise_0": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        74,
+        82
+      ],
+      "sheet": "p2"
+    },
+    "p2_rise_1": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        74,
+        82
+      ],
+      "sheet": "p2"
+    },
+    "p2_rise_2": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        74,
+        82
+      ],
+      "sheet": "p2"
+    },
+    "p2_fall_0": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p2"
+    },
+    "p2_fall_1": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p2"
+    },
+    "p2_land": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p2"
+    },
+    "p2_dbl_0": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p2"
+    },
+    "p2_dbl_1": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p2"
+    },
+    "p2_dbl_2": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p2"
+    },
+    "p2_hurt": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p2"
+    },
+    "p2_dead": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p2"
+    },
+    "ui_char_2": {
+      "size": [
+        96,
+        96
+      ],
+      "anchor": [
+        48,
+        48
+      ],
+      "content_size": [
+        90,
+        90
+      ],
+      "sheet": "p2"
+    },
+    "p3_rise_0": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        74,
+        82
+      ],
+      "sheet": "p3"
+    },
+    "p3_rise_1": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        74,
+        82
+      ],
+      "sheet": "p3"
+    },
+    "p3_rise_2": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        74,
+        82
+      ],
+      "sheet": "p3"
+    },
+    "p3_fall_0": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p3"
+    },
+    "p3_fall_1": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p3"
+    },
+    "p3_dbl_0": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p3"
+    },
+    "p3_dbl_1": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p3"
+    },
+    "p3_dbl_2": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p3"
+    },
+    "p3_hurt": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p3"
+    },
+    "p3_dead": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "p3"
+    },
+    "ui_char_3": {
+      "size": [
+        96,
+        96
+      ],
+      "anchor": [
+        48,
+        48
+      ],
+      "content_size": [
+        90,
+        90
+      ],
+      "sheet": "p3"
+    },
+    "ui_char_0": {
+      "size": [
+        96,
+        96
+      ],
+      "anchor": [
+        48,
+        48
+      ],
+      "content_size": [
+        90,
+        90
+      ],
+      "sheet": "extras"
+    },
+    "ui_char_locked": {
+      "size": [
+        96,
+        96
+      ],
+      "anchor": [
+        48,
+        48
+      ],
+      "content_size": [
+        90,
+        90
+      ],
+      "sheet": "extras"
+    },
+    "fx_curse_0": {
+      "size": [
+        24,
+        24
+      ],
+      "anchor": [
+        12,
+        12
+      ],
+      "content_size": [
+        22,
+        22
+      ],
+      "sheet": "extras"
+    },
+    "fx_curse_1": {
+      "size": [
+        24,
+        24
+      ],
+      "anchor": [
+        12,
+        12
+      ],
+      "content_size": [
+        22,
+        22
+      ],
+      "sheet": "extras"
+    },
+    "p3_land": {
+      "size": [
+        96,
+        112
+      ],
+      "anchor": [
+        48,
+        112
+      ],
+      "content_size": [
+        90,
+        109
+      ],
+      "sheet": "egg_land"
+    }
+  },
   "bossAssets": {
     "boss_dandelion_idle_0": {
       "atlas": "dandelion",

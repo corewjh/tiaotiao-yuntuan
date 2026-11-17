@@ -53,6 +53,8 @@
 
 另外三只角色（粉粉团、懒懒团、蛋蛋团）的外形、帧名和头像/光弹素材见 `docs/CHARACTERS.md` §5（M2.4）。动作帧与上表同规格，前缀 `p1_`/`p2_`/`p3_`，放 `atlas_chars`。
 
+`atlas_chars` 含 33 个 96×112 动作帧，脚底锚点均为 `(48,112)`。同图集还有 96×96 的 `ui_char_0..3` / `ui_char_locked`，以及两张 24×24 的 `fx_curse_0..1`。逐帧原图放 `art/source/` 后，运行 `tools/process_assets --characters` 打包并生成 `art/characters/contact_sheet.png`。
+
 ### 4.2 踏板（类型 0–3）
 | 文件名 | 类型 | 说明 |
 |---|---|---|

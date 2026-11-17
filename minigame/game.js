@@ -3666,6 +3666,497 @@
     }
   };
 
+  // minigame/assets/atlas_chars.json
+  var atlas_chars_default = {
+    image: "atlas_chars.png",
+    size: [
+      512,
+      914
+    ],
+    frames: {
+      p1_rise_0: {
+        rect: {
+          x: 2,
+          y: 2,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_rise_1: {
+        rect: {
+          x: 100,
+          y: 2,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_rise_2: {
+        rect: {
+          x: 198,
+          y: 2,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_fall_0: {
+        rect: {
+          x: 296,
+          y: 2,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_fall_1: {
+        rect: {
+          x: 394,
+          y: 2,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_land: {
+        rect: {
+          x: 2,
+          y: 116,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_dbl_0: {
+        rect: {
+          x: 100,
+          y: 116,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_dbl_1: {
+        rect: {
+          x: 198,
+          y: 116,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_dbl_2: {
+        rect: {
+          x: 296,
+          y: 116,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_hurt: {
+        rect: {
+          x: 394,
+          y: 116,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p1_dead: {
+        rect: {
+          x: 2,
+          y: 230,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      ui_char_1: {
+        rect: {
+          x: 100,
+          y: 230,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      p2_rise_0: {
+        rect: {
+          x: 198,
+          y: 230,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_rise_1: {
+        rect: {
+          x: 296,
+          y: 230,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_rise_2: {
+        rect: {
+          x: 394,
+          y: 230,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_fall_0: {
+        rect: {
+          x: 2,
+          y: 344,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_fall_1: {
+        rect: {
+          x: 100,
+          y: 344,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_land: {
+        rect: {
+          x: 198,
+          y: 344,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_dbl_0: {
+        rect: {
+          x: 296,
+          y: 344,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_dbl_1: {
+        rect: {
+          x: 394,
+          y: 344,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_dbl_2: {
+        rect: {
+          x: 2,
+          y: 458,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_hurt: {
+        rect: {
+          x: 100,
+          y: 458,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p2_dead: {
+        rect: {
+          x: 198,
+          y: 458,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      ui_char_2: {
+        rect: {
+          x: 296,
+          y: 458,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      p3_rise_0: {
+        rect: {
+          x: 394,
+          y: 458,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_rise_1: {
+        rect: {
+          x: 2,
+          y: 572,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_rise_2: {
+        rect: {
+          x: 100,
+          y: 572,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_fall_0: {
+        rect: {
+          x: 198,
+          y: 572,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_fall_1: {
+        rect: {
+          x: 296,
+          y: 572,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_dbl_0: {
+        rect: {
+          x: 394,
+          y: 572,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_dbl_1: {
+        rect: {
+          x: 2,
+          y: 686,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_dbl_2: {
+        rect: {
+          x: 100,
+          y: 686,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_hurt: {
+        rect: {
+          x: 198,
+          y: 686,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      p3_dead: {
+        rect: {
+          x: 296,
+          y: 686,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      },
+      ui_char_3: {
+        rect: {
+          x: 394,
+          y: 686,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      ui_char_0: {
+        rect: {
+          x: 2,
+          y: 800,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      ui_char_locked: {
+        rect: {
+          x: 100,
+          y: 800,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      fx_curse_0: {
+        rect: {
+          x: 198,
+          y: 800,
+          w: 24,
+          h: 24
+        },
+        anchor: {
+          x: 12,
+          y: 12
+        }
+      },
+      fx_curse_1: {
+        rect: {
+          x: 224,
+          y: 800,
+          w: 24,
+          h: 24
+        },
+        anchor: {
+          x: 12,
+          y: 12
+        }
+      },
+      p3_land: {
+        rect: {
+          x: 250,
+          y: 800,
+          w: 96,
+          h: 112
+        },
+        anchor: {
+          x: 48,
+          y: 112
+        }
+      }
+    }
+  };
+
   // minigame/assets/atlas_parallax.json
   var atlas_parallax_default = {
     image: "atlas_parallax.png",
@@ -3788,7 +4279,7 @@
   var TONES = ["morning", "day", "dusk", "night", "cloudtop", "skysea", "desert", "storm"];
   var DESIGN_WIDTH = 768;
   var DESIGN_HEIGHT = 1024;
-  var ATLASES = [atlas_main_default, atlas_enemies_default, atlas_parallax_default, atlas_parallax_m2_default, atlas_ui_default];
+  var ATLASES = [atlas_main_default, atlas_enemies_default, atlas_parallax_default, atlas_parallax_m2_default, atlas_ui_default, atlas_chars_default];
   var BACKGROUNDS = [...TONES, "title"];
   var BOSS_PACKAGE = "subpkg_boss";
   function backgroundTone(name) {
