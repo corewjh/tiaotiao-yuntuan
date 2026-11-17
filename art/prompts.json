@@ -2073,6 +2073,45 @@
       "anchor": [56, 19]
     }
   },
+  "characterConcepts": {
+    "lineup": {
+      "output": "art/characters/lineup.png",
+      "size": [
+        2172,
+        724
+      ],
+      "references": [
+        "art/style/icon_1024.png",
+        "minigame/assets/atlas_main.png"
+      ],
+      "player_reference_frames": [
+        "player_fall_0",
+        "player_rise_0",
+        "player_fall_1",
+        "player_hurt"
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark. Create a wide landscape character-design lineup sheet for the original game 跳跳云团. Four separate full-body front views standing on a shared foot baseline, equal visual scale, ample even spacing, head-to-toe visible, one straight row. Eye-level orthographic front view. Neutral relaxed pose, tiny hands slightly separated from the scalloped sides, two little feet. Plain uniform very pale ice-blue review background, no scene or cards. Reference 1 (icon_1024) is the exact art direction; reference 2 shows the existing 白团 runtime poses and is the exact anatomy, eye, blush, linework, and color reference for the existing white character. Reuse that same squat, round, soft cloud body for ALL four, same body width and height disregarding hats. Clean deep navy #171c44 contour, large readable top cloud lobe plus smaller scallops around the silhouette, dark oval eyes, tiny hands and feet, pink cheeks, ivory upper-left highlights and shallow cool lower-right cel shading, like the references. Left to right with precisely these identities: (1) 小白团, existing warm ivory cloud with lavender shaded underside, dark glossy eyes with two highlights, coral pink blush, friendly small smile, bare head, keep original design intact. (2) 粉粉团, a pastel blush-pink cloud with a single small coral pink bow perched on her top lobe, bright glints in the eyes and a cheery open smile. (3) 懒懒团, a pastel lavender cloud with half-lidded sleepy eyes and one soft folded lavender nightcap tilted to the right, ending in a tiny cream pompom. (4) 蛋蛋团, a buttery cream-yellow cloud with a small broken ivory eggshell worn like a little hat just on the top center lobe, three broad softly rounded broken rim points where the opening cups the head, mischievous half-smile. Clearly show its large scalloped cloud shape under this tiny hat. No egg-shaped body, no chick, no ears, no extra accessories. Make the bow, drooping nightcap, and eggshell profiles distinguishable even at small game scale. No type, letters, labels, arrows, pedestals, ground shadows, watermarks or ornaments."
+    },
+    "poses": {
+      "output": "art/characters/poses.png",
+      "size": [
+        1254,
+        1254
+      ],
+      "references": [
+        "art/characters/lineup.png",
+        "art/style/icon_1024.png",
+        "minigame/assets/atlas_main.png"
+      ],
+      "player_reference_frames": [
+        "player_fall_0",
+        "player_rise_0",
+        "player_fall_1",
+        "player_hurt"
+      ],
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark. Design a review sheet for nine sprite pose concepts for 跳跳云团. Exactly 3 evenly spaced rows by 3 evenly spaced columns, square or near-square overall, a 3 by 3 sprite grid on flat very pale ice-blue matching the reference lineup, no dividers or lettering. Same scale throughout, generous separation, no figures touching. Reference 1 is the identity lineup, retain the exact three new characters including their proportions, faces, colors and single accessories; omit the white character from this sheet. Reference 2 is the original logo for art style. Reference 3 has the actual existing 小白团 runtime frames as the pose and anatomy template, reading left to right falling with limbs spread, tightly curled for rise, alternate fall, then hurt with spiral eyes. ROWS: top row all 粉粉团 (blush-pink scalloped cloud, coral bow), middle row all 懒懒团 (lavender scalloped cloud, floppy lilac sleep cap with a cream pompom), bottom row all 蛋蛋团 (buttery yellow scalloped cloud, small cracked ivory eggshell hat, never an egg for a body). COLUMNS, repeated identically in each row: left column RISE = one tightly tucked near-round somersault ball, arms wrap close around the knees, feet pressed into the cloud scallops, diagonal roll with eyes and cheeks visible, accessory tilts with the character; middle column FALL = front-facing open pose, two raised stubby arms separated from the body, two tiny feet apart, expressions specific to each character (pink bright and cheerful, lavender half-lidded and sleepy, yellow playful with asymmetric eyes and a crooked small smile); right column HURT = visibly off-balance tilted puffy shape, arms thrown at unequal angles, two unmistakable spiral eyes, small round mouth, two tiny golden daze flecks near the head as in reference 3. Accessories stay attached and clearly recognizable in all nine poses. Emphasize the silhouette changes between tucked rise, wide fall and staggered hurt; nine isolated poses with no scenery, props, shadows, white character, lettering, numbers, logo or watermark. Use the same deep navy #171c44 stroke and clean top-left highlights as the approved game icon."
+    }
+  },
   "bossAssets": {
     "boss_dandelion_idle_0": {
       "atlas": "dandelion",
