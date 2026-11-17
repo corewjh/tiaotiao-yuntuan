@@ -4300,6 +4300,89 @@
       ],
       "prompt": "Use case: illustration-story. Create the opening story artwork story_intro for the original mobile game 跳跳云团. Exact intended layout 750×1334 portrait: FOUR horizontal comic panels stacked vertically in one single column, each exactly one quarter of the total height. Within EACH panel the illustration occupies its upper THREE QUARTERS, and its bottom QUARTER is an EMPTY very pale blue-cream caption strip for text which will be added later in code. Thus the 4 empty bands span roughly 18.75–25%, 43.75–50%, 68.75–75%, 93.75–100% of canvas height. Thin dark navy separators between panels. No letters, words, numbers, glyphs or speech balloons anywhere. Render at a matching tall aspect ratio, with edges fully filled.\n\nStyle and characters: reference image 1 is the exact cute 2D game style: rounded soft shapes, thick deep navy outlines, crisp flat cel colors with light volume, ivory top-left glints, pink blush, pastel sky. Reference 2 is the approved FOUR HERO identities at the same round cloud body scale: white cloud with glossy round eyes, blush-pink cloud wearing a coral bow, pale lavender cloud wearing a floppy sleep cap and sleepy eyes, butter-yellow CLOUD with tiny cracked ivory eggshell HAT, one bright round eye and one closed wink, open tongue grin. Each has scalloped cloud edges, tiny hands/feet, NOT an egg body. Reference 3 is the established storm villain: a dark lavender/purple thundercloud with ONE large swirling mint-lilac vortex eye at its center and a little twisting funnel tail. Preserve its single vortex-eye silhouette and avoid giving it a humanoid face, extra eyes or a mouth.\n\nPanel 1: sunny peaceful floating grass island above a sea of pale blue clouds. One small tree, a few flowers, four cloud friends sunbathing together with all FOUR visible. Friendly warm light and gentle breeze, wide view.\nPanel 2: the ONE-EYED storm king rushes in from the upper right and releases a powerful curling gust toward the small island and the alarmed four friends. Show wind as three smooth curving pale blue ribbons radiating from near its vortex, no lettering. Same island geography as panel 1.\nPanel 3: the island's grassy stepping pieces separate under the gust; all FOUR cloud friends tumble in FOUR distinct directions down through sky clouds, white, pink bow, lavender cap, yellow shell hat recognizable. Dynamic diagonal paths, no injury or frightened horror.\nPanel 4: close foreground of the WHITE hero alone emerging from a cheerful field of pink and mint flowers; he looks upward with a determined friendly expression at the small faraway floating island high in the sky. Show the height gap with layers of sky and clouds. The empty light caption band below every panel stays completely clear.\nOriginal characters only, no existing cartoon IP, sheep, wolves, logos, watermarks, decorative text, collage of reference screenshots or labels. Keep characters large and readable in each short panel, simple uncluttered backgrounds.",
       "layout_revision": "Recompose this same FOUR-PANEL story onto a very TALL NARROW portrait page, 9:16 aspect ratio (final 750×1334 pixels). Treat this as a comic PAGE, not a landscape canvas. The entire canvas must be almost 1.8 times as high as it is wide. Exactly four equal-height rows: each row is 750 wide by about 333 high. In each row reserve a truly EMPTY pale blue-cream caption box of about 83 pixels high at the bottom, exactly ONE QUARTER of that row. Art above it occupies 750×250 (3:1 wide). Keep the panel content and character designs from the attached story, but RECOMPOSE spacing to fit the shorter, less wide illustration region without squeezing bodies, crop nobody. Top: four heroes on sunny island. Second: one-eyed purple spiral storm blowing toward four heroes on island. Third: island broken and all four heroes falling. Fourth: white hero in flowers looks determined at tiny distant island. Keep the flower field, tree, faces and accessories, soft navy outlined 2D art. No printed text, no speech balloon, no new objects. Exact regular page grid; completely clear caption strips; no letters or marks."
+    },
+    "story_w1": {
+      "output": "art/story/story_w1.jpg",
+      "size": [
+        750,
+        420
+      ],
+      "format": "JPEG",
+      "quality": 82,
+      "caption_area": [
+        0,
+        315,
+        750,
+        105
+      ],
+      "references": [
+        "art/style/icon_1024.png",
+        "art/boss/atlas_boss_dandelion.png",
+        "art/characters/lineup.png"
+      ],
+      "prompt": "Use case: illustration-story. Original mobile-game STORY BANNER, final 750×420 wide landscape. Composition strictly reserves the LOWER 25% of the entire canvas as an EMPTY flat very pale ice-blue/ivory caption strip, no objects, shadows, frame decorations or scenery in that strip. Illustrate only the UPPER 75%, using the full width. A very subtle clean division at 75% height. NO text, letters, glyphs, labels, numbers, balloons or watermarks anywhere. Strong immediately readable storytelling silhouettes and generous negative space. The first attached game icon sets the exact style: cute soft 2D cartoon, thick rounded deep navy #171c44 contour, flat pastel colors and gentle cel shading, glossy upper-left highlights, no realistic texture. Other attached images define exact character designs; render them naturally in the scene, do not show reference sheet labels. Original characters only. Avoid sheep, wolves and existing cartoon IP.\nWORLD 1, flower meadow. A lush layered field of pastel pink/cream flowers and big puffball dandelions under a visibly dull cool-grey veil of grumpy fog. The mid-distance main dandelion is the established friendly fluffy round ivory seed-head character with little ivory wings, navy round eyes, small face and a yellow daisy flower crown, exactly like the second reference. Make its face subdued through haze. A small CORAL PINK BOW like the bow on the pink cloud in the approved lineup is caught prominently near its top/right flower crown, readable against grey fog. There is no pink cloud body yet, just the bow clue. The single giant dandelion occupies the right half; a softly winding path through shorter flowers leads toward it from left. Mist veils the field but key clue stays colorful."
+    },
+    "story_w2": {
+      "output": "art/story/story_w2.jpg",
+      "size": [
+        750,
+        420
+      ],
+      "format": "JPEG",
+      "quality": 82,
+      "caption_area": [
+        0,
+        315,
+        750,
+        105
+      ],
+      "references": [
+        "art/style/icon_1024.png",
+        "art/boss/atlas_boss_lantern_owl.png"
+      ],
+      "prompt": "Use case: illustration-story. Original mobile-game STORY BANNER, final 750×420 wide landscape. Composition strictly reserves the LOWER 25% of the entire canvas as an EMPTY flat very pale ice-blue/ivory caption strip, no objects, shadows, frame decorations or scenery in that strip. Illustrate only the UPPER 75%, using the full width. A very subtle clean division at 75% height. NO text, letters, glyphs, labels, numbers, balloons or watermarks anywhere. Strong immediately readable storytelling silhouettes and generous negative space. The first attached game icon sets the exact style: cute soft 2D cartoon, thick rounded deep navy #171c44 contour, flat pastel colors and gentle cel shading, glossy upper-left highlights, no realistic texture. Other attached images define exact character designs; render them naturally in the scene, do not show reference sheet labels. Original characters only. Avoid sheep, wolves and existing cartoon IP.\nWORLD 2, nighttime forest. One established lavender cartoon OWL whose round belly IS A PAPER LANTERN, wings slightly open, tiny ears and a small yellow beak, model from reference 2. Its lantern belly has orange rim ribs but the center glows very weakly grey, almost extinguished. The owl perches on a soft mossy branch on the right, looks quietly annoyed, drooping round eyes, NOT threatening. Behind it broad navy/indigo tree trunks and layered rounded canopy, a little blue mist, dim moonlight from upper left, a few muted firefly dots. A narrow forest trail disappears toward left. Keep lantern-body visibly distinguishable with ribs and grey glow, and make the scene muted but readable on a phone."
+    },
+    "story_w3": {
+      "output": "art/story/story_w3.jpg",
+      "size": [
+        750,
+        420
+      ],
+      "format": "JPEG",
+      "quality": 82,
+      "caption_area": [
+        0,
+        315,
+        750,
+        105
+      ],
+      "references": [
+        "art/style/icon_1024.png",
+        "art/boss/atlas_boss_lotus_bell.png"
+      ],
+      "prompt": "Use case: illustration-story. Original mobile-game STORY BANNER, final 750×420 wide landscape. Composition strictly reserves the LOWER 25% of the entire canvas as an EMPTY flat very pale ice-blue/ivory caption strip, no objects, shadows, frame decorations or scenery in that strip. Illustrate only the UPPER 75%, using the full width. A very subtle clean division at 75% height. NO text, letters, glyphs, labels, numbers, balloons or watermarks anywhere. Strong immediately readable storytelling silhouettes and generous negative space. The first attached game icon sets the exact style: cute soft 2D cartoon, thick rounded deep navy #171c44 contour, flat pastel colors and gentle cel shading, glossy upper-left highlights, no realistic texture. Other attached images define exact character designs; render them naturally in the scene, do not show reference sheet labels. Original characters only. Avoid sheep, wolves and existing cartoon IP.\nWORLD 3, lotus pond. Large green lotus leaves make a clear rising STAIRCASE from lower left to upper right above calm blue-green water. A giant original LOTUS BELL stands to the right, exact reference 2: broad smiling perforated green lotus seed-pod bell with warm golden bell mouth and dangling clapper, pink lotus petals beneath, one green stem and leaves. Its expression is strained, eyes weary, endlessly ringing: indicate motion with curved vibration arcs and swaying pink petals, no text or sound characters. Grey-lavender grumpy mist curls low among leaves and grows thick behind the bell. Cool jade, dusty pink, pale blue water, thick navy outlines. The bell is a plant, keep the reference's pink petal collar and seed-head face."
+    },
+    "story_w4": {
+      "output": "art/story/story_w4.jpg",
+      "size": [
+        750,
+        420
+      ],
+      "format": "JPEG",
+      "quality": 82,
+      "caption_area": [
+        0,
+        315,
+        750,
+        105
+      ],
+      "references": [
+        "art/style/icon_1024.png",
+        "art/boss/atlas_boss_conch.png",
+        "art/characters/lineup.png"
+      ],
+      "prompt": "Use case: illustration-story. Original mobile-game STORY BANNER, final 750×420 wide landscape. Composition strictly reserves the LOWER 25% of the entire canvas as an EMPTY flat very pale ice-blue/ivory caption strip, no objects, shadows, frame decorations or scenery in that strip. Illustrate only the UPPER 75%, using the full width. A very subtle clean division at 75% height. NO text, letters, glyphs, labels, numbers, balloons or watermarks anywhere. Strong immediately readable storytelling silhouettes and generous negative space. The first attached game icon sets the exact style: cute soft 2D cartoon, thick rounded deep navy #171c44 contour, flat pastel colors and gentle cel shading, glossy upper-left highlights, no realistic texture. Other attached images define exact character designs; render them naturally in the scene, do not show reference sheet labels. Original characters only. Avoid sheep, wolves and existing cartoon IP.\nWORLD 4, dusk beach. The established large wobbly CONCH character on sand, exact reference 2: peach and warm coral spiral shell tipped on its rounded lavender soft base, lavender friendly face peeking within the cream lip; no snail stalk eyes. Make the giant conch tilted/swaying with curved rocking arcs in sand. From inside its shell opening a small lilac SLEEP CAP with a cream band and tiny pompom pokes out — same cap as the sleepy lavender cloud in reference 3. The sleeping cloud itself remains mostly hidden inside. Small airy breath bubbles imply a snore without lettering. Shoreline and calm lavender sea behind, dusky pink sky and an orange sun near the horizon left, a couple shells and seaweed. Clearly readable sleep-cap clue, preserve original conch body/shell shape.",
+      "revision_prompt": "Refine this existing sunset beach story illustration. Preserve the exact peach spiral conch shell, lavender base, rocking arcs, shoreline, sunset and seaweed composition and the lower empty caption strip. Inside the conch's cream opening, the visible lavender cloud must be SLEEPING, with both eyes fully closed as gentle short eyelid curves and a tiny relaxed mouth, still partially hidden by the shell lip. Its floppy lilac sleeping cap is the recognizable clue: tuck the cap deeper inside the opening, leaving the folded tip, cream band and small cream pompom peeking out. The cap belongs to the sleeper inside, keep it in the opening. Keep the small breath bubbles. No lettering, speech balloons, snore characters or text anywhere. Cute clean navy-outlined pastel 2D original game style."
     }
   }
 }
