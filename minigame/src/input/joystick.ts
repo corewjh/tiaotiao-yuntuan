@@ -13,6 +13,13 @@ export class Joystick {
   get heldL() { return this.dx < -JOYSTICK.horizontal; }
   get heldR() { return this.dx > JOYSTICK.horizontal; }
 
+  private upDirection(): JumpDirection {
+    const angle = Math.atan2(this.dx, -this.dy);
+    return angle < -JOYSTICK.angle ? "L" : angle > JOYSTICK.angle ? "R" : "M";
+  }
+
+  get heldJump() { return this.armed ? null : this.upDirection(); }
+
   start(id: number, x: number, y: number) {
     if (this.id !== null) return;
     this.id = id;
@@ -33,8 +40,7 @@ export class Joystick {
     }
     if (!this.armed || this.dy >= JOYSTICK.jump) return null;
     this.armed = false;
-    const angle = Math.atan2(this.dx, -this.dy);
-    this.direction = angle < -JOYSTICK.angle ? "L" : angle > JOYSTICK.angle ? "R" : "M";
+    this.direction = this.upDirection();
     return this.direction;
   }
 

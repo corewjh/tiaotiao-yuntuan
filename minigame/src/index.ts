@@ -7,7 +7,8 @@ import type { World } from "./core/types.ts";
 import { createWorld } from "./core/world.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
-import { loadControlScheme, loadProgress, saveControlScheme, saveProgress } from "./platform/storage.ts";
+import { loadAutoDoubleJump, loadControlScheme, loadProgress, saveAutoDoubleJump, saveControlScheme,
+  saveProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
@@ -24,7 +25,7 @@ const ctx = canvas.getContext("2d");
 if (!ctx) throw new Error("无法创建小游戏画布");
 const context = ctx;
 const art = new Artwork();
-const controls = new Controller(loadControlScheme());
+const controls = new Controller(loadControlScheme(), loadAutoDoubleJump());
 const audio = createAudio();
 const devKeyboard = useDevKeyboard();
 const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
@@ -125,6 +126,12 @@ function choose(action: Action) {
     const scheme = action === "toggleControls" ? (controls.scheme === "drag" ? "wheel" : "drag") : action;
     controls.setScheme(scheme);
     saveControlScheme(scheme);
+    audio.play("ui_tap");
+    return;
+  }
+  if (action === "toggleAutoJump") {
+    controls.setAutoDoubleJump(!controls.autoDoubleJump);
+    saveAutoDoubleJump(controls.autoDoubleJump);
     audio.play("ui_tap");
     return;
   }
@@ -279,7 +286,7 @@ function render(alpha: number) {
   context.scale(scale, scale);
   if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
   else if (active === "select") drawLevelSelect(context, art, selection, progress, devBuild);
-  else drawMenu(context, art, active, titleTime, world?.settlement ?? null, controls.scheme);
+  else drawMenu(context, art, active, titleTime, world?.settlement ?? null, controls.scheme, controls.autoDoubleJump);
   if (active === "title") {
     drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
@@ -287,7 +294,7 @@ function render(alpha: number) {
     if (controlPanel) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-      drawControlPanel(context, art, controls.scheme);
+      drawControlPanel(context, art, controls.scheme, controls.autoDoubleJump);
     }
   }
   context.restore();

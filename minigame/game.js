@@ -1413,6 +1413,8 @@
   var ARRIVAL_DISTANCE = 2;
   var START_DISTANCE = 6;
   var TARGET_CHANGE_DISTANCE = 1;
+  var PUSH_UP_DISTANCE = 24;
+  var RELEASE_UP_DISTANCE = 12;
   function coastDistance(coast, nextTick) {
     let distance = 0;
     for (let speed = Math.abs(coast); speed > 0; nextTick++) {
@@ -1427,24 +1429,32 @@
       this.direction = null;
       this.finger = null;
     }
-    start(id, x, time, playerX, scale) {
+    get heldJump() {
+      var _a3, _b3;
+      return ((_a3 = this.finger) == null ? void 0 : _a3.pushingUp) ? (_b3 = this.direction) != null ? _b3 : "M" : null;
+    }
+    start(id, x, y, time, playerX, scale) {
       var _a3;
       if (this.finger) return;
       const target = (_a3 = this.targetX) != null ? _a3 : playerX;
       this.finger = {
         id,
         startX: x,
+        startY: y,
         startedAt: time,
         anchorX: x,
         anchorTarget: target,
         acceptedTarget: target,
         scale,
-        maxTravel: 0
+        maxTravel: 0,
+        pushingUp: false
       };
     }
-    move(id, x) {
+    move(id, x, y) {
       const finger = this.finger;
       if (!finger || finger.id !== id) return;
+      const up = (finger.startY - y) / finger.scale.design;
+      finger.pushingUp = finger.pushingUp ? up >= RELEASE_UP_DISTANCE : up > PUSH_UP_DISTANCE;
       finger.maxTravel = Math.max(finger.maxTravel, Math.abs(x - finger.startX) / finger.scale.design);
       if (finger.maxTravel <= DRAG_DISTANCE) return;
       const rawTarget = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * DRAG_GAIN;
@@ -1457,10 +1467,10 @@
         finger.anchorTarget = target;
       }
     }
-    end(id, x, time) {
+    end(id, x, y, time) {
       const finger = this.finger;
       if (!finger || finger.id !== id) return false;
-      this.move(id, x);
+      this.move(id, x, y);
       this.finger = null;
       return time - finger.startedAt < TAP_TIME_MS && finger.maxTravel < DRAG_DISTANCE;
     }
@@ -1509,6 +1519,13 @@
     get heldR() {
       return this.dx > JOYSTICK.horizontal;
     }
+    upDirection() {
+      const angle2 = Math.atan2(this.dx, -this.dy);
+      return angle2 < -JOYSTICK.angle ? "L" : angle2 > JOYSTICK.angle ? "R" : "M";
+    }
+    get heldJump() {
+      return this.armed ? null : this.upDirection();
+    }
     start(id, x, y) {
       if (this.id !== null) return;
       this.id = id;
@@ -1528,8 +1545,7 @@
       }
       if (!this.armed || this.dy >= JOYSTICK.jump) return null;
       this.armed = false;
-      const angle2 = Math.atan2(this.dx, -this.dy);
-      this.direction = angle2 < -JOYSTICK.angle ? "L" : angle2 > JOYSTICK.angle ? "R" : "M";
+      this.direction = this.upDirection();
       return this.direction;
     }
     end(id = this.id) {
@@ -1614,7 +1630,7 @@
 
   // minigame/src/input/controller.ts
   var Controller = class {
-    constructor(controlScheme = "drag") {
+    constructor(controlScheme = "drag", autoDoubleJump = true) {
       this.joystick = new Joystick();
       this.drag = new Drag();
       this.keyboard = new Keyboard();
@@ -1622,6 +1638,7 @@
       this.pressR = false;
       this.pressJump = null;
       this.controlScheme = controlScheme;
+      this.autoJumpEnabled = autoDoubleJump;
     }
     get scheme() {
       return this.controlScheme;
@@ -1629,10 +1646,18 @@
     get targetX() {
       return this.drag.targetX;
     }
+    get autoDoubleJump() {
+      return this.autoJumpEnabled;
+    }
     setScheme(scheme) {
       if (scheme === this.controlScheme) return;
       this.reset();
       this.controlScheme = scheme;
+    }
+    setAutoDoubleJump(enabled) {
+      if (enabled === this.autoJumpEnabled) return;
+      this.reset();
+      this.autoJumpEnabled = enabled;
     }
     get heldL() {
       return (this.scheme === "drag" ? this.drag.direction === "L" : this.joystick.heldL) || this.keyboard.heldL;
@@ -1649,16 +1674,21 @@
       this.pressJump = jump != null ? jump : this.pressJump;
     }
     start({ identifier, clientX, clientY }, time, playerX, scale) {
-      if (this.scheme === "drag") this.drag.start(identifier, clientX, time, playerX, scale);
+      if (this.scheme === "drag") this.drag.start(identifier, clientX, clientY, time, playerX, scale);
       else this.joystick.start(identifier, clientX, clientY);
     }
     move({ identifier, clientX, clientY }) {
-      if (this.scheme === "drag") this.drag.move(identifier, clientX);
-      else this.latch(() => this.joystick.move(identifier, clientX, clientY));
+      if (this.scheme === "drag") this.drag.move(identifier, clientX, clientY);
+      else this.latch(() => {
+        const jump = this.joystick.move(identifier, clientX, clientY);
+        return this.autoDoubleJump ? null : jump;
+      });
     }
-    end({ identifier, clientX }, time) {
+    end({ identifier, clientX, clientY }, time) {
       if (this.scheme === "wheel") this.joystick.end(identifier);
-      else if (this.drag.end(identifier, clientX, time)) this.pressJump = this.heldR ? "R" : this.heldL ? "L" : "M";
+      else if (this.drag.end(identifier, clientX, clientY, time)) {
+        this.pressJump = this.heldR ? "R" : this.heldL ? "L" : "M";
+      }
     }
     cancel(identifier) {
       if (this.scheme === "drag") this.drag.cancel(identifier);
@@ -1671,18 +1701,20 @@
       this.keyboard.release(event);
     }
     take(player, nextTick) {
+      var _a3;
       if (this.scheme === "drag") {
         this.latch(() => {
           this.drag.update(player, nextTick);
           return null;
         });
       }
+      const heldJump = this.autoDoubleJump && canDoubleJump(player) ? this.scheme === "drag" ? this.drag.heldJump : this.joystick.heldJump : null;
       const snapshot = {
         heldL: this.heldL,
         heldR: this.heldR,
         pressL: this.pressL,
         pressR: this.pressR,
-        pressJump: this.pressJump
+        pressJump: (_a3 = this.pressJump) != null ? _a3 : heldJump
       };
       this.clearPresses();
       return snapshot;
@@ -1816,6 +1848,7 @@
   // minigame/src/platform/storage.ts
   var PROGRESS_KEY = "campaignProgress.v1";
   var CONTROL_SCHEME_KEY = "controlScheme";
+  var AUTO_DOUBLE_JUMP_KEY = "autoDoubleJump";
   function loadControlScheme() {
     try {
       return platform.getStorageSync(CONTROL_SCHEME_KEY) === "wheel" ? "wheel" : "drag";
@@ -1829,6 +1862,21 @@
       platform.setStorageSync(CONTROL_SCHEME_KEY, scheme);
     } catch (error) {
       console.warn("\u4FDD\u5B58\u64CD\u63A7\u8BBE\u7F6E\u5931\u8D25", error);
+    }
+  }
+  function loadAutoDoubleJump() {
+    try {
+      return platform.getStorageSync(AUTO_DOUBLE_JUMP_KEY) !== false;
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3\u8BBE\u7F6E\u5931\u8D25", error);
+      return true;
+    }
+  }
+  function saveAutoDoubleJump(enabled) {
+    try {
+      platform.setStorageSync(AUTO_DOUBLE_JUMP_KEY, enabled);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3\u8BBE\u7F6E\u5931\u8D25", error);
     }
   }
   function loadProgress() {
@@ -4219,10 +4267,12 @@
   var CENTER2 = DESIGN_WIDTH / 2;
   var BUTTON_HEIGHT = 92;
   var PAUSE_CONTROL_HEIGHT = 76;
-  var PAUSE_CONTROL = { x: CENTER2, y: 475, w: 396 };
+  var PAUSE_CONTROL = { x: CENTER2, y: 448, w: 396 };
+  var PAUSE_AUTO_JUMP = { x: CENTER2, y: 534, w: 396 };
+  var TITLE_AUTO_JUMP = { x: CENTER2, y: 640, w: 396 };
   var CONTROL_OPTIONS = [
-    { action: "drag", label: "drag_option", x: CENTER2, y: 467, w: 342 },
-    { action: "wheel", label: "wheel_option", x: CENTER2, y: 585, w: 342 }
+    { action: "drag", label: "drag_option", x: CENTER2, y: 425, w: 342 },
+    { action: "wheel", label: "wheel_option", x: CENTER2, y: 535, w: 342 }
   ];
   var START = { action: "start", label: "start", x: CENTER2, y: 640, w: 334 };
   var LOAD_RETRY = { action: "retry", label: "retry", x: CENTER2, y: 632, w: 260 };
@@ -4231,9 +4281,9 @@
     { action: "select", label: "back_select", x: 538, y: 554, w: 254, secondary: true }
   ];
   var PAUSE = [
-    { action: "resume", label: "resume", x: CENTER2, y: 372, w: 312 },
-    { action: "retry", label: "restart_level", x: CENTER2, y: 586, w: 312, secondary: true },
-    { action: "title", label: "home", x: CENTER2, y: 708, w: 312, secondary: true }
+    { action: "resume", label: "resume", x: CENTER2, y: 351, w: 312 },
+    { action: "retry", label: "restart_level", x: CENTER2, y: 629, w: 312, secondary: true },
+    { action: "title", label: "home", x: CENTER2, y: 743, w: 312, secondary: true }
   ];
   var MENU_BUTTONS = {
     title: [START],
@@ -4250,20 +4300,26 @@
   function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false) {
     var _a3, _b3, _c, _d;
     if (scene2 === "title") {
-      if (controlPanel2) return (_b3 = (_a3 = CONTROL_OPTIONS.find((button) => inButton(x, y, button))) == null ? void 0 : _a3.action) != null ? _b3 : "closeControls";
+      if (controlPanel2) {
+        if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
+        return (_b3 = (_a3 = CONTROL_OPTIONS.find((button) => inButton(x, y, button))) == null ? void 0 : _a3.action) != null ? _b3 : "closeControls";
+      }
       if (inBubble(x, y, bubbles.music)) return "music";
       if (inBubble(x, y, bubbles.control)) return "controls";
     }
     if (scene2 === "playing" && inBubble(x, y, bubbles.pause)) return "pause";
     if (scene2 === "error" && canRetryLoad && inButton(x, y, LOAD_RETRY)) return LOAD_RETRY.action;
-    if (scene2 === "paused" && inButton(x, y, PAUSE_CONTROL, PAUSE_CONTROL_HEIGHT)) return "toggleControls";
+    if (scene2 === "paused") {
+      if (inButton(x, y, PAUSE_CONTROL, PAUSE_CONTROL_HEIGHT)) return "toggleControls";
+      if (inButton(x, y, PAUSE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
+    }
     return (_d = (_c = MENU_BUTTONS[scene2]) == null ? void 0 : _c.find((button) => inButton(x, y, button))) == null ? void 0 : _d.action;
   }
   function drawBubble(ctx2, art2, bubble, icon) {
     art2.sprite(ctx2, "ui_bubble", bubble.x, bubble.y, bubble.size);
     art2.sprite(ctx2, icon, bubble.x, bubble.y, bubble.size * 0.58);
   }
-  function drawTitle(ctx2, art2, time, scheme) {
+  function drawTitle(ctx2, art2, time, scheme, autoDoubleJump) {
     art2.sprite(ctx2, "ui_logo", CENTER2, 215 + Math.sin(time / 470) * 5, 605);
     art2.sprite(ctx2, "plat_normal", CENTER2, 482, 230);
     const jump = time % 1600 / 1600;
@@ -4293,12 +4349,14 @@
     art2.sprite(ctx2, "medal_1", 630, 838, 38);
     const labels = [
       [scheme === "drag" ? "slide" : "move", "move_detail"],
-      [scheme === "drag" ? "tap" : "up", "up_detail"],
+      ["tap", "up_detail"],
       ["collect", "collect_detail"]
     ];
     for (const [i, [first, second]] of labels.entries()) {
       const x = 160 + 224 * i;
-      art2.sprite(ctx2, `txt_${first}`, x, 913);
+      if (i === 1 && scheme === "wheel") text(ctx2, "\u4E0A\u63A8", x, 913, 32);
+      else if (i === 1 && autoDoubleJump) text(ctx2, "\u4E0A\u63A8 / \u70B9\u4E00\u4E0B", x, 913, 29);
+      else art2.sprite(ctx2, `txt_${first}`, x, 913);
       art2.sprite(ctx2, `txt_${second}`, x, 947);
     }
   }
@@ -4326,28 +4384,36 @@
       ctx2.restore();
     }
   }
-  function drawControlPanel(ctx2, art2, scheme) {
-    art2.panel(ctx2, 114, 324, 540, 348, "ui_pause_panel");
-    art2.sprite(ctx2, "txt_controls", CENTER2, 386);
+  function drawAutoJumpSetting(ctx2, art2, box, enabled) {
+    const { x, y, w } = box;
+    const frame2 = enabled ? "ui_btn_primary" : "ui_btn_secondary";
+    art2.panel(ctx2, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, frame2);
+    text(ctx2, `\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3 ${enabled ? "\u5F00" : "\u5173"}`, x, y, 30);
+  }
+  function drawControlPanel(ctx2, art2, scheme, autoDoubleJump) {
+    art2.panel(ctx2, 114, 288, 540, 448, "ui_pause_panel");
+    art2.sprite(ctx2, "txt_controls", CENTER2, 345);
     for (const button of CONTROL_OPTIONS) {
       const frame2 = button.action === scheme ? "ui_btn_primary" : "ui_btn_secondary";
       art2.panel(ctx2, button.x - button.w / 2, button.y - BUTTON_HEIGHT / 2, button.w, BUTTON_HEIGHT, frame2);
       art2.sprite(ctx2, `txt_${button.label}`, button.x, button.y);
     }
+    drawAutoJumpSetting(ctx2, art2, TITLE_AUTO_JUMP, autoDoubleJump);
   }
-  function drawMenu(ctx2, art2, scene2, titleTime2, settlement, scheme) {
+  function drawMenu(ctx2, art2, scene2, titleTime2, settlement, scheme, autoDoubleJump) {
     var _a3;
     if (scene2 === "title") {
-      drawTitle(ctx2, art2, titleTime2, scheme);
+      drawTitle(ctx2, art2, titleTime2, scheme, autoDoubleJump);
     } else if (scene2 === "paused") {
       art2.panel(ctx2, 68, 196, 632, 624, "ui_pause_panel");
-      art2.sprite(ctx2, "txt_paused", CENTER2, 279);
+      art2.sprite(ctx2, "txt_paused", CENTER2, 252);
       const { x, y, w } = PAUSE_CONTROL;
       art2.panel(ctx2, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, "ui_btn_secondary");
       text(ctx2, "\u64CD\u63A7\uFF1A", x - 115, y, 30);
       text(ctx2, "\u62D6\u52A8", x - 24, y, 30, scheme === "drag" ? "#171c44" : "#596579");
       text(ctx2, "\u21C4", x + 43, y, 32);
       text(ctx2, "\u8F6E\u76D8", x + 109, y, 30, scheme === "wheel" ? "#171c44" : "#596579");
+      drawAutoJumpSetting(ctx2, art2, PAUSE_AUTO_JUMP, autoDoubleJump);
     } else if (scene2 === "clear" && settlement) {
       art2.panel(ctx2, 61, 207, 646, 668);
       art2.sprite(ctx2, "txt_clear", CENTER2, 297);
@@ -4397,7 +4463,7 @@
   if (!ctx) throw new Error("\u65E0\u6CD5\u521B\u5EFA\u5C0F\u6E38\u620F\u753B\u5E03");
   var context = ctx;
   var art = new Artwork();
-  var controls = new Controller(loadControlScheme());
+  var controls = new Controller(loadControlScheme(), loadAutoDoubleJump());
   var audio = createAudio();
   var devKeyboard = useDevKeyboard();
   var _a, _b;
@@ -4507,6 +4573,12 @@
       const scheme = action === "toggleControls" ? controls.scheme === "drag" ? "wheel" : "drag" : action;
       controls.setScheme(scheme);
       saveControlScheme(scheme);
+      audio.play("ui_tap");
+      return;
+    }
+    if (action === "toggleAutoJump") {
+      controls.setAutoDoubleJump(!controls.autoDoubleJump);
+      saveAutoDoubleJump(controls.autoDoubleJump);
       audio.play("ui_tap");
       return;
     }
@@ -4661,7 +4733,7 @@
     context.scale(scale, scale);
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
     else if (active === "select") drawLevelSelect(context, art, selection, progress, devBuild);
-    else drawMenu(context, art, active, titleTime, (_a3 = world == null ? void 0 : world.settlement) != null ? _a3 : null, controls.scheme);
+    else drawMenu(context, art, active, titleTime, (_a3 = world == null ? void 0 : world.settlement) != null ? _a3 : null, controls.scheme, controls.autoDoubleJump);
     if (active === "title") {
       drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
       art.sprite(context, "ui_bubble", control.x, control.y, control.size);
@@ -4669,7 +4741,7 @@
       if (controlPanel) {
         context.fillStyle = "rgba(23,28,68,0.38)";
         context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-        drawControlPanel(context, art, controls.scheme);
+        drawControlPanel(context, art, controls.scheme, controls.autoDoubleJump);
       }
     }
     context.restore();

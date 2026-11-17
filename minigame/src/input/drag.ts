@@ -8,6 +8,8 @@ const DRAG_DISTANCE = 8;
 const ARRIVAL_DISTANCE = 2;
 const START_DISTANCE = 6;
 const TARGET_CHANGE_DISTANCE = 1;
+const PUSH_UP_DISTANCE = 24;
+const RELEASE_UP_DISTANCE = 12;
 
 export interface TouchScale {
   design: number; // Screen pixels per design pixel, for the gesture threshold.
@@ -19,12 +21,14 @@ type Motion = Pick<Player, "x" | "vx" | "coast">;
 interface Finger {
   id: number;
   startX: number;
+  startY: number;
   startedAt: number;
   anchorX: number;
   anchorTarget: number;
   acceptedTarget: number;
   scale: TouchScale;
   maxTravel: number;
+  pushingUp: boolean;
 }
 
 function coastDistance(coast: number, nextTick: number) {
@@ -41,16 +45,20 @@ export class Drag {
   direction: "L" | "R" | null = null;
   private finger: Finger | null = null;
 
-  start(id: number, x: number, time: number, playerX: number, scale: TouchScale) {
+  get heldJump() { return this.finger?.pushingUp ? this.direction ?? "M" : null; }
+
+  start(id: number, x: number, y: number, time: number, playerX: number, scale: TouchScale) {
     if (this.finger) return;
     const target = this.targetX ?? playerX;
-    this.finger = { id, startX: x, startedAt: time, anchorX: x,
-      anchorTarget: target, acceptedTarget: target, scale, maxTravel: 0 };
+    this.finger = { id, startX: x, startY: y, startedAt: time, anchorX: x,
+      anchorTarget: target, acceptedTarget: target, scale, maxTravel: 0, pushingUp: false };
   }
 
-  move(id: number, x: number) {
+  move(id: number, x: number, y: number) {
     const finger = this.finger;
     if (!finger || finger.id !== id) return;
+    const up = (finger.startY - y) / finger.scale.design;
+    finger.pushingUp = finger.pushingUp ? up >= RELEASE_UP_DISTANCE : up > PUSH_UP_DISTANCE;
     finger.maxTravel = Math.max(finger.maxTravel, Math.abs(x - finger.startX) / finger.scale.design);
     if (finger.maxTravel <= DRAG_DISTANCE) return;
     const rawTarget = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * DRAG_GAIN;
@@ -64,10 +72,10 @@ export class Drag {
     }
   }
 
-  end(id: number, x: number, time: number) {
+  end(id: number, x: number, y: number, time: number) {
     const finger = this.finger;
     if (!finger || finger.id !== id) return false;
-    this.move(id, x);
+    this.move(id, x, y);
     this.finger = null;
     return time - finger.startedAt < TAP_TIME_MS && finger.maxTravel < DRAG_DISTANCE;
   }

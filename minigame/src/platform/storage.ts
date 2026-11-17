@@ -5,6 +5,7 @@ import { platform } from "./wx.ts";
 
 const PROGRESS_KEY = "campaignProgress.v1";
 const CONTROL_SCHEME_KEY = "controlScheme";
+const AUTO_DOUBLE_JUMP_KEY = "autoDoubleJump";
 
 export function loadControlScheme(): ControlScheme {
   try {
@@ -20,6 +21,23 @@ export function saveControlScheme(scheme: ControlScheme) {
     platform.setStorageSync(CONTROL_SCHEME_KEY, scheme);
   } catch (error) {
     console.warn("保存操控设置失败", error);
+  }
+}
+
+export function loadAutoDoubleJump() {
+  try {
+    return platform.getStorageSync(AUTO_DOUBLE_JUMP_KEY) !== false;
+  } catch (error) {
+    console.warn("读取上推自动二段跳设置失败", error);
+    return true;
+  }
+}
+
+export function saveAutoDoubleJump(enabled: boolean) {
+  try {
+    platform.setStorageSync(AUTO_DOUBLE_JUMP_KEY, enabled);
+  } catch (error) {
+    console.warn("保存上推自动二段跳设置失败", error);
   }
 }
 

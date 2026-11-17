@@ -9,7 +9,7 @@ import { stepPlay } from "../minigame/src/scenes/play.ts";
 
 const SCALE = { design: 0.5, world: 3 };
 const point = (clientX: number, identifier = 1, clientY = 150) => ({ identifier, clientX, clientY });
-const resting = (x: number) => ({ x, vx: 0, coast: 0 });
+const resting = (x: number) => spawnPlayer(x, 300);
 
 test("a target 40 units to the left stops within three units without reversing after release", () => {
   const controls = new Controller();
@@ -139,7 +139,7 @@ test("dragging past each edge reanchors the target for immediate reverse movemen
   const player = resting(64);
   controls.start(point(180), 0, player.x, SCALE);
   controls.move(point(250));
-  assert.equal(controls.targetX, 99);
+  assert.equal<number | null>(controls.targetX, 99);
   controls.move(point(0));
   assert.ok(controls.targetX === 0);
   controls.move(point(2));

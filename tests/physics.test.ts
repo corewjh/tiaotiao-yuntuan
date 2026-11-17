@@ -115,8 +115,8 @@ test("invincibility allows one extra jump with -7 speed and a 33-unit rise", () 
 });
 
 test("held keyboard and held upward joystick do not repeat the jump press", () => {
-  const c = new Controller("wheel");
-  const player = { x: 64, vx: 0, coast: 0 };
+  const c = new Controller("wheel", false);
+  const player = fixture().player;
   const take = () => c.take(player, 1).pressJump;
   c.keyDown({ code: "KeyW" });
   assert.equal(take(), "M");
