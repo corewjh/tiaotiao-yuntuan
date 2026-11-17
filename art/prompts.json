@@ -1959,6 +1959,32 @@
         21
       ]
     },
+    "txt_next_level": {
+      "kind": "text",
+      "text": "下一关",
+      "font_size": 34,
+      "size": [
+        116,
+        42
+      ],
+      "anchor": [
+        58,
+        21
+      ]
+    },
+    "txt_try_again": {
+      "kind": "text",
+      "text": "再来一次？",
+      "font_size": 34,
+      "size": [
+        178,
+        42
+      ],
+      "anchor": [
+        89,
+        21
+      ]
+    },
     "txt_score": {
       "kind": "text",
       "text": "积分",

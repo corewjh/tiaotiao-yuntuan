@@ -1,4 +1,6 @@
-import { CROWN_COLLECTION_COUNT, CROWN_TIME_SECONDS, EXTRA_LIFE_MEDALS, MAX_CROWNS, MEDAL_POINTS } from "../core/constants.ts";
+import { CROWN_COLLECTION_COUNT, EXTRA_LIFE_MEDALS, MAX_CROWNS, MEDAL_POINTS } from "../core/constants.ts";
+import { FINAL_LEVEL_ID } from "../core/progress.ts";
+import type { CampaignProgress } from "../core/progress.ts";
 import { isScoreRolling, shownCrowns } from "../core/score.ts";
 import type { Settlement } from "../core/types.ts";
 import type { ControlScheme } from "../input/controller.ts";
@@ -7,8 +9,13 @@ import type { Artwork } from "../render/artwork.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 
 export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover";
-export type Action = "start" | "retry" | "select" | "title" | "music" | "pause" | "resume"
-  | "controls" | "closeControls" | "toggleControls" | "toggleAutoJump" | ControlScheme | number;
+type ClearContinuation = number | "select" | "selectFinalRequirements";
+export interface ClearMenu {
+  settlement: Readonly<Settlement>;
+  continuation: ClearContinuation;
+}
+export type Action = "start" | "retry" | "title" | "music" | "pause" | "resume" | "skipSettlement"
+  | "controls" | "closeControls" | "toggleControls" | "toggleAutoJump" | ControlScheme | ClearContinuation;
 export interface Bubble { x: number; y: number; size: number }
 export const MUSIC_BUBBLE: Bubble = { x: 702, y: 66, size: 84 };
 export const CONTROL_BUBBLE: Bubble = { ...MUSIC_BUBBLE, x: 598 };
@@ -29,19 +36,31 @@ const CONTROL_OPTIONS = [
 ] as const;
 const START: Button = { action: "start", label: "start", x: CENTER, y: 640, w: 334 };
 const LOAD_RETRY: Button = { action: "retry", label: "retry", x: CENTER, y: 632, w: 260 };
-const OUTCOME: Button[] = [
-  { action: "retry", label: "retry", x: 230, y: 554, w: 254 },
-  { action: "select", label: "back_select", x: 538, y: 554, w: 254, secondary: true },
+const GAME_OVER: Button[] = [
+  { action: "retry", label: "retry", x: 230, y: 584, w: 254 },
+  { action: "select", label: "back_select", x: 538, y: 584, w: 254, secondary: true },
 ];
+const CLEAR_RETRY: Button = { action: "retry", label: "retry", x: 230, y: 780, w: 254, secondary: true };
 const PAUSE: Button[] = [
   { action: "resume", label: "resume", x: CENTER, y: 351, w: 312 },
   { action: "retry", label: "restart_level", x: CENTER, y: 629, w: 312, secondary: true },
   { action: "title", label: "home", x: CENTER, y: 743, w: 312, secondary: true },
 ];
 const MENU_BUTTONS: Partial<Record<Scene, readonly Button[]>> = {
-  title: [START], paused: PAUSE,
-  clear: OUTCOME.map(button => ({ ...button, y: 780 })), gameover: OUTCOME,
+  title: [START], paused: PAUSE, gameover: GAME_OVER,
 };
+
+export function clearContinuation(levelId: number, progress: CampaignProgress): ClearContinuation {
+  if (levelId === FINAL_LEVEL_ID) return "select";
+  const next = levelId + 1;
+  return next === FINAL_LEVEL_ID && !progress[next].unlocked ? "selectFinalRequirements" : next;
+}
+
+function menuButtons(scene: Scene, clear: ClearMenu | null): readonly Button[] {
+  if (scene !== "clear" || !clear) return MENU_BUTTONS[scene] ?? [];
+  const label = typeof clear.continuation === "number" ? "next_level" : "back_select";
+  return [CLEAR_RETRY, { action: clear.continuation, label, x: 538, y: 780, w: 254 }];
+}
 
 function inBubble(x: number, y: number, bubble: Bubble) {
   return Math.hypot(x - bubble.x, y - bubble.y) <= bubble.size / 2;
@@ -52,7 +71,11 @@ function inButton(x: number, y: number, button: ButtonBox, height = BUTTON_HEIGH
 }
 
 export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubbles, controlPanel: boolean,
-                         canRetryLoad = false): Action | undefined {
+                         canRetryLoad = false, clear: ClearMenu | null = null): Action | undefined {
+  if (scene === "clear" && clear) {
+    const { settlement } = clear;
+    if (isScoreRolling(settlement) || shownCrowns(settlement) < settlement.crowns) return "skipSettlement";
+  }
   if (scene === "title") {
     if (controlPanel) {
       if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
@@ -67,7 +90,7 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
     if (inButton(x, y, PAUSE_CONTROL, PAUSE_CONTROL_HEIGHT)) return "toggleControls";
     if (inButton(x, y, PAUSE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
   }
-  return MENU_BUTTONS[scene]?.find(button => inButton(x, y, button))?.action;
+  return menuButtons(scene, clear).find(button => inButton(x, y, button))?.action;
 }
 
 export function drawBubble(ctx: CanvasRenderingContext2D, art: Artwork, bubble: Bubble, icon: string) {
@@ -166,7 +189,7 @@ export function drawControlPanel(ctx: CanvasRenderingContext2D, art: Artwork, sc
 }
 
 export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Scene, titleTime: number,
-                         settlement: Readonly<Settlement> | null, scheme: ControlScheme, autoDoubleJump: boolean) {
+                         clear: ClearMenu | null, scheme: ControlScheme, autoDoubleJump: boolean) {
   if (scene === "title") {
     drawTitle(ctx, art, titleTime, scheme, autoDoubleJump);
   } else if (scene === "paused") {
@@ -179,7 +202,8 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     text(ctx, "⇄", x + 43, y, 32);
     text(ctx, "轮盘", x + 109, y, 30, scheme === "wheel" ? "#171c44" : "#596579");
     drawAutoJumpSetting(ctx, art, PAUSE_AUTO_JUMP, autoDoubleJump);
-  } else if (scene === "clear" && settlement) {
+  } else if (scene === "clear" && clear) {
+    const { settlement } = clear;
     art.panel(ctx, 61, 207, 646, 668);
     art.sprite(ctx, "txt_clear", CENTER, 297);
     art.sprite(ctx, "txt_process_score", 221, 396);
@@ -195,14 +219,15 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
       if (!settlement.collectionComplete) {
         text(ctx, `结算时持有 ${EXTRA_LIFE_MEDALS} 颗星星可获 ${CROWN_COLLECTION_COUNT} 顶`, CENTER, 713, 28);
       } else if (settlement.crowns < MAX_CROWNS) {
-        text(ctx, `再快一点，${CROWN_TIME_SECONDS} 秒内过关`, CENTER, 713, 28);
+        text(ctx, `再快一点，${settlement.crownTimeSeconds} 秒内过关`, CENTER, 713, 28);
       }
     }
   } else if (scene === "gameover") {
     art.panel(ctx, 68, 332, 632, 330);
     art.sprite(ctx, "txt_gameover", CENTER, 438);
+    art.sprite(ctx, "txt_try_again", CENTER, 504);
   }
-  for (const b of MENU_BUTTONS[scene] ?? []) {
+  for (const b of menuButtons(scene, clear)) {
     const frame = b.action === "start" ? "ui_title_start" : b.secondary ? "ui_btn_secondary" : "ui_btn_primary";
     art.sprite(ctx, frame, b.x, b.y, b.w, b.action === "start" ? 88 : BUTTON_HEIGHT);
     art.sprite(ctx, `txt_${b.label}`, b.x, b.y);

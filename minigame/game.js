@@ -3638,6 +3638,30 @@
           x: 32,
           y: 24
         }
+      },
+      txt_next_level: {
+        rect: {
+          x: 620,
+          y: 2,
+          w: 116,
+          h: 42
+        },
+        anchor: {
+          x: 58,
+          y: 21
+        }
+      },
+      txt_try_again: {
+        rect: {
+          x: 388,
+          y: 206,
+          w: 178,
+          h: 42
+        },
+        anchor: {
+          x: 89,
+          y: 21
+        }
       }
     }
   };
@@ -4380,10 +4404,11 @@
   ];
   var START = { action: "start", label: "start", x: CENTER2, y: 640, w: 334 };
   var LOAD_RETRY = { action: "retry", label: "retry", x: CENTER2, y: 632, w: 260 };
-  var OUTCOME = [
-    { action: "retry", label: "retry", x: 230, y: 554, w: 254 },
-    { action: "select", label: "back_select", x: 538, y: 554, w: 254, secondary: true }
+  var GAME_OVER = [
+    { action: "retry", label: "retry", x: 230, y: 584, w: 254 },
+    { action: "select", label: "back_select", x: 538, y: 584, w: 254, secondary: true }
   ];
+  var CLEAR_RETRY = { action: "retry", label: "retry", x: 230, y: 780, w: 254, secondary: true };
   var PAUSE = [
     { action: "resume", label: "resume", x: CENTER2, y: 351, w: 312 },
     { action: "retry", label: "restart_level", x: CENTER2, y: 629, w: 312, secondary: true },
@@ -4392,17 +4417,31 @@
   var MENU_BUTTONS = {
     title: [START],
     paused: PAUSE,
-    clear: OUTCOME.map((button) => ({ ...button, y: 780 })),
-    gameover: OUTCOME
+    gameover: GAME_OVER
   };
+  function clearContinuation(levelId, progress2) {
+    if (levelId === FINAL_LEVEL_ID) return "select";
+    const next = levelId + 1;
+    return next === FINAL_LEVEL_ID && !progress2[next].unlocked ? "selectFinalRequirements" : next;
+  }
+  function menuButtons(scene2, clear) {
+    var _a3;
+    if (scene2 !== "clear" || !clear) return (_a3 = MENU_BUTTONS[scene2]) != null ? _a3 : [];
+    const label = typeof clear.continuation === "number" ? "next_level" : "back_select";
+    return [CLEAR_RETRY, { action: clear.continuation, label, x: 538, y: 780, w: 254 }];
+  }
   function inBubble(x, y, bubble) {
     return Math.hypot(x - bubble.x, y - bubble.y) <= bubble.size / 2;
   }
   function inButton(x, y, button, height = BUTTON_HEIGHT) {
     return Math.abs(x - button.x) <= button.w / 2 && Math.abs(y - button.y) <= height / 2;
   }
-  function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false) {
-    var _a3, _b3, _c, _d;
+  function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null) {
+    var _a3, _b3, _c;
+    if (scene2 === "clear" && clear) {
+      const { settlement } = clear;
+      if (isScoreRolling(settlement) || shownCrowns(settlement) < settlement.crowns) return "skipSettlement";
+    }
     if (scene2 === "title") {
       if (controlPanel2) {
         if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
@@ -4417,7 +4456,7 @@
       if (inButton(x, y, PAUSE_CONTROL, PAUSE_CONTROL_HEIGHT)) return "toggleControls";
       if (inButton(x, y, PAUSE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
     }
-    return (_d = (_c = MENU_BUTTONS[scene2]) == null ? void 0 : _c.find((button) => inButton(x, y, button))) == null ? void 0 : _d.action;
+    return (_c = menuButtons(scene2, clear).find((button) => inButton(x, y, button))) == null ? void 0 : _c.action;
   }
   function drawBubble(ctx2, art2, bubble, icon) {
     art2.sprite(ctx2, "ui_bubble", bubble.x, bubble.y, bubble.size);
@@ -4504,8 +4543,7 @@
     }
     drawAutoJumpSetting(ctx2, art2, TITLE_AUTO_JUMP, autoDoubleJump);
   }
-  function drawMenu(ctx2, art2, scene2, titleTime2, settlement, scheme, autoDoubleJump) {
-    var _a3;
+  function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump) {
     if (scene2 === "title") {
       drawTitle(ctx2, art2, titleTime2, scheme, autoDoubleJump);
     } else if (scene2 === "paused") {
@@ -4518,7 +4556,8 @@
       text(ctx2, "\u21C4", x + 43, y, 32);
       text(ctx2, "\u8F6E\u76D8", x + 109, y, 30, scheme === "wheel" ? "#171c44" : "#596579");
       drawAutoJumpSetting(ctx2, art2, PAUSE_AUTO_JUMP, autoDoubleJump);
-    } else if (scene2 === "clear" && settlement) {
+    } else if (scene2 === "clear" && clear) {
+      const { settlement } = clear;
       art2.panel(ctx2, 61, 207, 646, 668);
       art2.sprite(ctx2, "txt_clear", CENTER2, 297);
       art2.sprite(ctx2, "txt_process_score", 221, 396);
@@ -4534,14 +4573,15 @@
         if (!settlement.collectionComplete) {
           text(ctx2, `\u7ED3\u7B97\u65F6\u6301\u6709 ${EXTRA_LIFE_MEDALS} \u9897\u661F\u661F\u53EF\u83B7 ${CROWN_COLLECTION_COUNT} \u9876`, CENTER2, 713, 28);
         } else if (settlement.crowns < MAX_CROWNS) {
-          text(ctx2, `\u518D\u5FEB\u4E00\u70B9\uFF0C${CROWN_TIME_SECONDS} \u79D2\u5185\u8FC7\u5173`, CENTER2, 713, 28);
+          text(ctx2, `\u518D\u5FEB\u4E00\u70B9\uFF0C${settlement.crownTimeSeconds} \u79D2\u5185\u8FC7\u5173`, CENTER2, 713, 28);
         }
       }
     } else if (scene2 === "gameover") {
       art2.panel(ctx2, 68, 332, 632, 330);
       art2.sprite(ctx2, "txt_gameover", CENTER2, 438);
+      art2.sprite(ctx2, "txt_try_again", CENTER2, 504);
     }
-    for (const b of (_a3 = MENU_BUTTONS[scene2]) != null ? _a3 : []) {
+    for (const b of menuButtons(scene2, clear)) {
       const frame2 = b.action === "start" ? "ui_title_start" : b.secondary ? "ui_btn_secondary" : "ui_btn_primary";
       art2.sprite(ctx2, frame2, b.x, b.y, b.w, b.action === "start" ? 88 : BUTTON_HEIGHT);
       art2.sprite(ctx2, `txt_${b.label}`, b.x, b.y);
@@ -4657,6 +4697,7 @@
     }
     void audio.setMusic(musicForWorld(selected.world));
     level = selected;
+    selection.page = level.world - 1;
     world = createWorld(level.rows, void 0, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null);
     world.paused = !visible;
     scene = "playing";
@@ -4666,6 +4707,10 @@
   function activeScene() {
     return scene === "playing" && (world == null ? void 0 : world.paused) ? "paused" : scene;
   }
+  function clearMenu() {
+    const settlement = world == null ? void 0 : world.settlement;
+    return settlement ? { settlement, continuation: clearContinuation(level.id, progress) } : null;
+  }
   function pauseGame() {
     if (scene !== "playing" || !world) return;
     world.paused = true;
@@ -4673,6 +4718,12 @@
     audio.stopEffects();
   }
   function choose(action) {
+    if (action === "skipSettlement") {
+      if (!(world == null ? void 0 : world.settlement)) return;
+      const sound = fastForwardSettlement(world.settlement);
+      if (sound) audio.play(sound);
+      return;
+    }
     if (action === "controls" || action === "closeControls") {
       controlPanel = action === "controls";
       audio.play(controlPanel ? "ui_tap" : "ui_back");
@@ -4708,9 +4759,11 @@
       audio.play("ui_tap");
       return;
     }
-    audio.play(action === "title" || action === "select" ? "ui_back" : "ui_tap");
-    if (action === "start" || action === "select") {
+    const toSelect = action === "select" || action === "selectFinalRequirements";
+    audio.play(action === "title" || toSelect ? "ui_back" : "ui_tap");
+    if (action === "start" || toSelect) {
       scene = "select";
+      selection.showFinalRequirements = action === "selectFinalRequirements";
       world = null;
       void audio.setMusic("title");
       void art.loadBoss().catch(() => {
@@ -4752,14 +4805,9 @@
         }
         continue;
       }
-      const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel, retryLevel !== null);
+      const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel, retryLevel !== null, clearMenu());
       if (action) {
         choose(action);
-        return;
-      }
-      if (active === "clear" && (world == null ? void 0 : world.settlement)) {
-        const sound = fastForwardSettlement(world.settlement);
-        if (sound) audio.play(sound);
         return;
       }
       const touchTop = controls.scheme === "drag" ? 0 : screen.height;
@@ -4806,7 +4854,6 @@
     audio.startMusic();
   });
   function render(alpha) {
-    var _a3;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const active = activeScene();
@@ -4842,7 +4889,7 @@
     context.scale(scale, scale);
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
     else if (active === "select") drawLevelSelect(context, art, selection, progress, devBuild);
-    else drawMenu(context, art, active, titleTime, (_a3 = world == null ? void 0 : world.settlement) != null ? _a3 : null, controls.scheme, controls.autoDoubleJump);
+    else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump);
     if (active === "title") {
       drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
       art.sprite(context, "ui_bubble", control.x, control.y, control.size);

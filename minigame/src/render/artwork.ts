@@ -1,8 +1,8 @@
-import main from "../../assets/atlas_main.json";
-import enemies from "../../assets/atlas_enemies.json";
-import ui from "../../assets/atlas_ui.json";
-import parallax from "../../assets/atlas_parallax.json";
-import parallaxM2 from "../../assets/atlas_parallax_m2.json";
+import main from "../../assets/atlas_main.json" with { type: "json" };
+import enemies from "../../assets/atlas_enemies.json" with { type: "json" };
+import ui from "../../assets/atlas_ui.json" with { type: "json" };
+import parallax from "../../assets/atlas_parallax.json" with { type: "json" };
+import parallaxM2 from "../../assets/atlas_parallax_m2.json" with { type: "json" };
 import { BOSS_ORDER } from "../core/boss/animation.ts";
 import { platform } from "../platform/wx.ts";
 

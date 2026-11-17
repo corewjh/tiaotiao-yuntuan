@@ -14,7 +14,7 @@ import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/a
 import { drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
 import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
 import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
-import { actionAt, CONTROL_BUBBLE, drawBubble, drawControlPanel, drawLoading, drawMenu,
+import { actionAt, clearContinuation, CONTROL_BUBBLE, drawBubble, drawControlPanel, drawLoading, drawMenu,
   MUSIC_BUBBLE, PAUSE_BUBBLE } from "./scenes/menu.ts";
 import type { Action, Bubble, Scene } from "./scenes/menu.ts";
 import { stepPlay } from "./scenes/play.ts";
@@ -98,6 +98,7 @@ async function startLevel(id: number) {
   }
   void audio.setMusic(musicForWorld(selected.world));
   level = selected;
+  selection.page = level.world - 1;
   world = createWorld(level.rows, undefined, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null);
   world.paused = !visible;
   scene = "playing";
@@ -109,6 +110,11 @@ function activeScene(): Scene {
   return scene === "playing" && world?.paused ? "paused" : scene;
 }
 
+function clearMenu() {
+  const settlement = world?.settlement;
+  return settlement ? { settlement, continuation: clearContinuation(level.id, progress) } : null;
+}
+
 function pauseGame() {
   if (scene !== "playing" || !world) return;
   world.paused = true;
@@ -117,6 +123,12 @@ function pauseGame() {
 }
 
 function choose(action: Action) {
+  if (action === "skipSettlement") {
+    if (!world?.settlement) return;
+    const sound = fastForwardSettlement(world.settlement);
+    if (sound) audio.play(sound);
+    return;
+  }
   if (action === "controls" || action === "closeControls") {
     controlPanel = action === "controls";
     audio.play(controlPanel ? "ui_tap" : "ui_back");
@@ -152,9 +164,11 @@ function choose(action: Action) {
     audio.play("ui_tap");
     return;
   }
-  audio.play(action === "title" || action === "select" ? "ui_back" : "ui_tap");
-  if (action === "start" || action === "select") {
+  const toSelect = action === "select" || action === "selectFinalRequirements";
+  audio.play(action === "title" || toSelect ? "ui_back" : "ui_tap");
+  if (action === "start" || toSelect) {
     scene = "select";
+    selection.showFinalRequirements = action === "selectFinalRequirements";
     world = null;
     void audio.setMusic("title");
     // Warm up the portrait atlases in the background. Entering a Boss stage still awaits its assets.
@@ -198,14 +212,9 @@ platform.onTouchStart(({ changedTouches }) => {
       }
       continue;
     }
-    const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel, retryLevel !== null);
+    const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel, retryLevel !== null, clearMenu());
     if (action) {
       choose(action);
-      return;
-    }
-    if (active === "clear" && world?.settlement) {
-      const sound = fastForwardSettlement(world.settlement);
-      if (sound) audio.play(sound);
       return;
     }
     const touchTop = controls.scheme === "drag" ? 0 : screen.height;
@@ -286,7 +295,7 @@ function render(alpha: number) {
   context.scale(scale, scale);
   if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
   else if (active === "select") drawLevelSelect(context, art, selection, progress, devBuild);
-  else drawMenu(context, art, active, titleTime, world?.settlement ?? null, controls.scheme, controls.autoDoubleJump);
+  else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump);
   if (active === "title") {
     drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
