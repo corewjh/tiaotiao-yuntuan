@@ -6,10 +6,11 @@ import { backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.t
 import type { Artwork } from "../render/artwork.ts";
 import { text } from "../render/renderer.ts";
 
-export type SelectAction = number | "previous" | "next" | "title" | "unlockAll" | "closeRequirements";
+export type SelectAction = number | "previous" | "next" | "title" | "unlockAll" | "unlimitedLives" | "closeRequirements";
 export interface Selection {
   page: number;
   unlockAll: boolean;
+  unlimitedLives: boolean;
   showFinalRequirements: boolean;
 }
 
@@ -26,7 +27,8 @@ const THUMBNAIL = { x: 144, y: 150, w: 480, h: 240 };
 const PREVIOUS = { x: 44, y: 226, w: 88, h: 88 };
 const NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
 const BACK = { x: 252, y: 798, w: 264, h: 82 };
-const UNLOCK = { ...BACK, y: 906, h: 74 };
+const UNLOCK = { ...BACK, y: 894, h: 54 };
+const UNLIMITED_LIVES = { ...UNLOCK, y: 960 };
 const CLOSE = { ...BACK, y: 725 };
 const INK = "#171c44";
 const MUTED = "#495678";
@@ -49,6 +51,7 @@ export function selectActionAt(selection: Selection, devBuild: boolean, x: numbe
   if (selection.page < WORLDS.length - 1 && inside(NEXT, x, y)) return "next";
   if (inside(BACK, x, y)) return "title";
   if (devBuild && inside(UNLOCK, x, y)) return "unlockAll";
+  if (devBuild && inside(UNLIMITED_LIVES, x, y)) return "unlimitedLives";
   return WORLDS[selection.page].levels.find((_, index) => inside(levelBox(index), x, y))?.id;
 }
 
@@ -93,7 +96,7 @@ function drawRequirements(ctx: CanvasRenderingContext2D, art: Artwork, progress:
 
 export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, selection: Selection,
                                 progress: CampaignProgress, devBuild: boolean) {
-  const { page, unlockAll, showFinalRequirements } = selection;
+  const { page, unlockAll, unlimitedLives, showFinalRequirements } = selection;
   const world = WORLDS[page];
   art.sprite(ctx, "txt_choose", CENTER, 88);
   drawThumbnail(ctx, art, world, page);
@@ -119,6 +122,9 @@ export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, sel
     text(ctx, entry.cleared ? entry.bestScore.toLocaleString("zh-CN") : "—", 580, y + 72, 30);
   }
   drawButton(ctx, art, BACK, "回首页");
-  if (devBuild) drawButton(ctx, art, UNLOCK, `全部解锁 ${unlockAll ? "开" : "关"}`, unlockAll);
+  if (devBuild) {
+    drawButton(ctx, art, UNLOCK, `全部解锁 ${unlockAll ? "开" : "关"}`, unlockAll);
+    drawButton(ctx, art, UNLIMITED_LIVES, `无限命 ${unlimitedLives ? "开" : "关"}`, unlimitedLives);
+  }
   if (showFinalRequirements) drawRequirements(ctx, art, progress);
 }

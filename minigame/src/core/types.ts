@@ -92,6 +92,7 @@ export interface World {
   arena: Arena | null;
   checkpoint: number;
   lives: number;
+  unlimitedLives: boolean;
   medals: number;
   seconds: number;
   score: number;

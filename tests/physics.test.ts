@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EXTRA_LIFE_MEDALS, FALL_CAP, INITIAL_SECONDS, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
+import { DEATH_MARGIN, EXTRA_LIFE_MEDALS, FALL_CAP, INITIAL_SECONDS, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
 import { advanceEffects } from "../minigame/src/core/effects.ts";
 import { LEVELS } from "../minigame/src/core/levels.ts";
 import { isPlatform, objectBox } from "../minigame/src/core/objects.ts";
@@ -23,6 +23,27 @@ function pose(world: World, x: number, y: number, state: PlayerState, vy: number
 }
 
 const step = (world: World, input: Partial<InputSnapshot> = {}) => stepWorld(world, { ...NO_INPUT, ...input });
+
+test("unlimited lives keeps the player's last life through five deaths without game over", () => {
+  const world = fixture();
+  world.lives = 1;
+  world.unlimitedLives = true;
+  for (let death = 0; death < 5; death++) {
+    const previous = world.player;
+    Object.assign(previous, { state: "dead", vy: FALL_CAP, y: world.camera + VIEW + DEATH_MARGIN });
+    step(world);
+    assert.notEqual(world.player, previous);
+    assert.equal(world.lives, 1);
+    assert.equal(world.result, "playing");
+    assert.equal(world.settlement, null);
+    assert.equal(world.sounds.includes("gameover"), false);
+  }
+  world.unlimitedLives = false;
+  Object.assign(world.player, { state: "dead", vy: FALL_CAP, y: world.camera + VIEW + DEATH_MARGIN });
+  step(world);
+  assert.equal(world.lives, 0);
+  assert.equal(world.result, "gameover");
+});
 
 function toApex(world: World) {
   const p = world.player;

@@ -113,6 +113,28 @@ test("death in the arena sends the player to -3 and recreates a full-health Boss
   assert.equal(w.arena?.boss?.hp, 80);
 });
 
+test("unlimited lives preserves the arena's -3 checkpoint and full-health reset", () => {
+  const w = arenaWorld();
+  const arena = w.arena!;
+  w.lives = 1;
+  w.unlimitedLives = true;
+  arena.phase = "fight";
+  const oldBoss = arena.boss = new Dandelion();
+  oldBoss.hp = 20;
+  Object.assign(w.player, { state: "dead", y: w.camera + 200, vy: FALL_CAP });
+  stepWorld(w, NO_INPUT);
+  assert.equal(w.lives, 1);
+  assert.equal(w.checkpoint, MARKER.upperCheckpoint);
+  assert.equal(w.player.y, 324);
+  assert.equal(arena.phase, "climb");
+  assert.equal(arena.boss, null);
+  Object.assign(w.player, { y: 110, vy: -5, state: "autoRise" });
+  stepWorld(w, NO_INPUT);
+  for (let i = 0; i < 23; i++) stepWorld(w, NO_INPUT);
+  assert.notEqual(arena.boss, oldBoss);
+  assert.equal(w.arena?.boss?.hp, 80);
+});
+
 test("Dandelion arrives at y=34, reverses beyond x=25 and refills four type-10 slots after 81 ticks", () => {
   const w = arenaWorld();
   const boss = new Dandelion();
