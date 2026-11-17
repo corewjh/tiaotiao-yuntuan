@@ -85,20 +85,24 @@ function knock(world: World, obj: StageObject, halfPlayer: number) {
   world.sounds.push("enemy_hit");
 }
 
-export function collide(world: World, objects: readonly StageObject[] = world.objects) {
+export function collide(world: World, objects: readonly StageObject[] = world.objects, boxScale = 1) {
   const p = world.player;
   for (const obj of objects) {
     if (p.state === "dead") break;
     if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag
       || obj.type === OBJECT.checkpointFlag) continue;
-    const { width, height } = objectBox(obj.type);
+    const size = objectBox(obj.type);
+    const width = size.width * boxScale;
+    const height = size.height * boxScale;
+    const left = obj.x + (size.width - width) / 2;
+    const top = obj.y + (size.height - height) / 2;
     const box = playerBox(p);
     const quarter = box.width >> 2;
     const half = box.width >> 1;
-    const inside = (margin: number) => p.x > obj.x - margin && p.x < obj.x + width + margin;
-    const inLandingWindow = p.y > obj.y && p.y < obj.y + LAND_WINDOW;
+    const inside = (margin: number) => p.x > left - margin && p.x < left + width + margin;
+    const inLandingWindow = p.y > top && p.y < top + LAND_WINDOW;
     const head = p.y - box.height;
-    const overlapsFromBelow = head > obj.y - UNDERSIDE_BUFFER && head < obj.y + height;
+    const overlapsFromBelow = head > top - UNDERSIDE_BUFFER && head < top + height;
     const falling = p.state === "fall";
     const autoRising = p.state === "autoRise";
     const rising = !p.landed && !falling && !autoRising && p.state !== "standing" && p.state !== "hurt" && p.y < p.py;
@@ -152,7 +156,7 @@ export function collide(world: World, objects: readonly StageObject[] = world.ob
         knock(world, obj, half);
       } else if (falling && inLandingWindow) {
         // GAME_RULES §6 specifies +2 for enemy contact, distinct from platform landing.
-        p.y = obj.y + LAND_BASE;
+        p.y = top + LAND_BASE;
         hurt(world);
       }
     }

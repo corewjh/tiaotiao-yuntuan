@@ -12,7 +12,9 @@ import { BubbleWhale } from "../minigame/src/core/boss/bubbleWhale.ts";
 import { HourglassCamel } from "../minigame/src/core/boss/hourglassCamel.ts";
 import { StormKing } from "../minigame/src/core/boss/stormKing.ts";
 import type { Boss } from "../minigame/src/core/boss/boss.ts";
+import { collide } from "../minigame/src/core/collide.ts";
 import { BLINK_TICKS, DEATH_MARGIN, FALL_CAP, HURT_SPEED, MARKER, VIEW } from "../minigame/src/core/constants.ts";
+import { objectBox } from "../minigame/src/core/objects.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { World } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
@@ -329,11 +331,12 @@ test("Conch's hand collision box is centered at 75% of the visible box", () => {
 
 test("Gloom Cloud cruises at y=48, attacks for 16 ticks, and refills type-14 minions on tick 161", () => {
   const w = arenaWorld("gloom_cloud");
+  w.camera = 0;
   const boss = new GloomCloud();
   tickBoss(boss, w, 58);
   assert.deepEqual([boss.x, boss.y, boss.hp], [32, 48, 80]);
-  assert.deepEqual(boss.minions.map(minion => [minion?.startX, minion?.y, minion?.type]),
-    [[24, 74, 14], [56, 74, 14], [88, 74, 14]]);
+  assert.deepEqual(boss.minions.map(minion => [minion?.startX, minion?.y, minion?.type, minion?.param]),
+    [[16, 74, 14, 16], [64, 74, 14, 64], [112, 74, 14, 112]]);
   boss.minions[0]!.consumed = true;
   tickBoss(boss, w, 74);
   assert.equal(boss.animation.action, "idle");
@@ -344,10 +347,37 @@ test("Gloom Cloud cruises at y=48, attacks for 16 ticks, and refills type-14 min
   assert.equal(boss.animation.action, "attack");
   boss.step(w, true);
   assert.equal(boss.animation.action, "idle");
-  tickBoss(boss, w, 11);
+  for (let age = 0; age < 11; age++) {
+    boss.step(w, true);
+    for (const minion of boss.minions) {
+      if (minion) assert.ok(minion.x >= 0 && minion.x + objectBox(minion.type).width <= VIEW);
+    }
+  }
   assert.equal(boss.minions.filter(Boolean).length, 2);
   boss.step(w, true);
   assert.equal(boss.minions.filter(Boolean).length, 3);
+});
+
+test("only Gloom Cloud's summoned type-14 enemies use the smaller contact box", () => {
+  for (const [dx, dy, expected] of [[-2, 5, "fall"], [6, 1, "fall"], [6, 5, "hurt"]] as const) {
+    const w = arenaWorld("gloom_cloud");
+    w.camera = 0;
+    const boss = new GloomCloud();
+    boss.step(w, true);
+    const middle = boss.minions[1]!;
+    const nextX = middle.x + middle.direction;
+    const contact = { x: nextX + dx, y: middle.y + dy, state: "fall", landed: false };
+    Object.assign(w.player, contact);
+    w.medals = 20;
+    boss.step(w, true);
+    assert.equal(w.player.state, expected);
+
+    const ordinary = createWorld([[0, 500, 0, -1], [middle.x, middle.y, 14, 0]]);
+    Object.assign(ordinary.player, contact);
+    ordinary.medals = 20;
+    collide(ordinary);
+    assert.equal(ordinary.player.state, "hurt");
+  }
 });
 
 test("Bubble Whale fires from the top and left corners, then rests without a body box", () => {

@@ -563,19 +563,23 @@
     if (((_a3 = world2.arena) == null ? void 0 : _a3.phase) !== "fight") addEnemyScore(world2);
     world2.sounds.push("enemy_hit");
   }
-  function collide(world2, objects = world2.objects) {
+  function collide(world2, objects = world2.objects, boxScale = 1) {
     const p = world2.player;
     for (const obj of objects) {
       if (p.state === "dead") break;
       if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag || obj.type === OBJECT.checkpointFlag) continue;
-      const { width, height } = objectBox(obj.type);
+      const size = objectBox(obj.type);
+      const width = size.width * boxScale;
+      const height = size.height * boxScale;
+      const left = obj.x + (size.width - width) / 2;
+      const top = obj.y + (size.height - height) / 2;
       const box = playerBox(p);
       const quarter = box.width >> 2;
       const half = box.width >> 1;
-      const inside2 = (margin) => p.x > obj.x - margin && p.x < obj.x + width + margin;
-      const inLandingWindow = p.y > obj.y && p.y < obj.y + LAND_WINDOW;
+      const inside2 = (margin) => p.x > left - margin && p.x < left + width + margin;
+      const inLandingWindow = p.y > top && p.y < top + LAND_WINDOW;
       const head = p.y - box.height;
-      const overlapsFromBelow = head > obj.y - UNDERSIDE_BUFFER && head < obj.y + height;
+      const overlapsFromBelow = head > top - UNDERSIDE_BUFFER && head < top + height;
       const falling = p.state === "fall";
       const autoRising = p.state === "autoRise";
       const rising = !p.landed && !falling && !autoRising && p.state !== "standing" && p.state !== "hurt" && p.y < p.py;
@@ -623,7 +627,7 @@
         if (rising && overlapsFromBelow || falling && inLandingWindow && invincible) {
           knock(world2, obj, half);
         } else if (falling && inLandingWindow) {
-          p.y = obj.y + LAND_BASE;
+          p.y = top + LAND_BASE;
           hurt(world2);
         }
       }
@@ -646,6 +650,7 @@
       this.bodyEnabled = false;
       this.deferDefeat = false;
       this.hurtTicks = 32;
+      this.minionCollisionScale = 1;
       this.id = id;
       this.x = this.px = x;
       this.y = this.py = y;
@@ -718,7 +723,7 @@
         if (!minion) continue;
         advanceObject(minion, world2.camera);
         if (minion.consumed) this.minions[index] = null;
-        else collide(world2, [minion]);
+        else collide(world2, [minion], this.minionCollisionScale);
       }
     }
     updateProjectiles(world2) {
@@ -1089,10 +1094,12 @@
   };
 
   // minigame/src/core/boss/gloomCloud.ts
-  var MINION_X = [24, 56, 88];
+  var MINION_X = [16, 64, 112];
+  var GLOOM_MINION_COLLISION_SCALE = 0.7;
   var GloomCloud = class extends HorizontalBoss {
     constructor() {
       super("gloom_cloud", 48);
+      this.minionCollisionScale = GLOOM_MINION_COLLISION_SCALE;
       this.summonAge = 0;
       this.attackDelay = null;
       this.attackLeft = 16;

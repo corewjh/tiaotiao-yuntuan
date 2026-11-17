@@ -2,9 +2,12 @@ import type { World } from "../types.ts";
 import { HorizontalBoss } from "./horizontalBoss.ts";
 import { randomInt } from "./motion.ts";
 
-const MINION_X = [24, 56, 88] as const;
+// TODO(verify): [本作] Spawn columns and collision scale (BOSSES §2).
+const MINION_X = [16, 64, 112] as const;
+const GLOOM_MINION_COLLISION_SCALE = 0.7;
 
 export class GloomCloud extends HorizontalBoss {
+  protected readonly minionCollisionScale = GLOOM_MINION_COLLISION_SCALE;
   private summonAge = 0;
   private attackDelay: number | null = null;
   private attackLeft = 16;

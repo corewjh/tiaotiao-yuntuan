@@ -29,6 +29,7 @@ export abstract class Boss {
   protected bodyEnabled = false;
   protected deferDefeat = false;
   protected hurtTicks = 32;
+  protected readonly minionCollisionScale: number = 1;
   private activeAction: string;
 
   constructor(id: BossId, x: number, y: number, action: string) {
@@ -114,7 +115,7 @@ export abstract class Boss {
       if (!minion) continue;
       advanceObject(minion, world.camera);
       if (minion.consumed) this.minions[index] = null;
-      else collide(world, [minion]);
+      else collide(world, [minion], this.minionCollisionScale);
     }
   }
 
