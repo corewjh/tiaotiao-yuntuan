@@ -8,6 +8,7 @@ export const BOSS_ORDER: readonly BossId[] = ["dandelion", "lantern_owl", "lotus
 export const BOSS_DESIGN_SCALE = data.scale_to_design;
 export const BOSS_PIXELS_X = ORIGINAL_WIDTH / VIEW;
 export const BOSS_PIXELS_Y = ORIGINAL_HEIGHT / VIEW;
+export const IMPACT_ANIMATION = data.projectiles.impact;
 
 type BoxKind = "body" | "hazard";
 interface AnimationData {
@@ -39,7 +40,13 @@ export class BossAnimation {
     return new BossAnimation(data.bosses[id], action);
   }
 
+  static lotusVine(action: string) {
+    return new BossAnimation(data.bosses.lotus_bell.overlay, action);
+  }
+
   get frame() { return this.data.actions[this.action].steps[this.stepIndex][0]; }
+  get lastStep() { return this.stepIndex === this.data.actions[this.action].steps.length - 1; }
+  get duration() { return this.data.actions[this.action].steps.reduce((sum, [, hold]) => sum + hold, 0); }
   get boxes(): BossBox[] {
     return this.data.frames[this.frame].boxes.flatMap((group, index) => {
       const kind = this.data.groups[index];

@@ -3,7 +3,7 @@ import { PLAYER_BOX_PIXELS } from "../constants.ts";
 import { advanceObject, createObject } from "../objects.ts";
 import { knockFromBoss } from "../player.ts";
 import type { Player, StageObject, World } from "../types.ts";
-import { BOSS_PIXELS_X, BOSS_PIXELS_Y, BossAnimation } from "./animation.ts";
+import { BOSS_PIXELS_X, BOSS_PIXELS_Y, BossAnimation, IMPACT_ANIMATION } from "./animation.ts";
 import type { BossBox, BossId } from "./animation.ts";
 import type { Projectile } from "./projectile.ts";
 
@@ -25,6 +25,7 @@ export abstract class Boss {
   exited = false;
   minions: (StageObject | null)[] = [];
   projectiles: Projectile[] = [];
+  impacts: { x: number; y: number; age: number }[] = [];
   protected bodyEnabled = false;
   protected deferDefeat = false;
   protected hurtTicks = 32;
@@ -39,6 +40,9 @@ export abstract class Boss {
   }
 
   get flashing() { return this.hurtAge !== null && this.hurtAge % 2 === 1; }
+  get hazards() {
+    return this.hp > 0 ? this.contactBoxes().filter(box => box.kind === "hazard") : [];
+  }
 
   protected play(action: string) {
     this.activeAction = action;
@@ -126,6 +130,8 @@ export abstract class Boss {
     this.px = this.x;
     this.py = this.y;
     if (this.exited) return;
+    for (const impact of this.impacts) impact.age++;
+    this.impacts = this.impacts.filter(impact => impact.age < IMPACT_ANIMATION.frames * IMPACT_ANIMATION.ticks_per_frame);
     this.animation.tick();
     if (this.hp === 0) {
       if (this.defeatAge === null) this.beginDefeat(world);

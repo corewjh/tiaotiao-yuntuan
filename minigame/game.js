@@ -137,6 +137,7 @@
   var BOSS_DESIGN_SCALE = boss_anim_default.scale_to_design;
   var BOSS_PIXELS_X = ORIGINAL_WIDTH / VIEW;
   var BOSS_PIXELS_Y = ORIGINAL_HEIGHT / VIEW;
+  var IMPACT_ANIMATION = boss_anim_default.projectiles.impact;
   var BossAnimation = class _BossAnimation {
     constructor(animation, firstAction) {
       this.stepIndex = 0;
@@ -148,8 +149,17 @@
     static body(id, action) {
       return new _BossAnimation(boss_anim_default.bosses[id], action);
     }
+    static lotusVine(action) {
+      return new _BossAnimation(boss_anim_default.bosses.lotus_bell.overlay, action);
+    }
     get frame() {
       return this.data.actions[this.action].steps[this.stepIndex][0];
+    }
+    get lastStep() {
+      return this.stepIndex === this.data.actions[this.action].steps.length - 1;
+    }
+    get duration() {
+      return this.data.actions[this.action].steps.reduce((sum, [, hold]) => sum + hold, 0);
     }
     get boxes() {
       return this.data.frames[this.frame].boxes.flatMap((group, index) => {
@@ -626,6 +636,7 @@
       this.exited = false;
       this.minions = [];
       this.projectiles = [];
+      this.impacts = [];
       this.bodyEnabled = false;
       this.deferDefeat = false;
       this.hurtTicks = 32;
@@ -637,6 +648,9 @@
     }
     get flashing() {
       return this.hurtAge !== null && this.hurtAge % 2 === 1;
+    }
+    get hazards() {
+      return this.hp > 0 ? this.contactBoxes().filter((box) => box.kind === "hazard") : [];
     }
     play(action) {
       this.activeAction = action;
@@ -712,6 +726,8 @@
       this.px = this.x;
       this.py = this.y;
       if (this.exited) return;
+      for (const impact of this.impacts) impact.age++;
+      this.impacts = this.impacts.filter((impact) => impact.age < IMPACT_ANIMATION.frames * IMPACT_ANIMATION.ticks_per_frame);
       this.animation.tick();
       if (this.hp === 0) {
         if (this.defeatAge === null) this.beginDefeat(world2);
@@ -918,19 +934,93 @@
     }
   };
 
+  // minigame/src/core/boss/lotusBell.ts
+  var ORDER = [0, 3, 0, 3, 1, 2, 1, 2];
+  var BODY_ACTIONS = ["attack_a", "attack_b", "attack_c", "attack_d"];
+  var VINE_ACTIONS = ["whip_down_right", "whip_up_right", "whip_up_left", "whip_down_left"];
+  var LotusBell = class extends Boss {
+    constructor() {
+      super("lotus_bell", 64, 82, "sleep");
+      this.vine = BossAnimation.lotusVine("whip_down_right");
+      this.wakeAge = 0;
+      this.attackIndex = 0;
+    }
+    startAttack() {
+      const direction = ORDER[this.attackIndex];
+      this.play(BODY_ACTIONS[direction]);
+      this.vine.play(VINE_ACTIONS[direction]);
+    }
+    update(_world, fighting) {
+      if (!fighting) return;
+      if (!this.bodyEnabled) {
+        if (this.animation.action === "sleep") this.play("wake");
+        else if (++this.wakeAge === this.animation.duration) {
+          this.bodyEnabled = true;
+          this.startAttack();
+        }
+        return;
+      }
+      if (this.hurtAge !== null) return;
+      this.vine.tick();
+      if (this.vine.lastStep) {
+        this.attackIndex = (this.attackIndex + 1) % ORDER.length;
+        this.startAttack();
+      }
+    }
+    contactBoxes() {
+      return this.bodyEnabled && this.hp > 0 ? [...this.animation.boxes, ...this.vine.boxes] : [];
+    }
+    updateDefeat(_world, age) {
+      this.exited = age >= 32;
+    }
+  };
+
+  // minigame/src/core/boss/conch.ts
+  var Conch = class extends Boss {
+    constructor() {
+      super("conch", 104, 86, "intro");
+      this.attackSide = 0;
+      this.bodyEnabled = true;
+    }
+    update() {
+      if (!this.animation.done) return;
+      if (this.animation.action !== "intro") this.attackSide ^= 1;
+      this.play(this.attackSide === 0 ? "attack_a" : "attack_b");
+    }
+    onHit(world2) {
+      this.attackSide ^= 1;
+      this.play(this.attackSide === 0 ? "attack_a" : "attack_b");
+      if (this.impacts.length < 3) this.impacts.push({ x: world2.player.x, y: world2.player.y, age: 0 });
+    }
+    updateDefeat(_world, age) {
+      this.exited = age >= 32;
+    }
+  };
+
   // minigame/src/core/boss/arena.ts
   var TYPES = {
     dandelion: Dandelion,
-    lantern_owl: LanternOwl
+    lantern_owl: LanternOwl,
+    lotus_bell: LotusBell,
+    conch: Conch
   };
   function createArena(id) {
     const create = id === null ? void 0 : TYPES[id];
-    return create ? { phase: "climb", frames: 0, exitFrames: 0, boss: null, create } : null;
+    if (!create) return null;
+    const presentDuringClimb = id === "lotus_bell";
+    return {
+      phase: "climb",
+      frames: 0,
+      exitFrames: 0,
+      boss: presentDuringClimb ? new create() : null,
+      create,
+      presentDuringClimb
+    };
   }
   function resetArena(arena) {
     arena.phase = "climb";
     arena.frames = arena.exitFrames = 0;
-    arena.boss = null;
+    arena.boss = arena.presentDuringClimb ? new arena.create() : null;
   }
   var ENTRY_FRAME = 23;
   var ENTRY_CAMERA_STEP = 3 / BOSS_PIXELS_Y;
@@ -1011,6 +1101,7 @@
     world2.result = "playing";
   }
   function stepWorld(world2, input) {
+    var _a3, _b3;
     world2.sounds.length = 0;
     if (world2.paused) return;
     if (world2.settlement) {
@@ -1079,7 +1170,7 @@
       if (arena && world2.player.state !== "dead") {
         if (entering) {
           if (arena.frames === ENTRY_FRAME) {
-            arena.boss = new arena.create();
+            (_a3 = arena.boss) != null ? _a3 : arena.boss = new arena.create();
             arena.phase = "fight";
             arena.frames = 0;
           }
@@ -1091,6 +1182,8 @@
             return;
           }
           if (++arena.frames > 1) arena.boss.step(world2, true);
+        } else {
+          (_b3 = arena.boss) == null ? void 0 : _b3.step(world2, false);
         }
       }
     }
@@ -3414,16 +3507,88 @@
   };
 
   // minigame/src/render/boss.ts
+  function bodyFrame(boss) {
+    const { frame: frame2, action } = boss.animation;
+    if (action === "hurt") return "hurt";
+    switch (boss.id) {
+      case "dandelion":
+        return `idle_${frame2}`;
+      case "lotus_bell":
+        return action === "wake" ? "awake" : action === "sleep" ? "sleep" : "attack";
+      case "conch":
+        return action === "intro" ? "body_idle" : "body_attack";
+      default:
+        return `move_${frame2 % 2}`;
+    }
+  }
+  function drawPart(ctx2, art2, sprite, x, y, angle2) {
+    ctx2.save();
+    ctx2.translate(x, y);
+    ctx2.rotate(angle2);
+    art2.sprite(ctx2, sprite, 0, 0);
+    ctx2.restore();
+  }
+  function drawAppendages(ctx2, art2, boss, x, y) {
+    var _a3, _b3;
+    if (boss.id !== "lotus_bell" && boss.id !== "conch") return;
+    const centers = boss.hazards.map((box) => ({
+      x: (box.x + box.width / 2) * BOSS_DESIGN_SCALE,
+      y: (box.y + box.height / 2) * BOSS_DESIGN_SCALE
+    }));
+    if (boss.id === "lotus_bell") {
+      const rootY = -92 * BOSS_DESIGN_SCALE;
+      const distance = (p) => Math.hypot(p.x, p.y - rootY);
+      centers.sort((a, b) => distance(a) - distance(b));
+      for (const [i, point] of centers.entries()) {
+        const tip = i === centers.length - 1;
+        const prior = (_a3 = centers[i - 1]) != null ? _a3 : { x: 0, y: rootY };
+        const next = (_b3 = centers[i + 1]) != null ? _b3 : point;
+        const angle2 = Math.atan2(next.y - prior.y, next.x - prior.x) + Math.PI / 4;
+        drawPart(
+          ctx2,
+          art2,
+          tip ? "boss_lotus_bell_vine_tip" : "boss_lotus_bell_vine_seg",
+          x + point.x,
+          y + point.y,
+          angle2
+        );
+      }
+    } else {
+      const shoulder = -40 * BOSS_DESIGN_SCALE;
+      for (const palm of centers) {
+        const dx = palm.x - shoulder;
+        const dy = palm.y - shoulder;
+        const angle2 = Math.atan2(dy, dx);
+        const count = Math.ceil(Math.hypot(dx, dy) / (58 * 0.55));
+        for (let i = 0; i < count; i++) {
+          drawPart(
+            ctx2,
+            art2,
+            "boss_conch_kelp_seg",
+            x + shoulder + dx * i / count,
+            y + shoulder + dy * i / count,
+            angle2
+          );
+        }
+        drawPart(ctx2, art2, "boss_conch_hand", x + palm.x, y + palm.y, angle2 + Math.PI / 2);
+      }
+    }
+  }
   function drawBoss(ctx2, art2, boss, camera, alpha) {
     const x = (previous, current) => (previous + (current - previous) * alpha) * DESIGN_WIDTH / VIEW;
     const y = (previous, current) => (previous + (current - previous) * alpha - camera) * DESIGN_HEIGHT / VIEW;
     if (!boss.exited) {
-      const { frame: frame2, action } = boss.animation;
-      const sprite = action === "hurt" ? "hurt" : boss.id === "dandelion" ? `idle_${frame2}` : `move_${frame2 % 2}`;
-      art2.sprite(ctx2, `boss_${boss.id}_${sprite}`, x(boss.px, boss.x), y(boss.py, boss.y), void 0, void 0, boss.flashing);
+      const bx = x(boss.px, boss.x);
+      const by = y(boss.py, boss.y);
+      art2.sprite(ctx2, `boss_${boss.id}_${bodyFrame(boss)}`, bx, by, void 0, void 0, boss.flashing);
+      drawAppendages(ctx2, art2, boss, bx, by);
     }
     for (const shot of boss.projectiles) {
       art2.sprite(ctx2, `boss_shot_${shot.kind}_${shot.frame}`, x(shot.px, shot.x), y(shot.py, shot.y));
+    }
+    for (const impact of boss.impacts) {
+      const frame2 = Math.floor(impact.age / IMPACT_ANIMATION.ticks_per_frame);
+      art2.sprite(ctx2, `fx_boss_impact_${frame2}`, x(impact.x, impact.x), y(impact.y, impact.y));
     }
   }
   function drawBossHealth(ctx2, art2, boss) {

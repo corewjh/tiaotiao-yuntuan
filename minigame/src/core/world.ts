@@ -140,7 +140,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
     if (arena && world.player.state !== "dead") {
       if (entering) {
         if (arena.frames === ENTRY_FRAME) {
-          arena.boss = new arena.create();
+          arena.boss ??= new arena.create();
           arena.phase = "fight";
           arena.frames = 0;
         }
@@ -153,6 +153,8 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
         }
         // State 18's first tick initializes the battle without updating the Boss.
         if (++arena.frames > 1) arena.boss.step(world, true);
+      } else {
+        arena.boss?.step(world, false);
       }
     }
   }

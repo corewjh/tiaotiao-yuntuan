@@ -1,18 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BossAnimation } from "../minigame/src/core/boss/animation.ts";
+import type { BossId } from "../minigame/src/core/boss/animation.ts";
 import { Dandelion } from "../minigame/src/core/boss/dandelion.ts";
 import { LanternOwl } from "../minigame/src/core/boss/lanternOwl.ts";
 import { Lightning } from "../minigame/src/core/boss/projectile.ts";
+import { LotusBell } from "../minigame/src/core/boss/lotusBell.ts";
+import { Conch } from "../minigame/src/core/boss/conch.ts";
 import type { Boss } from "../minigame/src/core/boss/boss.ts";
 import { FALL_CAP, MARKER } from "../minigame/src/core/constants.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { World } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
 
-function arenaWorld() {
+function arenaWorld(id: BossId = "dandelion") {
   return createWorld([[25, 500, 0, -1], [45, 322, 0, -3], [0, 282, 0, -4], [0, 112, 0, -5]],
-    () => 0.5, "dandelion");
+    () => 0.5, id);
 }
 
 function tickBoss(boss: Boss, world: World, count: number) {
@@ -153,4 +156,52 @@ test("lightning hits inside its strict 20-pixel square using the player's feet",
   assert.equal(bolt.hits(w.player), false);
   w.player.y--;
   assert.equal(bolt.hits(w.player), true);
+});
+
+test("Lotus Bell is present at (64,82), opens after waking, and follows the vine's source steps", () => {
+  const w = arenaWorld("lotus_bell");
+  const boss = w.arena?.boss;
+  assert.ok(boss instanceof LotusBell);
+  assert.deepEqual([boss.x, boss.y, boss.hp], [64, 82, 80]);
+  Object.assign(w.player, { x: 64, y: 22, state: "rise" });
+  boss.step(w, false);
+  assert.equal(boss.animation.action, "sleep");
+  tickBoss(boss, w, 21);
+  assert.equal(boss.animation.action, "wake");
+  assert.equal(boss.hp, 80);
+  assert.equal(boss.hazards.length, 0);
+  w.player.x = 128;
+  boss.step(w, true);
+  assert.equal(boss.animation.action, "attack_a");
+  assert.equal(boss.vine.action, "whip_down_right");
+  assert.equal(boss.hazards.length, 0);
+  tickBoss(boss, w, 2);
+  assert.equal(boss.hazards.length, 3);
+  tickBoss(boss, w, 7);
+  assert.equal(boss.animation.action, "attack_d");
+  assert.equal(boss.vine.action, "whip_down_left");
+  assert.equal(boss.hazards.length, 0);
+});
+
+test("Conch uses both source attack sequences, takes a hit and plays four impact frames", () => {
+  const w = arenaWorld("conch");
+  const boss = new Conch();
+  assert.deepEqual([boss.x, boss.y, boss.hp], [104, 86, 80]);
+  tickBoss(boss, w, 8);
+  assert.equal(boss.animation.action, "attack_a");
+  tickBoss(boss, w, 48);
+  assert.equal(boss.animation.action, "attack_b");
+  Object.assign(w.player, { state: "rise", x: 104, y: 49, vx: -2 });
+  boss.step(w, true);
+  assert.equal(boss.hp, 70);
+  assert.equal(w.player.vx, -6);
+  assert.deepEqual(boss.impacts, [{ x: 104, y: 49, age: 0 }]);
+  assert.equal(boss.hazards.length, 0);
+  w.player.x = 0;
+  tickBoss(boss, w, 3);
+  assert.equal(boss.impacts[0].age, 3);
+  boss.step(w, true);
+  assert.equal(boss.impacts.length, 0);
+  tickBoss(boss, w, 28);
+  assert.equal(boss.animation.action, "attack_a");
 });
