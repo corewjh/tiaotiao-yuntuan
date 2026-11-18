@@ -1,12 +1,14 @@
 import { COAST_DECAY, COAST_INTERVAL, RUN, VIEW, WALK } from "../core/constants.ts";
 import type { Player } from "../core/types.ts";
 
-// GAME_RULES §10. TODO(verify): Tune these thresholds on a device.
-const DRAG_GAIN = 1.5;
+// [本作] GAME_RULES §10 触屏 B. TODO(verify): Check the gains and thresholds on a device.
+const DRAG_GAIN = { low: 1.5, mid: 2.5, high: 3.5 } as const;
+export type DragSensitivity = keyof typeof DRAG_GAIN;
+export const DEFAULT_DRAG_SENSITIVITY: DragSensitivity = "mid";
 const TAP_TIME_MS = 180;
-const DRAG_DISTANCE = 8;
+const DRAG_DISTANCE = 6;
 const ARRIVAL_DISTANCE = 2;
-const START_DISTANCE = 6;
+const START_DISTANCE = 4;
 const TARGET_CHANGE_DISTANCE = 1;
 const PUSH_UP_DISTANCE = 24;
 const RELEASE_UP_DISTANCE = 12;
@@ -27,6 +29,7 @@ interface Finger {
   anchorTarget: number;
   acceptedTarget: number;
   scale: TouchScale;
+  gain: number;
   maxTravel: number;
   pushingUp: boolean;
 }
@@ -52,11 +55,12 @@ export class Drag {
 
   get heldJump() { return this.finger?.pushingUp ? this.direction ?? "M" : null; }
 
-  start(id: number, x: number, y: number, time: number, playerX: number, scale: TouchScale) {
+  start(id: number, x: number, y: number, time: number, playerX: number, scale: TouchScale,
+        sensitivity: DragSensitivity) {
     if (this.finger) return;
     const target = this.targetX ?? playerX;
     this.finger = { id, startX: x, startY: y, startedAt: time, anchorX: x,
-      anchorTarget: target, acceptedTarget: target, scale, maxTravel: 0, pushingUp: false };
+      anchorTarget: target, acceptedTarget: target, scale, gain: DRAG_GAIN[sensitivity], maxTravel: 0, pushingUp: false };
   }
 
   move(id: number, x: number, y: number) {
@@ -66,7 +70,7 @@ export class Drag {
     finger.pushingUp = finger.pushingUp ? up >= RELEASE_UP_DISTANCE : up > PUSH_UP_DISTANCE;
     finger.maxTravel = Math.max(finger.maxTravel, Math.abs(x - finger.startX) / finger.scale.design);
     if (finger.maxTravel <= DRAG_DISTANCE) return;
-    const rawTarget = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * DRAG_GAIN;
+    const rawTarget = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * finger.gain;
     const target = Math.max(0, Math.min(VIEW, rawTarget));
     if (Math.abs(target - finger.acceptedTarget) >= TARGET_CHANGE_DISTANCE) {
       this.targetX = finger.acceptedTarget = target;

@@ -1,6 +1,6 @@
 import {
-  AUTO_RISE_STEP, CHARACTER, COAST_DECAY, COAST_INTERVAL, FALL_CAP, GRAVITY, JUMP, ORIGINAL_HEIGHT,
-  ORIGINAL_WIDTH, PINK_INVINCIBLE_JUMP, PLAYER_BOX_PIXELS, RUN, TAKEOFF_SPEED_FRAMES, VIEW, WALK,
+  AUTO_RISE_STEP, CHARACTER, COAST_DECAY, COAST_INTERVAL, DOUBLE_JUMP_BUFFER_TICKS, FALL_CAP, GRAVITY, HURT_RUN, JUMP, ORIGINAL_HEIGHT,
+  ORIGINAL_WIDTH, PINK_INVINCIBLE_JUMP, PLAYER_BOX_PIXELS, PLAYER_DAMAGE_SCALE, RUN, TAKEOFF_SPEED_FRAMES, VIEW, WALK,
 } from "./constants.ts";
 import type { CharacterId, InputSnapshot, Player } from "./types.ts";
 
@@ -8,6 +8,14 @@ export function playerBox(player: Readonly<Player>) {
   const frames = PLAYER_BOX_PIXELS[player.state];
   const [width, height] = frames[player.age % frames.length];
   return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
+}
+
+export function playerDamageBox(player: Readonly<Player>, pixels = false) {
+  const frames = PLAYER_BOX_PIXELS[player.state];
+  const [w, h] = frames[player.age % frames.length];
+  const { width, height } = pixels ? { width: w, height: h } : playerBox(player);
+  return { width: width * PLAYER_DAMAGE_SCALE, height: height * PLAYER_DAMAGE_SCALE,
+    insetX: width * (1 - PLAYER_DAMAGE_SCALE) / 2, removedTop: height * (1 - PLAYER_DAMAGE_SCALE) };
 }
 
 export function canDoubleJump(player: Readonly<Player>): boolean {
@@ -25,6 +33,7 @@ export function startBounce(player: Player, kind: "rise" | "spring" | "boost") {
     ? PINK_INVINCIBLE_JUMP : JUMP[kind];
   player.age = 0;
   player.extraJumps = 0;
+  player.jumpBuffer = null;
   player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
   player.landed = kind !== "boost";
 }
@@ -32,7 +41,7 @@ export function startBounce(player: Player, kind: "rise" | "spring" | "boost") {
 export function spawnPlayer(x: number, y: number, character: CharacterId = CHARACTER.white): Player {
   const player: Player = {
     character, x, y, px: x, py: y, vx: 0, vy: 0, coast: 0, state: "rise", age: 0, heldGravity: 0,
-    extraJumps: 0, invincible: 0, blink: 0, facing: x > VIEW / 2 ? -1 : 1,
+    extraJumps: 0, jumpBuffer: null, invincible: 0, blink: 0, facing: x > VIEW / 2 ? -1 : 1,
     landed: false, previouslyLanded: false,
   };
   startBounce(player, "rise");
@@ -46,6 +55,7 @@ export function knockFromBoss(player: Player, alwaysLeft: boolean) {
   player.bossKnock = { E: 8, direction, firstFrame: true };
   player.vx = player.coast = direction * 6;
   player.state = "double";
+  player.jumpBuffer = null;
   player.vy = JUMP.double;
   player.age = player.heldGravity = 0;
 }
@@ -70,6 +80,8 @@ function moveHorizontally(player: Player, input: Readonly<InputSnapshot>, tick: 
       move = player.coast;
     }
   }
+  // TODO(verify): [本作] GAME_RULES §7. Keep press/coast timing; cap only state 11.
+  if (player.state === "hurt") move = Math.max(-HURT_RUN, Math.min(HURT_RUN, move));
   if (move !== 0) player.facing = move < 0 ? -1 : 1;
   const x = player.x + move;
   player.x = Math.max(0, Math.min(VIEW, x));
@@ -85,8 +97,21 @@ export function stepPlayer(player: Player, input: Readonly<InputSnapshot>, tick:
   player.landed = false;
   player.age++;
   // q.java:118–121,397–404: standing only resets key counters (f), never moves (g).
+  const blocked = player.state === "standing" || player.state === "hurt"
+    || player.state === "dead" || player.state === "autoRise";
+  if (blocked) player.jumpBuffer = null;
   if (player.state === "standing") return false;
-  const jump = !player.bossKnock?.firstFrame && canDoubleJump(player) ? input.pressJump : null;
+  const fresh = input.pressJump !== null;
+  const requested = fresh ? input.pressJump : player.jumpBuffer?.direction ?? null;
+  // A queued press may use a window opened by this tick's gravity. Replace the vertical
+  // update with the usual -5 trigger step, preserving the ordinary jump trajectory.
+  const opensThisTick = !fresh && player.jumpBuffer !== null && player.heldGravity === 0
+    && canDoubleJump({ ...player, vy: Math.min(FALL_CAP, player.vy + GRAVITY) });
+  const jump = !blocked && !player.bossKnock?.firstFrame && (canDoubleJump(player) || opensThisTick)
+    ? requested : null;
+  if (jump !== null) player.jumpBuffer = null;
+  else if (!blocked && fresh) player.jumpBuffer = { direction: input.pressJump!, ticks: DOUBLE_JUMP_BUFFER_TICKS };
+  else if (player.jumpBuffer && --player.jumpBuffer.ticks === 0) player.jumpBuffer = null;
   if (player.state !== "dead") moveHorizontally(player, input, tick, jump);
   if (player.state === "autoRise") {
     player.y += AUTO_RISE_STEP;

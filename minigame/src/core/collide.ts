@@ -1,18 +1,22 @@
 import {
   BLINK_TICKS, DEATH_SPEED, ENEMY_HIT_X, ENEMY_HIT_Y, FINISH_LAND_OFFSET, HURT_SPEED, INVINCIBLE_TICKS,
-  LAND_BASE, LAND_WINDOW, MARKER, MEDAL_LOSS, OBJECT, PLATFORM_OFFSET, PLATFORM_SINK_FRAMES, RING_BREAK_TICKS,
+  LAND_BASE, LAND_WINDOW, MARKER, MEDAL_LOSS, OBJECT, PLATFORM_OFFSET, PLATFORM_SINK_FRAMES, PLAYER_DAMAGE_SCALE, RING_BREAK_TICKS,
   RING_VERTICAL_PADDING, SMALL_SCATTER, SPRING_PRESSED_TICKS, UNDERSIDE_BUFFER, VANISH_TICKS,
 } from "./constants.ts";
 import { scatterMedals } from "./effects.ts";
 import { isEnemy, isPlatform, objectBounds, objectBox } from "./objects.ts";
-import { playerBox, startBounce } from "./player.ts";
+import { playerBox, playerDamageBox, startBounce } from "./player.ts";
 import { addEnemyScore, addMedal, pointsForRing } from "./score.ts";
 import type { World, StageObject } from "./types.ts";
 
 export function enterDeath(world: World) {
   const p = world.player;
   if (p.state === "dead") return;
+  if (world.arena?.phase === "fight" && world.arena.boss) {
+    world.session.bossHp = world.arena.boss.hp;
+  }
   p.state = "dead";
+  p.jumpBuffer = null;
   p.vy = DEATH_SPEED;
   p.age = 0;
   p.vx = p.coast = p.blink = 0;
@@ -20,12 +24,15 @@ export function enterDeath(world: World) {
 }
 
 export function hurt(world: World) {
+  // TODO(verify): [本作] GAME_RULES §7. Blink protects against every damage source.
+  if (world.player.blink > 0 || world.player.state === "dead") return;
   if (world.medals === 0) {
     enterDeath(world);
     return;
   }
   const p = world.player;
   p.state = "hurt";
+  p.jumpBuffer = null;
   p.vy = HURT_SPEED;
   p.blink = BLINK_TICKS;
   p.age = 0;
@@ -62,6 +69,7 @@ function land(world: World, obj: StageObject) {
     p.vx = p.vy = p.coast = 0;
     p.age = 0;
     p.state = "standing";
+    p.jumpBuffer = null;
     return;
   }
   p.y = obj.y + PLATFORM_OFFSET + LAND_BASE;
@@ -91,6 +99,7 @@ export function collide(world: World, objects: readonly StageObject[] = world.ob
       || obj.type === OBJECT.checkpointFlag) continue;
     const { width, height, left, top } = objectBounds(obj, boxScale);
     const box = playerBox(p);
+    const damage = playerDamageBox(p);
     const quarter = box.width >> 2;
     const half = box.width >> 1;
     const inside = (margin: number) => p.x > left - margin && p.x < left + width + margin;
@@ -108,7 +117,8 @@ export function collide(world: World, objects: readonly StageObject[] = world.ob
       if ((falling || p.state === "hurt") && inLandingWindow && inside(quarter)) {
         land(world, obj);
       } else if (obj.type === OBJECT.spike && rising && p.blink === 0 && !invincible
-        && inside(0) && overlapsFromBelow) {
+        && inside(-damage.insetX) && overlapsFromBelow
+        && p.y - damage.height > top - UNDERSIDE_BUFFER && p.y - damage.height < top + height) {
         p.y = obj.y - LAND_BASE;
         world.sounds.push("spike");
         hurt(world);
@@ -145,12 +155,12 @@ export function collide(world: World, objects: readonly StageObject[] = world.ob
         world.score += pointsForRing(Math.abs(p.x - (obj.x + Math.floor(width / 2))));
         world.sounds.push("ring_score");
       }
-    } else if (isEnemy(obj.type) && inside(quarter)) {
+    } else if (isEnemy(obj.type) && p.blink === 0 && inside(quarter)) {
       if ((rising && overlapsFromBelow) || (falling && inLandingWindow && invincible)) {
         knockEnemy(world, obj);
         // c.java:375–380 grants contact chain scoring in climbing state 14.
         if (world.arena?.phase !== "fight") addEnemyScore(world);
-      } else if (falling && inLandingWindow) {
+      } else if (falling && inLandingWindow && inside(quarter * PLAYER_DAMAGE_SCALE)) {
         // GAME_RULES §6 specifies +2 for enemy contact, distinct from platform landing.
         p.y = top + LAND_BASE;
         hurt(world);

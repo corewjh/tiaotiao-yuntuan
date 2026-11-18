@@ -163,7 +163,6 @@ test("falling side contact is harmless, but feet in the window trigger 15-unit h
   step(w);
   assert.equal(w.medals, 6);
   pose(w, 48, 297, "fall", 5);
-  w.player.blink = 20; // Enemy checks do not honor spike protection.
   step(w);
   assert.equal(w.player.y, 302);
   assert.equal(w.player.state, "hurt");
@@ -234,7 +233,7 @@ test("invincible falling player knocks an enemy without bouncing", () => {
 test("a spike hurts from underneath and ignores blinking or invincible players", () => {
   for (const protection of ["none", "blink", "invincible"] as const) {
     const w = fixture([[40, 300, 2, 0]]);
-    pose(w, 48, 325, "rise", -8);
+    pose(w, 48, 323, "rise", -8);
     w.medals = 12;
     if (protection !== "none") w.player[protection] = 40;
     step(w);

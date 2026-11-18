@@ -1,4 +1,4 @@
-import type { World } from "../types.ts";
+import type { Difficulty, World } from "../types.ts";
 import { BossAnimation } from "./animation.ts";
 import { Boss } from "./boss.ts";
 
@@ -13,9 +13,9 @@ export class LotusBell extends Boss {
   private attackIndex = 0;
   private restLeft = 0;
 
-  constructor() {
+  constructor(difficulty: Difficulty = "normal") {
     // p.java:30–41. The 240-pixel variant uses (64,82).
-    super("lotus_bell", 64, 82, "sleep");
+    super("lotus_bell", 64, 82, "sleep", difficulty);
   }
 
   private startAttack() {
@@ -29,7 +29,7 @@ export class LotusBell extends Boss {
     // p.java:118–132,203–219. Wake before enabling the body.
     if (!this.bodyEnabled) {
       if (this.animation.action === "sleep") this.play("wake");
-      else if (++this.wakeAge === this.animation.duration) {
+      else if (++this.wakeAge === this.wait(this.animation.duration)) {
         this.bodyEnabled = true;
         this.startAttack();
       }
@@ -48,7 +48,7 @@ export class LotusBell extends Boss {
     }
     this.vine.tick();
     if (this.vine.done) {
-      this.restLeft = LOTUS_REST_TICKS;
+      this.restLeft = this.wait(LOTUS_REST_TICKS);
       this.animation.holdLastFrame();
     }
   }

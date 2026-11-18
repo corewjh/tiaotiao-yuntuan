@@ -2,12 +2,17 @@ import { restoreCharacters } from "../core/characterProgress.ts";
 import type { CharacterProgress } from "../core/characterProgress.ts";
 import { restoreProgress } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
+import type { Difficulty } from "../core/types.ts";
 import type { ControlScheme } from "../input/controller.ts";
+import { DEFAULT_DRAG_SENSITIVITY } from "../input/drag.ts";
+import type { DragSensitivity } from "../input/drag.ts";
 import { platform } from "./wx.ts";
 
 const PROGRESS_KEY = "campaignProgress.v1";
 const CONTROL_SCHEME_KEY = "controlScheme";
+const DRAG_SENSITIVITY_KEY = "dragSensitivity";
 const AUTO_DOUBLE_JUMP_KEY = "autoDoubleJump";
+const DIFFICULTY_KEY = "difficulty";
 const CHARACTER_KEY = "character";
 const UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
 
@@ -39,11 +44,46 @@ export function loadControlScheme(): ControlScheme {
   }
 }
 
+export function loadDifficulty(): Difficulty {
+  try {
+    return platform.getStorageSync(DIFFICULTY_KEY) === "easy" ? "easy" : "normal";
+  } catch (error) {
+    console.warn("读取难度设置失败", error);
+    return "normal";
+  }
+}
+
+export function saveDifficulty(difficulty: Difficulty) {
+  try {
+    platform.setStorageSync(DIFFICULTY_KEY, difficulty);
+  } catch (error) {
+    console.warn("保存难度设置失败", error);
+  }
+}
+
 export function saveControlScheme(scheme: ControlScheme) {
   try {
     platform.setStorageSync(CONTROL_SCHEME_KEY, scheme);
   } catch (error) {
     console.warn("保存操控设置失败", error);
+  }
+}
+
+export function loadDragSensitivity(): DragSensitivity {
+  try {
+    const saved = platform.getStorageSync(DRAG_SENSITIVITY_KEY);
+    if (saved === "low" || saved === "mid" || saved === "high") return saved;
+  } catch (error) {
+    console.warn("读取拖动灵敏度失败", error);
+  }
+  return DEFAULT_DRAG_SENSITIVITY;
+}
+
+export function saveDragSensitivity(sensitivity: DragSensitivity) {
+  try {
+    platform.setStorageSync(DRAG_SENSITIVITY_KEY, sensitivity);
+  } catch (error) {
+    console.warn("保存拖动灵敏度失败", error);
   }
 }
 

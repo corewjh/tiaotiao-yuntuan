@@ -71,6 +71,17 @@ export const BLINK_TICKS = 50;
 export const HURT_SPEED = -6;
 export const DEATH_SPEED = -13;
 export const DEATH_MARGIN = 20;
+// TODO(verify): [本作] M2.6, GAME_RULES §7 / BOSSES §1.
+export const HURT_RUN = RUN / 2;
+export const ARENA_CLOUD_TICKS = 10;
+// TODO(verify): [本作] M2.6, GAME_RULES §7 / BOSSES §1. Boss-only coefficients.
+export const DIFFICULTY = {
+  normal: { bossHp: 60, wait: 1, projectileSpeed: 1, hazardBox: 1, gloomSummonTicks: 160 },
+  easy: { bossHp: 40, wait: 1.5, projectileSpeed: 0.75, hazardBox: 0.8, gloomSummonTicks: 240 },
+} as const;
+// TODO(verify): [本作] GAME_RULES §10b. Both difficulties, every stage.
+export const PLAYER_DAMAGE_SCALE = 0.8;
+export const DOUBLE_JUMP_BUFFER_TICKS = 2;
 export const MEDAL_LOSS = 10;
 export const SMALL_SCATTER = 4;
 export const INITIAL_LIVES = 3;

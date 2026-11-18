@@ -14,7 +14,7 @@ import { HourglassCamel } from "../minigame/src/core/boss/hourglassCamel.ts";
 import { StormKing } from "../minigame/src/core/boss/stormKing.ts";
 import { BOSS_HP } from "../minigame/src/core/boss/boss.ts";
 import type { Boss } from "../minigame/src/core/boss/boss.ts";
-import { collide } from "../minigame/src/core/collide.ts";
+import { collide, enterDeath } from "../minigame/src/core/collide.ts";
 import { BLINK_TICKS, DEATH_MARGIN, DEATH_SPEED, FALL_CAP, HURT_SPEED, INITIAL_SECONDS, MARKER, VIEW } from "../minigame/src/core/constants.ts";
 import { objectBox } from "../minigame/src/core/objects.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
@@ -65,6 +65,7 @@ test("Boss body damages a falling player and an ascending hit sets E=8", () => {
   assert.equal(w.medals, 0);
   assert.equal(boss.hp, BOSS_HP);
 
+  w.player.blink = 0; // This attack occurs after the M2.6 immunity window.
   putPlayerAtBoss(w, boss, true);
   boss.step(w, true);
   assert.equal(boss.hp, BOSS_HP - 10);
@@ -118,13 +119,14 @@ test("Boss settlement gives a third crown at 180 seconds and a second at 181 wit
   }
 });
 
-test("death in the arena sends the player to -3 and recreates a full-health Boss", () => {
+test("death in the arena sends the player to -3 and preserves the Boss HP", () => {
   const w = arenaWorld();
   const arena = w.arena!;
   arena.phase = "fight";
   const oldBoss = arena.boss = new Dandelion();
   oldBoss.hp = 10;
-  Object.assign(w.player, { state: "dead", y: w.camera + 200, vy: FALL_CAP });
+  enterDeath(w);
+  Object.assign(w.player, { y: w.camera + 200, vy: FALL_CAP });
   stepWorld(w, NO_INPUT);
   assert.equal(w.checkpoint, MARKER.upperCheckpoint);
   assert.equal(w.player.y, 324);
@@ -134,36 +136,29 @@ test("death in the arena sends the player to -3 and recreates a full-health Boss
   stepWorld(w, NO_INPUT);
   for (let i = 0; i < 23; i++) stepWorld(w, NO_INPUT);
   assert.notEqual(arena.boss, oldBoss);
-  assert.equal(w.arena?.boss?.hp, BOSS_HP);
+  assert.equal(w.arena?.boss?.hp, 10);
 });
 
-test("falling out of the arena with stars still costs a life and resets the Boss", () => {
-  const w = arenaWorld();
-  w.medals = 15;
-  const arena = w.arena!;
-  w.lives = 2;
-  w.camera = 0;
-  arena.phase = "fight";
-  arena.frames = 1;
-  const oldBoss = arena.boss = new Dandelion();
-  oldBoss.hp = 20;
-  const player = w.player;
-  Object.assign(player, { state: "fall", y: w.camera + VIEW + DEATH_MARGIN, vy: FALL_CAP });
-  stepWorld(w, NO_INPUT);
-  assert.equal(player.state, "dead");
-  assert.equal(w.medals, 15);
-  assert.deepEqual(w.sounds, ["death"]);
-  for (let i = 0; i < 60 && w.player === player; i++) stepWorld(w, NO_INPUT);
-  assert.equal(w.lives, 1);
-  assert.equal(w.checkpoint, MARKER.upperCheckpoint);
-  assert.equal(w.player.y, 324);
-  assert.equal(arena.phase, "climb");
-  assert.equal(arena.boss, null);
-  Object.assign(w.player, { y: 110, vy: -5, state: "autoRise" });
-  stepWorld(w, NO_INPUT);
-  for (let i = 0; i < 23; i++) stepWorld(w, NO_INPUT);
-  assert.notEqual(arena.boss, oldBoss);
-  assert.equal(w.arena?.boss?.hp, BOSS_HP);
+test("falling out of the fighting arena triggers a ten-tick cloud without losing stars or lives", () => {
+  for (const state of ["fall", "hurt"] as const) {
+    const w = arenaWorld();
+    w.medals = 15;
+    w.camera = 0;
+    w.arena!.phase = "fight";
+    w.arena!.frames = 1;
+    w.arena!.boss = new Dandelion();
+    Object.assign(w.player, { state, x: 12, y: VIEW + DEATH_MARGIN, vy: FALL_CAP });
+    stepWorld(w, NO_INPUT);
+    assert.equal(w.player.state, "rise");
+    assert.equal(w.player.vy, -9);
+    assert.equal(w.player.landed, true);
+    assert.ok(w.player.y < VIEW);
+    assert.deepEqual([w.medals, w.lives], [15, 3]);
+    assert.equal(w.arenaCloud?.ticks, 10);
+    assert.deepEqual(w.sounds, ["spring"]);
+    for (let i = 0; i < 10; i++) stepWorld(w, NO_INPUT);
+    assert.equal(w.arenaCloud, null);
+  }
 });
 
 function worldWithIncomingLightning(medals: number) {
@@ -236,12 +231,12 @@ test("Lantern Owl crosses to the first corner and launches lightning every six t
   assert.deepEqual([boss.x, boss.y], [32, 96]);
 });
 
-test("lightning hits inside its strict 20-pixel square using the player's feet", () => {
+test("lightning applies player damage insets inside its original strict 20-pixel square", () => {
   const w = arenaWorld();
   const bolt = new Lightning(32, 22, 0);
   Object.assign(w.player, { x: 32, y: 22 + 8, state: "rise" });
   assert.equal(bolt.hits(w.player), false);
-  w.player.y--;
+  w.player.y = 22 + 5;
   assert.equal(bolt.hits(w.player), true);
 });
 
@@ -392,7 +387,7 @@ test("Gloom Cloud cruises at y=48, attacks for 16 ticks, and refills type-14 min
 });
 
 test("only Gloom Cloud's summoned type-14 enemies use the 85% contact box", () => {
-  for (const [dx, dy, expected] of [[-2.5, 5, "fall"], [-2, 5, "hurt"], [6, 1, "fall"], [6, 2, "hurt"]] as const) {
+  for (const [dx, dy, expected] of [[-1.5, 5, "fall"], [-1.4, 5, "hurt"], [6, 1, "fall"], [6, 2, "hurt"]] as const) {
     const w = arenaWorld("gloom_cloud");
     w.camera = 0;
     const boss = new GloomCloud();

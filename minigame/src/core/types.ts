@@ -1,8 +1,10 @@
-import type { CHARACTER, PLAYER_BOX_PIXELS } from "./constants.ts";
+import type { CHARACTER, DIFFICULTY, PLAYER_BOX_PIXELS } from "./constants.ts";
 import type { Arena } from "./boss/arena.ts";
 import type { Boss } from "./boss/boss.ts";
+import type { LevelSession } from "./session.ts";
 
 export type JumpDirection = "L" | "M" | "R";
+export type Difficulty = keyof typeof DIFFICULTY;
 export interface InputSnapshot {
   heldL: boolean;
   heldR: boolean;
@@ -29,6 +31,7 @@ export interface Player {
   age: number;
   heldGravity: number;
   extraJumps: number;
+  jumpBuffer: { direction: JumpDirection; ticks: number } | null;
   invincible: number;
   blink: number;
   facing: -1 | 1;
@@ -89,6 +92,9 @@ export interface Settlement {
 }
 
 export interface World {
+  difficulty: Difficulty;
+  readonly session: LevelSession;
+  arenaCloud: { x: number; y: number; ticks: number } | null;
   readonly character: CharacterId;
   rows: LevelRows;
   player: Player;

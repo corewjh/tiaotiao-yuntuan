@@ -9,11 +9,49 @@ import type { ClearMenu, Scene } from "../minigame/src/scenes/menu.ts";
 
 // Menu tests inspect actions and drawing calls without a WeChat runtime or a canvas.
 Object.defineProperty(globalThis, "wx", { value: {}, configurable: true });
-const { actionAt, clearContinuation, drawMenu, MUSIC_BUBBLE, CONTROL_BUBBLE, PAUSE_BUBBLE } =
+const { actionAt, clearContinuation, drawControlPanel, drawMenu, MUSIC_BUBBLE, CONTROL_BUBBLE, PAUSE_BUBBLE } =
   await import("../minigame/src/scenes/menu.ts");
 const { selectActionAt } = await import("../minigame/src/scenes/levelSelect.ts");
 Reflect.deleteProperty(globalThis, "wx");
 const bubbles = { music: MUSIC_BUBBLE, control: CONTROL_BUBBLE, pause: PAUSE_BUBBLE };
+
+test("title controls and pause render selectable sensitivity levels only for drag", () => {
+  for (const scene of ["title", "paused"] as const) {
+    const controlsOpen = scene === "title";
+    const labels: { label: string; x: number; y: number }[] = [];
+    const panels: { x: number; y: number; key: string }[] = [];
+    const ctx = {
+      fillText: (label: string, x: number, y: number) => labels.push({ label, x, y }),
+    } as unknown as CanvasRenderingContext2D;
+    const art = {
+      panel(_ctx: unknown, left: number, top: number, w: number, h: number, key: string) {
+        panels.push({ x: left + w / 2, y: top + h / 2, key });
+      },
+      sprite() {},
+    } as unknown as Artwork;
+
+    for (const scheme of ["drag", "wheel"] as const) {
+      labels.length = panels.length = 0;
+      if (controlsOpen) drawControlPanel(ctx, art, scheme, true, "high");
+      else drawMenu(ctx, art, scene, 0, null, scheme, true, "normal", "high");
+
+      assert.equal(labels.some(({ label }) => label === "灵敏度："), scheme === "drag");
+      for (const [label, action] of [["低", "low"], ["中", "mid"], ["高", "high"]] as const) {
+        const option = labels.find(rendered => rendered.label === label);
+        if (scheme === "wheel") {
+          assert.equal(option, undefined);
+          continue;
+        }
+        assert.ok(option);
+        const { x, y } = option;
+        assert.equal(actionAt(scene, x, y, bubbles, controlsOpen, false, null, "drag"), action);
+        assert.notEqual(actionAt(scene, x, y, bubbles, controlsOpen, false, null, "wheel"), action);
+        assert.equal(panels.find(panel => panel.x === x && panel.y === y)?.key,
+          action === "high" ? "ui_btn_primary" : "ui_btn_secondary");
+      }
+    }
+  }
+});
 
 function finishedMenu(level: number, progress: CampaignProgress): ClearMenu {
   const settlement = scoreOnClear(0, 50, INITIAL_SECONDS);

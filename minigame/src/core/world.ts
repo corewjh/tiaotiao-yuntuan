@@ -1,12 +1,13 @@
 import {
-  AUTO_RISE_CAMERA_END, CAMERA_LINE, CHARACTER, CHECKPOINT_CAMERA_LINE, DEATH_MARGIN, FALL_CAP, FINISH_FRAMES, INITIAL_LIVES,
-  INITIAL_SECONDS, LAND_BASE, MAGNET_VIEW, MARKER, OBJECT, TICKS_PER_SECOND, VIEW, WARNING_SECONDS,
+  ARENA_CLOUD_TICKS, AUTO_RISE_CAMERA_END, CAMERA_LINE, CHARACTER, CHECKPOINT_CAMERA_LINE, DEATH_MARGIN, FALL_CAP, FINISH_FRAMES, INITIAL_LIVES,
+  INITIAL_SECONDS, LAND_BASE, MAGNET_VIEW, MARKER, OBJECT, PLATFORM_OFFSET, TICKS_PER_SECOND, VIEW, WARNING_SECONDS,
 } from "./constants.ts";
 import { advanceCurseShots, attractMedals, attractsMedals } from "./characterPowers.ts";
 import { collide, enterDeath } from "./collide.ts";
 import { advanceEffects } from "./effects.ts";
 import { advanceObject, createObjects, isPlatform, objectBox } from "./objects.ts";
-import { spawnPlayer, stepPlayer } from "./player.ts";
+import { spawnPlayer, startBounce, stepPlayer } from "./player.ts";
+import { LevelSession } from "./session.ts";
 import { advanceSettlement, scoreOnClear, takeNewFriendSound } from "./score.ts";
 import type { CharacterId, InputSnapshot, LevelRows, World } from "./types.ts";
 import type { BossId } from "./boss/animation.ts";
@@ -20,7 +21,7 @@ function playerAtMarker(objects: World["objects"], marker: number, character: Ch
 }
 
 export function createWorld(rows: LevelRows, random = Math.random, boss: BossId | null = null,
-                            character: CharacterId = CHARACTER.white): World {
+                            character: CharacterId = CHARACTER.white, session = new LevelSession()): World {
   const objects = createObjects(rows);
   const player = playerAtMarker(objects, MARKER.start, character);
   // x.java:2219–2220 and 3166–3172 pick the first -5 marker, including disappearing platforms.
@@ -31,9 +32,13 @@ export function createWorld(rows: LevelRows, random = Math.random, boss: BossId 
   // TODO(ask): Confirm the starting framing. x.java:2182 reads original background-map height.
   const camera = Math.max(cameraTop, player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
   const mapHeight = camera - cameraTop + VIEW;
+  const difficulty = session.difficulty;
+  const arena = createArena(boss, difficulty);
+  if (arena?.boss && session.bossHp !== null) arena.boss.hp = Math.min(session.bossHp, arena.boss.maxHp);
   return {
+    session, difficulty, arenaCloud: null,
     character, rows, objects, player, random, goal, autoRiseLine, autoRiseUsed: false,
-    arena: createArena(boss), finishOnGoalLanding: boss === null && autoRiseLine !== null,
+    arena, finishOnGoalLanding: boss === null && autoRiseLine !== null,
     camera, previousCamera: camera, cameraTop, mapHeight, tick: 0, paused: false,
     checkpoint: MARKER.start, result: "playing", lives: INITIAL_LIVES, medals: 0,
     seconds: INITIAL_SECONDS, score: 0, finishFrames: 0, settlement: null, medalChain: 0, enemyChain: 0,
@@ -44,6 +49,7 @@ export function createWorld(rows: LevelRows, random = Math.random, boss: BossId 
 function loseLife(world: World) {
   world.extraLifeAwarded = false;
   world.curseShots = []; // q.java:103–104 also clears target references on restart.
+  world.arenaCloud = null;
   if (--world.lives === 0) {
     world.result = "gameover";
     world.sounds.push("gameover");
@@ -52,9 +58,13 @@ function loseLife(world: World) {
   // x.java:3778–3792 re-enters case 13. It reloads the layout and visits
   // the last marked -1/-2/-3 platform (2163–2193), then restarts the clock (2222).
   world.objects = createObjects(world.rows);
+  world.difficulty = world.session.difficulty;
   if (world.arena) {
     if (world.arena.phase === "fight") world.checkpoint = MARKER.upperCheckpoint;
-    resetArena(world.arena);
+    resetArena(world.arena, world.difficulty);
+    if (world.arena.boss && world.session.bossHp !== null) {
+      world.arena.boss.hp = Math.min(world.session.bossHp, world.arena.boss.maxHp);
+    }
   }
   world.player = playerAtMarker(world.objects, world.checkpoint, world.character);
   world.camera = Math.max(world.cameraTop, world.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
@@ -100,6 +110,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   }
   if (p.invincible > 0) p.invincible--;
   if (p.blink > 0) p.blink--;
+  if (world.arenaCloud && --world.arenaCloud.ticks === 0) world.arenaCloud = null;
   if (world.extraLifeFlash > 0) world.extraLifeFlash--;
   advanceEffects(world);
   const magnet = attractsMedals(p);
@@ -152,17 +163,28 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
         && world.goal !== null && world.autoRiseLine !== null && !world.autoRiseUsed
         && p.py >= world.autoRiseLine && p.y < world.autoRiseLine && p.y > world.goal) {
         p.state = "autoRise";
+        p.jumpBuffer = null;
         p.age = 0;
         p.landed = false;
         world.autoRiseUsed = true;
       }
       world.camera = Math.max(world.cameraTop, Math.min(world.camera, p.y - VIEW * CAMERA_LINE));
-      if (p.y > world.camera + VIEW + DEATH_MARGIN) enterDeath(world);
+      if (p.y > world.camera + VIEW + DEATH_MARGIN) {
+        if (arena?.phase === "fight" && (p.state === "fall" || p.state === "hurt")) {
+          // TODO(verify): [本作] GAME_RULES §7. Fit an ordinary cloud inside the bottom edge.
+          const y = world.camera + VIEW - objectBox(OBJECT.platform).height;
+          world.arenaCloud = { x: p.x, y, ticks: ARENA_CLOUD_TICKS };
+          p.y = y + PLATFORM_OFFSET + LAND_BASE;
+          startBounce(p, "rise");
+          world.sounds.push("spring");
+        } else enterDeath(world);
+      }
     }
     if (arena && world.player.state !== "dead") {
       if (entering) {
         if (arena.frames === ENTRY_FRAME) {
-          arena.boss ??= new arena.create();
+          arena.boss ??= new arena.create(world.difficulty);
+          if (world.session.bossHp !== null) arena.boss.hp = Math.min(world.session.bossHp, arena.boss.maxHp);
           arena.phase = "fight";
           arena.frames = 0;
         }

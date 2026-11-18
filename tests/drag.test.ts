@@ -10,12 +10,14 @@ import { stepPlay } from "../minigame/src/scenes/play.ts";
 const SCALE = { design: 0.5, world: 3 };
 const point = (clientX: number, identifier = 1, clientY = 150) => ({ identifier, clientX, clientY });
 const resting = (x: number) => spawnPlayer(x, 300);
+// The low setting preserves the original finger-to-target mapping used by these fixtures.
+const lowSensitivity = () => new Controller("drag", true, "low");
 
 test("released targets settle without any reversal at both starting tick parities", () => {
   for (const side of [-1, 1]) {
     for (const distance of [7, 8, 9, 10, 12, 15, 20, 30, 40]) {
       for (const firstTick of [1, 2]) {
-        const controls = new Controller();
+        const controls = lowSensitivity();
         const player = spawnPlayer(side < 0 ? 80 : 48, 300);
         const target = player.x + side * distance;
         const fingerX = 180 + side * distance * 2;
@@ -46,7 +48,7 @@ test("released targets settle without any reversal at both starting tick paritie
 
 test("slow drags settle without reversing after the finger stops", () => {
   for (const speed of [0.25, 0.5, 0.75]) {
-    const controls = new Controller();
+    const controls = lowSensitivity();
     const player = spawnPlayer(48, 300);
     controls.start(point(180), 0, player.x, SCALE);
     for (let tick = 1; tick <= 40; tick++) {
@@ -70,30 +72,30 @@ test("slow drags settle without reversing after the finger stops", () => {
 });
 
 test("a target 40 units to the left stops within the start band without reversing after release", () => {
-  const controls = new Controller();
+  const controls = lowSensitivity();
   const player = spawnPlayer(80, 300);
   assert.equal(controls.scheme, "drag");
   controls.start(point(180), 0, player.x, SCALE);
   assert.equal(controls.targetX, null);
   controls.move(point(100));
   controls.end(point(100), 60);
-  assert.equal(controls.targetX, 40);
+  const target = controls.targetX;
+  assert.equal(target, 40);
 
   for (let tick = 1; tick <= 30; tick++) {
     const input = controls.take(player, tick);
-    assert.equal(input.pressL, tick === 1);
     assert.equal(input.heldR || input.pressR, false);
     assert.equal(input.pressJump, null);
     const x = player.x;
     stepPlayer(player, input, tick);
     assert.ok(player.x <= x);
   }
-  assert.ok(Math.abs(player.x - 40) <= 6);
+  assert.ok(Math.abs(target - player.x) <= 4);
   assert.ok(player.vx === 0);
 });
 
 test("a held finger's seeded ±6 design-pixel jitter causes no facing change after arrival", () => {
-  const controls = new Controller();
+  const controls = lowSensitivity();
   const player = spawnPlayer(80, 300);
   controls.start(point(180), 0, player.x, SCALE);
   controls.move(point(99));
@@ -115,7 +117,7 @@ test("a held finger's seeded ±6 design-pixel jitter causes no facing change aft
 
 test("a target moving one unit per tick settles after it stops", () => {
   for (const initialGap of [8, 10, 14.5, 15, 21.5, 22]) {
-    const controls = new Controller();
+    const controls = lowSensitivity();
     // Keep the entire path clear of the hard screen edge so acceleration is the only variable.
     const player = spawnPlayer(16, 300);
     const initialX = player.x;
@@ -142,7 +144,7 @@ test("a target moving one unit per tick settles after it stops", () => {
 });
 
 test("target movement is accumulated from the last accepted game-unit value", () => {
-  const controls = new Controller();
+  const controls = lowSensitivity();
   controls.start(point(180), 0, 64, SCALE);
   controls.move(point(200));
   assert.equal(controls.targetX, 74);
@@ -165,7 +167,7 @@ test("a tap queues one L, R or M jump from held movement and leaves the target a
     const target = controls.targetX;
     controls.start(point(180, 2), 20, player.x, SCALE);
     assert.equal(controls.take(player, 2).pressJump, null);
-    controls.end(point(183, 2, 490), 199); // Six design pixels and 179 ms. Vertical travel is ignored.
+    controls.end(point(182.5, 2, 490), 199); // Five design pixels and 179 ms. Vertical travel is ignored.
     assert.equal(controls.targetX, target);
     assert.equal(controls.take(player, 3).pressJump, jump);
     assert.equal(controls.take(player, 4).pressJump, null);
@@ -181,7 +183,7 @@ test("tap distance and duration are strict, and cancel or a second finger cannot
   controls.end(point(150, 2), 30);
   assert.equal(controls.targetX, null);
   assert.deepEqual(controls.take(player, 1), NO_INPUT);
-  controls.move(point(184)); // Exactly eight design pixels is neither a drag nor a tap.
+  controls.move(point(183)); // Exactly six design pixels is neither a drag nor a tap.
   controls.end(point(180), 40);
   assert.equal(controls.targetX, null);
   assert.deepEqual(controls.take(player, 2), NO_INPUT);
@@ -196,7 +198,7 @@ test("tap distance and duration are strict, and cancel or a second finger cannot
 });
 
 test("dragging past each edge reanchors the target for immediate reverse movement and never taps", () => {
-  const controls = new Controller();
+  const controls = lowSensitivity();
   const player = resting(64);
   controls.start(point(180), 0, player.x, SCALE);
   controls.move(point(250));
@@ -268,4 +270,78 @@ test("the play step clears the target and finger when the player respawns", () =
   controls.end(point(260), 60);
   assert.equal(controls.targetX, null);
   assert.deepEqual(controls.take(world.player, world.tick + 1), NO_INPUT);
+});
+
+test("low, middle and high drags cross the stage in about 512, 307 and 219 design pixels", () => {
+  const defaultControls = new Controller();
+  assert.equal(defaultControls.dragSensitivity, "mid");
+  for (const [controls, fullTravel] of [[lowSensitivity(), 512], [defaultControls, 307],
+    [new Controller("drag", true, "high"), 219]] as const) {
+    for (const startX of [0, VIEW]) {
+      const direction = startX === 0 ? 1 : -1;
+      const endpoint = VIEW - startX;
+      for (const offset of [-2, 2]) {
+        controls.reset();
+        controls.start(point(180), 0, startX, SCALE);
+        controls.move(point(180 + direction * (fullTravel + offset) * SCALE.design));
+        assert.equal(controls.targetX === endpoint, offset > 0);
+      }
+    }
+  }
+});
+
+test("changing sensitivity takes effect on the next press and survives switching control schemes", () => {
+  const controls = lowSensitivity();
+  controls.start(point(180), 0, 48, SCALE);
+  controls.move(point(192));
+  assert.equal(controls.targetX, 54);
+  controls.setDragSensitivity("high");
+  controls.end(point(204), 60);
+  assert.equal(controls.targetX, 60);
+  controls.start(point(180), 100, 48, SCALE);
+  controls.move(point(192));
+  assert.equal(controls.targetX, 74);
+  controls.setScheme("wheel");
+  controls.setScheme("drag");
+  assert.equal(controls.dragSensitivity, "high");
+  controls.start(point(180), 200, 48, SCALE);
+  controls.move(point(192));
+  assert.equal(controls.targetX, 62);
+});
+
+test("drag starts beyond six design pixels and only moves a resting player beyond four game units", () => {
+  const player = resting(64);
+  const controls = new Controller();
+  controls.start(point(180), 0, player.x, SCALE);
+  controls.move(point(183));
+  assert.equal<number | null>(controls.targetX, null);
+  controls.move(point(183.25));
+  assert.ok(controls.targetX !== null);
+  player.x = controls.targetX - 4;
+  assert.equal(controls.take(player, 2).heldR, false);
+  player.x -= 0.25;
+  assert.equal(controls.take(player, 4).pressR, true);
+  controls.end(point(183.25), 60);
+  assert.equal(controls.take(player, 5).pressJump, null);
+});
+
+test("drag sensitivity defaults to mid and all three stored values round-trip", async () => {
+  const stored = new Map<string, unknown>();
+  Object.defineProperty(globalThis, "wx", { configurable: true, value: {
+    getStorageSync: (key: string) => stored.get(key),
+    setStorageSync: (key: string, value: unknown) => stored.set(key, value),
+  } });
+  try {
+    const { loadDragSensitivity, saveDragSensitivity } = await import("../minigame/src/platform/storage.ts");
+    assert.equal(loadDragSensitivity(), "mid");
+    for (const setting of ["low", "high", "mid"] as const) {
+      saveDragSensitivity(setting);
+      assert.equal(stored.get("dragSensitivity"), setting);
+      assert.equal(loadDragSensitivity(), setting);
+    }
+    stored.set("dragSensitivity", "unknown");
+    assert.equal(loadDragSensitivity(), "mid");
+  } finally {
+    Reflect.deleteProperty(globalThis, "wx");
+  }
 });

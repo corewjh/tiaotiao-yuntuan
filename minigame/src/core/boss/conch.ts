@@ -1,4 +1,5 @@
-import type { World } from "../types.ts";
+import type { Difficulty, World } from "../types.ts";
+import { DIFFICULTY } from "../constants.ts";
 import { Boss } from "./boss.ts";
 
 // TODO(verify): [本作] Retracted hand frames remain visible without dealing damage (BOSSES §1).
@@ -8,9 +9,9 @@ const CONCH_HAZARD_SCALE = 0.75; // TODO(verify): [本作] hand collision scale 
 export class Conch extends Boss {
   private attackSide = 0;
 
-  constructor() {
+  constructor(difficulty: Difficulty = "normal") {
     // o.java:28–45,82–96.
-    super("conch", 104, 86, "intro");
+    super("conch", 104, 86, "intro", difficulty);
     this.bodyEnabled = true;
   }
 
@@ -21,6 +22,13 @@ export class Conch extends Boss {
       const height = box.height * CONCH_HAZARD_SCALE;
       return { ...box, x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height };
     });
+  }
+
+  protected get animationWaitScale() {
+    // o.java:82–125 transitions at animation completion; boss3.dat stores its waits as frame holds.
+    // TODO(verify): [本作] Scale only the existing harmless retracted holds, never the active strike.
+    return this.animation.action !== "hurt" && CONCH_RETRACTED_FRAMES.has(this.animation.frame)
+      ? DIFFICULTY[this.difficulty].wait : 1;
   }
 
   protected update() {
