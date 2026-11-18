@@ -5456,6 +5456,7 @@
   // minigame/src/scenes/menu.ts
   var MUSIC_BUBBLE = { x: 702, y: 66, size: 84 };
   var CONTROL_BUBBLE = { ...MUSIC_BUBBLE, x: 598 };
+  var STORY_BUBBLE = { ...CONTROL_BUBBLE, x: 494 };
   var PAUSE_BUBBLE = { x: 48, y: 45, size: 64 };
   var DIFFICULTY_BUBBLE = { x: 598, y: 156, w: 292, height: 64 };
   var CENTER2 = DESIGN_WIDTH / 2;
@@ -5524,7 +5525,7 @@
     return (_a3 = SENSITIVITY_OPTIONS.find((option) => inButton(x, y, { x: option.x, y: rowY, w: SENSITIVITY_OPTION_WIDTH }, SENSITIVITY_OPTION_HEIGHT))) == null ? void 0 : _a3.action;
   }
   function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null, scheme = "drag") {
-    var _a3, _b3, _c, _d;
+    var _a3, _b3, _c, _d, _e;
     if (scene2 === "clear" && clear) {
       const { settlement } = clear;
       if (isScoreRolling(settlement) || shownCrowns(settlement) < settlement.crowns) return "skipSettlement";
@@ -5538,7 +5539,8 @@
       }
       if (inBubble(x, y, bubbles.music)) return "music";
       if (inBubble(x, y, bubbles.control)) return "controls";
-      const difficulty2 = (_c = bubbles.difficulty) != null ? _c : DIFFICULTY_BUBBLE;
+      if (inBubble(x, y, (_c = bubbles.story) != null ? _c : STORY_BUBBLE)) return "storyList";
+      const difficulty2 = (_d = bubbles.difficulty) != null ? _d : DIFFICULTY_BUBBLE;
       if (inButton(x, y, difficulty2, difficulty2.height)) return "toggleDifficulty";
     }
     if (scene2 === "playing" && inBubble(x, y, bubbles.pause)) return "pause";
@@ -5550,7 +5552,7 @@
       if (inButton(x, y, PAUSE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
       if (inButton(x, y, PAUSE_DIFFICULTY, PAUSE_CONTROL_HEIGHT)) return "toggleDifficulty";
     }
-    return (_d = menuButtons(scene2, clear, scheme).find((button) => inButton(x, y, button))) == null ? void 0 : _d.action;
+    return (_e = menuButtons(scene2, clear, scheme).find((button) => inButton(x, y, button))) == null ? void 0 : _e.action;
   }
   function drawBubble(ctx2, art2, bubble, icon) {
     art2.sprite(ctx2, "ui_bubble", bubble.x, bubble.y, bubble.size);
@@ -5753,7 +5755,7 @@
       scale
     };
   }
-  function storySkipAt(box, x, y) {
+  function insideStoryBox(box, x, y) {
     return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
   }
   function drawStory(ctx2, art2, area, skip, playback, image2) {
@@ -5797,6 +5799,41 @@
     ctx2.restore();
   }
 
+  // minigame/src/scenes/storyList.ts
+  var TITLES = [
+    { id: "intro", title: "\u5F00\u573A" },
+    ...LEVELS.filter((level2) => level2.stage === 1).map((level2) => ({
+      id: WORLD_STORIES[level2.world - 1],
+      title: `${level2.world} ${level2.worldName}`
+    })),
+    { id: "end", title: "\u7ED3\u5C40" }
+  ];
+  var ROW = { x: 128, y: 197, width: 512, height: 54 };
+  var ROW_STEP = 62;
+  var BACK2 = { x: 254, y: 898, width: 260, height: 70 };
+  var CENTER3 = DESIGN_WIDTH / 2;
+  function rowBox(index) {
+    return { ...ROW, y: ROW.y + index * ROW_STEP };
+  }
+  function storyListActionAt(seen, x, y) {
+    var _a3;
+    if (insideStoryBox(BACK2, x, y)) return "back";
+    return (_a3 = TITLES.find(({ id }, index) => seen.has(id) && insideStoryBox(rowBox(index), x, y))) == null ? void 0 : _a3.id;
+  }
+  function drawStoryList(ctx2, art2, seen, failed) {
+    art2.panel(ctx2, 78, 94, 612, 896);
+    text(ctx2, "\u6545\u4E8B", CENTER3, 147, 46);
+    for (const [index, { id, title }] of TITLES.entries()) {
+      const { x, y, width, height } = rowBox(index);
+      const unlocked = seen.has(id);
+      art2.panel(ctx2, x, y, width, height, "ui_btn_secondary");
+      text(ctx2, unlocked ? title : "\uFF1F\uFF1F\uFF1F", CENTER3, y + height / 2, 31, unlocked ? "#171c44" : "#596579");
+    }
+    if (failed) text(ctx2, "\u52A0\u8F7D\u5931\u8D25", CENTER3, 852, 29);
+    art2.panel(ctx2, BACK2.x, BACK2.y, BACK2.width, BACK2.height, "ui_btn_secondary");
+    text(ctx2, "\u8FD4\u56DE", CENTER3, BACK2.y + BACK2.height / 2, 33);
+  }
+
   // minigame/src/index.ts
   configureSharing();
   var canvas = platform.createCanvas();
@@ -5832,6 +5869,7 @@
   var previousTime;
   var screen;
   var story = null;
+  var storyReplayFailed = false;
   function fitCanvas() {
     var _a3, _b3, _c, _d, _e, _f, _g, _h, _i;
     const { windowWidth, windowHeight, pixelRatio, safeArea } = (_c = (_b3 = (_a3 = platform).getWindowInfo) == null ? void 0 : _b3.call(_a3)) != null ? _c : platform.getSystemInfoSync();
@@ -5865,6 +5903,7 @@
     }
     const music = clearCapsule(MUSIC_BUBBLE);
     const control = clearCapsule(CONTROL_BUBBLE);
+    const storyBubble = clearCapsule(STORY_BUBBLE);
     const storyArea = { x: side, y: top, width: right - side, height: availableHeight };
     const skipWidth = STORY_SKIP.width * scale;
     const skipHeight = STORY_SKIP.height * scale;
@@ -5881,7 +5920,8 @@
       scale,
       music,
       control,
-      difficulty: { ...DIFFICULTY_BUBBLE, y: Math.max(music.y, control.y) + 90 },
+      story: storyBubble,
+      difficulty: { ...DIFFICULTY_BUBBLE, y: Math.max(music.y, control.y, storyBubble.y) + 90 },
       pause: clearCapsule(PAUSE_BUBBLE),
       storyArea,
       storySkip: { x: skipX, y: skipY, width: skipWidth, height: skipHeight }
@@ -5911,6 +5951,13 @@
       story = null;
       complete();
     }
+  }
+  async function replayStory(id) {
+    scene = "story";
+    const image2 = await loadStoryImage(id);
+    if (image2) await showStory(id, image2);
+    storyReplayFailed = image2 === null;
+    scene = "storyList";
   }
   async function startLevel(id, entry) {
     var _a3;
@@ -6044,11 +6091,15 @@
     audio.play(action === "title" || toSelect ? "ui_back" : "ui_tap");
     if (action === "start" || toSelect) {
       void openLevelSelect(action === "selectFinalRequirements");
+    } else if (action === "storyList") {
+      storyReplayFailed = false;
+      scene = "storyList";
     } else if (action === "title") {
       scene = "title";
       titleTime = 0;
       world = null;
       levelSession = null;
+      void preloadStoryPackage();
       void audio.setMusic("title");
     } else {
       const id = action === "retry" ? retryLevel != null ? retryLevel : level.id : action;
@@ -6086,12 +6137,21 @@
     const active = activeScene();
     if (active === "story") {
       const touch = changedTouches[0];
-      if (touch) clickStory(storySkipAt(screen.storySkip, touch.clientX, touch.clientY));
+      if (touch) clickStory(insideStoryBox(screen.storySkip, touch.clientX, touch.clientY));
       return;
     }
     for (const touch of changedTouches) {
       const x = touch.clientX - screen.x;
       const y = touch.clientY - screen.y;
+      if (active === "storyList") {
+        const action2 = storyListActionAt(storySeen, x / screen.scale, y / screen.scale);
+        if (action2 === "back") choose("title");
+        else if (action2) {
+          audio.play("ui_tap");
+          void replayStory(action2);
+        } else continue;
+        return;
+      }
       if (active === "select") {
         const action2 = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale);
         if (action2 !== void 0) {
@@ -6204,6 +6264,7 @@
     context.scale(scale, scale);
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
     else if (active === "select") drawLevelSelect(context, art, selection, progress, characters, devBuild);
+    else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
     else drawMenu(
       context,
       art,
@@ -6219,6 +6280,8 @@
       drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
       art.sprite(context, "ui_bubble", control.x, control.y, control.size);
       art.sprite(context, "txt_controls", control.x, control.y);
+      art.sprite(context, "ui_bubble", screen.story.x, screen.story.y, screen.story.size);
+      text(context, "\u6545\u4E8B", screen.story.x, screen.story.y, 29);
       drawDifficultySetting(context, art, screen.difficulty, difficulty, screen.difficulty.height);
       if (controlPanel) {
         context.fillStyle = "rgba(23,28,68,0.38)";

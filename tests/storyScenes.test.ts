@@ -2,14 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { CHARACTER, INITIAL_SECONDS, TICK_MS } from "../minigame/src/core/constants.ts";
 import { fastForwardSettlement, scoreOnClear } from "../minigame/src/core/score.ts";
-import { FRIEND_LINES, STORIES, beginStory } from "../minigame/src/core/story.ts";
+import { FRIEND_LINES, STORIES, STORY_IDS, beginStory, restoreStorySeen } from "../minigame/src/core/story.ts";
 import type { KeyEvent, TouchEvent } from "../minigame/src/platform/wx.ts";
 import type { Artwork } from "../minigame/src/render/artwork.ts";
 
 const mockWx = {};
 Object.defineProperty(globalThis, "wx", { value: mockWx, configurable: true });
 const { drawStory, storyImageBox } = await import("../minigame/src/scenes/story.ts");
-const { drawMenu } = await import("../minigame/src/scenes/menu.ts");
+const { drawStoryList, storyListActionAt } = await import("../minigame/src/scenes/storyList.ts");
+const { actionAt, drawMenu, CONTROL_BUBBLE, DIFFICULTY_BUBBLE, MUSIC_BUBBLE, PAUSE_BUBBLE, STORY_BUBBLE } =
+  await import("../minigame/src/scenes/menu.ts");
 Reflect.deleteProperty(globalThis, "wx");
 
 test("story rendering fits both image shapes and puts the exact captions in the light strips", () => {
@@ -61,7 +63,46 @@ test("the friend caption appears below the portrait when the crowns finish", () 
   assert.ok(captions.some(({ line, y }) => line === clear.friendLine && y > 872));
 });
 
-test("entering a level queues the story, retry bypasses it, and skip saves only the current segment", async () => {
+test("the story list fits ten ordered entries and only lets seen stories play again", () => {
+  const labels: { label: string; x: number; y: number }[] = [];
+  const ctx = {
+    fillText: (label: string, x: number, y: number) => labels.push({ label, x, y }),
+  } as unknown as CanvasRenderingContext2D;
+  const art = { panel() {} } as unknown as Artwork;
+  const seen = restoreStorySeen(["intro", "w3", "end"]);
+  drawStoryList(ctx, art, seen, false);
+  const entries = labels.slice(1, -1);
+  assert.deepEqual(entries.map(({ label }) => label),
+    ["开场", "？？？", "？？？", "3 荷塘", "？？？", "？？？", "？？？", "？？？", "？？？", "结局"]);
+  assert.deepEqual(entries.map(({ x, y }) => storyListActionAt(seen, x, y)),
+    STORY_IDS.map(id => seen.has(id) ? id : undefined));
+  const back = labels.at(-1)!;
+  assert.equal(back.label, "返回");
+  assert.equal(storyListActionAt(seen, back.x, back.y), "back");
+  assert.ok(back.y < 1024);
+  labels.length = 0;
+  drawStoryList(ctx, art, restoreStorySeen(STORY_IDS), false);
+  assert.deepEqual(labels.slice(1, -1).map(({ label }) => label),
+    ["开场", "1 花海", "2 夜林", "3 荷塘", "4 海滩", "5 云端", "6 天空海", "7 沙漠", "8 雷峰", "结局"]);
+});
+
+test("the story bubble has the same size as the other bubbles and a distinct hit area", () => {
+  const bubbles = { story: STORY_BUBBLE, music: MUSIC_BUBBLE, control: CONTROL_BUBBLE, pause: PAUSE_BUBBLE,
+    difficulty: DIFFICULTY_BUBBLE };
+  for (const other of [CONTROL_BUBBLE, MUSIC_BUBBLE]) {
+    assert.equal(STORY_BUBBLE.size, other.size);
+    assert.ok(STORY_BUBBLE.x + STORY_BUBBLE.size / 2 < other.x - other.size / 2);
+  }
+  assert.ok(STORY_BUBBLE.y + STORY_BUBBLE.size / 2 < DIFFICULTY_BUBBLE.y - DIFFICULTY_BUBBLE.height / 2);
+  for (const [box, action] of [[STORY_BUBBLE, "storyList"], [CONTROL_BUBBLE, "controls"],
+    [MUSIC_BUBBLE, "music"], [DIFFICULTY_BUBBLE, "toggleDifficulty"]] as const) {
+    assert.equal(actionAt("title", box.x, box.y, bubbles, false), action);
+  }
+  assert.equal(actionAt("title", STORY_BUBBLE.x, STORY_BUBBLE.y, bubbles, true), "closeControls");
+});
+
+test("the app routes first viewing, retry, skip, replay and failed replay without unintended saves", async context => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
   type Load = { name: string; success(): void; fail(): void };
   let tap!: (event: TouchEvent) => void;
   let key!: (event: KeyEvent) => void;
@@ -72,8 +113,10 @@ test("entering a level queues the story, retry bypasses it, and skip saves only 
   const images: string[] = [];
   const captions: string[] = [];
   const sounds: string[] = [];
+  let storyWrites = 0;
+  let stalledImage: string | undefined;
   const ctx = {
-    drawImage() {}, save() {}, restore() {}, translate() {}, scale() {}, setTransform() {}, fillRect() {},
+    drawImage() {}, save() {}, restore() {}, translate() {}, scale() {}, rotate() {}, setTransform() {}, fillRect() {},
     fillText: (line: string) => captions.push(line),
   };
   const nextFrame = () => renderFrame(now += TICK_MS);
@@ -83,23 +126,29 @@ test("entering a level queues the story, retry bypasses it, and skip saves only 
     configurable: true, value: (frame: typeof renderFrame) => { renderFrame = frame; },
   });
   Object.assign(mockWx, {
-      createCanvas: () => ({ getContext: () => ctx }),
-      createImage: () => ({
-        onload: undefined as (() => void) | undefined,
-        set src(path: string) { images.push(path); this.onload?.(); },
-      }),
-      createInnerAudioContext: () => ({
-        src: "", play() { sounds.push(this.src); }, pause() {}, stop() {}, onEnded() {}, onError() {},
-      }),
-      getStorageSync: (name: string) => storage.get(name),
-      setStorageSync: (name: string, value: unknown) => storage.set(name, value),
-      getSystemInfoSync: () => ({ windowWidth: 768, windowHeight: 1160, pixelRatio: 1, platform: "devtools" }),
-      getMenuButtonBoundingClientRect: () => ({ left: 620, top: 12, right: 760, bottom: 62 }),
-      loadSubpackage: (options: Load) => options.name === "story" ? loads.push(options) : options.fail(),
-      onTouchStart: (listener: typeof tap) => { tap = listener; },
-      onKeyDown: (listener: typeof key) => { key = listener; },
-      showShareMenu() {}, onShareAppMessage() {}, onTouchMove() {}, onTouchEnd() {}, onTouchCancel() {},
-      onHide() {}, onShow() {}, onKeyUp() {},
+    createCanvas: () => ({ getContext: () => ctx }),
+    createImage: () => ({
+      onload: undefined as (() => void) | undefined,
+      set src(path: string) {
+        images.push(path);
+        if (path !== stalledImage) this.onload?.();
+      },
+    }),
+    createInnerAudioContext: () => ({
+      src: "", play() { sounds.push(this.src); }, pause() {}, stop() {}, onEnded() {}, onError() {},
+    }),
+    getStorageSync: (name: string) => storage.get(name),
+    setStorageSync: (name: string, value: unknown) => {
+      if (name === "storySeen") storyWrites++;
+      storage.set(name, value);
+    },
+    getSystemInfoSync: () => ({ windowWidth: 768, windowHeight: 1160, pixelRatio: 1, platform: "devtools" }),
+    getMenuButtonBoundingClientRect: () => ({ left: 620, top: 12, right: 760, bottom: 62 }),
+    loadSubpackage: (options: Load) => options.name === "story" ? loads.push(options) : options.fail(),
+    onTouchStart: (listener: typeof tap) => { tap = listener; },
+    onKeyDown: (listener: typeof key) => { key = listener; },
+    showShareMenu() {}, onShareAppMessage() {}, onTouchMove() {}, onTouchEnd() {}, onTouchCancel() {},
+    onHide() {}, onShow() {}, onKeyUp() {},
   });
   try {
     await import("../minigame/src/index.ts");
@@ -139,6 +188,47 @@ test("entering a level queues the story, retry bypasses it, and skip saves only 
     await settled();
     assert.deepEqual(storage.get("storySeen"), ["intro", "w1"]);
     assert.equal(sounds.at(-1), "audio/sfx_jump.mp3");
+
+    click(48, 45);
+    click(384, 849);
+    click(STORY_BUBBLE.x, STORY_BUBBLE.y);
+    captions.length = 0;
+    nextFrame();
+    assert.deepEqual(captions.slice(0, 4), ["故事", "开场", "1 花海", "？？？"]);
+    click(384, 348);
+    await settled();
+    assert.equal(storyImages().length, 2);
+
+    click(384, 224);
+    await settled();
+    assert.equal(storyImages().at(-1), "subpkg_story/story_intro.jpg");
+    for (let frame = 0; frame <= 12; frame++) nextFrame();
+    key({ code: "Escape" });
+    await settled();
+    captions.length = 0;
+    nextFrame();
+    assert.equal(captions[0], "故事");
+    assert.equal(storyWrites, 2);
+
+    stalledImage = "subpkg_story/story_w1.jpg";
+    click(384, 286);
+    await settled();
+    captions.length = 0;
+    nextFrame();
+    assert.deepEqual(captions, ["加载中…"]);
+    context.mock.timers.tick(3000);
+    await settled();
+    captions.length = 0;
+    nextFrame();
+    assert.equal(captions[0], "故事");
+    assert.ok(captions.includes("加载失败"));
+    assert.equal(storyWrites, 2);
+    assert.deepEqual(storage.get("storySeen"), ["intro", "w1"]);
+    click(384, 933);
+    captions.length = 0;
+    nextFrame();
+    assert.ok(captions.includes("故事"));
+    assert.equal(captions.includes("加载失败"), false);
   } finally {
     Reflect.deleteProperty(globalThis, "wx");
     Reflect.deleteProperty(globalThis, "requestAnimationFrame");

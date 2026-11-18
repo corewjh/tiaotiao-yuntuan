@@ -24,7 +24,7 @@ export function storyImageBox(area: StoryBox, comic: boolean) {
   };
 }
 
-export function storySkipAt(box: StoryBox, x: number, y: number) {
+export function insideStoryBox(box: StoryBox, x: number, y: number) {
   return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
 }
 

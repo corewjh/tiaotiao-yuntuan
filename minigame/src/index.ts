@@ -11,21 +11,22 @@ import { createWorld } from "./core/world.ts";
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
-import { playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
+import { loadStoryImage, playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
 import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadDragSensitivity, loadProgress,
   loadStorySeen, saveAutoDoubleJump, saveCharacters, saveControlScheme, saveDifficulty, saveDragSensitivity,
   saveProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import type { KeyEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
-import { drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
+import { drawJoystick, drawSky, drawWorld, text } from "./render/renderer.ts";
 import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
 import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
 import { actionAt, clearContinuation, CONTROL_BUBBLE, drawBubble, drawControlPanel, drawLoading, drawMenu,
-  DIFFICULTY_BUBBLE, drawDifficultySetting, MUSIC_BUBBLE, PAUSE_BUBBLE } from "./scenes/menu.ts";
+  DIFFICULTY_BUBBLE, drawDifficultySetting, MUSIC_BUBBLE, PAUSE_BUBBLE, STORY_BUBBLE } from "./scenes/menu.ts";
 import type { Action, Bubble, Scene } from "./scenes/menu.ts";
 import { stepPlay } from "./scenes/play.ts";
-import { STORY_SKIP, drawStory, storySkipAt } from "./scenes/story.ts";
+import { STORY_SKIP, drawStory, insideStoryBox } from "./scenes/story.ts";
+import { drawStoryList, storyListActionAt } from "./scenes/storyList.ts";
 
 configureSharing();
 const canvas = platform.createCanvas();
@@ -55,6 +56,7 @@ let accumulator = 0;
 let previousTime: number | undefined;
 let screen: ReturnType<typeof fitCanvas>;
 let story: { playback: StoryPlayback; image: HTMLImageElement; complete: () => void } | null = null;
+let storyReplayFailed = false;
 
 function fitCanvas() {
   const { windowWidth, windowHeight, pixelRatio, safeArea } =
@@ -88,13 +90,14 @@ function fitCanvas() {
   }
   const music = clearCapsule(MUSIC_BUBBLE);
   const control = clearCapsule(CONTROL_BUBBLE);
+  const storyBubble = clearCapsule(STORY_BUBBLE);
   const storyArea = { x: side, y: top, width: right - side, height: availableHeight };
   const skipWidth = STORY_SKIP.width * scale;
   const skipHeight = STORY_SKIP.height * scale;
   const skipX = right - skipWidth - STORY_SKIP.margin * scale;
   const skipY = clearCapsuleY(skipX, top + STORY_SKIP.margin * scale, skipWidth, skipHeight);
-  return { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control,
-    difficulty: { ...DIFFICULTY_BUBBLE, y: Math.max(music.y, control.y) + 90 },
+  return { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, story: storyBubble,
+    difficulty: { ...DIFFICULTY_BUBBLE, y: Math.max(music.y, control.y, storyBubble.y) + 90 },
     pause: clearCapsule(PAUSE_BUBBLE), storyArea,
     storySkip: { x: skipX, y: skipY, width: skipWidth, height: skipHeight } };
 }
@@ -123,6 +126,14 @@ function clickStory(skip: boolean) {
     story = null;
     complete();
   }
+}
+
+async function replayStory(id: StoryId) {
+  scene = "story";
+  const image = await loadStoryImage(id);
+  if (image) await showStory(id, image);
+  storyReplayFailed = image === null;
+  scene = "storyList";
 }
 
 async function startLevel(id: number, entry: "enter" | "retry") {
@@ -253,11 +264,15 @@ function choose(action: Action) {
   audio.play(action === "title" || toSelect ? "ui_back" : "ui_tap");
   if (action === "start" || toSelect) {
     void openLevelSelect(action === "selectFinalRequirements");
+  } else if (action === "storyList") {
+    storyReplayFailed = false;
+    scene = "storyList";
   } else if (action === "title") {
     scene = "title";
     titleTime = 0;
     world = null;
     levelSession = null;
+    void preloadStoryPackage();
     void audio.setMusic("title");
   } else {
     const id = action === "retry" ? retryLevel ?? level.id : action;
@@ -297,12 +312,21 @@ platform.onTouchStart(({ changedTouches }) => {
   const active = activeScene();
   if (active === "story") {
     const touch = changedTouches[0];
-    if (touch) clickStory(storySkipAt(screen.storySkip, touch.clientX, touch.clientY));
+    if (touch) clickStory(insideStoryBox(screen.storySkip, touch.clientX, touch.clientY));
     return;
   }
   for (const touch of changedTouches) {
     const x = touch.clientX - screen.x;
     const y = touch.clientY - screen.y;
+    if (active === "storyList") {
+      const action = storyListActionAt(storySeen, x / screen.scale, y / screen.scale);
+      if (action === "back") choose("title");
+      else if (action) {
+        audio.play("ui_tap");
+        void replayStory(action);
+      } else continue;
+      return;
+    }
     if (active === "select") {
       const action = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale);
       if (action !== undefined) {
@@ -410,12 +434,15 @@ function render(alpha: number) {
   context.scale(scale, scale);
   if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
   else if (active === "select") drawLevelSelect(context, art, selection, progress, characters, devBuild);
+  else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
   else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,
     difficulty, controls.dragSensitivity);
   if (active === "title") {
     drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
     art.sprite(context, "txt_controls", control.x, control.y);
+    art.sprite(context, "ui_bubble", screen.story.x, screen.story.y, screen.story.size);
+    text(context, "故事", screen.story.x, screen.story.y, 29);
     drawDifficultySetting(context, art, screen.difficulty, difficulty, screen.difficulty.height);
     if (controlPanel) {
       context.fillStyle = "rgba(23,28,68,0.38)";
