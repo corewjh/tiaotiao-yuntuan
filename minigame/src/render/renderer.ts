@@ -238,7 +238,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
 }
 
 export function drawJoystick(ctx: CanvasRenderingContext2D, art: Artwork, joystick: Readonly<Joystick>,
-                             x: number, y: number, width: number, player: Readonly<Player>) {
+                             x: number, y: number, width: number, player: Readonly<Player>, autoDoubleJump: boolean) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, width, JOYSTICK.area);
@@ -246,8 +246,10 @@ export function drawJoystick(ctx: CanvasRenderingContext2D, art: Artwork, joysti
   const bx = joystick.id === null ? x + width / 2 : joystick.x;
   const by = joystick.id === null ? y + JOYSTICK.area / 2 : joystick.y;
   art.sprite(ctx, "ui_joy_base", bx, by, JOYSTICK.radius * 2);
+  // [本作] TODO(verify): show the direction consumed by the active input mode.
+  const selected = autoDoubleJump ? joystick.heldJump : joystick.direction;
   for (const [index, [direction, asset]] of ([["L", "left"], ["M", "center"], ["R", "right"]] as const).entries()) {
-    ctx.globalAlpha = direction === joystick.direction || canDoubleJump(player) ? 1 : 0.62;
+    ctx.globalAlpha = (selected ? direction === selected : canDoubleJump(player)) ? 1 : 0.62;
     art.sprite(ctx, `ui_joy_dir_${asset}`, bx + (index - 1) * 30, by - (index === 1 ? 38 : 23), 22);
   }
   ctx.globalAlpha = 1;

@@ -1962,7 +1962,9 @@
         acceptedTarget: target,
         scale,
         gain: DRAG_GAIN[sensitivity],
+        maxHorizontal: 0,
         maxTravel: 0,
+        enteredUp: false,
         pushingUp: false
       };
     }
@@ -1971,8 +1973,11 @@
       if (!finger || finger.id !== id) return;
       const up = (finger.startY - y) / finger.scale.design;
       finger.pushingUp = finger.pushingUp ? up >= RELEASE_UP_DISTANCE : up > PUSH_UP_DISTANCE;
-      finger.maxTravel = Math.max(finger.maxTravel, Math.abs(x - finger.startX) / finger.scale.design);
-      if (finger.maxTravel <= DRAG_DISTANCE) return;
+      finger.enteredUp || (finger.enteredUp = finger.pushingUp);
+      const dx = (x - finger.startX) / finger.scale.design;
+      finger.maxTravel = Math.max(finger.maxTravel, Math.hypot(dx, up));
+      finger.maxHorizontal = Math.max(finger.maxHorizontal, Math.abs(dx));
+      if (finger.maxHorizontal <= DRAG_DISTANCE) return;
       const rawTarget = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * finger.gain;
       const target = Math.max(0, Math.min(VIEW, rawTarget));
       if (Math.abs(target - finger.acceptedTarget) >= TARGET_CHANGE_DISTANCE) {
@@ -1988,7 +1993,7 @@
       if (!finger || finger.id !== id) return false;
       this.move(id, x, y);
       this.finger = null;
-      return time - finger.startedAt < TAP_TIME_MS && finger.maxTravel < DRAG_DISTANCE;
+      return !finger.enteredUp && time - finger.startedAt < TAP_TIME_MS && finger.maxTravel < DRAG_DISTANCE;
     }
     cancel(id) {
       var _a3;
@@ -5494,7 +5499,7 @@
     hud(ctx2, art2, world2, camera);
     if (boss && ((_b3 = world2.arena) == null ? void 0 : _b3.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
   }
-  function drawJoystick(ctx2, art2, joystick, x, y, width, player) {
+  function drawJoystick(ctx2, art2, joystick, x, y, width, player, autoDoubleJump) {
     ctx2.save();
     ctx2.beginPath();
     ctx2.rect(x, y, width, JOYSTICK.area);
@@ -5502,8 +5507,9 @@
     const bx = joystick.id === null ? x + width / 2 : joystick.x;
     const by = joystick.id === null ? y + JOYSTICK.area / 2 : joystick.y;
     art2.sprite(ctx2, "ui_joy_base", bx, by, JOYSTICK.radius * 2);
+    const selected = autoDoubleJump ? joystick.heldJump : joystick.direction;
     for (const [index, [direction, asset]] of [["L", "left"], ["M", "center"], ["R", "right"]].entries()) {
-      ctx2.globalAlpha = direction === joystick.direction || canDoubleJump(player) ? 1 : 0.62;
+      ctx2.globalAlpha = (selected ? direction === selected : canDoubleJump(player)) ? 1 : 0.62;
       art2.sprite(ctx2, `ui_joy_dir_${asset}`, bx + (index - 1) * 30, by - (index === 1 ? 38 : 23), 22);
     }
     ctx2.globalAlpha = 1;
@@ -6514,7 +6520,7 @@
       if (scene === "playing") drawBubble(context, art, pause, "ui_icon_pause");
       context.restore();
       if (scene === "playing" && controls.scheme === "wheel") {
-        drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player);
+        drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump);
       }
     } else {
       art.cover(context, active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);

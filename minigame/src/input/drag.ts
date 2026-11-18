@@ -32,7 +32,9 @@ interface Finger {
   acceptedTarget: number;
   scale: TouchScale;
   gain: number;
+  maxHorizontal: number;
   maxTravel: number;
+  enteredUp: boolean;
   pushingUp: boolean;
 }
 
@@ -62,7 +64,7 @@ export class Drag {
     if (this.finger) return;
     const target = this.targetX ?? playerX;
     this.finger = { id, startX: x, startY: y, startedAt: time, anchorX: x,
-      anchorTarget: target, acceptedTarget: target, scale, gain: DRAG_GAIN[sensitivity], maxTravel: 0, pushingUp: false };
+      anchorTarget: target, acceptedTarget: target, scale, gain: DRAG_GAIN[sensitivity], maxHorizontal: 0, maxTravel: 0, enteredUp: false, pushingUp: false };
   }
 
   move(id: number, x: number, y: number) {
@@ -70,8 +72,12 @@ export class Drag {
     if (!finger || finger.id !== id) return;
     const up = (finger.startY - y) / finger.scale.design;
     finger.pushingUp = finger.pushingUp ? up >= RELEASE_UP_DISTANCE : up > PUSH_UP_DISTANCE;
-    finger.maxTravel = Math.max(finger.maxTravel, Math.abs(x - finger.startX) / finger.scale.design);
-    if (finger.maxTravel <= DRAG_DISTANCE) return;
+    // [本作] TODO(verify): §10 tap uses the farthest 2D excursion; drag still uses horizontal travel.
+    finger.enteredUp ||= finger.pushingUp;
+    const dx = (x - finger.startX) / finger.scale.design;
+    finger.maxTravel = Math.max(finger.maxTravel, Math.hypot(dx, up));
+    finger.maxHorizontal = Math.max(finger.maxHorizontal, Math.abs(dx));
+    if (finger.maxHorizontal <= DRAG_DISTANCE) return;
     const rawTarget = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * finger.gain;
     const target = Math.max(0, Math.min(VIEW, rawTarget));
     if (Math.abs(target - finger.acceptedTarget) >= TARGET_CHANGE_DISTANCE) {
@@ -88,7 +94,7 @@ export class Drag {
     if (!finger || finger.id !== id) return false;
     this.move(id, x, y);
     this.finger = null;
-    return time - finger.startedAt < TAP_TIME_MS && finger.maxTravel < DRAG_DISTANCE;
+    return !finger.enteredUp && time - finger.startedAt < TAP_TIME_MS && finger.maxTravel < DRAG_DISTANCE;
   }
 
   cancel(id: number) {

@@ -460,7 +460,7 @@ function render(alpha: number) {
     if (scene === "playing") drawBubble(context, art, pause, "ui_icon_pause");
     context.restore();
     if (scene === "playing" && controls.scheme === "wheel") {
-      drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player);
+      drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump);
     }
   } else {
     art.cover(context, active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);

@@ -167,7 +167,7 @@ test("a tap queues one L, R or M jump from held movement and leaves the target a
     const target = controls.targetX;
     controls.start(point(180, 2), 20, player.x, SCALE);
     assert.equal(controls.take(player, 2).pressJump, null);
-    controls.end(point(182.5, 2, 490), 199); // Five design pixels and 179 ms. Vertical travel is ignored.
+    controls.end(point(181.5, 2, 152), 199); // (3, 4) design pixels, 179 ms.
     assert.equal(controls.targetX, target);
     assert.equal(controls.take(player, 3).pressJump, jump);
     assert.equal(controls.take(player, 4).pressJump, null);
@@ -362,4 +362,23 @@ test("a reverse target gives one fresh press even while coasting, outside the re
     const next = controls.take(player, 3);
     assert.equal(next.pressL || next.pressR, false);
   }
+});
+
+test("diagonal excursions and returned upward swipes cannot become release taps", () => {
+  for (const [dx, dy] of [[2.5, 2.5], [0, -13], [0, 12]]) {
+    const controls = lowSensitivity();
+    const p = resting(64);
+    controls.start(point(180), 0, p.x, SCALE);
+    controls.move(point(180 + dx, 1, 150 + dy));
+    controls.end(point(180), 100);
+    assert.deepEqual(controls.take(p, 1), NO_INPUT);
+  }
+});
+
+test("diagonal motion exactly six design pixels cannot tap", () => {
+  const controls = lowSensitivity();
+  const p = resting(64);
+  controls.start(point(180), 0, p.x, { design: 5, world: 30 });
+  controls.end(point(198, 1, 174), 179); // (18, 24) / 5 has length 6.
+  assert.deepEqual(controls.take(p, 1), NO_INPUT);
 });
