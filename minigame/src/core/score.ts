@@ -12,7 +12,7 @@ export function addMedal(world: World) {
   const points = ++world.medalChain * MEDAL_POINTS;
   world.score += points;
   setComboLabel(world, points);
-  if (world.medals >= EXTRA_LIFE_MEDALS && !world.extraLifeAwarded) {
+  if (!world.endless && world.medals >= EXTRA_LIFE_MEDALS && !world.extraLifeAwarded) {
     world.extraLifeAwarded = true;
     world.extraLifeFlash = EXTRA_LIFE_FLASH_FRAMES;
     world.lives++;

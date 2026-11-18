@@ -3,6 +3,7 @@ import { CHARACTER_IDS } from "../core/characterProgress.ts";
 import type { CharacterProgress } from "../core/characterProgress.ts";
 import type { CharacterId } from "../core/types.ts";
 import { LEVELS } from "../core/levels.ts";
+import { canPlayEndless } from "../core/endlessProgress.ts";
 import { BOSS_ORDER } from "../core/boss/animation.ts";
 import { missingFinalCrowns } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
@@ -10,7 +11,7 @@ import { backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.t
 import type { Artwork } from "../render/artwork.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 
-export type SelectAction = number | "previous" | "next" | "title" | "unlockAll" | "closeRequirements"
+export type SelectAction = number | "previous" | "next" | "title" | "unlockAll" | "closeRequirements" | "endless"
   | { character: CharacterId };
 export interface Selection {
   page: number;
@@ -29,6 +30,7 @@ const WORLDS = LEVELS.filter(level => level.stage === 1).map(first => ({
 
 interface Box { x: number; y: number; w: number; h: number }
 const CENTER = DESIGN_WIDTH / 2;
+const ENDLESS_BUTTON = { x: 62, y: 16, w: 158, h: 60 };
 const THUMBNAIL = { x: 144, y: 252, w: 480, h: 146 };
 const PREVIOUS = { x: 44, y: 281, w: 88, h: 88 };
 const NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
@@ -54,8 +56,10 @@ function stageLabel(level: Level) {
   return `${level.world}-${level.stage}`;
 }
 
-export function selectActionAt(selection: Selection, devBuild: boolean, x: number, y: number): SelectAction | undefined {
+export function selectActionAt(selection: Selection, devBuild: boolean, x: number, y: number,
+                               endlessUnlocked = false): SelectAction | undefined {
   if (selection.showFinalRequirements) return inside(CLOSE, x, y) ? "closeRequirements" : undefined;
+  if (endlessUnlocked && inside(ENDLESS_BUTTON, x, y)) return "endless";
   const character = CHARACTER_IDS.find(id => inside(characterBox(id), x, y));
   if (character !== undefined) return { character };
   if (selection.page > 0 && inside(PREVIOUS, x, y)) return "previous";
@@ -127,6 +131,7 @@ export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, sel
   const { page, unlockAll, showFinalRequirements } = selection;
   const world = WORLDS[page];
   art.sprite(ctx, "txt_choose", CENTER, 46);
+  if (canPlayEndless(progress)) drawButton(ctx, art, ENDLESS_BUTTON, "无尽", true);
   drawCharacters(ctx, art, selection, characters);
   drawThumbnail(ctx, art, world, page);
   if (page > 0) drawButton(ctx, art, PREVIOUS, "‹");

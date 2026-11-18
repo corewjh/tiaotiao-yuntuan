@@ -11,7 +11,7 @@ import type { Artwork } from "../render/artwork.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 
 export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover"
-  | "story" | "storyList";
+  | "story" | "storyList" | "endlessResult";
 type ClearContinuation = number | "select" | "selectFinalRequirements";
 export interface ClearMenu {
   settlement: Readonly<Settlement>;
@@ -108,7 +108,7 @@ function sensitivityAt(x: number, y: number, rowY: number) {
 
 export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubbles, controlPanel: boolean,
                          canRetryLoad = false, clear: ClearMenu | null = null,
-                         scheme: ControlScheme = "drag"): Action | undefined {
+                         scheme: ControlScheme = "drag", endless = false): Action | undefined {
   if (scene === "clear" && clear) {
     const { settlement } = clear;
     if (isScoreRolling(settlement) || shownCrowns(settlement) < settlement.crowns) return "skipSettlement";
@@ -133,7 +133,7 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
     const sensitivity = scheme === "drag" ? sensitivityAt(x, y, PAUSE_SENSITIVITY_Y) : undefined;
     if (sensitivity) return sensitivity;
     if (inButton(x, y, PAUSE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
-    if (inButton(x, y, PAUSE_DIFFICULTY, PAUSE_CONTROL_HEIGHT)) return "toggleDifficulty";
+    if (!endless && inButton(x, y, PAUSE_DIFFICULTY, PAUSE_CONTROL_HEIGHT)) return "toggleDifficulty";
   }
   return menuButtons(scene, clear, scheme).find(button => inButton(x, y, button))?.action;
 }
@@ -256,7 +256,7 @@ export function drawControlPanel(ctx: CanvasRenderingContext2D, art: Artwork, sc
 
 export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Scene, titleTime: number,
                          clear: ClearMenu | null, scheme: ControlScheme, autoDoubleJump: boolean,
-                         difficulty: Difficulty = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY) {
+                         difficulty: Difficulty = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false) {
   if (scene === "title") {
     drawTitle(ctx, art, titleTime, scheme, autoDoubleJump);
   } else if (scene === "paused") {
@@ -271,8 +271,10 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     text(ctx, "轮盘", x + 109, y, 30, scheme === "wheel" ? "#171c44" : "#596579");
     if (scheme === "drag") drawSensitivitySetting(ctx, art, PAUSE_SENSITIVITY_Y, sensitivity);
     drawAutoJumpSetting(ctx, art, PAUSE_AUTO_JUMP, autoDoubleJump);
-    drawDifficultySetting(ctx, art, PAUSE_DIFFICULTY, difficulty);
-    text(ctx, "下次进关或重生生效", CENTER, 677, 25);
+    if (!endless) {
+      drawDifficultySetting(ctx, art, PAUSE_DIFFICULTY, difficulty);
+      text(ctx, "下次进关或重生生效", CENTER, 677, 25);
+    }
   } else if (scene === "clear" && clear) {
     const { settlement } = clear;
     const newFriend = visibleNewFriend(settlement);
@@ -308,7 +310,8 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
   for (const b of menuButtons(scene, clear, scheme)) {
     const frame = b.action === "start" ? "ui_title_start" : b.secondary ? "ui_btn_secondary" : "ui_btn_primary";
     art.sprite(ctx, frame, b.x, b.y, b.w, b.action === "start" ? 88 : BUTTON_HEIGHT);
-    art.sprite(ctx, `txt_${b.label}`, b.x, b.y);
+    if (endless && scene === "paused" && b.action === "retry") text(ctx, "再来一局", b.x, b.y, 34);
+    else art.sprite(ctx, `txt_${b.label}`, b.x, b.y);
   }
 }
 

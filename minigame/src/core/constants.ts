@@ -113,3 +113,22 @@ export const SCATTER = { min: 5, max: 60, slow: 6, fast: 12, precision: 100, mar
 // GAME_RULES §10. TODO(verify): confirm the joystick thresholds on a device.
 export const JOYSTICK = { area: 136, radius: 55, knob: 22, horizontal: 0.35, jump: -0.55, rearm: -0.35,
   angle: Math.PI / 6 } as const;
+
+// GAME_RULES §13 [本作] TODO(verify).
+export const ENDLESS = {
+  spawnXs: [4, 28, 52, 76, 100],
+  spawnX: 52,
+  tierStep: 1500,
+  maxTier: 5,
+  seamRise: 68,
+  seamRun: 60,
+  spikeClearance: 62,
+  spikeHorizontalPadding: 4,
+  orbInterval: 1000,
+  orbOffset: 24,
+  aheadPieces: 2,
+  keepBelow: VIEW,
+  lives: 1,
+  unitsPerMeter: 10,
+  unlockLevel: 3,
+} as const;

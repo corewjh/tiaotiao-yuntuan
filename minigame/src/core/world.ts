@@ -1,10 +1,13 @@
 import {
   ARENA_CLOUD_TICKS, AUTO_RISE_CAMERA_END, CAMERA_LINE, CHARACTER, CHECKPOINT_CAMERA_LINE, DEATH_MARGIN, FALL_CAP, FINISH_FRAMES, INITIAL_LIVES,
-  INITIAL_SECONDS, LAND_BASE, MAGNET_VIEW, MARKER, OBJECT, PLATFORM_OFFSET, TICKS_PER_SECOND, VIEW, WARNING_SECONDS,
+  ENDLESS, INITIAL_SECONDS, LAND_BASE, MAGNET_VIEW, MARKER, OBJECT, PLATFORM_OFFSET, TICKS_PER_SECOND, VIEW, WARNING_SECONDS,
 } from "./constants.ts";
 import { advanceCurseShots, attractMedals, attractsMedals } from "./characterPowers.ts";
 import { collide, enterDeath } from "./collide.ts";
 import { advanceEffects } from "./effects.ts";
+import { ENDLESS_START_ROWS } from "./endless.ts";
+import { EndlessRun } from "./endlessRun.ts";
+import type { EndlessSettlement } from "./endlessRun.ts";
 import { advanceObject, createObjects, isPlatform, objectBox } from "./objects.ts";
 import { spawnPlayer, startBounce, stepPlayer } from "./player.ts";
 import { LevelSession } from "./session.ts";
@@ -36,7 +39,7 @@ export function createWorld(rows: LevelRows, random = Math.random, boss: BossId 
   const arena = createArena(boss, difficulty);
   if (arena?.boss && session.bossHp !== null) arena.boss.hp = Math.min(session.bossHp, arena.boss.maxHp);
   return {
-    session, difficulty, arenaCloud: null,
+    endless: null, session, difficulty, arenaCloud: null,
     character, rows, objects, player, random, goal, autoRiseLine, autoRiseUsed: false,
     arena, finishOnGoalLanding: boss === null && autoRiseLine !== null,
     camera, previousCamera: camera, cameraTop, mapHeight, tick: 0, paused: false,
@@ -46,6 +49,18 @@ export function createWorld(rows: LevelRows, random = Math.random, boss: BossId 
   };
 }
 
+export function createEndlessWorld(seed: number, character: CharacterId = CHARACTER.white,
+                                   onEndlessDeath?: (result: EndlessSettlement) => void): World {
+  const world = createWorld(ENDLESS_START_ROWS, undefined, null, character);
+  world.endless = new EndlessRun(seed, onEndlessDeath);
+  world.cameraTop = -Infinity;
+  world.camera = world.previousCamera = world.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE;
+  world.lives = ENDLESS.lives;
+  world.seconds = 0;
+  world.endless.sync(world);
+  return world;
+}
+
 function loseLife(world: World) {
   world.extraLifeAwarded = false;
   world.curseShots = []; // q.java:103–104 also clears target references on restart.
@@ -53,6 +68,7 @@ function loseLife(world: World) {
   if (--world.lives === 0) {
     world.result = "gameover";
     world.sounds.push("gameover");
+    world.endless?.finish(world);
     return;
   }
   // x.java:3778–3792 re-enters case 13. It reloads the layout and visits
@@ -120,7 +136,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   }
   if (entering && ++arena.frames > 1) world.camera = Math.max(world.cameraTop, world.camera - ENTRY_CAMERA_STEP);
 
-  if (!finishing && !entering && world.tick % TICKS_PER_SECOND === 0 && world.seconds > 0) {
+  if (!world.endless && !finishing && !entering && world.tick % TICKS_PER_SECOND === 0 && world.seconds > 0) {
     world.seconds--;
     if (world.seconds === 0 && p.state !== "dead") {
       p.px = p.x;
@@ -169,6 +185,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
         world.autoRiseUsed = true;
       }
       world.camera = Math.max(world.cameraTop, Math.min(world.camera, p.y - VIEW * CAMERA_LINE));
+      world.endless?.sync(world);
       if (p.y > world.camera + VIEW + DEATH_MARGIN) {
         if (arena?.phase === "fight" && (p.state === "fall" || p.state === "hurt")) {
           // TODO(verify): [本作] GAME_RULES §7. Fit an ordinary cloud inside the bottom edge.
