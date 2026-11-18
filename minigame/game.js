@@ -398,6 +398,79 @@
     return "score_roll";
   }
 
+  // minigame/src/core/story.ts
+  var WORLD_STORIES = ["w1", "w2", "w3", "w4", "w5", "w6", "w7", "w8"];
+  var STORY_IDS = ["intro", ...WORLD_STORIES, "end"];
+  var STORIES = {
+    intro: {
+      image: "story_intro.jpg",
+      type: "comic",
+      lines: [
+        "\u5929\u7A7A\u5C9B\u4E0A\uFF0C\u4F4F\u7740\u56DB\u4E2A\u4E91\u56E2\u5B50\u3002",
+        "\u6709\u4E00\u5929\uFF0C\u98CE\u66B4\u5927\u738B\u8F70\u9686\u6765\u4E86\u3002",
+        "\u547C\u2014\u2014\u5927\u5BB6\u88AB\u5439\u6563\uFF0C\u6389\u5230\u4E86\u4E91\u5E95\u3002",
+        "\u5C0F\u767D\u56E2\uFF1A\u6211\u8981\u8DF3\u56DE\u53BB\uFF0C\u628A\u5927\u5BB6\u627E\u56DE\u6765\uFF01"
+      ]
+    },
+    w1: { image: "story_w1.jpg", type: "banner", lines: ["\u82B1\u6D77\u88AB\u4E00\u5C42\u95F7\u6C14\u7F69\u4F4F\u4E86\u3002", "\u90A3\u4E2A\u8774\u8776\u7ED3\u2026\u2026\u662F\u7C89\u7C89\u56E2\uFF01"] },
+    w2: { image: "story_w2.jpg", type: "banner", lines: ["\u591C\u6797\u91CC\uFF0C\u5495\u565C\u7684\u706F\u7B3C\u53D8\u6697\u4E86\u3002", "\u5B83\u597D\u50CF\u5728\u751F\u8C01\u7684\u6C14\u3002"] },
+    w3: { image: "story_w3.jpg", type: "banner", lines: ["\u83B2\u84EC\u949F\u4E00\u76F4\u5728\u6447\u94C3\uFF0C\u505C\u4E0D\u4E0B\u6765\u3002", "\u95F7\u6C14\u8D8A\u6765\u8D8A\u6D53\u4E86\u3002"] },
+    w4: { image: "story_w4.jpg", type: "banner", lines: ["\u6D77\u87BA\u4E0D\u5012\u7FC1\u6643\u4E2A\u4E0D\u505C\u3002", "\u91CC\u9762\u2026\u2026\u6709\u4EBA\u5728\u6253\u547C\u565C\uFF1F"] },
+    w5: { image: "story_w5.jpg", type: "banner", lines: ["\u539F\u6765\u95F7\u6C14\u662F\u4ECE\u8FD9\u91CC\u6765\u7684\u3002", "\u90A3\u662F\u2026\u2026\u4E00\u4E2A\u7070\u8272\u7684\u4E91\u56E2\u5B50\uFF1F"] },
+    w6: { image: "story_w6.jpg", type: "banner", lines: ["\u963F\u95F7\u8BF4\u51FA\u4E86\u771F\u76F8\uFF1A", "\u662F\u8F70\u9686\u903C\u5B83\u6563\u64AD\u95F7\u6C14\u7684\u3002"] },
+    w7: { image: "story_w7.jpg", type: "banner", lines: ["\u8F70\u9686\u8FDE\u9A86\u9A7C\u4E5F\u63A7\u5236\u4E86\u3002", "\u6C99\u6F0F\u91CC\u90A3\u4E2A\u86CB\u58F3\u2026\u2026\u662F\u86CB\u86CB\u56E2\uFF01"] },
+    w8: { image: "story_w8.jpg", type: "banner", lines: ["\u8F70\u9686\u5438\u8D70\u4E86\u963F\u95F7\u7684\u529B\u91CF\u3002", "\u6700\u540E\u4E00\u6218\uFF0C\u5927\u5BB6\u4E00\u8D77\u8DF3\u4E0A\u53BB\uFF01"] },
+    end: {
+      image: "story_end.jpg",
+      type: "comic",
+      lines: [
+        "\u8F70\u9686\u88AB\u6253\u8D25\uFF0C\u53D8\u56DE\u4E86\u4E00\u9635\u5C0F\u98CE\u3002",
+        "\u963F\u95F7\uFF1A\u5BF9\u4E0D\u8D77\u2026\u2026\u6211\u53EA\u662F\u4E0D\u60F3\u4E00\u4E2A\u4EBA\u3002",
+        "\u5C0F\u767D\u56E2\uFF1A\u90A3\u4F60\u5C31\u7559\u4E0B\u6765\u5427\uFF01",
+        "\u5929\u7A7A\u5C9B\u653E\u6674\u4E86\u3002"
+      ]
+    }
+  };
+  var FRIEND_LINES = {
+    3: "\u7C89\u7C89\u56E2\uFF1A\u8C22\u8C22\u4F60\uFF01\u6211\u4E5F\u8981\u4E00\u8D77\u627E\u5927\u5BB6\uFF01",
+    12: "\u61D2\u61D2\u56E2\uFF1A\u54C8\u6B20\u2026\u2026\u6211\u7761\u9192\u4E86\uFF0C\u4E00\u8D77\u8D70\u5427\u3002",
+    21: "\u86CB\u86CB\u56E2\uFF1A\u563F\u563F\uFF0C\u7EC8\u4E8E\u51FA\u6765\u4E86\uFF01"
+  };
+  function restoreStorySeen(saved) {
+    if (!Array.isArray(saved) || !saved.every((id) => STORY_IDS.some((valid) => valid === id))) {
+      return /* @__PURE__ */ new Set();
+    }
+    return new Set(saved);
+  }
+  function storiesBeforeLevel(levelId, seen) {
+    const level2 = LEVELS.find((entry) => entry.id === levelId);
+    if ((level2 == null ? void 0 : level2.stage) !== 1) return [];
+    const banner = WORLD_STORIES[level2.world - 1];
+    const stories = level2.world === 1 ? ["intro", banner] : [banner];
+    return stories.filter((id) => !seen.has(id));
+  }
+  function storyAfterClear(levelId, seen) {
+    if (levelId === FINAL_LEVEL_ID && !seen.has("end")) return "end";
+  }
+  var START_LOCK_TICKS = 12;
+  var PANEL_LOCK_TICKS = 6;
+  var CAPTION_FADE_TICKS = 8;
+  function beginStory(id) {
+    return { id, panel: 0, ticks: 0, panelStartedAt: 0 };
+  }
+  function advanceStory(story2, skip) {
+    if (story2.ticks < START_LOCK_TICKS || story2.ticks - story2.panelStartedAt < PANEL_LOCK_TICKS) return "ignored";
+    if (skip || STORIES[story2.id].type === "banner" || story2.panel === STORIES[story2.id].lines.length - 1) {
+      return "finished";
+    }
+    story2.panel++;
+    story2.panelStartedAt = story2.ticks;
+    return "advanced";
+  }
+  function captionOpacity(story2) {
+    return Math.min(1, (story2.ticks - story2.panelStartedAt) / CAPTION_FADE_TICKS);
+  }
+
   // minigame/src/core/objects.ts
   var isPlatform = (type) => type >= OBJECT.platform && type <= OBJECT.spring;
   var isEnemy = (type) => type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy;
@@ -2148,6 +2221,21 @@
   var DIFFICULTY_KEY = "difficulty";
   var CHARACTER_KEY = "character";
   var UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
+  var STORY_SEEN_KEY = "storySeen";
+  function loadStorySeen() {
+    try {
+      return restoreStorySeen(platform.getStorageSync(STORY_SEEN_KEY));
+    } catch {
+      return restoreStorySeen();
+    }
+  }
+  function saveStorySeen(seen) {
+    try {
+      platform.setStorageSync(STORY_SEEN_KEY, [...seen]);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u5267\u60C5\u8BB0\u5F55\u5931\u8D25", error);
+    }
+  }
   function loadCharacters(progress2) {
     try {
       return restoreCharacters(
@@ -2242,6 +2330,54 @@
       platform.setStorageSync(PROGRESS_KEY, progress2);
     } catch (error) {
       console.warn("\u4FDD\u5B58\u5173\u5361\u5B58\u6863\u5931\u8D25", error);
+    }
+  }
+
+  // minigame/src/platform/story.ts
+  var STORY_LOAD_TIMEOUT_MS = 3e3;
+  var packageLoad;
+  function preloadStoryPackage() {
+    packageLoad != null ? packageLoad : packageLoad = new Promise((resolve) => {
+      if (!platform.loadSubpackage) return resolve(false);
+      platform.loadSubpackage({ name: "story", success: () => resolve(true), fail: () => resolve(false) });
+    }).catch(() => false).then((loaded) => {
+      if (!loaded) packageLoad = void 0;
+      return loaded;
+    });
+    return packageLoad;
+  }
+  async function loadStoryImage(id) {
+    let timeout;
+    let expired = false;
+    const deadline = new Promise((resolve) => {
+      timeout = setTimeout(() => {
+        expired = true;
+        resolve(null);
+      }, STORY_LOAD_TIMEOUT_MS);
+    });
+    const image2 = preloadStoryPackage().then((loaded) => {
+      if (!loaded || expired) return null;
+      return new Promise((resolve) => {
+        const sprite = platform.createImage();
+        sprite.onload = () => resolve(sprite);
+        sprite.onerror = () => resolve(null);
+        sprite.src = `subpkg_story/${STORIES[id].image}`;
+      });
+    }).catch(() => null);
+    try {
+      return await Promise.race([image2, deadline]);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  async function playUnseenStories(ids, seen, play) {
+    for (const id of ids) {
+      if (seen.has(id)) continue;
+      const image2 = await loadStoryImage(id);
+      if (!image2) return;
+      await play(id, image2);
+      seen.add(id);
+      saveStorySeen(seen);
     }
   }
 
@@ -5320,6 +5456,7 @@
   // minigame/src/scenes/menu.ts
   var MUSIC_BUBBLE = { x: 702, y: 66, size: 84 };
   var CONTROL_BUBBLE = { ...MUSIC_BUBBLE, x: 598 };
+  var STORY_BUBBLE = { ...CONTROL_BUBBLE, x: 494 };
   var PAUSE_BUBBLE = { x: 48, y: 45, size: 64 };
   var DIFFICULTY_BUBBLE = { x: 598, y: 156, w: 292, height: 64 };
   var CENTER2 = DESIGN_WIDTH / 2;
@@ -5388,7 +5525,7 @@
     return (_a3 = SENSITIVITY_OPTIONS.find((option) => inButton(x, y, { x: option.x, y: rowY, w: SENSITIVITY_OPTION_WIDTH }, SENSITIVITY_OPTION_HEIGHT))) == null ? void 0 : _a3.action;
   }
   function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null, scheme = "drag") {
-    var _a3, _b3, _c, _d;
+    var _a3, _b3, _c, _d, _e;
     if (scene2 === "clear" && clear) {
       const { settlement } = clear;
       if (isScoreRolling(settlement) || shownCrowns(settlement) < settlement.crowns) return "skipSettlement";
@@ -5402,7 +5539,8 @@
       }
       if (inBubble(x, y, bubbles.music)) return "music";
       if (inBubble(x, y, bubbles.control)) return "controls";
-      const difficulty2 = (_c = bubbles.difficulty) != null ? _c : DIFFICULTY_BUBBLE;
+      if (inBubble(x, y, (_c = bubbles.story) != null ? _c : STORY_BUBBLE)) return "storyList";
+      const difficulty2 = (_d = bubbles.difficulty) != null ? _d : DIFFICULTY_BUBBLE;
       if (inButton(x, y, difficulty2, difficulty2.height)) return "toggleDifficulty";
     }
     if (scene2 === "playing" && inBubble(x, y, bubbles.pause)) return "pause";
@@ -5414,7 +5552,7 @@
       if (inButton(x, y, PAUSE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
       if (inButton(x, y, PAUSE_DIFFICULTY, PAUSE_CONTROL_HEIGHT)) return "toggleDifficulty";
     }
-    return (_d = menuButtons(scene2, clear, scheme).find((button) => inButton(x, y, button))) == null ? void 0 : _d.action;
+    return (_e = menuButtons(scene2, clear, scheme).find((button) => inButton(x, y, button))) == null ? void 0 : _e.action;
   }
   function drawBubble(ctx2, art2, bubble, icon) {
     art2.sprite(ctx2, "ui_bubble", bubble.x, bubble.y, bubble.size);
@@ -5544,7 +5682,8 @@
     } else if (scene2 === "clear" && clear) {
       const { settlement } = clear;
       const newFriend = visibleNewFriend(settlement);
-      art2.panel(ctx2, 61, 207, 646, newFriend === void 0 ? 668 : 726);
+      const friendLine = newFriend === void 0 ? void 0 : clear.friendLine;
+      art2.panel(ctx2, 61, 207, 646, friendLine ? 782 : newFriend === void 0 ? 668 : 726);
       art2.sprite(ctx2, "txt_clear", CENTER2, 297);
       art2.sprite(ctx2, "txt_process_score", 221, 396);
       text(ctx2, String(settlement.processScore), 522, 396, 33);
@@ -5565,6 +5704,7 @@
       if (newFriend !== void 0) {
         art2.sprite(ctx2, `ui_char_${newFriend}`, 190, 872, 60);
         art2.sprite(ctx2, `txt_new_friend_${newFriend}`, 412, 872);
+        if (friendLine) text(ctx2, friendLine, CENTER2, 942, 28);
       }
     } else if (scene2 === "gameover") {
       art2.panel(ctx2, 68, 332, 632, 330);
@@ -5595,6 +5735,105 @@
     if (world2.player !== player) controls2.reset();
   }
 
+  // minigame/src/scenes/story.ts
+  var STORY_SKIP = { width: 138, height: 64, margin: 16 };
+  var STORY_INK = "#171c44";
+  var IMAGE_WIDTH = 750;
+  var COMIC_HEIGHT = 1334;
+  var BANNER_HEIGHT = 420;
+  var CAPTION_FRACTION = 1 / 4;
+  function storyImageBox(area, comic) {
+    const imageHeight = comic ? COMIC_HEIGHT : BANNER_HEIGHT;
+    const scale = Math.min(area.width / IMAGE_WIDTH, area.height / imageHeight);
+    const width = IMAGE_WIDTH * scale;
+    const height = imageHeight * scale;
+    return {
+      x: area.x + (area.width - width) / 2,
+      y: area.y + (area.height - height) * (comic ? 0.5 : 0.42),
+      width,
+      height,
+      scale
+    };
+  }
+  function insideStoryBox(box, x, y) {
+    return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
+  }
+  function drawStory(ctx2, art2, area, skip, playback, image2) {
+    if (!playback || !image2) {
+      text(ctx2, "\u52A0\u8F7D\u4E2D\u2026", area.x + area.width / 2, area.y + area.height / 2, 20, "#ffffff");
+      return;
+    }
+    const story2 = STORIES[playback.id];
+    const comic = story2.type === "comic";
+    const box = storyImageBox(area, comic);
+    ctx2.drawImage(image2, box.x, box.y, box.width, box.height);
+    ctx2.save();
+    ctx2.translate(box.x, box.y);
+    ctx2.scale(box.scale, box.scale);
+    if (comic) {
+      for (const [index, line] of story2.lines.entries()) {
+        const top = Math.round(COMIC_HEIGHT * index / story2.lines.length);
+        const bottom = Math.round(COMIC_HEIGHT * (index + 1) / story2.lines.length);
+        if (index > playback.panel) {
+          ctx2.fillStyle = "rgba(23,28,68,0.85)";
+          ctx2.fillRect(0, top, IMAGE_WIDTH, bottom - top);
+        } else {
+          ctx2.globalAlpha = index === playback.panel ? captionOpacity(playback) : 1;
+          text(ctx2, line, IMAGE_WIDTH / 2, bottom - (bottom - top) * CAPTION_FRACTION / 2, 30, STORY_INK);
+        }
+      }
+    } else {
+      const strip = BANNER_HEIGHT * CAPTION_FRACTION;
+      for (const [index, line] of story2.lines.entries()) {
+        const y = BANNER_HEIGHT - strip + strip * (index + 1) / (story2.lines.length + 1);
+        text(ctx2, line, IMAGE_WIDTH / 2, y, 30, STORY_INK);
+      }
+    }
+    ctx2.restore();
+    ctx2.save();
+    ctx2.translate(skip.x, skip.y);
+    const scale = skip.width / STORY_SKIP.width;
+    ctx2.scale(scale, scale);
+    art2.panel(ctx2, 0, 0, STORY_SKIP.width, STORY_SKIP.height, "ui_btn_secondary");
+    text(ctx2, "\u8DF3\u8FC7", STORY_SKIP.width / 2, STORY_SKIP.height / 2, 28);
+    ctx2.restore();
+  }
+
+  // minigame/src/scenes/storyList.ts
+  var TITLES = [
+    { id: "intro", title: "\u5F00\u573A" },
+    ...LEVELS.filter((level2) => level2.stage === 1).map((level2) => ({
+      id: WORLD_STORIES[level2.world - 1],
+      title: `${level2.world} ${level2.worldName}`
+    })),
+    { id: "end", title: "\u7ED3\u5C40" }
+  ];
+  var ROW = { x: 128, y: 197, width: 512, height: 54 };
+  var ROW_STEP = 62;
+  var BACK2 = { x: 254, y: 898, width: 260, height: 70 };
+  var CENTER3 = DESIGN_WIDTH / 2;
+  function rowBox(index) {
+    return { ...ROW, y: ROW.y + index * ROW_STEP };
+  }
+  function storyListActionAt(seen, x, y) {
+    var _a3;
+    if (insideStoryBox(BACK2, x, y)) return "back";
+    return (_a3 = TITLES.find(({ id }, index) => seen.has(id) && insideStoryBox(rowBox(index), x, y))) == null ? void 0 : _a3.id;
+  }
+  function drawStoryList(ctx2, art2, seen, failed) {
+    art2.panel(ctx2, 78, 94, 612, 896);
+    text(ctx2, "\u6545\u4E8B", CENTER3, 147, 46);
+    for (const [index, { id, title }] of TITLES.entries()) {
+      const { x, y, width, height } = rowBox(index);
+      const unlocked = seen.has(id);
+      art2.panel(ctx2, x, y, width, height, "ui_btn_secondary");
+      text(ctx2, unlocked ? title : "\uFF1F\uFF1F\uFF1F", CENTER3, y + height / 2, 31, unlocked ? "#171c44" : "#596579");
+    }
+    if (failed) text(ctx2, "\u52A0\u8F7D\u5931\u8D25", CENTER3, 852, 29);
+    art2.panel(ctx2, BACK2.x, BACK2.y, BACK2.width, BACK2.height, "ui_btn_secondary");
+    text(ctx2, "\u8FD4\u56DE", CENTER3, BACK2.y + BACK2.height / 2, 33);
+  }
+
   // minigame/src/index.ts
   configureSharing();
   var canvas = platform.createCanvas();
@@ -5609,6 +5848,7 @@
   var devBuild = ((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion) === "develop" || devKeyboard;
   var progress = loadProgress();
   var characters = loadCharacters(progress);
+  var storySeen = loadStorySeen();
   var selection = {
     page: 0,
     unlockAll: false,
@@ -5628,6 +5868,8 @@
   var accumulator = 0;
   var previousTime;
   var screen;
+  var story = null;
+  var storyReplayFailed = false;
   function fitCanvas() {
     var _a3, _b3, _c, _d, _e, _f, _g, _h, _i;
     const { windowWidth, windowHeight, pixelRatio, safeArea } = (_c = (_b3 = (_a3 = platform).getWindowInfo) == null ? void 0 : _b3.call(_a3)) != null ? _c : platform.getSystemInfoSync();
@@ -5648,17 +5890,25 @@
     const x = side + (right - side - width) / 2;
     const y = top + Math.max(0, (availableHeight - height - JOYSTICK.area) / 2);
     const capsule = (_i = (_h = platform).getMenuButtonBoundingClientRect) == null ? void 0 : _i.call(_h);
-    function clearCapsule(bubble) {
-      if (!capsule || capsule.right <= capsule.left || capsule.bottom <= capsule.top) return bubble;
-      const radius = bubble.size * scale / 2;
-      const cx = x + bubble.x * scale;
-      const cy = y + bubble.y * scale;
+    function clearCapsuleY(left, top2, width2, height2) {
+      if (!capsule || capsule.right <= capsule.left || capsule.bottom <= capsule.top) return top2;
       const gap = 4;
-      if (cx + radius + gap <= capsule.left || cx - radius - gap >= capsule.right || cy + radius + gap <= capsule.top || cy - radius - gap >= capsule.bottom) return bubble;
-      return { ...bubble, y: (capsule.bottom + gap + radius - y) / scale };
+      if (left + width2 + gap <= capsule.left || left - gap >= capsule.right || top2 + height2 + gap <= capsule.top || top2 - gap >= capsule.bottom) return top2;
+      return capsule.bottom + gap;
+    }
+    function clearCapsule(bubble) {
+      const size = bubble.size * scale;
+      const shiftedTop = clearCapsuleY(x + bubble.x * scale - size / 2, y + bubble.y * scale - size / 2, size, size);
+      return { ...bubble, y: (shiftedTop + size / 2 - y) / scale };
     }
     const music = clearCapsule(MUSIC_BUBBLE);
     const control = clearCapsule(CONTROL_BUBBLE);
+    const storyBubble = clearCapsule(STORY_BUBBLE);
+    const storyArea = { x: side, y: top, width: right - side, height: availableHeight };
+    const skipWidth = STORY_SKIP.width * scale;
+    const skipHeight = STORY_SKIP.height * scale;
+    const skipX = right - skipWidth - STORY_SKIP.margin * scale;
+    const skipY = clearCapsuleY(skipX, top + STORY_SKIP.margin * scale, skipWidth, skipHeight);
     return {
       ratio,
       windowWidth,
@@ -5670,8 +5920,11 @@
       scale,
       music,
       control,
-      difficulty: { ...DIFFICULTY_BUBBLE, y: Math.max(music.y, control.y) + 90 },
-      pause: clearCapsule(PAUSE_BUBBLE)
+      story: storyBubble,
+      difficulty: { ...DIFFICULTY_BUBBLE, y: Math.max(music.y, control.y, storyBubble.y) + 90 },
+      pause: clearCapsule(PAUSE_BUBBLE),
+      storyArea,
+      storySkip: { x: skipX, y: skipY, width: skipWidth, height: skipHeight }
     };
   }
   screen = fitCanvas();
@@ -5680,15 +5933,46 @@
     screen = fitCanvas();
     controls.reset();
   });
-  async function startLevel(id) {
+  function showStory(id, image2) {
+    return new Promise((complete) => {
+      scene = "story";
+      story = { playback: beginStory(id), image: image2, complete };
+      previousTime = void 0;
+      accumulator = 0;
+    });
+  }
+  function clickStory(skip) {
+    if (!story) return;
+    const result = advanceStory(story.playback, skip);
+    if (result === "ignored") return;
+    audio.play("ui_tap");
+    if (result === "finished") {
+      const { complete } = story;
+      story = null;
+      complete();
+    }
+  }
+  async function replayStory(id) {
+    scene = "story";
+    const image2 = await loadStoryImage(id);
+    if (image2) await showStory(id, image2);
+    storyReplayFailed = image2 === null;
+    scene = "storyList";
+  }
+  async function startLevel(id, entry) {
     var _a3;
-    const selected = LEVELS.find((entry) => entry.id === id);
+    const selected = LEVELS.find((entry2) => entry2.id === id);
     if (!selected || !progress[id].unlocked && !selection.unlockAll) return;
-    scene = "loading";
     world = null;
-    levelSession = new LevelSession(difficulty);
     retryLevel = null;
     controls.reset();
+    const queue = entry === "enter" ? storiesBeforeLevel(id, storySeen) : [];
+    if (queue.length) {
+      scene = "story";
+      await playUnseenStories(queue, storySeen, showStory);
+    }
+    scene = "loading";
+    levelSession = new LevelSession(difficulty);
     if (selected.kind === "boss") {
       try {
         await art.loadBoss();
@@ -5719,7 +6003,26 @@
   }
   function clearMenu() {
     const settlement = world == null ? void 0 : world.settlement;
-    return settlement ? { settlement, continuation: clearContinuation(level.id, progress) } : null;
+    return settlement ? {
+      settlement,
+      continuation: clearContinuation(level.id, progress),
+      friendLine: FRIEND_LINES[level.id]
+    } : null;
+  }
+  async function openLevelSelect(showFinalRequirements) {
+    const ending = scene === "clear" ? storyAfterClear(level.id, storySeen) : void 0;
+    if (ending) {
+      scene = "story";
+      await playUnseenStories([ending], storySeen, showStory);
+    }
+    scene = "select";
+    selection.showFinalRequirements = showFinalRequirements;
+    selection.lockedCharacterHint = null;
+    world = null;
+    levelSession = null;
+    void audio.setMusic("title");
+    void art.loadBoss().catch(() => {
+    });
   }
   function pauseGame() {
     if (scene !== "playing" || !world) return;
@@ -5787,22 +6090,20 @@
     const toSelect = action === "select" || action === "selectFinalRequirements";
     audio.play(action === "title" || toSelect ? "ui_back" : "ui_tap");
     if (action === "start" || toSelect) {
-      scene = "select";
-      selection.showFinalRequirements = action === "selectFinalRequirements";
-      selection.lockedCharacterHint = null;
-      world = null;
-      levelSession = null;
-      void audio.setMusic("title");
-      void art.loadBoss().catch(() => {
-      });
+      void openLevelSelect(action === "selectFinalRequirements");
+    } else if (action === "storyList") {
+      storyReplayFailed = false;
+      scene = "storyList";
     } else if (action === "title") {
       scene = "title";
       titleTime = 0;
       world = null;
       levelSession = null;
+      void preloadStoryPackage();
       void audio.setMusic("title");
     } else {
-      void startLevel(action === "retry" ? retryLevel != null ? retryLevel : level.id : action);
+      const id = action === "retry" ? retryLevel != null ? retryLevel : level.id : action;
+      void startLevel(id, action === "retry" ? "retry" : "enter");
     }
   }
   function chooseStage(action) {
@@ -5834,9 +6135,23 @@
   }
   platform.onTouchStart(({ changedTouches }) => {
     const active = activeScene();
+    if (active === "story") {
+      const touch = changedTouches[0];
+      if (touch) clickStory(insideStoryBox(screen.storySkip, touch.clientX, touch.clientY));
+      return;
+    }
     for (const touch of changedTouches) {
       const x = touch.clientX - screen.x;
       const y = touch.clientY - screen.y;
+      if (active === "storyList") {
+        const action2 = storyListActionAt(storySeen, x / screen.scale, y / screen.scale);
+        if (action2 === "back") choose("title");
+        else if (action2) {
+          audio.play("ui_tap");
+          void replayStory(action2);
+        } else continue;
+        return;
+      }
       if (active === "select") {
         const action2 = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale);
         if (action2 !== void 0) {
@@ -5878,15 +6193,19 @@
   });
   if (devKeyboard) {
     console.info("\u5F00\u53D1\u7248\u952E\u76D8\uFF1AA/D \u5DE6\u53F3\u79FB\u52A8\uFF0CQ/W/E \u6216\u7A7A\u683C\u4E8C\u6BB5\u8DF3");
+    const keyDown = (event) => {
+      const active = activeScene();
+      if (active === "playing") controls.keyDown(event);
+      if (active !== "story" || event.repeat) return;
+      const key = event.code || event.key;
+      if (key === "Escape" || event.keyCode === 27) clickStory(true);
+      else if (key === "Space" || key === " " || key === "Enter" || key === "NumpadEnter" || event.keyCode === 32 || event.keyCode === 13) clickStory(false);
+    };
     if (platform.onKeyDown && platform.onKeyUp) {
-      platform.onKeyDown((event) => {
-        if (activeScene() === "playing") controls.keyDown(event);
-      });
+      platform.onKeyDown(keyDown);
       platform.onKeyUp((event) => controls.keyUp(event));
     } else if (typeof window !== "undefined") {
-      window.addEventListener("keydown", (event) => {
-        if (activeScene() === "playing") controls.keyDown(event);
-      });
+      window.addEventListener("keydown", keyDown);
       window.addEventListener("keyup", (event) => controls.keyUp(event));
     }
   }
@@ -5903,9 +6222,16 @@
     audio.startMusic();
   });
   function render(alpha) {
+    var _a3;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const active = activeScene();
+    if (active === "story") {
+      context.fillStyle = "#171c44";
+      context.fillRect(0, 0, windowWidth, windowHeight);
+      drawStory(context, art, screen.storyArea, screen.storySkip, (_a3 = story == null ? void 0 : story.playback) != null ? _a3 : null, story == null ? void 0 : story.image);
+      return;
+    }
     const tone = backgroundTone(level.background);
     const stage = scene === "playing" || scene === "gameover" ? world : null;
     if (active === "loading" || active === "error") {
@@ -5938,6 +6264,7 @@
     context.scale(scale, scale);
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
     else if (active === "select") drawLevelSelect(context, art, selection, progress, characters, devBuild);
+    else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
     else drawMenu(
       context,
       art,
@@ -5953,6 +6280,8 @@
       drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
       art.sprite(context, "ui_bubble", control.x, control.y, control.size);
       art.sprite(context, "txt_controls", control.x, control.y);
+      art.sprite(context, "ui_bubble", screen.story.x, screen.story.y, screen.story.size);
+      text(context, "\u6545\u4E8B", screen.story.x, screen.story.y, 29);
       drawDifficultySetting(context, art, screen.difficulty, difficulty, screen.difficulty.height);
       if (controlPanel) {
         context.fillStyle = "rgba(23,28,68,0.38)";
@@ -5969,6 +6298,12 @@
     const elapsed = previousTime === void 0 ? 0 : Math.max(0, now - previousTime);
     previousTime = now;
     if (scene === "title") titleTime += elapsed;
+    if (scene === "story" && story) {
+      accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
+      const ticks = Math.floor(accumulator / TICK_MS);
+      story.playback.ticks += ticks;
+      accumulator -= ticks * TICK_MS;
+    }
     if ((scene === "playing" || scene === "clear") && world && !world.paused) {
       accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
       for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
@@ -5997,6 +6332,7 @@
   requestAnimationFrame(frame);
   void art.load().then(() => {
     scene = "title";
+    void preloadStoryPackage();
     if (visible) audio.startMusic();
   }).catch((error) => {
     scene = "error";

@@ -10,22 +10,31 @@ import { DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 
-export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover";
+export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover"
+  | "story" | "storyList";
 type ClearContinuation = number | "select" | "selectFinalRequirements";
 export interface ClearMenu {
   settlement: Readonly<Settlement>;
   continuation: ClearContinuation;
+  friendLine?: string;
 }
 export type Action = "start" | "retry" | "title" | "music" | "pause" | "resume" | "skipSettlement"
   | "controls" | "closeControls" | "toggleControls" | "toggleAutoJump" | "toggleDifficulty"
-  | ControlScheme | DragSensitivity | ClearContinuation;
+  | "storyList" | ControlScheme | DragSensitivity | ClearContinuation;
 export interface Bubble { x: number; y: number; size: number }
 export const MUSIC_BUBBLE: Bubble = { x: 702, y: 66, size: 84 };
 export const CONTROL_BUBBLE: Bubble = { ...MUSIC_BUBBLE, x: 598 };
+export const STORY_BUBBLE: Bubble = { ...CONTROL_BUBBLE, x: 494 };
 export const PAUSE_BUBBLE: Bubble = { x: 48, y: 45, size: 64 };
 export const DIFFICULTY_BUBBLE = { x: 598, y: 156, w: 292, height: 64 };
 
-interface MenuBubbles { music: Bubble; control: Bubble; pause: Bubble; difficulty?: typeof DIFFICULTY_BUBBLE }
+interface MenuBubbles {
+  music: Bubble;
+  control: Bubble;
+  pause: Bubble;
+  story?: Bubble;
+  difficulty?: typeof DIFFICULTY_BUBBLE;
+}
 interface ButtonBox { x: number; y: number; w: number }
 interface Button extends ButtonBox { action: Action; label: string; secondary?: boolean }
 const CENTER = DESIGN_WIDTH / 2;
@@ -113,6 +122,7 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
     }
     if (inBubble(x, y, bubbles.music)) return "music";
     if (inBubble(x, y, bubbles.control)) return "controls";
+    if (inBubble(x, y, bubbles.story ?? STORY_BUBBLE)) return "storyList";
     const difficulty = bubbles.difficulty ?? DIFFICULTY_BUBBLE;
     if (inButton(x, y, difficulty, difficulty.height)) return "toggleDifficulty";
   }
@@ -266,7 +276,8 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
   } else if (scene === "clear" && clear) {
     const { settlement } = clear;
     const newFriend = visibleNewFriend(settlement);
-    art.panel(ctx, 61, 207, 646, newFriend === undefined ? 668 : 726);
+    const friendLine = newFriend === undefined ? undefined : clear.friendLine;
+    art.panel(ctx, 61, 207, 646, friendLine ? 782 : newFriend === undefined ? 668 : 726);
     art.sprite(ctx, "txt_clear", CENTER, 297);
     art.sprite(ctx, "txt_process_score", 221, 396);
     text(ctx, String(settlement.processScore), 522, 396, 33);
@@ -287,6 +298,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     if (newFriend !== undefined) {
       art.sprite(ctx, `ui_char_${newFriend}`, 190, 872, 60);
       art.sprite(ctx, `txt_new_friend_${newFriend}`, 412, 872);
+      if (friendLine) text(ctx, friendLine, CENTER, 942, 28);
     }
   } else if (scene === "gameover") {
     art.panel(ctx, 68, 332, 632, 330);

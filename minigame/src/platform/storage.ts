@@ -2,6 +2,8 @@ import { restoreCharacters } from "../core/characterProgress.ts";
 import type { CharacterProgress } from "../core/characterProgress.ts";
 import { restoreProgress } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
+import { restoreStorySeen } from "../core/story.ts";
+import type { StoryId } from "../core/story.ts";
 import type { Difficulty } from "../core/types.ts";
 import type { ControlScheme } from "../input/controller.ts";
 import { DEFAULT_DRAG_SENSITIVITY } from "../input/drag.ts";
@@ -15,6 +17,23 @@ const AUTO_DOUBLE_JUMP_KEY = "autoDoubleJump";
 const DIFFICULTY_KEY = "difficulty";
 const CHARACTER_KEY = "character";
 const UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
+const STORY_SEEN_KEY = "storySeen";
+
+export function loadStorySeen() {
+  try {
+    return restoreStorySeen(platform.getStorageSync(STORY_SEEN_KEY));
+  } catch {
+    return restoreStorySeen();
+  }
+}
+
+export function saveStorySeen(seen: ReadonlySet<StoryId>) {
+  try {
+    platform.setStorageSync(STORY_SEEN_KEY, [...seen]);
+  } catch (error) {
+    console.warn("保存剧情记录失败", error);
+  }
+}
 
 export function loadCharacters(progress: CampaignProgress) {
   try {

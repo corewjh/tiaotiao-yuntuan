@@ -6,7 +6,7 @@ export interface WindowInfo {
 }
 export interface TouchPoint { identifier: number; clientX: number; clientY: number }
 export interface TouchEvent { changedTouches: readonly TouchPoint[] }
-export interface KeyEvent { code?: string; key?: string; keyCode?: number }
+export interface KeyEvent { code?: string; key?: string; keyCode?: number; repeat?: boolean }
 interface ShareCard { title: string; imageUrl: string; query: string; imagePreviewUrl?: string }
 export interface AudioContext {
   src: string;

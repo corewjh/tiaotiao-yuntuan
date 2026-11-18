@@ -3,6 +3,7 @@
   "showStatusBar": false,
   "subpackages": [
     {"name": "bgm", "root": "subpkg_bgm"},
-    {"name": "boss", "root": "subpkg_boss"}
+    {"name": "boss", "root": "subpkg_boss"},
+    {"name": "story", "root": "subpkg_story"}
   ]
 }
