@@ -10,11 +10,12 @@ import { DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 
-export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover";
+export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover" | "story";
 type ClearContinuation = number | "select" | "selectFinalRequirements";
 export interface ClearMenu {
   settlement: Readonly<Settlement>;
   continuation: ClearContinuation;
+  friendLine?: string;
 }
 export type Action = "start" | "retry" | "title" | "music" | "pause" | "resume" | "skipSettlement"
   | "controls" | "closeControls" | "toggleControls" | "toggleAutoJump" | "toggleDifficulty"
@@ -266,7 +267,8 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
   } else if (scene === "clear" && clear) {
     const { settlement } = clear;
     const newFriend = visibleNewFriend(settlement);
-    art.panel(ctx, 61, 207, 646, newFriend === undefined ? 668 : 726);
+    const friendLine = newFriend === undefined ? undefined : clear.friendLine;
+    art.panel(ctx, 61, 207, 646, friendLine ? 782 : newFriend === undefined ? 668 : 726);
     art.sprite(ctx, "txt_clear", CENTER, 297);
     art.sprite(ctx, "txt_process_score", 221, 396);
     text(ctx, String(settlement.processScore), 522, 396, 33);
@@ -287,6 +289,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     if (newFriend !== undefined) {
       art.sprite(ctx, `ui_char_${newFriend}`, 190, 872, 60);
       art.sprite(ctx, `txt_new_friend_${newFriend}`, 412, 872);
+      if (friendLine) text(ctx, friendLine, CENTER, 942, 28);
     }
   } else if (scene === "gameover") {
     art.panel(ctx, 68, 332, 632, 330);

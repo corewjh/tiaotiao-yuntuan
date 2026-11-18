@@ -4,15 +4,19 @@ import { selectCharacter, unlockCharacter } from "./core/characterProgress.ts";
 import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
 import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
+import { FRIEND_LINES, advanceStory, beginStory, storiesBeforeLevel, storyAfterClear } from "./core/story.ts";
+import type { StoryId, StoryPlayback } from "./core/story.ts";
 import type { Difficulty, World } from "./core/types.ts";
 import { createWorld } from "./core/world.ts";
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
-import { preloadStoryPackage } from "./platform/story.ts";
+import { playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
 import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadDragSensitivity, loadProgress,
-  saveAutoDoubleJump, saveCharacters, saveControlScheme, saveDifficulty, saveDragSensitivity, saveProgress } from "./platform/storage.ts";
+  loadStorySeen, saveAutoDoubleJump, saveCharacters, saveControlScheme, saveDifficulty, saveDragSensitivity,
+  saveProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
+import type { KeyEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
 import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
@@ -21,6 +25,7 @@ import { actionAt, clearContinuation, CONTROL_BUBBLE, drawBubble, drawControlPan
   DIFFICULTY_BUBBLE, drawDifficultySetting, MUSIC_BUBBLE, PAUSE_BUBBLE } from "./scenes/menu.ts";
 import type { Action, Bubble, Scene } from "./scenes/menu.ts";
 import { stepPlay } from "./scenes/play.ts";
+import { STORY_SKIP, drawStory, storySkipAt } from "./scenes/story.ts";
 
 configureSharing();
 const canvas = platform.createCanvas();
@@ -34,6 +39,7 @@ const devKeyboard = useDevKeyboard();
 const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
 const progress = loadProgress();
 const characters = loadCharacters(progress);
+const storySeen = loadStorySeen();
 const selection: Selection = { page: 0, unlockAll: false, showFinalRequirements: false,
   devCharacter: null, lockedCharacterHint: null };
 let scene: Scene = "loading";
@@ -48,6 +54,7 @@ let titleTime = 0;
 let accumulator = 0;
 let previousTime: number | undefined;
 let screen: ReturnType<typeof fitCanvas>;
+let story: { playback: StoryPlayback; image: HTMLImageElement; complete: () => void } | null = null;
 
 function fitCanvas() {
   const { windowWidth, windowHeight, pixelRatio, safeArea } =
@@ -67,21 +74,29 @@ function fitCanvas() {
   const x = side + (right - side - width) / 2;
   const y = top + Math.max(0, (availableHeight - height - JOYSTICK.area) / 2);
   const capsule = platform.getMenuButtonBoundingClientRect?.();
-  function clearCapsule(bubble: Bubble): Bubble {
-    if (!capsule || capsule.right <= capsule.left || capsule.bottom <= capsule.top) return bubble;
-    const radius = bubble.size * scale / 2;
-    const cx = x + bubble.x * scale;
-    const cy = y + bubble.y * scale;
+  function clearCapsuleY(left: number, top: number, width: number, height: number) {
+    if (!capsule || capsule.right <= capsule.left || capsule.bottom <= capsule.top) return top;
     const gap = 4;
-    if (cx + radius + gap <= capsule.left || cx - radius - gap >= capsule.right
-      || cy + radius + gap <= capsule.top || cy - radius - gap >= capsule.bottom) return bubble;
-    return { ...bubble, y: (capsule.bottom + gap + radius - y) / scale };
+    if (left + width + gap <= capsule.left || left - gap >= capsule.right
+      || top + height + gap <= capsule.top || top - gap >= capsule.bottom) return top;
+    return capsule.bottom + gap;
+  }
+  function clearCapsule(bubble: Bubble): Bubble {
+    const size = bubble.size * scale;
+    const shiftedTop = clearCapsuleY(x + bubble.x * scale - size / 2, y + bubble.y * scale - size / 2, size, size);
+    return { ...bubble, y: (shiftedTop + size / 2 - y) / scale };
   }
   const music = clearCapsule(MUSIC_BUBBLE);
   const control = clearCapsule(CONTROL_BUBBLE);
+  const storyArea = { x: side, y: top, width: right - side, height: availableHeight };
+  const skipWidth = STORY_SKIP.width * scale;
+  const skipHeight = STORY_SKIP.height * scale;
+  const skipX = right - skipWidth - STORY_SKIP.margin * scale;
+  const skipY = clearCapsuleY(skipX, top + STORY_SKIP.margin * scale, skipWidth, skipHeight);
   return { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control,
     difficulty: { ...DIFFICULTY_BUBBLE, y: Math.max(music.y, control.y) + 90 },
-    pause: clearCapsule(PAUSE_BUBBLE) };
+    pause: clearCapsule(PAUSE_BUBBLE), storyArea,
+    storySkip: { x: skipX, y: skipY, width: skipWidth, height: skipHeight } };
 }
 screen = fitCanvas();
 platform.onWindowResize?.(() => {
@@ -89,14 +104,40 @@ platform.onWindowResize?.(() => {
   controls.reset();
 });
 
-async function startLevel(id: number) {
+function showStory(id: StoryId, image: HTMLImageElement) {
+  return new Promise<void>(complete => {
+    scene = "story";
+    story = { playback: beginStory(id), image, complete };
+    previousTime = undefined;
+    accumulator = 0;
+  });
+}
+
+function clickStory(skip: boolean) {
+  if (!story) return;
+  const result = advanceStory(story.playback, skip);
+  if (result === "ignored") return;
+  audio.play("ui_tap");
+  if (result === "finished") {
+    const { complete } = story;
+    story = null;
+    complete();
+  }
+}
+
+async function startLevel(id: number, entry: "enter" | "retry") {
   const selected = LEVELS.find(entry => entry.id === id);
   if (!selected || (!progress[id].unlocked && !selection.unlockAll)) return;
-  scene = "loading";
   world = null;
-  levelSession = new LevelSession(difficulty);
   retryLevel = null;
   controls.reset();
+  const queue = entry === "enter" ? storiesBeforeLevel(id, storySeen) : [];
+  if (queue.length) {
+    scene = "story";
+    await playUnseenStories(queue, storySeen, showStory);
+  }
+  scene = "loading";
+  levelSession = new LevelSession(difficulty);
   if (selected.kind === "boss") {
     try {
       await art.loadBoss();
@@ -124,7 +165,24 @@ function activeScene(): Scene {
 
 function clearMenu() {
   const settlement = world?.settlement;
-  return settlement ? { settlement, continuation: clearContinuation(level.id, progress) } : null;
+  return settlement ? { settlement, continuation: clearContinuation(level.id, progress),
+    friendLine: FRIEND_LINES[level.id] } : null;
+}
+
+async function openLevelSelect(showFinalRequirements: boolean) {
+  const ending = scene === "clear" ? storyAfterClear(level.id, storySeen) : undefined;
+  if (ending) {
+    scene = "story";
+    await playUnseenStories([ending], storySeen, showStory);
+  }
+  scene = "select";
+  selection.showFinalRequirements = showFinalRequirements;
+  selection.lockedCharacterHint = null;
+  world = null;
+  levelSession = null;
+  void audio.setMusic("title");
+  // Warm up the portrait atlases in the background. Entering a Boss stage still awaits its assets.
+  void art.loadBoss().catch(() => {});
 }
 
 function pauseGame() {
@@ -194,14 +252,7 @@ function choose(action: Action) {
   const toSelect = action === "select" || action === "selectFinalRequirements";
   audio.play(action === "title" || toSelect ? "ui_back" : "ui_tap");
   if (action === "start" || toSelect) {
-    scene = "select";
-    selection.showFinalRequirements = action === "selectFinalRequirements";
-    selection.lockedCharacterHint = null;
-    world = null;
-    levelSession = null;
-    void audio.setMusic("title");
-    // Warm up the portrait atlases in the background. Entering a Boss stage still awaits its assets.
-    void art.loadBoss().catch(() => {});
+    void openLevelSelect(action === "selectFinalRequirements");
   } else if (action === "title") {
     scene = "title";
     titleTime = 0;
@@ -209,7 +260,8 @@ function choose(action: Action) {
     levelSession = null;
     void audio.setMusic("title");
   } else {
-    void startLevel(action === "retry" ? retryLevel ?? level.id : action);
+    const id = action === "retry" ? retryLevel ?? level.id : action;
+    void startLevel(id, action === "retry" ? "retry" : "enter");
   }
 }
 
@@ -243,6 +295,11 @@ function chooseStage(action: SelectAction) {
 
 platform.onTouchStart(({ changedTouches }) => {
   const active = activeScene();
+  if (active === "story") {
+    const touch = changedTouches[0];
+    if (touch) clickStory(storySkipAt(screen.storySkip, touch.clientX, touch.clientY));
+    return;
+  }
   for (const touch of changedTouches) {
     const x = touch.clientX - screen.x;
     const y = touch.clientY - screen.y;
@@ -281,11 +338,20 @@ platform.onTouchCancel(({ changedTouches }) => {
 
 if (devKeyboard) {
   console.info("开发版键盘：A/D 左右移动，Q/W/E 或空格二段跳");
+  const keyDown = (event: KeyEvent) => {
+    const active = activeScene();
+    if (active === "playing") controls.keyDown(event);
+    if (active !== "story" || event.repeat) return;
+    const key = event.code || event.key;
+    if (key === "Escape" || event.keyCode === 27) clickStory(true);
+    else if (key === "Space" || key === " " || key === "Enter" || key === "NumpadEnter"
+      || event.keyCode === 32 || event.keyCode === 13) clickStory(false);
+  };
   if (platform.onKeyDown && platform.onKeyUp) {
-    platform.onKeyDown(event => { if (activeScene() === "playing") controls.keyDown(event); });
+    platform.onKeyDown(keyDown);
     platform.onKeyUp(event => controls.keyUp(event));
   } else if (typeof window !== "undefined") {
-    window.addEventListener("keydown", event => { if (activeScene() === "playing") controls.keyDown(event); });
+    window.addEventListener("keydown", keyDown);
     window.addEventListener("keyup", event => controls.keyUp(event));
   }
 }
@@ -306,6 +372,12 @@ function render(alpha: number) {
   const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   const active = activeScene();
+  if (active === "story") {
+    context.fillStyle = "#171c44";
+    context.fillRect(0, 0, windowWidth, windowHeight);
+    drawStory(context, art, screen.storyArea, screen.storySkip, story?.playback ?? null, story?.image);
+    return;
+  }
   const tone = backgroundTone(level.background);
   const stage = scene === "playing" || scene === "gameover" ? world : null;
   if (active === "loading" || active === "error") {
@@ -360,6 +432,12 @@ function frame(now: number) {
   const elapsed = previousTime === undefined ? 0 : Math.max(0, now - previousTime);
   previousTime = now;
   if (scene === "title") titleTime += elapsed;
+  if (scene === "story" && story) {
+    accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
+    const ticks = Math.floor(accumulator / TICK_MS);
+    story.playback.ticks += ticks;
+    accumulator -= ticks * TICK_MS;
+  }
   if ((scene === "playing" || scene === "clear") && world && !world.paused) {
     accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
     for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {

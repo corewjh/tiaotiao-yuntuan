@@ -62,3 +62,32 @@ export function storiesBeforeLevel(levelId: number, seen: ReadonlySet<StoryId>):
 export function storyAfterClear(levelId: number, seen: ReadonlySet<StoryId>): StoryId | undefined {
   if (levelId === FINAL_LEVEL_ID && !seen.has("end")) return "end";
 }
+
+const START_LOCK_TICKS = 12;
+const PANEL_LOCK_TICKS = 6;
+const CAPTION_FADE_TICKS = 8;
+
+export interface StoryPlayback {
+  id: StoryId;
+  panel: number;
+  ticks: number;
+  panelStartedAt: number;
+}
+
+export function beginStory(id: StoryId): StoryPlayback {
+  return { id, panel: 0, ticks: 0, panelStartedAt: 0 };
+}
+
+export function advanceStory(story: StoryPlayback, skip: boolean): "ignored" | "advanced" | "finished" {
+  if (story.ticks < START_LOCK_TICKS || story.ticks - story.panelStartedAt < PANEL_LOCK_TICKS) return "ignored";
+  if (skip || STORIES[story.id].type === "banner" || story.panel === STORIES[story.id].lines.length - 1) {
+    return "finished";
+  }
+  story.panel++;
+  story.panelStartedAt = story.ticks;
+  return "advanced";
+}
+
+export function captionOpacity(story: Readonly<StoryPlayback>) {
+  return Math.min(1, (story.ticks - story.panelStartedAt) / CAPTION_FADE_TICKS);
+}

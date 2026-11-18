@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { FRIEND_LINES, STORIES, STORY_IDS, restoreStorySeen, storiesBeforeLevel, storyAfterClear } from "../minigame/src/core/story.ts";
+import { FRIEND_LINES, STORIES, STORY_IDS, advanceStory, beginStory, captionOpacity, restoreStorySeen,
+  storiesBeforeLevel, storyAfterClear } from "../minigame/src/core/story.ts";
 
 test("story captions and joining lines match STORY.md verbatim", () => {
   const source = readFileSync(new URL("../docs/STORY.md", import.meta.url), "utf8");
@@ -61,5 +62,39 @@ test("storySeen restores unique ids and uses an empty set for malformed storage"
   assert.deepEqual([...restoreStorySeen(["intro", "w3", "intro"])], ["intro", "w3"]);
   for (const saved of [undefined, "intro", null, {}, ["intro", "invalid"], [4]]) {
     assert.equal(restoreStorySeen(saved).size, 0);
+  }
+});
+
+test("four comic panels take four accepted taps with the initial and per-panel locks", () => {
+  for (const id of ["intro", "end"] as const) {
+    const story = beginStory(id);
+    assert.equal(captionOpacity(story), 0);
+    story.ticks = 11;
+    assert.equal(advanceStory(story, false), "ignored");
+    story.ticks++;
+    for (let panel = 1; panel < 4; panel++) {
+      assert.equal(advanceStory(story, false), "advanced");
+      assert.equal(story.panel, panel);
+      assert.equal(captionOpacity(story), 0);
+      story.ticks += 5;
+      assert.equal(advanceStory(story, false), "ignored");
+      assert.equal(advanceStory(story, true), "ignored");
+      story.ticks++;
+      assert.equal(captionOpacity(story), 0.75);
+    }
+    story.ticks += 2;
+    assert.equal(captionOpacity(story), 1);
+    assert.equal(advanceStory(story, false), "finished");
+  }
+});
+
+test("a banner finishes on the first accepted tap and skipping finishes a whole comic", () => {
+  for (const [id, skip] of [["w1", false], ["intro", true]] as const) {
+    const story = beginStory(id);
+    story.ticks = 11;
+    assert.equal(advanceStory(story, skip), "ignored");
+    story.ticks++;
+    assert.equal(advanceStory(story, skip), "finished");
+    assert.equal(story.panel, 0);
   }
 });
