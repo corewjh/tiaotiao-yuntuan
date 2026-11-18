@@ -61,15 +61,18 @@ def overlaps(x, row_xs, gap=4):
     return any(abs(x - o) < PLAT_W + gap for o in row_xs)
 
 
-def design(world):
+def design_climb(world, seed, height, *, boss=False):
+    """Generate a climb using the world's recipe and return its rows and path."""
     cfg = WORLDS[world]
-    rnd = random.Random(20261116 + world)
+    rnd = random.Random(seed)
     out = []
     path = []          # 路径踏板 (x, y, type)
     y = START_Y
+    end_y = y - height
     # 出生行：整行普通踏板，中间一块为 -1
-    for x in (4, 28, 52, 76, 100):
-        out.append([x, y, 0, -1 if x == 52 else 0])
+    if boss:
+        for x in (4, 28, 52, 76, 100):
+            out.append([x, y, 0, -1 if x == 52 else 0])
     path.append((52, y, 0))
 
     # 预先决定特殊段出现在第几行
@@ -94,8 +97,10 @@ def design(world):
         elif kind == 'dbl': gap = rnd.randint(58, 64)        # 普通 54 + 二段跳 20
         else:            gap = rnd.randint(*cfg['gap'])
         ny = py - gap
-        if ny < CHECK_Y + 30:
+        if ny < end_y + 30:
             break
+        if not boss and kind == 'boost' and ny - 160 < end_y + 30:
+            kind = 'normal'  # 不生成缺少接应踏板的环段
         # 路径踏板：离上一块水平 ≤ 52
         for _ in range(50):
             nx = max(0, min(XMAX, px + rnd.randint(-52, 52)))
@@ -151,7 +156,7 @@ def design(world):
             path.append((nx, ny, ntype))
             # 直接跳到环上方 ~160 处
             ty = ny - 160
-            if ty < CHECK_Y + 30:
+            if ty < end_y + 30:
                 break
             tx = max(0, min(XMAX, col_x - 12 + rnd.randint(-16, 16)))
             out.append([tx, ty, 0, 0]); out.append([max(0, min(XMAX, (tx + 56) % 104)), ty, 0, 0])
@@ -159,17 +164,18 @@ def design(world):
             continue
         path.append((nx, ny, ntype))
 
-    # 收尾：从最后一块路径踏板接到 -3 存档行
-    px, py, _ = path[-1]
-    while py - CHECK_Y > 46:
-        py -= 36
-        px = max(0, min(XMAX, px + rnd.choice((-30, 30))))
-        out.append([px, py, 0, 0]); path.append((px, py, 0))
-    cx = max(0, min(80, px))
-    out.append([cx, CHECK_Y, 0, -3])
-    out.append([cx + 10, CHECK_Y + 1, 6, 0])           # 存档旗：踏板右侧、低 1（照原版）
-    for x in (1, 26, 52, 77, 103):                     # -4 整行（照原版）
-        out.append([x, AUTO_Y, 0, -4])
+    if boss:
+        # 保留 Boss 关收尾及其随机数调用顺序。
+        px, py, _ = path[-1]
+        while py - end_y > 46:
+            py -= 36
+            px = max(0, min(XMAX, px + rnd.choice((-30, 30))))
+            out.append([px, py, 0, 0]); path.append((px, py, 0))
+        cx = max(0, min(80, px))
+        out.append([cx, end_y, 0, -3])
+        out.append([cx + 10, end_y + 1, 6, 0])        # 存档旗：右侧、低 1
+        for x in (1, 26, 52, 77, 103):
+            out.append([x, AUTO_Y, 0, -4])
 
     # 敌人：放在两行之间的空档，左右往返；避开路径踏板正上方
     path_rows = sorted(path, key=lambda p: -p[1])
@@ -179,7 +185,7 @@ def design(world):
     for a, b in cand:
         if placed >= cfg['enemies']: break
         ey = (a[1] + b[1]) // 2 - 4
-        if ey < CHECK_Y + 20: continue
+        if ey < end_y + 20: continue
         # 选离 b 远的一侧
         left = b[0] > 52
         ok = False
@@ -196,18 +202,27 @@ def design(world):
         placed += 1
 
     # 无敌光球、得分环
-    pr = path_rows[min(orb_row, len(path_rows) - 2)]
-    out.append([max(0, min(110, pr[0] + 6)), pr[1] - 26, 9, 0])
-    for i in range(cfg['scores']):
-        a = path_rows[3 + (i * 5) % (len(path_rows) - 6)]
-        out.append([max(0, min(90, a[0] - 10)), a[1] - 30, 5, 0])
+    if boss:
+        pr = path_rows[min(orb_row, len(path_rows) - 2)]
+        out.append([max(0, min(110, pr[0] + 6)), pr[1] - 26, 9, 0])
+    score_rows = path_rows[3:-3] or path_rows[1:-1]
+    if score_rows:
+        for i in range(cfg['scores']):
+            a = score_rows[(i * 5) % len(score_rows)]
+            out.append([max(0, min(90, a[0] - 10)), a[1] - 30, 5, 0])
 
     # 底刺不能挡在路径踏板正上方：违规的改成消失踏板
     for s in out:
         if s[2] == 2 and any(0 < ay - s[1] <= 62 and abs(s[0] - ax) < PLAT_W + 4 for ax, ay, _ in path):
             s[2] = 1
-    out += medal_path(world)
+    if not boss:
+        path = path[1:]  # 虚拟起点仅用来生成第一行，不属于切片。
     return out, path
+
+
+def design(world):
+    rows, path = design_climb(world, 20261116 + world, START_Y - CHECK_Y, boss=True)
+    return rows + medal_path(world), path
 
 
 def check(world, rows, path):
