@@ -4,6 +4,7 @@ import {
   RING_BREAK_TICKS, SPRING_PRESSED_TICKS, VANISH_TICKS, VANISH_VISIBLE_TICKS, VIEW, WARNING_SECONDS,
 } from "../core/constants.ts";
 import { isEnemy, isPlatform, objectBox } from "../core/objects.ts";
+import { endlessHeight } from "../core/endlessRun.ts";
 import { canDoubleJump } from "../core/player.ts";
 import type { Player, StageObject, World } from "../core/types.ts";
 import type { Joystick } from "../input/joystick.ts";
@@ -117,9 +118,7 @@ export function drawCrowns(ctx: CanvasRenderingContext2D, art: Artwork, lit: num
   }
 }
 
-function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number) {
-  ctx.fillStyle = "rgba(255,255,255,0.78)";
-  ctx.fillRect(0, 0, DESIGN_WIDTH, 76);
+function campaignHud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number) {
   const metrics = [
     { icon: "ui_icon_medal", value: String(world.medals), x: 150, color: INK },
     { icon: "ui_icon_life", value: String(world.lives), x: 280, color: INK },
@@ -148,7 +147,20 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
   art.sprite(ctx, "ui_progress_fill", railX, fillY);
   ctx.restore();
   art.sprite(ctx, "ui_progress_marker", railX - 23, railY + railHeight * (1 - progress));
+}
 
+function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number) {
+  ctx.fillStyle = "rgba(255,255,255,0.78)";
+  ctx.fillRect(0, 0, DESIGN_WIDTH, 76);
+  if (world.endless) {
+    art.sprite(ctx, "ui_icon_medal", 112, 45, 44);
+    text(ctx, String(world.medals), 180, 45, 31);
+    art.sprite(ctx, "txt_score", 300, 45);
+    text(ctx, String(world.endless.score(world.score)), 410, 45, 29);
+    text(ctx, `${endlessHeight(world.player.y)} 米`, 630, 45, 31);
+  } else {
+    campaignHud(ctx, art, world, camera);
+  }
   const remaining = world.player.invincible;
   if (remaining > 0) {
     const center = DESIGN_WIDTH / 2;

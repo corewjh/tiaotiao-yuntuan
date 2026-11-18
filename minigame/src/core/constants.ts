@@ -126,4 +126,8 @@ export const ENDLESS = {
   spikeHorizontalPadding: 4,
   orbInterval: 1000,
   orbOffset: 24,
+  aheadPieces: 2,
+  keepBelow: VIEW,
+  lives: 1,
+  unitsPerMeter: 10,
 } as const;

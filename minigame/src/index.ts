@@ -402,7 +402,8 @@ function render(alpha: number) {
     drawStory(context, art, screen.storyArea, screen.storySkip, story?.playback ?? null, story?.image);
     return;
   }
-  const tone = backgroundTone(level.background);
+  const endlessWorld = world?.endless?.world;
+  const tone = backgroundTone(endlessWorld === undefined ? level.background : LEVELS[(endlessWorld - 1) * 3].background);
   const stage = scene === "playing" || scene === "gameover" ? world : null;
   if (active === "loading" || active === "error") {
     context.fillStyle = "#e1f3fc";
@@ -470,9 +471,13 @@ function frame(now: number) {
     for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
       accumulator -= TICK_MS;
       const wasFighting = world.arena?.phase === "fight";
+      const previousEndlessWorld = world.endless?.world;
       stepPlay(world, controls);
       const fighting = world.arena?.phase === "fight";
       if (fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
+      if (world.endless && world.endless.world !== previousEndlessWorld) {
+        void audio.setMusic(musicForWorld(world.endless.world));
+      }
       for (const sound of world.sounds) audio.play(sound);
       if (scene === "playing" && (world.result === "clear" || world.result === "gameover")) {
         if (world.result === "clear" && world.settlement) {
