@@ -1685,11 +1685,12 @@
   }
 
   // minigame/src/input/drag.ts
-  var DRAG_GAIN = 1.5;
+  var DRAG_GAIN = { low: 1.5, mid: 2.5, high: 3.5 };
+  var DEFAULT_DRAG_SENSITIVITY = "mid";
   var TAP_TIME_MS = 180;
-  var DRAG_DISTANCE = 8;
+  var DRAG_DISTANCE = 6;
   var ARRIVAL_DISTANCE = 2;
-  var START_DISTANCE = 6;
+  var START_DISTANCE = 4;
   var TARGET_CHANGE_DISTANCE = 1;
   var PUSH_UP_DISTANCE = 24;
   var RELEASE_UP_DISTANCE = 12;
@@ -1715,7 +1716,7 @@
       var _a3, _b3;
       return ((_a3 = this.finger) == null ? void 0 : _a3.pushingUp) ? (_b3 = this.direction) != null ? _b3 : "M" : null;
     }
-    start(id, x, y, time, playerX, scale) {
+    start(id, x, y, time, playerX, scale, sensitivity) {
       var _a3;
       if (this.finger) return;
       const target = (_a3 = this.targetX) != null ? _a3 : playerX;
@@ -1728,6 +1729,7 @@
         anchorTarget: target,
         acceptedTarget: target,
         scale,
+        gain: DRAG_GAIN[sensitivity],
         maxTravel: 0,
         pushingUp: false
       };
@@ -1739,7 +1741,7 @@
       finger.pushingUp = finger.pushingUp ? up >= RELEASE_UP_DISTANCE : up > PUSH_UP_DISTANCE;
       finger.maxTravel = Math.max(finger.maxTravel, Math.abs(x - finger.startX) / finger.scale.design);
       if (finger.maxTravel <= DRAG_DISTANCE) return;
-      const rawTarget = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * DRAG_GAIN;
+      const rawTarget = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * finger.gain;
       const target = Math.max(0, Math.min(VIEW, rawTarget));
       if (Math.abs(target - finger.acceptedTarget) >= TARGET_CHANGE_DISTANCE) {
         this.targetX = finger.acceptedTarget = target;
@@ -1916,7 +1918,7 @@
 
   // minigame/src/input/controller.ts
   var Controller = class {
-    constructor(controlScheme = "drag", autoDoubleJump = true) {
+    constructor(controlScheme = "drag", autoDoubleJump = true, dragSensitivity = DEFAULT_DRAG_SENSITIVITY) {
       this.joystick = new Joystick();
       this.drag = new Drag();
       this.keyboard = new Keyboard();
@@ -1925,6 +1927,7 @@
       this.pressJump = null;
       this.controlScheme = controlScheme;
       this.autoJumpEnabled = autoDoubleJump;
+      this.sensitivity = dragSensitivity;
     }
     get scheme() {
       return this.controlScheme;
@@ -1934,6 +1937,12 @@
     }
     get autoDoubleJump() {
       return this.autoJumpEnabled;
+    }
+    get dragSensitivity() {
+      return this.sensitivity;
+    }
+    setDragSensitivity(sensitivity) {
+      this.sensitivity = sensitivity;
     }
     setScheme(scheme) {
       if (scheme === this.controlScheme) return;
@@ -1960,7 +1969,7 @@
       this.pressJump = jump != null ? jump : this.pressJump;
     }
     start({ identifier, clientX, clientY }, time, playerX, scale) {
-      if (this.scheme === "drag") this.drag.start(identifier, clientX, clientY, time, playerX, scale);
+      if (this.scheme === "drag") this.drag.start(identifier, clientX, clientY, time, playerX, scale, this.sensitivity);
       else this.joystick.start(identifier, clientX, clientY);
     }
     move({ identifier, clientX, clientY }) {
@@ -2134,6 +2143,7 @@
   // minigame/src/platform/storage.ts
   var PROGRESS_KEY = "campaignProgress.v1";
   var CONTROL_SCHEME_KEY = "controlScheme";
+  var DRAG_SENSITIVITY_KEY = "dragSensitivity";
   var AUTO_DOUBLE_JUMP_KEY = "autoDoubleJump";
   var DIFFICULTY_KEY = "difficulty";
   var CHARACTER_KEY = "character";
@@ -2186,6 +2196,22 @@
       platform.setStorageSync(CONTROL_SCHEME_KEY, scheme);
     } catch (error) {
       console.warn("\u4FDD\u5B58\u64CD\u63A7\u8BBE\u7F6E\u5931\u8D25", error);
+    }
+  }
+  function loadDragSensitivity() {
+    try {
+      const saved = platform.getStorageSync(DRAG_SENSITIVITY_KEY);
+      if (saved === "low" || saved === "mid" || saved === "high") return saved;
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u62D6\u52A8\u7075\u654F\u5EA6\u5931\u8D25", error);
+    }
+    return DEFAULT_DRAG_SENSITIVITY;
+  }
+  function saveDragSensitivity(sensitivity) {
+    try {
+      platform.setStorageSync(DRAG_SENSITIVITY_KEY, sensitivity);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u62D6\u52A8\u7075\u654F\u5EA6\u5931\u8D25", error);
     }
   }
   function loadAutoDoubleJump() {
@@ -5299,10 +5325,22 @@
   var CENTER2 = DESIGN_WIDTH / 2;
   var BUTTON_HEIGHT = 92;
   var PAUSE_CONTROL_HEIGHT = 76;
-  var PAUSE_CONTROL = { x: CENTER2, y: 448, w: 396 };
+  var PAUSE_CONTROL = {
+    drag: { x: CENTER2, y: 365, w: 396 },
+    wheel: { x: CENTER2, y: 448, w: 396 }
+  };
+  var PAUSE_SENSITIVITY_Y = 449;
   var PAUSE_AUTO_JUMP = { x: CENTER2, y: 534, w: 396 };
   var PAUSE_DIFFICULTY = { x: CENTER2, y: 620, w: 396 };
   var TITLE_AUTO_JUMP = { x: CENTER2, y: 640, w: 396 };
+  var TITLE_SENSITIVITY_Y = 724;
+  var SENSITIVITY_OPTIONS = [
+    { action: "low", label: "\u4F4E", x: CENTER2 - 32 },
+    { action: "mid", label: "\u4E2D", x: CENTER2 + 65 },
+    { action: "high", label: "\u9AD8", x: CENTER2 + 162 }
+  ];
+  var SENSITIVITY_OPTION_WIDTH = 88;
+  var SENSITIVITY_OPTION_HEIGHT = 56;
   var CONTROL_OPTIONS = [
     { action: "drag", label: "drag_option", x: CENTER2, y: 425, w: 342 },
     { action: "wheel", label: "wheel_option", x: CENTER2, y: 535, w: 342 }
@@ -5314,14 +5352,17 @@
     { action: "select", label: "back_select", x: 538, y: 584, w: 254, secondary: true }
   ];
   var CLEAR_RETRY = { action: "retry", label: "retry", x: 230, y: 780, w: 254, secondary: true };
-  var PAUSE = [
-    { action: "resume", label: "resume", x: CENTER2, y: 351, w: 312 },
+  var RESUME = { action: "resume", label: "resume", x: CENTER2, y: 351, w: 312 };
+  var PAUSE_EXITS = [
     { action: "retry", label: "restart_level", x: CENTER2, y: 735, w: 312, secondary: true },
     { action: "title", label: "home", x: CENTER2, y: 849, w: 312, secondary: true }
   ];
+  var PAUSE_BUTTONS = {
+    drag: [{ ...RESUME, y: 277 }, ...PAUSE_EXITS],
+    wheel: [RESUME, ...PAUSE_EXITS]
+  };
   var MENU_BUTTONS = {
     title: [START],
-    paused: PAUSE,
     gameover: GAME_OVER
   };
   function clearContinuation(levelId, progress2) {
@@ -5329,8 +5370,9 @@
     const next = levelId + 1;
     return next === FINAL_LEVEL_ID && !progress2[next].unlocked ? "selectFinalRequirements" : next;
   }
-  function menuButtons(scene2, clear) {
+  function menuButtons(scene2, clear, scheme) {
     var _a3;
+    if (scene2 === "paused") return PAUSE_BUTTONS[scheme];
     if (scene2 !== "clear" || !clear) return (_a3 = MENU_BUTTONS[scene2]) != null ? _a3 : [];
     const label = typeof clear.continuation === "number" ? "next_level" : "back_select";
     return [CLEAR_RETRY, { action: clear.continuation, label, x: 538, y: 780, w: 254 }];
@@ -5341,7 +5383,11 @@
   function inButton(x, y, button, height = BUTTON_HEIGHT) {
     return Math.abs(x - button.x) <= button.w / 2 && Math.abs(y - button.y) <= height / 2;
   }
-  function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null) {
+  function sensitivityAt(x, y, rowY) {
+    var _a3;
+    return (_a3 = SENSITIVITY_OPTIONS.find((option) => inButton(x, y, { x: option.x, y: rowY, w: SENSITIVITY_OPTION_WIDTH }, SENSITIVITY_OPTION_HEIGHT))) == null ? void 0 : _a3.action;
+  }
+  function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null, scheme = "drag") {
     var _a3, _b3, _c, _d;
     if (scene2 === "clear" && clear) {
       const { settlement } = clear;
@@ -5350,6 +5396,8 @@
     if (scene2 === "title") {
       if (controlPanel2) {
         if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
+        const sensitivity = scheme === "drag" ? sensitivityAt(x, y, TITLE_SENSITIVITY_Y) : void 0;
+        if (sensitivity) return sensitivity;
         return (_b3 = (_a3 = CONTROL_OPTIONS.find((button) => inButton(x, y, button))) == null ? void 0 : _a3.action) != null ? _b3 : "closeControls";
       }
       if (inBubble(x, y, bubbles.music)) return "music";
@@ -5360,11 +5408,13 @@
     if (scene2 === "playing" && inBubble(x, y, bubbles.pause)) return "pause";
     if (scene2 === "error" && canRetryLoad && inButton(x, y, LOAD_RETRY)) return LOAD_RETRY.action;
     if (scene2 === "paused") {
-      if (inButton(x, y, PAUSE_CONTROL, PAUSE_CONTROL_HEIGHT)) return "toggleControls";
+      if (inButton(x, y, PAUSE_CONTROL[scheme], PAUSE_CONTROL_HEIGHT)) return "toggleControls";
+      const sensitivity = scheme === "drag" ? sensitivityAt(x, y, PAUSE_SENSITIVITY_Y) : void 0;
+      if (sensitivity) return sensitivity;
       if (inButton(x, y, PAUSE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
       if (inButton(x, y, PAUSE_DIFFICULTY, PAUSE_CONTROL_HEIGHT)) return "toggleDifficulty";
     }
-    return (_d = menuButtons(scene2, clear).find((button) => inButton(x, y, button))) == null ? void 0 : _d.action;
+    return (_d = menuButtons(scene2, clear, scheme).find((button) => inButton(x, y, button))) == null ? void 0 : _d.action;
   }
   function drawBubble(ctx2, art2, bubble, icon) {
     art2.sprite(ctx2, "ui_bubble", bubble.x, bubble.y, bubble.size);
@@ -5441,6 +5491,21 @@
     art2.panel(ctx2, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, frame2);
     text(ctx2, `\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3 ${enabled ? "\u5F00" : "\u5173"}`, x, y, 30);
   }
+  function drawSensitivitySetting(ctx2, art2, y, sensitivity) {
+    text(ctx2, "\u7075\u654F\u5EA6\uFF1A", CENTER2 - 145, y, 30);
+    for (const { action, label, x } of SENSITIVITY_OPTIONS) {
+      const frame2 = action === sensitivity ? "ui_btn_primary" : "ui_btn_secondary";
+      art2.panel(
+        ctx2,
+        x - SENSITIVITY_OPTION_WIDTH / 2,
+        y - SENSITIVITY_OPTION_HEIGHT / 2,
+        SENSITIVITY_OPTION_WIDTH,
+        SENSITIVITY_OPTION_HEIGHT,
+        frame2
+      );
+      text(ctx2, label, x, y, 30);
+    }
+  }
   function drawDifficultySetting(ctx2, art2, box, difficulty2, height = PAUSE_CONTROL_HEIGHT) {
     art2.panel(ctx2, box.x - box.w / 2, box.y - height / 2, box.w, height, "ui_btn_secondary");
     text(ctx2, "\u96BE\u5EA6\uFF1A", box.x - 94, box.y, 27);
@@ -5448,8 +5513,8 @@
     text(ctx2, "/", box.x + 31, box.y, 27);
     text(ctx2, "\u666E\u901A", box.x + 80, box.y, 27, difficulty2 === "normal" ? "#171c44" : "#596579");
   }
-  function drawControlPanel(ctx2, art2, scheme, autoDoubleJump) {
-    art2.panel(ctx2, 114, 288, 540, 448, "ui_pause_panel");
+  function drawControlPanel(ctx2, art2, scheme, autoDoubleJump, sensitivity) {
+    art2.panel(ctx2, 114, 288, 540, scheme === "drag" ? 496 : 448, "ui_pause_panel");
     art2.sprite(ctx2, "txt_controls", CENTER2, 345);
     for (const button of CONTROL_OPTIONS) {
       const frame2 = button.action === scheme ? "ui_btn_primary" : "ui_btn_secondary";
@@ -5457,19 +5522,22 @@
       art2.sprite(ctx2, `txt_${button.label}`, button.x, button.y);
     }
     drawAutoJumpSetting(ctx2, art2, TITLE_AUTO_JUMP, autoDoubleJump);
+    if (scheme === "drag") drawSensitivitySetting(ctx2, art2, TITLE_SENSITIVITY_Y, sensitivity);
   }
-  function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal") {
+  function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY) {
     if (scene2 === "title") {
       drawTitle(ctx2, art2, titleTime2, scheme, autoDoubleJump);
     } else if (scene2 === "paused") {
-      art2.panel(ctx2, 68, 196, 632, 730, "ui_pause_panel");
-      art2.sprite(ctx2, "txt_paused", CENTER2, 252);
-      const { x, y, w } = PAUSE_CONTROL;
+      const panelTop = scheme === "drag" ? 138 : 196;
+      art2.panel(ctx2, 68, panelTop, 632, 926 - panelTop, "ui_pause_panel");
+      art2.sprite(ctx2, "txt_paused", CENTER2, panelTop + 56);
+      const { x, y, w } = PAUSE_CONTROL[scheme];
       art2.panel(ctx2, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, "ui_btn_secondary");
       text(ctx2, "\u64CD\u63A7\uFF1A", x - 115, y, 30);
       text(ctx2, "\u62D6\u52A8", x - 24, y, 30, scheme === "drag" ? "#171c44" : "#596579");
       text(ctx2, "\u21C4", x + 43, y, 32);
       text(ctx2, "\u8F6E\u76D8", x + 109, y, 30, scheme === "wheel" ? "#171c44" : "#596579");
+      if (scheme === "drag") drawSensitivitySetting(ctx2, art2, PAUSE_SENSITIVITY_Y, sensitivity);
       drawAutoJumpSetting(ctx2, art2, PAUSE_AUTO_JUMP, autoDoubleJump);
       drawDifficultySetting(ctx2, art2, PAUSE_DIFFICULTY, difficulty2);
       text(ctx2, "\u4E0B\u6B21\u8FDB\u5173\u6216\u91CD\u751F\u751F\u6548", CENTER2, 677, 25);
@@ -5503,7 +5571,7 @@
       art2.sprite(ctx2, "txt_gameover", CENTER2, 438);
       art2.sprite(ctx2, "txt_try_again", CENTER2, 504);
     }
-    for (const b of menuButtons(scene2, clear)) {
+    for (const b of menuButtons(scene2, clear, scheme)) {
       const frame2 = b.action === "start" ? "ui_title_start" : b.secondary ? "ui_btn_secondary" : "ui_btn_primary";
       art2.sprite(ctx2, frame2, b.x, b.y, b.w, b.action === "start" ? 88 : BUTTON_HEIGHT);
       art2.sprite(ctx2, `txt_${b.label}`, b.x, b.y);
@@ -5534,7 +5602,7 @@
   if (!ctx) throw new Error("\u65E0\u6CD5\u521B\u5EFA\u5C0F\u6E38\u620F\u753B\u5E03");
   var context = ctx;
   var art = new Artwork();
-  var controls = new Controller(loadControlScheme(), loadAutoDoubleJump());
+  var controls = new Controller(loadControlScheme(), loadAutoDoubleJump(), loadDragSensitivity());
   var audio = createAudio();
   var devKeyboard = useDevKeyboard();
   var _a, _b;
@@ -5693,6 +5761,12 @@
       audio.play("ui_tap");
       return;
     }
+    if (action === "low" || action === "mid" || action === "high") {
+      controls.setDragSensitivity(action);
+      saveDragSensitivity(action);
+      audio.play("ui_tap");
+      return;
+    }
     if (action === "music") {
       audio.toggleMusic();
       audio.play("ui_tap");
@@ -5771,7 +5845,16 @@
         }
         continue;
       }
-      const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel, retryLevel !== null, clearMenu());
+      const action = actionAt(
+        active,
+        x / screen.scale,
+        y / screen.scale,
+        screen,
+        controlPanel,
+        retryLevel !== null,
+        clearMenu(),
+        controls.scheme
+      );
       if (action) {
         choose(action);
         return;
@@ -5855,7 +5938,17 @@
     context.scale(scale, scale);
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
     else if (active === "select") drawLevelSelect(context, art, selection, progress, characters, devBuild);
-    else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump, difficulty);
+    else drawMenu(
+      context,
+      art,
+      active,
+      titleTime,
+      clearMenu(),
+      controls.scheme,
+      controls.autoDoubleJump,
+      difficulty,
+      controls.dragSensitivity
+    );
     if (active === "title") {
       drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
       art.sprite(context, "ui_bubble", control.x, control.y, control.size);
@@ -5864,7 +5957,7 @@
       if (controlPanel) {
         context.fillStyle = "rgba(23,28,68,0.38)";
         context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-        drawControlPanel(context, art, controls.scheme, controls.autoDoubleJump);
+        drawControlPanel(context, art, controls.scheme, controls.autoDoubleJump, controls.dragSensitivity);
       }
     }
     context.restore();

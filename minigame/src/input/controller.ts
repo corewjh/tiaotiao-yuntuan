@@ -1,8 +1,8 @@
 import { canDoubleJump } from "../core/player.ts";
 import type { InputSnapshot, JumpDirection, Player } from "../core/types.ts";
 import type { KeyEvent, TouchPoint } from "../platform/wx.ts";
-import { Drag } from "./drag.ts";
-import type { TouchScale } from "./drag.ts";
+import { DEFAULT_DRAG_SENSITIVITY, Drag } from "./drag.ts";
+import type { DragSensitivity, TouchScale } from "./drag.ts";
 import { Joystick } from "./joystick.ts";
 import { Keyboard } from "./keyboard.ts";
 
@@ -17,15 +17,23 @@ export class Controller {
   private pressJump: JumpDirection | null = null;
   private controlScheme: ControlScheme;
   private autoJumpEnabled: boolean;
+  private sensitivity: DragSensitivity;
 
-  constructor(controlScheme: ControlScheme = "drag", autoDoubleJump = true) {
+  constructor(controlScheme: ControlScheme = "drag", autoDoubleJump = true,
+              dragSensitivity: DragSensitivity = DEFAULT_DRAG_SENSITIVITY) {
     this.controlScheme = controlScheme;
     this.autoJumpEnabled = autoDoubleJump;
+    this.sensitivity = dragSensitivity;
   }
 
   get scheme() { return this.controlScheme; }
   get targetX() { return this.drag.targetX; }
   get autoDoubleJump() { return this.autoJumpEnabled; }
+  get dragSensitivity() { return this.sensitivity; }
+
+  setDragSensitivity(sensitivity: DragSensitivity) {
+    this.sensitivity = sensitivity;
+  }
 
   setScheme(scheme: ControlScheme) {
     if (scheme === this.controlScheme) return;
@@ -56,7 +64,7 @@ export class Controller {
   }
 
   start({ identifier, clientX, clientY }: TouchPoint, time: number, playerX: number, scale: TouchScale) {
-    if (this.scheme === "drag") this.drag.start(identifier, clientX, clientY, time, playerX, scale);
+    if (this.scheme === "drag") this.drag.start(identifier, clientX, clientY, time, playerX, scale, this.sensitivity);
     else this.joystick.start(identifier, clientX, clientY);
   }
 

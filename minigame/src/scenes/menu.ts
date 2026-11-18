@@ -4,6 +4,8 @@ import type { CampaignProgress } from "../core/progress.ts";
 import { isScoreRolling, shownCrowns, visibleNewFriend } from "../core/score.ts";
 import type { Difficulty, Settlement } from "../core/types.ts";
 import type { ControlScheme } from "../input/controller.ts";
+import { DEFAULT_DRAG_SENSITIVITY } from "../input/drag.ts";
+import type { DragSensitivity } from "../input/drag.ts";
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
@@ -15,7 +17,8 @@ export interface ClearMenu {
   continuation: ClearContinuation;
 }
 export type Action = "start" | "retry" | "title" | "music" | "pause" | "resume" | "skipSettlement"
-  | "controls" | "closeControls" | "toggleControls" | "toggleAutoJump" | "toggleDifficulty" | ControlScheme | ClearContinuation;
+  | "controls" | "closeControls" | "toggleControls" | "toggleAutoJump" | "toggleDifficulty"
+  | ControlScheme | DragSensitivity | ClearContinuation;
 export interface Bubble { x: number; y: number; size: number }
 export const MUSIC_BUBBLE: Bubble = { x: 702, y: 66, size: 84 };
 export const CONTROL_BUBBLE: Bubble = { ...MUSIC_BUBBLE, x: 598 };
@@ -28,10 +31,22 @@ interface Button extends ButtonBox { action: Action; label: string; secondary?: 
 const CENTER = DESIGN_WIDTH / 2;
 const BUTTON_HEIGHT = 92;
 const PAUSE_CONTROL_HEIGHT = 76;
-const PAUSE_CONTROL: ButtonBox = { x: CENTER, y: 448, w: 396 };
+const PAUSE_CONTROL: Record<ControlScheme, ButtonBox> = {
+  drag: { x: CENTER, y: 365, w: 396 },
+  wheel: { x: CENTER, y: 448, w: 396 },
+};
+const PAUSE_SENSITIVITY_Y = 449;
 const PAUSE_AUTO_JUMP: ButtonBox = { x: CENTER, y: 534, w: 396 };
 const PAUSE_DIFFICULTY: ButtonBox = { x: CENTER, y: 620, w: 396 };
 const TITLE_AUTO_JUMP: ButtonBox = { x: CENTER, y: 640, w: 396 };
+const TITLE_SENSITIVITY_Y = 724;
+const SENSITIVITY_OPTIONS = [
+  { action: "low", label: "低", x: CENTER - 32 },
+  { action: "mid", label: "中", x: CENTER + 65 },
+  { action: "high", label: "高", x: CENTER + 162 },
+] as const;
+const SENSITIVITY_OPTION_WIDTH = 88;
+const SENSITIVITY_OPTION_HEIGHT = 56;
 const CONTROL_OPTIONS = [
   { action: "drag", label: "drag_option", x: CENTER, y: 425, w: 342 },
   { action: "wheel", label: "wheel_option", x: CENTER, y: 535, w: 342 },
@@ -43,13 +58,17 @@ const GAME_OVER: Button[] = [
   { action: "select", label: "back_select", x: 538, y: 584, w: 254, secondary: true },
 ];
 const CLEAR_RETRY: Button = { action: "retry", label: "retry", x: 230, y: 780, w: 254, secondary: true };
-const PAUSE: Button[] = [
-  { action: "resume", label: "resume", x: CENTER, y: 351, w: 312 },
+const RESUME: Button = { action: "resume", label: "resume", x: CENTER, y: 351, w: 312 };
+const PAUSE_EXITS: Button[] = [
   { action: "retry", label: "restart_level", x: CENTER, y: 735, w: 312, secondary: true },
   { action: "title", label: "home", x: CENTER, y: 849, w: 312, secondary: true },
 ];
+const PAUSE_BUTTONS: Record<ControlScheme, readonly Button[]> = {
+  drag: [{ ...RESUME, y: 277 }, ...PAUSE_EXITS],
+  wheel: [RESUME, ...PAUSE_EXITS],
+};
 const MENU_BUTTONS: Partial<Record<Scene, readonly Button[]>> = {
-  title: [START], paused: PAUSE, gameover: GAME_OVER,
+  title: [START], gameover: GAME_OVER,
 };
 
 export function clearContinuation(levelId: number, progress: CampaignProgress): ClearContinuation {
@@ -58,7 +77,8 @@ export function clearContinuation(levelId: number, progress: CampaignProgress): 
   return next === FINAL_LEVEL_ID && !progress[next].unlocked ? "selectFinalRequirements" : next;
 }
 
-function menuButtons(scene: Scene, clear: ClearMenu | null): readonly Button[] {
+function menuButtons(scene: Scene, clear: ClearMenu | null, scheme: ControlScheme): readonly Button[] {
+  if (scene === "paused") return PAUSE_BUTTONS[scheme];
   if (scene !== "clear" || !clear) return MENU_BUTTONS[scene] ?? [];
   const label = typeof clear.continuation === "number" ? "next_level" : "back_select";
   return [CLEAR_RETRY, { action: clear.continuation, label, x: 538, y: 780, w: 254 }];
@@ -72,8 +92,14 @@ function inButton(x: number, y: number, button: ButtonBox, height = BUTTON_HEIGH
   return Math.abs(x - button.x) <= button.w / 2 && Math.abs(y - button.y) <= height / 2;
 }
 
+function sensitivityAt(x: number, y: number, rowY: number) {
+  return SENSITIVITY_OPTIONS.find(option =>
+    inButton(x, y, { x: option.x, y: rowY, w: SENSITIVITY_OPTION_WIDTH }, SENSITIVITY_OPTION_HEIGHT))?.action;
+}
+
 export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubbles, controlPanel: boolean,
-                         canRetryLoad = false, clear: ClearMenu | null = null): Action | undefined {
+                         canRetryLoad = false, clear: ClearMenu | null = null,
+                         scheme: ControlScheme = "drag"): Action | undefined {
   if (scene === "clear" && clear) {
     const { settlement } = clear;
     if (isScoreRolling(settlement) || shownCrowns(settlement) < settlement.crowns) return "skipSettlement";
@@ -81,6 +107,8 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
   if (scene === "title") {
     if (controlPanel) {
       if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
+      const sensitivity = scheme === "drag" ? sensitivityAt(x, y, TITLE_SENSITIVITY_Y) : undefined;
+      if (sensitivity) return sensitivity;
       return CONTROL_OPTIONS.find(button => inButton(x, y, button))?.action ?? "closeControls";
     }
     if (inBubble(x, y, bubbles.music)) return "music";
@@ -91,11 +119,13 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
   if (scene === "playing" && inBubble(x, y, bubbles.pause)) return "pause";
   if (scene === "error" && canRetryLoad && inButton(x, y, LOAD_RETRY)) return LOAD_RETRY.action;
   if (scene === "paused") {
-    if (inButton(x, y, PAUSE_CONTROL, PAUSE_CONTROL_HEIGHT)) return "toggleControls";
+    if (inButton(x, y, PAUSE_CONTROL[scheme], PAUSE_CONTROL_HEIGHT)) return "toggleControls";
+    const sensitivity = scheme === "drag" ? sensitivityAt(x, y, PAUSE_SENSITIVITY_Y) : undefined;
+    if (sensitivity) return sensitivity;
     if (inButton(x, y, PAUSE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
     if (inButton(x, y, PAUSE_DIFFICULTY, PAUSE_CONTROL_HEIGHT)) return "toggleDifficulty";
   }
-  return menuButtons(scene, clear).find(button => inButton(x, y, button))?.action;
+  return menuButtons(scene, clear, scheme).find(button => inButton(x, y, button))?.action;
 }
 
 export function drawBubble(ctx: CanvasRenderingContext2D, art: Artwork, bubble: Bubble, icon: string) {
@@ -181,6 +211,17 @@ function drawAutoJumpSetting(ctx: CanvasRenderingContext2D, art: Artwork, box: B
   text(ctx, `上推自动二段跳 ${enabled ? "开" : "关"}`, x, y, 30);
 }
 
+function drawSensitivitySetting(ctx: CanvasRenderingContext2D, art: Artwork, y: number,
+                                sensitivity: DragSensitivity) {
+  text(ctx, "灵敏度：", CENTER - 145, y, 30);
+  for (const { action, label, x } of SENSITIVITY_OPTIONS) {
+    const frame = action === sensitivity ? "ui_btn_primary" : "ui_btn_secondary";
+    art.panel(ctx, x - SENSITIVITY_OPTION_WIDTH / 2, y - SENSITIVITY_OPTION_HEIGHT / 2,
+      SENSITIVITY_OPTION_WIDTH, SENSITIVITY_OPTION_HEIGHT, frame);
+    text(ctx, label, x, y, 30);
+  }
+}
+
 export function drawDifficultySetting(ctx: CanvasRenderingContext2D, art: Artwork,
                                       box: ButtonBox, difficulty: Difficulty, height = PAUSE_CONTROL_HEIGHT) {
   art.panel(ctx, box.x - box.w / 2, box.y - height / 2, box.w, height, "ui_btn_secondary");
@@ -191,8 +232,8 @@ export function drawDifficultySetting(ctx: CanvasRenderingContext2D, art: Artwor
 }
 
 export function drawControlPanel(ctx: CanvasRenderingContext2D, art: Artwork, scheme: ControlScheme,
-                                 autoDoubleJump: boolean) {
-  art.panel(ctx, 114, 288, 540, 448, "ui_pause_panel");
+                                 autoDoubleJump: boolean, sensitivity: DragSensitivity) {
+  art.panel(ctx, 114, 288, 540, scheme === "drag" ? 496 : 448, "ui_pause_panel");
   art.sprite(ctx, "txt_controls", CENTER, 345);
   for (const button of CONTROL_OPTIONS) {
     const frame = button.action === scheme ? "ui_btn_primary" : "ui_btn_secondary";
@@ -200,22 +241,25 @@ export function drawControlPanel(ctx: CanvasRenderingContext2D, art: Artwork, sc
     art.sprite(ctx, `txt_${button.label}`, button.x, button.y);
   }
   drawAutoJumpSetting(ctx, art, TITLE_AUTO_JUMP, autoDoubleJump);
+  if (scheme === "drag") drawSensitivitySetting(ctx, art, TITLE_SENSITIVITY_Y, sensitivity);
 }
 
 export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Scene, titleTime: number,
                          clear: ClearMenu | null, scheme: ControlScheme, autoDoubleJump: boolean,
-                         difficulty: Difficulty = "normal") {
+                         difficulty: Difficulty = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY) {
   if (scene === "title") {
     drawTitle(ctx, art, titleTime, scheme, autoDoubleJump);
   } else if (scene === "paused") {
-    art.panel(ctx, 68, 196, 632, 730, "ui_pause_panel");
-    art.sprite(ctx, "txt_paused", CENTER, 252);
-    const { x, y, w } = PAUSE_CONTROL;
+    const panelTop = scheme === "drag" ? 138 : 196;
+    art.panel(ctx, 68, panelTop, 632, 926 - panelTop, "ui_pause_panel");
+    art.sprite(ctx, "txt_paused", CENTER, panelTop + 56);
+    const { x, y, w } = PAUSE_CONTROL[scheme];
     art.panel(ctx, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, "ui_btn_secondary");
     text(ctx, "操控：", x - 115, y, 30);
     text(ctx, "拖动", x - 24, y, 30, scheme === "drag" ? "#171c44" : "#596579");
     text(ctx, "⇄", x + 43, y, 32);
     text(ctx, "轮盘", x + 109, y, 30, scheme === "wheel" ? "#171c44" : "#596579");
+    if (scheme === "drag") drawSensitivitySetting(ctx, art, PAUSE_SENSITIVITY_Y, sensitivity);
     drawAutoJumpSetting(ctx, art, PAUSE_AUTO_JUMP, autoDoubleJump);
     drawDifficultySetting(ctx, art, PAUSE_DIFFICULTY, difficulty);
     text(ctx, "下次进关或重生生效", CENTER, 677, 25);
@@ -249,7 +293,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     art.sprite(ctx, "txt_gameover", CENTER, 438);
     art.sprite(ctx, "txt_try_again", CENTER, 504);
   }
-  for (const b of menuButtons(scene, clear)) {
+  for (const b of menuButtons(scene, clear, scheme)) {
     const frame = b.action === "start" ? "ui_title_start" : b.secondary ? "ui_btn_secondary" : "ui_btn_primary";
     art.sprite(ctx, frame, b.x, b.y, b.w, b.action === "start" ? 88 : BUTTON_HEIGHT);
     art.sprite(ctx, `txt_${b.label}`, b.x, b.y);

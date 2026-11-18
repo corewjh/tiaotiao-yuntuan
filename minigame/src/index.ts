@@ -9,8 +9,8 @@ import { createWorld } from "./core/world.ts";
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
-import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadProgress, saveAutoDoubleJump, saveCharacters, saveControlScheme,
-  saveDifficulty, saveProgress } from "./platform/storage.ts";
+import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadDragSensitivity, loadProgress,
+  saveAutoDoubleJump, saveCharacters, saveControlScheme, saveDifficulty, saveDragSensitivity, saveProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { drawJoystick, drawSky, drawWorld } from "./render/renderer.ts";
@@ -27,7 +27,7 @@ const ctx = canvas.getContext("2d");
 if (!ctx) throw new Error("无法创建小游戏画布");
 const context = ctx;
 const art = new Artwork();
-const controls = new Controller(loadControlScheme(), loadAutoDoubleJump());
+const controls = new Controller(loadControlScheme(), loadAutoDoubleJump(), loadDragSensitivity());
 const audio = createAudio();
 const devKeyboard = useDevKeyboard();
 const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
@@ -167,6 +167,12 @@ function choose(action: Action) {
     audio.play("ui_tap");
     return;
   }
+  if (action === "low" || action === "mid" || action === "high") {
+    controls.setDragSensitivity(action);
+    saveDragSensitivity(action);
+    audio.play("ui_tap");
+    return;
+  }
   if (action === "music") {
     audio.toggleMusic();
     audio.play("ui_tap");
@@ -247,7 +253,8 @@ platform.onTouchStart(({ changedTouches }) => {
       }
       continue;
     }
-    const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel, retryLevel !== null, clearMenu());
+    const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
+      retryLevel !== null, clearMenu(), controls.scheme);
     if (action) {
       choose(action);
       return;
@@ -330,7 +337,8 @@ function render(alpha: number) {
   context.scale(scale, scale);
   if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
   else if (active === "select") drawLevelSelect(context, art, selection, progress, characters, devBuild);
-  else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump, difficulty);
+  else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,
+    difficulty, controls.dragSensitivity);
   if (active === "title") {
     drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
@@ -339,7 +347,7 @@ function render(alpha: number) {
     if (controlPanel) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-      drawControlPanel(context, art, controls.scheme, controls.autoDoubleJump);
+      drawControlPanel(context, art, controls.scheme, controls.autoDoubleJump, controls.dragSensitivity);
     }
   }
   context.restore();

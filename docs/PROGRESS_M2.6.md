@@ -1,8 +1,8 @@
 # M2.6 Boss 关难度进度
 
 - 分支：`codex/m2-boss-difficulty`；基线：`main` / `278c914`（含第 3 块触屏补偿）。
-- 按需求方授权同步修改 GAME_RULES §7、§10b 与 BOSSES §1，新增规则标 [本作] / TODO(verify)。
-- 三块分别完成后运行 `npm test`、`npm run build`、`npm run size`，通过才 commit + push。
+- 按需求方授权同步修改 GAME_RULES §7、§10 触屏 B、§10b 与 BOSSES §1，新增规则标 [本作] / TODO(verify)。
+- 每块完成后运行 `npm test`、`npm run build`、`npm run size`，通过才 commit + push。
 - 不试玩、不打开开发者工具、不预览、不截图；保留本地开发者工具 stash，不提交 project.config.json。
 - 旧测试失败、超出 DEV_SPEC 的物理或数值变更、同一问题修两次不过时停止询问。新测试的明确错误自行修正并记在本文件。
 
@@ -16,6 +16,7 @@
 ## main 同步检查点
 
 - 第 1 块 `164cd77` 已 push。随后执行 `git fetch origin`、`git merge origin/main`，结果 `Already up to date`，已含 `278c914`；继续第 2、3 块。
+- 第 4 块开工前执行 `git fetch origin`、`git merge origin/main`，合并 `50bcfe0`，合并提交为 `01a8011`。
 
 ## 第 2 块：简单 / 普通
 
@@ -32,7 +33,13 @@
 - 缓冲：新按下记录方向与之后 2 帧的期限，新按下覆盖。支持该帧重力刚打开的窗口（−7 按下后第 2 帧触发），用普通触发帧位移替代该帧物理，不叠加位移；过期、站立、受伤、死亡、自动上升、新起跳及 Boss 弹开清空。
 - 文档：GAME_RULES 新 §10b、BOSSES §1 已同步 [本作] / TODO(verify)。按新判伤规则更新原测试擦边夹具；黄金跳跃升高、速度、计分与重生断言继续通过。
 - 验证：新夹具修正后 `npm test` **131/131**；`npm run typecheck`、`npm run build`、`npm run size`、`git diff --check` 通过。主包 **3,027,485 bytes（2.89 MiB）**，小于 4,000,000 bytes。未试玩、预览或截图。
-- 三块到此完成并停止，不接 M2.5b 或后续里程碑；PR 保持 draft。
+
+## 第 4 块：拖动灵敏度
+
+- 代码与 GAME_RULES §10 触屏 B 已更新。低 / 中 / 高为 1.5 / 2.5 / 3.5，默认中，从下一次按下开始使用。标题页「操控」和暂停面板可选，仅在拖动方案下显示，通过 `dragSensitivity` 保存。起步门槛改为 4，拖动 / 点击横向门槛改为 6，标 [本作] TODO(verify)。
+- `npm test` 首轮 **135/136**。新增测试全过。旧测试 `tests/drag.test.ts` 的「抬手后向左移动 40 单位」仍断言仅第 1 帧触发 `pressL`。门槛降为 4 后，角色在 x=46 停住，距 x=40 的目标有 6 单位，第 14 帧再次向左起步，最后停在 x=42，全程未反向。
+- 需求方确认这是起步门槛降为 4 后的预期行为。保留同向补步，旧测试改为验证全程不反向、最终距目标 ≤ 4 游戏单位且横向速度归零。
+- 验证：`npm test` **136/136**，`npm run typecheck`、`npm run build`、`npm run size`、`git diff --check` 通过。主包 **3,030,960 bytes（2.89 MiB）**。共四块完成，PR 保持 draft。
 
 ## 测试修正记录
 
