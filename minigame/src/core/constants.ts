@@ -130,4 +130,5 @@ export const ENDLESS = {
   keepBelow: VIEW,
   lives: 1,
   unitsPerMeter: 10,
+  unlockLevel: 3,
 } as const;

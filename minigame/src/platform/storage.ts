@@ -1,5 +1,7 @@
 import { restoreCharacters } from "../core/characterProgress.ts";
 import type { CharacterProgress } from "../core/characterProgress.ts";
+import { restoreEndlessBest } from "../core/endlessProgress.ts";
+import type { EndlessBest } from "../core/endlessProgress.ts";
 import { restoreProgress } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
 import { restoreStorySeen } from "../core/story.ts";
@@ -18,6 +20,23 @@ const DIFFICULTY_KEY = "difficulty";
 const CHARACTER_KEY = "character";
 const UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
 const STORY_SEEN_KEY = "storySeen";
+const ENDLESS_BEST_KEY = "endlessBest";
+
+export function loadEndlessBest() {
+  try {
+    return restoreEndlessBest(platform.getStorageSync(ENDLESS_BEST_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function saveEndlessBest(best: EndlessBest) {
+  try {
+    platform.setStorageSync(ENDLESS_BEST_KEY, best);
+  } catch (error) {
+    console.warn("保存无尽纪录失败", error);
+  }
+}
 
 export function loadStorySeen() {
   try {

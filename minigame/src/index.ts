@@ -2,23 +2,25 @@ import { LEVELS } from "./core/levels.ts";
 import { BOSS_ORDER } from "./core/boss/animation.ts";
 import { selectCharacter, unlockCharacter } from "./core/characterProgress.ts";
 import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
+import { canPlayEndless, newEndlessBest, nextEndlessSeed } from "./core/endlessProgress.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
 import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
 import { FRIEND_LINES, advanceStory, beginStory, storiesBeforeLevel, storyAfterClear } from "./core/story.ts";
 import type { StoryId, StoryPlayback } from "./core/story.ts";
 import type { Difficulty, World } from "./core/types.ts";
-import { createWorld } from "./core/world.ts";
+import { createEndlessWorld, createWorld } from "./core/world.ts";
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
 import { loadStoryImage, playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
-import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadDragSensitivity, loadProgress,
+import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadDragSensitivity, loadEndlessBest, loadProgress,
   loadStorySeen, saveAutoDoubleJump, saveCharacters, saveControlScheme, saveDifficulty, saveDragSensitivity,
-  saveProgress } from "./platform/storage.ts";
+  saveEndlessBest, saveProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import type { KeyEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { drawJoystick, drawSky, drawWorld, text } from "./render/renderer.ts";
+import { drawEndlessResult, endlessResultActionAt } from "./scenes/endlessResult.ts";
 import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
 import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
 import { actionAt, clearContinuation, CONTROL_BUBBLE, drawBubble, drawControlPanel, drawLoading, drawMenu,
@@ -41,6 +43,9 @@ const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "dev
 const progress = loadProgress();
 const characters = loadCharacters(progress);
 const storySeen = loadStorySeen();
+let endlessBest = loadEndlessBest();
+let lastEndlessSeed: number | undefined;
+let newEndlessRecord = false;
 const selection: Selection = { page: 0, unlockAll: false, showFinalRequirements: false,
   devCharacter: null, lockedCharacterHint: null };
 let scene: Scene = "loading";
@@ -174,6 +179,31 @@ function activeScene(): Scene {
   return scene === "playing" && world?.paused ? "paused" : scene;
 }
 
+function startEndless() {
+  if (!canPlayEndless(progress)) return;
+  const character = world?.endless ? world.character : selection.devCharacter ?? characters.character;
+  lastEndlessSeed = nextEndlessSeed(lastEndlessSeed);
+  newEndlessRecord = false;
+  levelSession = null;
+  retryLevel = null;
+  controls.reset();
+  const run = createEndlessWorld(lastEndlessSeed, character, result => {
+    const best = newEndlessBest(endlessBest, result);
+    if (best) {
+      endlessBest = best;
+      newEndlessRecord = true;
+      saveEndlessBest(best);
+    }
+  });
+  world = run;
+  run.paused = !visible;
+  scene = "playing";
+  previousTime = undefined;
+  accumulator = 0;
+  void audio.setMusic(musicForWorld(run.endless!.world));
+  if (visible) audio.play("jump");
+}
+
 function clearMenu() {
   const settlement = world?.settlement;
   return settlement ? { settlement, continuation: clearContinuation(level.id, progress),
@@ -274,6 +304,8 @@ function choose(action: Action) {
     levelSession = null;
     void preloadStoryPackage();
     void audio.setMusic("title");
+  } else if (action === "retry" && world?.endless) {
+    startEndless();
   } else {
     const id = action === "retry" ? retryLevel ?? level.id : action;
     void startLevel(id, action === "retry" ? "retry" : "enter");
@@ -299,6 +331,8 @@ function chooseStage(action: SelectAction) {
     if (!selection.unlockAll) selection.devCharacter = null;
   } else if (action === "closeRequirements") {
     selection.showFinalRequirements = false;
+  } else if (action === "endless") {
+    startEndless();
   } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
     selection.showFinalRequirements = true;
   } else {
@@ -328,15 +362,20 @@ platform.onTouchStart(({ changedTouches }) => {
       return;
     }
     if (active === "select") {
-      const action = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale);
+      const action = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, canPlayEndless(progress));
       if (action !== undefined) {
         chooseStage(action);
         return;
       }
       continue;
     }
+    if (active === "endlessResult") {
+      const action = endlessResultActionAt(x / screen.scale, y / screen.scale);
+      if (action) choose(action);
+      return;
+    }
     const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
-      retryLevel !== null, clearMenu(), controls.scheme);
+      retryLevel !== null, clearMenu(), controls.scheme, !!world?.endless);
     if (action) {
       choose(action);
       return;
@@ -424,9 +463,9 @@ function render(alpha: number) {
       drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player);
     }
   } else {
-    art.cover(context, active === "clear" ? tone : "title", windowWidth, windowHeight);
+    art.cover(context, active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
   }
-  if (active === "paused" || active === "clear" || active === "gameover") {
+  if (active === "paused" || active === "clear" || active === "gameover" || active === "endlessResult") {
     context.fillStyle = "rgba(23,28,68,0.28)";
     context.fillRect(0, 0, windowWidth, windowHeight);
   }
@@ -436,8 +475,11 @@ function render(alpha: number) {
   if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
   else if (active === "select") drawLevelSelect(context, art, selection, progress, characters, devBuild);
   else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
+  else if (active === "endlessResult" && world?.endless?.result) {
+    drawEndlessResult(context, art, world.endless.result, newEndlessRecord);
+  }
   else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,
-    difficulty, controls.dragSensitivity);
+    difficulty, controls.dragSensitivity, !!world?.endless);
   if (active === "title") {
     drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
@@ -486,7 +528,7 @@ function frame(now: number) {
           world.settlement.newFriend = unlockCharacter(characters, level.id);
           if (world.settlement.newFriend !== undefined) saveCharacters(characters);
         }
-        scene = world.result;
+        scene = world.endless?.result ? "endlessResult" : world.result;
         controls.reset();
         accumulator = 0;
         break;
