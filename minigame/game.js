@@ -1922,6 +1922,7 @@
   var DRAG_DISTANCE = 6;
   var ARRIVAL_DISTANCE = 2;
   var START_DISTANCE = 4;
+  var COAST_RESTART_MARGIN = 1;
   var TARGET_CHANGE_DISTANCE = 1;
   var PUSH_UP_DISTANCE = 24;
   var RELEASE_UP_DISTANCE = 12;
@@ -2004,7 +2005,11 @@
       if (player.vx === 0) {
         if (distance <= ARRIVAL_DISTANCE) this.targetX = null;
         if (distance <= START_DISTANCE) return;
-      } else if (!continuing || Math.sign(player.vx) !== Math.sign(diff)) {
+      } else if (Math.sign(player.vx) !== Math.sign(diff)) {
+        const threshold = START_DISTANCE + (previous === null ? COAST_RESTART_MARGIN : 0);
+        if (distance > threshold) this.direction = direction;
+        return;
+      } else if (!continuing) {
         return;
       }
       const speed = continuing ? RUN : WALK;

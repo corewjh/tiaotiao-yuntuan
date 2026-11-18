@@ -345,3 +345,21 @@ test("drag sensitivity defaults to mid and all three stored values round-trip", 
     Reflect.deleteProperty(globalThis, "wx");
   }
 });
+
+test("a reverse target gives one fresh press even while coasting, outside the restart band", () => {
+  for (const sign of [-1, 1]) {
+    const controls = lowSensitivity();
+    const player = resting(64);
+    player.vx = sign * 4;
+    controls.start(point(180), 0, player.x, SCALE);
+    controls.move(point(180 - sign * 10)); // exactly five game units
+    assert.deepEqual(controls.take(player, 1), NO_INPUT);
+    controls.move(point(180 - sign * 40));
+    const snapshot = controls.take(player, 2);
+    assert.equal(sign > 0 ? snapshot.pressL : snapshot.pressR, true);
+    stepPlayer(player, snapshot, 2);
+    assert.equal(player.vx, -sign * 2);
+    const next = controls.take(player, 3);
+    assert.equal(next.pressL || next.pressR, false);
+  }
+});

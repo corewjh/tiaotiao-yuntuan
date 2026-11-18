@@ -9,6 +9,8 @@ const TAP_TIME_MS = 180;
 const DRAG_DISTANCE = 6;
 const ARRIVAL_DISTANCE = 2;
 const START_DISTANCE = 4;
+// [本作] TODO(verify): §10 restarts while coasting keep one extra unit against jitter.
+const COAST_RESTART_MARGIN = 1;
 const TARGET_CHANGE_DISTANCE = 1;
 const PUSH_UP_DISTANCE = 24;
 const RELEASE_UP_DISTANCE = 12;
@@ -104,7 +106,11 @@ export class Drag {
     if (player.vx === 0) {
       if (distance <= ARRIVAL_DISTANCE) this.targetX = null;
       if (distance <= START_DISTANCE) return;
-    } else if (!continuing || Math.sign(player.vx) !== Math.sign(diff)) {
+    } else if (Math.sign(player.vx) !== Math.sign(diff)) {
+      const threshold = START_DISTANCE + (previous === null ? COAST_RESTART_MARGIN : 0);
+      if (distance > threshold) this.direction = direction;
+      return;
+    } else if (!continuing) {
       return;
     }
 
