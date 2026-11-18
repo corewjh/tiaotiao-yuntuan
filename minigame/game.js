@@ -1942,6 +1942,8 @@
     constructor() {
       this.targetX = null;
       this.direction = null;
+      this.resumedCoast = false;
+      this.coastStartTarget = null;
       this.finger = null;
     }
     get heldJump() {
@@ -1999,35 +2001,50 @@
       var _a3;
       if (((_a3 = this.finger) == null ? void 0 : _a3.id) === id) this.finger = null;
     }
-    update(player, nextTick) {
+    update(player, nextTick, startDistance = START_DISTANCE) {
+      var _a3;
+      const wasResumed = this.resumedCoast;
+      this.resumedCoast = false;
       const previous = this.direction;
       this.direction = null;
+      if (previous !== null || player.vx === 0 || this.targetX === null) this.coastStartTarget = this.targetX;
+      (_a3 = this.coastStartTarget) != null ? _a3 : this.coastStartTarget = player.x;
       if (this.targetX === null) return;
       const diff = this.targetX - player.x;
       const distance = Math.abs(diff);
       const direction = diff < 0 ? "L" : "R";
       const continuing = direction === previous;
+      const runSpeed = player.state === "hurt" ? HURT_RUN : RUN;
       if (player.vx === 0) {
         if (distance <= ARRIVAL_DISTANCE) this.targetX = null;
-        if (distance <= START_DISTANCE) return;
+        if (distance <= startDistance) return;
       } else if (Math.sign(player.vx) !== Math.sign(diff)) {
-        const threshold = START_DISTANCE + (previous === null ? COAST_RESTART_MARGIN : 0);
+        const threshold = startDistance + (previous === null ? COAST_RESTART_MARGIN : 0);
         if (distance > threshold) this.direction = direction;
         return;
       } else if (!continuing) {
-        return;
+        if ((this.targetX - this.coastStartTarget) * Math.sign(player.vx) <= 0) return;
+        const coast = player.state === "hurt" ? Math.min(HURT_RUN, Math.abs(player.coast)) : player.coast;
+        if (distance <= startDistance + COAST_RESTART_MARGIN || distance - coastDistance(coast, nextTick) <= COAST_RESTART_MARGIN) return;
       }
-      const speed = continuing ? RUN : WALK;
+      const speed = continuing ? runSpeed : WALK;
       const stop = stoppingDistance(speed, nextTick);
+      const holdingAfterRestart = wasResumed && continuing && player.vx !== 0;
+      if (holdingAfterRestart) {
+        const releaseNow = coastDistance(Math.min(Math.abs(player.coast), runSpeed), nextTick);
+        if (releaseNow <= distance && stop < releaseNow) return;
+      }
       if (distance < stop) return;
-      if (!continuing && distance - stop > ARRIVAL_DISTANCE) {
+      if (player.vx === 0 && !continuing && distance - stop > ARRIVAL_DISTANCE) {
         const delayedStop = stoppingDistance(speed, nextTick + 1);
         if (distance >= delayedStop && distance - delayedStop <= ARRIVAL_DISTANCE) return;
       }
+      this.resumedCoast = holdingAfterRestart || !continuing && player.vx !== 0;
       this.direction = direction;
     }
     reset() {
-      this.finger = this.targetX = this.direction = null;
+      this.resumedCoast = false;
+      this.coastStartTarget = this.finger = this.targetX = this.direction = null;
     }
   };
 
