@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import data from "../data/endless_chunks.json" with { type: "json" };
 import { OBJECT } from "../minigame/src/core/constants.ts";
-import { ENDLESS_START_ROWS, EndlessLayout, endlessTier } from "../minigame/src/core/endless.ts";
+import { ENDLESS_START_ROWS, EndlessLayout } from "../minigame/src/core/endless.ts";
 import type { EndlessPiece } from "../minigame/src/core/endless.ts";
 
 function generate(seed: number, height: number) {
@@ -19,13 +19,10 @@ function generate(seed: number, height: number) {
 
 test("endless library has 30 original chunks per world with only climbing objects", () => {
   const worlds = Array<number>(8).fill(0);
-  const tiers = Array<number>(5).fill(0);
   const allowedTypes = new Set([0, 1, 2, 3, 4, 5, 7, 10, 11, 12, 13, 14, 15, 16]);
   const enemyType = [10, 11, 12, 13, 14, 15, 16, 11];
-  for (const { world, tier, height, rows, path, entryX, exitX } of data.chunks) {
+  for (const { world, height, rows, path, entryX, exitX } of data.chunks) {
     worlds[world - 1]++;
-    tiers[tier - 1]++;
-    assert.equal(tier, [1, 1, 2, 2, 3, 3, 4, 5][world - 1]);
     assert.ok(height >= 150 && height <= 260);
     assert.equal(path[0][0], entryX);
     assert.equal(path.at(-1)![0], exitX);
@@ -39,7 +36,6 @@ test("endless library has 30 original chunks per world with only climbing object
     }
   }
   assert.deepEqual(worlds, Array(8).fill(30));
-  assert.ok(tiers.every(count => count >= 25));
 });
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -74,15 +70,17 @@ test("same integer seed reproduces all pieces and objects for 20000 units", () =
   assert.notDeepEqual(generate(seed, 20000), generate(seed + 1, 20000));
 });
 
-test("all seams satisfy path and spike limits for 200 seeded layouts over 10000 units", () => {
+test("all seams satisfy path and spike limits for 200 seeded layouts past the world loop", () => {
   let state = 20261118;
   let bridges = 0;
+  const coveredSeams = new Set<string>();
   for (let i = 0; i < 200; i++) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     let lowerPath = [{ x: ENDLESS_START_ROWS.find(row => row[3] === -1)![0], y: 0 }];
-    let lastChunk = -1;
-    for (const piece of generate(state, 10000)) {
-      assert.notEqual(piece.chunk, lastChunk);
+    let lastPiece: EndlessPiece | undefined;
+    for (const piece of generate(state, 45000)) {
+      assert.notEqual(piece.chunk, lastPiece?.chunk);
+      if (lastPiece) coveredSeams.add(`${lastPiece.world}→${piece.world}`);
       const connection = [lowerPath.at(-1)!, ...(piece.bridge ? [piece.bridge] : []), piece.path[0]];
       if (piece.bridge) {
         bridges++;
@@ -100,21 +98,22 @@ test("all seams satisfy path and spike limits for 200 seeded layouts over 10000 
         assert.ok(!below.some(point => point.y > y && point.y - y <= 62 && Math.abs(point.x - x) < 28));
       }
       lowerPath = [...piece.path];
-      lastChunk = piece.chunk;
+      lastPiece = piece;
     }
   }
   assert.ok(bridges > 0);
+  for (let world = 1; world <= 8; world++) {
+    assert.ok(coveredSeams.has(`${world}→${world}`));
+    assert.ok(coveredSeams.has(`${world}→${world % 8 + 1}`));
+  }
 });
 
-test("tier changes at 1500-unit thresholds and remains at five", () => {
-  for (let i = 1; i <= 5; i++) {
-    assert.equal(endlessTier(i * 1500 - 1), i);
-    assert.equal(endlessTier(i * 1500), Math.min(i + 1, 5));
-  }
-  const worlds = [[1, 2], [3, 4], [5, 6], [7], [8]];
-  for (const { bottom, tier, world } of generate(1234, 20000)) {
-    assert.equal(tier, Math.min(5, Math.floor(-bottom / 1500) + 1));
-    assert.ok(worlds[tier - 1].includes(world));
+test("each chunk comes from its bottom height's 4500-unit world, looping after world eight", () => {
+  for (const seed of [0, -17, 42, 1234, 15476]) {
+    for (const { bottom, world, chunk } of generate(seed, 45000)) {
+      assert.equal(world, Math.floor(-bottom / 4500) % 8 + 1, `seed ${seed}, bottom ${bottom}`);
+      assert.equal(data.chunks[chunk].world, world);
+    }
   }
 });
 

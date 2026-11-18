@@ -41,6 +41,51 @@ test("long climbs keep at least two full pieces ahead and reclaim objects a scre
   assert.equal(world.seconds, 0);
 });
 
+test("the camera center changes worlds nine times and BGM returns to morning after world eight", async () => {
+  const tracks: string[] = [];
+  const mockWx = {
+    createInnerAudioContext: () => ({
+      src: "", paused: true,
+      play() { this.paused = false; tracks.push(this.src); },
+      stop() { this.paused = true; },
+      onEnded() {}, onError() {},
+    }),
+    getStorageSync: () => undefined,
+    loadSubpackage: ({ success }: { success(): void }) => success(),
+  };
+  Object.defineProperty(globalThis, "wx", { value: mockWx, configurable: true });
+  const { createAudio, musicForWorld } = await import("../minigame/src/platform/audio.ts").finally(() => {
+    Reflect.deleteProperty(globalThis, "wx");
+  });
+  const audio = createAudio();
+  const world = createEndlessWorld(15476);
+  const run = world.endless!;
+  const switches = [{ world: run.world, height: 0 }];
+  await audio.setMusic(musicForWorld(run.world));
+
+  const stride = 10;
+  for (let height = 0; height <= 44000; height += stride) {
+    const previous = run.world;
+    world.camera = -height - VIEW / 2;
+    world.player.y = -height;
+    run.sync(world);
+    if (run.world !== previous) {
+      switches.push({ world: run.world, height });
+      await audio.setMusic(musicForWorld(run.world));
+    }
+  }
+  assert.deepEqual(switches.map(change => change.world), [1, 2, 3, 4, 5, 6, 7, 8, 1, 2]);
+  for (const [index, { height }] of switches.entries()) {
+    // The seam is at the first bottom beyond the threshold, sampled every ten units.
+    assert.ok(height >= index * 4500 && height < index * 4500 + 260 + stride);
+  }
+  assert.deepEqual(tracks, [
+    "audio/bgm_morning.mp3", "subpkg_bgm/bgm_night.mp3", "subpkg_bgm/bgm_day.mp3", "subpkg_bgm/bgm_dusk.mp3",
+    "audio/bgm_morning.mp3", "subpkg_bgm/bgm_day.mp3", "subpkg_bgm/bgm_dusk.mp3", "subpkg_bgm/bgm_night.mp3",
+    "audio/bgm_morning.mp3", "subpkg_bgm/bgm_night.mp3",
+  ]);
+});
+
 test("final death uses the existing fall boundary and settles once without a campaign result", () => {
   const results: unknown[] = [];
   const world = createEndlessWorld(42, CHARACTER.pink, result => results.push(result));

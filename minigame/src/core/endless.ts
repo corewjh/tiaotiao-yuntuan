@@ -6,17 +6,13 @@ import type { LevelRows } from "./types.ts";
 type PathPoint = { x: number; y: number };
 type Chunk = Readonly<typeof data.chunks[number]>;
 
-const chunksByTier = Array.from({ length: ENDLESS.maxTier }, (_, index) =>
-  data.chunks.filter(chunk => chunk.tier === index + 1));
+const chunksByWorld = Array.from({ length: ENDLESS.worldCount }, (_, index) =>
+  data.chunks.filter(chunk => chunk.world === index + 1));
 const platformWidth = objectBox(OBJECT.platform).width;
 const orbXOffset = Math.floor((platformWidth - objectBox(OBJECT.orb).width) / 2);
 
 export const ENDLESS_START_ROWS: LevelRows = ENDLESS.spawnXs.map(x =>
   [x, 0, OBJECT.platform, x === ENDLESS.spawnX ? MARKER.start : 0]);
-
-export function endlessTier(height: number) {
-  return Math.min(ENDLESS.maxTier, Math.floor(Math.max(0, height) / ENDLESS.tierStep) + 1);
-}
 
 function seededRandom(seed: number) {
   if (!Number.isSafeInteger(seed)) throw new RangeError("Endless seed must be a safe integer");
@@ -32,7 +28,6 @@ function seededRandom(seed: number) {
 
 export interface EndlessPiece {
   readonly world: number;
-  readonly tier: number;
   readonly chunk: number;
   readonly bottom: number;
   readonly top: number;
@@ -55,8 +50,8 @@ export class EndlessLayout {
 
   append(): EndlessPiece {
     const bottom = this.top;
-    const tier = endlessTier(-bottom);
-    const choices = chunksByTier[tier - 1].filter(chunk => chunk !== this.previousChunk);
+    const worldIndex = Math.floor(-bottom / ENDLESS.worldStep) % ENDLESS.worldCount;
+    const choices = chunksByWorld[worldIndex].filter(chunk => chunk !== this.previousChunk);
     const chunk = choices[Math.floor(this.random() * choices.length)];
     const top = bottom - chunk.height;
     const path = chunk.path.map(([x, y]) => ({ x, y: top + y }));
@@ -87,6 +82,6 @@ export class EndlessLayout {
     this.top = top;
     this.previousChunk = chunk;
     this.previousPath = path;
-    return { world: chunk.world, tier, chunk: data.chunks.indexOf(chunk), bottom, top, path, bridge, rows };
+    return { world: chunk.world, chunk: data.chunks.indexOf(chunk), bottom, top, path, bridge, rows };
   }
 }
