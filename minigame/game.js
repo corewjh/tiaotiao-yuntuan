@@ -1922,6 +1922,7 @@
   var DRAG_DISTANCE = 6;
   var ARRIVAL_DISTANCE = 2;
   var START_DISTANCE = 4;
+  var COAST_RESTART_MARGIN = 1;
   var TARGET_CHANGE_DISTANCE = 1;
   var PUSH_UP_DISTANCE = 24;
   var RELEASE_UP_DISTANCE = 12;
@@ -1941,6 +1942,8 @@
     constructor() {
       this.targetX = null;
       this.direction = null;
+      this.resumedCoast = false;
+      this.coastStartTarget = null;
       this.finger = null;
     }
     get heldJump() {
@@ -1961,7 +1964,9 @@
         acceptedTarget: target,
         scale,
         gain: DRAG_GAIN[sensitivity],
+        maxHorizontal: 0,
         maxTravel: 0,
+        enteredUp: false,
         pushingUp: false
       };
     }
@@ -1970,8 +1975,11 @@
       if (!finger || finger.id !== id) return;
       const up = (finger.startY - y) / finger.scale.design;
       finger.pushingUp = finger.pushingUp ? up >= RELEASE_UP_DISTANCE : up > PUSH_UP_DISTANCE;
-      finger.maxTravel = Math.max(finger.maxTravel, Math.abs(x - finger.startX) / finger.scale.design);
-      if (finger.maxTravel <= DRAG_DISTANCE) return;
+      finger.enteredUp || (finger.enteredUp = finger.pushingUp);
+      const dx = (x - finger.startX) / finger.scale.design;
+      finger.maxTravel = Math.max(finger.maxTravel, Math.hypot(dx, up));
+      finger.maxHorizontal = Math.max(finger.maxHorizontal, Math.abs(dx));
+      if (finger.maxHorizontal <= DRAG_DISTANCE) return;
       const rawTarget = finger.anchorTarget + (x - finger.anchorX) / finger.scale.world * finger.gain;
       const target = Math.max(0, Math.min(VIEW, rawTarget));
       if (Math.abs(target - finger.acceptedTarget) >= TARGET_CHANGE_DISTANCE) {
@@ -1987,37 +1995,56 @@
       if (!finger || finger.id !== id) return false;
       this.move(id, x, y);
       this.finger = null;
-      return time - finger.startedAt < TAP_TIME_MS && finger.maxTravel < DRAG_DISTANCE;
+      return !finger.enteredUp && time - finger.startedAt < TAP_TIME_MS && finger.maxTravel < DRAG_DISTANCE;
     }
     cancel(id) {
       var _a3;
       if (((_a3 = this.finger) == null ? void 0 : _a3.id) === id) this.finger = null;
     }
-    update(player, nextTick) {
+    update(player, nextTick, startDistance = START_DISTANCE) {
+      var _a3;
+      const wasResumed = this.resumedCoast;
+      this.resumedCoast = false;
       const previous = this.direction;
       this.direction = null;
+      if (previous !== null || player.vx === 0 || this.targetX === null) this.coastStartTarget = this.targetX;
+      (_a3 = this.coastStartTarget) != null ? _a3 : this.coastStartTarget = player.x;
       if (this.targetX === null) return;
       const diff = this.targetX - player.x;
       const distance = Math.abs(diff);
       const direction = diff < 0 ? "L" : "R";
       const continuing = direction === previous;
+      const runSpeed = player.state === "hurt" ? HURT_RUN : RUN;
       if (player.vx === 0) {
         if (distance <= ARRIVAL_DISTANCE) this.targetX = null;
-        if (distance <= START_DISTANCE) return;
-      } else if (!continuing || Math.sign(player.vx) !== Math.sign(diff)) {
+        if (distance <= startDistance) return;
+      } else if (Math.sign(player.vx) !== Math.sign(diff)) {
+        const threshold = startDistance + (previous === null ? COAST_RESTART_MARGIN : 0);
+        if (distance > threshold) this.direction = direction;
         return;
+      } else if (!continuing) {
+        if ((this.targetX - this.coastStartTarget) * Math.sign(player.vx) <= 0) return;
+        const coast = player.state === "hurt" ? Math.min(HURT_RUN, Math.abs(player.coast)) : player.coast;
+        if (distance <= startDistance + COAST_RESTART_MARGIN || distance - coastDistance(coast, nextTick) <= COAST_RESTART_MARGIN) return;
       }
-      const speed = continuing ? RUN : WALK;
+      const speed = continuing ? runSpeed : WALK;
       const stop = stoppingDistance(speed, nextTick);
+      const holdingAfterRestart = wasResumed && continuing && player.vx !== 0;
+      if (holdingAfterRestart) {
+        const releaseNow = coastDistance(Math.min(Math.abs(player.coast), runSpeed), nextTick);
+        if (releaseNow <= distance && stop < releaseNow) return;
+      }
       if (distance < stop) return;
-      if (!continuing && distance - stop > ARRIVAL_DISTANCE) {
+      if (player.vx === 0 && !continuing && distance - stop > ARRIVAL_DISTANCE) {
         const delayedStop = stoppingDistance(speed, nextTick + 1);
         if (distance >= delayedStop && distance - delayedStop <= ARRIVAL_DISTANCE) return;
       }
+      this.resumedCoast = holdingAfterRestart || !continuing && player.vx !== 0;
       this.direction = direction;
     }
     reset() {
-      this.finger = this.targetX = this.direction = null;
+      this.resumedCoast = false;
+      this.coastStartTarget = this.finger = this.targetX = this.direction = null;
     }
   };
 
@@ -5489,7 +5516,7 @@
     hud(ctx2, art2, world2, camera);
     if (boss && ((_b3 = world2.arena) == null ? void 0 : _b3.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
   }
-  function drawJoystick(ctx2, art2, joystick, x, y, width, player) {
+  function drawJoystick(ctx2, art2, joystick, x, y, width, player, autoDoubleJump) {
     ctx2.save();
     ctx2.beginPath();
     ctx2.rect(x, y, width, JOYSTICK.area);
@@ -5497,8 +5524,9 @@
     const bx = joystick.id === null ? x + width / 2 : joystick.x;
     const by = joystick.id === null ? y + JOYSTICK.area / 2 : joystick.y;
     art2.sprite(ctx2, "ui_joy_base", bx, by, JOYSTICK.radius * 2);
+    const selected = autoDoubleJump ? joystick.heldJump : joystick.direction;
     for (const [index, [direction, asset]] of [["L", "left"], ["M", "center"], ["R", "right"]].entries()) {
-      ctx2.globalAlpha = direction === joystick.direction || canDoubleJump(player) ? 1 : 0.62;
+      ctx2.globalAlpha = (selected ? direction === selected : canDoubleJump(player)) ? 1 : 0.62;
       art2.sprite(ctx2, `ui_joy_dir_${asset}`, bx + (index - 1) * 30, by - (index === 1 ? 38 : 23), 22);
     }
     ctx2.globalAlpha = 1;
@@ -6509,7 +6537,7 @@
       if (scene === "playing") drawBubble(context, art, pause, "ui_icon_pause");
       context.restore();
       if (scene === "playing" && controls.scheme === "wheel") {
-        drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player);
+        drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump);
       }
     } else {
       art.cover(context, active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);

@@ -167,7 +167,7 @@ test("a tap queues one L, R or M jump from held movement and leaves the target a
     const target = controls.targetX;
     controls.start(point(180, 2), 20, player.x, SCALE);
     assert.equal(controls.take(player, 2).pressJump, null);
-    controls.end(point(182.5, 2, 490), 199); // Five design pixels and 179 ms. Vertical travel is ignored.
+    controls.end(point(181.5, 2, 152), 199); // (3, 4) design pixels, 179 ms.
     assert.equal(controls.targetX, target);
     assert.equal(controls.take(player, 3).pressJump, jump);
     assert.equal(controls.take(player, 4).pressJump, null);
@@ -343,5 +343,132 @@ test("drag sensitivity defaults to mid and all three stored values round-trip", 
     assert.equal(loadDragSensitivity(), "mid");
   } finally {
     Reflect.deleteProperty(globalThis, "wx");
+  }
+});
+
+test("a reverse target gives one fresh press even while coasting, outside the restart band", () => {
+  for (const sign of [-1, 1]) {
+    const controls = lowSensitivity();
+    const player = resting(64);
+    player.vx = sign * 4;
+    controls.start(point(180), 0, player.x, SCALE);
+    controls.move(point(180 - sign * 10)); // exactly five game units
+    assert.deepEqual(controls.take(player, 1), NO_INPUT);
+    controls.move(point(180 - sign * 40));
+    const snapshot = controls.take(player, 2);
+    assert.equal(sign > 0 ? snapshot.pressL : snapshot.pressR, true);
+    stepPlayer(player, snapshot, 2);
+    assert.equal(player.vx, -sign * 2);
+    const next = controls.take(player, 3);
+    assert.equal(next.pressL || next.pressR, false);
+  }
+});
+
+test("diagonal excursions and returned upward swipes cannot become release taps", () => {
+  for (const [dx, dy] of [[2.5, 2.5], [0, -13], [0, 12]]) {
+    const controls = lowSensitivity();
+    const p = resting(64);
+    controls.start(point(180), 0, p.x, SCALE);
+    controls.move(point(180 + dx, 1, 150 + dy));
+    controls.end(point(180), 100);
+    assert.deepEqual(controls.take(p, 1), NO_INPUT);
+  }
+});
+
+test("diagonal motion exactly six design pixels cannot tap", () => {
+  const controls = lowSensitivity();
+  const p = resting(64);
+  controls.start(point(180), 0, p.x, { design: 5, world: 30 });
+  controls.end(point(198, 1, 174), 179); // (18, 24) / 5 has length 6.
+  assert.deepEqual(controls.take(p, 1), NO_INPUT);
+});
+
+test("same-direction coast resumes strictly beyond its predicted endpoint plus one", () => {
+  for (const sign of [-1, 1]) {
+    for (const [tick, coastStop] of [[1, 12], [2, 9]]) {
+      for (const extra of [0, 1, 2]) {
+        const controls = lowSensitivity();
+        const p = resting(64);
+        p.vx = p.coast = sign * 3;
+        controls.start(point(180), 0, p.x, SCALE);
+        controls.move(point(180 + sign * 2 * (coastStop + extra)));
+        const input = controls.take(p, tick);
+        assert.equal(sign > 0 ? input.pressR : input.pressL, extra === 2);
+      }
+    }
+  }
+});
+
+test("continued drag forecasts the hurt speed limit and restores the normal forecast on recovery", () => {
+  for (const tick of [1, 2]) {
+    const controls = lowSensitivity();
+    const p = resting(64);
+    p.state = "hurt";
+    controls.start(point(180), 0, p.x, SCALE);
+    controls.move(point(200)); // ten units away
+    stepPlayer(p, controls.take(p, tick), tick);
+    assert.equal(p.vx, 2);
+    assert.equal(controls.take(p, tick + 1).heldR, true);
+    p.state = "rise";
+    assert.equal(controls.take(p, tick + 2).heldR, false);
+  }
+});
+
+test("compare start bands 4 and 3 for a four-unit correction on both tick parities", async () => {
+  const { Drag } = await import("../minigame/src/input/drag.ts");
+  for (const firstTick of [1, 2]) {
+    for (const band of [4, 3]) {
+      const drag = new Drag();
+      const p = resting(64);
+      drag.targetX = 68;
+      let reversals = 0;
+      let firstMove = 0;
+      for (let i = 0; i < 20; i++) {
+        const previous = drag.direction;
+        drag.update(p, firstTick + i, band);
+        const right = drag.direction === "R";
+        if (drag.direction === "L") reversals++;
+        stepPlayer(p, { ...NO_INPUT, heldR: right, pressR: right && previous !== "R" }, firstTick + i);
+        if (p.vx && !firstMove) firstMove = i + 1;
+      }
+      assert.equal(firstMove, band === 4 ? 0 : firstTick === 2 ? 1 : 2);
+      assert.equal(68 - p.x, band === 4 ? 4 : 0);
+      assert.equal(reversals, 0);
+      assert.equal(p.vx, 0);
+    }
+  }
+});
+
+test("fixed targets never overshoot, and outward pulls during coast restart and settle within the four-unit start band", () => {
+  for (const firstTick of [1, 2]) {
+    for (const sign of [-1, 1]) {
+      for (const offset of [20, 32, 34, 36, 38, 40]) {
+        const controls = lowSensitivity();
+        const p = resting(64);
+        const finger = (distance: number) => point(180 + sign * distance * 2);
+        controls.start(finger(0), 0, p.x, SCALE);
+        controls.move(finger(20));
+        let pulled = false;
+        let resumed = false;
+        let coasting = false;
+        for (let tick = firstTick; tick < firstTick + 60; tick++) {
+          const extend = coasting && !pulled && offset > 20;
+          if (extend) {
+            controls.move(finger(offset));
+            pulled = true;
+          }
+          const input = controls.take(p, tick);
+          if (pulled && p.vx !== 0 && (sign > 0 ? input.pressR : input.pressL)) resumed = true;
+          stepPlayer(p, input, tick);
+          assert.ok(sign * (p.x - 64) <= (pulled ? offset : 20));
+          assert.ok(sign * p.vx >= 0);
+          coasting = !input.heldR && !input.heldL && p.vx !== 0;
+        }
+        assert.equal(resumed, offset > 20);
+        assert.equal(Math.abs(p.vx), 0);
+        if (pulled) assert.ok(Math.abs(64 + sign * offset - p.x) <= 4,
+          `first tick ${firstTick}, offset ${sign * offset}, stopped at ${p.x}`);
+      }
+    }
   }
 });

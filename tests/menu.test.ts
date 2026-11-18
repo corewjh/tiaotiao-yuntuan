@@ -167,3 +167,23 @@ test("new friend copy and portrait appear below the unchanged buttons only after
   assert.equal(tapClear(clear), 22);
   assert.equal(tapClear(clear, 230), "retry");
 });
+
+test("wheel arrows follow the held auto direction or the manual entry direction", async () => {
+  const { Joystick } = await import("../minigame/src/input/joystick.ts");
+  const { drawJoystick } = await import("../minigame/src/render/renderer.ts");
+  const { spawnPlayer } = await import("../minigame/src/core/player.ts");
+  const stick = new Joystick();
+  stick.start(1, 100, 100);
+  stick.move(1, 55, 45);
+  stick.move(1, 145, 45);
+  const ctx = { globalAlpha: 1, save() {}, beginPath() {}, rect() {}, clip() {}, restore() {} };
+  const bright: string[] = [];
+  const art = { sprite(_: unknown, name: string) {
+    if (name.startsWith("ui_joy_dir_") && ctx.globalAlpha === 1) bright.push(name);
+  } } as unknown as Artwork;
+  for (const auto of [true, false]) {
+    bright.length = 0;
+    drawJoystick(ctx as unknown as CanvasRenderingContext2D, art, stick, 0, 0, 300, spawnPlayer(64, 300), auto);
+    assert.deepEqual(bright, [auto ? "ui_joy_dir_right" : "ui_joy_dir_left"]);
+  }
+});
