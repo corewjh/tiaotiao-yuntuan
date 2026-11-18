@@ -3,7 +3,7 @@
 按「需求方定 → 写进规则 → 交 Codex」推进。做完的项从这里删，写进对应文档。
 
 ## 已排期
-- **M2.5 剧情**：docs/STORY.md 已定稿；M2.5a 出图交 Codex（`codex/m2-story-art`），审图后做 M2.5b 播放代码
+- **M2.5 剧情**：插画已合 main（12f02fe）；M2.5b 播放代码见 DEV_SPEC「M2.5b」，分支 `codex/m2-story-play`
 - 之后：无尽模式 → 广告复活
 
 ## Boss 关难度（M2.6，排在 M2.5b 之前；需求方 2026-11-18 定，试玩反馈「高血压」，均为 [本作] 改动，数值 TODO(verify)）
