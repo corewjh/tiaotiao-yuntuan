@@ -118,8 +118,8 @@ export const JOYSTICK = { area: 136, radius: 55, knob: 22, horizontal: 0.35, jum
 export const ENDLESS = {
   spawnXs: [4, 28, 52, 76, 100],
   spawnX: 52,
-  tierStep: 1500,
-  maxTier: 5,
+  worldStep: 4500,
+  worldCount: 8,
   seamRise: 68,
   seamRun: 60,
   spikeClearance: 62,
