@@ -1,0 +1,55 @@
+import { STORIES } from "../core/story.ts";
+import type { StoryId } from "../core/story.ts";
+import { saveStorySeen } from "./storage.ts";
+import { platform } from "./wx.ts";
+
+export const STORY_LOAD_TIMEOUT_MS = 3000;
+let packageLoad: Promise<boolean> | undefined;
+
+export function preloadStoryPackage() {
+  packageLoad ??= new Promise<boolean>(resolve => {
+    if (!platform.loadSubpackage) return resolve(false);
+    platform.loadSubpackage({ name: "story", success: () => resolve(true), fail: () => resolve(false) });
+  }).catch(() => false).then(loaded => {
+    if (!loaded) packageLoad = undefined;
+    return loaded;
+  });
+  return packageLoad;
+}
+
+export async function loadStoryImage(id: StoryId): Promise<HTMLImageElement | null> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let expired = false;
+  const deadline = new Promise<null>(resolve => {
+    timeout = setTimeout(() => {
+      expired = true;
+      resolve(null);
+    }, STORY_LOAD_TIMEOUT_MS);
+  });
+  const image = preloadStoryPackage().then(loaded => {
+    if (!loaded || expired) return null;
+    return new Promise<HTMLImageElement | null>(resolve => {
+      const sprite = platform.createImage();
+      sprite.onload = () => resolve(sprite);
+      sprite.onerror = () => resolve(null);
+      sprite.src = `subpkg_story/${STORIES[id].image}`;
+    });
+  }).catch(() => null);
+  try {
+    return await Promise.race([image, deadline]);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function playUnseenStories(ids: readonly StoryId[], seen: Set<StoryId>,
+                                       play: (id: StoryId, image: HTMLImageElement) => Promise<void>) {
+  for (const id of ids) {
+    if (seen.has(id)) continue;
+    const image = await loadStoryImage(id);
+    if (!image) return;
+    await play(id, image);
+    seen.add(id);
+    saveStorySeen(seen);
+  }
+}

@@ -2140,6 +2140,10 @@
     };
   }
 
+  // minigame/src/core/story.ts
+  var WORLD_STORIES = ["w1", "w2", "w3", "w4", "w5", "w6", "w7", "w8"];
+  var STORY_IDS = ["intro", ...WORLD_STORIES, "end"];
+
   // minigame/src/platform/storage.ts
   var PROGRESS_KEY = "campaignProgress.v1";
   var CONTROL_SCHEME_KEY = "controlScheme";
@@ -2243,6 +2247,19 @@
     } catch (error) {
       console.warn("\u4FDD\u5B58\u5173\u5361\u5B58\u6863\u5931\u8D25", error);
     }
+  }
+
+  // minigame/src/platform/story.ts
+  var packageLoad;
+  function preloadStoryPackage() {
+    packageLoad != null ? packageLoad : packageLoad = new Promise((resolve) => {
+      if (!platform.loadSubpackage) return resolve(false);
+      platform.loadSubpackage({ name: "story", success: () => resolve(true), fail: () => resolve(false) });
+    }).catch(() => false).then((loaded) => {
+      if (!loaded) packageLoad = void 0;
+      return loaded;
+    });
+    return packageLoad;
   }
 
   // minigame/assets/atlas_main.json
@@ -5997,6 +6014,7 @@
   requestAnimationFrame(frame);
   void art.load().then(() => {
     scene = "title";
+    void preloadStoryPackage();
     if (visible) audio.startMusic();
   }).catch((error) => {
     scene = "error";

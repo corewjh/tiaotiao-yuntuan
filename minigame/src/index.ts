@@ -9,6 +9,7 @@ import { createWorld } from "./core/world.ts";
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
+import { preloadStoryPackage } from "./platform/story.ts";
 import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadDragSensitivity, loadProgress,
   saveAutoDoubleJump, saveCharacters, saveControlScheme, saveDifficulty, saveDragSensitivity, saveProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
@@ -388,6 +389,7 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 void art.load().then(() => {
   scene = "title";
+  void preloadStoryPackage();
   if (visible) audio.startMusic();
 }).catch((error: unknown) => {
   scene = "error";
