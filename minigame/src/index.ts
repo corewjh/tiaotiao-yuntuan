@@ -115,15 +115,15 @@ platform.onWindowResize?.(() => {
 function showStory(id: StoryId, image: HTMLImageElement) {
   return new Promise<void>(complete => {
     scene = "story";
-    story = { playback: beginStory(id), image, complete };
+    story = { playback: beginStory(id, Date.now()), image, complete };
     previousTime = undefined;
     accumulator = 0;
   });
 }
 
-function clickStory(skip: boolean) {
+function clickStory(skip: boolean, pressedAt = Date.now()) {
   if (!story) return;
-  const result = advanceStory(story.playback, skip);
+  const result = advanceStory(story.playback, skip, pressedAt);
   if (result === "ignored") return;
   audio.play("ui_tap");
   if (result === "finished") {
@@ -343,10 +343,11 @@ function chooseStage(action: SelectAction) {
 }
 
 platform.onTouchStart(({ changedTouches }) => {
+  const pressedAt = Date.now();
   const active = activeScene();
   if (active === "story") {
     const touch = changedTouches[0];
-    if (touch) clickStory(insideStoryBox(screen.storySkip, touch.clientX, touch.clientY));
+    if (touch) clickStory(insideStoryBox(screen.storySkip, touch.clientX, touch.clientY), pressedAt);
     return;
   }
   for (const touch of changedTouches) {
@@ -434,6 +435,7 @@ platform.onShow(() => {
 function render(alpha: number) {
   const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  const pressedAt = Date.now();
   const active = activeScene();
   if (active === "story") {
     context.fillStyle = "#171c44";

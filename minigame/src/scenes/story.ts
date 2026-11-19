@@ -24,6 +24,24 @@ export function storyImageBox(area: StoryBox, comic: boolean) {
   };
 }
 
+// [本作] TODO(verify): banner image and separate caption card share the safe area below Skip/capsule.
+export function storyBannerLayout(area: StoryBox, skip: StoryBox) {
+  const top = Math.max(area.y, skip.y + skip.height + STORY_SKIP.margin);
+  const availableHeight = area.y + area.height - top;
+  const fontSize = 30;
+  const lineHeight = fontSize * 1.5;
+  const padding = fontSize * 0.6;
+  const panelHeight = padding * 2 + fontSize + lineHeight;
+  const gap = 16;
+  const scale = Math.min(area.width / IMAGE_WIDTH, availableHeight / (BANNER_HEIGHT + gap + panelHeight));
+  const width = IMAGE_WIDTH * scale;
+  const height = (BANNER_HEIGHT + gap + panelHeight) * scale;
+  const x = area.x + (area.width - width) / 2;
+  const y = top + (availableHeight - height) * 0.42;
+  return { x, y, width, height, scale, fontSize, lineHeight, padding,
+    panel: { x, y: y + (BANNER_HEIGHT + gap) * scale, width, height: panelHeight * scale } };
+}
+
 export function insideStoryBox(box: StoryBox, x: number, y: number) {
   return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
 }
@@ -37,8 +55,8 @@ export function drawStory(ctx: CanvasRenderingContext2D, art: Artwork, area: Sto
 
   const story = STORIES[playback.id];
   const comic = story.type === "comic";
-  const box = storyImageBox(area, comic);
-  ctx.drawImage(image, box.x, box.y, box.width, box.height);
+  const box = comic ? storyImageBox(area, true) : storyBannerLayout(area, skip);
+  ctx.drawImage(image, box.x, box.y, box.width, (comic ? COMIC_HEIGHT : BANNER_HEIGHT) * box.scale);
   ctx.save();
   ctx.translate(box.x, box.y);
   ctx.scale(box.scale, box.scale);
@@ -55,10 +73,12 @@ export function drawStory(ctx: CanvasRenderingContext2D, art: Artwork, area: Sto
       }
     }
   } else {
-    const strip = BANNER_HEIGHT * CAPTION_FRACTION;
+    const { fontSize, lineHeight, padding, panel } = storyBannerLayout(area, skip);
+    const panelTop = BANNER_HEIGHT + 16;
+    art.panel(ctx, 0, panelTop, IMAGE_WIDTH, panel.height / box.scale, "ui_panel");
     for (const [index, line] of story.lines.entries()) {
-      const y = BANNER_HEIGHT - strip + strip * (index + 1) / (story.lines.length + 1);
-      text(ctx, line, IMAGE_WIDTH / 2, y, 30, STORY_INK);
+      const y = panelTop + padding + fontSize / 2 + lineHeight * index;
+      text(ctx, line, IMAGE_WIDTH / 2, y, fontSize, STORY_INK);
     }
   }
   ctx.restore();

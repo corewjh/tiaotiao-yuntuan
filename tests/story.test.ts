@@ -78,7 +78,7 @@ test("four comic panels take four accepted taps with the initial and per-panel l
       assert.equal(captionOpacity(story), 0);
       story.ticks += 5;
       assert.equal(advanceStory(story, false), "ignored");
-      assert.equal(advanceStory(story, true), "ignored");
+      assert.equal(advanceStory(story, true), "finished");
       story.ticks++;
       assert.equal(captionOpacity(story), 0.75);
     }
@@ -89,12 +89,23 @@ test("four comic panels take four accepted taps with the initial and per-panel l
 });
 
 test("a banner finishes on the first accepted tap and skipping finishes a whole comic", () => {
-  for (const [id, skip] of [["w1", false], ["intro", true]] as const) {
+  for (const [id, skip] of [["w1", false]] as const) {
     const story = beginStory(id);
     story.ticks = 11;
     assert.equal(advanceStory(story, skip), "ignored");
     story.ticks++;
     assert.equal(advanceStory(story, skip), "finished");
     assert.equal(story.panel, 0);
+  }
+});
+
+ test("Skip ignores frame locks but rejects a press from before this segment", () => {
+  for (const id of ["intro", "w1"] as const) {
+    const story = beginStory(id, 100);
+    assert.equal(advanceStory(story, true, 99), "ignored");
+    assert.equal(advanceStory(story, true, 100), "finished");
+    assert.equal(advanceStory(story, false, 100), "ignored");
+    story.ticks = 12;
+    assert.notEqual(advanceStory(story, false, 99), "finished");
   }
 });
