@@ -13,11 +13,12 @@ export interface ResultFx {
   emitted: number;
   skipped: boolean;
   friendPending: boolean;
+  cloudEntrance: boolean;
 }
 
 export function createResultFx(character: CharacterId = 0): ResultFx {
   return { character, time: 0, crownTime: -RESULT_FX.crownDelay, rollingFinished: false,
-    emitted: 0, skipped: false, friendPending: false };
+    emitted: 0, skipped: false, friendPending: false, cloudEntrance: false };
 }
 
 export function resultCrownsReady(fx: Readonly<ResultFx>, score: Readonly<Settlement>) {

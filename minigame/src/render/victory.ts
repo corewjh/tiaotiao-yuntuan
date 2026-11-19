@@ -1,68 +1,114 @@
 import type { CharacterId } from "../core/types.ts";
 import type { Artwork, Tone } from "./artwork.ts";
-import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
-import { text } from "./renderer.ts";
-import { VICTORY } from "../scenes/victory.ts";
+import { VICTORY, victoryCloudProgress } from "../scenes/victory.ts";
 import type { Victory } from "../scenes/victory.ts";
+import { clamp01, DEFAULT_FX_VIEW, drawCloudCurtain, drawConfetti, drawSun, drawVignette,
+  easeOutBack, easeOutCubic, fxCount, noise } from "./celebration.ts";
+import type { FxViewport } from "./celebration.ts";
 
+// Existing result loop remains until block 4 replaces it. Gentle sway never rotates a full turn.
 export function victoryPose(time: number, duration: number) {
-  const phase = Math.min(1, Math.max(0, time / duration));
-  const airborne = Math.min(1, phase / 0.72);
+  const phase = clamp01(time / duration), airborne = Math.min(1, phase / 0.72);
   const landing = Math.max(0, 1 - Math.abs(phase - 0.76) / 0.1);
   return { lift: Math.sin(airborne * Math.PI) * 110,
-    rotation: airborne * Math.PI * 2, sx: 1 + landing * 0.2, sy: 1 - landing * 0.18,
+    rotation: Math.sin(airborne * Math.PI * 2) * 0.04, sx: 1 + landing * 0.2, sy: 1 - landing * 0.18,
     rising: phase < 0.35 };
 }
-
 export function drawVictoryCharacter(ctx: CanvasRenderingContext2D, art: Artwork, character: CharacterId,
                                      time: number, duration: number, x: number, y: number, width: number, liftScale = 1) {
-  const pose = victoryPose(time, duration);
-  const prefix = character === 0 ? "player" : `p${character}`;
-  const frame = `${prefix}_${pose.rising ? "rise" : "fall"}_${Math.floor(time / 120) % 2}`;
-  ctx.save();
-  ctx.translate(x, y - pose.lift * liftScale - width * 0.55);
-  ctx.scale(pose.sx, pose.sy);
-  ctx.rotate(pose.rotation);
-  art.sprite(ctx, frame, 0, width * 0.55, width);
+  const pose = victoryPose(time, duration), prefix = character === 0 ? "player" : `p${character}`;
+  ctx.save(); ctx.translate(x, y - pose.lift * liftScale - width * 0.55);
+  ctx.scale(pose.sx, pose.sy); ctx.rotate(pose.rotation);
+  art.sprite(ctx, `${prefix}_${pose.rising ? "rise" : "fall"}_${Math.floor(time / 120) % 2}`, 0, width * 0.55, width);
   ctx.restore();
 }
 
-export function drawVictory(ctx: CanvasRenderingContext2D, art: Artwork, cue: Readonly<Victory>, tone: Tone) {
-  const progress = Math.min(1, cue.elapsed / VICTORY.duration);
-  const center = DESIGN_WIDTH / 2;
-  const zoom = 1 + (VICTORY.zoom - 1) * progress;
-  ctx.save();
-  ctx.translate(center, DESIGN_HEIGHT / 2);
-  ctx.scale(zoom, zoom);
-  ctx.translate(-center, -DESIGN_HEIGHT / 2);
-  art.background(ctx, tone, -48, -64, DESIGN_WIDTH + 96, DESIGN_HEIGHT + 128);
-  art.sprite(ctx, `bg_${tone}_clouds`, 0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
-  art.sprite(ctx, "plat_goal", center, 640, 300);
-  drawVictoryCharacter(ctx, art, cue.character, cue.elapsed, VICTORY.duration, center, 642, 150);
-  for (let i = 0; i < VICTORY.particles; i++) {
-    const angle = i * 2.39996;
-    const radius = 80 + progress * (140 + i % 5 * 24);
-    const x = center + Math.cos(angle) * radius;
-    const y = 450 + Math.sin(angle) * radius + progress * progress * 170;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle + progress * 3);
-    ctx.globalAlpha = Math.max(0, 1 - progress * 0.65);
-    art.sprite(ctx, i % 2 ? "fx_star_0" : "medal_0", 0, 0, 15 + i % 4 * 4);
+// [本作] TODO(verify): 150 ms crouch, 300 rise, 250 hold, 200 fall, 150 squash recovery.
+export function cheerPose(time: number, lift = 90) {
+  const t = Math.max(0, time);
+  if (t < 150) return { frame: 0, lift: 0, sx: 1, sy: 1 };
+  if (t < 450) return { frame: 1, lift: lift * easeOutCubic((t - 150) / 300), sx: 1, sy: 1 };
+  if (t < 700) return { frame: 2, lift, sx: 1, sy: 1 };
+  if (t < 900) return { frame: 2, lift: lift * (1 - ((t - 700) / 200) ** 2), sx: 1, sy: 1 };
+  const squash = 1 - clamp01((t - 900) / 150);
+  return { frame: 3, lift: 0, sx: 1 + 0.12 * squash, sy: 1 - 0.1 * squash };
+}
+export function drawCheer(ctx: CanvasRenderingContext2D, art: Artwork, character: CharacterId,
+                           pose: ReturnType<typeof cheerPose>, x: number, y: number, width: number) {
+  ctx.save(); ctx.globalAlpha = 0.16 * (1 - pose.lift / 180); ctx.fillStyle = "#454c7c";
+  ctx.beginPath(); ctx.ellipse(x, y + 2, width * 0.32 * (1 - pose.lift / 230), width * 0.055, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.save(); ctx.translate(x, y - pose.lift); ctx.scale(pose.sx, pose.sy);
+  art.sprite(ctx, `cheer_${character}_${pose.frame}`, 0, 0, width);
+  ctx.restore();
+}
+
+export interface VictoryStill {
+  backdrop(): void;
+  player: { x: number; y: number; frame: string; facing: number; invincible: boolean };
+}
+export function victoryTitle(cue: Pick<Victory, "boss">) { return cue.boss ? "txt_defeat" : "txt_summit"; }
+export function victoryParticleCount(cue: Readonly<Victory>) {
+  return (cue.elapsed >= 500 ? fxCount(VICTORY.particles, cue.quality) * 2 : 0)
+    + (cue.elapsed >= 350 ? fxCount(VICTORY.stars, cue.quality) : 0)
+    + (cue.elapsed >= 1100 && cue.elapsed < 1400 ? 1 : 0);
+}
+
+export function drawVictory(ctx: CanvasRenderingContext2D, art: Artwork, cue: Readonly<Victory>, tone: Tone,
+                             view: FxViewport = DEFAULT_FX_VIEW, still?: VictoryStill) {
+  const t = cue.elapsed, zoom = 1 + (VICTORY.zoom - 1) * easeOutCubic(t / VICTORY.zoomDuration);
+  ctx.save(); ctx.beginPath(); ctx.rect(view.x, view.y, view.width, view.height); ctx.clip();
+  ctx.save(); ctx.translate(384, 512); ctx.scale(zoom, zoom); ctx.translate(-384, -512);
+  if (still) still.backdrop();
+  else art.background(ctx, tone, view.x - 48, view.y - 64, view.width + 96, view.height + 128);
+  drawVignette(ctx, view, t / 200);
+  if (t < 200 && still) {
+    const p = still.player;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.facing, 1);
+    art.sprite(ctx, p.frame, 0, 0);
+    if (p.invincible) art.sprite(ctx, "player_inv", 0, 0);
     ctx.restore();
+  } else if (t >= 200) {
+    drawSun(ctx, 384, 550, Math.max(0, t - 500), easeOutBack((t - 200) / 300), 1, cue.boss);
+    drawCheer(ctx, art, cue.character, cheerPose(t - 200), 384, 650, 200);
+    const dust = (t - 1100) / 300;
+    if (dust >= 0 && dust < 1) {
+      ctx.save(); ctx.globalAlpha = 1 - dust;
+      art.sprite(ctx, "fx_dust", 384, 650, 100 + dust * 80); ctx.restore();
+    }
   }
-  const enter = Math.min(1, cue.elapsed / 300);
-  const pop = enter < 0.7 ? enter / 0.7 * 1.2 : 1.2 - (enter - 0.7) / 0.3 * 0.2;
-  ctx.save();
-  ctx.translate(center, 290);
-  ctx.scale(pop, pop);
-  text(ctx, cue.boss ? "击败！" : "登顶！", 0, 4, 70, "#171c44");
-  text(ctx, cue.boss ? "击败！" : "登顶！", 0, 0, 67, "#fff8c7");
   ctx.restore();
-  ctx.restore();
-  ctx.save();
-  ctx.globalAlpha = Math.max(0, (cue.elapsed - VICTORY.duration + VICTORY.fade) / VICTORY.fade);
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+
+  if (t >= 350) {
+    const unfold = clamp01((t - 350) / 350);
+    ctx.save(); ctx.translate(384, 260); ctx.scale(easeOutBack(unfold, 1.15), 1);
+    art.sprite(ctx, "fx_ribbon", 0, 0, 560); ctx.restore();
+    // easeOutBack reaches 60% at ~80 ms; title settles in another 250 ms.
+    const title = clamp01((t - 430) / 250);
+    ctx.save(); ctx.translate(384, 260); ctx.scale(1.6 - title * 0.6, 1.6 - title * 0.6);
+    ctx.globalAlpha = title; art.sprite(ctx, victoryTitle(cue), 0, 0, 360); ctx.restore();
+    if (t >= 680 && t < 1030) {
+      ctx.save(); ctx.beginPath(); ctx.rect(160, 210, 448, 94); ctx.clip();
+      ctx.globalAlpha = 0.32 * Math.sin((t - 680) / 350 * Math.PI); ctx.fillStyle = "#FFFFFF";
+      ctx.translate(120 + (t - 680) / 350 * 540, 260); ctx.rotate(-0.3); ctx.fillRect(-14, -56, 28, 112); ctx.restore();
+    }
+    for (let i = 0; i < fxCount(VICTORY.stars, cue.quality); i++) {
+      const angle = i * Math.PI * 2 / fxCount(VICTORY.stars, cue.quality);
+      ctx.save(); ctx.globalAlpha = 0.4 + Math.sin(t / 140 + i) * 0.3;
+      art.sprite(ctx, "fx_star_0", 384 + Math.cos(angle) * 280, 260 + Math.sin(angle) * 90, 12 + i % 3 * 4); ctx.restore();
+    }
+  }
+  const seconds = (t - 500) / 1000;
+  if (seconds >= 0) for (let side = 0; side < 2; side++) {
+    for (let i = 0; i < fxCount(VICTORY.particles, cue.quality); i++) {
+      const id = i + side * VICTORY.particles, sign = side ? -1 : 1;
+      const dragX = (1 - Math.exp(-0.7 * seconds)) / 0.7, dragY = (1 - Math.exp(-0.5 * seconds)) / 0.5;
+      const x = (side ? 738 : 30) + sign * (230 + noise(id) * 210) * dragX;
+      const heightScale = view.height / 1024;
+      const y = view.y + view.height - 60 - (950 + noise(id + 80) * 220) * heightScale * dragY + 200 * heightScale * seconds ** 2;
+      drawConfetti(ctx, id, x, y, seconds, 0.9);
+    }
+  }
+  drawCloudCurtain(ctx, view, victoryCloudProgress(cue));
   ctx.restore();
 }

@@ -6,6 +6,8 @@ import type { Player } from "../minigame/src/core/types.ts";
 import { STORY_IDS } from "../minigame/src/core/story.ts";
 import { TICK_MS } from "../minigame/src/core/constants.ts";
 import type { TouchEvent } from "../minigame/src/platform/wx.ts";
+import { VICTORY } from "../minigame/src/scenes/victory.ts";
+import { canvasMock } from "./helpers/canvas.ts";
 
 test("Back to Select first skips rolling, then keeps the saved clear/unlock on the current world page", async t => {
   // Inject a completed climb into the test player; no gameplay parameters or production hooks change.
@@ -19,11 +21,9 @@ test("Back to Select first skips rolling, then keeps the saved clear/unlock on t
   let render!: (now: number) => void;
   let now = 0;
   const labels: string[] = [];
-  const ctx = {
-    drawImage() {}, save() {}, restore() {}, translate() {}, scale() {}, rotate() {}, setTransform() {},
-    fillRect() {}, strokeRect() {}, beginPath() {}, rect() {}, clip() {},
+  const ctx = canvasMock({
     fillText: (line: string) => labels.push(line),
-  };
+  });
   Object.defineProperty(globalThis, "wx", { configurable: true, value: {
     createCanvas: () => ({ getContext: () => ctx }),
     createImage: () => ({ onload: undefined as (() => void) | undefined, set src(_path: string) { this.onload?.(); } }),
@@ -52,6 +52,8 @@ test("Back to Select first skips rolling, then keeps the saved clear/unlock on t
     assert.equal(saved()[7].cleared, true);
     assert.equal(saved()[8].unlocked, true);
     assert.ok(saved()[7].bestScore! > 0);
+    // M2.8c: persistence can finish before the natural cloud curtain hands off to results.
+    for (let i = 0; i < Math.ceil(VICTORY.cloudDuration / TICK_MS); i++) frame();
     const persisted = structuredClone(saved());
     click(538, 832); // still rolling: skip only
     frame();

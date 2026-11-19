@@ -195,7 +195,7 @@ export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Read
 }
 
 export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>,
-                          alpha: number) {
+                          alpha: number, hidePlayer = false) {
   const camera = tween(world.previousCamera, world.camera, alpha);
 
   const p = world.player;
@@ -222,9 +222,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
   const currentY = p.landed ? p.y - landingOffset : p.y;
   const y = (tween(previousY, currentY, alpha) - camera) * SY;
-  if (p.landed) art.sprite(ctx, "fx_dust", x, y);
-  if (p.state === "double" && p.age < 3) art.sprite(ctx, `fx_star_${p.age}`, x + 26, y + 12);
-  if (p.blink % 2 === 0) {
+  if (!hidePlayer && p.landed) art.sprite(ctx, "fx_dust", x, y);
+  if (!hidePlayer && p.state === "double" && p.age < 3) art.sprite(ctx, `fx_star_${p.age}`, x + 26, y + 12);
+  if (!hidePlayer && p.blink % 2 === 0) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(p.facing, 1);
@@ -235,6 +235,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   effects(ctx, art, world, alpha);
   hud(ctx, art, world, camera);
   if (boss && world.arena?.phase === "fight" && !boss.exited) drawBossHealth(ctx, art, boss);
+  return { x, y, frame: playerSprite(p, world.tick), facing: p.facing,
+    invincible: p.invincible > 0 && p.state !== "dead" };
 }
 
 export function drawJoystick(ctx: CanvasRenderingContext2D, art: Artwork, joystick: Readonly<Joystick>,

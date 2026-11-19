@@ -47,6 +47,25 @@
 - 修改/新增文件：`minigame/assets/atlas_fx.png`、`atlas_fx.json`、`minigame/src/render/artwork.ts`、`minigame/game.js`、`tests/fxAssets.test.ts`、提示词、处理脚本、本进度文件。
 - 验证：213 个测试全过（本块新增 3 个）；typecheck、build、diff --check 通过。PNG 模式、帧名/尺寸/透明度/基线/矩形无重叠均已检查；六张现有图集 PNG 的 SHA-256 完全一致，现有 JSON 无修改。
 - 主包 3,463,206 字节，本块增加 112,434 字节，里程碑累计增加 112,585 字节。
-- 提交：`art: add original cloud celebration sprite atlas`（提交号由下一块补记）。
+- 提交：`art: add original cloud celebration sprite atlas`（`1f91854`，已推送，推后无 ahead）。
 
-下一块：第 3 块登顶过场重做；第 3–5 块尚未开始。
+## 第 3 块：完成
+
+- 过场使用内存中的最后画面定格，不写截图文件、不试玩；前 200 ms 保留角色原帧，镜头 1,400 ms 内推近至 1.08 倍。
+- 200 ms 后改用 cheer 帧欢呼、90 px 起跳、落地挤压回弹和 fx_dust；加入暖金/偏橙光芒、绶带展开、对应字标、光泽及双侧彩纸炮。
+- 自然过场 1,700–2,150 ms 云团遮满视口；点击跳过走 250 ms 快速云转场，重复点击不重置计时。云转场结束信号已接到结算页，留给第 4 块实现接续移出。
+- finishing 的逻辑步与跳过消费路径不改，多个跳过时点的 settlement 全字段相同；暂停时两个转场时钟冻结。
+- 同屏彩纸 72 + 星光 12 + 尘雾最多 1，共最多 85 个；低于 40 FPS 持续 1 秒减半；渐变缓存，未使用 shadowBlur/filter。
+- 修改/新增文件：`minigame/src/render/celebration.ts`、`render/victory.ts`、`render/renderer.ts`、`scenes/victory.ts`、`scenes/resultFx.ts`、`index.ts`、构建产物 `minigame/game.js`、`tests/victoryRedoScene.test.ts`、本进度文件。
+
+验证与测试适配：
+
+- 全量 219 个测试全部通过；本块新增 6 个全部通过。
+- 需求方追加授权后适配 `tests/victory.test.ts`：用新 duration（2,150 ms）验证结束前 1 ms 仍未完成、终点完成；保留暂停及等待 settlement 的断言。
+- 同次授权后适配 `tests/clearResultApp.test.ts`：改用共享完整 Canvas mock（支持径向渐变、圆形等新效果）；自然云转场完成后再验证第一次点击快进、第二次点击按钮及存档不变。
+- typecheck、build、diff --check 通过。
+- 主包 3,472,359 字节，比第 2 块增加 9,153 字节，里程碑累计增加 121,738 字节（未超 4 MB / 增量 200 KB）。
+
+- 提交：`feat: rebuild victory with cheers and cloud transitions`（提交号由下一块补记）。
+
+下一块：第 4 块结算庆祝重做及各设计高度布局说明；第 5 块横幅加长及底板选择说明尚未开始。
