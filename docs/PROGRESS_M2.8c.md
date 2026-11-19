@@ -118,11 +118,23 @@
 - 同次授权更新同文件 `the upper banner expires while the four edge strips last for invincibility`：旧 1500 ms 停画断言改验 1000/1500/3629 ms 仍绘制，3630/3631/5000 ms 不再绘制。清空横幅光泽的绘制记录后，四边光晕原有的四条矩形及边宽断言保持不动。
 - typecheck、build、diff --check 通过。
 - 主包 3,482,140 字节，本块增加 4,247 字节，里程碑累计增加 131,519 字节，低于 4 MB 主包与 200 KB 增量上限。
-- 提交：`feat: extend power banners with ribbon trails and exit cue`（本节所在实现提交，hash 在交付记录补记）。
+- 提交：`feat: extend power banners with ribbon trails and exit cue`（`a6d4373`，已推送，推后无 ahead）。
 
 ## 交付记录
 
-- 五块实现与检查均已完成；第 5 块提交推送后创建目标 main 的 draft PR。
+- 五块实现与检查均已完成、提交并推送；第 5 块推后已执行 `git status -sb` 确认无 ahead。
+- Draft PR：[M2.8c 胜利演出重做与特技横幅加长 #15](https://github.com/corewjh/tiaotiao-yuntuan/pull/15)，目标 `main`，来源 `codex/m2-victory-redo`。GitHub 连接器返回 404 后改用本机 gh 创建；未合并、未发布。
+- 提交汇总（每块均通过全量 test、typecheck、build、size）：
+
+| 块 | 实现提交 | 测试通过数 | 主包字节数 |
+| --- | --- | ---: | ---: |
+| 1 | b9703ca | 210 | 3,350,772 |
+| 2 | 1f91854 | 213 | 3,463,206 |
+| 3 | 9baa690 | 219 | 3,472,359 |
+| 4 | 8016e10 | 226 | 3,477,893 |
+| 5 | a6d4373 | 234 | 3,482,140 |
+
+- 本交付记录以单独文档提交补记 PR 与第 5 块 hash；不改变构建和测试结果。
 - 主包从 3,350,621 增至 3,482,140 字节；atlas_fx PNG 为 105,150 字节。
 - 未试玩、未打开开发者工具预览、未截图；开发者工具 stash 保留，未提交 project.config.json。
 - 真机待确认（TODO(verify)）：四角色欢呼帧辨识度与动作衔接；镜头/暖光/绶带/云转场的时间与强度；不同屏高、刘海/胶囊区域下的角色/横幅位置和文字可读性；烟花、彩纸、王冠并行时的遮挡与低 FPS 降级；暂停/切后台的冻结与恢复；重复光球续时、power 音效与飞出 boost 0.4 音量。
