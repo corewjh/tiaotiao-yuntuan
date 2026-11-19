@@ -1,0 +1,40 @@
+{
+  "baseline_commit": "d8438ad",
+  "mode": "RGBA",
+  "size": [
+    768,
+    2020
+  ],
+  "bytes": 522086,
+  "outside_logo_rgba_sha256": "200981b3e0b15c66c24fe78f5ec14864a3d1d66c65c73c71c47284f6bb479fc3",
+  "alpha_sha256": "c685f427c93369fcc516bf714f80c39593c4701d31edd77830fed9cffa8d7a1f",
+  "frame_table_sha256": "42abf84e6523290f4394396248e25356c29cca9aaf1bb7d421dac4e11daffc58",
+  "logo": {
+    "x": 2,
+    "y": 1812,
+    "w": 560,
+    "h": 160
+  },
+  "cloud_boxes": [
+    [
+      0,
+      0,
+      52,
+      28
+    ],
+    [
+      508,
+      130,
+      48,
+      27
+    ]
+  ],
+  "face_mask_rgba_sha256": "67d40c3996b6e7fac09f89426c24400e224193e51911c34838b2269a4570a5ee",
+  "face_bounds": [
+    20,
+    14,
+    533,
+    139
+  ],
+  "original_logo_rgba_sha256": "c8c7a7cd7edc3de3ea95da7bd4fd8739005da013bb32eb7cb709c6611f39e614"
+}

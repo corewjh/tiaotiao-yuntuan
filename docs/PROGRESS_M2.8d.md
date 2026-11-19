@@ -50,6 +50,29 @@
 - 经需求方授权，`tests/ringAssets.test.ts` 的 `campaign, Boss climbs and endless objects use the same updated centered ring frames` 仅将局部 Canvas mock 换成 `tests/helpers/canvas.ts` 的 `canvasMock()`（已有 arc/fill/stroke，无需改 helper）。所有环帧、宽度、尺寸和位置断言逐条未动。以后仅为 Canvas mock 缺方法且无需改断言的旧测试，需求方已授权直接换共享 mock，并在此记录。
 - typecheck、build、diff --check 通过。
 - 主包 3,483,392 字节，比第 1 块增加 292 字节，里程碑累计增加 1,252 字节，低于 4 MB。
-- 提交：`feat: show active character portraits on campaign progress`（提交号由下一块补记）。
+- 提交：`feat: show active character portraits on campaign progress`（`389dc26`，已推送，推后无 ahead）。
 
-下一块：第 3 块标题字标换色，脚本仅改 ui_logo 区域并核对其他像素与帧表。
+## 第 3 块：完成
+
+- 新增 `tools/recolor_ui_logo.py`，以原 SVG 字面覆盖范围作掩码，仅重新着色原位图的浅色字面 RGB，不重新绘制字形。颜色从上端 #FFE27A 到下端 #FF9F43，顶部附近叠入浅高光。
+- 深靛描边、外圈白边、两处小云、全部 alpha、560×160 尺寸与 (280,80) 锚点保持不变；检查「团」字内的浅蓝细线与原字形路径边界对应，未发现独立杂线，按保留字形要求未删改原有笔画。
+- 实际改变字面 RGB 34,299 个像素；PNG 保持 RGBA，atlas_ui.png 从 522,086 减到 514,705 字节（减少 7,381，满足增加不超过 30 KB）。
+- 原 logo 及字面掩码基线只放 tests/fixtures，不进主包；基线来自 d8438ad。新增 PNG 读取 helper 的 rgbaBytes()，供 Node 原生测试校验全部颜色通道。
+- 已实际重复运行脚本验证幂等：前后 atlas_ui.png SHA-256 均为 d4275f825506fcb56493491d96df59578e71bf1c8977ec0bdb7c8df7a01db0fb。
+- 文件：`tools/recolor_ui_logo.py`、`tools/png-alpha.ts`、`tests/logoRecolor.test.ts`（新增 4 个）、`tests/fxAssets.test.ts`、`tests/fixtures/atlas_ui_m28d_before.png`、`tests/fixtures/ui_logo_m28d_before.png`、`ui_logo_m28d_face.png`、`ui_logo_m28d_baseline.json`、`minigame/assets/atlas_ui.png`、本进度文件。atlas_ui.json、SVG、其他图集、core、data、音频未改。
+
+验证与旧测试适配：
+
+- 全量 251 个测试全部通过，0 失败、0 跳过；新增 4 个全过。
+- 新覆盖 ui_logo 外全部 RGBA 像素的原始指纹、完整帧表字节不变、模式／尺寸／透明度不变、30 KB 预算、白边／深靛／小云逐像素不变、四个字面暖色渐变与高光。
+- 经需求方授权，只适配 `tests/fxAssets.test.ts` 的 atlas_ui 检查：旧断言要求整张 PNG 的旧哈希，本块授权换字面色，必然改变整图哈希，所以改为逐个比较 ui_logo 外的 1,461,760 个 RGBA 像素、完整 JSON 帧表不变、图片尺寸及 PNG 模式不变。其余五张图集的原整图哈希值和断言一条未动。
+- 为这条检查保存 `tests/fixtures/atlas_ui_m28d_before.png`，来自 d8438ad 的完整原始 PNG；先验证该基线自身仍为旧哈希 f6d9dc23a2fa603363e36eb50aa12e21919776fb82100771a01616aef65ee6a0，再逐像素对照。原始图集基线只用于测试，不进主包。
+- typecheck、build、diff --check 通过；主包 3,476,011 字节（比第 2 块减少 7,381，比基线减少 6,129），低于 4 MB。
+- 提交：`art: recolor title logo without changing other UI pixels`（本节所在实现提交，交付记录补记 hash）。
+
+## 交付记录
+
+- 三块实现与检查均已完成；第 3 块提交推送后创建目标 main、来源 codex/m2-checkpoint 的 draft PR。
+- 基线主包 3,482,140 字节，最终 3,476,011 字节，净减少 6,129 字节。
+- 真机待确认（TODO(verify)）：普通关 −2 与 Boss −3 的快照体验；旗后新增战绩丢弃、奖命资格随快照恢复、Boss 血量跨命规则；四角色进度头像在实际天空背景与不同屏高下的可读性；新字标的金橙渐变、高光与原字形／云点缀观感。
+- 不试玩、不开开发者工具预览、不截图；开发者工具 stash 原样保留，project.config.json 未提交。

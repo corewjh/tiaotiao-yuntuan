@@ -40,6 +40,18 @@ export function pngAlpha(path: URL | string) {
     }
   }
   return { width, height, colorType: color, palette, transparency,
+    rgbaBytes() {
+      if (color === 6) return Buffer.from(pixels);
+      const rgba = Buffer.alloc(width * height * 4);
+      for (let i = 0; i < pixels.length; i++) {
+        const index = pixels[i];
+        rgba[i * 4] = palette[index * 3];
+        rgba[i * 4 + 1] = palette[index * 3 + 1];
+        rgba[i * 4 + 2] = palette[index * 3 + 2];
+        rgba[i * 4 + 3] = transparency[index] ?? 255;
+      }
+      return rgba;
+    },
     indexAt(x: number, y: number) {
       if (color !== 3) throw new Error("PNG is not palette indexed");
       return pixels[y * width + x];
