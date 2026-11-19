@@ -11,8 +11,6 @@ import type { Difficulty, World } from "./core/types.ts";
 import { createEndlessWorld, createWorld } from "./core/world.ts";
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
-import { showPackageDiagnostics } from "./platform/diagnostics.ts";
-import { drawDiagnostics } from "./scenes/diagnostics.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
 import { loadStoryImage, playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
 import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadDragSensitivity, loadEndlessBest, loadProgress,
@@ -53,7 +51,6 @@ const art = new Artwork();
 const controls = new Controller(loadControlScheme(), loadAutoDoubleJump(), loadDragSensitivity());
 const audio = createAudio();
 const devKeyboard = useDevKeyboard();
-const diagnosticBuild = showPackageDiagnostics();
 const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
 const progress = loadProgress();
 const characters = loadCharacters(progress);
@@ -588,7 +585,6 @@ function render(alpha: number) {
     art.sprite(context, "ui_bubble", screen.story.x, screen.story.y, screen.story.size);
     text(context, "故事", screen.story.x, screen.story.y, 29);
     drawDifficultySetting(context, art, screen.difficulty, difficulty, screen.difficulty.height);
-    if (diagnosticBuild) drawDiagnostics(context, audio.musicDebug);
     if (controlPanel) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);

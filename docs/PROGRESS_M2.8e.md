@@ -36,6 +36,25 @@
   3. `tests/resultFx.test.ts` 的 `crowns start 300 ms into score roll and emit one ascending pitch per crown at render-time intervals`。
 - 经需求方明确授权，以上三个文件仅把存储 mock 改为：sfxEnabled 返回 undefined（缺键，默认开），其余所有键照旧返回 false；全部音效文件／音量／时机断言未改。不能扩大为所有非 musicEnabled 的键都返回 undefined。
 - typecheck、build、diff --check 通过；主包 3,478,271 字节，比基线增加 2,260 字节。
-- 提交：`feat: split music and sound effect settings`（提交号后续补记）。
+- 提交：`feat: split music and sound effect settings`（`fd5ec23`，已推送，推后无 ahead）。
 
-下一块：第 2 块删除标题调试读数及仅服务于读数的代码／测试，改写 BGM 听感清单。第 3、4 块尚未开始。
+## 第 2 块：完成
+
+- 删除标题 drawDiagnostics 调用、scenes/diagnostics.ts、audio.musicDebug 及其播放状态回调／字段。
+- 移除分包耗时／进度／状态显示的数据收集及文字格式化；保留共享加载入口 loadObservedSubpackage、请求参数及成功／失败回调。调用方的缓存、重试、失败静音逻辑不变。
+- DEVICE_TEST_BGM.md 改为纯听感清单：八个世界、Boss 切歌、回标题、后台恢复、两个开关及网络失败／恢复；不再要求读数或下载时间。
+- 文件：minigame/src/index.ts、platform/audio.ts、platform/diagnostics.ts、删除 scenes/diagnostics.ts、tests/diagnostics.test.ts、docs/DEVICE_TEST_BGM.md、minigame/game.js、本进度。
+
+按规格删除／改写的调试测试：
+
+1. 删除 `readings are enabled only for develop and trial, including on a real device`：显示开关与 UI 均已删除。
+2. 删除 `title diagnostics sit within the design area clear of buttons, logo and corner controls`：调试面板已不存在。
+3. 原 `subpackage readings expose waiting, progress, elapsed success, failure and retry` 改验实际请求的失败／成功回调及重试，不再断言百分比／耗时／读数。
+4. `the optional progress API is not required for successful package loading` 保留成功回调验证，去掉只供显示的 packageStatus 断言。
+5. 原 BGM 观察用例去掉 musicDebug 断言，保留标题等待、主包 morning 立即播放、过期加载不抢曲、失败重试、night 曲目、后台暂停和音乐关闭的真实音频状态检查。
+
+- 全量 254 个测试全过（移除 2 个只服务显示的测试），0 失败、0 跳过；typecheck、build、diff --check 通过。
+- 主包 3,474,605 字节，比第 1 块减少 3,666 字节，比基线减少 1,406 字节。
+- 提交：`chore: remove title diagnostics and retain package loading`（提交号后续补记）。
+
+下一块：第 3 块未解锁角色说明卡剪影与 seen 规则；第 4 块尚未开始。
