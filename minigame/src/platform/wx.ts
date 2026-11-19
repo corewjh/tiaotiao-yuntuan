@@ -18,6 +18,9 @@ export interface AudioContext {
   play(): void;
   pause(): void;
   stop(): void;
+  onPlay?(listener: () => void): void;
+  onPause?(listener: () => void): void;
+  onStop?(listener: () => void): void;
   onEnded(listener: () => void): void;
   onError(listener: () => void): void;
 }
@@ -35,7 +38,8 @@ interface WeChatGame {
   showShareMenu(options: { withShareTicket: boolean; menus: Array<"shareAppMessage" | "shareTimeline"> }): void;
   onShareAppMessage(listener: () => ShareCard): void;
   onShareTimeline?(listener: () => ShareCard): void;
-  loadSubpackage?(options: { name: string; success: () => void; fail: () => void }): void;
+  loadSubpackage?(options: { name: string; success: () => void; fail: () => void }):
+    { onProgressUpdate?(listener: (update: { progress: number }) => void): void } | void;
   getFileSystemManager(): { readFileSync(path: string, encoding: "utf8"): string };
   onWindowResize?(listener: () => void): void;
   onTouchStart(listener: (event: TouchEvent) => void): void;

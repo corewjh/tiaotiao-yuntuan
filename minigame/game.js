@@ -2311,285 +2311,48 @@
     return device.platform === "devtools" && (version === void 0 || version === "develop");
   }
 
-  // minigame/src/platform/audio.ts
-  var SFX_POOL_SIZE = 8;
-  var MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"];
-  var MUSIC_KEY = "musicEnabled";
-  var WORLD_MUSIC = ["morning", "night", "day", "dusk", "morning", "day", "dusk", "night"];
-  function musicForWorld(world2) {
-    return WORLD_MUSIC[world2 - 1];
-  }
-  var bgmPackage;
-  function loadBgmPackage() {
-    bgmPackage != null ? bgmPackage : bgmPackage = new Promise((resolve) => {
-      if (!platform.loadSubpackage) {
-        resolve(false);
-        return;
-      }
-      platform.loadSubpackage({ name: "bgm", success: () => resolve(true), fail: () => resolve(false) });
-    }).catch(() => false).then((loaded) => {
-      if (!loaded) bgmPackage = void 0;
-      return loaded;
-    });
-    return bgmPackage;
-  }
-  function createAudio() {
-    const bgm = platform.createInnerAudioContext();
-    bgm.loop = true;
-    bgm.volume = 0.55;
-    let musicEnabled = platform.getStorageSync(MUSIC_KEY) !== false;
-    let track = "title";
-    let foreground = true;
-    async function setMusic(next) {
-      try {
-        if (track !== next) {
-          track = next;
-          if (bgm.src) bgm.stop();
-        }
-        if (!musicEnabled || !foreground) return;
-        if (next !== "morning" && !await loadBgmPackage()) return;
-        if (track !== next || !musicEnabled || !foreground) return;
-        const src = `${next === "morning" ? "audio" : "subpkg_bgm"}/bgm_${next}.mp3`;
-        const changed = bgm.src !== src;
-        if (changed) bgm.src = src;
-        if (changed || bgm.paused) bgm.play();
-      } catch (error) {
-        console.warn("\u80CC\u666F\u97F3\u4E50\u64AD\u653E\u5931\u8D25", error);
-      }
-    }
-    const voices = Array.from({ length: SFX_POOL_SIZE }, () => {
-      const audio2 = platform.createInnerAudioContext();
-      const voice = { audio: audio2, busy: false, order: 0 };
-      audio2.onEnded(() => {
-        voice.busy = false;
-      });
-      audio2.onError(() => {
-        voice.busy = false;
-      });
-      return voice;
-    });
-    let serial = 0;
-    let medal = 0;
-    return {
-      get musicEnabled() {
-        return musicEnabled;
-      },
-      setMusic,
-      startMusic() {
-        foreground = true;
-        void setMusic(track);
-      },
-      suspendMusic() {
-        foreground = false;
-        if (bgm.src) bgm.pause();
-      },
-      toggleMusic() {
-        musicEnabled = !musicEnabled;
-        platform.setStorageSync(MUSIC_KEY, musicEnabled);
-        if (musicEnabled) void setMusic(track);
-        else if (bgm.src) bgm.pause();
-      },
-      stopEffects() {
-        for (const voice of voices) {
-          if (voice.busy) voice.audio.stop();
-          voice.busy = false;
-        }
-      },
-      play(sound) {
-        var _a3, _b3;
-        const file = sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound === "score_roll" ? "score_tick" : sound;
-        const src = `audio/sfx_${file}.mp3`;
-        const voice = (_b3 = (_a3 = voices.find((v) => !v.busy && v.audio.src === src)) != null ? _a3 : voices.find((v) => !v.busy)) != null ? _b3 : voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
-        if (voice.busy) voice.audio.stop();
-        if (voice.audio.src !== src) voice.audio.src = src;
-        voice.busy = true;
-        voice.order = ++serial;
-        voice.audio.play();
-      }
+  // minigame/src/platform/diagnostics.ts
+  var packages = {
+    bgm: { state: "waiting" },
+    boss: { state: "waiting" },
+    story: { state: "waiting" }
+  };
+  function loadObservedSubpackage(options) {
+    var _a3;
+    const startedAt = Date.now();
+    const status = packages[options.name] = { state: "loading" };
+    const finish = (success) => {
+      status.state = success ? "success" : "failure";
+      status.elapsedMs = Math.max(0, Date.now() - startedAt);
+      if (success) status.progress = 100;
+      (success ? options.success : options.fail)();
     };
-  }
-
-  // minigame/src/platform/storage.ts
-  var PROGRESS_KEY = "campaignProgress.v1";
-  var CONTROL_SCHEME_KEY = "controlScheme";
-  var DRAG_SENSITIVITY_KEY = "dragSensitivity";
-  var AUTO_DOUBLE_JUMP_KEY = "autoDoubleJump";
-  var DIFFICULTY_KEY = "difficulty";
-  var CHARACTER_KEY = "character";
-  var UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
-  var STORY_SEEN_KEY = "storySeen";
-  var ENDLESS_BEST_KEY = "endlessBest";
-  function loadEndlessBest() {
     try {
-      return restoreEndlessBest(platform.getStorageSync(ENDLESS_BEST_KEY));
-    } catch {
-      return null;
-    }
-  }
-  function saveEndlessBest(best) {
-    try {
-      platform.setStorageSync(ENDLESS_BEST_KEY, best);
+      if (!platform.loadSubpackage) return finish(false);
+      const task = platform.loadSubpackage({ name: options.name, success: () => finish(true), fail: () => finish(false) });
+      try {
+        (_a3 = task == null ? void 0 : task.onProgressUpdate) == null ? void 0 : _a3.call(task, ({ progress: progress2 }) => {
+          if (status.state === "loading" && Number.isFinite(progress2)) {
+            status.progress = Math.max(0, Math.min(100, Math.round(progress2)));
+          }
+        });
+      } catch {
+      }
     } catch (error) {
-      console.warn("\u4FDD\u5B58\u65E0\u5C3D\u7EAA\u5F55\u5931\u8D25", error);
+      status.state = "failure";
+      status.elapsedMs = Math.max(0, Date.now() - startedAt);
+      throw error;
     }
   }
-  function loadStorySeen() {
-    try {
-      return restoreStorySeen(platform.getStorageSync(STORY_SEEN_KEY));
-    } catch {
-      return restoreStorySeen();
-    }
+  function showPackageDiagnostics() {
+    var _a3, _b3;
+    const version = (_b3 = (_a3 = platform).getAccountInfoSync) == null ? void 0 : _b3.call(_a3).miniProgram.envVersion;
+    return version === "develop" || version === "trial";
   }
-  function saveStorySeen(seen) {
-    try {
-      platform.setStorageSync(STORY_SEEN_KEY, [...seen]);
-    } catch (error) {
-      console.warn("\u4FDD\u5B58\u5267\u60C5\u8BB0\u5F55\u5931\u8D25", error);
-    }
-  }
-  function loadCharacters(progress2) {
-    try {
-      return restoreCharacters(
-        progress2,
-        platform.getStorageSync(CHARACTER_KEY),
-        platform.getStorageSync(UNLOCKED_CHARACTERS_KEY)
-      );
-    } catch (error) {
-      console.warn("\u8BFB\u53D6\u89D2\u8272\u5B58\u6863\u5931\u8D25", error);
-      return restoreCharacters(progress2);
-    }
-  }
-  function saveCharacters(progress2) {
-    try {
-      platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, progress2.unlockedCharacters);
-      platform.setStorageSync(CHARACTER_KEY, progress2.character);
-    } catch (error) {
-      console.warn("\u4FDD\u5B58\u89D2\u8272\u5B58\u6863\u5931\u8D25", error);
-    }
-  }
-  function loadControlScheme() {
-    try {
-      return platform.getStorageSync(CONTROL_SCHEME_KEY) === "wheel" ? "wheel" : "drag";
-    } catch (error) {
-      console.warn("\u8BFB\u53D6\u64CD\u63A7\u8BBE\u7F6E\u5931\u8D25", error);
-      return "drag";
-    }
-  }
-  function loadDifficulty() {
-    try {
-      return platform.getStorageSync(DIFFICULTY_KEY) === "easy" ? "easy" : "normal";
-    } catch (error) {
-      console.warn("\u8BFB\u53D6\u96BE\u5EA6\u8BBE\u7F6E\u5931\u8D25", error);
-      return "normal";
-    }
-  }
-  function saveDifficulty(difficulty2) {
-    try {
-      platform.setStorageSync(DIFFICULTY_KEY, difficulty2);
-    } catch (error) {
-      console.warn("\u4FDD\u5B58\u96BE\u5EA6\u8BBE\u7F6E\u5931\u8D25", error);
-    }
-  }
-  function saveControlScheme(scheme) {
-    try {
-      platform.setStorageSync(CONTROL_SCHEME_KEY, scheme);
-    } catch (error) {
-      console.warn("\u4FDD\u5B58\u64CD\u63A7\u8BBE\u7F6E\u5931\u8D25", error);
-    }
-  }
-  function loadDragSensitivity() {
-    try {
-      const saved = platform.getStorageSync(DRAG_SENSITIVITY_KEY);
-      if (saved === "low" || saved === "mid" || saved === "high") return saved;
-    } catch (error) {
-      console.warn("\u8BFB\u53D6\u62D6\u52A8\u7075\u654F\u5EA6\u5931\u8D25", error);
-    }
-    return DEFAULT_DRAG_SENSITIVITY;
-  }
-  function saveDragSensitivity(sensitivity) {
-    try {
-      platform.setStorageSync(DRAG_SENSITIVITY_KEY, sensitivity);
-    } catch (error) {
-      console.warn("\u4FDD\u5B58\u62D6\u52A8\u7075\u654F\u5EA6\u5931\u8D25", error);
-    }
-  }
-  function loadAutoDoubleJump() {
-    try {
-      return platform.getStorageSync(AUTO_DOUBLE_JUMP_KEY) !== false;
-    } catch (error) {
-      console.warn("\u8BFB\u53D6\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3\u8BBE\u7F6E\u5931\u8D25", error);
-      return true;
-    }
-  }
-  function saveAutoDoubleJump(enabled) {
-    try {
-      platform.setStorageSync(AUTO_DOUBLE_JUMP_KEY, enabled);
-    } catch (error) {
-      console.warn("\u4FDD\u5B58\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3\u8BBE\u7F6E\u5931\u8D25", error);
-    }
-  }
-  function loadProgress() {
-    try {
-      return restoreProgress(platform.getStorageSync(PROGRESS_KEY));
-    } catch (error) {
-      console.warn("\u8BFB\u53D6\u5173\u5361\u5B58\u6863\u5931\u8D25", error);
-      return restoreProgress();
-    }
-  }
-  function saveProgress(progress2) {
-    try {
-      platform.setStorageSync(PROGRESS_KEY, progress2);
-    } catch (error) {
-      console.warn("\u4FDD\u5B58\u5173\u5361\u5B58\u6863\u5931\u8D25", error);
-    }
-  }
-
-  // minigame/src/platform/story.ts
-  var STORY_LOAD_TIMEOUT_MS = 3e3;
-  var packageLoad;
-  function preloadStoryPackage() {
-    packageLoad != null ? packageLoad : packageLoad = new Promise((resolve) => {
-      if (!platform.loadSubpackage) return resolve(false);
-      platform.loadSubpackage({ name: "story", success: () => resolve(true), fail: () => resolve(false) });
-    }).catch(() => false).then((loaded) => {
-      if (!loaded) packageLoad = void 0;
-      return loaded;
-    });
-    return packageLoad;
-  }
-  async function loadStoryImage(id) {
-    let timeout;
-    let expired = false;
-    const deadline = new Promise((resolve) => {
-      timeout = setTimeout(() => {
-        expired = true;
-        resolve(null);
-      }, STORY_LOAD_TIMEOUT_MS);
-    });
-    const image2 = preloadStoryPackage().then((loaded) => {
-      if (!loaded || expired) return null;
-      return new Promise((resolve) => {
-        const sprite = platform.createImage();
-        sprite.onload = () => resolve(sprite);
-        sprite.onerror = () => resolve(null);
-        sprite.src = `subpkg_story/${STORIES[id].image}`;
-      });
-    }).catch(() => null);
-    try {
-      return await Promise.race([image2, deadline]);
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-  async function playUnseenStories(ids, seen, play) {
-    for (const id of ids) {
-      if (seen.has(id)) continue;
-      const image2 = await loadStoryImage(id);
-      if (!image2) return;
-      await play(id, image2);
-      seen.add(id);
-      saveStorySeen(seen);
-    }
+  function packageStatusText(name) {
+    const status = packages[name];
+    const value = status.state === "waiting" ? "\u7B49\u5F85" : status.state === "failure" ? "\u5931\u8D25" : status.state === "success" ? `\u6210\u529F\u7528\u65F6 ${status.elapsedMs} ms` : `\u52A0\u8F7D\u4E2D${status.progress === void 0 ? "" : ` ${status.progress}%`}`;
+    return `${name}: ${value}`;
   }
 
   // minigame/assets/atlas_main.json
@@ -5064,7 +4827,7 @@
       var _a3;
       (_a3 = this.bossLoad) != null ? _a3 : this.bossLoad = new Promise((resolve, reject) => {
         const fail = () => reject(new Error("Boss \u5206\u5305\u52A0\u8F7D\u5931\u8D25"));
-        if (platform.loadSubpackage) platform.loadSubpackage({ name: "boss", success: resolve, fail });
+        if (platform.loadSubpackage) loadObservedSubpackage({ name: "boss", success: resolve, fail });
         else fail();
       }).then(() => {
         const fs = platform.getFileSystemManager();
@@ -5549,6 +5312,338 @@
       JOYSTICK.knob * 2
     );
     ctx2.restore();
+  }
+
+  // minigame/src/scenes/diagnostics.ts
+  var DIAGNOSTICS_BOX = { x: 12, y: 12, width: 420, height: 128 };
+  function drawDiagnostics(ctx2, music) {
+    const box = DIAGNOSTICS_BOX;
+    ctx2.fillStyle = "rgba(255,255,255,0.82)";
+    ctx2.fillRect(box.x, box.y, box.width, box.height);
+    const lines = [
+      packageStatusText("bgm"),
+      packageStatusText("boss"),
+      packageStatusText("story"),
+      `BGM \u8BF7\u6C42 ${music.requested} / \u5F53\u524D ${music.current}`,
+      `\u64AD\u653E\u72B6\u6001: ${music.state}`
+    ];
+    for (const [index, line] of lines.entries()) text(ctx2, line, box.x + box.width / 2, box.y + 19 + index * 22, 16);
+  }
+
+  // minigame/src/platform/audio.ts
+  var SFX_POOL_SIZE = 8;
+  var MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"];
+  var MUSIC_KEY = "musicEnabled";
+  var WORLD_MUSIC = ["morning", "night", "day", "dusk", "morning", "day", "dusk", "night"];
+  function musicForWorld(world2) {
+    return WORLD_MUSIC[world2 - 1];
+  }
+  var bgmPackage;
+  function loadBgmPackage() {
+    bgmPackage != null ? bgmPackage : bgmPackage = new Promise((resolve) => {
+      if (!platform.loadSubpackage) {
+        resolve(false);
+        return;
+      }
+      loadObservedSubpackage({ name: "bgm", success: () => resolve(true), fail: () => resolve(false) });
+    }).catch(() => false).then((loaded) => {
+      if (!loaded) bgmPackage = void 0;
+      return loaded;
+    });
+    return bgmPackage;
+  }
+  function createAudio() {
+    var _a3, _b3, _c;
+    const bgm = platform.createInnerAudioContext();
+    bgm.loop = true;
+    bgm.volume = 0.55;
+    let musicEnabled = platform.getStorageSync(MUSIC_KEY) !== false;
+    let track = "title";
+    let foreground = true;
+    let playbackState = "\u9759\u97F3";
+    (_a3 = bgm.onPlay) == null ? void 0 : _a3.call(bgm, () => {
+      playbackState = "\u64AD\u653E\u4E2D";
+    });
+    (_b3 = bgm.onPause) == null ? void 0 : _b3.call(bgm, () => {
+      playbackState = "\u5DF2\u6682\u505C";
+    });
+    (_c = bgm.onStop) == null ? void 0 : _c.call(bgm, () => {
+      playbackState = "\u5DF2\u505C\u6B62";
+    });
+    bgm.onError(() => {
+      playbackState = "\u5931\u8D25";
+    });
+    async function setMusic(next) {
+      try {
+        if (track !== next) {
+          track = next;
+          if (bgm.src) {
+            playbackState = "\u5DF2\u505C\u6B62";
+            bgm.stop();
+          }
+        }
+        if (!musicEnabled || !foreground) return;
+        if (next !== "morning") {
+          playbackState = "\u7B49\u5F85\u5206\u5305";
+          if (!await loadBgmPackage()) {
+            playbackState = "\u5206\u5305\u5931\u8D25 / \u9759\u97F3";
+            return;
+          }
+        }
+        if (track !== next || !musicEnabled || !foreground) return;
+        const src = `${next === "morning" ? "audio" : "subpkg_bgm"}/bgm_${next}.mp3`;
+        const changed = bgm.src !== src;
+        if (changed) bgm.src = src;
+        if (changed || bgm.paused) {
+          playbackState = "\u8BF7\u6C42\u64AD\u653E";
+          bgm.play();
+        }
+      } catch (error) {
+        playbackState = "\u5931\u8D25";
+        console.warn("\u80CC\u666F\u97F3\u4E50\u64AD\u653E\u5931\u8D25", error);
+      }
+    }
+    const voices = Array.from({ length: SFX_POOL_SIZE }, () => {
+      const audio2 = platform.createInnerAudioContext();
+      const voice = { audio: audio2, busy: false, order: 0 };
+      audio2.onEnded(() => {
+        voice.busy = false;
+      });
+      audio2.onError(() => {
+        voice.busy = false;
+      });
+      return voice;
+    });
+    let serial = 0;
+    let medal = 0;
+    return {
+      get musicEnabled() {
+        return musicEnabled;
+      },
+      get musicDebug() {
+        var _a4, _b4, _c2;
+        return {
+          requested: track,
+          current: (_c2 = (_b4 = (_a4 = bgm.src) == null ? void 0 : _a4.match(/bgm_(\w+)\.mp3$/)) == null ? void 0 : _b4[1]) != null ? _c2 : "\u65E0",
+          state: !musicEnabled ? "\u97F3\u4E50\u5173\u95ED" : !foreground ? "\u540E\u53F0\u6682\u505C" : playbackState === "\u5931\u8D25" ? playbackState : bgm.src && bgm.paused === false ? "\u64AD\u653E\u4E2D" : playbackState
+        };
+      },
+      setMusic,
+      startMusic() {
+        foreground = true;
+        void setMusic(track);
+      },
+      suspendMusic() {
+        foreground = false;
+        if (bgm.src) bgm.pause();
+      },
+      toggleMusic() {
+        musicEnabled = !musicEnabled;
+        platform.setStorageSync(MUSIC_KEY, musicEnabled);
+        if (musicEnabled) void setMusic(track);
+        else if (bgm.src) bgm.pause();
+      },
+      stopEffects() {
+        for (const voice of voices) {
+          if (voice.busy) voice.audio.stop();
+          voice.busy = false;
+        }
+      },
+      play(sound) {
+        var _a4, _b4;
+        const file = sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound === "score_roll" ? "score_tick" : sound;
+        const src = `audio/sfx_${file}.mp3`;
+        const voice = (_b4 = (_a4 = voices.find((v) => !v.busy && v.audio.src === src)) != null ? _a4 : voices.find((v) => !v.busy)) != null ? _b4 : voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
+        if (voice.busy) voice.audio.stop();
+        if (voice.audio.src !== src) voice.audio.src = src;
+        voice.busy = true;
+        voice.order = ++serial;
+        voice.audio.play();
+      }
+    };
+  }
+
+  // minigame/src/platform/storage.ts
+  var PROGRESS_KEY = "campaignProgress.v1";
+  var CONTROL_SCHEME_KEY = "controlScheme";
+  var DRAG_SENSITIVITY_KEY = "dragSensitivity";
+  var AUTO_DOUBLE_JUMP_KEY = "autoDoubleJump";
+  var DIFFICULTY_KEY = "difficulty";
+  var CHARACTER_KEY = "character";
+  var UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
+  var STORY_SEEN_KEY = "storySeen";
+  var ENDLESS_BEST_KEY = "endlessBest";
+  function loadEndlessBest() {
+    try {
+      return restoreEndlessBest(platform.getStorageSync(ENDLESS_BEST_KEY));
+    } catch {
+      return null;
+    }
+  }
+  function saveEndlessBest(best) {
+    try {
+      platform.setStorageSync(ENDLESS_BEST_KEY, best);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u65E0\u5C3D\u7EAA\u5F55\u5931\u8D25", error);
+    }
+  }
+  function loadStorySeen() {
+    try {
+      return restoreStorySeen(platform.getStorageSync(STORY_SEEN_KEY));
+    } catch {
+      return restoreStorySeen();
+    }
+  }
+  function saveStorySeen(seen) {
+    try {
+      platform.setStorageSync(STORY_SEEN_KEY, [...seen]);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u5267\u60C5\u8BB0\u5F55\u5931\u8D25", error);
+    }
+  }
+  function loadCharacters(progress2) {
+    try {
+      return restoreCharacters(
+        progress2,
+        platform.getStorageSync(CHARACTER_KEY),
+        platform.getStorageSync(UNLOCKED_CHARACTERS_KEY)
+      );
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u89D2\u8272\u5B58\u6863\u5931\u8D25", error);
+      return restoreCharacters(progress2);
+    }
+  }
+  function saveCharacters(progress2) {
+    try {
+      platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, progress2.unlockedCharacters);
+      platform.setStorageSync(CHARACTER_KEY, progress2.character);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u89D2\u8272\u5B58\u6863\u5931\u8D25", error);
+    }
+  }
+  function loadControlScheme() {
+    try {
+      return platform.getStorageSync(CONTROL_SCHEME_KEY) === "wheel" ? "wheel" : "drag";
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u64CD\u63A7\u8BBE\u7F6E\u5931\u8D25", error);
+      return "drag";
+    }
+  }
+  function loadDifficulty() {
+    try {
+      return platform.getStorageSync(DIFFICULTY_KEY) === "easy" ? "easy" : "normal";
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u96BE\u5EA6\u8BBE\u7F6E\u5931\u8D25", error);
+      return "normal";
+    }
+  }
+  function saveDifficulty(difficulty2) {
+    try {
+      platform.setStorageSync(DIFFICULTY_KEY, difficulty2);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u96BE\u5EA6\u8BBE\u7F6E\u5931\u8D25", error);
+    }
+  }
+  function saveControlScheme(scheme) {
+    try {
+      platform.setStorageSync(CONTROL_SCHEME_KEY, scheme);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u64CD\u63A7\u8BBE\u7F6E\u5931\u8D25", error);
+    }
+  }
+  function loadDragSensitivity() {
+    try {
+      const saved = platform.getStorageSync(DRAG_SENSITIVITY_KEY);
+      if (saved === "low" || saved === "mid" || saved === "high") return saved;
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u62D6\u52A8\u7075\u654F\u5EA6\u5931\u8D25", error);
+    }
+    return DEFAULT_DRAG_SENSITIVITY;
+  }
+  function saveDragSensitivity(sensitivity) {
+    try {
+      platform.setStorageSync(DRAG_SENSITIVITY_KEY, sensitivity);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u62D6\u52A8\u7075\u654F\u5EA6\u5931\u8D25", error);
+    }
+  }
+  function loadAutoDoubleJump() {
+    try {
+      return platform.getStorageSync(AUTO_DOUBLE_JUMP_KEY) !== false;
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3\u8BBE\u7F6E\u5931\u8D25", error);
+      return true;
+    }
+  }
+  function saveAutoDoubleJump(enabled) {
+    try {
+      platform.setStorageSync(AUTO_DOUBLE_JUMP_KEY, enabled);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3\u8BBE\u7F6E\u5931\u8D25", error);
+    }
+  }
+  function loadProgress() {
+    try {
+      return restoreProgress(platform.getStorageSync(PROGRESS_KEY));
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u5173\u5361\u5B58\u6863\u5931\u8D25", error);
+      return restoreProgress();
+    }
+  }
+  function saveProgress(progress2) {
+    try {
+      platform.setStorageSync(PROGRESS_KEY, progress2);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u5173\u5361\u5B58\u6863\u5931\u8D25", error);
+    }
+  }
+
+  // minigame/src/platform/story.ts
+  var STORY_LOAD_TIMEOUT_MS = 3e3;
+  var packageLoad;
+  function preloadStoryPackage() {
+    packageLoad != null ? packageLoad : packageLoad = new Promise((resolve) => {
+      if (!platform.loadSubpackage) return resolve(false);
+      loadObservedSubpackage({ name: "story", success: () => resolve(true), fail: () => resolve(false) });
+    }).catch(() => false).then((loaded) => {
+      if (!loaded) packageLoad = void 0;
+      return loaded;
+    });
+    return packageLoad;
+  }
+  async function loadStoryImage(id) {
+    let timeout;
+    let expired = false;
+    const deadline = new Promise((resolve) => {
+      timeout = setTimeout(() => {
+        expired = true;
+        resolve(null);
+      }, STORY_LOAD_TIMEOUT_MS);
+    });
+    const image2 = preloadStoryPackage().then((loaded) => {
+      if (!loaded || expired) return null;
+      return new Promise((resolve) => {
+        const sprite = platform.createImage();
+        sprite.onload = () => resolve(sprite);
+        sprite.onerror = () => resolve(null);
+        sprite.src = `subpkg_story/${STORIES[id].image}`;
+      });
+    }).catch(() => null);
+    try {
+      return await Promise.race([image2, deadline]);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  async function playUnseenStories(ids, seen, play) {
+    for (const id of ids) {
+      if (seen.has(id)) continue;
+      const image2 = await loadStoryImage(id);
+      if (!image2) return;
+      await play(id, image2);
+      seen.add(id);
+      saveStorySeen(seen);
+    }
   }
 
   // minigame/src/scenes/endlessResult.ts
@@ -6130,6 +6225,7 @@
   var controls = new Controller(loadControlScheme(), loadAutoDoubleJump(), loadDragSensitivity());
   var audio = createAudio();
   var devKeyboard = useDevKeyboard();
+  var diagnosticBuild = showPackageDiagnostics();
   var _a, _b;
   var devBuild = ((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion) === "develop" || devKeyboard;
   var progress = loadProgress();
@@ -6550,7 +6646,6 @@
     var _a3, _b3, _c;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const pressedAt = Date.now();
     const active = activeScene();
     if (active === "story") {
       context.fillStyle = "#171c44";
@@ -6613,6 +6708,7 @@
       art.sprite(context, "ui_bubble", screen.story.x, screen.story.y, screen.story.size);
       text(context, "\u6545\u4E8B", screen.story.x, screen.story.y, 29);
       drawDifficultySetting(context, art, screen.difficulty, difficulty, screen.difficulty.height);
+      if (diagnosticBuild) drawDiagnostics(context, audio.musicDebug);
       if (controlPanel) {
         context.fillStyle = "rgba(23,28,68,0.38)";
         context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);

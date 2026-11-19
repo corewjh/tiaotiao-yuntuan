@@ -1,3 +1,4 @@
+import { loadObservedSubpackage } from "./diagnostics.ts";
 import type { WorldSound } from "../core/types.ts";
 import { platform } from "./wx.ts";
 import type { AudioContext } from "./wx.ts";
@@ -21,7 +22,7 @@ function loadBgmPackage() {
       resolve(false);
       return;
     }
-    platform.loadSubpackage({ name: "bgm", success: () => resolve(true), fail: () => resolve(false) });
+    loadObservedSubpackage({ name: "bgm", success: () => resolve(true), fail: () => resolve(false) });
   }).catch(() => false).then(loaded => {
     if (!loaded) bgmPackage = undefined;
     return loaded;
@@ -42,22 +43,31 @@ export function createAudio() {
   let musicEnabled = platform.getStorageSync(MUSIC_KEY) !== false;
   let track: Track = "title";
   let foreground = true;
+  let playbackState = "静音";
+  bgm.onPlay?.(() => { playbackState = "播放中"; });
+  bgm.onPause?.(() => { playbackState = "已暂停"; });
+  bgm.onStop?.(() => { playbackState = "已停止"; });
+  bgm.onError(() => { playbackState = "失败"; });
 
   async function setMusic(next: Track) {
     try {
       if (track !== next) {
         track = next;
-        if (bgm.src) bgm.stop();
+        if (bgm.src) { playbackState = "已停止"; bgm.stop(); }
       }
       if (!musicEnabled || !foreground) return;
       // TODO(verify): Check subpackage BGM playback and silent entry after a download failure on device.
-      if (next !== "morning" && !await loadBgmPackage()) return;
+      if (next !== "morning") {
+        playbackState = "等待分包";
+        if (!await loadBgmPackage()) { playbackState = "分包失败 / 静音"; return; }
+      }
       if (track !== next || !musicEnabled || !foreground) return;
       const src = `${next === "morning" ? "audio" : "subpkg_bgm"}/bgm_${next}.mp3`;
       const changed = bgm.src !== src;
       if (changed) bgm.src = src;
-      if (changed || bgm.paused) bgm.play();
+      if (changed || bgm.paused) { playbackState = "请求播放"; bgm.play(); }
     } catch (error) {
+      playbackState = "失败";
       console.warn("背景音乐播放失败", error);
     }
   }
@@ -74,6 +84,11 @@ export function createAudio() {
 
   return {
     get musicEnabled() { return musicEnabled; },
+    get musicDebug() {
+      return { requested: track, current: bgm.src?.match(/bgm_(\w+)\.mp3$/)?.[1] ?? "无",
+        state: !musicEnabled ? "音乐关闭" : !foreground ? "后台暂停"
+          : playbackState === "失败" ? playbackState : bgm.src && bgm.paused === false ? "播放中" : playbackState };
+    },
     setMusic,
     startMusic() {
       foreground = true;
