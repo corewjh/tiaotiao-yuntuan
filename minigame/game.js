@@ -5806,8 +5806,8 @@
   // minigame/src/scenes/resultFx.ts
   var RESULT_FX = { crownInterval: 350, crownPeak: 1.3, flash: 450, stars: 12 };
   var CROWN_SOUNDS = ["medal_1", "medal_2", "medal_3"];
-  function createResultFx() {
-    return { time: 0, crownTime: 0, rollingFinished: false, emitted: 0, skipped: false, friendPending: false };
+  function createResultFx(character = 0) {
+    return { character, time: 0, crownTime: 0, rollingFinished: false, emitted: 0, skipped: false, friendPending: false };
   }
   function resultCrownsReady(fx, score) {
     return !isScoreRolling(score) && (fx.skipped || fx.rollingFinished && fx.crownTime >= score.crowns * RESULT_FX.crownInterval);
@@ -5830,7 +5830,134 @@
     fx.emitted = score.crowns;
   }
 
+  // minigame/src/core/types.ts
+  var NO_INPUT = {
+    heldL: false,
+    heldR: false,
+    pressL: false,
+    pressR: false,
+    pressJump: null
+  };
+
+  // minigame/src/scenes/victory.ts
+  var VICTORY = { duration: 1800, fade: 250, zoom: 1.1, particles: 28 };
+  function beginVictory(world2) {
+    if (world2.endless || !world2.sounds.includes("clear")) return null;
+    return { elapsed: 0, character: world2.character, boss: world2.arena !== null };
+  }
+  function advanceVictory(victory2, elapsed, world2) {
+    if (!world2.paused) victory2.elapsed = Math.min(VICTORY.duration, victory2.elapsed + Math.max(0, elapsed));
+    return victory2.elapsed >= VICTORY.duration && world2.settlement !== null;
+  }
+  function skipVictory(world2) {
+    for (let i = 0; i < FINISH_FRAMES && world2.result === "finishing"; i++) stepWorld(world2, NO_INPUT);
+  }
+
+  // minigame/src/render/victory.ts
+  function victoryPose(time, duration) {
+    const phase = Math.min(1, Math.max(0, time / duration));
+    const airborne = Math.min(1, phase / 0.72);
+    const landing = Math.max(0, 1 - Math.abs(phase - 0.76) / 0.1);
+    return {
+      lift: Math.sin(airborne * Math.PI) * 110,
+      rotation: airborne * Math.PI * 2,
+      sx: 1 + landing * 0.2,
+      sy: 1 - landing * 0.18,
+      rising: phase < 0.35
+    };
+  }
+  function drawVictoryCharacter(ctx2, art2, character, time, duration, x, y, width, liftScale = 1) {
+    const pose = victoryPose(time, duration);
+    const prefix = character === 0 ? "player" : `p${character}`;
+    const frame2 = `${prefix}_${pose.rising ? "rise" : "fall"}_${Math.floor(time / 120) % 2}`;
+    ctx2.save();
+    ctx2.translate(x, y - pose.lift * liftScale - width * 0.55);
+    ctx2.scale(pose.sx, pose.sy);
+    ctx2.rotate(pose.rotation);
+    art2.sprite(ctx2, frame2, 0, width * 0.55, width);
+    ctx2.restore();
+  }
+  function drawVictory(ctx2, art2, cue, tone) {
+    const progress2 = Math.min(1, cue.elapsed / VICTORY.duration);
+    const center = DESIGN_WIDTH / 2;
+    const zoom = 1 + (VICTORY.zoom - 1) * progress2;
+    ctx2.save();
+    ctx2.translate(center, DESIGN_HEIGHT / 2);
+    ctx2.scale(zoom, zoom);
+    ctx2.translate(-center, -DESIGN_HEIGHT / 2);
+    art2.background(ctx2, tone, -48, -64, DESIGN_WIDTH + 96, DESIGN_HEIGHT + 128);
+    art2.sprite(ctx2, `bg_${tone}_clouds`, 0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+    art2.sprite(ctx2, "plat_goal", center, 640, 300);
+    drawVictoryCharacter(ctx2, art2, cue.character, cue.elapsed, VICTORY.duration, center, 642, 150);
+    for (let i = 0; i < VICTORY.particles; i++) {
+      const angle2 = i * 2.39996;
+      const radius = 80 + progress2 * (140 + i % 5 * 24);
+      const x = center + Math.cos(angle2) * radius;
+      const y = 450 + Math.sin(angle2) * radius + progress2 * progress2 * 170;
+      ctx2.save();
+      ctx2.translate(x, y);
+      ctx2.rotate(angle2 + progress2 * 3);
+      ctx2.globalAlpha = Math.max(0, 1 - progress2 * 0.65);
+      art2.sprite(ctx2, i % 2 ? "fx_star_0" : "medal_0", 0, 0, 15 + i % 4 * 4);
+      ctx2.restore();
+    }
+    const enter = Math.min(1, cue.elapsed / 300);
+    const pop = enter < 0.7 ? enter / 0.7 * 1.2 : 1.2 - (enter - 0.7) / 0.3 * 0.2;
+    ctx2.save();
+    ctx2.translate(center, 290);
+    ctx2.scale(pop, pop);
+    text(ctx2, cue.boss ? "\u51FB\u8D25\uFF01" : "\u767B\u9876\uFF01", 0, 4, 70, "#171c44");
+    text(ctx2, cue.boss ? "\u51FB\u8D25\uFF01" : "\u767B\u9876\uFF01", 0, 0, 67, "#fff8c7");
+    ctx2.restore();
+    ctx2.restore();
+    ctx2.save();
+    ctx2.globalAlpha = Math.max(0, (cue.elapsed - VICTORY.duration + VICTORY.fade) / VICTORY.fade);
+    ctx2.fillStyle = "#ffffff";
+    ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+    ctx2.restore();
+  }
+
   // minigame/src/render/resultFx.ts
+  var CELEBRATION = { particles: 28, loop: 1200, characterWidth: 68, liftScale: 0.24 };
+  function drawResultBackdrop(ctx2, art2, time) {
+    ctx2.save();
+    ctx2.globalAlpha = 0.38;
+    for (let i = 0; i < CELEBRATION.particles; i++) {
+      const x = (i * 137.51 + Math.sin(time / 1200 + i) * 24) % 768;
+      const y = (i * 83 + time * (0.025 + i % 4 * 6e-3)) % 1080 - 28;
+      ctx2.save();
+      ctx2.translate(x, y);
+      ctx2.rotate(i + time / 1600);
+      art2.sprite(ctx2, "fx_star_0", 0, 0, 13 + i % 3 * 4);
+      ctx2.restore();
+    }
+    ctx2.restore();
+  }
+  function drawResultShine(ctx2, time, titleY) {
+    ctx2.save();
+    ctx2.beginPath();
+    ctx2.rect(284, titleY - 30, 200, 60);
+    ctx2.clip();
+    ctx2.globalAlpha = 0.22;
+    ctx2.fillStyle = "#ffffff";
+    ctx2.translate(180 + time % 2600 / 2600 * 420, titleY);
+    ctx2.rotate(-0.3);
+    ctx2.fillRect(-15, -45, 30, 90);
+    ctx2.restore();
+  }
+  function drawResultCharacter(ctx2, art2, fx, panelBottom) {
+    drawVictoryCharacter(
+      ctx2,
+      art2,
+      fx.character,
+      fx.time % CELEBRATION.loop,
+      CELEBRATION.loop,
+      384,
+      panelBottom + 128,
+      CELEBRATION.characterWidth,
+      CELEBRATION.liftScale
+    );
+  }
   function crownScale(age) {
     const t = Math.max(0, Math.min(1, age / RESULT_FX.crownInterval));
     return t < 0.55 ? t / 0.55 * RESULT_FX.crownPeak : RESULT_FX.crownPeak - (t - 0.55) / 0.45 * (RESULT_FX.crownPeak - 1);
@@ -5936,6 +6063,10 @@
       ];
     }
     return [CLEAR_RETRY, { action: clear.continuation, label: "back_select", x: 538, y: 780, w: 254 }];
+  }
+  function clearPanelHeight(threeButtons, newFriend, friendLine) {
+    if (threeButtons) return friendLine ? 805 : newFriend === void 0 ? 700 : 765;
+    return friendLine ? 782 : newFriend === void 0 ? 668 : 726;
   }
   function inBubble(x, y, bubble) {
     return Math.hypot(x - bubble.x, y - bubble.y) <= bubble.size / 2;
@@ -6110,8 +6241,10 @@
       const at = (compact, original) => threeButtons ? compact : original;
       const newFriend = clear.fx ? resultCrownsReady(clear.fx, settlement) ? settlement.newFriend : void 0 : visibleNewFriend(settlement);
       const friendLine = newFriend === void 0 ? void 0 : clear.friendLine;
-      art2.panel(ctx2, 61, 207, 646, threeButtons ? friendLine ? 805 : newFriend === void 0 ? 700 : 765 : friendLine ? 782 : newFriend === void 0 ? 668 : 726);
+      if (clear.fx) drawResultBackdrop(ctx2, art2, clear.fx.time);
+      art2.panel(ctx2, 61, 207, 646, clearPanelHeight(threeButtons, newFriend, friendLine));
       art2.sprite(ctx2, "txt_clear", CENTER3, at(276, 297));
+      if (clear.fx) drawResultShine(ctx2, clear.fx.time, at(276, 297));
       art2.sprite(ctx2, "txt_process_score", 221, at(362, 396));
       text(ctx2, String(settlement.processScore), 522, at(362, 396), 33);
       art2.sprite(ctx2, "txt_medal_bonus", 221, at(424, 462));
@@ -6145,6 +6278,11 @@
       if (endless && scene2 === "paused" && b.action === "retry") text(ctx2, "\u518D\u6765\u4E00\u5C40", b.x, b.y, 34);
       else art2.sprite(ctx2, `txt_${b.label}`, b.x, b.y);
     }
+    if (scene2 === "clear" && (clear == null ? void 0 : clear.fx)) {
+      const friend = resultCrownsReady(clear.fx, clear.settlement) ? clear.settlement.newFriend : void 0;
+      const height = clearPanelHeight(typeof clear.continuation === "number", friend, friend === void 0 ? void 0 : clear.friendLine);
+      drawResultCharacter(ctx2, art2, clear.fx, 207 + height);
+    }
   }
   function drawLoading(ctx2, art2, scene2, canRetryLoad = false) {
     const frame2 = scene2 === "loading" ? "txt_loading" : "txt_load_error";
@@ -6156,15 +6294,6 @@
       art2.sprite(ctx2, `txt_${LOAD_RETRY.label}`, LOAD_RETRY.x, LOAD_RETRY.y);
     }
   }
-
-  // minigame/src/core/types.ts
-  var NO_INPUT = {
-    heldL: false,
-    heldR: false,
-    pressL: false,
-    pressR: false,
-    pressJump: null
-  };
 
   // minigame/src/scenes/play.ts
   function stepPlay(world2, controls2, inputLocked = false) {
@@ -6297,84 +6426,6 @@
     if (failed) text(ctx2, "\u52A0\u8F7D\u5931\u8D25", CENTER4, 852, 29);
     art2.panel(ctx2, BACK2.x, BACK2.y, BACK2.width, BACK2.height, "ui_btn_secondary");
     text(ctx2, "\u8FD4\u56DE", CENTER4, BACK2.y + BACK2.height / 2, 33);
-  }
-
-  // minigame/src/scenes/victory.ts
-  var VICTORY = { duration: 1800, fade: 250, zoom: 1.1, particles: 28 };
-  function beginVictory(world2) {
-    if (world2.endless || !world2.sounds.includes("clear")) return null;
-    return { elapsed: 0, character: world2.character, boss: world2.arena !== null };
-  }
-  function advanceVictory(victory2, elapsed, world2) {
-    if (!world2.paused) victory2.elapsed = Math.min(VICTORY.duration, victory2.elapsed + Math.max(0, elapsed));
-    return victory2.elapsed >= VICTORY.duration && world2.settlement !== null;
-  }
-  function skipVictory(world2) {
-    for (let i = 0; i < FINISH_FRAMES && world2.result === "finishing"; i++) stepWorld(world2, NO_INPUT);
-  }
-
-  // minigame/src/render/victory.ts
-  function victoryPose(time, duration) {
-    const phase = Math.min(1, Math.max(0, time / duration));
-    const airborne = Math.min(1, phase / 0.72);
-    const landing = Math.max(0, 1 - Math.abs(phase - 0.76) / 0.1);
-    return {
-      lift: Math.sin(airborne * Math.PI) * 110,
-      rotation: airborne * Math.PI * 2,
-      sx: 1 + landing * 0.2,
-      sy: 1 - landing * 0.18,
-      rising: phase < 0.35
-    };
-  }
-  function drawVictoryCharacter(ctx2, art2, character, time, duration, x, y, width) {
-    const pose = victoryPose(time, duration);
-    const prefix = character === 0 ? "player" : `p${character}`;
-    const frame2 = `${prefix}_${pose.rising ? "rise" : "fall"}_${Math.floor(time / 120) % 2}`;
-    ctx2.save();
-    ctx2.translate(x, y - pose.lift);
-    ctx2.scale(pose.sx, pose.sy);
-    ctx2.rotate(pose.rotation);
-    art2.sprite(ctx2, frame2, 0, 0, width);
-    ctx2.restore();
-  }
-  function drawVictory(ctx2, art2, cue, tone) {
-    const progress2 = Math.min(1, cue.elapsed / VICTORY.duration);
-    const center = DESIGN_WIDTH / 2;
-    const zoom = 1 + (VICTORY.zoom - 1) * progress2;
-    ctx2.save();
-    ctx2.translate(center, DESIGN_HEIGHT / 2);
-    ctx2.scale(zoom, zoom);
-    ctx2.translate(-center, -DESIGN_HEIGHT / 2);
-    art2.background(ctx2, tone, -48, -64, DESIGN_WIDTH + 96, DESIGN_HEIGHT + 128);
-    art2.sprite(ctx2, `bg_${tone}_clouds`, 0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
-    art2.sprite(ctx2, "plat_goal", center, 640, 300);
-    drawVictoryCharacter(ctx2, art2, cue.character, cue.elapsed, VICTORY.duration, center, 642, 150);
-    for (let i = 0; i < VICTORY.particles; i++) {
-      const angle2 = i * 2.39996;
-      const radius = 80 + progress2 * (140 + i % 5 * 24);
-      const x = center + Math.cos(angle2) * radius;
-      const y = 450 + Math.sin(angle2) * radius + progress2 * progress2 * 170;
-      ctx2.save();
-      ctx2.translate(x, y);
-      ctx2.rotate(angle2 + progress2 * 3);
-      ctx2.globalAlpha = Math.max(0, 1 - progress2 * 0.65);
-      art2.sprite(ctx2, i % 2 ? "fx_star_0" : "medal_0", 0, 0, 15 + i % 4 * 4);
-      ctx2.restore();
-    }
-    const enter = Math.min(1, cue.elapsed / 300);
-    const pop = enter < 0.7 ? enter / 0.7 * 1.2 : 1.2 - (enter - 0.7) / 0.3 * 0.2;
-    ctx2.save();
-    ctx2.translate(center, 290);
-    ctx2.scale(pop, pop);
-    text(ctx2, cue.boss ? "\u51FB\u8D25\uFF01" : "\u767B\u9876\uFF01", 0, 4, 70, "#171c44");
-    text(ctx2, cue.boss ? "\u51FB\u8D25\uFF01" : "\u767B\u9876\uFF01", 0, 0, 67, "#fff8c7");
-    ctx2.restore();
-    ctx2.restore();
-    ctx2.save();
-    ctx2.globalAlpha = Math.max(0, (cue.elapsed - VICTORY.duration + VICTORY.fade) / VICTORY.fade);
-    ctx2.fillStyle = "#ffffff";
-    ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
-    ctx2.restore();
   }
 
   // minigame/src/index.ts
@@ -6555,7 +6606,7 @@
     var _a3;
     if (scene !== "playing" || !world || world.result !== "clear" && world.result !== "gameover") return;
     if (world.result === "clear" && world.settlement) {
-      resultFx = createResultFx();
+      resultFx = createResultFx(world.character);
       recordClear(progress, level.id, world.settlement);
       saveProgress(progress);
       world.settlement.newFriend = unlockCharacter(characters, level.id);

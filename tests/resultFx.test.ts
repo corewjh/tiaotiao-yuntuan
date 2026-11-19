@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { canvasMock } from "./helpers/canvas.ts";
 import { advanceSettlement, fastForwardSettlement, isScoreRolling, scoreOnClear } from "../minigame/src/core/score.ts";
 import { advanceResultFx, createResultFx, resultCrownsReady, RESULT_FX, skipResultFx } from "../minigame/src/scenes/resultFx.ts";
 
@@ -52,7 +53,7 @@ test("new-friend copy waits for the render-time crowns, including after core rev
   score.newFriend = 1;
   fastForwardSettlement(score);
   const sprites: string[] = [];
-  const ctx = { fillText() {}, save() {}, restore() {} } as unknown as CanvasRenderingContext2D;
+  const ctx = canvasMock();
   const art = { panel() {}, sprite(_: unknown, key: string) { sprites.push(key); } } as never;
   const draw = () => {
     sprites.length = 0;

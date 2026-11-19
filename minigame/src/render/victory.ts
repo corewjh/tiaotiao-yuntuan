@@ -15,15 +15,15 @@ export function victoryPose(time: number, duration: number) {
 }
 
 export function drawVictoryCharacter(ctx: CanvasRenderingContext2D, art: Artwork, character: CharacterId,
-                                     time: number, duration: number, x: number, y: number, width: number) {
+                                     time: number, duration: number, x: number, y: number, width: number, liftScale = 1) {
   const pose = victoryPose(time, duration);
   const prefix = character === 0 ? "player" : `p${character}`;
   const frame = `${prefix}_${pose.rising ? "rise" : "fall"}_${Math.floor(time / 120) % 2}`;
   ctx.save();
-  ctx.translate(x, y - pose.lift);
+  ctx.translate(x, y - pose.lift * liftScale - width * 0.55);
   ctx.scale(pose.sx, pose.sy);
   ctx.rotate(pose.rotation);
-  art.sprite(ctx, frame, 0, 0, width);
+  art.sprite(ctx, frame, 0, width * 0.55, width);
   ctx.restore();
 }
 

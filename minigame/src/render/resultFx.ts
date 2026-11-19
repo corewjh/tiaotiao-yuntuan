@@ -3,6 +3,43 @@ import { RESULT_FX } from "../scenes/resultFx.ts";
 import type { ResultFx } from "../scenes/resultFx.ts";
 import type { Artwork } from "./artwork.ts";
 import { drawCrowns } from "./renderer.ts";
+import { drawVictoryCharacter } from "./victory.ts";
+
+// TODO(verify): Keep the 28 faint background particles and 1.2 s celebration loop light on device.
+export const CELEBRATION = { particles: 28, loop: 1200, characterWidth: 68, liftScale: 0.24 } as const;
+
+export function drawResultBackdrop(ctx: CanvasRenderingContext2D, art: Artwork, time: number) {
+  ctx.save();
+  ctx.globalAlpha = 0.38;
+  for (let i = 0; i < CELEBRATION.particles; i++) {
+    const x = (i * 137.51 + Math.sin(time / 1200 + i) * 24) % 768;
+    const y = (i * 83 + time * (0.025 + i % 4 * 0.006)) % 1080 - 28;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(i + time / 1600);
+    art.sprite(ctx, "fx_star_0", 0, 0, 13 + i % 3 * 4);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+export function drawResultShine(ctx: CanvasRenderingContext2D, time: number, titleY: number) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(284, titleY - 30, 200, 60);
+  ctx.clip();
+  ctx.globalAlpha = 0.22;
+  ctx.fillStyle = "#ffffff";
+  ctx.translate(180 + time % 2600 / 2600 * 420, titleY);
+  ctx.rotate(-0.3);
+  ctx.fillRect(-15, -45, 30, 90);
+  ctx.restore();
+}
+
+export function drawResultCharacter(ctx: CanvasRenderingContext2D, art: Artwork, fx: Readonly<ResultFx>, panelBottom: number) {
+  drawVictoryCharacter(ctx, art, fx.character, fx.time % CELEBRATION.loop, CELEBRATION.loop,
+    384, panelBottom + 128, CELEBRATION.characterWidth, CELEBRATION.liftScale);
+}
 
 export function crownScale(age: number) {
   const t = Math.max(0, Math.min(1, age / RESULT_FX.crownInterval));

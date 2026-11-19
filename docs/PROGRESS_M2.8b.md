@@ -11,7 +11,7 @@
 - 表现参数均标 TODO(verify)。目标演出 1800 ms，普通关等待原有 33 tick 的 finishing 完成，通常总长约 1980 ms；白闪 250 ms；推近 1.1 倍；落地横向 1.2、纵向 0.82；标题弹出峰值 1.2 倍；28 个粒子。
 - 修改 `index.ts`、`scenes/play.ts`、`scenes/menu.ts`，新增 `scenes/victory.ts`、`render/victory.ts`、`tests/victory.test.ts`。
 - 检查通过，195/195 测试、typecheck、build、size；主包 **3,337,675 字节**。
-- 第 1 块完成，下一步为结算王冠递进动画。
+- 第 1 块已提交并推送 `b492331`，下一步为结算王冠递进动画。
 
 ## 第 2 块 王冠递进
 
@@ -20,4 +20,14 @@
 - TODO(verify) 每顶间隔 350 ms、峰值 1.3 倍、三冠闪光 450 ms、持续呼吸 ±2.5%；单次王冠星点上限 12。
 - 新增 `tests/resultFx.test.ts` 检查声效顺序、渲染时间、快进、新伙伴显示时机及结算字段保持原值。
 - 检查通过，198/198 测试、typecheck、build、size；主包 **3,341,657 字节**。
-- 第 2 块完成，下一步为结算页胜利氛围与角色动作。
+- 第 2 块已提交并推送 `2b912a4`，下一步为结算页胜利氛围与角色动作。
+
+## 第 3 块 结算庆祝与角色动作
+
+- 过关结算面板背后持续飘落 28 个低透明度星点，标题窄光带扫过。与单顶王冠的 12 个星点合计不超过 40。
+- 面板下方按当前出战角色绘制现有帧，围绕身体中心转身、跳跃与落地回弹，延续 `render/victory.ts` 的动作实现。
+- 修改 `render/resultFx.ts`、`render/victory.ts`、`scenes/resultFx.ts`、`scenes/menu.ts`、`index.ts`；新增 `tests/celebration.test.ts`。
+- TODO(verify) 动作周期 1200 ms，角色宽 68 px，跳高缩放 0.24（26.4 px），落地缩放横 1.2 / 纵 0.82。角色脚底位于面板底边下 128 px，标题扫光周期 2600 ms / 透明度 0.22，背景星点透明度 0.38。
+- 经需求方确认，补齐第 2 块新测试的 Canvas mock，抽成 `tests/helpers/canvas.ts`，第 3–5 块共用。保留原断言与条件跳过逻辑。
+- 200/200 测试、typecheck、build、size 全过；主包 **3,343,639 字节**。本机有 reference 二进制，原条件跳过项也实际执行通过，所以当前 skipped 为 0。
+- 第 3 块完成，下一步为第 4 块说明卡与第 5 块特技提示。

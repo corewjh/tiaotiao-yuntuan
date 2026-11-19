@@ -1,11 +1,12 @@
 import { isScoreRolling } from "../core/score.ts";
-import type { Settlement } from "../core/types.ts";
+import type { CharacterId, Settlement } from "../core/types.ts";
 
 // TODO(verify): Review crown spacing, bounce and three-crown flash on device.
 export const RESULT_FX = { crownInterval: 350, crownPeak: 1.3, flash: 450, stars: 12 } as const;
 export const CROWN_SOUNDS = ["medal_1", "medal_2", "medal_3"] as const;
 export type CrownSound = typeof CROWN_SOUNDS[number];
 export interface ResultFx {
+  character: CharacterId;
   time: number;
   crownTime: number;
   rollingFinished: boolean;
@@ -14,8 +15,8 @@ export interface ResultFx {
   friendPending: boolean;
 }
 
-export function createResultFx(): ResultFx {
-  return { time: 0, crownTime: 0, rollingFinished: false, emitted: 0, skipped: false, friendPending: false };
+export function createResultFx(character: CharacterId = 0): ResultFx {
+  return { character, time: 0, crownTime: 0, rollingFinished: false, emitted: 0, skipped: false, friendPending: false };
 }
 
 export function resultCrownsReady(fx: Readonly<ResultFx>, score: Readonly<Settlement>) {

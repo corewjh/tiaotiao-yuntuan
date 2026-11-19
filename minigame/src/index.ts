@@ -193,7 +193,7 @@ function activeScene(): Scene {
 function finishLevel() {
   if (scene !== "playing" || !world || (world.result !== "clear" && world.result !== "gameover")) return;
   if (world.result === "clear" && world.settlement) {
-    resultFx = createResultFx();
+    resultFx = createResultFx(world.character);
     recordClear(progress, level.id, world.settlement);
     saveProgress(progress);
     world.settlement.newFriend = unlockCharacter(characters, level.id);
