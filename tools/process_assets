@@ -374,7 +374,7 @@ def build():
     aliases = {name: entry["reuse"] for name, entry in entries.items() if "reuse" in entry}
     missing = [
         name for name in entries
-        if name not in aliases and entries[name].get("kind") not in ("vector", "text", "checkpoint_flag")
+        if name not in aliases and entries[name].get("kind") not in ("vector", "text", "checkpoint_flag", "processed")
         and not (ART / "source" / f"{name}.png").is_file()
     ]
     if missing:
@@ -388,6 +388,9 @@ def build():
             continue
         if kind == "text":
             groups["ui"][name] = text_sprite(name, entry)
+            continue
+        if kind == "processed":
+            groups["gameplay"][name] = open_rgba(ROOT / entry["source"])
             continue
         image = open_rgba(ART / "source" / f"{name}.png")
         size = tuple(entry["size"])
@@ -441,6 +444,35 @@ def update_ui_logo():
     ui = frames("atlas_ui")
     title_art(gameplay, ui).save(ART / "ui_title_preview.png", optimize=True)
     print("Replaced ui_logo in place; atlas_ui.json and all other frames retain their coordinates")
+
+
+def update_rings():
+    """Append resized ring frames once; preserve every unrelated frame rectangle and pixel."""
+    entries = json.loads((ART / "prompts.json").read_text(encoding="utf-8"))["assets"]
+    names = ["ring_boost", "ring_score", *[f"ring_score_break_{i}" for i in range(3)]]
+    metadata_path = OUTPUT / "atlas_main.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    path = OUTPUT / metadata["image"]
+    atlas = open_rgba(path)
+    sprites = {name: open_rgba(ROOT / entries[name]["source"]) for name in names}
+    frames = metadata["frames"]
+    if any(sprites[name].size != (frames[name]["rect"]["w"], frames[name]["rect"]["h"]) for name in names):
+        extra, updated = pack_atlas(sprites, entries, width=atlas.width)
+        combined = Image.new("RGBA", (atlas.width, atlas.height + extra.height))
+        combined.paste(atlas)
+        combined.paste(extra, (0, atlas.height))
+        for name, frame in updated.items():
+            frame["rect"]["y"] += atlas.height
+            frames[name] = frame
+        atlas = combined
+    else:
+        for name, image in sprites.items():
+            r = frames[name]["rect"]
+            atlas.paste(image, (r["x"], r["y"]))
+    atlas.save(path, optimize=True)
+    metadata["size"] = list(atlas.size)
+    metadata_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    print("Updated five ring frames; all other atlas_main coordinates unchanged")
 
 
 def build_m2_backgrounds(output):
@@ -581,6 +613,7 @@ if __name__ == "__main__":
     modes.add_argument("--backgrounds-m2", choices=("review", "install"),
                        help="Create the M2.1 background review sheet or install the approved assets.")
     modes.add_argument("--ui-text", nargs="+", help="Render selected text sprites into the existing UI atlas.")
+    modes.add_argument("--rings", action="store_true", help="Install prepared ring art without moving other frames.")
     modes.add_argument("--ui-logo", action="store_true", help="Replace logo in place and refresh title preview.")
     modes.add_argument("--boss", action="store_true", help="Pack the Boss art into art/boss for review.")
     modes.add_argument("--characters", action="store_true", help="Pack character art into its own atlas and review sheet.")
@@ -591,6 +624,8 @@ if __name__ == "__main__":
             build_m2_backgrounds(output)
         elif args.ui_text:
             update_ui_text(args.ui_text)
+        elif args.rings:
+            update_rings()
         elif args.ui_logo:
             update_ui_logo()
         elif args.boss:

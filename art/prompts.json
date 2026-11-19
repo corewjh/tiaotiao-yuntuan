@@ -149,14 +149,16 @@
     },
     "ring_boost": {
       "size": [
-        144,
-        56
+        214,
+        68
       ],
       "anchor": [
-        72,
-        28
+        107,
+        34
       ],
-      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the sole visual style reference. Match its smooth deep navy outline (#171c44), upper-left painted highlights and flat pastel colors with limited rounded shading. Draw only the named object, with real transparent alpha around it and in open areas. Keep details legible when viewed at the final target size. One wide open luminous orange-red elliptical boost ring seen from slightly above as a horizontal oval. A single large upward-pointing chunky arrow icon in the open middle, with orange rim and bright yellow center. Keep the rest of the interior fully transparent. Avoid fine rays or little particles. Design target 144 × 56 px (width × height). Compose to target proportions, with enough margin for a clean cutout. Do not skew or stretch. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture."
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached icon_1024.png as the sole visual style reference. Match its smooth deep navy outline (#171c44), upper-left painted highlights and flat pastel colors with limited rounded shading. Draw only the named object, with real transparent alpha around it and in open areas. Keep details legible when viewed at the final target size. One wide open luminous orange-red elliptical boost ring seen from slightly above as a horizontal oval. A single large upward-pointing chunky arrow icon in the open middle, with orange rim and bright yellow center. Keep the rest of the interior fully transparent. Avoid fine rays or little particles. Design target 210 × 64 px (width × height). Compose to target proportions, with enough margin for a clean cutout. Do not skew or stretch. No logo, watermarks, words, sheep, wolves, existing IP or photographic texture.",
+      "kind": "processed",
+      "source": "art/m2.8/rings/ring_boost.png"
     },
     "medal_0": {
       "size": [
@@ -421,56 +423,64 @@
     },
     "ring_score": {
       "size": [
-        144,
-        56
+        226,
+        68
       ],
       "anchor": [
-        72,
-        28
+        113,
+        34
       ],
-      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. One bright gold scoring hoop as a horizontally wide flattened oval at a shallow angle. A narrow golden metallic inner lip, darker amber bottom and a deep navy contour with sparse white highlights. Entire center is open transparency. Visually different from the orange boost ring: a simple complete rim with nothing in the middle. Design target 144 × 56 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow."
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. One bright gold scoring hoop as a horizontally wide flattened oval at a shallow angle. A narrow golden metallic inner lip, darker amber bottom and a deep navy contour with sparse white highlights. Entire center is open transparency. Visually different from the orange boost ring: a simple complete rim with nothing in the middle. Design target 222 × 64 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "kind": "processed",
+      "source": "art/m2.8/rings/ring_score.png"
     },
     "ring_score_break_0": {
       "size": [
-        144,
-        56
+        226,
+        68
       ],
       "anchor": [
-        72,
-        28
+        113,
+        34
       ],
-      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Second attachment is the exact gold score ring. First break frame, ring remains virtually complete with two thin fracture marks on its rim opposite one another. Preserve the full ellipse, viewpoint and gold color. Design target 144 × 56 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Second attachment is the exact gold score ring. First break frame, ring remains virtually complete with two thin fracture marks on its rim opposite one another. Preserve the full ellipse, viewpoint and gold color. Design target 222 × 64 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
       "additional_references": [
-        "art/source/ring_score.png"
-      ]
+        "art/m2.8/rings/ring_score.png"
+      ],
+      "kind": "processed",
+      "source": "art/m2.8/rings/ring_score_break_0.png"
     },
     "ring_score_break_1": {
       "size": [
-        144,
-        56
+        226,
+        68
       ],
       "anchor": [
-        72,
-        28
+        113,
+        34
       ],
-      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Second attachment is the exact gold score ring. Second break frame, split into exactly two substantial curved golden arcs with obvious clear breaks, opened up minimally, still roughly forming the wide elliptical layout. No tiny fragments. Design target 144 × 56 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Second attachment is the exact gold score ring. Second break frame, split into exactly two substantial curved golden arcs with obvious clear breaks, opened up minimally, still roughly forming the wide elliptical layout. No tiny fragments. Design target 222 × 64 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
       "additional_references": [
-        "art/source/ring_score.png"
-      ]
+        "art/m2.8/rings/ring_score.png"
+      ],
+      "kind": "processed",
+      "source": "art/m2.8/rings/ring_score_break_1.png"
     },
     "ring_score_break_2": {
       "size": [
-        144,
-        56
+        226,
+        68
       ],
       "anchor": [
-        72,
-        28
+        113,
+        34
       ],
-      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Second attachment is the exact gold score ring. Final break frame, show exactly six chunky short broken segments of the same golden ring spread around the original oval path; clearly separated and still aligned horizontally. No ring loops, glitter or extra particles. Design target 144 × 56 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use the attached art/style/icon_1024.png for the original game’s pastel rendering, smooth approximately #171c44 navy contours, clean silhouettes, upper-left painted glints and cool lower-right shading. No text, marks, watermarks, logos, existing IP, sheep or wolves. Second attachment is the exact gold score ring. Final break frame, show exactly six chunky short broken segments of the same golden ring spread around the original oval path; clearly separated and still aligned horizontally. No ring loops, glitter or extra particles. Design target 222 × 64 px. Keep proportions native and preserve generous transparent margins; keep it readable at phone-game size. No external decoration, ground or cast shadow.",
       "additional_references": [
-        "art/source/ring_score.png"
-      ]
+        "art/m2.8/rings/ring_score.png"
+      ],
+      "kind": "processed",
+      "source": "art/m2.8/rings/ring_score_break_2.png"
     },
     "orb_inv": {
       "size": [
@@ -4530,5 +4540,15 @@
     "source": "art/m2.8/share_background.png",
     "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered. 5:4 WeChat share illustration: original white cloud mascot from icon_1024.png, jumping in center lower half, cloud layers and distant sky island. Quiet top 30% sky reserved for exact existing logo. Important content inside middle 65% width and 75% height; no text. Bright airy turquoise sky. Match reference character and style.",
     "composition": "500x400 base; center crop x50..450 for square 400x400; composite exact art/m2.8/logo_after.png at y38, widths 340 / 320, respectively."
+  },
+  "m28Rings": {
+    "tool": "built-in image_gen",
+    "reference": [
+      "art/style/icon_1024.png",
+      "art/m2.8/rings_before.png"
+    ],
+    "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Redraw a NEW wider flatter horizontal elliptical ring, not a stretch of the old sprite. Boost visible 210x64, orange-red tube and one centered upward yellow arrow of unchanged ~40px width; score visible 222x64, gold/orange tube and white top-left highlight, no arrow. Retain outline thickness and colors. Separate score animation frames: cracked ellipse; two curved halves; six separate curved pieces with small transparent gaps. Keep center and footprint across all frames, inside and outside truly transparent.",
+    "processing": "Crop generated alpha>20 content, downsample each newly drawn sprite to target visible width x64, add 2px transparent guard; centered anchor. No old bitmap stretched.",
+    "finalFracturePrompt": "Exactly six disconnected curved gold pieces, three top and three bottom; full transparent gaps at x33% and x67% on both arcs plus left/right midpoints, each gap at least 8px at final 222x64 scale. No bridges or opaque remnants. Preserve overall ellipse, colors, highlights, navy outlines and center."
   }
 }

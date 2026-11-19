@@ -2360,7 +2360,7 @@
     image: "atlas_main.png",
     size: [
       512,
-      1008
+      1220
     ],
     frames: {
       player_rise_0: {
@@ -2509,14 +2509,14 @@
       },
       ring_boost: {
         rect: {
-          x: 246,
-          y: 230,
-          w: 144,
-          h: 56
+          x: 2,
+          y: 1010,
+          w: 214,
+          h: 68
         },
         anchor: {
-          x: 72,
-          y: 28
+          x: 107,
+          y: 34
         }
       },
       medal_0: {
@@ -2689,50 +2689,50 @@
       },
       ring_score: {
         rect: {
-          x: 294,
-          y: 510,
-          w: 144,
-          h: 56
+          x: 218,
+          y: 1010,
+          w: 226,
+          h: 68
         },
         anchor: {
-          x: 72,
-          y: 28
+          x: 113,
+          y: 34
         }
       },
       ring_score_break_0: {
         rect: {
           x: 2,
-          y: 568,
-          w: 144,
-          h: 56
+          y: 1080,
+          w: 226,
+          h: 68
         },
         anchor: {
-          x: 72,
-          y: 28
+          x: 113,
+          y: 34
         }
       },
       ring_score_break_1: {
         rect: {
-          x: 148,
-          y: 568,
-          w: 144,
-          h: 56
+          x: 230,
+          y: 1080,
+          w: 226,
+          h: 68
         },
         anchor: {
-          x: 72,
-          y: 28
+          x: 113,
+          y: 34
         }
       },
       ring_score_break_2: {
         rect: {
-          x: 294,
-          y: 568,
-          w: 144,
-          h: 56
+          x: 2,
+          y: 1150,
+          w: 226,
+          h: 68
         },
         anchor: {
-          x: 72,
-          y: 28
+          x: 113,
+          y: 34
         }
       },
       orb_inv: {

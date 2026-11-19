@@ -1,0 +1,422 @@
+[
+  {
+    "type": 0,
+    "name": "plat_normal",
+    "hitbox": {
+      "width": 144,
+      "height": 56
+    },
+    "visible": {
+      "left": 0,
+      "top": 0,
+      "right": 144,
+      "bottom": 37,
+      "width": 144,
+      "height": 37
+    },
+    "widthPercent": 0,
+    "heightPercent": -33.9,
+    "over20Percent": true,
+    "decorative": false
+  },
+  {
+    "type": 0,
+    "name": "plat_move",
+    "hitbox": {
+      "width": 144,
+      "height": 56
+    },
+    "visible": {
+      "left": 0,
+      "top": 0,
+      "right": 144,
+      "bottom": 37,
+      "width": 144,
+      "height": 37
+    },
+    "widthPercent": 0,
+    "heightPercent": -33.9,
+    "over20Percent": true,
+    "decorative": false
+  },
+  {
+    "type": 0,
+    "name": "plat_goal",
+    "hitbox": {
+      "width": 144,
+      "height": 56
+    },
+    "visible": {
+      "left": 0,
+      "top": 0,
+      "right": 144,
+      "bottom": 35,
+      "width": 144,
+      "height": 35
+    },
+    "widthPercent": 0,
+    "heightPercent": -37.5,
+    "over20Percent": true,
+    "decorative": false
+  },
+  {
+    "type": 1,
+    "name": "plat_vanish",
+    "hitbox": {
+      "width": 144,
+      "height": 56
+    },
+    "visible": {
+      "left": 0,
+      "top": 0,
+      "right": 144,
+      "bottom": 31,
+      "width": 144,
+      "height": 31
+    },
+    "widthPercent": 0,
+    "heightPercent": -44.6,
+    "over20Percent": true,
+    "decorative": false
+  },
+  {
+    "type": 1,
+    "name": "plat_vanish_0",
+    "hitbox": {
+      "width": 144,
+      "height": 56
+    },
+    "visible": {
+      "left": 0,
+      "top": 0,
+      "right": 144,
+      "bottom": 37,
+      "width": 144,
+      "height": 37
+    },
+    "widthPercent": 0,
+    "heightPercent": -33.9,
+    "over20Percent": true,
+    "decorative": false
+  },
+  {
+    "type": 1,
+    "name": "plat_vanish_1",
+    "hitbox": {
+      "width": 144,
+      "height": 56
+    },
+    "visible": {
+      "left": 1,
+      "top": 0,
+      "right": 143,
+      "bottom": 37,
+      "width": 142,
+      "height": 37
+    },
+    "widthPercent": -1.4,
+    "heightPercent": -33.9,
+    "over20Percent": true,
+    "decorative": false
+  },
+  {
+    "type": 1,
+    "name": "plat_vanish_2",
+    "hitbox": {
+      "width": 144,
+      "height": 56
+    },
+    "visible": {
+      "left": 0,
+      "top": 0,
+      "right": 144,
+      "bottom": 18,
+      "width": 144,
+      "height": 18
+    },
+    "widthPercent": 0,
+    "heightPercent": -67.9,
+    "over20Percent": true,
+    "decorative": false
+  },
+  {
+    "type": 2,
+    "name": "plat_spike",
+    "hitbox": {
+      "width": 144,
+      "height": 56
+    },
+    "visible": {
+      "left": 0,
+      "top": 0,
+      "right": 144,
+      "bottom": 42,
+      "width": 144,
+      "height": 42
+    },
+    "widthPercent": 0,
+    "heightPercent": -25,
+    "over20Percent": true,
+    "decorative": false
+  },
+  {
+    "type": 3,
+    "name": "plat_spring_0",
+    "hitbox": {
+      "width": 144,
+      "height": 56
+    },
+    "visible": {
+      "left": 0,
+      "top": 9,
+      "right": 144,
+      "bottom": 48,
+      "width": 144,
+      "height": 39
+    },
+    "widthPercent": 0,
+    "heightPercent": -30.4,
+    "over20Percent": true,
+    "decorative": false
+  },
+  {
+    "type": 3,
+    "name": "plat_spring_1",
+    "hitbox": {
+      "width": 144,
+      "height": 56
+    },
+    "visible": {
+      "left": 0,
+      "top": 19,
+      "right": 144,
+      "bottom": 48,
+      "width": 144,
+      "height": 29
+    },
+    "widthPercent": 0,
+    "heightPercent": -48.2,
+    "over20Percent": true,
+    "decorative": false
+  },
+  {
+    "type": 3,
+    "name": "plat_spring_2",
+    "hitbox": {
+      "width": 144,
+      "height": 56
+    },
+    "visible": {
+      "left": 0,
+      "top": 0,
+      "right": 144,
+      "bottom": 48,
+      "width": 144,
+      "height": 48
+    },
+    "widthPercent": 0,
+    "heightPercent": -14.3,
+    "over20Percent": false,
+    "decorative": false
+  },
+  {
+    "type": 4,
+    "name": "ring_boost",
+    "hitbox": {
+      "width": 210,
+      "height": 64
+    },
+    "visible": {
+      "left": 2,
+      "top": 2,
+      "right": 212,
+      "bottom": 66,
+      "width": 210,
+      "height": 64
+    },
+    "widthPercent": 0,
+    "heightPercent": 0,
+    "over20Percent": false,
+    "decorative": false
+  },
+  {
+    "type": 5,
+    "name": "ring_score",
+    "hitbox": {
+      "width": 222,
+      "height": 64
+    },
+    "visible": {
+      "left": 2,
+      "top": 2,
+      "right": 224,
+      "bottom": 66,
+      "width": 222,
+      "height": 64
+    },
+    "widthPercent": 0,
+    "heightPercent": 0,
+    "over20Percent": false,
+    "decorative": false
+  },
+  {
+    "type": 5,
+    "name": "ring_score_break_0",
+    "hitbox": {
+      "width": 222,
+      "height": 64
+    },
+    "visible": {
+      "left": 2,
+      "top": 2,
+      "right": 224,
+      "bottom": 66,
+      "width": 222,
+      "height": 64
+    },
+    "widthPercent": 0,
+    "heightPercent": 0,
+    "over20Percent": false,
+    "decorative": false
+  },
+  {
+    "type": 5,
+    "name": "ring_score_break_1",
+    "hitbox": {
+      "width": 222,
+      "height": 64
+    },
+    "visible": {
+      "left": 2,
+      "top": 2,
+      "right": 224,
+      "bottom": 66,
+      "width": 222,
+      "height": 64
+    },
+    "widthPercent": 0,
+    "heightPercent": 0,
+    "over20Percent": false,
+    "decorative": false
+  },
+  {
+    "type": 5,
+    "name": "ring_score_break_2",
+    "hitbox": {
+      "width": 222,
+      "height": 64
+    },
+    "visible": {
+      "left": 2,
+      "top": 2,
+      "right": 224,
+      "bottom": 66,
+      "width": 222,
+      "height": 64
+    },
+    "widthPercent": 0,
+    "heightPercent": 0,
+    "over20Percent": false,
+    "decorative": false
+  },
+  {
+    "type": 7,
+    "name": "medal_0",
+    "hitbox": {
+      "width": 66,
+      "height": 64
+    },
+    "visible": {
+      "left": 2,
+      "top": 10,
+      "right": 45,
+      "bottom": 54,
+      "width": 43,
+      "height": 44
+    },
+    "widthPercent": -34.8,
+    "heightPercent": -31.2,
+    "over20Percent": true,
+    "decorative": false
+  },
+  {
+    "type": 7,
+    "name": "medal_1",
+    "hitbox": {
+      "width": 66,
+      "height": 64
+    },
+    "visible": {
+      "left": 8,
+      "top": 10,
+      "right": 39,
+      "bottom": 54,
+      "width": 31,
+      "height": 44
+    },
+    "widthPercent": -53,
+    "heightPercent": -31.2,
+    "over20Percent": true,
+    "decorative": false
+  },
+  {
+    "type": 7,
+    "name": "medal_2",
+    "hitbox": {
+      "width": 66,
+      "height": 64
+    },
+    "visible": {
+      "left": 17,
+      "top": 10,
+      "right": 31,
+      "bottom": 54,
+      "width": 14,
+      "height": 44
+    },
+    "widthPercent": -78.8,
+    "heightPercent": -31.2,
+    "over20Percent": true,
+    "decorative": false
+  },
+  {
+    "type": 9,
+    "name": "orb_inv",
+    "hitbox": {
+      "width": 66,
+      "height": 64
+    },
+    "visible": {
+      "left": 0,
+      "top": 10,
+      "right": 60,
+      "bottom": 71,
+      "width": 60,
+      "height": 61
+    },
+    "widthPercent": -9.1,
+    "heightPercent": -4.7,
+    "over20Percent": false,
+    "decorative": false
+  },
+  {
+    "type": 17,
+    "name": "flag_goal",
+    "hitbox": {
+      "width": 174,
+      "height": 216
+    },
+    "visible": {
+      "left": 8,
+      "top": 0,
+      "right": 87,
+      "bottom": 112,
+      "width": 79,
+      "height": 112
+    },
+    "widthPercent": -54.6,
+    "heightPercent": -48.1,
+    "over20Percent": true,
+    "decorative": true
+  }
+]
