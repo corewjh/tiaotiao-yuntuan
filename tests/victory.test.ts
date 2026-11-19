@@ -61,8 +61,9 @@ test("victory uses render elapsed time, waits for settlement and freezes when pa
   advanceVictory(cue, 500, world);
   assert.equal(cue.elapsed, 0);
   world.paused = false;
-  assert.equal(advanceVictory(cue, 2000, world), false);
+  assert.equal(advanceVictory(cue, VICTORY.duration - 1, world), false);
   skipVictory(world);
-  assert.equal(advanceVictory(cue, 0, world), true);
+  assert.equal(advanceVictory(cue, 0, world), false);
+  assert.equal(advanceVictory(cue, 1, world), true);
   assert.ok(VICTORY.particles <= 40);
 });

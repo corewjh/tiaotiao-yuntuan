@@ -110,7 +110,7 @@ export function createAudio() {
         voice.busy = false;
       }
     },
-    play(sound: Sound, character: CharacterId = 0) {
+    play(sound: Sound, character: CharacterId = 0, volume = 1) {
       // TODO(verify): Confirm medal pitch order on device. M1 rotates the three recorded variants.
       const file = sound === "inv_get" ? `power_${character}`
         : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length]
@@ -121,6 +121,7 @@ export function createAudio() {
         ?? voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
       if (voice.busy) voice.audio.stop();
       if (voice.audio.src !== src) voice.audio.src = src;
+      voice.audio.volume = Math.max(0, Math.min(1, volume));
       voice.busy = true;
       voice.order = ++serial;
       voice.audio.play();

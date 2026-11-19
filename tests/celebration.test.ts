@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { canvasMock } from "./helpers/canvas.ts";
 import { fastForwardSettlement, scoreOnClear } from "../minigame/src/core/score.ts";
-import { createResultFx, RESULT_FX, skipResultFx } from "../minigame/src/scenes/resultFx.ts";
+import { createResultFx, skipResultFx } from "../minigame/src/scenes/resultFx.ts";
+import { resultParticleCount } from "../minigame/src/scenes/resultCelebration.ts";
 import type { Scene } from "../minigame/src/scenes/menu.ts";
 Object.defineProperty(globalThis, "wx", { configurable: true, value: {} });
 const { drawMenu, actionAt, MUSIC_BUBBLE, CONTROL_BUBBLE, PAUSE_BUBBLE } = await import("../minigame/src/scenes/menu.ts");
@@ -13,21 +14,25 @@ Reflect.deleteProperty(globalThis, "wx");
 test("celebration renders only for a clear, uses the active character and retains every button hitbox", () => {
   const score = scoreOnClear(0, 50, 300), fx = createResultFx(2);
   fastForwardSettlement(score); skipResultFx(fx, score);
+  fx.time = 1400;
   const clear = { settlement: score, continuation: 2, fx };
   const sprites: string[] = [];
-  const ctx = canvasMock();
+  let confetti = 0, trails = 0;
+  const ctx = canvasMock({ fillRect() { confetti++; }, stroke() { trails++; } });
   const art = { panel() {}, sprite(_: unknown, key: string) { sprites.push(key); } } as never;
   for (const scene of ["clear", "gameover", "endlessResult"] as Scene[]) {
     sprites.length = 0;
+    confetti = trails = 0;
     drawMenu(ctx, art, scene, 0, clear, "drag", false);
-    assert.equal(sprites.some(key => key.startsWith("p2_")), scene === "clear");
-    assert.equal(sprites.includes("fx_star_0"), scene === "clear");
+    assert.equal(sprites.some(key => key.startsWith("cheer_2_")), scene === "clear");
+    assert.equal(sprites.includes("fx_star_0"), false);
+    assert.equal(confetti > 0 && trails > 0, scene === "clear");
   }
   const bubbles = { music: MUSIC_BUBBLE, control: CONTROL_BUBBLE, pause: PAUSE_BUBBLE };
   assert.equal(actionAt("clear", 384, 730, bubbles, false, false, clear), 2);
   assert.equal(actionAt("clear", 230, 832, bubbles, false, false, clear), "retry");
   assert.equal(actionAt("clear", 538, 832, bubbles, false, false, clear), "select");
-  assert.ok(CELEBRATION.particles + RESULT_FX.stars <= 40);
+  assert.ok(resultParticleCount(fx, score) <= 120);
 });
 
 test("victory pose interpolates between logical ticks and returns to its resting transform", () => {

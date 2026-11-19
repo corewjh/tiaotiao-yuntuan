@@ -31,16 +31,17 @@ import type { Action, Bubble, Scene } from "./scenes/menu.ts";
 import { stepPlay } from "./scenes/play.ts";
 import { STORY_SKIP, drawStory, insideStoryBox } from "./scenes/story.ts";
 import { drawStoryList, storyListActionAt } from "./scenes/storyList.ts";
-import { advanceVictory, beginVictory, skipVictory } from "./scenes/victory.ts";
+import { advanceVictory, beginVictory, requestVictorySkip } from "./scenes/victory.ts";
 import type { Victory } from "./scenes/victory.ts";
 import { drawVictory } from "./render/victory.ts";
 import { advanceResultFx, createResultFx, resultCrownsReady, skipResultFx } from "./scenes/resultFx.ts";
 import type { ResultFx } from "./scenes/resultFx.ts";
 import { characterIntroTap, closeCharacterIntroOutside, loadCharacterIntro } from "./scenes/characterIntro.ts";
 import { drawCharacterIntro } from "./render/characterIntro.ts";
-import { advancePowerHint, powerHintEvent } from "./scenes/powerHint.ts";
+import { advancePowerHint, powerBannerLayout, powerHintEvent, POWER_HINT, refreshPowerHint } from "./scenes/powerHint.ts";
 import type { PowerHint } from "./scenes/powerHint.ts";
 import { drawPowerBanner, drawPowerGlow } from "./render/powerHint.ts";
+import { clearFxGradients } from "./render/celebration.ts";
 
 configureSharing();
 const canvas = platform.createCanvas();
@@ -77,6 +78,7 @@ let screen: ReturnType<typeof fitCanvas>;
 let story: { playback: StoryPlayback; image: HTMLImageElement; complete: () => void } | null = null;
 let storyReplayFailed = false;
 let victory: Victory | null = null;
+let victoryStill: { canvas: HTMLCanvasElement; player: ReturnType<typeof drawWorld> } | null = null;
 let resultFx: ResultFx | null = null;
 let powerHint: PowerHint | null = null;
 
@@ -86,6 +88,7 @@ function fitCanvas() {
   const ratio = pixelRatio > 0 ? pixelRatio : 1;
   canvas.width = Math.round(windowWidth * ratio);
   canvas.height = Math.round(windowHeight * ratio);
+  clearFxGradients(context);
   const top = Math.max(0, safeArea?.top ?? 0);
   const bottom = Math.min(windowHeight, safeArea?.bottom ?? windowHeight);
   const side = Math.max(0, safeArea?.left ?? 0);
@@ -390,9 +393,8 @@ platform.onTouchStart(({ changedTouches }) => {
   const pressedAt = Date.now();
   const active = activeScene();
   if (active === "victory" && world) {
-    skipVictory(world);
+    if (victory) requestVictorySkip(victory, world);
     finishLevel();
-    victory = null;
     return;
   }
   if (active === "story") {
@@ -483,6 +485,19 @@ platform.onShow(() => {
   audio.startMusic();
 });
 
+function renderVictoryOverlay(tone: ReturnType<typeof backgroundTone>) {
+  if (!victory || !victoryStill) return;
+  const { x, y, scale, windowWidth, windowHeight } = screen;
+  const view = { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale };
+  const still = victoryStill;
+  context.save(); context.translate(x, y); context.scale(scale, scale);
+  drawVictory(context, art, victory, tone, view, {
+    player: still.player,
+    backdrop: () => context.drawImage(still.canvas, view.x, view.y, view.width, view.height),
+  });
+  context.restore();
+}
+
 function render(alpha: number) {
   const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -495,7 +510,9 @@ function render(alpha: number) {
   }
   const endlessWorld = world?.endless?.world;
   const tone = backgroundTone(endlessWorld === undefined ? level.background : LEVELS[(endlessWorld - 1) * 3].background);
-  const stage = scene === "playing" || scene === "gameover" ? world : null;
+  if (victory && victoryStill) { renderVictoryOverlay(tone); return; }
+  const stage = scene === "playing" || scene === "gameover" || victory ? world : null;
+  let victoryPlayer: ReturnType<typeof drawWorld> | undefined;
   if (active === "loading" || active === "error") {
     context.fillStyle = "#e1f3fc";
     context.fillRect(0, 0, windowWidth, windowHeight);
@@ -508,7 +525,7 @@ function render(alpha: number) {
     context.clip();
     context.translate(x, y);
     context.scale(scale, scale);
-    drawWorld(context, art, stage, stageAlpha);
+    victoryPlayer = drawWorld(context, art, stage, victory ? 1 : stageAlpha, !!victory);
     if (scene === "playing") drawBubble(context, art, pause, "ui_icon_pause");
     context.restore();
     if (scene === "playing" && controls.scheme === "wheel") {
@@ -526,11 +543,15 @@ function render(alpha: number) {
   context.translate(x, y);
   context.scale(scale, scale);
   if (victory) {
-    drawVictory(context, art, victory, tone);
+    const frozen = platform.createCanvas();
+    frozen.width = canvas.width; frozen.height = canvas.height;
+    frozen.getContext("2d")!.drawImage(canvas, 0, 0);
+    victoryStill = { canvas: frozen, player: victoryPlayer! };
     context.restore();
+    renderVictoryOverlay(tone);
     return;
   }
-  if (stage && powerHint) drawPowerBanner(context, art, powerHint);
+  if (stage && powerHint) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2));
   if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
   else if (active === "select") {
     drawLevelSelect(context, art, selection, progress, characters, devBuild);
@@ -543,7 +564,8 @@ function render(alpha: number) {
     drawEndlessResult(context, art, world.endless.result, newEndlessRecord);
   }
   else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,
-    difficulty, controls.dragSensitivity, !!world?.endless);
+    difficulty, controls.dragSensitivity, !!world?.endless,
+    { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale });
   if (active === "title") {
     drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
@@ -565,9 +587,11 @@ function frame(now: number) {
   requestAnimationFrame(frame);
   if (!visible) return;
   const elapsed = previousTime === undefined ? 0 : Math.max(0, now - previousTime);
+  const resultWasVisible = scene === "clear" && !victory;
   previousTime = now;
   if (scene === "playing" && world && powerHint && !victory) {
-    advancePowerHint(powerHint, elapsed, world.paused);
+    const cue = advancePowerHint(powerHint, elapsed, world.paused);
+    if (cue) audio.play(cue, powerHint.character, POWER_HINT.exitVolume);
     if (world.player.invincible <= 0) powerHint = null;
   }
   if (victory && world) advanceVictory(victory, elapsed, world);
@@ -591,7 +615,7 @@ function frame(now: number) {
         void audio.setMusic(musicForWorld(world.endless.world));
       }
       const power = powerHintEvent(world);
-      if (power) powerHint = { character: power.character, elapsed: 0 };
+      if (power) powerHint = refreshPowerHint(powerHint, power);
       for (const sound of world.sounds) {
         if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
           resultFx.friendPending = true;
@@ -599,7 +623,7 @@ function frame(now: number) {
       }
       if (!victory) {
         victory = beginVictory(world);
-        if (victory) controls.reset();
+        if (victory) { victoryStill = null; controls.reset(); }
       }
       if (scene === "playing" && (world.result === "clear" || world.result === "gameover")) {
         finishLevel();
@@ -607,9 +631,13 @@ function frame(now: number) {
       }
     }
   }
-  if (victory && world && advanceVictory(victory, 0, world)) victory = null;
+  if (victory && world && advanceVictory(victory, 0, world)) {
+    victory = null;
+    victoryStill = null;
+    if (resultFx) resultFx.cloudEntrance = true;
+  }
   if (scene === "clear" && world?.settlement && resultFx && !victory) {
-    for (const sound of advanceResultFx(resultFx, world.settlement, elapsed)) audio.play(sound);
+    for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);
     if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
       audio.play("new_friend");
       resultFx.friendPending = false;
