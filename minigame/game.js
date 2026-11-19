@@ -493,12 +493,14 @@
   var START_LOCK_TICKS = 12;
   var PANEL_LOCK_TICKS = 6;
   var CAPTION_FADE_TICKS = 8;
-  function beginStory(id) {
-    return { id, panel: 0, ticks: 0, panelStartedAt: 0 };
+  function beginStory(id, startedAt = 0) {
+    return { id, panel: 0, ticks: 0, panelStartedAt: 0, startedAt };
   }
-  function advanceStory(story2, skip) {
+  function advanceStory(story2, skip, pressedAt = story2.startedAt) {
+    if (pressedAt < story2.startedAt) return "ignored";
+    if (skip) return "finished";
     if (story2.ticks < START_LOCK_TICKS || story2.ticks - story2.panelStartedAt < PANEL_LOCK_TICKS) return "ignored";
-    if (skip || STORIES[story2.id].type === "banner" || story2.panel === STORIES[story2.id].lines.length - 1) {
+    if (STORIES[story2.id].type === "banner" || story2.panel === STORIES[story2.id].lines.length - 1) {
       return "finished";
     }
     story2.panel++;
@@ -6003,6 +6005,31 @@
       scale
     };
   }
+  function storyBannerLayout(area, skip) {
+    const top = Math.max(area.y, skip.y + skip.height + STORY_SKIP.margin);
+    const availableHeight = area.y + area.height - top;
+    const fontSize = 30;
+    const lineHeight = fontSize * 1.5;
+    const padding = fontSize * 0.6;
+    const panelHeight = padding * 2 + fontSize + lineHeight;
+    const gap = 16;
+    const scale = Math.min(area.width / IMAGE_WIDTH, availableHeight / (BANNER_HEIGHT + gap + panelHeight));
+    const width = IMAGE_WIDTH * scale;
+    const height = (BANNER_HEIGHT + gap + panelHeight) * scale;
+    const x = area.x + (area.width - width) / 2;
+    const y = top + (availableHeight - height) * 0.42;
+    return {
+      x,
+      y,
+      width,
+      height,
+      scale,
+      fontSize,
+      lineHeight,
+      padding,
+      panel: { x, y: y + (BANNER_HEIGHT + gap) * scale, width, height: panelHeight * scale }
+    };
+  }
   function insideStoryBox(box, x, y) {
     return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
   }
@@ -6013,8 +6040,8 @@
     }
     const story2 = STORIES[playback.id];
     const comic = story2.type === "comic";
-    const box = storyImageBox(area, comic);
-    ctx2.drawImage(image2, box.x, box.y, box.width, box.height);
+    const box = comic ? storyImageBox(area, true) : storyBannerLayout(area, skip);
+    ctx2.drawImage(image2, box.x, box.y, box.width, (comic ? COMIC_HEIGHT : BANNER_HEIGHT) * box.scale);
     ctx2.save();
     ctx2.translate(box.x, box.y);
     ctx2.scale(box.scale, box.scale);
@@ -6031,10 +6058,12 @@
         }
       }
     } else {
-      const strip = BANNER_HEIGHT * CAPTION_FRACTION;
+      const { fontSize, lineHeight, padding, panel } = storyBannerLayout(area, skip);
+      const panelTop = BANNER_HEIGHT + 16;
+      art2.panel(ctx2, 0, panelTop, IMAGE_WIDTH, panel.height / box.scale, "ui_panel");
       for (const [index, line] of story2.lines.entries()) {
-        const y = BANNER_HEIGHT - strip + strip * (index + 1) / (story2.lines.length + 1);
-        text(ctx2, line, IMAGE_WIDTH / 2, y, 30, STORY_INK);
+        const y = panelTop + padding + fontSize / 2 + lineHeight * index;
+        text(ctx2, line, IMAGE_WIDTH / 2, y, fontSize, STORY_INK);
       }
     }
     ctx2.restore();
@@ -6187,14 +6216,14 @@
   function showStory(id, image2) {
     return new Promise((complete) => {
       scene = "story";
-      story = { playback: beginStory(id), image: image2, complete };
+      story = { playback: beginStory(id, Date.now()), image: image2, complete };
       previousTime = void 0;
       accumulator = 0;
     });
   }
-  function clickStory(skip) {
+  function clickStory(skip, pressedAt = Date.now()) {
     if (!story) return;
-    const result = advanceStory(story.playback, skip);
+    const result = advanceStory(story.playback, skip, pressedAt);
     if (result === "ignored") return;
     audio.play("ui_tap");
     if (result === "finished") {
@@ -6414,10 +6443,11 @@
     audio.play("ui_tap");
   }
   platform.onTouchStart(({ changedTouches }) => {
+    const pressedAt = Date.now();
     const active = activeScene();
     if (active === "story") {
       const touch = changedTouches[0];
-      if (touch) clickStory(insideStoryBox(screen.storySkip, touch.clientX, touch.clientY));
+      if (touch) clickStory(insideStoryBox(screen.storySkip, touch.clientX, touch.clientY), pressedAt);
       return;
     }
     for (const touch of changedTouches) {
@@ -6511,6 +6541,7 @@
     var _a3, _b3, _c;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const pressedAt = Date.now();
     const active = activeScene();
     if (active === "story") {
       context.fillStyle = "#171c44";
