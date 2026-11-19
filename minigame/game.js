@@ -6428,6 +6428,65 @@
     text(ctx2, "\u8FD4\u56DE", CENTER4, BACK2.y + BACK2.height / 2, 33);
   }
 
+  // minigame/src/scenes/characterIntro.ts
+  var CHARACTER_INTRO_KEY = "charIntroSeen";
+  var CHARACTER_INTRO_BOX = { x: 80, y: 240, w: 608, h: 548 };
+  var CHARACTER_POWERS = [
+    { name: "\u5C0F\u767D\u56E2", short: "\u4E09\u6BB5\u8DF3", lines: ["\u65E0\u654C\u65F6\u53EF\u4EE5\u4E09\u6BB5\u8DF3"] },
+    { name: "\u7C89\u7C89\u56E2", short: "\u8D85\u9AD8\u8DF3", lines: ["\u65E0\u654C\u65F6\u4ECE\u4E91\u4E0A\u8D77\u8DF3\u66F4\u9AD8"] },
+    { name: "\u61D2\u61D2\u56E2", short: "\u5438\u661F\u661F", lines: ["\u65E0\u654C\u65F6\u81EA\u52A8\u5438\u6765\u5C4F\u5E55\u91CC\u7684\u661F\u661F"] },
+    { name: "\u86CB\u86CB\u56E2", short: "\u8FFD\u8E2A\u5149\u5F39", lines: ["\u65E0\u654C\u65F6\u81EA\u52A8\u653E\u5149\u5F39\uFF0C", "\u51FB\u98DE\u5C4F\u5E55\u91CC\u7684\u654C\u4EBA"] }
+  ];
+  function restoreCharIntroSeen(value) {
+    return CHARACTER_IDS.map((id) => Array.isArray(value) && value[id] === true);
+  }
+  function loadCharacterIntro() {
+    let saved;
+    try {
+      saved = platform.getStorageSync(CHARACTER_INTRO_KEY);
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u89D2\u8272\u8BF4\u660E\u8BB0\u5F55\u5931\u8D25", error);
+    }
+    return { seen: restoreCharIntroSeen(saved), open: null };
+  }
+  function characterIntroTap(intro, id, active, unlocked) {
+    const switchCharacter = unlocked && id !== active;
+    intro.open = !switchCharacter || !intro.seen[id] ? id : null;
+    if (intro.open !== null && !intro.seen[id]) {
+      intro.seen[id] = true;
+      try {
+        platform.setStorageSync(CHARACTER_INTRO_KEY, [...intro.seen]);
+      } catch (error) {
+        console.warn("\u4FDD\u5B58\u89D2\u8272\u8BF4\u660E\u8BB0\u5F55\u5931\u8D25", error);
+      }
+    }
+    return switchCharacter;
+  }
+  function closeCharacterIntroOutside(intro, x, y) {
+    if (intro.open === null) return false;
+    const box = CHARACTER_INTRO_BOX;
+    if (x < box.x || x > box.x + box.w || y < box.y || y > box.y + box.h) intro.open = null;
+    return true;
+  }
+
+  // minigame/src/render/characterIntro.ts
+  function drawCharacterIntro(ctx2, art2, intro, unlocked) {
+    const id = intro.open;
+    if (id === null) return;
+    const box = CHARACTER_INTRO_BOX;
+    ctx2.save();
+    ctx2.fillStyle = "rgba(23,28,68,0.5)";
+    ctx2.fillRect(0, 0, 768, 1024);
+    art2.panel(ctx2, box.x, box.y, box.w, box.h);
+    art2.sprite(ctx2, `ui_char_${id}`, 384, 335, 112);
+    art2.sprite(ctx2, `txt_char_name_${id}`, 384, 428, 160);
+    for (const [i, line] of CHARACTER_POWERS[id].lines.entries()) text(ctx2, line, 384, 495 + i * 40, 29);
+    text(ctx2, "\u5403\u5230\u65E0\u654C\u5149\u7403\u540E\u751F\u6548", 384, 602, 30, "#52608e");
+    if (!unlocked) art2.sprite(ctx2, `txt_char_unlock_${id}`, 384, 665, 248);
+    text(ctx2, "\u70B9\u5361\u7247\u5916\u5173\u95ED", 384, 740, 25, "#52608e");
+    ctx2.restore();
+  }
+
   // minigame/src/index.ts
   configureSharing();
   var canvas = platform.createCanvas();
@@ -6443,6 +6502,7 @@
   var devBuild = ((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion) === "develop" || devKeyboard;
   var progress = loadProgress();
   var characters = loadCharacters(progress);
+  var characterIntro = loadCharacterIntro();
   var storySeen = loadStorySeen();
   var endlessBest = loadEndlessBest();
   var lastEndlessSeed;
@@ -6660,6 +6720,7 @@
     selection.page = level.world - 1;
     selection.showFinalRequirements = showFinalRequirements;
     selection.lockedCharacterHint = null;
+    characterIntro.open = null;
     world = null;
     levelSession = null;
     void audio.setMusic("title");
@@ -6753,9 +6814,16 @@
     }
   }
   function chooseStage(action) {
+    var _a3;
     selection.lockedCharacterHint = null;
     if (typeof action === "object") {
       const id = action.character;
+      const active = (_a3 = selection.devCharacter) != null ? _a3 : characters.character;
+      const available = selection.unlockAll || characters.unlockedCharacters[id];
+      if (!characterIntroTap(characterIntro, id, active, available)) {
+        audio.play("ui_tap");
+        return;
+      }
       if (selectCharacter(characters, id)) {
         selection.devCharacter = null;
         saveCharacters(characters);
@@ -6808,6 +6876,7 @@
         return;
       }
       if (active === "select") {
+        if (closeCharacterIntroOutside(characterIntro, x / screen.scale, y / screen.scale)) return;
         const action2 = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, canPlayEndless(progress));
         if (action2 !== void 0) {
           chooseStage(action2);
@@ -6930,8 +6999,16 @@
       return;
     }
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
-    else if (active === "select") drawLevelSelect(context, art, selection, progress, characters, devBuild);
-    else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
+    else if (active === "select") {
+      drawLevelSelect(context, art, selection, progress, characters, devBuild);
+      const open = characterIntro.open;
+      if (open !== null) drawCharacterIntro(
+        context,
+        art,
+        characterIntro,
+        selection.unlockAll || characters.unlockedCharacters[open]
+      );
+    } else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
     else if (active === "endlessResult" && ((_c = world == null ? void 0 : world.endless) == null ? void 0 : _c.result)) {
       drawEndlessResult(context, art, world.endless.result, newEndlessRecord);
     } else drawMenu(
