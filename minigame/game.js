@@ -5605,6 +5605,7 @@
   var SFX_POOL_SIZE = 8;
   var MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"];
   var MUSIC_KEY = "musicEnabled";
+  var SFX_KEY = "sfxEnabled";
   var WORLD_MUSIC = ["morning", "night", "day", "dusk", "morning", "day", "dusk", "night"];
   function musicForWorld(world2) {
     return WORLD_MUSIC[world2 - 1];
@@ -5629,6 +5630,7 @@
     bgm.loop = true;
     bgm.volume = 0.55;
     let musicEnabled = platform.getStorageSync(MUSIC_KEY) !== false;
+    let sfxEnabled = platform.getStorageSync(SFX_KEY) !== false;
     let track = "title";
     let foreground = true;
     let playbackState = "\u9759\u97F3";
@@ -5687,9 +5689,18 @@
     });
     let serial = 0;
     let medal = 0;
+    function stopEffects() {
+      for (const voice of voices) {
+        if (voice.busy) voice.audio.stop();
+        voice.busy = false;
+      }
+    }
     return {
       get musicEnabled() {
         return musicEnabled;
+      },
+      get sfxEnabled() {
+        return sfxEnabled;
       },
       get musicDebug() {
         var _a4, _b4, _c2;
@@ -5714,14 +5725,15 @@
         if (musicEnabled) void setMusic(track);
         else if (bgm.src) bgm.pause();
       },
-      stopEffects() {
-        for (const voice of voices) {
-          if (voice.busy) voice.audio.stop();
-          voice.busy = false;
-        }
+      toggleSfx() {
+        sfxEnabled = !sfxEnabled;
+        platform.setStorageSync(SFX_KEY, sfxEnabled);
+        if (!sfxEnabled) stopEffects();
       },
+      stopEffects,
       play(sound, character = 0, volume = 1) {
         var _a4, _b4;
+        if (!sfxEnabled) return;
         const file = sound === "inv_get" ? `power_${character}` : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound === "score_roll" ? "score_tick" : sound;
         const src = `audio/sfx_${file}.mp3`;
         const voice = (_b4 = (_a4 = voices.find((v) => !v.busy && v.audio.src === src)) != null ? _a4 : voices.find((v) => !v.busy)) != null ? _b4 : voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
@@ -6595,6 +6607,33 @@
     }
   }
 
+  // minigame/src/scenes/soundSettings.ts
+  var SOUND_PANEL = { x: 154, y: 320, w: 460, h: 350 };
+  var ROWS = [
+    { action: "toggleMusic", label: "\u97F3\u4E50", y: 450 },
+    { action: "toggleSfx", label: "\u97F3\u6548", y: 560 }
+  ];
+  function soundSettingsActionAt(x, y) {
+    const row = ROWS.find((row2) => Math.abs(x - 384) <= 170 && Math.abs(y - row2.y) <= 42);
+    if (row) return row.action;
+    const p = SOUND_PANEL;
+    if (x < p.x || x > p.x + p.w || y < p.y || y > p.y + p.h) return "closeSound";
+  }
+  function soundBubbleIcon(music, sfx) {
+    return music || sfx ? "ui_icon_music_on" : "ui_icon_music_off";
+  }
+  function drawSoundSettings(ctx2, art2, music, sfx) {
+    const p = SOUND_PANEL;
+    art2.panel(ctx2, p.x, p.y, p.w, p.h);
+    text(ctx2, "\u58F0\u97F3\u8BBE\u7F6E", 384, 369, 38);
+    for (const [i, row] of ROWS.entries()) {
+      const enabled = i === 0 ? music : sfx;
+      art2.panel(ctx2, 214, row.y - 42, 340, 84, enabled ? "ui_btn_primary" : "ui_btn_secondary");
+      text(ctx2, `${row.label} ${enabled ? "\u5F00" : "\u5173"}`, 384, row.y, 36);
+    }
+    text(ctx2, "\u70B9\u9762\u677F\u5916\u5173\u95ED", 384, 635, 25);
+  }
+
   // minigame/src/scenes/menu.ts
   var MUSIC_BUBBLE = { x: 702, y: 66, size: 84 };
   var CONTROL_BUBBLE = { ...MUSIC_BUBBLE, x: 598 };
@@ -6676,13 +6715,14 @@
     var _a3;
     return (_a3 = SENSITIVITY_OPTIONS.find((option) => inButton(x, y, { x: option.x, y: rowY, w: SENSITIVITY_OPTION_WIDTH }, SENSITIVITY_OPTION_HEIGHT))) == null ? void 0 : _a3.action;
   }
-  function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null, scheme = "drag", endless = false) {
+  function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null, scheme = "drag", endless = false, soundPanel2 = false) {
     var _a3, _b3, _c, _d, _e;
     if (scene2 === "clear" && clear) {
       const { settlement } = clear;
       if (isScoreRolling(settlement) || (clear.fx ? !resultCrownsReady(clear.fx, settlement) : shownCrowns(settlement) < settlement.crowns)) return "skipSettlement";
     }
     if (scene2 === "title") {
+      if (soundPanel2) return soundSettingsActionAt(x, y);
       if (controlPanel2) {
         if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
         const sensitivity = scheme === "drag" ? sensitivityAt(x, y, TITLE_SENSITIVITY_Y) : void 0;
@@ -7311,6 +7351,7 @@
   var retryLevel = null;
   var visible = true;
   var controlPanel = false;
+  var soundPanel = false;
   var titleTime = 0;
   var accumulator = 0;
   var previousTime;
@@ -7546,6 +7587,7 @@
       return;
     }
     if (action === "controls" || action === "closeControls") {
+      soundPanel = false;
       controlPanel = action === "controls";
       audio.play(controlPanel ? "ui_tap" : "ui_back");
       return;
@@ -7570,7 +7612,19 @@
       return;
     }
     if (action === "music") {
-      audio.toggleMusic();
+      soundPanel = true;
+      controlPanel = false;
+      audio.play("ui_tap");
+      return;
+    }
+    if (action === "closeSound") {
+      soundPanel = false;
+      audio.play("ui_back");
+      return;
+    }
+    if (action === "toggleMusic" || action === "toggleSfx") {
+      if (action === "toggleMusic") audio.toggleMusic();
+      else audio.toggleSfx();
       audio.play("ui_tap");
       return;
     }
@@ -7691,7 +7745,8 @@
         retryLevel !== null,
         clearMenu(),
         controls.scheme,
-        !!(world == null ? void 0 : world.endless)
+        !!(world == null ? void 0 : world.endless),
+        soundPanel
       );
       if (action) {
         choose(action);
@@ -7844,7 +7899,7 @@
       { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale }
     );
     if (active === "title") {
-      drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
+      drawBubble(context, art, music, soundBubbleIcon(audio.musicEnabled, audio.sfxEnabled));
       art.sprite(context, "ui_bubble", control.x, control.y, control.size);
       art.sprite(context, "txt_controls", control.x, control.y);
       art.sprite(context, "ui_bubble", screen.story.x, screen.story.y, screen.story.size);
@@ -7855,6 +7910,11 @@
         context.fillStyle = "rgba(23,28,68,0.38)";
         context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
         drawControlPanel(context, art, controls.scheme, controls.autoDoubleJump, controls.dragSensitivity);
+      }
+      if (soundPanel) {
+        context.fillStyle = "rgba(23,28,68,0.38)";
+        context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
+        drawSoundSettings(context, art, audio.musicEnabled, audio.sfxEnabled);
       }
     }
     context.restore();

@@ -41,6 +41,7 @@ import { drawCharacterIntro } from "./render/characterIntro.ts";
 import { advancePowerHint, powerBannerLayout, powerHintEvent, POWER_HINT, refreshPowerHint } from "./scenes/powerHint.ts";
 import type { PowerHint } from "./scenes/powerHint.ts";
 import { drawPowerBanner, drawPowerGlow } from "./render/powerHint.ts";
+import { drawSoundSettings, soundBubbleIcon } from "./scenes/soundSettings.ts";
 import { clearFxGradients } from "./render/celebration.ts";
 
 configureSharing();
@@ -71,6 +72,7 @@ let difficulty: Difficulty = loadDifficulty();
 let retryLevel: number | null = null;
 let visible = true;
 let controlPanel = false;
+let soundPanel = false;
 let titleTime = 0;
 let accumulator = 0;
 let previousTime: number | undefined;
@@ -291,6 +293,7 @@ function choose(action: Action) {
     return;
   }
   if (action === "controls" || action === "closeControls") {
+    soundPanel = false;
     controlPanel = action === "controls";
     audio.play(controlPanel ? "ui_tap" : "ui_back");
     return;
@@ -315,7 +318,19 @@ function choose(action: Action) {
     return;
   }
   if (action === "music") {
-    audio.toggleMusic();
+    soundPanel = true;
+    controlPanel = false;
+    audio.play("ui_tap");
+    return;
+  }
+  if (action === "closeSound") {
+    soundPanel = false;
+    audio.play("ui_back");
+    return;
+  }
+  if (action === "toggleMusic" || action === "toggleSfx") {
+    if (action === "toggleMusic") audio.toggleMusic();
+    else audio.toggleSfx();
     audio.play("ui_tap");
     return;
   }
@@ -429,7 +444,7 @@ platform.onTouchStart(({ changedTouches }) => {
       return;
     }
     const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
-      retryLevel !== null, clearMenu(), controls.scheme, !!world?.endless);
+      retryLevel !== null, clearMenu(), controls.scheme, !!world?.endless, soundPanel);
     if (action) {
       choose(action);
       return;
@@ -567,7 +582,7 @@ function render(alpha: number) {
     difficulty, controls.dragSensitivity, !!world?.endless,
     { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale });
   if (active === "title") {
-    drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
+    drawBubble(context, art, music, soundBubbleIcon(audio.musicEnabled, audio.sfxEnabled));
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
     art.sprite(context, "txt_controls", control.x, control.y);
     art.sprite(context, "ui_bubble", screen.story.x, screen.story.y, screen.story.size);
@@ -578,6 +593,11 @@ function render(alpha: number) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
       drawControlPanel(context, art, controls.scheme, controls.autoDoubleJump, controls.dragSensitivity);
+    }
+    if (soundPanel) {
+      context.fillStyle = "rgba(23,28,68,0.38)";
+      context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
+      drawSoundSettings(context, art, audio.musicEnabled, audio.sfxEnabled);
     }
   }
   context.restore();

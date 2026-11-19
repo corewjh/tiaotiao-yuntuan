@@ -7,6 +7,7 @@ type Sound = WorldSound | "ui_tap" | "ui_back" | "medal_1" | "medal_2" | "medal_
 const SFX_POOL_SIZE = 8;
 const MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"] as const;
 const MUSIC_KEY = "musicEnabled";
+const SFX_KEY = "sfxEnabled";
 const WORLD_MUSIC = ["morning", "night", "day", "dusk", "morning", "day", "dusk", "night"] as const;
 type Track = "title" | "boss" | typeof WORLD_MUSIC[number];
 
@@ -41,6 +42,7 @@ export function createAudio() {
   bgm.loop = true;
   bgm.volume = 0.55;
   let musicEnabled = platform.getStorageSync(MUSIC_KEY) !== false;
+  let sfxEnabled = platform.getStorageSync(SFX_KEY) !== false;
   let track: Track = "title";
   let foreground = true;
   let playbackState = "静音";
@@ -82,8 +84,16 @@ export function createAudio() {
   let serial = 0;
   let medal = 0;
 
+  function stopEffects() {
+    for (const voice of voices) {
+      if (voice.busy) voice.audio.stop();
+      voice.busy = false;
+    }
+  }
+
   return {
     get musicEnabled() { return musicEnabled; },
+    get sfxEnabled() { return sfxEnabled; },
     get musicDebug() {
       return { requested: track, current: bgm.src?.match(/bgm_(\w+)\.mp3$/)?.[1] ?? "无",
         state: !musicEnabled ? "音乐关闭" : !foreground ? "后台暂停"
@@ -104,13 +114,14 @@ export function createAudio() {
       if (musicEnabled) void setMusic(track);
       else if (bgm.src) bgm.pause();
     },
-    stopEffects() {
-      for (const voice of voices) {
-        if (voice.busy) voice.audio.stop();
-        voice.busy = false;
-      }
+    toggleSfx() {
+      sfxEnabled = !sfxEnabled;
+      platform.setStorageSync(SFX_KEY, sfxEnabled);
+      if (!sfxEnabled) stopEffects();
     },
+    stopEffects,
     play(sound: Sound, character: CharacterId = 0, volume = 1) {
+      if (!sfxEnabled) return;
       // TODO(verify): Confirm medal pitch order on device. M1 rotates the three recorded variants.
       const file = sound === "inv_get" ? `power_${character}`
         : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length]
