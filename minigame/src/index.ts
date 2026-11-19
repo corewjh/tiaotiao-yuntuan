@@ -220,6 +220,7 @@ async function openLevelSelect(showFinalRequirements: boolean) {
     await playUnseenStories([ending], storySeen, showStory);
   }
   scene = "select";
+  selection.page = level.world - 1;
   selection.showFinalRequirements = showFinalRequirements;
   selection.lockedCharacterHint = null;
   world = null;

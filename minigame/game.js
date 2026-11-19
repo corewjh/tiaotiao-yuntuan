@@ -5657,7 +5657,7 @@
     return (_a3 = BUTTONS.find((box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)) == null ? void 0 : _a3.action;
   }
   function drawEndlessResult(ctx2, art2, result, newRecord) {
-    art2.panel(ctx2, 68, 255, 632, 555);
+    art2.panel(ctx2, 68, 255, 632, 525);
     text(ctx2, "\u65E0\u5C3D\u7ED3\u7B97", CENTER, 323, 46);
     text(ctx2, newRecord ? "\u65B0\u7EAA\u5F55" : "\u672C\u5C40\u672A\u5237\u65B0\u7EAA\u5F55", CENTER, 393, 27, newRecord ? "#a75225" : "#495678");
     const stats = [
@@ -5673,7 +5673,6 @@
       art2.panel(ctx2, box.x, box.y, box.w, box.h, box.frame);
       text(ctx2, box.label, box.x + box.w / 2, box.y + box.h / 2, 32);
     }
-    text(ctx2, `\u79CD\u5B50 ${result.seed}`, 548, 770, 23, "#495678");
   }
 
   // minigame/src/scenes/levelSelect.ts
@@ -5862,8 +5861,14 @@
     var _a3;
     if (scene2 === "paused") return PAUSE_BUTTONS[scheme];
     if (scene2 !== "clear" || !clear) return (_a3 = MENU_BUTTONS[scene2]) != null ? _a3 : [];
-    const label = typeof clear.continuation === "number" ? "next_level" : "back_select";
-    return [CLEAR_RETRY, { action: clear.continuation, label, x: 538, y: 780, w: 254 }];
+    if (typeof clear.continuation === "number") {
+      return [
+        { action: clear.continuation, label: "next_level", x: CENTER3, y: 730, w: 334 },
+        { ...CLEAR_RETRY, y: 832 },
+        { action: "select", label: "back_select", x: 538, y: 832, w: 254, secondary: true }
+      ];
+    }
+    return [CLEAR_RETRY, { action: clear.continuation, label: "back_select", x: 538, y: 780, w: 254 }];
   }
   function inBubble(x, y, bubble) {
     return Math.hypot(x - bubble.x, y - bubble.y) <= bubble.size / 2;
@@ -6034,30 +6039,32 @@
       }
     } else if (scene2 === "clear" && clear) {
       const { settlement } = clear;
+      const threeButtons = typeof clear.continuation === "number";
+      const at = (compact, original) => threeButtons ? compact : original;
       const newFriend = visibleNewFriend(settlement);
       const friendLine = newFriend === void 0 ? void 0 : clear.friendLine;
-      art2.panel(ctx2, 61, 207, 646, friendLine ? 782 : newFriend === void 0 ? 668 : 726);
-      art2.sprite(ctx2, "txt_clear", CENTER3, 297);
-      art2.sprite(ctx2, "txt_process_score", 221, 396);
-      text(ctx2, String(settlement.processScore), 522, 396, 33);
-      art2.sprite(ctx2, "txt_medal_bonus", 221, 462);
-      text(ctx2, `${settlement.shownMedals} \xD7 ${MEDAL_POINTS}`, 522, 462, 33);
-      art2.sprite(ctx2, "txt_time_bonus", 221, 528);
-      text(ctx2, String(settlement.shownTimeBonus), 522, 528, 33);
+      art2.panel(ctx2, 61, 207, 646, threeButtons ? friendLine ? 805 : newFriend === void 0 ? 700 : 765 : friendLine ? 782 : newFriend === void 0 ? 668 : 726);
+      art2.sprite(ctx2, "txt_clear", CENTER3, at(276, 297));
+      art2.sprite(ctx2, "txt_process_score", 221, at(362, 396));
+      text(ctx2, String(settlement.processScore), 522, at(362, 396), 33);
+      art2.sprite(ctx2, "txt_medal_bonus", 221, at(424, 462));
+      text(ctx2, `${settlement.shownMedals} \xD7 ${MEDAL_POINTS}`, 522, at(424, 462), 33);
+      art2.sprite(ctx2, "txt_time_bonus", 221, at(486, 528));
+      text(ctx2, String(settlement.shownTimeBonus), 522, at(486, 528), 33);
       if (!isScoreRolling(settlement)) {
-        art2.sprite(ctx2, "txt_total", 221, 609);
-        text(ctx2, String(settlement.total), 522, 609, 43);
-        drawCrowns(ctx2, art2, shownCrowns(settlement), CENTER3, 667, 64);
+        art2.sprite(ctx2, "txt_total", 221, at(558, 609));
+        text(ctx2, String(settlement.total), 522, at(558, 609), 43);
+        drawCrowns(ctx2, art2, shownCrowns(settlement), CENTER3, at(616, 667), 64);
         if (!settlement.collectionComplete) {
-          text(ctx2, `\u7ED3\u7B97\u65F6\u6301\u6709 ${EXTRA_LIFE_MEDALS} \u9897\u661F\u661F\u53EF\u83B7 ${CROWN_COLLECTION_COUNT} \u9876`, CENTER3, 713, 28);
+          text(ctx2, `\u7ED3\u7B97\u65F6\u6301\u6709 ${EXTRA_LIFE_MEDALS} \u9897\u661F\u661F\u53EF\u83B7 ${CROWN_COLLECTION_COUNT} \u9876`, CENTER3, at(662, 713), 28);
         } else if (settlement.crowns < MAX_CROWNS) {
-          text(ctx2, `\u518D\u5FEB\u4E00\u70B9\uFF0C${settlement.crownTimeSeconds} \u79D2\u5185\u8FC7\u5173`, CENTER3, 713, 28);
+          text(ctx2, `\u518D\u5FEB\u4E00\u70B9\uFF0C${settlement.crownTimeSeconds} \u79D2\u5185\u8FC7\u5173`, CENTER3, at(662, 713), 28);
         }
       }
       if (newFriend !== void 0) {
-        art2.sprite(ctx2, `ui_char_${newFriend}`, 190, 872, 60);
-        art2.sprite(ctx2, `txt_new_friend_${newFriend}`, 412, 872);
-        if (friendLine) text(ctx2, friendLine, CENTER3, 942, 28);
+        art2.sprite(ctx2, `ui_char_${newFriend}`, 190, at(920, 872), 60);
+        art2.sprite(ctx2, `txt_new_friend_${newFriend}`, 412, at(920, 872));
+        if (friendLine) text(ctx2, friendLine, CENTER3, at(978, 942), 28);
       }
     } else if (scene2 === "gameover") {
       art2.panel(ctx2, 68, 332, 632, 330);
@@ -6426,6 +6433,7 @@
       await playUnseenStories([ending], storySeen, showStory);
     }
     scene = "select";
+    selection.page = level.world - 1;
     selection.showFinalRequirements = showFinalRequirements;
     selection.lockedCharacterHint = null;
     world = null;
