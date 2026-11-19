@@ -1,14 +1,17 @@
 import { CHARACTER_POWERS } from "../scenes/characterIntro.ts";
-import { POWER_BANNER, POWER_HINT, powerBannerTransform, powerGlowAlpha } from "../scenes/powerHint.ts";
+import { POWER_BANNER, POWER_HINT, powerBannerLayout, powerBannerTransform, powerGlowAlpha } from "../scenes/powerHint.ts";
 import type { PowerHint } from "../scenes/powerHint.ts";
 import type { Artwork } from "./artwork.ts";
 import { text } from "./renderer.ts";
+import { cachedGradient, fxCount } from "./celebration.ts";
 
 const POWER_COLORS = ["164,232,255", "255,142,196", "186,167,255", "255,225,125"] as const;
+const TRAIL_ALPHA = [0.35, 0.22, 0.12, 0.06] as const;
+const FULL_QUALITY = { reduced: false, slow: 0 } as const;
 
 export function drawPowerGlow(ctx: CanvasRenderingContext2D, hint: Readonly<PowerHint>, remaining: number,
                                width: number, height: number) {
-  const alpha = powerGlowAlpha(remaining, hint.elapsed);
+  const alpha = powerGlowAlpha(remaining, hint.glowElapsed ?? hint.elapsed);
   if (alpha <= 0) return;
   const edge = Math.min(POWER_HINT.glowWidth, width * 0.05);
   const rgb = POWER_COLORS[hint.character];
@@ -18,13 +21,14 @@ export function drawPowerGlow(ctx: CanvasRenderingContext2D, hint: Readonly<Powe
     { rect: [0, 0, edge, height], gradient: [0, 0, edge, 0] },
     { rect: [width - edge, 0, edge, height], gradient: [width, 0, width - edge, 0] },
   ];
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  for (const strip of strips) {
-    const [x0, y0, x1, y1] = strip.gradient;
-    const gradient = ctx.createLinearGradient(x0, y0, x1, y1);
-    gradient.addColorStop(0, `rgba(${rgb},0.7)`);
-    gradient.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.save(); ctx.globalAlpha = alpha;
+  for (const [index, strip] of strips.entries()) {
+    const gradient = cachedGradient(ctx, `power:${index}:${width}:${height}:${rgb}`, () => {
+      const [x0, y0, x1, y1] = strip.gradient;
+      const g = ctx.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, `rgba(${rgb},0.7)`); g.addColorStop(1, `rgba(${rgb},0)`);
+      return g;
+    });
     ctx.fillStyle = gradient;
     const [x, y, w, h] = strip.rect;
     ctx.fillRect(x, y, w, h);
@@ -32,16 +36,55 @@ export function drawPowerGlow(ctx: CanvasRenderingContext2D, hint: Readonly<Powe
   ctx.restore();
 }
 
-export function drawPowerBanner(ctx: CanvasRenderingContext2D, art: Artwork, hint: Readonly<PowerHint>) {
-  if (hint.elapsed >= POWER_HINT.duration) return;
+export function powerBannerParticleCount(hint: Readonly<PowerHint>) {
+  const phase = powerBannerTransform(hint.elapsed).phase, quality = hint.quality ?? FULL_QUALITY;
+  return phase === "done" ? 0 : phase === "hold" ? fxCount(6, quality) : fxCount(4, quality) + fxCount(6, quality);
+}
+
+// [本作] TODO(verify): fx_ribbon plate, 4 ghosts, 6 speed lines and stars, ±4 px portrait sway.
+export function drawPowerBanner(ctx: CanvasRenderingContext2D, art: Artwork, hint: Readonly<PowerHint>,
+                                  box: ReturnType<typeof powerBannerLayout> = powerBannerLayout()) {
   const transform = powerBannerTransform(hint.elapsed);
-  const box = POWER_BANNER;
-  ctx.save();
-  ctx.translate(box.x + box.w / 2 + transform.x, box.y + box.h / 2);
+  if (transform.phase === "done") return;
+  const quality = hint.quality ?? FULL_QUALITY, moving = transform.phase !== "hold";
+  const holdTime = Math.max(0, hint.elapsed - POWER_HINT.entrance);
+  const bob = moving ? 0 : Math.sin(holdTime / 320) * 4;
+  const portraitX = -box.w / 2 + 84;
+  ctx.save(); ctx.translate(box.x + box.w / 2 + transform.x, box.y + box.h / 2);
   ctx.scale(transform.scale, transform.scale);
+  if (moving) {
+    ctx.save(); ctx.globalAlpha = transform.alpha * 0.6;
+    ctx.strokeStyle = `rgb(${POWER_COLORS[hint.character]})`;
+    const lines = fxCount(6, quality);
+    for (let i = 0; i < lines; i++) {
+      const fullIndex = quality.reduced ? i * 2 : i, y = -55 + fullIndex * 22;
+      const end = -box.w / 2 - 24 - Math.sin(hint.elapsed / 45 + i) * 14;
+      ctx.lineWidth = 2 + fullIndex % 3;
+      ctx.beginPath(); ctx.moveTo(end - 80 - fullIndex * 24, y); ctx.lineTo(end, y); ctx.stroke();
+    }
+    ctx.restore();
+    for (let i = fxCount(4, quality) - 1; i >= 0; i--) {
+      ctx.save(); ctx.translate(-(i + 1) * 40, 0); ctx.globalAlpha = TRAIL_ALPHA[i] * transform.alpha;
+      art.sprite(ctx, "fx_ribbon", 0, 0, box.w, box.h);
+      art.sprite(ctx, `ui_char_${hint.character}`, portraitX, 0, 84); ctx.restore();
+    }
+  }
   ctx.globalAlpha = transform.alpha;
-  art.panel(ctx, -box.w / 2, -box.h / 2, box.w, box.h, "ui_btn_secondary");
-  art.sprite(ctx, `ui_char_${hint.character}`, -box.w / 2 + 64, 0, 84);
-  text(ctx, `无敌！${CHARACTER_POWERS[hint.character].short}`, 62, 0, 39);
+  art.sprite(ctx, "fx_ribbon", 0, 0, box.w, box.h);
+  art.sprite(ctx, `ui_char_${hint.character}`, portraitX, bob, 84);
+  text(ctx, `无敌！${CHARACTER_POWERS[hint.character].short}`, 50, 0, 43);
+  if (!moving) {
+    const count = fxCount(6, quality);
+    for (let i = 0; i < count; i++) {
+      const angle = i / count * Math.PI * 2;
+      ctx.save(); ctx.globalAlpha = (0.5 + Math.sin(holdTime / 140 + i) * 0.4) * transform.alpha;
+      art.sprite(ctx, "fx_star_0", portraitX + Math.cos(angle) * 54, bob + Math.sin(angle) * 48, 10 + i % 3 * 3);
+      ctx.restore();
+    }
+    ctx.save(); ctx.beginPath(); ctx.rect(-box.w / 2 + 140, -box.h / 2 + 8, box.w - 190, box.h - 16); ctx.clip();
+    ctx.globalAlpha = 0.22; ctx.fillStyle = "#FFFFFF";
+    ctx.translate(-220 + holdTime % 1200 / 1200 * 580, 0); ctx.rotate(-0.3);
+    ctx.fillRect(-14, -70, 28, 140); ctx.restore();
+  }
   ctx.restore();
 }

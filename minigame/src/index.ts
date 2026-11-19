@@ -38,7 +38,7 @@ import { advanceResultFx, createResultFx, resultCrownsReady, skipResultFx } from
 import type { ResultFx } from "./scenes/resultFx.ts";
 import { characterIntroTap, closeCharacterIntroOutside, loadCharacterIntro } from "./scenes/characterIntro.ts";
 import { drawCharacterIntro } from "./render/characterIntro.ts";
-import { advancePowerHint, powerHintEvent } from "./scenes/powerHint.ts";
+import { advancePowerHint, powerBannerLayout, powerHintEvent, POWER_HINT, refreshPowerHint } from "./scenes/powerHint.ts";
 import type { PowerHint } from "./scenes/powerHint.ts";
 import { drawPowerBanner, drawPowerGlow } from "./render/powerHint.ts";
 import { clearFxGradients } from "./render/celebration.ts";
@@ -551,7 +551,7 @@ function render(alpha: number) {
     renderVictoryOverlay(tone);
     return;
   }
-  if (stage && powerHint) drawPowerBanner(context, art, powerHint);
+  if (stage && powerHint) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2));
   if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
   else if (active === "select") {
     drawLevelSelect(context, art, selection, progress, characters, devBuild);
@@ -590,7 +590,8 @@ function frame(now: number) {
   const resultWasVisible = scene === "clear" && !victory;
   previousTime = now;
   if (scene === "playing" && world && powerHint && !victory) {
-    advancePowerHint(powerHint, elapsed, world.paused);
+    const cue = advancePowerHint(powerHint, elapsed, world.paused);
+    if (cue) audio.play(cue, powerHint.character, POWER_HINT.exitVolume);
     if (world.player.invincible <= 0) powerHint = null;
   }
   if (victory && world) advanceVictory(victory, elapsed, world);
@@ -614,7 +615,7 @@ function frame(now: number) {
         void audio.setMusic(musicForWorld(world.endless.world));
       }
       const power = powerHintEvent(world);
-      if (power) powerHint = { character: power.character, elapsed: 0 };
+      if (power) powerHint = refreshPowerHint(powerHint, power);
       for (const sound of world.sounds) {
         if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
           resultFx.friendPending = true;

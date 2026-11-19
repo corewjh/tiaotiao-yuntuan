@@ -47,7 +47,12 @@ test("banner elapsed time freezes on pause and warning glow flashes only in the 
   assert.equal(powerGlowAlpha(34, 100), 1);
   assert.notEqual(powerGlowAlpha(33, 100), powerGlowAlpha(33, 300));
   assert.equal(powerGlowAlpha(0, 300), 0);
-  assert.equal(powerBannerTransform(1000).alpha, 0);
+  // M2.8c extends the hold; the final visible millisecond is 3629.
+  assert.equal(powerBannerTransform(1000).alpha, 1);
+  assert.equal(powerBannerTransform(1500).alpha, 1);
+  assert.ok(powerBannerTransform(3629).alpha > 0);
+  assert.equal(powerBannerTransform(3630).alpha, 0);
+  assert.equal(powerBannerTransform(4000).alpha, 0);
 });
 
 test("the upper banner expires while the four edge strips last for invincibility", () => {
@@ -59,10 +64,19 @@ test("the upper banner expires while the four edge strips last for invincibility
   drawPowerBanner(ctx, art, hint);
   assert.ok(labels.includes("无敌！追踪光弹"));
   assert.ok(POWER_BANNER.y + POWER_BANNER.h * POWER_HINT.peak < 512);
-  labels.length = 0;
-  hint.elapsed = 1500;
-  drawPowerBanner(ctx, art, hint);
-  assert.deepEqual(labels, []);
+  for (const elapsed of [1000, 1500, 3629]) {
+    labels.length = 0;
+    hint.elapsed = elapsed;
+    drawPowerBanner(ctx, art, hint);
+    assert.ok(labels.includes("无敌！追踪光弹"));
+  }
+  for (const elapsed of [3630, 3631, 5000]) {
+    labels.length = 0;
+    hint.elapsed = elapsed;
+    drawPowerBanner(ctx, art, hint);
+    assert.deepEqual(labels, []);
+  }
+  rects.length = 0; // Keep the existing four-edge assertions independent of the ribbon shine.
   drawPowerGlow(ctx, hint, 100, 390, 844);
   assert.equal(rects.length, 4);
   assert.ok(rects.every(([, , w, h]) => w <= POWER_HINT.glowWidth || h <= POWER_HINT.glowWidth));

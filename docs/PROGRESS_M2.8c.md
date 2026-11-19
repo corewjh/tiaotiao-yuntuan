@@ -98,6 +98,31 @@
 - 需求方追加授权后适配 `tests/celebration.test.ts` 中这一个旧测试：改验 cheer_2_*、彩纸与烟花拖尾，确认旧背景星点已移除，组合粒子上限用实际统计检查 ≤120；保留仅过关结算绘制及全部按钮命中断言。
 - typecheck、build、diff --check 通过。新增测试的一处 Partial Canvas mock 的可选 font 类型已自行修正。
 - 主包 3,477,893 字节，本块增加 5,534 字节，里程碑累计增加 127,272 字节。
-- 提交：`feat: celebrate cleared results with fireworks and cheer loops`（提交号由下一块补记）。
+- 提交：`feat: celebrate cleared results with fireworks and cheer loops`（`8016e10`，已推送，推后无 ahead）。
 
-下一块：第 5 块横幅加长、拖尾入场与飞出；完成后创建目标为 main 的 draft PR。
+## 第 5 块：完成
+
+- 最终底板选择：使用第 2 块新画的 `fx_ribbon`，绘制为 600×140 的奶白金边绶带，头像 84 px、特技文案 43 px。
+- 280 ms 入场：从 x 偏移 -700 进入，以 easeOutBack 约 6% 横向过冲并配缩放回弹；身后四个残影间隔 40 px，alpha 0.35/0.22/0.12/0.06，以及六条角色色 2–4 px、80–200 px 速度线。
+- 3000 ms 停留：头像 ±4 px 轻晃、每 1200 ms 光泽、头像周围六颗星光。横幅仍在上半部，不截获输入、不暂停世界。
+- 350 ms 飞出：向右 easeInCubic 加速，最后 120 ms 淡出。进入飞出时仅调度一次现有 sfx_boost，音量 0.4；音效池下次播放会恢复默认音量 1。
+- 横幅可见期间再次收到现有 inv_get 事件：保留尚在进行的入场；已到位时只重置 3000 ms 停留，不重新入场。现有事件音效循环照常重播 sfx_power_N。飞出期间续时也回到停留；横幅结束后再次拾取则开始新入场。
+- 布局从 y=112 起，如暂停气泡/HUD 与含过冲的包围盒重叠，则整体下移到两者下沿以下至少 18 px。无敌条保持原样；四边光晕保留颜色、28 px 边宽与最后 2 秒闪烁公式，仅复用缓存渐变，并用独立的拾取后时钟保持原闪烁相位。
+- 暂停/后台时横幅、光晕时钟和低 FPS 统计都冻结。横幅最大 10 个拖尾/速度线元素或停留时 6 星光，低 FPS 减半后最多 5 个；不用 shadowBlur/filter。
+- 修改/新增文件：`minigame/src/scenes/powerHint.ts`、`render/powerHint.ts`、`render/celebration.ts`、`platform/audio.ts`、`index.ts`、构建产物 `minigame/game.js`、`tests/powerHintRedo.test.ts`、本进度文件。
+
+验证与旧测试适配：
+
+- 全量 234 个测试全部通过，本块新增 8 个全过。
+- 经需求方授权更新 `tests/powerHint.test.ts` 的 `banner elapsed time freezes on pause and warning glow flashes only in the last two seconds`：旧的 1000 ms 消失断言来自旧横幅时长，改验 1000/1500 ms alpha=1、3629 ms alpha>0、3630 ms 及之后 alpha=0。暂停冻结和最后两秒光晕闪烁的原断言保持不动。
+- 同次授权更新同文件 `the upper banner expires while the four edge strips last for invincibility`：旧 1500 ms 停画断言改验 1000/1500/3629 ms 仍绘制，3630/3631/5000 ms 不再绘制。清空横幅光泽的绘制记录后，四边光晕原有的四条矩形及边宽断言保持不动。
+- typecheck、build、diff --check 通过。
+- 主包 3,482,140 字节，本块增加 4,247 字节，里程碑累计增加 131,519 字节，低于 4 MB 主包与 200 KB 增量上限。
+- 提交：`feat: extend power banners with ribbon trails and exit cue`（本节所在实现提交，hash 在交付记录补记）。
+
+## 交付记录
+
+- 五块实现与检查均已完成；第 5 块提交推送后创建目标 main 的 draft PR。
+- 主包从 3,350,621 增至 3,482,140 字节；atlas_fx PNG 为 105,150 字节。
+- 未试玩、未打开开发者工具预览、未截图；开发者工具 stash 保留，未提交 project.config.json。
+- 真机待确认（TODO(verify)）：四角色欢呼帧辨识度与动作衔接；镜头/暖光/绶带/云转场的时间与强度；不同屏高、刘海/胶囊区域下的角色/横幅位置和文字可读性；烟花、彩纸、王冠并行时的遮挡与低 FPS 降级；暂停/切后台的冻结与恢复；重复光球续时、power 音效与飞出 boost 0.4 音量。

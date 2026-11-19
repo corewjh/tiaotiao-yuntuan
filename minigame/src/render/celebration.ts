@@ -20,7 +20,7 @@ export const fxCount = (count: number, quality: Readonly<FxQuality>) => quality.
 export const noise = (seed: number) => { const n = Math.sin(seed * 78.233 + 12.9898) * 43758.5453; return n - Math.floor(n); };
 
 const gradients = new WeakMap<CanvasRenderingContext2D, Map<string, CanvasGradient>>();
-function cached(ctx: CanvasRenderingContext2D, key: string, build: () => CanvasGradient) {
+export function cachedGradient(ctx: CanvasRenderingContext2D, key: string, build: () => CanvasGradient) {
   let cache = gradients.get(ctx);
   if (!cache) { cache = new Map(); gradients.set(ctx, cache); }
   let gradient = cache.get(key);
@@ -33,7 +33,7 @@ export function drawSun(ctx: CanvasRenderingContext2D, x: number, y: number, tim
                         scale: number, alpha: number, orange = false, speed = 12) {
   if (scale <= 0) return;
   const color = orange ? "255,210,130" : "255,236,160";
-  const glow = cached(ctx, `sun:${x}:${y}:${color}`, () => {
+  const glow = cachedGradient(ctx, `sun:${x}:${y}:${color}`, () => {
     const g = ctx.createRadialGradient(x, y, 0, x, y, 360);
     g.addColorStop(0, `rgba(${color},0.55)`); g.addColorStop(1, `rgba(${color},0)`);
     return g;
@@ -53,7 +53,7 @@ export function drawSun(ctx: CanvasRenderingContext2D, x: number, y: number, tim
 
 export function drawVignette(ctx: CanvasRenderingContext2D, view: FxViewport, amount: number) {
   const { x, y, width: w, height: h } = view;
-  const gradient = cached(ctx, `vignette:${x}:${y}:${w}:${h}`, () => {
+  const gradient = cachedGradient(ctx, `vignette:${x}:${y}:${w}:${h}`, () => {
     const r = Math.hypot(w, h) / 2;
     const g = ctx.createRadialGradient(x + w / 2, y + h / 2, r * 0.22, x + w / 2, y + h / 2, r);
     g.addColorStop(0, "rgba(23,28,68,0)"); g.addColorStop(1, "rgba(23,28,68,0.45)");

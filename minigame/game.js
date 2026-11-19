@@ -5695,13 +5695,14 @@
           voice.busy = false;
         }
       },
-      play(sound, character = 0) {
+      play(sound, character = 0, volume = 1) {
         var _a4, _b4;
         const file = sound === "inv_get" ? `power_${character}` : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound === "score_roll" ? "score_tick" : sound;
         const src = `audio/sfx_${file}.mp3`;
         const voice = (_b4 = (_a4 = voices.find((v) => !v.busy && v.audio.src === src)) != null ? _a4 : voices.find((v) => !v.busy)) != null ? _b4 : voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
         if (voice.busy) voice.audio.stop();
         if (voice.audio.src !== src) voice.audio.src = src;
+        voice.audio.volume = Math.max(0, Math.min(1, volume));
         voice.busy = true;
         voice.order = ++serial;
         voice.audio.play();
@@ -6070,7 +6071,7 @@
     return n - Math.floor(n);
   };
   var gradients = /* @__PURE__ */ new WeakMap();
-  function cached(ctx2, key, build) {
+  function cachedGradient(ctx2, key, build) {
     let cache = gradients.get(ctx2);
     if (!cache) {
       cache = /* @__PURE__ */ new Map();
@@ -6089,7 +6090,7 @@
   function drawSun(ctx2, x, y, time, scale, alpha, orange = false, speed = 12) {
     if (scale <= 0) return;
     const color = orange ? "255,210,130" : "255,236,160";
-    const glow = cached(ctx2, `sun:${x}:${y}:${color}`, () => {
+    const glow = cachedGradient(ctx2, `sun:${x}:${y}:${color}`, () => {
       const g = ctx2.createRadialGradient(x, y, 0, x, y, 360);
       g.addColorStop(0, `rgba(${color},0.55)`);
       g.addColorStop(1, `rgba(${color},0)`);
@@ -6113,7 +6114,7 @@
   }
   function drawVignette(ctx2, view, amount) {
     const { x, y, width: w, height: h } = view;
-    const gradient = cached(ctx2, `vignette:${x}:${y}:${w}:${h}`, () => {
+    const gradient = cachedGradient(ctx2, `vignette:${x}:${y}:${w}:${h}`, () => {
       const r = Math.hypot(w, h) / 2;
       const g = ctx2.createRadialGradient(x + w / 2, y + h / 2, r * 0.22, x + w / 2, y + h / 2, r);
       g.addColorStop(0, "rgba(23,28,68,0)");
@@ -7080,27 +7081,76 @@
 
   // minigame/src/scenes/powerHint.ts
   var POWER_HINT = {
-    duration: 1e3,
-    entrance: 180,
-    fade: 200,
-    peak: 1.08,
+    duration: 3630,
+    entrance: 280,
+    hold: 3e3,
+    exit: 350,
+    exitStart: 3280,
+    fade: 120,
+    peak: 1.06,
+    entranceX: -700,
+    exitX: 900,
+    exitVolume: 0.4,
     glowWidth: 28,
     warning: 2e3
   };
-  var POWER_BANNER = { x: 84, y: 112, w: 600, h: 108 };
+  var POWER_BANNER = { x: 84, y: 112, w: 600, h: 140 };
   function powerHintEvent(world2) {
     return world2.sounds.includes("inv_get") ? { type: "power", character: world2.character } : null;
   }
+  function refreshPowerHint(hint, event) {
+    var _a3;
+    if (!hint || hint.elapsed >= POWER_HINT.duration) {
+      return {
+        character: event.character,
+        elapsed: 0,
+        glowElapsed: 0,
+        exitSoundPlayed: false,
+        quality: (_a3 = hint == null ? void 0 : hint.quality) != null ? _a3 : { slow: 0, reduced: false }
+      };
+    }
+    hint.character = event.character;
+    if (hint.elapsed >= POWER_HINT.entrance) hint.elapsed = POWER_HINT.entrance;
+    hint.glowElapsed = 0;
+    hint.exitSoundPlayed = false;
+    return hint;
+  }
   function advancePowerHint(hint, elapsed, paused) {
-    if (!paused) hint.elapsed += Math.max(0, elapsed);
+    var _a3, _b3;
+    if (paused) return null;
+    const delta = Math.max(0, elapsed), before = hint.elapsed;
+    hint.elapsed += delta;
+    hint.glowElapsed = ((_a3 = hint.glowElapsed) != null ? _a3 : before) + delta;
+    (_b3 = hint.quality) != null ? _b3 : hint.quality = { slow: 0, reduced: false };
+    updateFxQuality(hint.quality, delta);
+    if (!hint.exitSoundPlayed && before < POWER_HINT.duration && hint.elapsed >= POWER_HINT.exitStart) {
+      hint.exitSoundPlayed = true;
+      return "boost";
+    }
+    return null;
   }
   function powerBannerTransform(elapsed) {
-    const enter = Math.min(1, Math.max(0, elapsed / POWER_HINT.entrance));
+    if (elapsed < POWER_HINT.entrance) {
+      const t2 = clamp01(elapsed / POWER_HINT.entrance);
+      return {
+        phase: "enter",
+        x: POWER_HINT.entranceX * (1 - easeOutBack(t2, 1.275)),
+        scale: 1 + (POWER_HINT.peak - 1) * Math.sin(t2 * Math.PI),
+        alpha: 1
+      };
+    }
+    if (elapsed < POWER_HINT.exitStart) return { phase: "hold", x: 0, scale: 1, alpha: 1 };
+    const t = clamp01((elapsed - POWER_HINT.exitStart) / POWER_HINT.exit);
     return {
-      x: -768 * (1 - enter) ** 3,
-      scale: 1 + (POWER_HINT.peak - 1) * Math.sin(enter * Math.PI),
-      alpha: Math.max(0, Math.min(1, (POWER_HINT.duration - elapsed) / POWER_HINT.fade))
+      phase: elapsed < POWER_HINT.duration ? "exit" : "done",
+      x: POWER_HINT.exitX * t ** 3,
+      scale: 1,
+      alpha: clamp01((POWER_HINT.duration - elapsed) / POWER_HINT.fade)
     };
+  }
+  function powerBannerLayout(pauseBottom = 77, hudBottom = 76) {
+    const expansion = (POWER_HINT.peak - 1) * POWER_BANNER.h / 2;
+    return { ...POWER_BANNER, y: Math.max(POWER_BANNER.y, Math.max(pauseBottom, hudBottom) + 18 + expansion) };
   }
   function powerGlowAlpha(remaining, elapsed) {
     if (remaining <= 0) return 0;
@@ -7109,8 +7159,11 @@
 
   // minigame/src/render/powerHint.ts
   var POWER_COLORS = ["164,232,255", "255,142,196", "186,167,255", "255,225,125"];
+  var TRAIL_ALPHA = [0.35, 0.22, 0.12, 0.06];
+  var FULL_QUALITY = { reduced: false, slow: 0 };
   function drawPowerGlow(ctx2, hint, remaining, width, height) {
-    const alpha = powerGlowAlpha(remaining, hint.elapsed);
+    var _a3;
+    const alpha = powerGlowAlpha(remaining, (_a3 = hint.glowElapsed) != null ? _a3 : hint.elapsed);
     if (alpha <= 0) return;
     const edge = Math.min(POWER_HINT.glowWidth, width * 0.05);
     const rgb = POWER_COLORS[hint.character];
@@ -7122,28 +7175,79 @@
     ];
     ctx2.save();
     ctx2.globalAlpha = alpha;
-    for (const strip of strips) {
-      const [x0, y0, x1, y1] = strip.gradient;
-      const gradient = ctx2.createLinearGradient(x0, y0, x1, y1);
-      gradient.addColorStop(0, `rgba(${rgb},0.7)`);
-      gradient.addColorStop(1, `rgba(${rgb},0)`);
+    for (const [index, strip] of strips.entries()) {
+      const gradient = cachedGradient(ctx2, `power:${index}:${width}:${height}:${rgb}`, () => {
+        const [x0, y0, x1, y1] = strip.gradient;
+        const g = ctx2.createLinearGradient(x0, y0, x1, y1);
+        g.addColorStop(0, `rgba(${rgb},0.7)`);
+        g.addColorStop(1, `rgba(${rgb},0)`);
+        return g;
+      });
       ctx2.fillStyle = gradient;
       const [x, y, w, h] = strip.rect;
       ctx2.fillRect(x, y, w, h);
     }
     ctx2.restore();
   }
-  function drawPowerBanner(ctx2, art2, hint) {
-    if (hint.elapsed >= POWER_HINT.duration) return;
+  function drawPowerBanner(ctx2, art2, hint, box = powerBannerLayout()) {
+    var _a3;
     const transform = powerBannerTransform(hint.elapsed);
-    const box = POWER_BANNER;
+    if (transform.phase === "done") return;
+    const quality = (_a3 = hint.quality) != null ? _a3 : FULL_QUALITY, moving = transform.phase !== "hold";
+    const holdTime = Math.max(0, hint.elapsed - POWER_HINT.entrance);
+    const bob = moving ? 0 : Math.sin(holdTime / 320) * 4;
+    const portraitX = -box.w / 2 + 84;
     ctx2.save();
     ctx2.translate(box.x + box.w / 2 + transform.x, box.y + box.h / 2);
     ctx2.scale(transform.scale, transform.scale);
+    if (moving) {
+      ctx2.save();
+      ctx2.globalAlpha = transform.alpha * 0.6;
+      ctx2.strokeStyle = `rgb(${POWER_COLORS[hint.character]})`;
+      const lines = fxCount(6, quality);
+      for (let i = 0; i < lines; i++) {
+        const fullIndex = quality.reduced ? i * 2 : i, y = -55 + fullIndex * 22;
+        const end = -box.w / 2 - 24 - Math.sin(hint.elapsed / 45 + i) * 14;
+        ctx2.lineWidth = 2 + fullIndex % 3;
+        ctx2.beginPath();
+        ctx2.moveTo(end - 80 - fullIndex * 24, y);
+        ctx2.lineTo(end, y);
+        ctx2.stroke();
+      }
+      ctx2.restore();
+      for (let i = fxCount(4, quality) - 1; i >= 0; i--) {
+        ctx2.save();
+        ctx2.translate(-(i + 1) * 40, 0);
+        ctx2.globalAlpha = TRAIL_ALPHA[i] * transform.alpha;
+        art2.sprite(ctx2, "fx_ribbon", 0, 0, box.w, box.h);
+        art2.sprite(ctx2, `ui_char_${hint.character}`, portraitX, 0, 84);
+        ctx2.restore();
+      }
+    }
     ctx2.globalAlpha = transform.alpha;
-    art2.panel(ctx2, -box.w / 2, -box.h / 2, box.w, box.h, "ui_btn_secondary");
-    art2.sprite(ctx2, `ui_char_${hint.character}`, -box.w / 2 + 64, 0, 84);
-    text(ctx2, `\u65E0\u654C\uFF01${CHARACTER_POWERS[hint.character].short}`, 62, 0, 39);
+    art2.sprite(ctx2, "fx_ribbon", 0, 0, box.w, box.h);
+    art2.sprite(ctx2, `ui_char_${hint.character}`, portraitX, bob, 84);
+    text(ctx2, `\u65E0\u654C\uFF01${CHARACTER_POWERS[hint.character].short}`, 50, 0, 43);
+    if (!moving) {
+      const count = fxCount(6, quality);
+      for (let i = 0; i < count; i++) {
+        const angle2 = i / count * Math.PI * 2;
+        ctx2.save();
+        ctx2.globalAlpha = (0.5 + Math.sin(holdTime / 140 + i) * 0.4) * transform.alpha;
+        art2.sprite(ctx2, "fx_star_0", portraitX + Math.cos(angle2) * 54, bob + Math.sin(angle2) * 48, 10 + i % 3 * 3);
+        ctx2.restore();
+      }
+      ctx2.save();
+      ctx2.beginPath();
+      ctx2.rect(-box.w / 2 + 140, -box.h / 2 + 8, box.w - 190, box.h - 16);
+      ctx2.clip();
+      ctx2.globalAlpha = 0.22;
+      ctx2.fillStyle = "#FFFFFF";
+      ctx2.translate(-220 + holdTime % 1200 / 1200 * 580, 0);
+      ctx2.rotate(-0.3);
+      ctx2.fillRect(-14, -70, 28, 140);
+      ctx2.restore();
+    }
     ctx2.restore();
   }
 
@@ -7687,7 +7791,7 @@
       renderVictoryOverlay(tone);
       return;
     }
-    if (stage && powerHint) drawPowerBanner(context, art, powerHint);
+    if (stage && powerHint) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2));
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
     else if (active === "select") {
       drawLevelSelect(context, art, selection, progress, characters, devBuild);
@@ -7738,7 +7842,8 @@
     const resultWasVisible = scene === "clear" && !victory;
     previousTime = now;
     if (scene === "playing" && world && powerHint && !victory) {
-      advancePowerHint(powerHint, elapsed, world.paused);
+      const cue = advancePowerHint(powerHint, elapsed, world.paused);
+      if (cue) audio.play(cue, powerHint.character, POWER_HINT.exitVolume);
       if (world.player.invincible <= 0) powerHint = null;
     }
     if (victory && world) advanceVictory(victory, elapsed, world);
@@ -7762,7 +7867,7 @@
           void audio.setMusic(musicForWorld(world.endless.world));
         }
         const power = powerHintEvent(world);
-        if (power) powerHint = { character: power.character, elapsed: 0 };
+        if (power) powerHint = refreshPowerHint(powerHint, power);
         for (const sound of world.sounds) {
           if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
             resultFx.friendPending = true;
