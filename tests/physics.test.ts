@@ -534,14 +534,15 @@ test("source patrol travels one unit a tick without vertical oscillation", () =>
   assert.deepEqual(objectBox(13), { width: 31, height: 14 });
 });
 
-test("death reloads the checkpoint and another 50 medals can award a life again", () => {
+test("death restores checkpoint totals and preserves its not-yet-awarded extra life", () => {
   const w = fixture([[40, 280, 0, -2], [51, 281, 6, 0], [40, 260, 7, 0]]);
+  Object.assign(w, { medals: 49, score: 1200, seconds: 243 });
   pose(w, 48, 277, "fall", 5);
   step(w);
   assert.equal(w.checkpoint, -2);
   assert.equal(w.objects[3].flagRaisedAt, w.tick);
   assert.equal(w.sounds.filter(sound => sound === "medal").length, 1);
-  assert.equal(w.medals, 0);
+  assert.equal(w.medals, 49);
   pose(w, 48, 277, "fall", 5);
   step(w);
   assert.ok(!w.sounds.includes("medal"));
@@ -552,7 +553,7 @@ test("death reloads the checkpoint and another 50 medals can award a life again"
   pose(w, 117, 440, "dead", FALL_CAP);
   w.camera = 250;
   step(w);
-  assert.deepEqual([w.lives, w.player.x, w.player.y, w.medals, w.score, w.seconds], [3, 52, 282, 0, 0, 300]);
+  assert.deepEqual([w.lives, w.player.x, w.player.y, w.medals, w.score, w.seconds], [3, 52, 282, 49, 1200, 243]);
   assert.equal(w.extraLifeAwarded, false);
   assert.equal(w.objects[3].flagRaisedAt, null);
   assert.notEqual(w.objects, previousObjects);

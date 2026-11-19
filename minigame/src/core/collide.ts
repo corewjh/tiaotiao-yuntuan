@@ -45,6 +45,14 @@ export function hurt(world: World) {
 function land(world: World, obj: StageObject) {
   const p = world.player;
   if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
+    // [本作] TODO(verify): M2.8d snapshots the first real landing at each marker.
+    // Keeping them by marker also preserves -2/-3 across layout reloads and revisits.
+    if (!world.endless) {
+      world.checkpointSnapshots[obj.param] ??= {
+        medals: world.medals, score: world.score, seconds: world.seconds, extraLifeAwarded: world.extraLifeAwarded,
+      };
+      world.lastCheckpointSnapshot = world.checkpointSnapshots[obj.param]!;
+    }
     world.checkpoint = obj.param;
     const right = obj.x + objectBox(obj.type).width;
     const flag = world.objects.find(item => item.type === OBJECT.checkpointFlag && item.y === obj.y + 1
