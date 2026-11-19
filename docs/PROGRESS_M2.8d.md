@@ -68,11 +68,20 @@
 - 经需求方授权，只适配 `tests/fxAssets.test.ts` 的 atlas_ui 检查：旧断言要求整张 PNG 的旧哈希，本块授权换字面色，必然改变整图哈希，所以改为逐个比较 ui_logo 外的 1,461,760 个 RGBA 像素、完整 JSON 帧表不变、图片尺寸及 PNG 模式不变。其余五张图集的原整图哈希值和断言一条未动。
 - 为这条检查保存 `tests/fixtures/atlas_ui_m28d_before.png`，来自 d8438ad 的完整原始 PNG；先验证该基线自身仍为旧哈希 f6d9dc23a2fa603363e36eb50aa12e21919776fb82100771a01616aef65ee6a0，再逐像素对照。原始图集基线只用于测试，不进主包。
 - typecheck、build、diff --check 通过；主包 3,476,011 字节（比第 2 块减少 7,381，比基线减少 6,129），低于 4 MB。
-- 提交：`art: recolor title logo without changing other UI pixels`（本节所在实现提交，交付记录补记 hash）。
+- 提交：`art: recolor title logo without changing other UI pixels`（`778d5c0`，已推送，推后无 ahead）。
 
 ## 交付记录
 
-- 三块实现与检查均已完成；第 3 块提交推送后创建目标 main、来源 codex/m2-checkpoint 的 draft PR。
+- 三块实现与检查均已完成、提交并推送；第 3 块推后已执行 git status -sb，确认无 ahead。
+- Draft PR：[M2.8d 存档点保留战绩、进度条角色头像、字标换色 #16](https://github.com/corewjh/tiaotiao-yuntuan/pull/16)，目标 main，来源 codex/m2-checkpoint。GitHub 连接器返回 404 后使用本机 gh 创建，未合并、未发布。
+
+| 块 | 实现提交 | 测试通过数 | 主包字节数 |
+| --- | --- | ---: | ---: |
+| 1 | 5689147 | 244 | 3,483,100 |
+| 2 | 389dc26 | 247 | 3,483,392 |
+| 3 | 778d5c0 | 251 | 3,476,011 |
+
+- 本交付记录以单独文档提交补记 PR 与第 3 块 hash，不改变构建和测试结果。
 - 基线主包 3,482,140 字节，最终 3,476,011 字节，净减少 6,129 字节。
 - 真机待确认（TODO(verify)）：普通关 −2 与 Boss −3 的快照体验；旗后新增战绩丢弃、奖命资格随快照恢复、Boss 血量跨命规则；四角色进度头像在实际天空背景与不同屏高下的可读性；新字标的金橙渐变、高光与原字形／云点缀观感。
 - 不试玩、不开开发者工具预览、不截图；开发者工具 stash 原样保留，project.config.json 未提交。
