@@ -4667,6 +4667,245 @@
     }
   };
 
+  // minigame/assets/atlas_fx.json
+  var atlas_fx_default = {
+    image: "atlas_fx.png",
+    size: [
+      1024,
+      1074
+    ],
+    frames: {
+      cheer_0_0: {
+        rect: {
+          x: 2,
+          y: 2,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      cheer_0_1: {
+        rect: {
+          x: 206,
+          y: 2,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      cheer_0_2: {
+        rect: {
+          x: 410,
+          y: 2,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      cheer_0_3: {
+        rect: {
+          x: 614,
+          y: 2,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      cheer_1_0: {
+        rect: {
+          x: 2,
+          y: 206,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      cheer_1_1: {
+        rect: {
+          x: 206,
+          y: 206,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      cheer_1_2: {
+        rect: {
+          x: 410,
+          y: 206,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      cheer_1_3: {
+        rect: {
+          x: 614,
+          y: 206,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      cheer_2_0: {
+        rect: {
+          x: 2,
+          y: 410,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      cheer_2_1: {
+        rect: {
+          x: 206,
+          y: 410,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      cheer_2_2: {
+        rect: {
+          x: 410,
+          y: 410,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      cheer_2_3: {
+        rect: {
+          x: 614,
+          y: 410,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      cheer_3_0: {
+        rect: {
+          x: 2,
+          y: 614,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      cheer_3_1: {
+        rect: {
+          x: 206,
+          y: 614,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      cheer_3_2: {
+        rect: {
+          x: 410,
+          y: 614,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      cheer_3_3: {
+        rect: {
+          x: 614,
+          y: 614,
+          w: 200,
+          h: 200
+        },
+        anchor: {
+          x: 100,
+          y: 188
+        }
+      },
+      fx_ribbon: {
+        rect: {
+          x: 2,
+          y: 818,
+          w: 560,
+          h: 140
+        },
+        anchor: {
+          x: 280,
+          y: 70
+        }
+      },
+      txt_summit: {
+        rect: {
+          x: 2,
+          y: 962,
+          w: 360,
+          h: 110
+        },
+        anchor: {
+          x: 180,
+          y: 55
+        }
+      },
+      txt_defeat: {
+        rect: {
+          x: 366,
+          y: 962,
+          w: 360,
+          h: 110
+        },
+        anchor: {
+          x: 180,
+          y: 55
+        }
+      }
+    }
+  };
+
   // minigame/assets/atlas_parallax.json
   var atlas_parallax_default = {
     image: "atlas_parallax.png",
@@ -4789,7 +5028,7 @@
   var TONES = ["morning", "day", "dusk", "night", "cloudtop", "skysea", "desert", "storm"];
   var DESIGN_WIDTH = 768;
   var DESIGN_HEIGHT = 1024;
-  var ATLASES = [atlas_main_default, atlas_enemies_default, atlas_parallax_default, atlas_parallax_m2_default, atlas_ui_default, atlas_chars_default];
+  var ATLASES = [atlas_main_default, atlas_enemies_default, atlas_parallax_default, atlas_parallax_m2_default, atlas_ui_default, atlas_chars_default, atlas_fx_default];
   var BACKGROUNDS = [...TONES, "title"];
   var BOSS_PACKAGE = "subpkg_boss";
   function backgroundTone(name) {

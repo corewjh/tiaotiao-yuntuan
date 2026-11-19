@@ -3,6 +3,7 @@ import main from "../../assets/atlas_main.json" with { type: "json" };
 import enemies from "../../assets/atlas_enemies.json" with { type: "json" };
 import ui from "../../assets/atlas_ui.json" with { type: "json" };
 import characters from "../../assets/atlas_chars.json" with { type: "json" };
+import fx from "../../assets/atlas_fx.json" with { type: "json" };
 import parallax from "../../assets/atlas_parallax.json" with { type: "json" };
 import parallaxM2 from "../../assets/atlas_parallax_m2.json" with { type: "json" };
 import { BOSS_ORDER } from "../core/boss/animation.ts";
@@ -19,7 +20,7 @@ const TONES = ["morning", "day", "dusk", "night", "cloudtop", "skysea", "desert"
 export type Tone = typeof TONES[number];
 export const DESIGN_WIDTH = 768;
 export const DESIGN_HEIGHT = 1024;
-const ATLASES: Atlas[] = [main, enemies, parallax, parallaxM2, ui, characters];
+const ATLASES: Atlas[] = [main, enemies, parallax, parallaxM2, ui, characters, fx];
 type Background = Tone | "title";
 const BACKGROUNDS: Background[] = [...TONES, "title"];
 const BOSS_PACKAGE = "subpkg_boss";
