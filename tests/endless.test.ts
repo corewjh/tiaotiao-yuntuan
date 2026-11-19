@@ -55,6 +55,7 @@ test("rebuilding levels24 preserves the 24 levels and the eight Boss approaches 
     for (const file of ["build_levels.py", "design_boss_levels.py"]) {
       copyFileSync(join(root, "tools/levels", file), join(tmp, "tools/levels", file));
     }
+    copyFileSync(join(root, "data/design/extra_stars.json"), join(tmp, "data/design/extra_stars.json"));
     execFileSync("python3", [join(tmp, "tools/levels/build_levels.py"), dirname(join(referenceDir, referenceBin!))]);
     for (const file of ["data/levels24.json", "data/design/boss_approach.json"]) {
       assert.ok(readFileSync(join(tmp, file)).equals(readFileSync(join(root, file))), file);

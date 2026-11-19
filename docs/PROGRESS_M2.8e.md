@@ -72,6 +72,47 @@
 - 新增 1 个测试覆盖锁定预览不记录、解锁／开发解锁后首次完整卡、存储读回与后续切换。
 - 全量 255 个测试全过，0 失败、0 跳过；typecheck、build、diff --check 通过。
 - 主包 3,474,763 字节，比第 2 块增加 158 字节，比基线减少 1,248 字节。
-- 提交：`fix: hide locked character details without recording intro`（提交号后续补记）。
+- 提交：`fix: hide locked character details without recording intro`（`cc02879`，已推送，推后无 ahead）。
 
-下一块：第 4 块先实现 star_reach 可达性工具，审计八关，再经 extra_stars.json 和关卡构建器加／挪星星；其他物件、十六关和 endless_chunks 逐字节保留。
+## 第 4 块：完成
+
+实现与审计口径：
+
+- 先实现 tools/levels/star_reach.ts，再进行原关审计和星星设计。直接复用 core 的 stepPlayer、playerBox、playerDamageBox、objectBox 及 JUMP／GRAVITY／WALK／RUN／滑行常量；枚举所有二段跳时机，位集传播整数 x、滑行速度和逻辑 tick 奇偶，区分普通、二段、弹簧、加速触达。
+- 此为原坐标静态几何审计，不使用光球、无敌第三跳或角色特技；不计敌人伤害、移动与消隐时序，不宣称单条无伤路线可以一次收齐所有星星。八关原星均在此模型下可达，所以原星未移动、未删除；不可达坐标如表所示均为空。
+- 新增 tools/levels/design_extra_stars.ts 生成 data/design/extra_stars.json，逐关记录 add／move／boost columns，以及全部关卡、非星星序列和无尽切片的原始指纹。反复生成时先剥离旧叠加，结果可复现。
+- 每环正上方新增竖列 6–8 颗，全部有 boost 模式触达记录。竖向参考同世界自动上升路的间隔 12，优先用两倍间隔，狭窄空隙允许按整数微调并保留最小参考间距；不超过加速跳 190 的高度。横向仍在环的投影内，避开踏板、敌人的整个巡逻矩形和现有星星。得分环不作为实心障碍。
+- 环列后仍不足 100 的关卡，在可达普通踏板之间补 45 颗，优先存档点之后，并包含相对踏板 72 单位的二段跳高度候选。总计新增 330 颗，无移动或删除。
+- build_levels.py 从原版二进制完整重建后合并 extra_stars；无 reference 时自动在现有 levels24.json 上幂等叠加，也支持 --overlay-only。本地实际使用 reference/unpacked/nokia_n73 的原版二进制完整重建。
+- 原始 24 关的全部非星星物件逐条保持；另 16 关的规范化原始对象子串逐字节指纹一致，endless_chunks.json 字节指纹一致。Boss approach 重建也保持原字节。
+- 同步在 GAME_RULES §11 加 [本作] 说明，在 LEVELS.md 补星星数量、生成命令与静态审计口径。原物理和其余源码规则未改。
+
+每关审计（总数／静态可达数）：
+
+| id | 世界 | 原总数 | 原可达数 | 原不可达坐标 | 新增 | 移动 | 现总数 | 现可达数 | 现不可达坐标 | 各加速环新增列数 |
+| --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- | --- |
+| 1 | 花海 | 100 | 100 | [] | 8 | 0 | 108 | 108 | [] | 8 |
+| 4 | 夜林 | 69 | 69 | [] | 31 | 0 | 100 | 100 | [] | 8/8/8 |
+| 7 | 荷塘 | 64 | 64 | [] | 36 | 0 | 100 | 100 | [] | 8/8 |
+| 10 | 海滩 | 70 | 70 | [] | 30 | 0 | 100 | 100 | [] | 6/7 |
+| 13 | 云端 | 79 | 79 | [] | 48 | 0 | 127 | 127 | [] | 8/8/8/8/8/8 |
+| 16 | 天空海 | 79 | 79 | [] | 72 | 0 | 151 | 151 | [] | 8/8/8/8/8/8/8/8/8 |
+| 19 | 沙漠 | 59 | 59 | [] | 41 | 0 | 100 | 100 | [] | 8/8/8/8/8 |
+| 22 | 雷峰 | 100 | 100 | [] | 64 | 0 | 164 | 164 | [] | 8/8/8/8/8/8/8/8 |
+
+文件与验证：
+
+- 文件：tools/levels/star_reach.ts、design_extra_stars.ts、build_levels.py；data/design/extra_stars.json、data/levels24.json；docs/GAME_RULES.md、LEVELS.md、本进度；tests/extraStars.test.ts、tests/endless.test.ts；minigame/game.js 构建产物。第 4 块没有改 minigame/src 的 core／表现层源代码，没改其他物件、音频或图集。
+- 新增 6 个测试全过：黄金跳高 54/104/190 与二段总高 74；全滑行速度、两种奇偶和边界的位集横移逐项对照实际 core；加速限定触达与孤立不可达玩具关；八关可达 ≥100／非星星与另 16 关字节不变／无尽字节不变；每环竖列与避障；Python 构建器在有 reference 和 overlay-only 两种路径下的字节复现。
+- 已实际重跑设计器并比较 extra_stars.json 字节一致，再 overlay-only 重建 levels24.json 字节一致。完整 reference 重建亦经新测试验证。
+- 全量 261 个测试全部通过，0 失败、0 跳过。
+- 经需求方明确授权，tests/endless.test.ts 的 `rebuilding levels24 preserves the 24 levels and the eight Boss approaches byte for byte` 仅增加一行：向临时 data/design 复制 extra_stars.json。原临时项目缺少新增输入配置，重建的八关没有叠加星星，因此曾导致字节对比失败；补齐输入后原字节对比和其他全部断言逐条未改，重建测试通过。
+- typecheck、build、diff --check 通过；主包 3,480,645 字节，比第 3 块增加 5,882 字节，比基线增加 4,634 字节，低于 4 MB。
+- 提交：`feat: add reachable stars to eight climbing stages`（本节所在实现提交，交付记录补记 hash）。
+
+## 交付记录
+
+- 四块实现与检查均已完成；第 4 块提交推送并确认无 ahead 后，创建目标 main、来源 codex/m2-polish2 的 draft PR，标题「M2.8e sound split, locked card, extra stars」。
+- 基线主包 3,476,011 字节，最终 3,480,645 字节，净增加 4,634 字节，低于 4 MB。
+- 真机待确认：两个声音开关独立保存／停播、所有 UI 和战斗音效受控；八世界 BGM 与 Boss／标题／后台切换听感；未解锁剪影与解锁后首次完整卡；各加速环竖列和存档点之后新增星星的收集体验、动态敌人与移动／消失踏板时序下的实际路线。
+- 不试玩、不开开发者工具预览、不截图；开发者工具 stash 保留，project.config.json 不提交。

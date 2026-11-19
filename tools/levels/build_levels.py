@@ -5,14 +5,14 @@
 默认在 reference/ 下递归找 enemy_0.bin。
 
 结构（需求方 2026-11-16 定）：8 世界 × 3 关
-  第 1 关 攀爬：原版偶数关 2(w-1)，原样
+  第 1 关 攀爬：原版偶数关 2(w-1)，再叠加 M2.8e extra_stars 星星调整
   第 2 关 攀爬：原版奇数关 2w-1 去掉 y < 112 的 Boss 战场；保留 -3 存档、-4 自动上升、勋章路、-5 终点行；
               补一面终点旗（类型 17，照偶数关放在 x=62）
   第 3 关 Boss：Hark 设计的前段（tools/levels/design_boss_levels.py 生成，y > 112）
               + 原版奇数关 2w-1 的 -5 终点行与 Boss 战场（y <= 112）原样
 原版关卡二进制格式：int 数量 + 每条 >hhBh（x, y, type, param）
 """
-import json, pathlib, struct, subprocess, sys
+import argparse, json, pathlib, struct, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORLDS = [
@@ -35,7 +35,7 @@ def find_bins(arg):
         return pathlib.Path(arg)
     hits = list((ROOT / 'reference').rglob('enemy_0.bin'))
     if not hits:
-        sys.exit('找不到原版 enemy_0.bin，请把路径作为参数传入')
+        return None
     return hits[0].parent
 
 
@@ -45,8 +45,42 @@ def load(d, n):
     return [list(struct.unpack('>hhBh', b[4 + i * 7: 11 + i * 7])) for i in range(c)]
 
 
-def main():
-    d = find_bins(sys.argv[1] if len(sys.argv) > 1 else None)
+def apply_extra_stars(levels, path):
+    """[本作] TODO(verify): only additive/moved stars in the eight stage-1 levels."""
+    if not path.exists():
+        return
+    edits = json.loads(path.read_text())['levels']
+    allowed = {1, 4, 7, 10, 13, 16, 19, 22}
+    if not set(map(int, edits)).issubset(allowed):
+        raise ValueError('extra_stars may only edit the eight stage-1 levels')
+
+    def star(row):
+        if len(row) != 4 or row[2:] != [7, 0] or not all(type(n) is int for n in row):
+            raise ValueError(f'Expected a star row: {row}')
+        return list(row)
+
+    for level in levels:
+        edit = edits.get(str(level['id']))
+        if edit is None:
+            continue
+        rows = level['rows']
+        non_stars = [row[:] for row in rows if row[2] != 7]
+        for move in edit['move']:
+            source, target = star(move['from']), star(move['to'])
+            if source in rows:
+                rows[rows.index(source)] = target
+            elif target not in rows:
+                raise ValueError(f"level {level['id']}: missing moved star {source}")
+        for row in edit['add']:
+            row = star(row)
+            if row not in rows:
+                rows.append(row)
+        rows.sort(key=lambda row: -row[1])
+        if non_stars != [row for row in rows if row[2] != 7]:
+            raise ValueError('extra_stars changed non-star objects')
+
+
+def build_original(d):
     approach_path = ROOT / 'data' / 'design' / 'boss_approach.json'
     subprocess.run([sys.executable, str(ROOT / 'tools/levels/design_boss_levels.py'), str(approach_path)], check=True)
     approach = json.loads(approach_path.read_text())
@@ -67,9 +101,26 @@ def main():
                            source=f'hark:boss_approach[{w}] + original:{2*w-1} (y<={goal_y})', **base, rows=boss_rows))
     for L in levels:
         L['rows'].sort(key=lambda r: -r[1])
+    return {'version': 1, 'levels': levels}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('bins', nargs='?', help='原版 enemy_N.bin 目录')
+    parser.add_argument('--overlay-only', action='store_true', help='仅在现有 levels24.json 上幂等叠加星星')
+    args = parser.parse_args()
+    d = None if args.overlay_only else find_bins(args.bins)
     out = ROOT / 'data' / 'levels24.json'
-    out.write_text(json.dumps({'version': 1, 'levels': levels}, ensure_ascii=False, separators=(',', ':')))
-    for L in levels:
+    if d is not None:
+        result = build_original(d)
+    elif out.exists():
+        result = json.loads(out.read_text())
+        print('使用现有 levels24.json 叠加 extra_stars（不重建原版布局）')
+    else:
+        sys.exit('没有 reference 二进制，也没有现有 levels24.json 可叠加')
+    apply_extra_stars(result['levels'], ROOT / 'data/design/extra_stars.json')
+    out.write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')))
+    for L in result['levels']:
         ys = [r[1] for r in L['rows']]
         m = sum(1 for r in L['rows'] if r[2] == 7)
         print(f"{L['id']:>2} 世界{L['world']}-{L['stage']} {L['kind']:<5} 高 {max(ys)-min(ys):>4} 勋章 {m:>3} 物件 {len(L['rows'])}")

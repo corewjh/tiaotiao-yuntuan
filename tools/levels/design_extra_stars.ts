@@ -1,0 +1,169 @@
+/** [本作] TODO(verify): M2.8e authored star overlay, deterministic and reproducible. */
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { OBJECT, VIEW, MARKER } from "../../minigame/src/core/constants.ts";
+import { objectBox } from "../../minigame/src/core/objects.ts";
+import { auditLevel, FLIGHTS, TARGET_IDS } from "./star_reach.ts";
+import type { ReachReport } from "./star_reach.ts";
+
+type Row = number[];
+interface Level { id: number; world: number; stage: number; rows: Row[] }
+interface Edit { add: Row[]; move: { from: Row; to: Row }[]; columns: { ring: number[]; stars: Row[] }[]; before: Summary; after?: Summary }
+interface Summary { total: number; reachable: number; unreachable: number[][] }
+export interface Overlay {
+  version: number;
+  baseline: { commit: string; levels: Record<string, string>; nonStars: Record<string, string>; endless: string };
+  levels: Record<string, Edit>;
+}
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const FILE = `${ROOT}data/design/extra_stars.json`;
+const digest = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
+const encode = (value: unknown) => JSON.stringify(value);
+const key = (row: readonly number[]) => row.join(",");
+const summary = (report: ReachReport): Summary => ({ total: report.total, reachable: report.reachable, unreachable: report.unreachable });
+
+export function applyOverlay(level: Level, edit: Edit) {
+  const rows = level.rows.map(row => [...row]);
+  for (const move of edit.move) {
+    const at = rows.findIndex(row => key(row) === key(move.from));
+    if (at >= 0) rows[at] = [...move.to];
+    else if (!rows.some(row => key(row) === key(move.to))) throw new Error(`Missing moved star ${key(move.from)}`);
+  }
+  for (const row of edit.add) if (!rows.some(old => key(old) === key(row))) rows.push([...row]);
+  return { ...level, rows: rows.sort((a, b) => b[1] - a[1]) };
+}
+function removeOverlay(level: Level, edit: Edit) {
+  const rows = level.rows.map(row => [...row]);
+  for (const added of edit.add) {
+    const at = rows.findIndex(row => key(row) === key(added));
+    if (at >= 0) rows.splice(at, 1);
+  }
+  for (const move of edit.move) {
+    const at = rows.findIndex(row => key(row) === key(move.to));
+    if (at >= 0) rows[at] = [...move.from];
+  }
+  return { ...level, rows: rows.sort((a, b) => b[1] - a[1]) };
+}
+
+function clearSpot(star: Row, rows: Row[]) {
+  const size = objectBox(OBJECT.medal), [x, y] = star;
+  if (x < 0 || x + size.width > VIEW) return false;
+  for (const [ox, oy, type, param] of rows) {
+    if (!(type <= OBJECT.spring || type === OBJECT.medal || type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy)) continue;
+    const box = objectBox(type);
+    let left = ox, right = ox + box.width;
+    if ((type <= OBJECT.spring || type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy) && param > 0) {
+      left = Math.min(ox, param); right = Math.max(ox, param) + box.width;
+    }
+    if (x < right + 2 && x + size.width > left - 2 && y < oy + box.height + 2 && y + size.height > oy - 2) return false;
+  }
+  return true;
+}
+function pathSpacing(all: Level[], level: Level) {
+  const other = all.find(item => item.world === level.world && item.stage === 2)!;
+  const auto = other.rows.find(row => row[3] === MARKER.autoRise)![1];
+  const goal = other.rows.find(row => row[3] === MARKER.goal)![1];
+  const ys = [...new Set(other.rows.filter(row => row[2] === OBJECT.medal && row[1] < auto && row[1] > goal).map(row => row[1]))].sort((a, b) => a - b);
+  const gaps = ys.slice(1).map((y, i) => y - ys[i]).sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)];
+}
+
+export function designStars(input: { levels: Level[] }): Overlay {
+  const old: Overlay | undefined = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : undefined;
+  const levels = input.levels.map(level => {
+    if (!old?.levels[level.id]) return level;
+    // Only strip an overlay when the current target no longer matches its original baseline.
+    return digest(encode(level)) === old.baseline.levels[level.id] ? level : removeOverlay(level, old.levels[level.id]);
+  });
+  const result: Overlay = { version: 1, baseline: { commit: "c2c3ded", levels: {}, nonStars: {},
+    endless: digest(readFileSync(`${ROOT}data/endless_chunks.json`)) }, levels: {} };
+  for (const level of levels) {
+    result.baseline.levels[level.id] = digest(encode(level));
+    result.baseline.nonStars[level.id] = digest(encode(level.rows.filter(row => row[2] !== OBJECT.medal)));
+  }
+  for (const id of TARGET_IDS) {
+    const level = levels.find(level => level.id === id)!, before = auditLevel(level);
+    const edit: Edit = { add: [], move: [], columns: [], before: summary(before) };
+    const goal = level.rows.find(row => row[3] === MARKER.goal)![1];
+    const checkpoint = level.rows.find(row => row[3] === MARKER.checkpoint)![1];
+    const spacing = pathSpacing(levels, level);
+    const boostRise = -Math.min(...FLIGHTS.boost.flat().filter(frame => !frame.doubled).map(frame => frame.y));
+    let working = level.rows.map(row => [...row]);
+    // Audit a generously spaced vertical grid, then choose a safe subset. Star geometry never blocks movement.
+    for (const ring of level.rows.filter(row => row[2] === OBJECT.boost)) {
+      const center = ring[0] + Math.floor(objectBox(OBJECT.boost).width / 2) - Math.floor(objectBox(OBJECT.medal).width / 2);
+      let chosen: Row[] = [];
+      const offsets = [0];
+      for (let offset = 3; offset < objectBox(OBJECT.boost).width / 2; offset += 3) offsets.push(offset, -offset);
+      for (const offset of offsets) {
+        const candidates: Row[] = [];
+        for (let dy = spacing; dy <= boostRise; dy++) {
+          const row = [center + offset, ring[1] - dy, OBJECT.medal, 0];
+          if (row[1] > goal + spacing && clearSpot(row, working)) candidates.push(row);
+        }
+        const report = auditLevel({ ...level, rows: [...working, ...candidates] });
+        const reachable = new Set(report.stars.filter(star => star.modes.includes("boost")).map(star => `${star.x},${star.y}`));
+        let attempt: Row[] = [];
+        for (const gap of [spacing * 2, spacing]) {
+          const spaced: Row[] = [];
+          for (const row of candidates) {
+            if (spaced.length === 8) break;
+            if (reachable.has(`${row[0]},${row[1]}`) && spaced.every(star => Math.abs(star[1] - row[1]) >= gap)
+              && clearSpot(row, [...working, ...spaced])) spaced.push(row);
+          }
+          if (spaced.length > attempt.length) attempt = spaced;
+        }
+        if (attempt.length > chosen.length) chosen = attempt;
+        if (chosen.length >= 8) break;
+      }
+      if (chosen.length < 5) throw new Error(`Level ${id}, boost ${ring.slice(0, 2)}: only ${chosen.length} clear reachable column stars`);
+      edit.columns.push({ ring: ring.slice(0, 2), stars: chosen }); edit.add.push(...chosen); working.push(...chosen);
+    }
+    // Keep every original star. Relocate only points the static audit could not reach.
+    for (const [x, y] of before.unreachable) {
+      const original = working.find(row => row[2] === OBJECT.medal && row[0] === x && row[1] === y)!;
+      const platforms = level.rows.map((row, index) => ({ row, index })).filter(item => before.platforms.includes(item.index))
+        .sort((a, b) => Math.abs(a.row[1] - y) + Math.abs(a.row[0] - x) - Math.abs(b.row[1] - y) - Math.abs(b.row[0] - x));
+      let replacement: Row | undefined;
+      for (const { row: platform } of platforms) {
+        const candidate = [platform[0] + 6, platform[1] - spacing * 2, OBJECT.medal, 0];
+        if (candidate[1] <= goal + spacing || !clearSpot(candidate, working.filter(row => row !== original))) continue;
+        const report = auditLevel({ ...level, rows: [...working, candidate] });
+        if (report.stars.at(-1)?.modes.length) { replacement = candidate; break; }
+      }
+      if (!replacement) throw new Error(`Cannot safely relocate original star ${id}: ${x},${y}`);
+      edit.move.push({ from: [...original], to: replacement }); working[working.indexOf(original)] = replacement;
+    }
+    let report = auditLevel({ ...level, rows: working });
+    if (report.reachable < 100) {
+      const candidates: Row[] = [];
+      const platforms = level.rows.map((row, index) => ({ row, index }))
+        .filter(item => before.platforms.includes(item.index) && item.row[2] === OBJECT.platform)
+        .sort((a, b) => Number(b.row[1] < checkpoint) - Number(a.row[1] < checkpoint) || b.row[1] - a.row[1]);
+      for (const { row: platform } of platforms) for (const rise of [spacing * 6, spacing * 3, spacing * 2]) {
+        const candidate = [Math.max(0, Math.min(VIEW - objectBox(OBJECT.medal).width,
+          platform[0] + Math.floor(objectBox(OBJECT.platform).width / 2) - Math.floor(objectBox(OBJECT.medal).width / 2))),
+        platform[1] - rise, OBJECT.medal, 0];
+        if (candidate[1] > goal + spacing && clearSpot(candidate, working) && !candidates.some(row => key(row) === key(candidate))) candidates.push(candidate);
+      }
+      const pool = auditLevel({ ...level, rows: [...working, ...candidates] });
+      const eligible = new Set(pool.stars.filter(star => star.modes.length).map(star => `${star.x},${star.y}`));
+      for (const row of candidates) {
+        if (report.reachable >= 100) break;
+        if (!eligible.has(`${row[0]},${row[1]}`) || !clearSpot(row, working)) continue;
+        edit.add.push(row); working.push(row); report.reachable++;
+      }
+    }
+    report = auditLevel({ ...level, rows: working });
+    if (report.reachable < 100 || report.unreachable.length) throw new Error(`Level ${id}: final ${report.reachable}/${report.total}, unreachable ${report.unreachable}`);
+    edit.after = summary(report); result.levels[id] = edit;
+    process.stdout.write(`Designed ${id}: ${before.reachable}/${before.total} -> ${report.reachable}/${report.total}; add ${edit.add.length}, move ${edit.move.length}\n`);
+  }
+  return result;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const input = JSON.parse(readFileSync(`${ROOT}data/levels24.json`, "utf8"));
+  writeFileSync(FILE, JSON.stringify(designStars(input), null, 2) + "\n");
+}
