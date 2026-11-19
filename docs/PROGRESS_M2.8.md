@@ -17,9 +17,14 @@
 - 提示词与生成方式：`art/prompts.json` 的 `m28LogoCloud`，内置 image_gen；可用 `tools/process_assets --ui-logo` 重打包。
 - 177 个测试、typecheck、build、size 全过；主包 **3,190,222 字节**（≤4,000,000）。
 
-## 后续
-2. Logo 圆润化与 UI 图集/预览。
-3. 分享图、朋友圈方图与实时纪录标题。
+## 第 3 块：分享图和即时文案
+- 好友图：`art/share_500x400.jpg` / `minigame/assets/share.jpg`，500×400，**64,384 字节**（≤128KB）。
+- 朋友圈图：`art/share_timeline_400x400.jpg` / `minigame/assets/share_timeline.jpg`，400×400，**56,995 字节**（≤96KB）；imageUrl / imagePreviewUrl 都使用方图。
+- 新插画由内置 image_gen 生成，精确叠入新版 logo；只含「跳跳云团」文字；源图和提示词已保存，已自行查看生成文件。旧图：`art/m2.8/share_before.jpg`。
+- 每次分享时重新读并校验 endlessBest；height 已是结算页米数，不再次除 10；无纪录/坏值回退原标题。
+- 179 个测试、typecheck、build、size 全过；主包 **3,269,169 字节**。
+
+## 待完成
 4. 分包/BGM 调试读数与真机清单。
 5. 结算回选关与无尽种子隐藏。
 6. 环素材与判定对齐、alpha 边界测试和其他物体尺寸差异记录（不改判定）。

@@ -2290,9 +2290,18 @@
   var platform = wx;
   function configureSharing() {
     var _a3;
-    const card = { title: "\u8DF3\u8DF3\u4E91\u56E2\uFF1A\u4F60\u80FD\u8DF3\u591A\u9AD8\uFF1F", imageUrl: "assets/share.jpg", query: "" };
-    platform.onShareAppMessage(() => ({ ...card }));
-    (_a3 = platform.onShareTimeline) == null ? void 0 : _a3.call(platform, () => ({ ...card, imagePreviewUrl: card.imageUrl }));
+    const card = (timeline) => {
+      let best = null;
+      try {
+        best = restoreEndlessBest(platform.getStorageSync("endlessBest"));
+      } catch {
+      }
+      const title = best ? `\u6211\u5728\u8DF3\u8DF3\u4E91\u56E2\u8DF3\u4E86 ${best.height} \u7C73\uFF0C\u4F60\u80FD\u8D85\u8FC7\u5417\uFF1F` : "\u8DF3\u8DF3\u4E91\u56E2\uFF1A\u4F60\u80FD\u8DF3\u591A\u9AD8\uFF1F";
+      const imageUrl = timeline ? "assets/share_timeline.jpg" : "assets/share.jpg";
+      return { title, imageUrl, query: "", ...timeline ? { imagePreviewUrl: imageUrl } : {} };
+    };
+    platform.onShareAppMessage(() => card(false));
+    (_a3 = platform.onShareTimeline) == null ? void 0 : _a3.call(platform, () => card(true));
     platform.showShareMenu({ withShareTicket: false, menus: ["shareAppMessage", "shareTimeline"] });
   }
   function useDevKeyboard() {

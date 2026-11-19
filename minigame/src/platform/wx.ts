@@ -1,3 +1,5 @@
+import { restoreEndlessBest } from "../core/endlessProgress.ts";
+
 export interface WindowInfo {
   windowWidth: number;
   windowHeight: number;
@@ -50,10 +52,17 @@ declare const wx: WeChatGame;
 export const platform = wx;
 
 export function configureSharing() {
-  const card = { title: "跳跳云团：你能跳多高？", imageUrl: "assets/share.jpg", query: "" };
-  platform.onShareAppMessage(() => ({ ...card }));
+  const card = (timeline: boolean): ShareCard => {
+    // Saved height already uses the same whole-meter value displayed on the endless result page.
+    let best = null;
+    try { best = restoreEndlessBest(platform.getStorageSync("endlessBest")); } catch { /* use default title */ }
+    const title = best ? `我在跳跳云团跳了 ${best.height} 米，你能超过吗？` : "跳跳云团：你能跳多高？";
+    const imageUrl = timeline ? "assets/share_timeline.jpg" : "assets/share.jpg";
+    return { title, imageUrl, query: "", ...(timeline ? { imagePreviewUrl: imageUrl } : {}) };
+  };
+  platform.onShareAppMessage(() => card(false));
   // TODO(verify): Check the menu and card on supported WeChat clients with the experience build.
-  platform.onShareTimeline?.(() => ({ ...card, imagePreviewUrl: card.imageUrl }));
+  platform.onShareTimeline?.(() => card(true));
   platform.showShareMenu({ withShareTicket: false, menus: ["shareAppMessage", "shareTimeline"] });
 }
 

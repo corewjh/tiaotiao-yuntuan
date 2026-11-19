@@ -4523,5 +4523,12 @@
     "tool": "built-in image_gen",
     "reference": "art/style/icon_1024.png",
     "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. One small white/cream three-lobed decorative cloud puff, lavender-blue underside, deep navy rounded outline, no face; match icon_1024.png. Supporting logo decoration; no text."
+  },
+  "m28Share": {
+    "tool": "built-in image_gen",
+    "reference": "art/style/icon_1024.png",
+    "source": "art/m2.8/share_background.png",
+    "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered. 5:4 WeChat share illustration: original white cloud mascot from icon_1024.png, jumping in center lower half, cloud layers and distant sky island. Quiet top 30% sky reserved for exact existing logo. Important content inside middle 65% width and 75% height; no text. Bright airy turquoise sky. Match reference character and style.",
+    "composition": "500x400 base; center crop x50..450 for square 400x400; composite exact art/m2.8/logo_after.png at y38, widths 340 / 320, respectively."
   }
 }
