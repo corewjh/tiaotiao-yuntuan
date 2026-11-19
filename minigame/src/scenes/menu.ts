@@ -11,7 +11,7 @@ import type { Artwork } from "../render/artwork.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 
 export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover"
-  | "story" | "storyList" | "endlessResult";
+  | "story" | "storyList" | "endlessResult" | "victory";
 type ClearContinuation = number | "select" | "selectFinalRequirements";
 export interface ClearMenu {
   settlement: Readonly<Settlement>;

@@ -6089,10 +6089,19 @@
     }
   }
 
+  // minigame/src/core/types.ts
+  var NO_INPUT = {
+    heldL: false,
+    heldR: false,
+    pressL: false,
+    pressR: false,
+    pressJump: null
+  };
+
   // minigame/src/scenes/play.ts
-  function stepPlay(world2, controls2) {
+  function stepPlay(world2, controls2, inputLocked = false) {
     const player = world2.player;
-    stepWorld(world2, controls2.take(player, world2.tick + 1));
+    stepWorld(world2, inputLocked ? NO_INPUT : controls2.take(player, world2.tick + 1));
     if (world2.player !== player) controls2.reset();
   }
 
@@ -6222,6 +6231,84 @@
     text(ctx2, "\u8FD4\u56DE", CENTER4, BACK2.y + BACK2.height / 2, 33);
   }
 
+  // minigame/src/scenes/victory.ts
+  var VICTORY = { duration: 1800, fade: 250, zoom: 1.1, particles: 28 };
+  function beginVictory(world2) {
+    if (world2.endless || !world2.sounds.includes("clear")) return null;
+    return { elapsed: 0, character: world2.character, boss: world2.arena !== null };
+  }
+  function advanceVictory(victory2, elapsed, world2) {
+    if (!world2.paused) victory2.elapsed = Math.min(VICTORY.duration, victory2.elapsed + Math.max(0, elapsed));
+    return victory2.elapsed >= VICTORY.duration && world2.settlement !== null;
+  }
+  function skipVictory(world2) {
+    for (let i = 0; i < FINISH_FRAMES && world2.result === "finishing"; i++) stepWorld(world2, NO_INPUT);
+  }
+
+  // minigame/src/render/victory.ts
+  function victoryPose(time, duration) {
+    const phase = Math.min(1, Math.max(0, time / duration));
+    const airborne = Math.min(1, phase / 0.72);
+    const landing = Math.max(0, 1 - Math.abs(phase - 0.76) / 0.1);
+    return {
+      lift: Math.sin(airborne * Math.PI) * 110,
+      rotation: airborne * Math.PI * 2,
+      sx: 1 + landing * 0.2,
+      sy: 1 - landing * 0.18,
+      rising: phase < 0.35
+    };
+  }
+  function drawVictoryCharacter(ctx2, art2, character, time, duration, x, y, width) {
+    const pose = victoryPose(time, duration);
+    const prefix = character === 0 ? "player" : `p${character}`;
+    const frame2 = `${prefix}_${pose.rising ? "rise" : "fall"}_${Math.floor(time / 120) % 2}`;
+    ctx2.save();
+    ctx2.translate(x, y - pose.lift);
+    ctx2.scale(pose.sx, pose.sy);
+    ctx2.rotate(pose.rotation);
+    art2.sprite(ctx2, frame2, 0, 0, width);
+    ctx2.restore();
+  }
+  function drawVictory(ctx2, art2, cue, tone) {
+    const progress2 = Math.min(1, cue.elapsed / VICTORY.duration);
+    const center = DESIGN_WIDTH / 2;
+    const zoom = 1 + (VICTORY.zoom - 1) * progress2;
+    ctx2.save();
+    ctx2.translate(center, DESIGN_HEIGHT / 2);
+    ctx2.scale(zoom, zoom);
+    ctx2.translate(-center, -DESIGN_HEIGHT / 2);
+    art2.background(ctx2, tone, -48, -64, DESIGN_WIDTH + 96, DESIGN_HEIGHT + 128);
+    art2.sprite(ctx2, `bg_${tone}_clouds`, 0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+    art2.sprite(ctx2, "plat_goal", center, 640, 300);
+    drawVictoryCharacter(ctx2, art2, cue.character, cue.elapsed, VICTORY.duration, center, 642, 150);
+    for (let i = 0; i < VICTORY.particles; i++) {
+      const angle2 = i * 2.39996;
+      const radius = 80 + progress2 * (140 + i % 5 * 24);
+      const x = center + Math.cos(angle2) * radius;
+      const y = 450 + Math.sin(angle2) * radius + progress2 * progress2 * 170;
+      ctx2.save();
+      ctx2.translate(x, y);
+      ctx2.rotate(angle2 + progress2 * 3);
+      ctx2.globalAlpha = Math.max(0, 1 - progress2 * 0.65);
+      art2.sprite(ctx2, i % 2 ? "fx_star_0" : "medal_0", 0, 0, 15 + i % 4 * 4);
+      ctx2.restore();
+    }
+    const enter = Math.min(1, cue.elapsed / 300);
+    const pop = enter < 0.7 ? enter / 0.7 * 1.2 : 1.2 - (enter - 0.7) / 0.3 * 0.2;
+    ctx2.save();
+    ctx2.translate(center, 290);
+    ctx2.scale(pop, pop);
+    text(ctx2, cue.boss ? "\u51FB\u8D25\uFF01" : "\u767B\u9876\uFF01", 0, 4, 70, "#171c44");
+    text(ctx2, cue.boss ? "\u51FB\u8D25\uFF01" : "\u767B\u9876\uFF01", 0, 0, 67, "#fff8c7");
+    ctx2.restore();
+    ctx2.restore();
+    ctx2.save();
+    ctx2.globalAlpha = Math.max(0, (cue.elapsed - VICTORY.duration + VICTORY.fade) / VICTORY.fade);
+    ctx2.fillStyle = "#ffffff";
+    ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+    ctx2.restore();
+  }
+
   // minigame/src/index.ts
   configureSharing();
   var canvas = platform.createCanvas();
@@ -6262,6 +6349,7 @@
   var screen;
   var story = null;
   var storyReplayFailed = false;
+  var victory = null;
   function fitCanvas() {
     var _a3, _b3, _c, _d, _e, _f, _g, _h, _i;
     const { windowWidth, windowHeight, pixelRatio, safeArea } = (_c = (_b3 = (_a3 = platform).getWindowInfo) == null ? void 0 : _b3.call(_a3)) != null ? _c : platform.getSystemInfoSync();
@@ -6391,7 +6479,21 @@
     if (visible) audio.play("jump");
   }
   function activeScene() {
+    if (victory) return "victory";
     return scene === "playing" && (world == null ? void 0 : world.paused) ? "paused" : scene;
+  }
+  function finishLevel() {
+    var _a3;
+    if (scene !== "playing" || !world || world.result !== "clear" && world.result !== "gameover") return;
+    if (world.result === "clear" && world.settlement) {
+      recordClear(progress, level.id, world.settlement);
+      saveProgress(progress);
+      world.settlement.newFriend = unlockCharacter(characters, level.id);
+      if (world.settlement.newFriend !== void 0) saveCharacters(characters);
+    }
+    scene = ((_a3 = world.endless) == null ? void 0 : _a3.result) ? "endlessResult" : world.result;
+    controls.reset();
+    accumulator = 0;
   }
   function startEndless() {
     var _a3;
@@ -6558,6 +6660,12 @@
   platform.onTouchStart(({ changedTouches }) => {
     const pressedAt = Date.now();
     const active = activeScene();
+    if (active === "victory" && world) {
+      skipVictory(world);
+      finishLevel();
+      victory = null;
+      return;
+    }
     if (active === "story") {
       const touch = changedTouches[0];
       if (touch) clickStory(insideStoryBox(screen.storySkip, touch.clientX, touch.clientY), pressedAt);
@@ -6642,7 +6750,7 @@
     visible = false;
     previousTime = void 0;
     audio.suspendMusic();
-    if (scene === "playing") pauseGame();
+    if (scene === "playing" && !victory) pauseGame();
     else audio.stopEffects();
   });
   platform.onShow(() => {
@@ -6692,6 +6800,11 @@
     context.save();
     context.translate(x, y);
     context.scale(scale, scale);
+    if (victory) {
+      drawVictory(context, art, victory, tone);
+      context.restore();
+      return;
+    }
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
     else if (active === "select") drawLevelSelect(context, art, selection, progress, characters, devBuild);
     else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
@@ -6726,11 +6839,12 @@
     context.restore();
   }
   function frame(now) {
-    var _a3, _b3, _c, _d;
+    var _a3, _b3, _c;
     requestAnimationFrame(frame);
     if (!visible) return;
     const elapsed = previousTime === void 0 ? 0 : Math.max(0, now - previousTime);
     previousTime = now;
+    if (victory && world) advanceVictory(victory, elapsed, world);
     if (scene === "title") titleTime += elapsed;
     if (scene === "story" && story) {
       accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
@@ -6738,33 +6852,30 @@
       story.playback.ticks += ticks;
       accumulator -= ticks * TICK_MS;
     }
-    if ((scene === "playing" || scene === "clear") && world && !world.paused) {
+    if ((scene === "playing" || scene === "clear") && world && !world.paused && !(victory && world.settlement)) {
       accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
       for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
         accumulator -= TICK_MS;
         const wasFighting = ((_a3 = world.arena) == null ? void 0 : _a3.phase) === "fight";
         const previousEndlessWorld = (_b3 = world.endless) == null ? void 0 : _b3.world;
-        stepPlay(world, controls);
+        stepPlay(world, controls, victory !== null);
         const fighting = ((_c = world.arena) == null ? void 0 : _c.phase) === "fight";
         if (fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
         if (world.endless && world.endless.world !== previousEndlessWorld) {
           void audio.setMusic(musicForWorld(world.endless.world));
         }
         for (const sound of world.sounds) audio.play(sound);
+        if (!victory) {
+          victory = beginVictory(world);
+          if (victory) controls.reset();
+        }
         if (scene === "playing" && (world.result === "clear" || world.result === "gameover")) {
-          if (world.result === "clear" && world.settlement) {
-            recordClear(progress, level.id, world.settlement);
-            saveProgress(progress);
-            world.settlement.newFriend = unlockCharacter(characters, level.id);
-            if (world.settlement.newFriend !== void 0) saveCharacters(characters);
-          }
-          scene = ((_d = world.endless) == null ? void 0 : _d.result) ? "endlessResult" : world.result;
-          controls.reset();
-          accumulator = 0;
+          finishLevel();
           break;
         }
       }
     }
+    if (victory && world && advanceVictory(victory, 0, world)) victory = null;
     render(accumulator / TICK_MS);
   }
   requestAnimationFrame(frame);
