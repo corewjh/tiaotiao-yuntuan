@@ -146,7 +146,14 @@ function campaignHud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonl
   ctx.clip();
   art.sprite(ctx, "ui_progress_fill", railX, fillY);
   ctx.restore();
-  art.sprite(ctx, "ui_progress_marker", railX - 23, railY + railHeight * (1 - progress));
+  // [本作] TODO(verify): M2.8d uses a 44 px active portrait on a white disc with a 2 px indigo rim.
+  const markerX = railX - 23, markerY = railY + railHeight * (1 - progress);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(markerX, markerY, 24, 0, Math.PI * 2);
+  ctx.fillStyle = "#FFFFFF"; ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
+  art.sprite(ctx, `ui_char_${world.character}`, markerX, markerY, 44);
+  ctx.restore();
 }
 
 function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number) {

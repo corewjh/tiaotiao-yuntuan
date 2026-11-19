@@ -77,6 +77,14 @@ export interface Coin extends ScreenPoint {
 }
 export interface ComboLabel extends ScreenPoint { points: number; age: number; vy: number }
 
+// [本作] TODO(verify): M2.8d keeps only these four fields at each first checkpoint landing.
+export interface CheckpointSnapshot {
+  readonly medals: number;
+  readonly score: number;
+  readonly seconds: number;
+  readonly extraLifeAwarded: boolean;
+}
+
 export interface Settlement {
   newFriend?: CharacterId;
   newFriendSoundPlayed?: boolean;
@@ -113,6 +121,9 @@ export interface World {
   autoRiseUsed: boolean;
   arena: Arena | null;
   checkpoint: number;
+  // [本作] TODO(verify): in-session only; revisiting a marker cannot overwrite its snapshot.
+  checkpointSnapshots: Partial<Record<number, CheckpointSnapshot>>;
+  lastCheckpointSnapshot: CheckpointSnapshot | null;
   lives: number;
   medals: number;
   seconds: number;

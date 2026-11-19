@@ -50,9 +50,26 @@ test("M2.8c: existing atlas images retain their exact original bytes", () => {
     atlas_main: "48383086dbdb85c4e1b7265b0da0466b5bee6f708afce698ce3ac88e80282725",
     atlas_parallax: "10ef8ec6b092b0e3c0b4a67b714a71336ed2487b31497c8456d4844e86c545e0",
     atlas_parallax_m2: "41c92466e0fda82d5285090c0e278b0cde0a47fd6fac8c328513dafc5148ba0d",
-    atlas_ui: "f6d9dc23a2fa603363e36eb50aa12e21919776fb82100771a01616aef65ee6a0",
   };
   for (const [name, digest] of Object.entries(originals)) {
     assert.equal(createHash("sha256").update(readFileSync(asset(`${name}.png`))).digest("hex"), digest, name);
+  }
+  // M2.8d authorizes recoloring only ui_logo. Keep the original atlas as the pixel baseline.
+  const baselinePath = new URL("./fixtures/atlas_ui_m28d_before.png", import.meta.url);
+  assert.equal(createHash("sha256").update(readFileSync(baselinePath)).digest("hex"),
+    "f6d9dc23a2fa603363e36eb50aa12e21919776fb82100771a01616aef65ee6a0", "atlas_ui baseline");
+  const beforeTable = JSON.parse(readFileSync(new URL("./fixtures/atlas_ui_m28.json", import.meta.url), "utf8"));
+  const currentTable = JSON.parse(readFileSync(asset("atlas_ui.json"), "utf8"));
+  assert.deepEqual(currentTable, beforeTable, "atlas_ui frame table");
+  const before = pngAlpha(baselinePath), current = pngAlpha(asset("atlas_ui.png"));
+  assert.deepEqual([current.width, current.height, current.colorType], [before.width, before.height, before.colorType],
+    "atlas_ui dimensions and PNG mode");
+  const expected = before.rgbaBytes(), actual = current.rgbaBytes(), logo = beforeTable.frames.ui_logo.rect;
+  for (let y = 0; y < before.height; y++) for (let x = 0; x < before.width; x++) {
+    if (x >= logo.x && x < logo.x + logo.w && y >= logo.y && y < logo.y + logo.h) continue;
+    const at = (y * before.width + x) * 4;
+    if (actual.readUInt32BE(at) !== expected.readUInt32BE(at)) {
+      assert.equal(actual.readUInt32BE(at), expected.readUInt32BE(at), `atlas_ui pixel outside ui_logo: ${x},${y}`);
+    }
   }
 });

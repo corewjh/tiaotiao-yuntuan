@@ -43,7 +43,8 @@ export function createWorld(rows: LevelRows, random = Math.random, boss: BossId 
     character, rows, objects, player, random, goal, autoRiseLine, autoRiseUsed: false,
     arena, finishOnGoalLanding: boss === null && autoRiseLine !== null,
     camera, previousCamera: camera, cameraTop, mapHeight, tick: 0, paused: false,
-    checkpoint: MARKER.start, result: "playing", lives: INITIAL_LIVES, medals: 0,
+    checkpoint: MARKER.start, checkpointSnapshots: {}, lastCheckpointSnapshot: null,
+    result: "playing", lives: INITIAL_LIVES, medals: 0,
     seconds: INITIAL_SECONDS, score: 0, finishFrames: 0, settlement: null, medalChain: 0, enemyChain: 0,
     extraLifeAwarded: false, extraLifeFlash: 0, combo: null, coins: [], curseShots: [], sounds: [],
   };
@@ -85,10 +86,17 @@ function loseLife(world: World) {
   world.player = playerAtMarker(world.objects, world.checkpoint, world.character);
   world.camera = Math.max(world.cameraTop, world.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
   world.previousCamera = world.camera;
-  world.medals = world.score = world.medalChain = world.enemyChain = 0;
+  // [本作] TODO(verify): GAME_RULES §7 / M2.8d. A forced Boss -3 without a saved
+  // landing uses the latest checkpoint; starting over without a checkpoint retains source resets.
+  const snapshot = world.checkpoint === MARKER.start ? null
+    : world.checkpointSnapshots[world.checkpoint] ?? world.lastCheckpointSnapshot;
+  world.medals = snapshot?.medals ?? 0;
+  world.score = snapshot?.score ?? 0;
+  world.extraLifeAwarded = snapshot?.extraLifeAwarded ?? false;
+  world.medalChain = world.enemyChain = 0;
   world.coins = [];
   world.combo = null;
-  world.seconds = INITIAL_SECONDS;
+  world.seconds = snapshot?.seconds ?? INITIAL_SECONDS;
   world.extraLifeFlash = 0;
   world.autoRiseUsed = false;
   world.finishFrames = 0;

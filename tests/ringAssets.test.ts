@@ -5,6 +5,7 @@ import { createObject, objectBox } from "../minigame/src/core/objects.ts";
 import { createWorld, createEndlessWorld } from "../minigame/src/core/world.ts";
 import type { Artwork } from "../minigame/src/render/artwork.ts";
 import { alphaBounds, pngAlpha } from "../tools/png-alpha.ts";
+import { canvasMock } from "./helpers/canvas.ts";
 
 const path = (file: string) => new URL(`../${file}`, import.meta.url);
 const atlas = JSON.parse(readFileSync(path("minigame/assets/atlas_main.json"), "utf8"));
@@ -61,8 +62,7 @@ test("campaign, Boss climbs and endless objects use the same updated centered ri
   Object.defineProperty(globalThis, "wx", { value: {}, configurable: true });
   const { drawWorld } = await import("../minigame/src/render/renderer.ts");
   Reflect.deleteProperty(globalThis, "wx");
-  const ctx = { save() {}, restore() {}, fillRect() {}, translate() {}, rotate() {}, scale() {},
-    fillText() {}, beginPath() {}, rect() {}, clip() {} } as unknown as CanvasRenderingContext2D;
+  const ctx = canvasMock();
   for (const mode of ["campaign", "boss", "endless"]) {
     const world = mode === "endless" ? createEndlessWorld(20)
       : createWorld([[52, 115, 0, -1]], undefined, mode === "boss" ? "dandelion" : null);

@@ -746,9 +746,18 @@
     world2.sounds.push("medal_scatter");
   }
   function land(world2, obj) {
-    var _a3, _b3;
+    var _a3, _b3, _c, _d, _e;
     const p = world2.player;
     if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
+      if (!world2.endless) {
+        (_c = (_a3 = world2.checkpointSnapshots)[_b3 = obj.param]) != null ? _c : _a3[_b3] = {
+          medals: world2.medals,
+          score: world2.score,
+          seconds: world2.seconds,
+          extraLifeAwarded: world2.extraLifeAwarded
+        };
+        world2.lastCheckpointSnapshot = world2.checkpointSnapshots[obj.param];
+      }
       world2.checkpoint = obj.param;
       const right = obj.x + objectBox(obj.type).width;
       const flag = world2.objects.find((item) => item.type === OBJECT.checkpointFlag && item.y === obj.y + 1 && item.x > obj.x && item.x <= right);
@@ -766,7 +775,7 @@
       world2.sounds.push("vanish");
     }
     if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
-    if (world2.result === "finishing" || ((_b3 = (_a3 = world2.arena) == null ? void 0 : _a3.boss) == null ? void 0 : _b3.hp) === 0) {
+    if (world2.result === "finishing" || ((_e = (_d = world2.arena) == null ? void 0 : _d.boss) == null ? void 0 : _e.hp) === 0) {
       p.y = obj.y + FINISH_LAND_OFFSET;
       p.vx = p.vy = p.coast = 0;
       p.age = 0;
@@ -1734,6 +1743,8 @@
       tick: 0,
       paused: false,
       checkpoint: MARKER.start,
+      checkpointSnapshots: {},
+      lastCheckpointSnapshot: null,
       result: "playing",
       lives: INITIAL_LIVES,
       medals: 0,
@@ -1762,7 +1773,7 @@
     return world2;
   }
   function loseLife(world2) {
-    var _a3;
+    var _a3, _b3, _c, _d, _e, _f;
     world2.extraLifeAwarded = false;
     world2.curseShots = [];
     world2.arenaCloud = null;
@@ -1784,10 +1795,14 @@
     world2.player = playerAtMarker(world2.objects, world2.checkpoint, world2.character);
     world2.camera = Math.max(world2.cameraTop, world2.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
     world2.previousCamera = world2.camera;
-    world2.medals = world2.score = world2.medalChain = world2.enemyChain = 0;
+    const snapshot = world2.checkpoint === MARKER.start ? null : (_b3 = world2.checkpointSnapshots[world2.checkpoint]) != null ? _b3 : world2.lastCheckpointSnapshot;
+    world2.medals = (_c = snapshot == null ? void 0 : snapshot.medals) != null ? _c : 0;
+    world2.score = (_d = snapshot == null ? void 0 : snapshot.score) != null ? _d : 0;
+    world2.extraLifeAwarded = (_e = snapshot == null ? void 0 : snapshot.extraLifeAwarded) != null ? _e : false;
+    world2.medalChain = world2.enemyChain = 0;
     world2.coins = [];
     world2.combo = null;
-    world2.seconds = INITIAL_SECONDS;
+    world2.seconds = (_f = snapshot == null ? void 0 : snapshot.seconds) != null ? _f : INITIAL_SECONDS;
     world2.extraLifeFlash = 0;
     world2.autoRiseUsed = false;
     world2.finishFrames = 0;
@@ -5440,7 +5455,17 @@
     ctx2.clip();
     art2.sprite(ctx2, "ui_progress_fill", railX, fillY);
     ctx2.restore();
-    art2.sprite(ctx2, "ui_progress_marker", railX - 23, railY + railHeight * (1 - progress2));
+    const markerX = railX - 23, markerY = railY + railHeight * (1 - progress2);
+    ctx2.save();
+    ctx2.beginPath();
+    ctx2.arc(markerX, markerY, 24, 0, Math.PI * 2);
+    ctx2.fillStyle = "#FFFFFF";
+    ctx2.fill();
+    ctx2.strokeStyle = INK;
+    ctx2.lineWidth = 2;
+    ctx2.stroke();
+    art2.sprite(ctx2, `ui_char_${world2.character}`, markerX, markerY, 44);
+    ctx2.restore();
   }
   function hud(ctx2, art2, world2, camera) {
     ctx2.fillStyle = "rgba(255,255,255,0.78)";
