@@ -5449,9 +5449,9 @@
           voice.busy = false;
         }
       },
-      play(sound) {
+      play(sound, character = 0) {
         var _a4, _b4;
-        const file = sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound === "score_roll" ? "score_tick" : sound;
+        const file = sound === "inv_get" ? `power_${character}` : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound === "score_roll" ? "score_tick" : sound;
         const src = `audio/sfx_${file}.mp3`;
         const voice = (_b4 = (_a4 = voices.find((v) => !v.busy && v.audio.src === src)) != null ? _a4 : voices.find((v) => !v.busy)) != null ? _b4 : voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
         if (voice.busy) voice.audio.stop();
@@ -6487,6 +6487,75 @@
     ctx2.restore();
   }
 
+  // minigame/src/scenes/powerHint.ts
+  var POWER_HINT = {
+    duration: 1e3,
+    entrance: 180,
+    fade: 200,
+    peak: 1.08,
+    glowWidth: 28,
+    warning: 2e3
+  };
+  var POWER_BANNER = { x: 84, y: 112, w: 600, h: 108 };
+  function powerHintEvent(world2) {
+    return world2.sounds.includes("inv_get") ? { type: "power", character: world2.character } : null;
+  }
+  function advancePowerHint(hint, elapsed, paused) {
+    if (!paused) hint.elapsed += Math.max(0, elapsed);
+  }
+  function powerBannerTransform(elapsed) {
+    const enter = Math.min(1, Math.max(0, elapsed / POWER_HINT.entrance));
+    return {
+      x: -768 * (1 - enter) ** 3,
+      scale: 1 + (POWER_HINT.peak - 1) * Math.sin(enter * Math.PI),
+      alpha: Math.max(0, Math.min(1, (POWER_HINT.duration - elapsed) / POWER_HINT.fade))
+    };
+  }
+  function powerGlowAlpha(remaining, elapsed) {
+    if (remaining <= 0) return 0;
+    return remaining * TICK_MS <= POWER_HINT.warning ? 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(elapsed / 90)) : 1;
+  }
+
+  // minigame/src/render/powerHint.ts
+  var POWER_COLORS = ["164,232,255", "255,142,196", "186,167,255", "255,225,125"];
+  function drawPowerGlow(ctx2, hint, remaining, width, height) {
+    const alpha = powerGlowAlpha(remaining, hint.elapsed);
+    if (alpha <= 0) return;
+    const edge = Math.min(POWER_HINT.glowWidth, width * 0.05);
+    const rgb = POWER_COLORS[hint.character];
+    const strips = [
+      { rect: [0, 0, width, edge], gradient: [0, 0, 0, edge] },
+      { rect: [0, height - edge, width, edge], gradient: [0, height, 0, height - edge] },
+      { rect: [0, 0, edge, height], gradient: [0, 0, edge, 0] },
+      { rect: [width - edge, 0, edge, height], gradient: [width, 0, width - edge, 0] }
+    ];
+    ctx2.save();
+    ctx2.globalAlpha = alpha;
+    for (const strip of strips) {
+      const [x0, y0, x1, y1] = strip.gradient;
+      const gradient = ctx2.createLinearGradient(x0, y0, x1, y1);
+      gradient.addColorStop(0, `rgba(${rgb},0.7)`);
+      gradient.addColorStop(1, `rgba(${rgb},0)`);
+      ctx2.fillStyle = gradient;
+      const [x, y, w, h] = strip.rect;
+      ctx2.fillRect(x, y, w, h);
+    }
+    ctx2.restore();
+  }
+  function drawPowerBanner(ctx2, art2, hint) {
+    if (hint.elapsed >= POWER_HINT.duration) return;
+    const transform = powerBannerTransform(hint.elapsed);
+    const box = POWER_BANNER;
+    ctx2.save();
+    ctx2.translate(box.x + box.w / 2 + transform.x, box.y + box.h / 2);
+    ctx2.scale(transform.scale, transform.scale);
+    ctx2.globalAlpha = transform.alpha;
+    art2.panel(ctx2, -box.w / 2, -box.h / 2, box.w, box.h, "ui_btn_secondary");
+    art2.sprite(ctx2, `ui_char_${hint.character}`, -box.w / 2 + 64, 0, 84);
+    text(ctx2, `\u65E0\u654C\uFF01${CHARACTER_POWERS[hint.character].short}`, 62, 0, 39);
+    ctx2.restore();
+  }
+
   // minigame/src/index.ts
   configureSharing();
   var canvas = platform.createCanvas();
@@ -6530,6 +6599,7 @@
   var storyReplayFailed = false;
   var victory = null;
   var resultFx = null;
+  var powerHint = null;
   function fitCanvas() {
     var _a3, _b3, _c, _d, _e, _f, _g, _h, _i;
     const { windowWidth, windowHeight, pixelRatio, safeArea } = (_c = (_b3 = (_a3 = platform).getWindowInfo) == null ? void 0 : _b3.call(_a3)) != null ? _c : platform.getSystemInfoSync();
@@ -6624,6 +6694,7 @@
     const selected = LEVELS.find((entry2) => entry2.id === id);
     if (!selected || !progress[id].unlocked && !selection.unlockAll) return;
     world = null;
+    powerHint = null;
     retryLevel = null;
     controls.reset();
     const queue = entry === "enter" ? storiesBeforeLevel(id, storySeen) : [];
@@ -6679,6 +6750,7 @@
   function startEndless() {
     var _a3;
     if (!canPlayEndless(progress)) return;
+    powerHint = null;
     const character = (world == null ? void 0 : world.endless) ? world.character : (_a3 = selection.devCharacter) != null ? _a3 : characters.character;
     lastEndlessSeed = nextEndlessSeed(lastEndlessSeed);
     newEndlessRecord = false;
@@ -6986,6 +7058,7 @@
     } else {
       art.cover(context, active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
     }
+    if (stage && powerHint && !victory) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
     if (active === "paused" || active === "clear" || active === "gameover" || active === "endlessResult") {
       context.fillStyle = "rgba(23,28,68,0.28)";
       context.fillRect(0, 0, windowWidth, windowHeight);
@@ -6998,6 +7071,7 @@
       context.restore();
       return;
     }
+    if (stage && powerHint) drawPowerBanner(context, art, powerHint);
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
     else if (active === "select") {
       drawLevelSelect(context, art, selection, progress, characters, devBuild);
@@ -7045,6 +7119,10 @@
     if (!visible) return;
     const elapsed = previousTime === void 0 ? 0 : Math.max(0, now - previousTime);
     previousTime = now;
+    if (scene === "playing" && world && powerHint && !victory) {
+      advancePowerHint(powerHint, elapsed, world.paused);
+      if (world.player.invincible <= 0) powerHint = null;
+    }
     if (victory && world) advanceVictory(victory, elapsed, world);
     if (scene === "title") titleTime += elapsed;
     if (scene === "story" && story) {
@@ -7065,10 +7143,12 @@
         if (world.endless && world.endless.world !== previousEndlessWorld) {
           void audio.setMusic(musicForWorld(world.endless.world));
         }
+        const power = powerHintEvent(world);
+        if (power) powerHint = { character: power.character, elapsed: 0 };
         for (const sound of world.sounds) {
           if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
             resultFx.friendPending = true;
-          } else audio.play(sound);
+          } else audio.play(sound, world.character);
         }
         if (!victory) {
           victory = beginVictory(world);

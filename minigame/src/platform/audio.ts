@@ -1,5 +1,5 @@
 import { loadObservedSubpackage } from "./diagnostics.ts";
-import type { WorldSound } from "../core/types.ts";
+import type { CharacterId, WorldSound } from "../core/types.ts";
 import { platform } from "./wx.ts";
 import type { AudioContext } from "./wx.ts";
 
@@ -110,9 +110,10 @@ export function createAudio() {
         voice.busy = false;
       }
     },
-    play(sound: Sound) {
+    play(sound: Sound, character: CharacterId = 0) {
       // TODO(verify): Confirm medal pitch order on device. M1 rotates the three recorded variants.
-      const file = sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length]
+      const file = sound === "inv_get" ? `power_${character}`
+        : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length]
         : sound === "score_roll" ? "score_tick" : sound;
       const src = `audio/sfx_${file}.mp3`;
       const voice = voices.find(v => !v.busy && v.audio.src === src)
