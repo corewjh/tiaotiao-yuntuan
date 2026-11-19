@@ -564,7 +564,8 @@ function render(alpha: number) {
     drawEndlessResult(context, art, world.endless.result, newEndlessRecord);
   }
   else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,
-    difficulty, controls.dragSensitivity, !!world?.endless);
+    difficulty, controls.dragSensitivity, !!world?.endless,
+    { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale });
   if (active === "title") {
     drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
@@ -635,7 +636,7 @@ function frame(now: number) {
     if (resultFx) resultFx.cloudEntrance = true;
   }
   if (scene === "clear" && world?.settlement && resultFx && !victory) {
-    for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0)) audio.play(sound);
+    for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);
     if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
       audio.play("new_friend");
       resultFx.friendPending = false;

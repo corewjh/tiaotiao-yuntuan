@@ -1,5 +1,7 @@
 import { isScoreRolling } from "../core/score.ts";
 import type { CharacterId, Settlement } from "../core/types.ts";
+import { updateFxQuality } from "../render/celebration.ts";
+import type { FxQuality } from "../render/celebration.ts";
 
 // TODO(verify): Review crown spacing, bounce and three-crown flash on device.
 export const RESULT_FX = { crownDelay: 300, crownInterval: 350, crownPeak: 1.3, flash: 450, stars: 12 } as const;
@@ -14,19 +16,24 @@ export interface ResultFx {
   skipped: boolean;
   friendPending: boolean;
   cloudEntrance: boolean;
+  quality: FxQuality;
+  seed: number;
 }
 
 export function createResultFx(character: CharacterId = 0): ResultFx {
   return { character, time: 0, crownTime: -RESULT_FX.crownDelay, rollingFinished: false,
-    emitted: 0, skipped: false, friendPending: false, cloudEntrance: false };
+    emitted: 0, skipped: false, friendPending: false, cloudEntrance: false,
+    quality: { slow: 0, reduced: false }, seed: Math.random() * 10000 };
 }
 
 export function resultCrownsReady(fx: Readonly<ResultFx>, score: Readonly<Settlement>) {
   return !isScoreRolling(score) && (fx.skipped || fx.crownTime >= score.crowns * RESULT_FX.crownInterval);
 }
 
-export function advanceResultFx(fx: ResultFx, score: Readonly<Settlement>, elapsed: number): CrownSound[] {
+export function advanceResultFx(fx: ResultFx, score: Readonly<Settlement>, elapsed: number, paused = false): CrownSound[] {
+  if (paused) return [];
   const delta = Math.max(0, elapsed);
+  updateFxQuality(fx.quality, delta);
   fx.time += delta;
   fx.rollingFinished = !isScoreRolling(score);
   if (fx.skipped) return [];

@@ -11,7 +11,10 @@ import type { Artwork } from "../render/artwork.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 import { resultCrownsReady } from "./resultFx.ts";
 import type { ResultFx } from "./resultFx.ts";
-import { drawResultBackdrop, drawResultCharacter, drawResultCrowns, drawResultShine } from "../render/resultFx.ts";
+import { drawResultBackdrop, drawResultCharacter, drawResultCrowns, drawResultNumber, drawResultTitle } from "../render/resultFx.ts";
+import { resultEntrance, resultLayout } from "./resultCelebration.ts";
+import { DEFAULT_FX_VIEW, drawCloudCurtain } from "../render/celebration.ts";
+import type { FxViewport } from "../render/celebration.ts";
 
 export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover"
   | "story" | "storyList" | "endlessResult" | "victory";
@@ -272,7 +275,18 @@ export function drawControlPanel(ctx: CanvasRenderingContext2D, art: Artwork, sc
 
 export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Scene, titleTime: number,
                          clear: ClearMenu | null, scheme: ControlScheme, autoDoubleJump: boolean,
-                         difficulty: Difficulty = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false) {
+                         difficulty: Difficulty = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false,
+                         view: FxViewport = DEFAULT_FX_VIEW) {
+  const layout = scene === "clear" && clear?.fx ? resultLayout(
+    clearPanelHeight(typeof clear.continuation === "number", clear.settlement.newFriend,
+      clear.settlement.newFriend === undefined ? undefined : clear.friendLine),
+    typeof clear.continuation === "number" ? 616 : 667, view) : null;
+  if (layout && clear?.fx) {
+    drawResultBackdrop(ctx, clear.fx, view, layout);
+    const entrance = resultEntrance(clear.fx), centerY = layout.panel.y + layout.panel.h / 2;
+    ctx.save(); ctx.globalAlpha = entrance.alpha;
+    ctx.translate(CENTER, centerY); ctx.scale(entrance.scale, entrance.scale); ctx.translate(-CENTER, -centerY);
+  }
   if (scene === "title") {
     drawTitle(ctx, art, titleTime, scheme, autoDoubleJump);
   } else if (scene === "paused") {
@@ -298,19 +312,20 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     const newFriend = clear.fx ? (resultCrownsReady(clear.fx, settlement) ? settlement.newFriend : undefined)
       : visibleNewFriend(settlement);
     const friendLine = newFriend === undefined ? undefined : clear.friendLine;
-    if (clear.fx) drawResultBackdrop(ctx, art, clear.fx.time);
-    art.panel(ctx, 61, 207, 646, clearPanelHeight(threeButtons, newFriend, friendLine));
-    art.sprite(ctx, "txt_clear", CENTER, at(276, 297));
-    if (clear.fx) drawResultShine(ctx, clear.fx.time, at(276, 297));
+    art.panel(ctx, 61, 207, 646, layout?.panel.h ?? clearPanelHeight(threeButtons, newFriend, friendLine));
+    if (clear.fx) drawResultTitle(ctx, art, clear.fx, at(276, 297), view);
+    else art.sprite(ctx, "txt_clear", CENTER, at(276, 297));
+    const number = (label: string, y: number, size: number) => layout ? drawResultNumber(ctx, label, y, size, layout)
+      : text(ctx, label, 522, y, size);
     art.sprite(ctx, "txt_process_score", 221, at(362, 396));
-    text(ctx, String(settlement.processScore), 522, at(362, 396), 33);
+    number(String(settlement.processScore), at(362, 396), 33);
     art.sprite(ctx, "txt_medal_bonus", 221, at(424, 462));
-    text(ctx, `${settlement.shownMedals} × ${MEDAL_POINTS}`, 522, at(424, 462), 33);
+    number(`${settlement.shownMedals} × ${MEDAL_POINTS}`, at(424, 462), 33);
     art.sprite(ctx, "txt_time_bonus", 221, at(486, 528));
-    text(ctx, String(settlement.shownTimeBonus), 522, at(486, 528), 33);
+    number(String(settlement.shownTimeBonus), at(486, 528), 33);
     if (!isScoreRolling(settlement)) {
       art.sprite(ctx, "txt_total", 221, at(558, 609));
-      text(ctx, String(settlement.total), 522, at(558, 609), 43);
+      number(String(settlement.total), at(558, 609), 43);
       if (!settlement.collectionComplete) {
         text(ctx, `结算时持有 ${EXTRA_LIFE_MEDALS} 颗星星可获 ${CROWN_COLLECTION_COUNT} 顶`, CENTER, at(662, 713), 28);
       } else if (settlement.crowns < MAX_CROWNS) {
@@ -335,10 +350,10 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     if (endless && scene === "paused" && b.action === "retry") text(ctx, "再来一局", b.x, b.y, 34);
     else art.sprite(ctx, `txt_${b.label}`, b.x, b.y);
   }
-  if (scene === "clear" && clear?.fx) {
-    const friend = resultCrownsReady(clear.fx, clear.settlement) ? clear.settlement.newFriend : undefined;
-    const height = clearPanelHeight(typeof clear.continuation === "number", friend, friend === undefined ? undefined : clear.friendLine);
-    drawResultCharacter(ctx, art, clear.fx, 207 + height);
+  if (layout && clear?.fx) {
+    ctx.restore();
+    drawResultCharacter(ctx, art, clear.fx, layout);
+    drawCloudCurtain(ctx, view, resultEntrance(clear.fx).cloud);
   }
 }
 

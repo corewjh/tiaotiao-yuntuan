@@ -6049,51 +6049,6 @@
     if (showFinalRequirements) drawRequirements(ctx2, art2, progress2);
   }
 
-  // minigame/src/scenes/resultFx.ts
-  var RESULT_FX = { crownDelay: 300, crownInterval: 350, crownPeak: 1.3, flash: 450, stars: 12 };
-  var CROWN_SOUNDS = ["medal_1", "medal_2", "medal_3"];
-  function createResultFx(character = 0) {
-    return {
-      character,
-      time: 0,
-      crownTime: -RESULT_FX.crownDelay,
-      rollingFinished: false,
-      emitted: 0,
-      skipped: false,
-      friendPending: false,
-      cloudEntrance: false
-    };
-  }
-  function resultCrownsReady(fx, score) {
-    return !isScoreRolling(score) && (fx.skipped || fx.crownTime >= score.crowns * RESULT_FX.crownInterval);
-  }
-  function advanceResultFx(fx, score, elapsed) {
-    const delta = Math.max(0, elapsed);
-    fx.time += delta;
-    fx.rollingFinished = !isScoreRolling(score);
-    if (fx.skipped) return [];
-    fx.crownTime = fx.time - RESULT_FX.crownDelay;
-    const visible2 = Math.max(0, Math.min(score.crowns, Math.floor(fx.crownTime / RESULT_FX.crownInterval) + 1));
-    const sounds = CROWN_SOUNDS.slice(fx.emitted, visible2);
-    fx.emitted = visible2;
-    return sounds;
-  }
-  function skipResultFx(fx, score) {
-    fx.skipped = true;
-    fx.rollingFinished = true;
-    fx.crownTime = score.crowns * RESULT_FX.crownInterval;
-    fx.emitted = score.crowns;
-  }
-
-  // minigame/src/core/types.ts
-  var NO_INPUT = {
-    heldL: false,
-    heldR: false,
-    pressL: false,
-    pressR: false,
-    pressJump: null
-  };
-
   // minigame/src/render/celebration.ts
   var FX_COLORS = ["#FF7AA8", "#FFD45C", "#7FD9FF", "#B79CFF", "#8EE6A6", "#FFFFFF"];
   var DEFAULT_FX_VIEW = { x: 0, y: 0, width: 768, height: 1024 };
@@ -6209,6 +6164,129 @@
     ctx2.restore();
   }
 
+  // minigame/src/scenes/resultFx.ts
+  var RESULT_FX = { crownDelay: 300, crownInterval: 350, crownPeak: 1.3, flash: 450, stars: 12 };
+  var CROWN_SOUNDS = ["medal_1", "medal_2", "medal_3"];
+  function createResultFx(character = 0) {
+    return {
+      character,
+      time: 0,
+      crownTime: -RESULT_FX.crownDelay,
+      rollingFinished: false,
+      emitted: 0,
+      skipped: false,
+      friendPending: false,
+      cloudEntrance: false,
+      quality: { slow: 0, reduced: false },
+      seed: Math.random() * 1e4
+    };
+  }
+  function resultCrownsReady(fx, score) {
+    return !isScoreRolling(score) && (fx.skipped || fx.crownTime >= score.crowns * RESULT_FX.crownInterval);
+  }
+  function advanceResultFx(fx, score, elapsed, paused = false) {
+    if (paused) return [];
+    const delta = Math.max(0, elapsed);
+    updateFxQuality(fx.quality, delta);
+    fx.time += delta;
+    fx.rollingFinished = !isScoreRolling(score);
+    if (fx.skipped) return [];
+    fx.crownTime = fx.time - RESULT_FX.crownDelay;
+    const visible2 = Math.max(0, Math.min(score.crowns, Math.floor(fx.crownTime / RESULT_FX.crownInterval) + 1));
+    const sounds = CROWN_SOUNDS.slice(fx.emitted, visible2);
+    fx.emitted = visible2;
+    return sounds;
+  }
+  function skipResultFx(fx, score) {
+    fx.skipped = true;
+    fx.rollingFinished = true;
+    fx.crownTime = score.crowns * RESULT_FX.crownInterval;
+    fx.emitted = score.crowns;
+  }
+
+  // minigame/src/scenes/resultCelebration.ts
+  var CELEBRATION = {
+    particles: 40,
+    rainLoop: 14,
+    rainOpening: 3e3,
+    loop: 2400,
+    characterWidth: 120 * 200 / 170,
+    lift: 70,
+    clearance: 220,
+    footOffset: 206,
+    panelEntrance: 220,
+    cloudExit: 300,
+    fireworkLife: 900,
+    repeatStart: 4900,
+    repeat: 3500
+  };
+  function resultLayout(panelHeight, crownY, view) {
+    const bottom = 207 + panelHeight;
+    const below = view.y + view.height - bottom >= CELEBRATION.clearance;
+    return {
+      panel: { x: 61, y: 207, w: 646, h: panelHeight },
+      crownY,
+      character: {
+        x: below ? 384 : 624,
+        y: below ? bottom + CELEBRATION.footOffset : crownY + 18,
+        position: below ? "below" : "crown"
+      },
+      valueX: below ? 522 : 430,
+      valueWidth: below ? 232 : 180
+    };
+  }
+  function resultEntrance(fx) {
+    const t = clamp01(fx.time / CELEBRATION.panelEntrance);
+    return {
+      alpha: t,
+      scale: 0.92 + 0.08 * easeOutBack(t),
+      cloud: fx.cloudEntrance ? 1 + easeInOut(clamp01(fx.time / CELEBRATION.cloudExit)) : 2
+    };
+  }
+  function resultCheerPose(time) {
+    const t = Math.max(0, time) % CELEBRATION.loop;
+    if (t < 1300) return { frame: 3, lift: Math.sin(t / 1300 * Math.PI * 2) * 3, sx: 1, sy: 1 };
+    if (t < 1420) return { frame: 0, lift: 0, sx: 1, sy: 1 };
+    if (t < 1700) return { frame: 1, lift: CELEBRATION.lift * easeOutCubic((t - 1420) / 280), sx: 1, sy: 1 };
+    if (t < 1900) return { frame: 2, lift: CELEBRATION.lift, sx: 1, sy: 1 };
+    if (t < 2120) return { frame: 2, lift: CELEBRATION.lift * (1 - ((t - 1900) / 220) ** 2), sx: 1, sy: 1 };
+    const squash = 1 - easeOutCubic((t - 2120) / 280);
+    return { frame: 3, lift: 0, sx: 1 + 0.12 * squash, sy: 1 - 0.1 * squash };
+  }
+  function resultFireworks(fx, score, crownY = 616) {
+    const bursts = [
+      { at: 300, x: 200, y: 150, count: 24, color: 0 },
+      { at: 800, x: 568, y: 130, count: 24, color: 2 },
+      { at: 1400, x: 384, y: 90, count: 24, color: 3 }
+    ];
+    const cycle = Math.floor((fx.time - CELEBRATION.repeatStart) / CELEBRATION.repeat);
+    if (cycle >= 0) bursts.push({
+      at: CELEBRATION.repeatStart + cycle * CELEBRATION.repeat,
+      x: 150 + noise(cycle + fx.seed) * 468,
+      y: 70 + noise(cycle + fx.seed + 9) * 100,
+      count: 16,
+      color: cycle % 6
+    });
+    if ((score == null ? void 0 : score.crowns) === 3 && !fx.skipped) bursts.push({
+      at: RESULT_FX.crownDelay + score.crowns * RESULT_FX.crownInterval,
+      x: 384,
+      y: crownY,
+      count: 24,
+      color: 1,
+      crown: true
+    });
+    return bursts.filter((burst) => fx.time >= burst.at && fx.time < burst.at + CELEBRATION.fireworkLife);
+  }
+
+  // minigame/src/core/types.ts
+  var NO_INPUT = {
+    heldL: false,
+    heldR: false,
+    pressL: false,
+    pressR: false,
+    pressJump: null
+  };
+
   // minigame/src/scenes/victory.ts
   var VICTORY = {
     duration: 2150,
@@ -6253,26 +6331,6 @@
   }
 
   // minigame/src/render/victory.ts
-  function victoryPose(time, duration) {
-    const phase = clamp01(time / duration), airborne = Math.min(1, phase / 0.72);
-    const landing = Math.max(0, 1 - Math.abs(phase - 0.76) / 0.1);
-    return {
-      lift: Math.sin(airborne * Math.PI) * 110,
-      rotation: Math.sin(airborne * Math.PI * 2) * 0.04,
-      sx: 1 + landing * 0.2,
-      sy: 1 - landing * 0.18,
-      rising: phase < 0.35
-    };
-  }
-  function drawVictoryCharacter(ctx2, art2, character, time, duration, x, y, width, liftScale = 1) {
-    const pose = victoryPose(time, duration), prefix = character === 0 ? "player" : `p${character}`;
-    ctx2.save();
-    ctx2.translate(x, y - pose.lift * liftScale - width * 0.55);
-    ctx2.scale(pose.sx, pose.sy);
-    ctx2.rotate(pose.rotation);
-    art2.sprite(ctx2, `${prefix}_${pose.rising ? "rise" : "fall"}_${Math.floor(time / 120) % 2}`, 0, width * 0.55, width);
-    ctx2.restore();
-  }
   function cheerPose(time, lift = 90) {
     const t = Math.max(0, time);
     if (t < 150) return { frame: 0, lift: 0, sx: 1, sy: 1 };
@@ -6382,20 +6440,60 @@
   }
 
   // minigame/src/render/resultFx.ts
-  var CELEBRATION = { particles: 28, loop: 1200, characterWidth: 68, liftScale: 0.24 };
-  function drawResultBackdrop(ctx2, art2, time) {
+  function clipOutsidePanel(ctx2, view, layout) {
+    const p = layout.panel, right = view.x + view.width, bottom = view.y + view.height;
+    ctx2.beginPath();
+    ctx2.rect(view.x, view.y, view.width, Math.max(0, p.y - view.y));
+    ctx2.rect(view.x, p.y, Math.max(0, p.x - view.x), p.h);
+    ctx2.rect(p.x + p.w, p.y, Math.max(0, right - p.x - p.w), p.h);
+    ctx2.rect(view.x, p.y + p.h, view.width, Math.max(0, bottom - p.y - p.h));
+    ctx2.clip();
+  }
+  function drawFirework(ctx2, burst, fx) {
+    const count = fxCount(burst.count, fx.quality), seconds = (fx.time - burst.at) / 1e3;
+    const point = (i, t) => {
+      const angle2 = i * Math.PI * 2 / count, radius = (200 + noise(i + burst.at) * 100) * t * (1 - 0.3 * t);
+      return { x: burst.x + Math.cos(angle2) * radius, y: burst.y + Math.sin(angle2) * radius + 50 * t * t };
+    };
     ctx2.save();
-    ctx2.globalAlpha = 0.38;
-    for (let i = 0; i < CELEBRATION.particles; i++) {
-      const x = (i * 137.51 + Math.sin(time / 1200 + i) * 24) % 768;
-      const y = (i * 83 + time * (0.025 + i % 4 * 6e-3)) % 1080 - 28;
-      ctx2.save();
-      ctx2.translate(x, y);
-      ctx2.rotate(i + time / 1600);
-      art2.sprite(ctx2, "fx_star_0", 0, 0, 13 + i % 3 * 4);
-      ctx2.restore();
+    ctx2.globalAlpha = (1 - seconds * 1e3 / CELEBRATION.fireworkLife) * 0.8;
+    ctx2.strokeStyle = ctx2.fillStyle = FX_COLORS[burst.color];
+    ctx2.lineWidth = 2;
+    for (let i = 0; i < count; i++) {
+      const p = point(i, seconds), previous = point(i, Math.max(0, seconds - 0.032));
+      ctx2.beginPath();
+      ctx2.moveTo(previous.x, previous.y);
+      ctx2.lineTo(p.x, p.y);
+      ctx2.stroke();
+      ctx2.beginPath();
+      ctx2.arc(p.x, p.y, 2 + i % 2, 0, Math.PI * 2);
+      ctx2.fill();
     }
     ctx2.restore();
+  }
+  function drawResultBackdrop(ctx2, fx, view, layout) {
+    ctx2.save();
+    clipOutsidePanel(ctx2, view, layout);
+    for (const burst of resultFireworks(fx)) drawFirework(ctx2, burst, fx);
+    const opening = fx.time < CELEBRATION.rainOpening;
+    const count = fxCount(opening ? CELEBRATION.particles : CELEBRATION.rainLoop, fx.quality);
+    for (let i = 0; i < count; i++) {
+      const x = (noise(i + fx.seed) * view.width + Math.sin(fx.time / 700 + i) * 22 + view.width) % view.width + view.x;
+      const y = opening ? view.y - 12 - noise(i + 30) * 130 + fx.time / 3e3 * (view.height + 180) : view.y - 20 + ((fx.time - 3e3) * 0.035 + i / count * view.height) % (view.height + 40);
+      drawConfetti(ctx2, i, x, y, fx.time / 1e3, opening ? 0.75 : 0.4);
+    }
+    ctx2.restore();
+  }
+  function drawResultTitle(ctx2, art2, fx, titleY, view) {
+    ctx2.save();
+    ctx2.beginPath();
+    ctx2.rect(view.x, view.y, view.width, Math.max(0, 207 - view.y));
+    ctx2.clip();
+    drawSun(ctx2, 384, titleY, fx.time, 0.8, 0.35 / 0.55, false, 6);
+    ctx2.restore();
+    art2.sprite(ctx2, "fx_ribbon", 384, titleY, 560, 120);
+    art2.sprite(ctx2, "txt_clear", 384, titleY);
+    drawResultShine(ctx2, fx.time, titleY);
   }
   function drawResultShine(ctx2, time, titleY) {
     ctx2.save();
@@ -6409,24 +6507,27 @@
     ctx2.fillRect(-15, -45, 30, 90);
     ctx2.restore();
   }
-  function drawResultCharacter(ctx2, art2, fx, panelBottom) {
-    drawVictoryCharacter(
-      ctx2,
-      art2,
-      fx.character,
-      fx.time % CELEBRATION.loop,
-      CELEBRATION.loop,
-      384,
-      panelBottom + 128,
-      CELEBRATION.characterWidth,
-      CELEBRATION.liftScale
-    );
+  function drawResultCharacter(ctx2, art2, fx, layout) {
+    drawCheer(ctx2, art2, fx.character, resultCheerPose(fx.time), layout.character.x, layout.character.y, CELEBRATION.characterWidth);
+  }
+  function drawResultNumber(ctx2, label, y, size, layout) {
+    ctx2.save();
+    ctx2.font = `bold ${size}px sans-serif`;
+    const measured = ctx2.measureText(label).width;
+    text(ctx2, label, layout.valueX, y, size * Math.min(1, layout.valueWidth / Math.max(1, measured)));
+    ctx2.restore();
   }
   function crownScale(age) {
     const t = Math.max(0, Math.min(1, age / RESULT_FX.crownInterval));
     return t < 0.55 ? t / 0.55 * RESULT_FX.crownPeak : RESULT_FX.crownPeak - (t - 0.55) / 0.45 * (RESULT_FX.crownPeak - 1);
   }
   function drawResultCrowns(ctx2, art2, fx, score, x, y) {
+    ctx2.save();
+    ctx2.beginPath();
+    ctx2.rect(x - 124, y - 24, 248, 48);
+    ctx2.clip();
+    for (const burst of resultFireworks(fx, score, y).filter((burst2) => burst2.crown)) drawFirework(ctx2, burst, fx);
+    ctx2.restore();
     drawCrowns(ctx2, art2, 0, x, y, 64);
     for (let slot = 0; slot < score.crowns; slot++) {
       const age = fx.crownTime - slot * RESULT_FX.crownInterval;
@@ -6438,10 +6539,14 @@
       if (fx.skipped || age >= RESULT_FX.crownInterval) continue;
       const t = age / RESULT_FX.crownInterval;
       ctx2.save();
+      ctx2.beginPath();
+      ctx2.rect(x - 136, y - 30, 272, 60);
+      ctx2.clip();
       ctx2.globalAlpha = (1 - t) * 0.55;
       art2.sprite(ctx2, "player_inv", cx, y + 45, 80 + t * 70);
-      for (let i = 0; i < RESULT_FX.stars; i++) {
-        const angle2 = i * Math.PI * 2 / RESULT_FX.stars;
+      const count = fxCount(RESULT_FX.stars, fx.quality);
+      for (let i = 0; i < count; i++) {
+        const angle2 = i * Math.PI * 2 / count;
         art2.sprite(
           ctx2,
           "fx_star_0",
@@ -6455,6 +6560,9 @@
     const flashAge = fx.crownTime - (3 - 1) * RESULT_FX.crownInterval;
     if (!fx.skipped && score.crowns === 3 && flashAge >= 0 && flashAge < RESULT_FX.flash) {
       ctx2.save();
+      ctx2.beginPath();
+      ctx2.rect(x - 136, y - 30, 272, 60);
+      ctx2.clip();
       ctx2.globalAlpha = 0.45 * (1 - flashAge / RESULT_FX.flash);
       art2.sprite(ctx2, "player_inv", x, y + 100, 240);
       ctx2.restore();
@@ -6680,7 +6788,26 @@
     drawAutoJumpSetting(ctx2, art2, TITLE_AUTO_JUMP, autoDoubleJump);
     if (scheme === "drag") drawSensitivitySetting(ctx2, art2, TITLE_SENSITIVITY_Y, sensitivity);
   }
-  function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false) {
+  function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false, view = DEFAULT_FX_VIEW) {
+    var _a3;
+    const layout = scene2 === "clear" && (clear == null ? void 0 : clear.fx) ? resultLayout(
+      clearPanelHeight(
+        typeof clear.continuation === "number",
+        clear.settlement.newFriend,
+        clear.settlement.newFriend === void 0 ? void 0 : clear.friendLine
+      ),
+      typeof clear.continuation === "number" ? 616 : 667,
+      view
+    ) : null;
+    if (layout && (clear == null ? void 0 : clear.fx)) {
+      drawResultBackdrop(ctx2, clear.fx, view, layout);
+      const entrance = resultEntrance(clear.fx), centerY = layout.panel.y + layout.panel.h / 2;
+      ctx2.save();
+      ctx2.globalAlpha = entrance.alpha;
+      ctx2.translate(CENTER3, centerY);
+      ctx2.scale(entrance.scale, entrance.scale);
+      ctx2.translate(-CENTER3, -centerY);
+    }
     if (scene2 === "title") {
       drawTitle(ctx2, art2, titleTime2, scheme, autoDoubleJump);
     } else if (scene2 === "paused") {
@@ -6705,19 +6832,19 @@
       const at = (compact, original) => threeButtons ? compact : original;
       const newFriend = clear.fx ? resultCrownsReady(clear.fx, settlement) ? settlement.newFriend : void 0 : visibleNewFriend(settlement);
       const friendLine = newFriend === void 0 ? void 0 : clear.friendLine;
-      if (clear.fx) drawResultBackdrop(ctx2, art2, clear.fx.time);
-      art2.panel(ctx2, 61, 207, 646, clearPanelHeight(threeButtons, newFriend, friendLine));
-      art2.sprite(ctx2, "txt_clear", CENTER3, at(276, 297));
-      if (clear.fx) drawResultShine(ctx2, clear.fx.time, at(276, 297));
+      art2.panel(ctx2, 61, 207, 646, (_a3 = layout == null ? void 0 : layout.panel.h) != null ? _a3 : clearPanelHeight(threeButtons, newFriend, friendLine));
+      if (clear.fx) drawResultTitle(ctx2, art2, clear.fx, at(276, 297), view);
+      else art2.sprite(ctx2, "txt_clear", CENTER3, at(276, 297));
+      const number = (label, y, size) => layout ? drawResultNumber(ctx2, label, y, size, layout) : text(ctx2, label, 522, y, size);
       art2.sprite(ctx2, "txt_process_score", 221, at(362, 396));
-      text(ctx2, String(settlement.processScore), 522, at(362, 396), 33);
+      number(String(settlement.processScore), at(362, 396), 33);
       art2.sprite(ctx2, "txt_medal_bonus", 221, at(424, 462));
-      text(ctx2, `${settlement.shownMedals} \xD7 ${MEDAL_POINTS}`, 522, at(424, 462), 33);
+      number(`${settlement.shownMedals} \xD7 ${MEDAL_POINTS}`, at(424, 462), 33);
       art2.sprite(ctx2, "txt_time_bonus", 221, at(486, 528));
-      text(ctx2, String(settlement.shownTimeBonus), 522, at(486, 528), 33);
+      number(String(settlement.shownTimeBonus), at(486, 528), 33);
       if (!isScoreRolling(settlement)) {
         art2.sprite(ctx2, "txt_total", 221, at(558, 609));
-        text(ctx2, String(settlement.total), 522, at(558, 609), 43);
+        number(String(settlement.total), at(558, 609), 43);
         if (!settlement.collectionComplete) {
           text(ctx2, `\u7ED3\u7B97\u65F6\u6301\u6709 ${EXTRA_LIFE_MEDALS} \u9897\u661F\u661F\u53EF\u83B7 ${CROWN_COLLECTION_COUNT} \u9876`, CENTER3, at(662, 713), 28);
         } else if (settlement.crowns < MAX_CROWNS) {
@@ -6742,10 +6869,10 @@
       if (endless && scene2 === "paused" && b.action === "retry") text(ctx2, "\u518D\u6765\u4E00\u5C40", b.x, b.y, 34);
       else art2.sprite(ctx2, `txt_${b.label}`, b.x, b.y);
     }
-    if (scene2 === "clear" && (clear == null ? void 0 : clear.fx)) {
-      const friend = resultCrownsReady(clear.fx, clear.settlement) ? clear.settlement.newFriend : void 0;
-      const height = clearPanelHeight(typeof clear.continuation === "number", friend, friend === void 0 ? void 0 : clear.friendLine);
-      drawResultCharacter(ctx2, art2, clear.fx, 207 + height);
+    if (layout && (clear == null ? void 0 : clear.fx)) {
+      ctx2.restore();
+      drawResultCharacter(ctx2, art2, clear.fx, layout);
+      drawCloudCurtain(ctx2, view, resultEntrance(clear.fx).cloud);
     }
   }
   function drawLoading(ctx2, art2, scene2, canRetryLoad = false) {
@@ -7584,7 +7711,8 @@
       controls.autoDoubleJump,
       difficulty,
       controls.dragSensitivity,
-      !!(world == null ? void 0 : world.endless)
+      !!(world == null ? void 0 : world.endless),
+      { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale }
     );
     if (active === "title") {
       drawBubble(context, art, music, audio.musicEnabled ? "ui_icon_music_on" : "ui_icon_music_off");
@@ -7659,7 +7787,7 @@
       if (resultFx) resultFx.cloudEntrance = true;
     }
     if (scene === "clear" && (world == null ? void 0 : world.settlement) && resultFx && !victory) {
-      for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0)) audio.play(sound);
+      for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);
       if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
         audio.play("new_friend");
         resultFx.friendPending = false;
