@@ -7,7 +7,7 @@ import { advancePowerHint, powerBannerTransform, powerGlowAlpha, powerHintEvent,
 import { canvasMock } from "./helpers/canvas.ts";
 const played: string[] = [];
 Object.defineProperty(globalThis, "wx", { configurable: true, value: {
-  getStorageSync: () => false,
+  getStorageSync: (key: string) => key === "sfxEnabled" ? undefined : false,
   createInnerAudioContext: () => ({ src: "", onEnded() {}, onError() {},
     play() { played.push(this.src); }, pause() {}, stop() {} }),
 } });

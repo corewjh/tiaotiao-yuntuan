@@ -15,6 +15,8 @@ import { drawResultBackdrop, drawResultCharacter, drawResultCrowns, drawResultNu
 import { resultEntrance, resultLayout } from "./resultCelebration.ts";
 import { DEFAULT_FX_VIEW, drawCloudCurtain } from "../render/celebration.ts";
 import type { FxViewport } from "../render/celebration.ts";
+import { soundSettingsActionAt } from "./soundSettings.ts";
+import type { SoundAction } from "./soundSettings.ts";
 
 export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover"
   | "story" | "storyList" | "endlessResult" | "victory";
@@ -27,7 +29,7 @@ export interface ClearMenu {
 }
 export type Action = "start" | "retry" | "title" | "music" | "pause" | "resume" | "skipSettlement"
   | "controls" | "closeControls" | "toggleControls" | "toggleAutoJump" | "toggleDifficulty"
-  | "storyList" | ControlScheme | DragSensitivity | ClearContinuation;
+  | "storyList" | ControlScheme | DragSensitivity | ClearContinuation | SoundAction;
 export interface Bubble { x: number; y: number; size: number }
 export const MUSIC_BUBBLE: Bubble = { x: 702, y: 66, size: 84 };
 export const CONTROL_BUBBLE: Bubble = { ...MUSIC_BUBBLE, x: 598 };
@@ -126,13 +128,14 @@ function sensitivityAt(x: number, y: number, rowY: number) {
 
 export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubbles, controlPanel: boolean,
                          canRetryLoad = false, clear: ClearMenu | null = null,
-                         scheme: ControlScheme = "drag", endless = false): Action | undefined {
+                         scheme: ControlScheme = "drag", endless = false, soundPanel = false): Action | undefined {
   if (scene === "clear" && clear) {
     const { settlement } = clear;
     if (isScoreRolling(settlement) || (clear.fx ? !resultCrownsReady(clear.fx, settlement)
       : shownCrowns(settlement) < settlement.crowns)) return "skipSettlement";
   }
   if (scene === "title") {
+    if (soundPanel) return soundSettingsActionAt(x, y);
     if (controlPanel) {
       if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
       const sensitivity = scheme === "drag" ? sensitivityAt(x, y, TITLE_SENSITIVITY_Y) : undefined;

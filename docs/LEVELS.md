@@ -5,7 +5,7 @@
 
 | 关 | 类型 | 布局来源 | 结尾 |
 |---|---|---|---|
-| X-1 | 攀爬 | 原版偶数关 2(X−1)，**原样** | 顶部 −5 终点行，普通过关 |
+| X-1 | 攀爬 | 原版偶数关 2(X−1)；M2.8e 只叠加星星，其他物件原样 | 顶部 −5 终点行，普通过关 |
 | X-2 | 攀爬 | 原版奇数关 2X−1，去掉 −5 终点行以上的 Boss 战场（终点行一般 y=112，海滩 4-2 为 y=111），其余**原样**（含 −2 存档、−3 存档、−4 自动上升、星星路、−5 终点行）；在终点行高度补一面终点旗 `[62,终点y,17,0]` | 自动上升到 −5 终点行，落地普通过关（不出 Boss） |
 | X-3 | Boss | **Hark 设计**的前段攀爬（y > 112）+ 原版奇数关 2X−1 的 −5 行与 Boss 战场（y ≤ 终点y）**原样** | 越过 −5 行进入 Boss 战（原版奇数关流程），击败 Boss 过关 |
 
@@ -25,7 +25,27 @@ Boss 外形和名字见 `docs/BOSSES.md`；机制全部照搬原版对应类。
 ## 2. 数据
 - `data/levels24.json`：`{ version, levels: [ { id 1–24, world, stage 1–3, kind "climb"|"boss", boss?, bossClass?, originalBossLevel?, worldName, background, enemyType, source, rows: [[x,y,type,param], …] } ] }`。rows 按 y 从大到小排序，格式与原 `data/levels.json` 相同。
 - 生成：`python3 tools/levels/build_levels.py [原版 enemy_N.bin 目录]`（默认在 `reference/` 下找）。它先运行 `tools/levels/design_boss_levels.py` 生成 `data/design/boss_approach.json`（Hark 设计的 8 段前段，固定种子可复现），再拼 24 关。**不要手改 levels24.json**，要改就改脚本重跑。
+- M2.8e 星星叠加：`data/design/extra_stars.json` 按关卡 id 保存 add／move、加速环星星列及原始字节指纹。构建器先从 reference 重建，再合并；无 reference 时自动在现有 levels24.json 上幂等合并，也可显式运行 `python3 tools/levels/build_levels.py --overlay-only`。不会重建无尽切片。
+- 调整布局时可运行 `node tools/levels/design_extra_stars.ts` 重生成 extra_stars（会先剥离旧叠加，固定顺序可复现），随后运行 Python 构建器。不要直接手改 levels24.json。
+- 可达性审计：`node tools/levels/star_reach.ts --json report.json`。复用 core 的 stepPlayer、playerBox、横移／滑行常量及踏板／环的碰撞尺寸，枚举二段跳时机，用位集保留 x、滑行速度、逻辑帧奇偶。审计原坐标静态几何，不计光球／角色特技，也不把敌人伤害、移动／消隐时序视为通关保证。
+
 - `data/levels.json`（旧 4 关）与 `data/trial_rise_level0.json`（自动上升试验关）在接入 levels24.json 后删除。
+
+### M2.8e 第 1 关星星数 [本作] TODO(verify)
+
+| 关卡 id | 世界 | 原星星数 | 新增 | 移动 | 当前总数 | 静态可达数 | 审计未达坐标 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | 1 花海 | 100 | 8 | 0 | 108 | 108 | [] |
+| 4 | 2 夜林 | 69 | 31 | 0 | 100 | 100 | [] |
+| 7 | 3 荷塘 | 64 | 36 | 0 | 100 | 100 | [] |
+| 10 | 4 海滩 | 70 | 30 | 0 | 100 | 100 | [] |
+| 13 | 5 云端 | 79 | 48 | 0 | 127 | 127 | [] |
+| 16 | 6 天空海 | 79 | 72 | 0 | 151 | 151 | [] |
+| 19 | 7 沙漠 | 59 | 41 | 0 | 100 | 100 | [] |
+| 22 | 8 雷峰 | 100 | 64 | 0 | 164 | 164 | [] |
+
+每个加速环正上方补 6–8 颗星星，间距取本世界自动上升星星路的 1–2 倍（参考间距 12；遇障碍可加大空隙），最高点不超过普通加速跳的 190 单位轨迹；每颗均有 boost 模式的几何可达记录。星星避开踏板及敌人的整个巡逻矩形。仍不足 100 的关卡，在可达普通踏板之间补星，优先存档点之后，包含二段跳高度。原星在此静态模型下均可达，因此本次 move 为空，没有删改原星。
+
 
 ## 3. Boss 关前段（Hark 设计）
 自下而上：

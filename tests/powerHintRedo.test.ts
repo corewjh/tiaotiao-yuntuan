@@ -6,7 +6,7 @@ import { canvasMock } from "./helpers/canvas.ts";
 
 const plays: { src: string; volume: number }[] = [], ended: (() => void)[] = [];
 Object.defineProperty(globalThis, "wx", { configurable: true, value: {
-  getStorageSync: () => false,
+  getStorageSync: (key: string) => key === "sfxEnabled" ? undefined : false,
   createInnerAudioContext: () => ({ src: "", volume: 1,
     onEnded(callback: () => void) { ended.push(callback); }, onError() {},
     play() { plays.push({ src: this.src, volume: this.volume }); }, pause() {}, stop() {} }),

@@ -29,7 +29,7 @@ export function loadCharacterIntro(): CharacterIntro {
 export function characterIntroTap(intro: CharacterIntro, id: CharacterId, active: CharacterId, unlocked: boolean) {
   const switchCharacter = unlocked && id !== active;
   intro.open = !switchCharacter || !intro.seen[id] ? id : null;
-  if (intro.open !== null && !intro.seen[id]) {
+  if (unlocked && intro.open !== null && !intro.seen[id]) {
     intro.seen[id] = true;
     try { platform.setStorageSync(CHARACTER_INTRO_KEY, [...intro.seen]); }
     catch (error) { console.warn("保存角色说明记录失败", error); }
