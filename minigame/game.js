@@ -5455,7 +5455,17 @@
     ctx2.clip();
     art2.sprite(ctx2, "ui_progress_fill", railX, fillY);
     ctx2.restore();
-    art2.sprite(ctx2, "ui_progress_marker", railX - 23, railY + railHeight * (1 - progress2));
+    const markerX = railX - 23, markerY = railY + railHeight * (1 - progress2);
+    ctx2.save();
+    ctx2.beginPath();
+    ctx2.arc(markerX, markerY, 24, 0, Math.PI * 2);
+    ctx2.fillStyle = "#FFFFFF";
+    ctx2.fill();
+    ctx2.strokeStyle = INK;
+    ctx2.lineWidth = 2;
+    ctx2.stroke();
+    art2.sprite(ctx2, `ui_char_${world2.character}`, markerX, markerY, 44);
+    ctx2.restore();
   }
   function hud(ctx2, art2, world2, camera) {
     ctx2.fillStyle = "rgba(255,255,255,0.78)";

@@ -37,9 +37,19 @@
 - 新覆盖：四字段精确恢复、旗后增量丢弃、同旗与重载后不覆盖、−2／−3 独立保存、起点原重置、两种奖命资格及反复死亡不增命、连击和布局清理、位置／镜头不变、Boss −3 优先与最近快照／无快照回落、Boss 血量会话不变、结算公式沿用、无尽死亡与新局不受影响。
 - `npm run typecheck`、`npm run build`、`git diff --check`：通过。
 - `npm run size`：主包 3,483,100 字节，本块增加 960 字节，低于 4 MB。
-- 提交：`feat: preserve checkpoint totals across respawns`（提交号在后续进度补记）。
+- 提交：`feat: preserve checkpoint totals across respawns`（`5689147`，已推送，推后无 ahead）。
 
-## 下一块与待确认
+## 第 2 块：完成
 
-- 第 2 块尚未修改：代码核对发现 `renderer.ts` 的右侧进度条只在 `campaignHud` 内绘制，无尽 HUD 既无右侧进度条，也无进度百分比定义（无尽 cameraTop 为 −Infinity，不能直接套用关卡进度公式）。已询问需求方：保留无尽现状只换关卡标记，或为无尽新增并补充进度含义／计算规则。待答复后继续第 2 块。
-- 第 3 块尚未开始；待依序完成后开目标 main 的 draft PR，列出逐块提交、测试数、包大小与真机待确认项。
+- 需求方已确认无尽保持现状、不新增进度条；本块只替换关卡现有标记，不改无尽 HUD。
+- 关卡标记改为 `ui_char_{world.character}`，头像 44 px，白色半径 24 px 圆底、2 px #171c44 描边，以便在天空和进度槽上辨认。
+- 沿用原来的进度公式、摄像机插值和标记中心位置；无 core、data、音频或图集改动。
+- 文件：`minigame/src/render/renderer.ts`、`tests/progressMarker.test.ts`（新增 3 个）、`minigame/game.js`、本进度文件。
+- 新增覆盖四角色对应头像、原进度上中下位置与插值、白底与描边、世界状态不变，以及无尽 HUD 不新增进度条。
+- 全量 247 个测试全部通过，0 失败、0 跳过；新增 3 个全过。新增测试最初尝试 structuredClone 包含随机函数的 world，已改为比较可序列化状态并验证通过。
+- 经需求方授权，`tests/ringAssets.test.ts` 的 `campaign, Boss climbs and endless objects use the same updated centered ring frames` 仅将局部 Canvas mock 换成 `tests/helpers/canvas.ts` 的 `canvasMock()`（已有 arc/fill/stroke，无需改 helper）。所有环帧、宽度、尺寸和位置断言逐条未动。以后仅为 Canvas mock 缺方法且无需改断言的旧测试，需求方已授权直接换共享 mock，并在此记录。
+- typecheck、build、diff --check 通过。
+- 主包 3,483,392 字节，比第 1 块增加 292 字节，里程碑累计增加 1,252 字节，低于 4 MB。
+- 提交：`feat: show active character portraits on campaign progress`（提交号由下一块补记）。
+
+下一块：第 3 块标题字标换色，脚本仅改 ui_logo 区域并核对其他像素与帧表。
