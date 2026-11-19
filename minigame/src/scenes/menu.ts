@@ -311,14 +311,14 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     if (!isScoreRolling(settlement)) {
       art.sprite(ctx, "txt_total", 221, at(558, 609));
       text(ctx, String(settlement.total), 522, at(558, 609), 43);
-      if (clear.fx) drawResultCrowns(ctx, art, clear.fx, settlement, CENTER, at(616, 667));
-      else drawCrowns(ctx, art, shownCrowns(settlement), CENTER, at(616, 667), 64);
       if (!settlement.collectionComplete) {
         text(ctx, `结算时持有 ${EXTRA_LIFE_MEDALS} 颗星星可获 ${CROWN_COLLECTION_COUNT} 顶`, CENTER, at(662, 713), 28);
       } else if (settlement.crowns < MAX_CROWNS) {
         text(ctx, `再快一点，${settlement.crownTimeSeconds} 秒内过关`, CENTER, at(662, 713), 28);
       }
     }
+    if (clear.fx) drawResultCrowns(ctx, art, clear.fx, settlement, CENTER, at(616, 667));
+    else if (!isScoreRolling(settlement)) drawCrowns(ctx, art, shownCrowns(settlement), CENTER, at(616, 667), 64);
     if (newFriend !== undefined) {
       art.sprite(ctx, `ui_char_${newFriend}`, 190, at(920, 872), 60);
       art.sprite(ctx, `txt_new_friend_${newFriend}`, 412, at(920, 872));

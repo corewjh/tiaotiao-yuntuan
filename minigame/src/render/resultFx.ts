@@ -52,7 +52,7 @@ export function drawResultCrowns(ctx: CanvasRenderingContext2D, art: Artwork, fx
   drawCrowns(ctx, art, 0, x, y, 64);
   for (let slot = 0; slot < score.crowns; slot++) {
     const age = fx.crownTime - slot * RESULT_FX.crownInterval;
-    if (!fx.rollingFinished || age < 0) continue;
+    if (age < 0) continue;
     const cx = x + (slot - 1) * 64 * 1.18;
     const scale = fx.skipped ? 1 : crownScale(age);
     const breath = !fx.skipped && score.crowns === 3 && age > RESULT_FX.crownInterval

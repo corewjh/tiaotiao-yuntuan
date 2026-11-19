@@ -15,13 +15,11 @@ const { crownScale, drawResultCrowns } = await import("../minigame/src/render/re
 const { actionAt, drawMenu, MUSIC_BUBBLE, CONTROL_BUBBLE, PAUSE_BUBBLE } = await import("../minigame/src/scenes/menu.ts");
 Reflect.deleteProperty(globalThis, "wx");
 
-test("crowns start after score roll and emit one ascending pitch per crown at render-time intervals", () => {
+test("crowns start 300 ms into score roll and emit one ascending pitch per crown at render-time intervals", () => {
   const score = scoreOnClear(100, 50, 300), fx = createResultFx();
-  assert.deepEqual(advanceResultFx(fx, score, 500), []);
-  while (isScoreRolling(score)) advanceSettlement(score);
   const snapshot = structuredClone(score);
   const audio = createAudio();
-  for (const [elapsed, expected] of [[0, ["medal_1"]], [349, []], [1, ["medal_2"]], [350, ["medal_3"]]] as const) {
+  for (const [elapsed, expected] of [[299, []], [1, ["medal_1"]], [349, []], [1, ["medal_2"]], [350, ["medal_3"]]] as const) {
     const sounds = advanceResultFx(fx, score, elapsed);
     assert.deepEqual(sounds, expected);
     for (const sound of sounds) audio.play(sound);
@@ -29,8 +27,10 @@ test("crowns start after score roll and emit one ascending pitch per crown at re
   assert.deepEqual(played, ["audio/sfx_medal_1.mp3", "audio/sfx_medal_2.mp3", "audio/sfx_medal_3.mp3"]);
   assert.equal(resultCrownsReady(fx, score), false);
   assert.deepEqual(advanceResultFx(fx, score, 350), []);
-  assert.equal(resultCrownsReady(fx, score), true);
+  assert.equal(resultCrownsReady(fx, score), false);
   assert.deepEqual(score, snapshot);
+  while (isScoreRolling(score)) advanceSettlement(score);
+  assert.equal(resultCrownsReady(fx, score), true);
   assert.ok(crownScale(175) > 1);
   assert.equal(crownScale(RESULT_FX.crownInterval), 1);
 });
@@ -61,12 +61,41 @@ test("new-friend copy waits for the render-time crowns, including after core rev
   };
   draw();
   assert.ok(!sprites.includes("txt_new_friend_1"));
-  advanceResultFx(fx, score, 0);
-  advanceResultFx(fx, score, 1050);
+  // M2.8c: the independent crown clock includes the initial 300 ms delay.
+  advanceResultFx(fx, score, 1349);
+  draw();
+  assert.ok(!sprites.includes("txt_new_friend_1"));
+  advanceResultFx(fx, score, 1);
   draw();
   assert.ok(sprites.includes("txt_new_friend_1"));
   const positions: string[] = [];
   const crownArt = { sprite(_: unknown, key: string) { positions.push(key); } } as never;
   drawResultCrowns(ctx, crownArt, fx, score, 384, 616);
   assert.equal(positions.filter(key => key === "ui_crown_on").length, 3);
+});
+
+test("new-friend copy waits for score roll even after 1350 ms, and fast-forward reveals it immediately", () => {
+  const score = scoreOnClear(100, 50, 250), fx = createResultFx();
+  score.newFriend = 1;
+  const sprites: string[] = [];
+  const art = { panel() {}, sprite(_: unknown, key: string) { sprites.push(key); } } as never;
+  const draw = () => {
+    sprites.length = 0;
+    drawMenu(canvasMock(), art, "clear", 0, { settlement: score, continuation: 2, fx }, "drag", false);
+    return sprites.includes("txt_new_friend_1");
+  };
+  advanceResultFx(fx, score, 1351);
+  assert.ok(isScoreRolling(score));
+  assert.equal(draw(), false);
+  while (isScoreRolling(score)) advanceSettlement(score);
+  assert.equal(draw(), true);
+
+  const skipped = scoreOnClear(100, 50, 250), skippedFx = createResultFx();
+  skipped.newFriend = 1;
+  fastForwardSettlement(skipped);
+  skipResultFx(skippedFx, skipped);
+  sprites.length = 0;
+  drawMenu(canvasMock(), art, "clear", 0,
+    { settlement: skipped, continuation: 2, fx: skippedFx }, "drag", false);
+  assert.ok(sprites.includes("txt_new_friend_1"));
 });

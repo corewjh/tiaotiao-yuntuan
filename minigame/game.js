@@ -5804,21 +5804,29 @@
   }
 
   // minigame/src/scenes/resultFx.ts
-  var RESULT_FX = { crownInterval: 350, crownPeak: 1.3, flash: 450, stars: 12 };
+  var RESULT_FX = { crownDelay: 300, crownInterval: 350, crownPeak: 1.3, flash: 450, stars: 12 };
   var CROWN_SOUNDS = ["medal_1", "medal_2", "medal_3"];
   function createResultFx(character = 0) {
-    return { character, time: 0, crownTime: 0, rollingFinished: false, emitted: 0, skipped: false, friendPending: false };
+    return {
+      character,
+      time: 0,
+      crownTime: -RESULT_FX.crownDelay,
+      rollingFinished: false,
+      emitted: 0,
+      skipped: false,
+      friendPending: false
+    };
   }
   function resultCrownsReady(fx, score) {
-    return !isScoreRolling(score) && (fx.skipped || fx.rollingFinished && fx.crownTime >= score.crowns * RESULT_FX.crownInterval);
+    return !isScoreRolling(score) && (fx.skipped || fx.crownTime >= score.crowns * RESULT_FX.crownInterval);
   }
   function advanceResultFx(fx, score, elapsed) {
     const delta = Math.max(0, elapsed);
     fx.time += delta;
-    if (isScoreRolling(score) || fx.skipped) return [];
-    if (fx.rollingFinished) fx.crownTime += delta;
-    else fx.rollingFinished = true;
-    const visible2 = Math.min(score.crowns, Math.floor(fx.crownTime / RESULT_FX.crownInterval) + 1);
+    fx.rollingFinished = !isScoreRolling(score);
+    if (fx.skipped) return [];
+    fx.crownTime = fx.time - RESULT_FX.crownDelay;
+    const visible2 = Math.max(0, Math.min(score.crowns, Math.floor(fx.crownTime / RESULT_FX.crownInterval) + 1));
     const sounds = CROWN_SOUNDS.slice(fx.emitted, visible2);
     fx.emitted = visible2;
     return sounds;
@@ -5966,7 +5974,7 @@
     drawCrowns(ctx2, art2, 0, x, y, 64);
     for (let slot = 0; slot < score.crowns; slot++) {
       const age = fx.crownTime - slot * RESULT_FX.crownInterval;
-      if (!fx.rollingFinished || age < 0) continue;
+      if (age < 0) continue;
       const cx = x + (slot - 1) * 64 * 1.18;
       const scale = fx.skipped ? 1 : crownScale(age);
       const breath = !fx.skipped && score.crowns === 3 && age > RESULT_FX.crownInterval ? 1 + Math.sin(fx.time / 380) * 0.025 : 1;
@@ -6254,14 +6262,14 @@
       if (!isScoreRolling(settlement)) {
         art2.sprite(ctx2, "txt_total", 221, at(558, 609));
         text(ctx2, String(settlement.total), 522, at(558, 609), 43);
-        if (clear.fx) drawResultCrowns(ctx2, art2, clear.fx, settlement, CENTER3, at(616, 667));
-        else drawCrowns(ctx2, art2, shownCrowns(settlement), CENTER3, at(616, 667), 64);
         if (!settlement.collectionComplete) {
           text(ctx2, `\u7ED3\u7B97\u65F6\u6301\u6709 ${EXTRA_LIFE_MEDALS} \u9897\u661F\u661F\u53EF\u83B7 ${CROWN_COLLECTION_COUNT} \u9876`, CENTER3, at(662, 713), 28);
         } else if (settlement.crowns < MAX_CROWNS) {
           text(ctx2, `\u518D\u5FEB\u4E00\u70B9\uFF0C${settlement.crownTimeSeconds} \u79D2\u5185\u8FC7\u5173`, CENTER3, at(662, 713), 28);
         }
       }
+      if (clear.fx) drawResultCrowns(ctx2, art2, clear.fx, settlement, CENTER3, at(616, 667));
+      else if (!isScoreRolling(settlement)) drawCrowns(ctx2, art2, shownCrowns(settlement), CENTER3, at(616, 667), 64);
       if (newFriend !== void 0) {
         art2.sprite(ctx2, `ui_char_${newFriend}`, 190, at(920, 872), 60);
         art2.sprite(ctx2, `txt_new_friend_${newFriend}`, 412, at(920, 872));
@@ -7118,6 +7126,7 @@
     requestAnimationFrame(frame);
     if (!visible) return;
     const elapsed = previousTime === void 0 ? 0 : Math.max(0, now - previousTime);
+    const resultWasVisible = scene === "clear" && !victory;
     previousTime = now;
     if (scene === "playing" && world && powerHint && !victory) {
       advancePowerHint(powerHint, elapsed, world.paused);
@@ -7162,7 +7171,7 @@
     }
     if (victory && world && advanceVictory(victory, 0, world)) victory = null;
     if (scene === "clear" && (world == null ? void 0 : world.settlement) && resultFx && !victory) {
-      for (const sound of advanceResultFx(resultFx, world.settlement, elapsed)) audio.play(sound);
+      for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0)) audio.play(sound);
       if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
         audio.play("new_friend");
         resultFx.friendPending = false;

@@ -565,6 +565,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
   if (!visible) return;
   const elapsed = previousTime === undefined ? 0 : Math.max(0, now - previousTime);
+  const resultWasVisible = scene === "clear" && !victory;
   previousTime = now;
   if (scene === "playing" && world && powerHint && !victory) {
     advancePowerHint(powerHint, elapsed, world.paused);
@@ -609,7 +610,7 @@ function frame(now: number) {
   }
   if (victory && world && advanceVictory(victory, 0, world)) victory = null;
   if (scene === "clear" && world?.settlement && resultFx && !victory) {
-    for (const sound of advanceResultFx(resultFx, world.settlement, elapsed)) audio.play(sound);
+    for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0)) audio.play(sound);
     if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
       audio.play("new_friend");
       resultFx.friendPending = false;
