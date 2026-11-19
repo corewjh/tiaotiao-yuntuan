@@ -59,8 +59,10 @@ function finishedMenu(level: number, progress: CampaignProgress): ClearMenu {
   return { settlement, continuation: clearContinuation(level, progress) };
 }
 
-function tapClear(menu: ClearMenu, x = 538, y = 780) {
-  return actionAt("clear", x, y, bubbles, false, false, menu);
+function tapClear(menu: ClearMenu, x?: number, y?: number) {
+  const three = typeof menu.continuation === "number";
+  return actionAt("clear", x ?? (three ? 384 : 538), y ?? (three ? x === undefined ? 730 : 832 : 780),
+    bubbles, false, false, menu);
 }
 
 function menuDraws(scene: Scene, clear: ClearMenu | null) {
@@ -84,8 +86,9 @@ test("a normal clear routes Next Level to the next unlocked id and makes Retry s
   const menu = finishedMenu(1, progress);
   assert.equal(tapClear(menu), 2);
   assert.equal(tapClear(menu, 230), "retry");
-  assert.deepEqual(menuDraws("clear", menu).sprites.filter(({ y }) => y === 780).map(({ key }) => key),
-    ["ui_btn_secondary", "txt_retry", "ui_btn_primary", "txt_next_level"]);
+  assert.equal(tapClear(menu, 538), "select");
+  assert.deepEqual(menuDraws("clear", menu).sprites.filter(({ key }) => key.startsWith("ui_btn_")).map(({ key }) => key),
+    ["ui_btn_primary", "ui_btn_secondary", "ui_btn_secondary"]);
 });
 
 test("stage 23 routes to stage 24 only when all previous stages have two crowns", () => {
@@ -95,6 +98,7 @@ test("stage 23 routes to stage 24 only when all previous stages have two crowns"
   }
   const locked = finishedMenu(23, progress);
   assert.equal(tapClear(locked), "selectFinalRequirements");
+  assert.equal(menuDraws("clear", locked).sprites.filter(({ key }) => key.startsWith("ui_btn_")).length, 2);
   assert.ok(menuDraws("clear", locked).sprites.some(({ key }) => key === "txt_back_select"));
   recordClear(progress, 11, scoreOnClear(0, 50, INITIAL_SECONDS));
   const unlocked = finishedMenu(23, progress);
@@ -105,6 +109,7 @@ test("stage 23 routes to stage 24 only when all previous stages have two crowns"
 test("the last stage shows Back to Select with no requirements prompt", () => {
   const menu = finishedMenu(24, restoreProgress());
   assert.equal(tapClear(menu), "select");
+  assert.equal(menuDraws("clear", menu).sprites.filter(({ key }) => key.startsWith("ui_btn_")).length, 2);
   assert.ok(menuDraws("clear", menu).sprites.some(({ key }) => key === "txt_back_select"));
 });
 
@@ -116,9 +121,11 @@ test("tapping a clear button during either animation only fast-forwards the resu
     assert.equal(shownCrowns(settlement), 0);
     assert.equal(tapClear(menu), "skipSettlement");
     assert.equal(tapClear(menu, 230), "skipSettlement");
+    assert.equal(tapClear(menu, 538), "skipSettlement");
     assert.equal(fastForwardSettlement(settlement), finishRolling ? null : "score_roll");
     assert.equal(tapClear(menu), 2);
     assert.equal(tapClear(menu, 230), "retry");
+    assert.equal(tapClear(menu, 538), "select");
     assert.equal(tapClear(menu, 20, 20), undefined);
   }
 });
@@ -185,5 +192,36 @@ test("wheel arrows follow the held auto direction or the manual entry direction"
     bright.length = 0;
     drawJoystick(ctx as unknown as CanvasRenderingContext2D, art, stick, 0, 0, 300, spawnPlayer(64, 300), auto);
     assert.deepEqual(bright, [auto ? "ui_joy_dir_right" : "ui_joy_dir_left"]);
+  }
+});
+
+test("three clear buttons fit both safe areas without overlapping score, crowns or friend copy", () => {
+  const settlement = scoreOnClear(123, 50, INITIAL_SECONDS);
+  settlement.newFriend = CHARACTER.pink;
+  fastForwardSettlement(settlement);
+  const clear = { settlement, continuation: 4, friendLine: "粉粉团：我也来帮忙啦！" };
+  const { sprites } = menuDraws("clear", clear);
+  const buttons = sprites.filter(s => s.key.startsWith("ui_btn_"));
+  assert.equal(buttons.length, 3);
+  assert.deepEqual(buttons.map(b => actionAt("clear", b.x, b.y, bubbles, false, false, clear)), [4, "retry", "select"]);
+  const buttonBoxes = buttons.map(b => ({ left: b.x - (b.x === 384 ? 334 : 254) / 2,
+    top: b.y - b.height! / 2, right: b.x + (b.x === 384 ? 334 : 254) / 2, bottom: b.y + b.height! / 2 }));
+  for (const [i, a] of buttonBoxes.entries()) for (const b of buttonBoxes.slice(i + 1)) {
+    assert.ok(a.bottom < b.top || a.right < b.left || a.left > b.right);
+  }
+  const other = sprites.filter(s => !s.key.startsWith("ui_btn_") && !["txt_next_level", "txt_retry", "txt_back_select"].includes(s.key));
+  for (const b of buttonBoxes) for (const s of other) {
+    const halfHeight = s.key === "ui_char_1" ? 30 : s.key.startsWith("ui_crown") ? 24 : 24;
+    assert.ok(s.y + halfHeight < b.top || s.y - halfHeight > b.bottom, s.key);
+  }
+  assert.ok(662 + 14 < buttonBoxes[0].top); // collection/time hint
+  assert.ok(978 - 14 > buttonBoxes[2].bottom); // joining caption
+  for (const height of [1334, 1624]) {
+    const scale = Math.min(750 / 768, (height - 136) / 1024);
+    const offsetY = Math.max(0, (height - 1024 * scale - 136) / 2);
+    for (const b of [...buttonBoxes, { left: 61, right: 707, top: 207, bottom: 1012 }]) {
+      assert.ok(b.left * scale >= 0 && b.right * scale <= 750);
+      assert.ok(offsetY + b.top * scale >= 0 && offsetY + b.bottom * scale <= height);
+    }
   }
 });

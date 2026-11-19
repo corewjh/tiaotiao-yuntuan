@@ -8,7 +8,7 @@ import type { Artwork } from "../minigame/src/render/artwork.ts";
 
 const mockWx = {};
 Object.defineProperty(globalThis, "wx", { value: mockWx, configurable: true });
-const { drawStory, storyImageBox } = await import("../minigame/src/scenes/story.ts");
+const { drawStory, storyImageBox, storyBannerLayout } = await import("../minigame/src/scenes/story.ts");
 const { drawStoryList, storyListActionAt } = await import("../minigame/src/scenes/storyList.ts");
 const { actionAt, drawMenu, CONTROL_BUBBLE, DIFFICULTY_BUBBLE, MUSIC_BUBBLE, PAUSE_BUBBLE, STORY_BUBBLE } =
   await import("../minigame/src/scenes/menu.ts");
@@ -43,7 +43,7 @@ test("story rendering fits both image shapes and puts the exact captions in the 
   captions.length = covers.length = 0;
   drawStory(ctx, art, area, skip, beginStory("w1"), image);
   assert.deepEqual(captions.map(({ line }) => line), [...STORIES.w1.lines, "跳过"]);
-  assert.ok(captions.slice(0, 2).every(({ x, y }) => x === 375 && y > 315 && y < 420));
+  assert.ok(captions.slice(0, 2).every(({ x, y }) => x === 375 && y > 420 && y < 547));
   assert.deepEqual(covers, []);
 });
 
@@ -177,14 +177,11 @@ test("the app routes first viewing, retry, skip, replay and failed replay withou
     assert.deepEqual(storyImages(), ["subpkg_story/story_intro.jpg"]);
     assert.notEqual(sounds.at(-1), "audio/sfx_jump.mp3");
     click(700, 100);
-    assert.equal(storage.has("storySeen"), false);
-    for (let frame = 0; frame <= 12; frame++) nextFrame();
-    click(700, 100);
     await settled();
     assert.deepEqual(storage.get("storySeen"), ["intro"]);
     assert.deepEqual(storyImages(), ["subpkg_story/story_intro.jpg", "subpkg_story/story_w1.jpg"]);
-    for (let frame = 0; frame <= 12; frame++) nextFrame();
-    key({ code: "Enter" });
+    // A fresh press immediately skips the second segment, without also skipping it with the first press.
+    click(700, 100);
     await settled();
     assert.deepEqual(storage.get("storySeen"), ["intro", "w1"]);
     assert.equal(sounds.at(-1), "audio/sfx_jump.mp3");
@@ -232,5 +229,21 @@ test("the app routes first viewing, retry, skip, replay and failed replay withou
   } finally {
     Reflect.deleteProperty(globalThis, "wx");
     Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+  }
+});
+
+test("banner image and separate caption panel fit short and tall safe areas below Skip", () => {
+  for (const height of [1334, 1624]) {
+    const area = { x: 0, y: 0, width: 750, height };
+    const skip = { x: 596, y: 96, width: 138, height: 64 };
+    const box = storyBannerLayout(area, skip);
+    assert.ok(box.x >= area.x && box.x + box.width <= area.width);
+    assert.ok(box.y > skip.y + skip.height);
+    assert.ok(box.y + box.height <= height);
+    assert.ok(box.panel.y >= box.y + 420 * box.scale);
+    assert.ok(box.panel.y + box.panel.height <= height);
+    assert.ok(box.fontSize * box.scale >= 28);
+    assert.ok(box.lineHeight >= box.fontSize * 1.5);
+    assert.ok(box.padding >= box.fontSize * 0.6);
   }
 });

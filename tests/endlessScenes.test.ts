@@ -111,7 +111,7 @@ test("the app starts an unlocked run with the selected character and retries its
     for (let i = 0; i < 300 && !labels.includes("无尽结算"); i++) frame();
     assert.ok(labels.includes("无尽结算"));
     assert.ok(labels.includes("再来一局") && labels.includes("回选关"));
-    return labels.find(label => label.startsWith("种子 "));
+    assert.equal(labels.some(label => label.includes("种子")), false);
   };
 
   Object.defineProperty(globalThis, "wx", { value: mockWx, configurable: true });
@@ -125,8 +125,7 @@ test("the app starts an unlocked run with the selected character and retries its
     click(141, 46);
     frame();
     assert.ok(rendered.includes("assets/atlas_chars.png"));
-    const firstSeed = finish();
-    assert.equal(firstSeed, "种子 2147483648");
+    finish();
     assert.ok(labels.includes("新纪录"));
     assert.ok(loadEndlessBest());
     assert.deepEqual(storage.get("campaignProgress.v1"), savedCampaign);
@@ -134,7 +133,7 @@ test("the app starts an unlocked run with the selected character and retries its
     click(241, 694);
     frame();
     assert.ok(rendered.includes("assets/atlas_chars.png"));
-    assert.equal(finish(), "种子 2147483649");
+    finish();
     click(527, 694);
     frame();
     assert.ok(labels.includes("无尽"));

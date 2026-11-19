@@ -15,7 +15,7 @@ export function endlessResultActionAt(x: number, y: number) {
 
 export function drawEndlessResult(ctx: CanvasRenderingContext2D, art: Artwork,
                                   result: EndlessSettlement, newRecord: boolean) {
-  art.panel(ctx, 68, 255, 632, 555);
+  art.panel(ctx, 68, 255, 632, 525);
   text(ctx, "无尽结算", CENTER, 323, 46);
   text(ctx, newRecord ? "新纪录" : "本局未刷新纪录", CENTER, 393, 27, newRecord ? "#a75225" : "#495678");
   const stats = [
@@ -31,5 +31,4 @@ export function drawEndlessResult(ctx: CanvasRenderingContext2D, art: Artwork,
     art.panel(ctx, box.x, box.y, box.w, box.h, box.frame);
     text(ctx, box.label, box.x + box.w / 2, box.y + box.h / 2, 32);
   }
-  text(ctx, `种子 ${result.seed}`, 548, 770, 23, "#495678");
 }

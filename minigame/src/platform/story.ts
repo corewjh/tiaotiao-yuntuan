@@ -1,3 +1,4 @@
+import { loadObservedSubpackage } from "./diagnostics.ts";
 import { STORIES } from "../core/story.ts";
 import type { StoryId } from "../core/story.ts";
 import { saveStorySeen } from "./storage.ts";
@@ -9,7 +10,7 @@ let packageLoad: Promise<boolean> | undefined;
 export function preloadStoryPackage() {
   packageLoad ??= new Promise<boolean>(resolve => {
     if (!platform.loadSubpackage) return resolve(false);
-    platform.loadSubpackage({ name: "story", success: () => resolve(true), fail: () => resolve(false) });
+    loadObservedSubpackage({ name: "story", success: () => resolve(true), fail: () => resolve(false) });
   }).catch(() => false).then(loaded => {
     if (!loaded) packageLoad = undefined;
     return loaded;

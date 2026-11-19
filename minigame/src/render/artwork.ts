@@ -1,3 +1,4 @@
+import { loadObservedSubpackage } from "../platform/diagnostics.ts";
 import main from "../../assets/atlas_main.json" with { type: "json" };
 import enemies from "../../assets/atlas_enemies.json" with { type: "json" };
 import ui from "../../assets/atlas_ui.json" with { type: "json" };
@@ -60,7 +61,7 @@ export class Artwork {
   loadBoss() {
     this.bossLoad ??= new Promise<void>((resolve, reject) => {
       const fail = () => reject(new Error("Boss 分包加载失败"));
-      if (platform.loadSubpackage) platform.loadSubpackage({ name: "boss", success: resolve, fail });
+      if (platform.loadSubpackage) loadObservedSubpackage({ name: "boss", success: resolve, fail });
       else fail();
     }).then(() => {
       const fs = platform.getFileSystemManager();

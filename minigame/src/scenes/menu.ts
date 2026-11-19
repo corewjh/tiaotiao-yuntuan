@@ -89,8 +89,14 @@ export function clearContinuation(levelId: number, progress: CampaignProgress): 
 function menuButtons(scene: Scene, clear: ClearMenu | null, scheme: ControlScheme): readonly Button[] {
   if (scene === "paused") return PAUSE_BUTTONS[scheme];
   if (scene !== "clear" || !clear) return MENU_BUTTONS[scene] ?? [];
-  const label = typeof clear.continuation === "number" ? "next_level" : "back_select";
-  return [CLEAR_RETRY, { action: clear.continuation, label, x: 538, y: 780, w: 254 }];
+  if (typeof clear.continuation === "number") {
+    return [
+      { action: clear.continuation, label: "next_level", x: CENTER, y: 730, w: 334 },
+      { ...CLEAR_RETRY, y: 832 },
+      { action: "select", label: "back_select", x: 538, y: 832, w: 254, secondary: true },
+    ];
+  }
+  return [CLEAR_RETRY, { action: clear.continuation, label: "back_select", x: 538, y: 780, w: 254 }];
 }
 
 function inBubble(x: number, y: number, bubble: Bubble) {
@@ -277,30 +283,32 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     }
   } else if (scene === "clear" && clear) {
     const { settlement } = clear;
+    const threeButtons = typeof clear.continuation === "number";
+    const at = (compact: number, original: number) => threeButtons ? compact : original;
     const newFriend = visibleNewFriend(settlement);
     const friendLine = newFriend === undefined ? undefined : clear.friendLine;
-    art.panel(ctx, 61, 207, 646, friendLine ? 782 : newFriend === undefined ? 668 : 726);
-    art.sprite(ctx, "txt_clear", CENTER, 297);
-    art.sprite(ctx, "txt_process_score", 221, 396);
-    text(ctx, String(settlement.processScore), 522, 396, 33);
-    art.sprite(ctx, "txt_medal_bonus", 221, 462);
-    text(ctx, `${settlement.shownMedals} × ${MEDAL_POINTS}`, 522, 462, 33);
-    art.sprite(ctx, "txt_time_bonus", 221, 528);
-    text(ctx, String(settlement.shownTimeBonus), 522, 528, 33);
+    art.panel(ctx, 61, 207, 646, threeButtons ? (friendLine ? 805 : newFriend === undefined ? 700 : 765) : friendLine ? 782 : newFriend === undefined ? 668 : 726);
+    art.sprite(ctx, "txt_clear", CENTER, at(276, 297));
+    art.sprite(ctx, "txt_process_score", 221, at(362, 396));
+    text(ctx, String(settlement.processScore), 522, at(362, 396), 33);
+    art.sprite(ctx, "txt_medal_bonus", 221, at(424, 462));
+    text(ctx, `${settlement.shownMedals} × ${MEDAL_POINTS}`, 522, at(424, 462), 33);
+    art.sprite(ctx, "txt_time_bonus", 221, at(486, 528));
+    text(ctx, String(settlement.shownTimeBonus), 522, at(486, 528), 33);
     if (!isScoreRolling(settlement)) {
-      art.sprite(ctx, "txt_total", 221, 609);
-      text(ctx, String(settlement.total), 522, 609, 43);
-      drawCrowns(ctx, art, shownCrowns(settlement), CENTER, 667, 64);
+      art.sprite(ctx, "txt_total", 221, at(558, 609));
+      text(ctx, String(settlement.total), 522, at(558, 609), 43);
+      drawCrowns(ctx, art, shownCrowns(settlement), CENTER, at(616, 667), 64);
       if (!settlement.collectionComplete) {
-        text(ctx, `结算时持有 ${EXTRA_LIFE_MEDALS} 颗星星可获 ${CROWN_COLLECTION_COUNT} 顶`, CENTER, 713, 28);
+        text(ctx, `结算时持有 ${EXTRA_LIFE_MEDALS} 颗星星可获 ${CROWN_COLLECTION_COUNT} 顶`, CENTER, at(662, 713), 28);
       } else if (settlement.crowns < MAX_CROWNS) {
-        text(ctx, `再快一点，${settlement.crownTimeSeconds} 秒内过关`, CENTER, 713, 28);
+        text(ctx, `再快一点，${settlement.crownTimeSeconds} 秒内过关`, CENTER, at(662, 713), 28);
       }
     }
     if (newFriend !== undefined) {
-      art.sprite(ctx, `ui_char_${newFriend}`, 190, 872, 60);
-      art.sprite(ctx, `txt_new_friend_${newFriend}`, 412, 872);
-      if (friendLine) text(ctx, friendLine, CENTER, 942, 28);
+      art.sprite(ctx, `ui_char_${newFriend}`, 190, at(920, 872), 60);
+      art.sprite(ctx, `txt_new_friend_${newFriend}`, 412, at(920, 872));
+      if (friendLine) text(ctx, friendLine, CENTER, at(978, 942), 28);
     }
   } else if (scene === "gameover") {
     art.panel(ctx, 68, 332, 632, 330);
