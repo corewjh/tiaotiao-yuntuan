@@ -71,5 +71,6 @@
 - 类型 3 弹起帧、类型 9 无敌光球与两个新环未超过 20%；均未改动其他素材和判定。
 
 ## 交付
-- 6 块代码/素材和文档已完成；待最终提交、push、创建 draft PR「M2.8 上线前打磨」。
+- 6 块代码/素材和文档已完成、逐块提交并推送。Draft PR：[M2.8 上线前打磨 #13](https://github.com/corewjh/tiaotiao-yuntuan/pull/13)，base `main`、head `codex/m2-polish`。
+- GitHub 连接器返回 404，已用本机授权的 GitHub CLI 成功创建 draft PR；PR 包含素材对比路径、各块主包字节数、真机确认点。
 - 待需求方真机确认：剧情横幅/结算安全区手感和排版、分享卡片/朋友圈方图、BGM 首次静音与恢复（见 DEVICE_TEST_BGM.md）、新字标和环的视觉表现。
