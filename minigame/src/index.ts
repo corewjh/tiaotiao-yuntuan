@@ -34,6 +34,8 @@ import { drawStoryList, storyListActionAt } from "./scenes/storyList.ts";
 import { advanceVictory, beginVictory, skipVictory } from "./scenes/victory.ts";
 import type { Victory } from "./scenes/victory.ts";
 import { drawVictory } from "./render/victory.ts";
+import { advanceResultFx, createResultFx, resultCrownsReady, skipResultFx } from "./scenes/resultFx.ts";
+import type { ResultFx } from "./scenes/resultFx.ts";
 
 configureSharing();
 const canvas = platform.createCanvas();
@@ -69,6 +71,7 @@ let screen: ReturnType<typeof fitCanvas>;
 let story: { playback: StoryPlayback; image: HTMLImageElement; complete: () => void } | null = null;
 let storyReplayFailed = false;
 let victory: Victory | null = null;
+let resultFx: ResultFx | null = null;
 
 function fitCanvas() {
   const { windowWidth, windowHeight, pixelRatio, safeArea } =
@@ -190,6 +193,7 @@ function activeScene(): Scene {
 function finishLevel() {
   if (scene !== "playing" || !world || (world.result !== "clear" && world.result !== "gameover")) return;
   if (world.result === "clear" && world.settlement) {
+    resultFx = createResultFx();
     recordClear(progress, level.id, world.settlement);
     saveProgress(progress);
     world.settlement.newFriend = unlockCharacter(characters, level.id);
@@ -228,7 +232,7 @@ function startEndless() {
 function clearMenu() {
   const settlement = world?.settlement;
   return settlement ? { settlement, continuation: clearContinuation(level.id, progress),
-    friendLine: FRIEND_LINES[level.id] } : null;
+    friendLine: FRIEND_LINES[level.id], fx: resultFx ?? undefined } : null;
 }
 
 async function openLevelSelect(showFinalRequirements: boolean) {
@@ -266,9 +270,11 @@ function choose(action: Action) {
   if (action === "skipSettlement") {
     if (!world?.settlement) return;
     const sound = fastForwardSettlement(world.settlement);
+    if (resultFx) skipResultFx(resultFx, world.settlement);
     if (sound) audio.play(sound);
     const newFriend = takeNewFriendSound(world.settlement);
-    if (newFriend) audio.play(newFriend);
+    if (newFriend || resultFx?.friendPending) audio.play("new_friend");
+    if (resultFx) resultFx.friendPending = false;
     return;
   }
   if (action === "controls" || action === "closeControls") {
@@ -556,7 +562,11 @@ function frame(now: number) {
       if (world.endless && world.endless.world !== previousEndlessWorld) {
         void audio.setMusic(musicForWorld(world.endless.world));
       }
-      for (const sound of world.sounds) audio.play(sound);
+      for (const sound of world.sounds) {
+        if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
+          resultFx.friendPending = true;
+        } else audio.play(sound);
+      }
       if (!victory) {
         victory = beginVictory(world);
         if (victory) controls.reset();
@@ -568,6 +578,13 @@ function frame(now: number) {
     }
   }
   if (victory && world && advanceVictory(victory, 0, world)) victory = null;
+  if (scene === "clear" && world?.settlement && resultFx && !victory) {
+    for (const sound of advanceResultFx(resultFx, world.settlement, elapsed)) audio.play(sound);
+    if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
+      audio.play("new_friend");
+      resultFx.friendPending = false;
+    }
+  }
   render(accumulator / TICK_MS);
 }
 

@@ -3,7 +3,7 @@ import type { WorldSound } from "../core/types.ts";
 import { platform } from "./wx.ts";
 import type { AudioContext } from "./wx.ts";
 
-type Sound = WorldSound | "ui_tap" | "ui_back";
+type Sound = WorldSound | "ui_tap" | "ui_back" | "medal_1" | "medal_2" | "medal_3";
 const SFX_POOL_SIZE = 8;
 const MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"] as const;
 const MUSIC_KEY = "musicEnabled";

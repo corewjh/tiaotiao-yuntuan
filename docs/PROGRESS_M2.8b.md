@@ -12,3 +12,12 @@
 - 修改 `index.ts`、`scenes/play.ts`、`scenes/menu.ts`，新增 `scenes/victory.ts`、`render/victory.ts`、`tests/victory.test.ts`。
 - 检查通过，195/195 测试、typecheck、build、size；主包 **3,337,675 字节**。
 - 第 1 块完成，下一步为结算王冠递进动画。
+
+## 第 2 块 王冠递进
+
+- 新增 `scenes/resultFx.ts` 和 `render/resultFx.ts`，王冠数量继续读取原有 settlement。渲染时间独立计数，每顶触发一次 `medal_1/2/3`，灰槽一直保留。
+- `scenes/menu.ts` 可接入演出状态，控制快进与新伙伴提示显示顺序；`index.ts` 延后现有新伙伴音效直到演出完成，快进一次显示终值且不补播王冠音效；`platform/audio.ts` 接受明确的三种音高。
+- TODO(verify) 每顶间隔 350 ms、峰值 1.3 倍、三冠闪光 450 ms、持续呼吸 ±2.5%；单次王冠星点上限 12。
+- 新增 `tests/resultFx.test.ts` 检查声效顺序、渲染时间、快进、新伙伴显示时机及结算字段保持原值。
+- 检查通过，198/198 测试、typecheck、build、size；主包 **3,341,657 字节**。
+- 第 2 块完成，下一步为结算页胜利氛围与角色动作。
