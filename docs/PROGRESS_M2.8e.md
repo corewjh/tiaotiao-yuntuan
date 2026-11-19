@@ -108,11 +108,21 @@
 - 全量 261 个测试全部通过，0 失败、0 跳过。
 - 经需求方明确授权，tests/endless.test.ts 的 `rebuilding levels24 preserves the 24 levels and the eight Boss approaches byte for byte` 仅增加一行：向临时 data/design 复制 extra_stars.json。原临时项目缺少新增输入配置，重建的八关没有叠加星星，因此曾导致字节对比失败；补齐输入后原字节对比和其他全部断言逐条未改，重建测试通过。
 - typecheck、build、diff --check 通过；主包 3,480,645 字节，比第 3 块增加 5,882 字节，比基线增加 4,634 字节，低于 4 MB。
-- 提交：`feat: add reachable stars to eight climbing stages`（本节所在实现提交，交付记录补记 hash）。
+- 提交：`feat: add reachable stars to eight climbing stages`（`2bca9c0`，已推送，推后无 ahead）。
 
 ## 交付记录
 
-- 四块实现与检查均已完成；第 4 块提交推送并确认无 ahead 后，创建目标 main、来源 codex/m2-polish2 的 draft PR，标题「M2.8e sound split, locked card, extra stars」。
+- 四块实现与检查均已完成、提交并推送；第 4 块推后 git status -sb 已确认无 ahead。
+- Draft PR：[M2.8e sound split, locked card, extra stars #17](https://github.com/corewjh/tiaotiao-yuntuan/pull/17)，目标 main，来源 codex/m2-polish2。使用本机 gh 创建，未合并、未发布。
+
+| 块 | 实现提交 | 测试通过数 | 主包字节数 |
+| --- | --- | ---: | ---: |
+| 1 | fd5ec23 | 256 | 3,478,271 |
+| 2 | 8807fbb | 254 | 3,474,605 |
+| 3 | cc02879 | 255 | 3,474,763 |
+| 4 | 2bca9c0 | 261 | 3,480,645 |
+
+- 本交付记录以独立文档提交补记第 4 块 hash 和 PR，不改变实现／构建／测试结果。
 - 基线主包 3,476,011 字节，最终 3,480,645 字节，净增加 4,634 字节，低于 4 MB。
 - 真机待确认：两个声音开关独立保存／停播、所有 UI 和战斗音效受控；八世界 BGM 与 Boss／标题／后台切换听感；未解锁剪影与解锁后首次完整卡；各加速环竖列和存档点之后新增星星的收集体验、动态敌人与移动／消失踏板时序下的实际路线。
 - 不试玩、不开开发者工具预览、不截图；开发者工具 stash 保留，project.config.json 不提交。
