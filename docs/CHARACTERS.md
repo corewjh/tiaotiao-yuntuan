@@ -48,6 +48,7 @@
 - `sfx_curse_fire`（minigame/audio/，Muse，2026-11-17）：蛋蛋团每放出一颗光弹播一次。
 - `sfx_new_friend`（同上）：结算页「新伙伴加入」出现时播一次，代替 `sfx_extra_life`。
 - 光弹撞飞敌人用 `sfx_enemy_hit`；懒懒团吸到星星照常播吃星星音效。
+- `sfx_power_0..3`（M2.8b，Muse）：吃到无敌光球时按角色播放，代替 `sfx_inv_get`。
 - 不需要文件缺失回落逻辑。规格见 docs/AUDIO.md，授权见 minigame/audio/LICENSE.md。
 
 ## 6. 还没定的
