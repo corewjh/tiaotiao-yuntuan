@@ -9,14 +9,18 @@ import type { DragSensitivity } from "../input/drag.ts";
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
+import { resultCrownsReady } from "./resultFx.ts";
+import type { ResultFx } from "./resultFx.ts";
+import { drawResultBackdrop, drawResultCharacter, drawResultCrowns, drawResultShine } from "../render/resultFx.ts";
 
 export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover"
-  | "story" | "storyList" | "endlessResult";
+  | "story" | "storyList" | "endlessResult" | "victory";
 type ClearContinuation = number | "select" | "selectFinalRequirements";
 export interface ClearMenu {
   settlement: Readonly<Settlement>;
   continuation: ClearContinuation;
   friendLine?: string;
+  fx?: ResultFx;
 }
 export type Action = "start" | "retry" | "title" | "music" | "pause" | "resume" | "skipSettlement"
   | "controls" | "closeControls" | "toggleControls" | "toggleAutoJump" | "toggleDifficulty"
@@ -99,6 +103,11 @@ function menuButtons(scene: Scene, clear: ClearMenu | null, scheme: ControlSchem
   return [CLEAR_RETRY, { action: clear.continuation, label: "back_select", x: 538, y: 780, w: 254 }];
 }
 
+function clearPanelHeight(threeButtons: boolean, newFriend: number | undefined, friendLine: string | undefined) {
+  if (threeButtons) return friendLine ? 805 : newFriend === undefined ? 700 : 765;
+  return friendLine ? 782 : newFriend === undefined ? 668 : 726;
+}
+
 function inBubble(x: number, y: number, bubble: Bubble) {
   return Math.hypot(x - bubble.x, y - bubble.y) <= bubble.size / 2;
 }
@@ -117,7 +126,8 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
                          scheme: ControlScheme = "drag", endless = false): Action | undefined {
   if (scene === "clear" && clear) {
     const { settlement } = clear;
-    if (isScoreRolling(settlement) || shownCrowns(settlement) < settlement.crowns) return "skipSettlement";
+    if (isScoreRolling(settlement) || (clear.fx ? !resultCrownsReady(clear.fx, settlement)
+      : shownCrowns(settlement) < settlement.crowns)) return "skipSettlement";
   }
   if (scene === "title") {
     if (controlPanel) {
@@ -285,10 +295,13 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     const { settlement } = clear;
     const threeButtons = typeof clear.continuation === "number";
     const at = (compact: number, original: number) => threeButtons ? compact : original;
-    const newFriend = visibleNewFriend(settlement);
+    const newFriend = clear.fx ? (resultCrownsReady(clear.fx, settlement) ? settlement.newFriend : undefined)
+      : visibleNewFriend(settlement);
     const friendLine = newFriend === undefined ? undefined : clear.friendLine;
-    art.panel(ctx, 61, 207, 646, threeButtons ? (friendLine ? 805 : newFriend === undefined ? 700 : 765) : friendLine ? 782 : newFriend === undefined ? 668 : 726);
+    if (clear.fx) drawResultBackdrop(ctx, art, clear.fx.time);
+    art.panel(ctx, 61, 207, 646, clearPanelHeight(threeButtons, newFriend, friendLine));
     art.sprite(ctx, "txt_clear", CENTER, at(276, 297));
+    if (clear.fx) drawResultShine(ctx, clear.fx.time, at(276, 297));
     art.sprite(ctx, "txt_process_score", 221, at(362, 396));
     text(ctx, String(settlement.processScore), 522, at(362, 396), 33);
     art.sprite(ctx, "txt_medal_bonus", 221, at(424, 462));
@@ -298,7 +311,8 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     if (!isScoreRolling(settlement)) {
       art.sprite(ctx, "txt_total", 221, at(558, 609));
       text(ctx, String(settlement.total), 522, at(558, 609), 43);
-      drawCrowns(ctx, art, shownCrowns(settlement), CENTER, at(616, 667), 64);
+      if (clear.fx) drawResultCrowns(ctx, art, clear.fx, settlement, CENTER, at(616, 667));
+      else drawCrowns(ctx, art, shownCrowns(settlement), CENTER, at(616, 667), 64);
       if (!settlement.collectionComplete) {
         text(ctx, `结算时持有 ${EXTRA_LIFE_MEDALS} 颗星星可获 ${CROWN_COLLECTION_COUNT} 顶`, CENTER, at(662, 713), 28);
       } else if (settlement.crowns < MAX_CROWNS) {
@@ -320,6 +334,11 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     art.sprite(ctx, frame, b.x, b.y, b.w, b.action === "start" ? 88 : BUTTON_HEIGHT);
     if (endless && scene === "paused" && b.action === "retry") text(ctx, "再来一局", b.x, b.y, 34);
     else art.sprite(ctx, `txt_${b.label}`, b.x, b.y);
+  }
+  if (scene === "clear" && clear?.fx) {
+    const friend = resultCrownsReady(clear.fx, clear.settlement) ? clear.settlement.newFriend : undefined;
+    const height = clearPanelHeight(typeof clear.continuation === "number", friend, friend === undefined ? undefined : clear.friendLine);
+    drawResultCharacter(ctx, art, clear.fx, 207 + height);
   }
 }
 

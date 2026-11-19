@@ -5449,9 +5449,9 @@
           voice.busy = false;
         }
       },
-      play(sound) {
+      play(sound, character = 0) {
         var _a4, _b4;
-        const file = sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound === "score_roll" ? "score_tick" : sound;
+        const file = sound === "inv_get" ? `power_${character}` : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound === "score_roll" ? "score_tick" : sound;
         const src = `audio/sfx_${file}.mp3`;
         const voice = (_b4 = (_a4 = voices.find((v) => !v.busy && v.audio.src === src)) != null ? _a4 : voices.find((v) => !v.busy)) != null ? _b4 : voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
         if (voice.busy) voice.audio.stop();
@@ -5803,6 +5803,200 @@
     if (showFinalRequirements) drawRequirements(ctx2, art2, progress2);
   }
 
+  // minigame/src/scenes/resultFx.ts
+  var RESULT_FX = { crownInterval: 350, crownPeak: 1.3, flash: 450, stars: 12 };
+  var CROWN_SOUNDS = ["medal_1", "medal_2", "medal_3"];
+  function createResultFx(character = 0) {
+    return { character, time: 0, crownTime: 0, rollingFinished: false, emitted: 0, skipped: false, friendPending: false };
+  }
+  function resultCrownsReady(fx, score) {
+    return !isScoreRolling(score) && (fx.skipped || fx.rollingFinished && fx.crownTime >= score.crowns * RESULT_FX.crownInterval);
+  }
+  function advanceResultFx(fx, score, elapsed) {
+    const delta = Math.max(0, elapsed);
+    fx.time += delta;
+    if (isScoreRolling(score) || fx.skipped) return [];
+    if (fx.rollingFinished) fx.crownTime += delta;
+    else fx.rollingFinished = true;
+    const visible2 = Math.min(score.crowns, Math.floor(fx.crownTime / RESULT_FX.crownInterval) + 1);
+    const sounds = CROWN_SOUNDS.slice(fx.emitted, visible2);
+    fx.emitted = visible2;
+    return sounds;
+  }
+  function skipResultFx(fx, score) {
+    fx.skipped = true;
+    fx.rollingFinished = true;
+    fx.crownTime = score.crowns * RESULT_FX.crownInterval;
+    fx.emitted = score.crowns;
+  }
+
+  // minigame/src/core/types.ts
+  var NO_INPUT = {
+    heldL: false,
+    heldR: false,
+    pressL: false,
+    pressR: false,
+    pressJump: null
+  };
+
+  // minigame/src/scenes/victory.ts
+  var VICTORY = { duration: 1800, fade: 250, zoom: 1.1, particles: 28 };
+  function beginVictory(world2) {
+    if (world2.endless || !world2.sounds.includes("clear")) return null;
+    return { elapsed: 0, character: world2.character, boss: world2.arena !== null };
+  }
+  function advanceVictory(victory2, elapsed, world2) {
+    if (!world2.paused) victory2.elapsed = Math.min(VICTORY.duration, victory2.elapsed + Math.max(0, elapsed));
+    return victory2.elapsed >= VICTORY.duration && world2.settlement !== null;
+  }
+  function skipVictory(world2) {
+    for (let i = 0; i < FINISH_FRAMES && world2.result === "finishing"; i++) stepWorld(world2, NO_INPUT);
+  }
+
+  // minigame/src/render/victory.ts
+  function victoryPose(time, duration) {
+    const phase = Math.min(1, Math.max(0, time / duration));
+    const airborne = Math.min(1, phase / 0.72);
+    const landing = Math.max(0, 1 - Math.abs(phase - 0.76) / 0.1);
+    return {
+      lift: Math.sin(airborne * Math.PI) * 110,
+      rotation: airborne * Math.PI * 2,
+      sx: 1 + landing * 0.2,
+      sy: 1 - landing * 0.18,
+      rising: phase < 0.35
+    };
+  }
+  function drawVictoryCharacter(ctx2, art2, character, time, duration, x, y, width, liftScale = 1) {
+    const pose = victoryPose(time, duration);
+    const prefix = character === 0 ? "player" : `p${character}`;
+    const frame2 = `${prefix}_${pose.rising ? "rise" : "fall"}_${Math.floor(time / 120) % 2}`;
+    ctx2.save();
+    ctx2.translate(x, y - pose.lift * liftScale - width * 0.55);
+    ctx2.scale(pose.sx, pose.sy);
+    ctx2.rotate(pose.rotation);
+    art2.sprite(ctx2, frame2, 0, width * 0.55, width);
+    ctx2.restore();
+  }
+  function drawVictory(ctx2, art2, cue, tone) {
+    const progress2 = Math.min(1, cue.elapsed / VICTORY.duration);
+    const center = DESIGN_WIDTH / 2;
+    const zoom = 1 + (VICTORY.zoom - 1) * progress2;
+    ctx2.save();
+    ctx2.translate(center, DESIGN_HEIGHT / 2);
+    ctx2.scale(zoom, zoom);
+    ctx2.translate(-center, -DESIGN_HEIGHT / 2);
+    art2.background(ctx2, tone, -48, -64, DESIGN_WIDTH + 96, DESIGN_HEIGHT + 128);
+    art2.sprite(ctx2, `bg_${tone}_clouds`, 0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+    art2.sprite(ctx2, "plat_goal", center, 640, 300);
+    drawVictoryCharacter(ctx2, art2, cue.character, cue.elapsed, VICTORY.duration, center, 642, 150);
+    for (let i = 0; i < VICTORY.particles; i++) {
+      const angle2 = i * 2.39996;
+      const radius = 80 + progress2 * (140 + i % 5 * 24);
+      const x = center + Math.cos(angle2) * radius;
+      const y = 450 + Math.sin(angle2) * radius + progress2 * progress2 * 170;
+      ctx2.save();
+      ctx2.translate(x, y);
+      ctx2.rotate(angle2 + progress2 * 3);
+      ctx2.globalAlpha = Math.max(0, 1 - progress2 * 0.65);
+      art2.sprite(ctx2, i % 2 ? "fx_star_0" : "medal_0", 0, 0, 15 + i % 4 * 4);
+      ctx2.restore();
+    }
+    const enter = Math.min(1, cue.elapsed / 300);
+    const pop = enter < 0.7 ? enter / 0.7 * 1.2 : 1.2 - (enter - 0.7) / 0.3 * 0.2;
+    ctx2.save();
+    ctx2.translate(center, 290);
+    ctx2.scale(pop, pop);
+    text(ctx2, cue.boss ? "\u51FB\u8D25\uFF01" : "\u767B\u9876\uFF01", 0, 4, 70, "#171c44");
+    text(ctx2, cue.boss ? "\u51FB\u8D25\uFF01" : "\u767B\u9876\uFF01", 0, 0, 67, "#fff8c7");
+    ctx2.restore();
+    ctx2.restore();
+    ctx2.save();
+    ctx2.globalAlpha = Math.max(0, (cue.elapsed - VICTORY.duration + VICTORY.fade) / VICTORY.fade);
+    ctx2.fillStyle = "#ffffff";
+    ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+    ctx2.restore();
+  }
+
+  // minigame/src/render/resultFx.ts
+  var CELEBRATION = { particles: 28, loop: 1200, characterWidth: 68, liftScale: 0.24 };
+  function drawResultBackdrop(ctx2, art2, time) {
+    ctx2.save();
+    ctx2.globalAlpha = 0.38;
+    for (let i = 0; i < CELEBRATION.particles; i++) {
+      const x = (i * 137.51 + Math.sin(time / 1200 + i) * 24) % 768;
+      const y = (i * 83 + time * (0.025 + i % 4 * 6e-3)) % 1080 - 28;
+      ctx2.save();
+      ctx2.translate(x, y);
+      ctx2.rotate(i + time / 1600);
+      art2.sprite(ctx2, "fx_star_0", 0, 0, 13 + i % 3 * 4);
+      ctx2.restore();
+    }
+    ctx2.restore();
+  }
+  function drawResultShine(ctx2, time, titleY) {
+    ctx2.save();
+    ctx2.beginPath();
+    ctx2.rect(284, titleY - 30, 200, 60);
+    ctx2.clip();
+    ctx2.globalAlpha = 0.22;
+    ctx2.fillStyle = "#ffffff";
+    ctx2.translate(180 + time % 2600 / 2600 * 420, titleY);
+    ctx2.rotate(-0.3);
+    ctx2.fillRect(-15, -45, 30, 90);
+    ctx2.restore();
+  }
+  function drawResultCharacter(ctx2, art2, fx, panelBottom) {
+    drawVictoryCharacter(
+      ctx2,
+      art2,
+      fx.character,
+      fx.time % CELEBRATION.loop,
+      CELEBRATION.loop,
+      384,
+      panelBottom + 128,
+      CELEBRATION.characterWidth,
+      CELEBRATION.liftScale
+    );
+  }
+  function crownScale(age) {
+    const t = Math.max(0, Math.min(1, age / RESULT_FX.crownInterval));
+    return t < 0.55 ? t / 0.55 * RESULT_FX.crownPeak : RESULT_FX.crownPeak - (t - 0.55) / 0.45 * (RESULT_FX.crownPeak - 1);
+  }
+  function drawResultCrowns(ctx2, art2, fx, score, x, y) {
+    drawCrowns(ctx2, art2, 0, x, y, 64);
+    for (let slot = 0; slot < score.crowns; slot++) {
+      const age = fx.crownTime - slot * RESULT_FX.crownInterval;
+      if (!fx.rollingFinished || age < 0) continue;
+      const cx = x + (slot - 1) * 64 * 1.18;
+      const scale = fx.skipped ? 1 : crownScale(age);
+      const breath = !fx.skipped && score.crowns === 3 && age > RESULT_FX.crownInterval ? 1 + Math.sin(fx.time / 380) * 0.025 : 1;
+      art2.sprite(ctx2, "ui_crown_on", cx, y, 64 * scale * breath);
+      if (fx.skipped || age >= RESULT_FX.crownInterval) continue;
+      const t = age / RESULT_FX.crownInterval;
+      ctx2.save();
+      ctx2.globalAlpha = (1 - t) * 0.55;
+      art2.sprite(ctx2, "player_inv", cx, y + 45, 80 + t * 70);
+      for (let i = 0; i < RESULT_FX.stars; i++) {
+        const angle2 = i * Math.PI * 2 / RESULT_FX.stars;
+        art2.sprite(
+          ctx2,
+          "fx_star_0",
+          cx + Math.cos(angle2) * (30 + t * 48),
+          y + Math.sin(angle2) * (22 + t * 38),
+          10 + i % 3 * 3
+        );
+      }
+      ctx2.restore();
+    }
+    const flashAge = fx.crownTime - (3 - 1) * RESULT_FX.crownInterval;
+    if (!fx.skipped && score.crowns === 3 && flashAge >= 0 && flashAge < RESULT_FX.flash) {
+      ctx2.save();
+      ctx2.globalAlpha = 0.45 * (1 - flashAge / RESULT_FX.flash);
+      art2.sprite(ctx2, "player_inv", x, y + 100, 240);
+      ctx2.restore();
+    }
+  }
+
   // minigame/src/scenes/menu.ts
   var MUSIC_BUBBLE = { x: 702, y: 66, size: 84 };
   var CONTROL_BUBBLE = { ...MUSIC_BUBBLE, x: 598 };
@@ -5870,6 +6064,10 @@
     }
     return [CLEAR_RETRY, { action: clear.continuation, label: "back_select", x: 538, y: 780, w: 254 }];
   }
+  function clearPanelHeight(threeButtons, newFriend, friendLine) {
+    if (threeButtons) return friendLine ? 805 : newFriend === void 0 ? 700 : 765;
+    return friendLine ? 782 : newFriend === void 0 ? 668 : 726;
+  }
   function inBubble(x, y, bubble) {
     return Math.hypot(x - bubble.x, y - bubble.y) <= bubble.size / 2;
   }
@@ -5884,7 +6082,7 @@
     var _a3, _b3, _c, _d, _e;
     if (scene2 === "clear" && clear) {
       const { settlement } = clear;
-      if (isScoreRolling(settlement) || shownCrowns(settlement) < settlement.crowns) return "skipSettlement";
+      if (isScoreRolling(settlement) || (clear.fx ? !resultCrownsReady(clear.fx, settlement) : shownCrowns(settlement) < settlement.crowns)) return "skipSettlement";
     }
     if (scene2 === "title") {
       if (controlPanel2) {
@@ -6041,10 +6239,12 @@
       const { settlement } = clear;
       const threeButtons = typeof clear.continuation === "number";
       const at = (compact, original) => threeButtons ? compact : original;
-      const newFriend = visibleNewFriend(settlement);
+      const newFriend = clear.fx ? resultCrownsReady(clear.fx, settlement) ? settlement.newFriend : void 0 : visibleNewFriend(settlement);
       const friendLine = newFriend === void 0 ? void 0 : clear.friendLine;
-      art2.panel(ctx2, 61, 207, 646, threeButtons ? friendLine ? 805 : newFriend === void 0 ? 700 : 765 : friendLine ? 782 : newFriend === void 0 ? 668 : 726);
+      if (clear.fx) drawResultBackdrop(ctx2, art2, clear.fx.time);
+      art2.panel(ctx2, 61, 207, 646, clearPanelHeight(threeButtons, newFriend, friendLine));
       art2.sprite(ctx2, "txt_clear", CENTER3, at(276, 297));
+      if (clear.fx) drawResultShine(ctx2, clear.fx.time, at(276, 297));
       art2.sprite(ctx2, "txt_process_score", 221, at(362, 396));
       text(ctx2, String(settlement.processScore), 522, at(362, 396), 33);
       art2.sprite(ctx2, "txt_medal_bonus", 221, at(424, 462));
@@ -6054,7 +6254,8 @@
       if (!isScoreRolling(settlement)) {
         art2.sprite(ctx2, "txt_total", 221, at(558, 609));
         text(ctx2, String(settlement.total), 522, at(558, 609), 43);
-        drawCrowns(ctx2, art2, shownCrowns(settlement), CENTER3, at(616, 667), 64);
+        if (clear.fx) drawResultCrowns(ctx2, art2, clear.fx, settlement, CENTER3, at(616, 667));
+        else drawCrowns(ctx2, art2, shownCrowns(settlement), CENTER3, at(616, 667), 64);
         if (!settlement.collectionComplete) {
           text(ctx2, `\u7ED3\u7B97\u65F6\u6301\u6709 ${EXTRA_LIFE_MEDALS} \u9897\u661F\u661F\u53EF\u83B7 ${CROWN_COLLECTION_COUNT} \u9876`, CENTER3, at(662, 713), 28);
         } else if (settlement.crowns < MAX_CROWNS) {
@@ -6077,6 +6278,11 @@
       if (endless && scene2 === "paused" && b.action === "retry") text(ctx2, "\u518D\u6765\u4E00\u5C40", b.x, b.y, 34);
       else art2.sprite(ctx2, `txt_${b.label}`, b.x, b.y);
     }
+    if (scene2 === "clear" && (clear == null ? void 0 : clear.fx)) {
+      const friend = resultCrownsReady(clear.fx, clear.settlement) ? clear.settlement.newFriend : void 0;
+      const height = clearPanelHeight(typeof clear.continuation === "number", friend, friend === void 0 ? void 0 : clear.friendLine);
+      drawResultCharacter(ctx2, art2, clear.fx, 207 + height);
+    }
   }
   function drawLoading(ctx2, art2, scene2, canRetryLoad = false) {
     const frame2 = scene2 === "loading" ? "txt_loading" : "txt_load_error";
@@ -6090,9 +6296,9 @@
   }
 
   // minigame/src/scenes/play.ts
-  function stepPlay(world2, controls2) {
+  function stepPlay(world2, controls2, inputLocked = false) {
     const player = world2.player;
-    stepWorld(world2, controls2.take(player, world2.tick + 1));
+    stepWorld(world2, inputLocked ? NO_INPUT : controls2.take(player, world2.tick + 1));
     if (world2.player !== player) controls2.reset();
   }
 
@@ -6222,6 +6428,134 @@
     text(ctx2, "\u8FD4\u56DE", CENTER4, BACK2.y + BACK2.height / 2, 33);
   }
 
+  // minigame/src/scenes/characterIntro.ts
+  var CHARACTER_INTRO_KEY = "charIntroSeen";
+  var CHARACTER_INTRO_BOX = { x: 80, y: 240, w: 608, h: 548 };
+  var CHARACTER_POWERS = [
+    { name: "\u5C0F\u767D\u56E2", short: "\u4E09\u6BB5\u8DF3", lines: ["\u65E0\u654C\u65F6\u53EF\u4EE5\u4E09\u6BB5\u8DF3"] },
+    { name: "\u7C89\u7C89\u56E2", short: "\u8D85\u9AD8\u8DF3", lines: ["\u65E0\u654C\u65F6\u4ECE\u4E91\u4E0A\u8D77\u8DF3\u66F4\u9AD8"] },
+    { name: "\u61D2\u61D2\u56E2", short: "\u5438\u661F\u661F", lines: ["\u65E0\u654C\u65F6\u81EA\u52A8\u5438\u6765\u5C4F\u5E55\u91CC\u7684\u661F\u661F"] },
+    { name: "\u86CB\u86CB\u56E2", short: "\u8FFD\u8E2A\u5149\u5F39", lines: ["\u65E0\u654C\u65F6\u81EA\u52A8\u653E\u5149\u5F39\uFF0C", "\u51FB\u98DE\u5C4F\u5E55\u91CC\u7684\u654C\u4EBA"] }
+  ];
+  function restoreCharIntroSeen(value) {
+    return CHARACTER_IDS.map((id) => Array.isArray(value) && value[id] === true);
+  }
+  function loadCharacterIntro() {
+    let saved;
+    try {
+      saved = platform.getStorageSync(CHARACTER_INTRO_KEY);
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u89D2\u8272\u8BF4\u660E\u8BB0\u5F55\u5931\u8D25", error);
+    }
+    return { seen: restoreCharIntroSeen(saved), open: null };
+  }
+  function characterIntroTap(intro, id, active, unlocked) {
+    const switchCharacter = unlocked && id !== active;
+    intro.open = !switchCharacter || !intro.seen[id] ? id : null;
+    if (intro.open !== null && !intro.seen[id]) {
+      intro.seen[id] = true;
+      try {
+        platform.setStorageSync(CHARACTER_INTRO_KEY, [...intro.seen]);
+      } catch (error) {
+        console.warn("\u4FDD\u5B58\u89D2\u8272\u8BF4\u660E\u8BB0\u5F55\u5931\u8D25", error);
+      }
+    }
+    return switchCharacter;
+  }
+  function closeCharacterIntroOutside(intro, x, y) {
+    if (intro.open === null) return false;
+    const box = CHARACTER_INTRO_BOX;
+    if (x < box.x || x > box.x + box.w || y < box.y || y > box.y + box.h) intro.open = null;
+    return true;
+  }
+
+  // minigame/src/render/characterIntro.ts
+  function drawCharacterIntro(ctx2, art2, intro, unlocked) {
+    const id = intro.open;
+    if (id === null) return;
+    const box = CHARACTER_INTRO_BOX;
+    ctx2.save();
+    ctx2.fillStyle = "rgba(23,28,68,0.5)";
+    ctx2.fillRect(0, 0, 768, 1024);
+    art2.panel(ctx2, box.x, box.y, box.w, box.h);
+    art2.sprite(ctx2, `ui_char_${id}`, 384, 335, 112);
+    art2.sprite(ctx2, `txt_char_name_${id}`, 384, 428, 160);
+    for (const [i, line] of CHARACTER_POWERS[id].lines.entries()) text(ctx2, line, 384, 495 + i * 40, 29);
+    text(ctx2, "\u5403\u5230\u65E0\u654C\u5149\u7403\u540E\u751F\u6548", 384, 602, 30, "#52608e");
+    if (!unlocked) art2.sprite(ctx2, `txt_char_unlock_${id}`, 384, 665, 248);
+    text(ctx2, "\u70B9\u5361\u7247\u5916\u5173\u95ED", 384, 740, 25, "#52608e");
+    ctx2.restore();
+  }
+
+  // minigame/src/scenes/powerHint.ts
+  var POWER_HINT = {
+    duration: 1e3,
+    entrance: 180,
+    fade: 200,
+    peak: 1.08,
+    glowWidth: 28,
+    warning: 2e3
+  };
+  var POWER_BANNER = { x: 84, y: 112, w: 600, h: 108 };
+  function powerHintEvent(world2) {
+    return world2.sounds.includes("inv_get") ? { type: "power", character: world2.character } : null;
+  }
+  function advancePowerHint(hint, elapsed, paused) {
+    if (!paused) hint.elapsed += Math.max(0, elapsed);
+  }
+  function powerBannerTransform(elapsed) {
+    const enter = Math.min(1, Math.max(0, elapsed / POWER_HINT.entrance));
+    return {
+      x: -768 * (1 - enter) ** 3,
+      scale: 1 + (POWER_HINT.peak - 1) * Math.sin(enter * Math.PI),
+      alpha: Math.max(0, Math.min(1, (POWER_HINT.duration - elapsed) / POWER_HINT.fade))
+    };
+  }
+  function powerGlowAlpha(remaining, elapsed) {
+    if (remaining <= 0) return 0;
+    return remaining * TICK_MS <= POWER_HINT.warning ? 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(elapsed / 90)) : 1;
+  }
+
+  // minigame/src/render/powerHint.ts
+  var POWER_COLORS = ["164,232,255", "255,142,196", "186,167,255", "255,225,125"];
+  function drawPowerGlow(ctx2, hint, remaining, width, height) {
+    const alpha = powerGlowAlpha(remaining, hint.elapsed);
+    if (alpha <= 0) return;
+    const edge = Math.min(POWER_HINT.glowWidth, width * 0.05);
+    const rgb = POWER_COLORS[hint.character];
+    const strips = [
+      { rect: [0, 0, width, edge], gradient: [0, 0, 0, edge] },
+      { rect: [0, height - edge, width, edge], gradient: [0, height, 0, height - edge] },
+      { rect: [0, 0, edge, height], gradient: [0, 0, edge, 0] },
+      { rect: [width - edge, 0, edge, height], gradient: [width, 0, width - edge, 0] }
+    ];
+    ctx2.save();
+    ctx2.globalAlpha = alpha;
+    for (const strip of strips) {
+      const [x0, y0, x1, y1] = strip.gradient;
+      const gradient = ctx2.createLinearGradient(x0, y0, x1, y1);
+      gradient.addColorStop(0, `rgba(${rgb},0.7)`);
+      gradient.addColorStop(1, `rgba(${rgb},0)`);
+      ctx2.fillStyle = gradient;
+      const [x, y, w, h] = strip.rect;
+      ctx2.fillRect(x, y, w, h);
+    }
+    ctx2.restore();
+  }
+  function drawPowerBanner(ctx2, art2, hint) {
+    if (hint.elapsed >= POWER_HINT.duration) return;
+    const transform = powerBannerTransform(hint.elapsed);
+    const box = POWER_BANNER;
+    ctx2.save();
+    ctx2.translate(box.x + box.w / 2 + transform.x, box.y + box.h / 2);
+    ctx2.scale(transform.scale, transform.scale);
+    ctx2.globalAlpha = transform.alpha;
+    art2.panel(ctx2, -box.w / 2, -box.h / 2, box.w, box.h, "ui_btn_secondary");
+    art2.sprite(ctx2, `ui_char_${hint.character}`, -box.w / 2 + 64, 0, 84);
+    text(ctx2, `\u65E0\u654C\uFF01${CHARACTER_POWERS[hint.character].short}`, 62, 0, 39);
+    ctx2.restore();
+  }
+
   // minigame/src/index.ts
   configureSharing();
   var canvas = platform.createCanvas();
@@ -6237,6 +6571,7 @@
   var devBuild = ((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion) === "develop" || devKeyboard;
   var progress = loadProgress();
   var characters = loadCharacters(progress);
+  var characterIntro = loadCharacterIntro();
   var storySeen = loadStorySeen();
   var endlessBest = loadEndlessBest();
   var lastEndlessSeed;
@@ -6262,6 +6597,9 @@
   var screen;
   var story = null;
   var storyReplayFailed = false;
+  var victory = null;
+  var resultFx = null;
+  var powerHint = null;
   function fitCanvas() {
     var _a3, _b3, _c, _d, _e, _f, _g, _h, _i;
     const { windowWidth, windowHeight, pixelRatio, safeArea } = (_c = (_b3 = (_a3 = platform).getWindowInfo) == null ? void 0 : _b3.call(_a3)) != null ? _c : platform.getSystemInfoSync();
@@ -6356,6 +6694,7 @@
     const selected = LEVELS.find((entry2) => entry2.id === id);
     if (!selected || !progress[id].unlocked && !selection.unlockAll) return;
     world = null;
+    powerHint = null;
     retryLevel = null;
     controls.reset();
     const queue = entry === "enter" ? storiesBeforeLevel(id, storySeen) : [];
@@ -6391,11 +6730,27 @@
     if (visible) audio.play("jump");
   }
   function activeScene() {
+    if (victory) return "victory";
     return scene === "playing" && (world == null ? void 0 : world.paused) ? "paused" : scene;
+  }
+  function finishLevel() {
+    var _a3;
+    if (scene !== "playing" || !world || world.result !== "clear" && world.result !== "gameover") return;
+    if (world.result === "clear" && world.settlement) {
+      resultFx = createResultFx(world.character);
+      recordClear(progress, level.id, world.settlement);
+      saveProgress(progress);
+      world.settlement.newFriend = unlockCharacter(characters, level.id);
+      if (world.settlement.newFriend !== void 0) saveCharacters(characters);
+    }
+    scene = ((_a3 = world.endless) == null ? void 0 : _a3.result) ? "endlessResult" : world.result;
+    controls.reset();
+    accumulator = 0;
   }
   function startEndless() {
     var _a3;
     if (!canPlayEndless(progress)) return;
+    powerHint = null;
     const character = (world == null ? void 0 : world.endless) ? world.character : (_a3 = selection.devCharacter) != null ? _a3 : characters.character;
     lastEndlessSeed = nextEndlessSeed(lastEndlessSeed);
     newEndlessRecord = false;
@@ -6423,7 +6778,8 @@
     return settlement ? {
       settlement,
       continuation: clearContinuation(level.id, progress),
-      friendLine: FRIEND_LINES[level.id]
+      friendLine: FRIEND_LINES[level.id],
+      fx: resultFx != null ? resultFx : void 0
     } : null;
   }
   async function openLevelSelect(showFinalRequirements) {
@@ -6436,6 +6792,7 @@
     selection.page = level.world - 1;
     selection.showFinalRequirements = showFinalRequirements;
     selection.lockedCharacterHint = null;
+    characterIntro.open = null;
     world = null;
     levelSession = null;
     void audio.setMusic("title");
@@ -6459,9 +6816,11 @@
     if (action === "skipSettlement") {
       if (!(world == null ? void 0 : world.settlement)) return;
       const sound = fastForwardSettlement(world.settlement);
+      if (resultFx) skipResultFx(resultFx, world.settlement);
       if (sound) audio.play(sound);
       const newFriend = takeNewFriendSound(world.settlement);
-      if (newFriend) audio.play(newFriend);
+      if (newFriend || (resultFx == null ? void 0 : resultFx.friendPending)) audio.play("new_friend");
+      if (resultFx) resultFx.friendPending = false;
       return;
     }
     if (action === "controls" || action === "closeControls") {
@@ -6527,9 +6886,16 @@
     }
   }
   function chooseStage(action) {
+    var _a3;
     selection.lockedCharacterHint = null;
     if (typeof action === "object") {
       const id = action.character;
+      const active = (_a3 = selection.devCharacter) != null ? _a3 : characters.character;
+      const available = selection.unlockAll || characters.unlockedCharacters[id];
+      if (!characterIntroTap(characterIntro, id, active, available)) {
+        audio.play("ui_tap");
+        return;
+      }
       if (selectCharacter(characters, id)) {
         selection.devCharacter = null;
         saveCharacters(characters);
@@ -6558,6 +6924,12 @@
   platform.onTouchStart(({ changedTouches }) => {
     const pressedAt = Date.now();
     const active = activeScene();
+    if (active === "victory" && world) {
+      skipVictory(world);
+      finishLevel();
+      victory = null;
+      return;
+    }
     if (active === "story") {
       const touch = changedTouches[0];
       if (touch) clickStory(insideStoryBox(screen.storySkip, touch.clientX, touch.clientY), pressedAt);
@@ -6576,6 +6948,7 @@
         return;
       }
       if (active === "select") {
+        if (closeCharacterIntroOutside(characterIntro, x / screen.scale, y / screen.scale)) return;
         const action2 = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, canPlayEndless(progress));
         if (action2 !== void 0) {
           chooseStage(action2);
@@ -6642,7 +7015,7 @@
     visible = false;
     previousTime = void 0;
     audio.suspendMusic();
-    if (scene === "playing") pauseGame();
+    if (scene === "playing" && !victory) pauseGame();
     else audio.stopEffects();
   });
   platform.onShow(() => {
@@ -6685,6 +7058,7 @@
     } else {
       art.cover(context, active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
     }
+    if (stage && powerHint && !victory) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
     if (active === "paused" || active === "clear" || active === "gameover" || active === "endlessResult") {
       context.fillStyle = "rgba(23,28,68,0.28)";
       context.fillRect(0, 0, windowWidth, windowHeight);
@@ -6692,9 +7066,23 @@
     context.save();
     context.translate(x, y);
     context.scale(scale, scale);
+    if (victory) {
+      drawVictory(context, art, victory, tone);
+      context.restore();
+      return;
+    }
+    if (stage && powerHint) drawPowerBanner(context, art, powerHint);
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
-    else if (active === "select") drawLevelSelect(context, art, selection, progress, characters, devBuild);
-    else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
+    else if (active === "select") {
+      drawLevelSelect(context, art, selection, progress, characters, devBuild);
+      const open = characterIntro.open;
+      if (open !== null) drawCharacterIntro(
+        context,
+        art,
+        characterIntro,
+        selection.unlockAll || characters.unlockedCharacters[open]
+      );
+    } else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
     else if (active === "endlessResult" && ((_c = world == null ? void 0 : world.endless) == null ? void 0 : _c.result)) {
       drawEndlessResult(context, art, world.endless.result, newEndlessRecord);
     } else drawMenu(
@@ -6726,11 +7114,16 @@
     context.restore();
   }
   function frame(now) {
-    var _a3, _b3, _c, _d;
+    var _a3, _b3, _c;
     requestAnimationFrame(frame);
     if (!visible) return;
     const elapsed = previousTime === void 0 ? 0 : Math.max(0, now - previousTime);
     previousTime = now;
+    if (scene === "playing" && world && powerHint && !victory) {
+      advancePowerHint(powerHint, elapsed, world.paused);
+      if (world.player.invincible <= 0) powerHint = null;
+    }
+    if (victory && world) advanceVictory(victory, elapsed, world);
     if (scene === "title") titleTime += elapsed;
     if (scene === "story" && story) {
       accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
@@ -6738,31 +7131,41 @@
       story.playback.ticks += ticks;
       accumulator -= ticks * TICK_MS;
     }
-    if ((scene === "playing" || scene === "clear") && world && !world.paused) {
+    if ((scene === "playing" || scene === "clear") && world && !world.paused && !(victory && world.settlement)) {
       accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
       for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
         accumulator -= TICK_MS;
         const wasFighting = ((_a3 = world.arena) == null ? void 0 : _a3.phase) === "fight";
         const previousEndlessWorld = (_b3 = world.endless) == null ? void 0 : _b3.world;
-        stepPlay(world, controls);
+        stepPlay(world, controls, victory !== null);
         const fighting = ((_c = world.arena) == null ? void 0 : _c.phase) === "fight";
         if (fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
         if (world.endless && world.endless.world !== previousEndlessWorld) {
           void audio.setMusic(musicForWorld(world.endless.world));
         }
-        for (const sound of world.sounds) audio.play(sound);
+        const power = powerHintEvent(world);
+        if (power) powerHint = { character: power.character, elapsed: 0 };
+        for (const sound of world.sounds) {
+          if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
+            resultFx.friendPending = true;
+          } else audio.play(sound, world.character);
+        }
+        if (!victory) {
+          victory = beginVictory(world);
+          if (victory) controls.reset();
+        }
         if (scene === "playing" && (world.result === "clear" || world.result === "gameover")) {
-          if (world.result === "clear" && world.settlement) {
-            recordClear(progress, level.id, world.settlement);
-            saveProgress(progress);
-            world.settlement.newFriend = unlockCharacter(characters, level.id);
-            if (world.settlement.newFriend !== void 0) saveCharacters(characters);
-          }
-          scene = ((_d = world.endless) == null ? void 0 : _d.result) ? "endlessResult" : world.result;
-          controls.reset();
-          accumulator = 0;
+          finishLevel();
           break;
         }
+      }
+    }
+    if (victory && world && advanceVictory(victory, 0, world)) victory = null;
+    if (scene === "clear" && (world == null ? void 0 : world.settlement) && resultFx && !victory) {
+      for (const sound of advanceResultFx(resultFx, world.settlement, elapsed)) audio.play(sound);
+      if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
+        audio.play("new_friend");
+        resultFx.friendPending = false;
       }
     }
     render(accumulator / TICK_MS);
