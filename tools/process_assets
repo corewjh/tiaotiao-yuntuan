@@ -179,6 +179,45 @@ def pack_atlas(sprites, entries, width=ATLAS_WIDTH, gutter=GUTTER):
     return atlas, frames
 
 
+def fixed_main_palette(size):
+    """Copy main's indexed pixels, palette and transparency from the pinned M2.8 fixture."""
+    reference = Image.open(ROOT / "tests" / "fixtures" / "atlas_main_m28_palette.png")
+    reference.load()
+    if reference.mode != "P" or not isinstance(reference.info.get("transparency"), bytes):
+        raise ValueError("Main atlas fixture must be an indexed PNG with a transparency table")
+    alpha = reference.info["transparency"]
+    transparent = alpha.index(0)
+    atlas = Image.new("P", size, transparent)
+    atlas.putpalette(reference.getpalette())
+    atlas.info["transparency"] = alpha
+    atlas.paste(reference, (0, 0))
+    return atlas
+
+
+def map_ring_palette(image, atlas):
+    """Find nearest colors in premultiplied RGBA without dithering or changing the palette."""
+    rgb = atlas.getpalette()
+    alpha = atlas.info["transparency"]
+    colors = []
+    for index in range(len(rgb) // 3):
+        a = alpha[index] if index < len(alpha) else 255
+        r, g, b = rgb[index * 3:index * 3 + 3]
+        colors.append((r * a / 255, g * a / 255, b * a / 255, a))
+    mapped = {}
+    indices = bytearray()
+    for pixel in image.getdata():
+        if pixel not in mapped:
+            r, g, b, a = pixel
+            target = (r * a / 255, g * a / 255, b * a / 255, a)
+            mapped[pixel] = min(range(len(colors)), key=lambda index:
+                sum((x - y) ** 2 for x, y in zip(target, colors[index])))
+        indices.append(mapped[pixel])
+    result = Image.frombytes("P", image.size, bytes(indices))
+    result.putpalette(rgb)
+    result.info["transparency"] = alpha
+    return result
+
+
 def write_atlas(stem, sprites, entries, *, width=ATLAS_WIDTH, gutter=GUTTER, aliases=None, extra_frame=None,
                 output=OUTPUT, dithering=None):
     atlas, frames = pack_atlas(sprites, entries, width, gutter)
@@ -407,7 +446,7 @@ def build():
             groups[group][name] = sprite(image, name, entry)
 
     groups["gameplay"].update(flag_frames(entries))
-    gameplay = write_atlas("atlas_main", groups["gameplay"], entries, aliases=aliases)
+    gameplay = update_rings()
     gameplay.update(write_atlas("atlas_enemies", groups["enemies"], entries))
     logo = vector_sprite("ui_logo", entries["ui_logo"])
     ui = write_atlas("atlas_ui", groups["ui"], entries, width=768, extra_frame=("ui_logo", logo))
@@ -447,20 +486,19 @@ def update_ui_logo():
 
 
 def update_rings():
-    """Append resized ring frames once; preserve every unrelated frame rectangle and pixel."""
+    """Append ring indices using main's original palette and preserve all 45 older frames."""
     entries = json.loads((ART / "prompts.json").read_text(encoding="utf-8"))["assets"]
     names = ["ring_boost", "ring_score", *[f"ring_score_break_{i}" for i in range(3)]]
     metadata_path = OUTPUT / "atlas_main.json"
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     path = OUTPUT / metadata["image"]
-    atlas = open_rgba(path)
+    atlas = fixed_main_palette(tuple(metadata["size"]))
     sprites = {name: open_rgba(ROOT / entries[name]["source"]) for name in names}
     frames = metadata["frames"]
     if any(sprites[name].size != (frames[name]["rect"]["w"], frames[name]["rect"]["h"]) for name in names):
         extra, updated = pack_atlas(sprites, entries, width=atlas.width)
-        combined = Image.new("RGBA", (atlas.width, atlas.height + extra.height))
-        combined.paste(atlas)
-        combined.paste(extra, (0, atlas.height))
+        combined = fixed_main_palette((atlas.width, atlas.height + extra.height))
+        combined.paste(map_ring_palette(extra, atlas), (0, atlas.height))
         for name, frame in updated.items():
             frame["rect"]["y"] += atlas.height
             frames[name] = frame
@@ -468,11 +506,14 @@ def update_rings():
     else:
         for name, image in sprites.items():
             r = frames[name]["rect"]
-            atlas.paste(image, (r["x"], r["y"]))
+            atlas.paste(map_ring_palette(image, atlas), (r["x"], r["y"]))
     atlas.save(path, optimize=True)
     metadata["size"] = list(atlas.size)
     metadata_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
-    print("Updated five ring frames; all other atlas_main coordinates unchanged")
+    print("Mapped five ring frames to main's fixed palette; all 45 old frames retain their indices")
+    rgba = atlas.convert("RGBA")
+    return {name: rgba.crop((r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"]))
+            for name, frame in frames.items() for r in [frame["rect"]]}
 
 
 def build_m2_backgrounds(output):

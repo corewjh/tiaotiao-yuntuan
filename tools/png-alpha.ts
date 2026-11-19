@@ -10,11 +10,13 @@ export function pngAlpha(path: URL | string) {
   const color = bytes[25], channels = color === 6 ? 4 : color === 3 ? 1 : 0;
   if (bytes[24] !== 8 || bytes[28] !== 0 || !channels) throw new Error("Unsupported PNG format");
   const data: Buffer[] = [];
+  let palette = Buffer.alloc(0);
   let transparency = Buffer.alloc(0);
   for (let at = 8; at < bytes.length;) {
     const length = bytes.readUInt32BE(at), kind = bytes.toString("ascii", at + 4, at + 8);
     const chunk = bytes.subarray(at + 8, at + 8 + length);
     if (kind === "IDAT") data.push(chunk);
+    if (kind === "PLTE") palette = chunk;
     if (kind === "tRNS") transparency = chunk;
     at += length + 12;
   }
@@ -37,10 +39,16 @@ export function pngAlpha(path: URL | string) {
       pixels[at] = (packed[y * (stride + 1) + x + 1] + predict) & 255;
     }
   }
-  return { width, height, at(x: number, y: number) {
-    const offset = (y * width + x) * channels;
-    return color === 6 ? pixels[offset + 3] : transparency[pixels[offset]] ?? 255;
-  } };
+  return { width, height, colorType: color, palette, transparency,
+    indexAt(x: number, y: number) {
+      if (color !== 3) throw new Error("PNG is not palette indexed");
+      return pixels[y * width + x];
+    },
+    at(x: number, y: number) {
+      const offset = (y * width + x) * channels;
+      return color === 6 ? pixels[offset + 3] : transparency[pixels[offset]] ?? 255;
+    },
+  };
 }
 
 export function alphaBounds(image: ReturnType<typeof pngAlpha>, rect: { x: number; y: number; w: number; h: number }) {

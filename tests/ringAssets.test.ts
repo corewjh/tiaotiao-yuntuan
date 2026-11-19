@@ -11,10 +11,18 @@ const atlas = JSON.parse(readFileSync(path("minigame/assets/atlas_main.json"), "
 const image = pngAlpha(path("minigame/assets/atlas_main.png"));
 const rings = ["ring_boost", "ring_score", "ring_score_break_0", "ring_score_break_1", "ring_score_break_2"];
 
+test("main atlas is a transparent palette PNG no larger than 128 KiB", () => {
+  assert.equal(image.colorType, 3);
+  assert.ok(image.transparency.includes(0));
+  assert.ok(readFileSync(path("minigame/assets/atlas_main.png")).length <= 128 * 1024);
+});
+
 test("ring alpha>20 visible widths match objectBox times SX and anchors use visible center", () => {
   for (const name of rings) {
     const frame = atlas.frames[name], visible = alphaBounds(image, frame.rect);
     const collision = objectBox(name === "ring_boost" ? 4 : 5);
+    assert.equal(visible.width, name === "ring_boost" ? 210 : 222, name);
+    assert.equal(visible.height, 64, name);
     assert.ok(Math.abs(visible.width - collision.width * 6) <= 6, name);
     assert.ok(visible.height >= 60 && visible.height <= 70, name);
     assert.equal(frame.anchor.x, (visible.left + visible.right) / 2);
@@ -25,10 +33,27 @@ test("ring alpha>20 visible widths match objectBox times SX and anchors use visi
   }
 });
 
-test("repacking rings preserves every unrelated main frame rectangle and anchor", () => {
+test("fixed-palette ring packing preserves all frame names, rectangles and anchors", () => {
   const previous = JSON.parse(readFileSync(path("tests/fixtures/atlas_main_m28.json"), "utf8"));
-  for (const [name, frame] of Object.entries(previous.frames)) {
-    if (!rings.includes(name)) assert.deepEqual(atlas.frames[name], frame, name);
+  assert.deepEqual(Object.keys(atlas.frames), Object.keys(previous.frames));
+  assert.deepEqual(atlas, previous);
+});
+
+test("all 45 old frames retain main's exact index pixels, palette and transparency table", () => {
+  const original = pngAlpha(path("tests/fixtures/atlas_main_m28_palette.png"));
+  assert.equal(original.colorType, 3);
+  assert.deepEqual(image.palette, original.palette);
+  assert.deepEqual(image.transparency, original.transparency);
+  const oldFrames = Object.entries(atlas.frames).filter(([name]) => !rings.includes(name));
+  assert.equal(oldFrames.length, 45);
+  for (const [name, frame] of oldFrames) {
+    const r = (frame as { rect: { x: number; y: number; w: number; h: number } }).rect;
+    const expected = Buffer.alloc(r.w * r.h), actual = Buffer.alloc(r.w * r.h);
+    for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) {
+      expected[y * r.w + x] = original.indexAt(r.x + x, r.y + y);
+      actual[y * r.w + x] = image.indexAt(r.x + x, r.y + y);
+    }
+    assert.deepEqual(actual, expected, name);
   }
 });
 

@@ -74,6 +74,11 @@
 | `orb_inv` | 无敌光球：彩虹光球 |
 | `flag_goal` | 终点旗（纯装饰） |
 
+`atlas_main.png` 为带透明表的 P 模式 PNG，512×1220，**102,088 字节**（≤128 KiB）。
+`tools/process_assets --rings` 使用 `tests/fixtures/atlas_main_m28_palette.png` 中的 main 调色板和透明表，
+逐字节保留 45 个旧帧的索引，五个环帧按预乘 alpha 的 RGBA 最近色映射，无抖动。
+50 个帧名、顺序、rect 和 anchor 均由 `tests/fixtures/atlas_main_m28.json` 固定。
+
 ### 4.4 敌人（类型 10–16，7 种）
 每种 2 帧待机 + 1 帧被撞飞（`enemy10_0`、`enemy10_1`、`enemy10_hit` …）。天空题材原创小怪，轮廓和颜色各不相同，且都要和踏板、主角明显区分：
 10 雷雨小乌云、11 冰雹球、12 风车虫、13 闪电水母、14 气球蝙蝠、15 迷雾幽灵、16 尖嘴乌鸦。
