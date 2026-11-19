@@ -1235,7 +1235,8 @@
         "source_url": "https://github.com/google/fonts/blob/main/ofl/zcoolkuaile/ZCOOLKuaiLe-Regular.ttf",
         "source_sha256": "812a6fc1fe54b6d73a419245c32dfeba8aa33104d5be90d1cf6af082007cb71d"
       },
-      "outline": "#171c44"
+      "outline": "#171c44",
+      "polish": "M2.8: retain OFL glyph paths, rounded caps/joins, pale double keyline, subtle shadow; two generated cloud puffs. Fixed 560x160 frame."
     },
     "ui_icon_music_on": {
       "size": [
@@ -2041,36 +2042,66 @@
       "kind": "text",
       "text": "操控",
       "font_size": 31,
-      "size": [72, 40],
-      "anchor": [36, 20]
+      "size": [
+        72,
+        40
+      ],
+      "anchor": [
+        36,
+        20
+      ]
     },
     "txt_drag_option": {
       "kind": "text",
       "text": "拖动（单手）",
       "font_size": 32,
-      "size": [204, 42],
-      "anchor": [102, 21]
+      "size": [
+        204,
+        42
+      ],
+      "anchor": [
+        102,
+        21
+      ]
     },
     "txt_wheel_option": {
       "kind": "text",
       "text": "轮盘",
       "font_size": 34,
-      "size": [84, 42],
-      "anchor": [42, 21]
+      "size": [
+        84,
+        42
+      ],
+      "anchor": [
+        42,
+        21
+      ]
     },
     "txt_slide": {
       "kind": "text",
       "text": "左右滑",
       "font_size": 32,
-      "size": [112, 38],
-      "anchor": [56, 19]
+      "size": [
+        112,
+        38
+      ],
+      "anchor": [
+        56,
+        19
+      ]
     },
     "txt_tap": {
       "kind": "text",
       "text": "点一下",
       "font_size": 32,
-      "size": [112, 38],
-      "anchor": [56, 19]
+      "size": [
+        112,
+        38
+      ],
+      "anchor": [
+        56,
+        19
+      ]
     },
     "txt_char_name_0": {
       "kind": "text",
@@ -4486,5 +4517,11 @@
       ],
       "prompt": "Use case: illustration-story. Create story_end, the original game's happy ending. A TALL NARROW portrait comic PAGE at 750×1334, aspect ratio about 9:16. Four equal-height horizontal panels stacked top to bottom; each row has a 3:1 wide picture above a BLANK very pale ice-blue/cream caption strip filling its bottom quarter, so the FOUR empty text areas span y about 250–333, 584–667, 917–1000, 1251–1334. No text at all. The fourth attached image is an example of the exact page grid, clear empty caption strips and illustration style; do not repeat its opening scenes.\n\nSTYLE: cute softly rounded 2D cartoon with rich clean deep navy outlines, bright pastel sky palette, gentle cel shadows, glossy upper-left highlights. Reference 1 icon sets exact style. Reference 2 lineup gives the four HEROES: white scalloped cloud, pink scalloped cloud with coral bow, lavender sleepy scalloped cloud with small floppy nightcap, buttery cream-yellow scalloped CLOUD with small cracked ivory shell HAT, one big round glossy eye and one closed wink with tongue-smile. Tiny hands/feet; cloud bodies, not egg creatures. Reference 3 has the existing inhabitants; preserve those identities, colors and silhouettes, exclude all labels printed on that reference. 阿闷 is the same hatless GREY scalloped cloud shown in the bottom-left of that reference, with little wisp tail, and is a FIFTH friend. 轰隆 is the ONE-VORTEX-EYED purple storm cloud from reference 3. No sheep, wolves, copied cartoon IP or human characters.\n\nPanel 1, top: the storm king's large purple spiral vortex unravels into loose airy ribbons, shrinking into a single SMALL harmless lavender curling breeze that zips around above a soft cloud ledge. Its giant storm body is almost completely dissipated. Clear visual release with the dark thunderheads parting to sunlight, friendly playful motion.\nPanel 2: the remorseful GREY cloud 阿闷 bows its head in the middle, little hands together, surrounded closely by the FOUR sympathetic heroes (white, pink bow, lavender nightcap, yellow shell hat). Exactly five cloud children total. All read clearly, no speech balloons. Grey cloud visibly distinct and saddened, others look reassuring.\nPanel 3: all FIVE cloud children hold their little hands in one continuous chain, white, pink bow, GREY friend, lavender cap, yellow shell hat. They smile; the central GREY friend's lower edge is light grey-lavender and upper half softly turning ivory-white in warm sunlight, so becoming white is visible but no extra duplicate grey friend. Original cloud bodies and accessories retained, no props. Simple luminous pastel sky background.\nPanel 4, bottom: the grass-topped SKY ISLAND has reassembled, same small round island with a little tree and flowers as in opening reference. Sunshine and one pastel rainbow arch overhead. The five clouds gather in the foreground. All SIX other friendly Boss residents are also present, small but each recognizable and uncluttered in a semicircle behind the clouds: ivory fluffy dandelion with daisy flower crown and small wings; lavender paper-lantern-bellied owl; pink lotus stem with green seed-pod bell and dangling clapper; peach spiral conch on lavender base; blue whale with pale belly and upturned tail floating nearby; tan camel with glass hourglass hump and pink scarf. The once-grey fifth friend is now ivory with a hint of cool grey at the underside, still hatless, beside the white hero. A tiny playful lavender wind curl, the reformed storm king, flits above the tree. Six friendly residents plus the five small friends plus the tiny wind, no repeated characters. All key silhouettes stay in the scene above its EMPTY caption strip.\nWarm reunion, simple readable staging for small-screen game. Avoid scenery over the caption strips, logos, typography, speech balloons, stickers, numbers, panel labels, watermark and photorealistic texture. Make the complete page almost 1.8 times as tall as its width; preserve round bodies rather than stretching them."
     }
+  },
+  "m28LogoCloud": {
+    "source": "art/m2.8/logo_cloud.png",
+    "tool": "built-in image_gen",
+    "reference": "art/style/icon_1024.png",
+    "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. One small white/cream three-lobed decorative cloud puff, lavender-blue underside, deep navy rounded outline, no face; match icon_1024.png. Supporting logo decoration; no text."
   }
 }

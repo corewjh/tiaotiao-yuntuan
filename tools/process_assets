@@ -420,6 +420,29 @@ def build():
     print(f"Packed {len(gameplay) + len(ui)} sprites and four parallax sets ({package_size:,} bytes)")
 
 
+def update_ui_logo():
+    """Replace only the fixed-size logo frame; keep all other UI rectangles and pixels."""
+    entries = json.loads((ART / "prompts.json").read_text(encoding="utf-8"))["assets"]
+    metadata = json.loads((OUTPUT / "atlas_ui.json").read_text(encoding="utf-8"))
+    path = OUTPUT / metadata["image"]
+    atlas = open_rgba(path)
+    rect = metadata["frames"]["ui_logo"]["rect"]
+    logo = vector_sprite("ui_logo", entries["ui_logo"])
+    if logo.size != (rect["w"], rect["h"]):
+        raise ValueError("Logo must retain its existing frame dimensions")
+    atlas.paste(logo, (rect["x"], rect["y"]))
+    atlas.save(path, optimize=True)
+    def frames(stem):
+        data = json.loads((OUTPUT / f"{stem}.json").read_text(encoding="utf-8"))
+        image = open_rgba(OUTPUT / data["image"])
+        return {name: image.crop((r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"]))
+                for name, frame in data["frames"].items() for r in [frame["rect"]]}
+    gameplay = frames("atlas_main")
+    ui = frames("atlas_ui")
+    title_art(gameplay, ui).save(ART / "ui_title_preview.png", optimize=True)
+    print("Replaced ui_logo in place; atlas_ui.json and all other frames retain their coordinates")
+
+
 def build_m2_backgrounds(output):
     entries = json.loads((ART / "prompts.json").read_text(encoding="utf-8"))["m2Backgrounds"]
     output.mkdir(parents=True, exist_ok=True)
@@ -558,6 +581,7 @@ if __name__ == "__main__":
     modes.add_argument("--backgrounds-m2", choices=("review", "install"),
                        help="Create the M2.1 background review sheet or install the approved assets.")
     modes.add_argument("--ui-text", nargs="+", help="Render selected text sprites into the existing UI atlas.")
+    modes.add_argument("--ui-logo", action="store_true", help="Replace logo in place and refresh title preview.")
     modes.add_argument("--boss", action="store_true", help="Pack the Boss art into art/boss for review.")
     modes.add_argument("--characters", action="store_true", help="Pack character art into its own atlas and review sheet.")
     args = parser.parse_args()
@@ -567,6 +591,8 @@ if __name__ == "__main__":
             build_m2_backgrounds(output)
         elif args.ui_text:
             update_ui_text(args.ui_text)
+        elif args.ui_logo:
+            update_ui_logo()
         elif args.boss:
             build_boss_atlases()
         elif args.characters:
