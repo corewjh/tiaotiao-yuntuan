@@ -55,6 +55,23 @@
 
 - 全量 254 个测试全过（移除 2 个只服务显示的测试），0 失败、0 跳过；typecheck、build、diff --check 通过。
 - 主包 3,474,605 字节，比第 1 块减少 3,666 字节，比基线减少 1,406 字节。
-- 提交：`chore: remove title diagnostics and retain package loading`（提交号后续补记）。
+- 提交：`chore: remove title diagnostics and retain package loading`（`8807fbb`，已推送，推后无 ahead）。
 
-下一块：第 3 块未解锁角色说明卡剪影与 seen 规则；第 4 块尚未开始。
+## 第 3 块：完成
+
+- 未解锁说明卡只显示 ui_char_locked（原位置，112 px）、名字位置「？？？」、对应解锁条件和底部「点卡片外关闭」。不画实际角色头像／名字／特技／激活说明。
+- characterIntroTap 仅在按已解锁处理时记录 seen；未解锁点击不切角色、不写 charIntroSeen。之后首次解锁选择会正常显示完整卡并记录，后续切换按既有 seen 规则处理。
+- 开发版全部解锁原有 available 分支仍按已解锁处理；已解锁完整卡的文案／位置不变。无 core/data 改动。
+- 文件：scenes/characterIntro.ts、render/characterIntro.ts、tests/characterIntro.test.ts、minigame/game.js、本进度。
+
+按规格适配的两条旧测试：
+
+1. `locked portraits open the skill card without switching or changing unlocks` 保留不切角色／解锁与关闭规则断言，增加 seen 数组不变、存储键未写入的断言。
+2. `the card shows the portrait, exact skill copy, activation line and locked requirement` 改为 `the card hides locked identity and powers, while unlocked cards keep their full copy`：完整卡对四角色继续验证实际头像／名字／激活文案；未解锁三角色改验仅剪影／解锁条件／问号／关闭提示，杜绝特技泄露。
+
+- 新增 1 个测试覆盖锁定预览不记录、解锁／开发解锁后首次完整卡、存储读回与后续切换。
+- 全量 255 个测试全过，0 失败、0 跳过；typecheck、build、diff --check 通过。
+- 主包 3,474,763 字节，比第 2 块增加 158 字节，比基线减少 1,248 字节。
+- 提交：`fix: hide locked character details without recording intro`（提交号后续补记）。
+
+下一块：第 4 块先实现 star_reach 可达性工具，审计八关，再经 extra_stars.json 和关卡构建器加／挪星星；其他物件、十六关和 endless_chunks 逐字节保留。

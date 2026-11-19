@@ -7027,7 +7027,7 @@
   function characterIntroTap(intro, id, active, unlocked) {
     const switchCharacter = unlocked && id !== active;
     intro.open = !switchCharacter || !intro.seen[id] ? id : null;
-    if (intro.open !== null && !intro.seen[id]) {
+    if (unlocked && intro.open !== null && !intro.seen[id]) {
       intro.seen[id] = true;
       try {
         platform.setStorageSync(CHARACTER_INTRO_KEY, [...intro.seen]);
@@ -7053,11 +7053,16 @@
     ctx2.fillStyle = "rgba(23,28,68,0.5)";
     ctx2.fillRect(0, 0, 768, 1024);
     art2.panel(ctx2, box.x, box.y, box.w, box.h);
-    art2.sprite(ctx2, `ui_char_${id}`, 384, 335, 112);
-    art2.sprite(ctx2, `txt_char_name_${id}`, 384, 428, 160);
-    for (const [i, line] of CHARACTER_POWERS[id].lines.entries()) text(ctx2, line, 384, 495 + i * 40, 29);
-    text(ctx2, "\u5403\u5230\u65E0\u654C\u5149\u7403\u540E\u751F\u6548", 384, 602, 30, "#52608e");
-    if (!unlocked) art2.sprite(ctx2, `txt_char_unlock_${id}`, 384, 665, 248);
+    if (unlocked) {
+      art2.sprite(ctx2, `ui_char_${id}`, 384, 335, 112);
+      art2.sprite(ctx2, `txt_char_name_${id}`, 384, 428, 160);
+      for (const [i, line] of CHARACTER_POWERS[id].lines.entries()) text(ctx2, line, 384, 495 + i * 40, 29);
+      text(ctx2, "\u5403\u5230\u65E0\u654C\u5149\u7403\u540E\u751F\u6548", 384, 602, 30, "#52608e");
+    } else {
+      art2.sprite(ctx2, "ui_char_locked", 384, 335, 112);
+      text(ctx2, "\uFF1F\uFF1F\uFF1F", 384, 428, 40);
+      art2.sprite(ctx2, `txt_char_unlock_${id}`, 384, 665, 248);
+    }
     text(ctx2, "\u70B9\u5361\u7247\u5916\u5173\u95ED", 384, 740, 25, "#52608e");
     ctx2.restore();
   }
