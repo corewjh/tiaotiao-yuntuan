@@ -2,7 +2,7 @@ import { FINISH_FRAMES } from "../core/constants.ts";
 import { NO_INPUT } from "../core/types.ts";
 import type { CharacterId, World } from "../core/types.ts";
 import { stepWorld } from "../core/world.ts";
-import { clamp01, easeInOut, updateFxQuality } from "../render/celebration.ts";
+import { clamp01, easeInQuad, updateFxQuality } from "../render/celebration.ts";
 import type { FxQuality } from "../render/celebration.ts";
 
 // [本作] TODO(verify): M2.8c render-time timeline; never changes finishing or settlement.
@@ -36,15 +36,16 @@ export function advanceVictory(victory: Victory, elapsed: number, world: Readonl
 }
 
 // [本作] TODO(verify): a skip keeps the curtain's current position and only speeds up the rest,
+// M2.8f F1: the curtain accelerates in (easeIn) and the result page carries it out with easeOut.
 // so a late skip never drops the clouds or takes longer than the natural remainder (M2.8f F2).
 const naturalCloudClock = (victory: Readonly<Victory>) => clamp01((victory.elapsed - VICTORY.cloudStart) / VICTORY.cloudDuration);
 export function skipLength(victory: Readonly<Victory>) { return VICTORY.skipDuration * (1 - victory.skipFrom); }
 
 export function victoryCloudProgress(victory: Readonly<Victory>) {
-  if (victory.skipElapsed === null) return easeInOut(naturalCloudClock(victory));
+  if (victory.skipElapsed === null) return easeInQuad(naturalCloudClock(victory));
   const length = skipLength(victory);
   const t = length <= 0 ? 1 : clamp01(victory.skipElapsed / length);
-  return easeInOut(victory.skipFrom + (1 - victory.skipFrom) * t);
+  return easeInQuad(victory.skipFrom + (1 - victory.skipFrom) * t);
 }
 
 export function requestVictorySkip(victory: Victory, world: World) {

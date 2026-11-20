@@ -1,7 +1,7 @@
 import type { Settlement } from "../core/types.ts";
 import { RESULT_FX } from "../scenes/resultFx.ts";
 import type { ResultFx } from "../scenes/resultFx.ts";
-import { CELEBRATION, resultCheerPose, resultFireworks } from "../scenes/resultCelebration.ts";
+import { CELEBRATION, CHEER_LEAD, resultCheerPose, resultFireworks } from "../scenes/resultCelebration.ts";
 import type { Firework, ResultLayout } from "../scenes/resultCelebration.ts";
 import type { Artwork } from "./artwork.ts";
 import { drawCrowns, text } from "./renderer.ts";
@@ -66,7 +66,7 @@ export function drawResultShine(ctx: CanvasRenderingContext2D, time: number, tit
 }
 
 export function drawResultCharacter(ctx: CanvasRenderingContext2D, art: Artwork, fx: Readonly<ResultFx>, layout: ResultLayout) {
-  drawCheer(ctx, art, fx.character, resultCheerPose(fx.time), layout.character.x, layout.character.y, CELEBRATION.characterWidth);
+  drawCheer(ctx, art, fx.character, resultCheerPose(fx.time + CHEER_LEAD), layout.character.x, layout.character.y, CELEBRATION.characterWidth);
 }
 
 export function drawResultNumber(ctx: CanvasRenderingContext2D, label: string, y: number, size: number, layout: ResultLayout) {

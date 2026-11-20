@@ -6,6 +6,7 @@ export interface FxViewport { x: number; y: number; width: number; height: numbe
 export const DEFAULT_FX_VIEW: FxViewport = { x: 0, y: 0, width: 768, height: 1024 };
 export const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 export const easeOutCubic = (t: number) => 1 - (1 - clamp01(t)) ** 3;
+export const easeInQuad = (t: number) => clamp01(t) ** 2;
 export const easeInOut = (t: number) => t < 0.5 ? 4 * clamp01(t) ** 3 : 1 - (-2 * clamp01(t) + 2) ** 3 / 2;
 export function easeOutBack(t: number, overshoot = 1.70158) {
   const x = clamp01(t) - 1;
@@ -71,20 +72,44 @@ export function drawConfetti(ctx: CanvasRenderingContext2D, i: number, x: number
   ctx.restore();
 }
 
-// The opaque curtain covers the viewport at progress=1; progress 1..2 lifts it out.
+// [本作] TODO(verify): M2.8f F1 cloud curtain. A band of puffs with scalloped leading AND trailing
+// edges sweeps up through the viewport: progress 0 is fully below, 1 covers it exactly (only for
+// ~1 frame of a 450/300 ms sweep), 2 is fully above. A paler, slightly larger back layer peeks out
+// around every puff as a soft blue rim, so the cloud reads as volume instead of a flat sheet.
+export const CLOUD = { radius: 95, spacing: 104, rim: 10, back: 8, front: "#fffbed", backColor: "#dcecf7" } as const;
+// Furthest a puff (incl. rim) reaches beyond the band body; the body itself is one viewport tall.
+const CLOUD_REACH = CLOUD.radius * 1.35 + CLOUD.rim + CLOUD.back;
+const CLOUD_OVERLAP = 24;
+export function cloudCurtainBody(view: FxViewport, progress: number) {
+  const top = view.y + view.height + CLOUD_REACH - progress * (view.height + CLOUD_REACH);
+  return { top, bottom: top + view.height, reach: CLOUD_REACH };
+}
+
+function puffRow(ctx: CanvasRenderingContext2D, view: FxViewport, edge: number, direction: -1 | 1,
+                 seed: number, grow: number, lift: number, sway: number) {
+  const count = Math.ceil(view.width / CLOUD.spacing) + 2;
+  for (let i = 0; i < count; i++) {
+    const r = CLOUD.radius * (0.75 + 0.35 * noise(i + seed)) + grow;
+    const jitter = (noise(i + seed + 7) - 0.5) * CLOUD.radius * 0.5;
+    const cx = view.x - CLOUD.spacing / 2 + i * CLOUD.spacing + (noise(i + seed + 3) - 0.5) * 30 + sway * (i % 2 ? 1 : -1);
+    ctx.moveTo(cx + r, edge + direction * (jitter + lift));
+    ctx.arc(cx, edge + direction * (jitter + lift), r, 0, Math.PI * 2);
+  }
+}
+
 export function drawCloudCurtain(ctx: CanvasRenderingContext2D, view: FxViewport, progress: number) {
   if (progress <= 0 || progress >= 2) return;
   const { x, y, width: w, height: h } = view;
-  const front = y + h + 180 - progress * (h + 360), bottom = front + h + 500;
+  const body = cloudCurtainBody(view, progress), sway = Math.sin(progress * 3) * 6;
   ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-  for (const [offset, color] of [[12, "#dcecf7"], [0, "#fffbed"]] as const) {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, front + offset, w, Math.max(0, bottom - front));
-    for (let i = 0; i < Math.ceil(w / 120) + 2; i++) {
-      const cx = x + i * 120 - 20, radius = 105 + i % 3 * 25;
-      ctx.beginPath(); ctx.arc(cx, front + offset, radius, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(cx + 52, front + 30 + offset, radius * 0.75, 0, Math.PI * 2); ctx.fill();
-    }
+  for (const back of [true, false]) {
+    const grow = back ? CLOUD.back : 0, lift = back ? CLOUD.rim : 0, pad = CLOUD_OVERLAP + lift;
+    ctx.fillStyle = back ? CLOUD.backColor : CLOUD.front;
+    ctx.fillRect(x, body.top - pad, w, h + 2 * pad);
+    ctx.beginPath();
+    puffRow(ctx, view, body.top, -1, 11, grow, lift, sway);
+    puffRow(ctx, view, body.bottom, 1, 37, grow, lift, -sway);
+    ctx.fill();
   }
   ctx.restore();
 }

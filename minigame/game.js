@@ -6010,7 +6010,7 @@
   var DEFAULT_FX_VIEW = { x: 0, y: 0, width: 768, height: 1024 };
   var clamp01 = (value) => Math.max(0, Math.min(1, value));
   var easeOutCubic = (t) => 1 - (1 - clamp01(t)) ** 3;
-  var easeInOut = (t) => t < 0.5 ? 4 * clamp01(t) ** 3 : 1 - (-2 * clamp01(t) + 2) ** 3 / 2;
+  var easeInQuad = (t) => clamp01(t) ** 2;
   function easeOutBack(t, overshoot = 1.70158) {
     const x = clamp01(t) - 1;
     return 1 + (overshoot + 1) * x ** 3 + overshoot * x ** 2;
@@ -6096,26 +6096,39 @@
     } else ctx2.fillRect(-4, -7, 8, 14);
     ctx2.restore();
   }
+  var CLOUD = { radius: 95, spacing: 104, rim: 10, back: 8, front: "#fffbed", backColor: "#dcecf7" };
+  var CLOUD_REACH = CLOUD.radius * 1.35 + CLOUD.rim + CLOUD.back;
+  var CLOUD_OVERLAP = 24;
+  function cloudCurtainBody(view, progress2) {
+    const top = view.y + view.height + CLOUD_REACH - progress2 * (view.height + CLOUD_REACH);
+    return { top, bottom: top + view.height, reach: CLOUD_REACH };
+  }
+  function puffRow(ctx2, view, edge, direction, seed, grow, lift, sway) {
+    const count = Math.ceil(view.width / CLOUD.spacing) + 2;
+    for (let i = 0; i < count; i++) {
+      const r = CLOUD.radius * (0.75 + 0.35 * noise(i + seed)) + grow;
+      const jitter = (noise(i + seed + 7) - 0.5) * CLOUD.radius * 0.5;
+      const cx = view.x - CLOUD.spacing / 2 + i * CLOUD.spacing + (noise(i + seed + 3) - 0.5) * 30 + sway * (i % 2 ? 1 : -1);
+      ctx2.moveTo(cx + r, edge + direction * (jitter + lift));
+      ctx2.arc(cx, edge + direction * (jitter + lift), r, 0, Math.PI * 2);
+    }
+  }
   function drawCloudCurtain(ctx2, view, progress2) {
     if (progress2 <= 0 || progress2 >= 2) return;
     const { x, y, width: w, height: h } = view;
-    const front = y + h + 180 - progress2 * (h + 360), bottom = front + h + 500;
+    const body = cloudCurtainBody(view, progress2), sway = Math.sin(progress2 * 3) * 6;
     ctx2.save();
     ctx2.beginPath();
     ctx2.rect(x, y, w, h);
     ctx2.clip();
-    for (const [offset, color] of [[12, "#dcecf7"], [0, "#fffbed"]]) {
-      ctx2.fillStyle = color;
-      ctx2.fillRect(x, front + offset, w, Math.max(0, bottom - front));
-      for (let i = 0; i < Math.ceil(w / 120) + 2; i++) {
-        const cx = x + i * 120 - 20, radius = 105 + i % 3 * 25;
-        ctx2.beginPath();
-        ctx2.arc(cx, front + offset, radius, 0, Math.PI * 2);
-        ctx2.fill();
-        ctx2.beginPath();
-        ctx2.arc(cx + 52, front + 30 + offset, radius * 0.75, 0, Math.PI * 2);
-        ctx2.fill();
-      }
+    for (const back of [true, false]) {
+      const grow = back ? CLOUD.back : 0, lift = back ? CLOUD.rim : 0, pad = CLOUD_OVERLAP + lift;
+      ctx2.fillStyle = back ? CLOUD.backColor : CLOUD.front;
+      ctx2.fillRect(x, body.top - pad, w, h + 2 * pad);
+      ctx2.beginPath();
+      puffRow(ctx2, view, body.top, -1, 11, grow, lift, sway);
+      puffRow(ctx2, view, body.bottom, 1, 37, grow, lift, -sway);
+      ctx2.fill();
     }
     ctx2.restore();
   }
@@ -6196,9 +6209,10 @@
     return {
       alpha: t,
       scale: 0.92 + 0.08 * easeOutBack(t),
-      cloud: fx.cloudEntrance ? 1 + easeInOut(clamp01(fx.time / CELEBRATION.cloudExit)) : 2
+      cloud: fx.cloudEntrance ? 1 + easeOutCubic(clamp01(fx.time / CELEBRATION.cloudExit)) : 2
     };
   }
+  var CHEER_LEAD = 1200;
   function resultCheerPose(time) {
     const t = Math.max(0, time) % CELEBRATION.loop;
     if (t < 1300) return { frame: 3, lift: Math.sin(t / 1300 * Math.PI * 2) * 3, sx: 1, sy: 1 };
@@ -6280,10 +6294,10 @@
     return VICTORY.skipDuration * (1 - victory2.skipFrom);
   }
   function victoryCloudProgress(victory2) {
-    if (victory2.skipElapsed === null) return easeInOut(naturalCloudClock(victory2));
+    if (victory2.skipElapsed === null) return easeInQuad(naturalCloudClock(victory2));
     const length = skipLength(victory2);
     const t = length <= 0 ? 1 : clamp01(victory2.skipElapsed / length);
-    return easeInOut(victory2.skipFrom + (1 - victory2.skipFrom) * t);
+    return easeInQuad(victory2.skipFrom + (1 - victory2.skipFrom) * t);
   }
   function requestVictorySkip(victory2, world2) {
     if (victory2.skipElapsed !== null) return;
@@ -6485,7 +6499,7 @@
     ctx2.restore();
   }
   function drawResultCharacter(ctx2, art2, fx, layout) {
-    drawCheer(ctx2, art2, fx.character, resultCheerPose(fx.time), layout.character.x, layout.character.y, CELEBRATION.characterWidth);
+    drawCheer(ctx2, art2, fx.character, resultCheerPose(fx.time + CHEER_LEAD), layout.character.x, layout.character.y, CELEBRATION.characterWidth);
   }
   function drawResultNumber(ctx2, label, y, size, layout) {
     ctx2.save();
