@@ -159,6 +159,57 @@
     unitsPerMeter: 10,
     unlockLevel: 3
   };
+  var ENDLESS_TIERS = [
+    { gap: [24, 38], doubles: 0, pathVanish: 0, sideVanish: 0.05, spike: 0, sideMove: 0, pathMove: 0, enemies: 3, springs: 2, boosts: 1, width: [3, 4], orbInterval: 1e3, cloudSpeed: 0 },
+    { gap: [26, 40], doubles: 1, pathVanish: 0.05, sideVanish: 0.1, spike: 0, sideMove: 0.05, pathMove: 0, enemies: 4, springs: 2, boosts: 1, width: [2, 3], orbInterval: 1200, cloudSpeed: 0.6 },
+    { gap: [26, 42], doubles: 1, pathVanish: 0.1, sideVanish: 0.15, spike: 0.05, sideMove: 0.1, pathMove: 0.05, enemies: 6, springs: 2, boosts: 1, width: [2, 3], orbInterval: 1400, cloudSpeed: 0.7 },
+    { gap: [28, 44], doubles: 2, pathVanish: 0.15, sideVanish: 0.2, spike: 0.1, sideMove: 0.15, pathMove: 0.1, enemies: 8, springs: 1, boosts: 1, width: [1, 3], orbInterval: 1600, cloudSpeed: 0.8 },
+    { gap: [28, 46], doubles: 2, pathVanish: 0.2, sideVanish: 0.25, spike: 0.12, sideMove: 0.15, pathMove: 0.15, enemies: 10, springs: 1, boosts: 1, width: [1, 2], orbInterval: 1800, cloudSpeed: 0.9 },
+    { gap: [30, 48], doubles: 3, pathVanish: 0.3, sideVanish: 0.3, spike: 0.15, sideMove: 0.2, pathMove: 0.15, enemies: 12, springs: 1, boosts: 1, width: [1, 2], orbInterval: 2e3, cloudSpeed: 1 },
+    { gap: [30, 50], doubles: 3, pathVanish: 0.4, sideVanish: 0.35, spike: 0.18, sideMove: 0.2, pathMove: 0.2, enemies: 14, springs: 1, boosts: 0, width: [1, 2], orbInterval: 2200, cloudSpeed: 1.1 },
+    { gap: [32, 52], doubles: 4, pathVanish: 0.5, sideVanish: 0.4, spike: 0.2, sideMove: 0.25, pathMove: 0.2, enemies: 16, springs: 1, boosts: 0, width: [1, 2], orbInterval: 2500, cloudSpeed: 1.2 }
+  ];
+  var ENDLESS_GEN = {
+    heightPerTier: 300,
+    rateUnits: 1e3,
+    pieceHeight: [150, 260],
+    maxAttempts: 20,
+    jumpLimit: { spring: 96, boost: 170 },
+    doubleGap: [58, 64],
+    springGap: [78, 92],
+    boostGap: 160,
+    boostOffset: 22,
+    pathShift: 52,
+    sideSpacing: 6,
+    spikeSideDistance: 34,
+    pathPatrol: [18, 36],
+    sidePatrol: [18, 30],
+    fallbackGap: 34,
+    fallbackShift: 30,
+    fallbackRows: 6,
+    medalPairSpacing: 38,
+    medalPairShift: 8,
+    medalCenterOffset: 4,
+    springMedals: { count: 5, offset: 12, spacing: 13 },
+    boostMedals: { count: 9, spacing: 16, centerOffset: 14 },
+    enemyGap: 30,
+    enemyVerticalOffset: 4,
+    enemyClearance: 16,
+    enemyTries: 20,
+    enemyLeft: [0, 20],
+    enemyRight: [70, 90],
+    enemyPatrol: [16, 40],
+    scoreRingsByWorld: [3, 4, 6, 3, 3, 4, 8, 10],
+    scoreRingOffset: 30,
+    scoreRingLeftOffset: 10
+  };
+  var ENDLESS_CLOUD = {
+    startMeters: 200,
+    maxBelowCamera: VIEW,
+    catcherDrop: VIEW / 2,
+    reviveDrop: VIEW,
+    warningDistance: VIEW / 2
+  };
   var PERKS = {
     firstOfferHeight: 1e3,
     // TODO(verify): world units
@@ -1086,6 +1137,308 @@
     }
   };
 
+  // minigame/src/core/endlessGen.ts
+  var SPECIALS = ["boost", "spring", "double"];
+  var STREAM_SALT = 1668049261;
+  var WIDTH = objectBox(OBJECT.platform).width;
+  var MAX_X = VIEW - WIDTH;
+  var BOOST_WIDTH = objectBox(OBJECT.boost).width;
+  var MEDAL_MAX_X = VIEW - objectBox(OBJECT.medal).width;
+  var ORB_X_OFFSET = Math.floor((WIDTH - objectBox(OBJECT.orb).width) / 2);
+  var ENDLESS_ROUTE_START = [ENDLESS.spawnX, 0, OBJECT.platform, 0];
+  var clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+  function effectiveEndlessTier(heightMeters) {
+    return Math.min(ENDLESS_TIERS.length, 1 + Math.floor(heightMeters / ENDLESS_GEN.heightPerTier));
+  }
+  function endlessWorldAtHeight(height) {
+    return 1 + Math.floor(Math.max(0, height) / ENDLESS.worldStep) % ENDLESS.worldCount;
+  }
+  function patrolRange([x, , type, param]) {
+    const end = type === OBJECT.platform && param > 0 ? param : x;
+    return [Math.min(x, end), Math.max(x, end)];
+  }
+  function horizontalGap(a, b) {
+    const [aLeft, aRight] = patrolRange(a);
+    const [bLeft, bRight] = patrolRange(b);
+    return Math.max(aRight - bLeft, bRight - aLeft);
+  }
+  function blocksRoute(spike, route) {
+    const [x, y] = spike;
+    const margin = WIDTH + ENDLESS.spikeHorizontalPadding;
+    return route.some((point) => {
+      const [left, right] = patrolRange(point);
+      return point[1] > y && point[1] - y <= ENDLESS.spikeClearance && x > left - margin && x < right + margin;
+    });
+  }
+  function checkEndlessPiece(piece, previousPath) {
+    var _a6;
+    const errors = [];
+    const previous = previousPath[previousPath.length - 1];
+    const height = piece.bottom - piece.top;
+    if (height < ENDLESS_GEN.pieceHeight[0] || height > ENDLESS_GEN.pieceHeight[1]) errors.push(`piece height ${height}`);
+    if (!previous || previous[1] !== piece.bottom || ((_a6 = piece.path[piece.path.length - 1]) == null ? void 0 : _a6[1]) !== piece.top) {
+      errors.push("route does not meet both piece boundaries");
+      return errors;
+    }
+    const route = [previous, ...piece.path];
+    const boosts = piece.rows.filter((row) => row[2] === OBJECT.boost);
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1], b = route[i];
+      const gap = a[1] - b[1];
+      const center = a[0] + WIDTH / 2;
+      const ring = boosts.some(([x, y]) => y === a[1] - ENDLESS_GEN.boostOffset && center >= x && center <= x + BOOST_WIDTH);
+      const limit = i === 1 ? ENDLESS.seamRise : a[2] === OBJECT.spring ? ENDLESS_GEN.jumpLimit.spring : ring ? ENDLESS_GEN.jumpLimit.boost : ENDLESS.seamRise;
+      if (gap <= 0 || gap > limit) errors.push(`vertical gap ${gap} at ${b[1]}`);
+      const distance = horizontalGap(a, b);
+      if (distance > ENDLESS.seamRun) errors.push(`horizontal gap ${distance} at ${b[1]}`);
+      if (b[2] > OBJECT.spring || b[2] === OBJECT.spike || !piece.rows.some((row) => row.every((value, field) => value === b[field]))) {
+        errors.push(`missing route platform at ${b[1]}`);
+      }
+    }
+    for (const row of piece.rows) {
+      if (row[1] < piece.top || row[1] >= piece.bottom) errors.push(`row outside piece at ${row[1]}`);
+      if (row[2] === OBJECT.spike && blocksRoute(row, [...previousPath, ...piece.path])) {
+        errors.push(`spike obstructs the route at ${row[1]}`);
+      }
+    }
+    return errors;
+  }
+  var EndlessGenerator = class {
+    constructor(seed, enemyByWorld2) {
+      this.top = 0;
+      this.previousPath = [ENDLESS_ROUTE_START];
+      this.budget = { boost: 0, spring: 0, double: 0, enemy: 0, score: 0 };
+      this.lastOrbHeight = 0;
+      this.random = seededRandom(seed, STREAM_SALT);
+      this.enemyByWorld = enemyByWorld2;
+    }
+    get entry() {
+      return this.previousPath[this.previousPath.length - 1];
+    }
+    integer(low, high) {
+      return low + Math.floor(this.random() * (high - low + 1));
+    }
+    shuffle(items) {
+      for (let i = items.length - 1; i > 0; i--) {
+        const j = this.integer(0, i);
+        [items[i], items[j]] = [items[j], items[i]];
+      }
+      return items;
+    }
+    accrue(height, tier, world2) {
+      return {
+        boost: tier.boosts ? this.budget.boost + tier.boosts * height : 0,
+        spring: this.budget.spring + tier.springs * height,
+        double: tier.doubles ? this.budget.double + tier.doubles * height : 0,
+        enemy: this.budget.enemy + tier.enemies * height,
+        score: this.budget.score + ENDLESS_GEN.scoreRingsByWorld[world2 - 1] * height
+      };
+    }
+    plan(height, tier, budget) {
+      const [min, max] = tier.gap;
+      const specials = [];
+      let ordinary = height;
+      while (true) {
+        const due = SPECIALS.filter((kind) => budget[kind] >= ENDLESS_GEN.rateUnits).sort((a, b) => budget[b] - budget[a]);
+        let placed = false;
+        for (const kind of due) {
+          const gap = kind === "boost" ? ENDLESS_GEN.boostGap : kind === "spring" ? this.integer(...ENDLESS_GEN.springGap) : this.integer(...ENDLESS_GEN.doubleGap);
+          const left = ordinary - gap;
+          const minNormals = 2 * (specials.length + 1);
+          if (Math.max(minNormals, Math.ceil(left / max)) > Math.floor(left / min)) continue;
+          specials.push({ kind, gap });
+          ordinary = left;
+          budget[kind] -= ENDLESS_GEN.rateUnits;
+          placed = true;
+          break;
+        }
+        if (!placed) break;
+      }
+      const low = Math.max(2 * specials.length, Math.ceil(ordinary / max));
+      const high = Math.floor(ordinary / min);
+      if (low > high) return [];
+      const count = clamp(Math.round(2 * ordinary / (min + max)), low, high);
+      const insertion = /* @__PURE__ */ new Map();
+      let slot = -1;
+      for (const [i, leg] of this.shuffle(specials).entries()) {
+        slot = this.integer(slot + 2, count - 1 - 2 * (specials.length - i - 1));
+        insertion.set(slot, leg);
+      }
+      const legs = [];
+      for (let i = 0; i < count; i++) {
+        const special = insertion.get(i);
+        if (special) legs.push(special);
+        const remaining = count - i - 1;
+        const gap = this.integer(Math.max(min, ordinary - remaining * max), Math.min(max, ordinary - remaining * min));
+        legs.push({ kind: "normal", gap });
+        ordinary -= gap;
+      }
+      return legs;
+    }
+    pathAndBoosts(start, legs, tier) {
+      var _a6;
+      const route = [start];
+      const boosts = [];
+      for (const [i, { kind, gap }] of legs.entries()) {
+        const [x, y] = route[i];
+        const launch = (_a6 = legs[i + 1]) == null ? void 0 : _a6.kind;
+        const fixed = i === legs.length - 1 || kind === "boost" || launch === "boost";
+        const type = launch === "spring" ? OBJECT.spring : !fixed && kind !== "spring" && this.random() < tier.pathVanish ? OBJECT.vanish : OBJECT.platform;
+        const nx = this.integer(Math.max(0, x - ENDLESS_GEN.pathShift), Math.min(MAX_X, x + ENDLESS_GEN.pathShift));
+        route.push([nx, y - gap, type, 0]);
+        if (kind === "boost") {
+          const left = clamp(x - (BOOST_WIDTH - WIDTH) / 2, 0, VIEW - BOOST_WIDTH);
+          boosts.push([Math.round(left), y - ENDLESS_GEN.boostOffset, OBJECT.boost, 0]);
+        }
+      }
+      for (let i = 1; i < route.length - 1; i++) {
+        const [x, y, type] = route[i];
+        if (type !== OBJECT.platform || legs[i - 1].kind === "boost" || legs[i].kind === "boost" || this.random() >= tier.pathMove) continue;
+        const span = this.integer(...ENDLESS_GEN.pathPatrol);
+        for (const direction of this.shuffle([-1, 1])) {
+          const end = x + direction * span;
+          if (end <= 0 || end > MAX_X) continue;
+          const moving = [x, y, type, end];
+          if (horizontalGap(route[i - 1], moving) > ENDLESS.seamRun || horizontalGap(moving, route[i + 1]) > ENDLESS.seamRun) continue;
+          route[i] = moving;
+          break;
+        }
+      }
+      return { route, boosts };
+    }
+    sidePlatforms(row, tier) {
+      const [left, right] = patrolRange(row);
+      const clearance = WIDTH + ENDLESS_GEN.sideSpacing;
+      const slots = [];
+      for (let x = left - clearance; x >= 0; x -= clearance) slots.push(x);
+      for (let x = right + clearance; x <= MAX_X; x += clearance) slots.push(x);
+      const count = this.integer(tier.width[0], tier.width[1]) - 1;
+      const chosen = this.shuffle(slots).slice(0, count);
+      return chosen.map((slot, index) => {
+        const others = chosen.filter((_, i) => i !== index);
+        const free = (x2) => (x2 <= left - clearance || x2 >= right + clearance) && others.every((other) => Math.abs(x2 - other) >= clearance);
+        const offset = this.integer(-ENDLESS_GEN.sideSpacing, ENDLESS_GEN.sideSpacing);
+        const x = slot + offset >= 0 && slot + offset <= MAX_X && free(slot + offset) ? slot + offset : slot;
+        chosen[index] = x;
+        const roll = this.random();
+        const type = roll < tier.spike && Math.abs(x - row[0]) > ENDLESS_GEN.spikeSideDistance ? OBJECT.spike : roll < tier.spike + tier.sideVanish ? OBJECT.vanish : OBJECT.platform;
+        const end = x + this.integer(...ENDLESS_GEN.sidePatrol);
+        const param = type === OBJECT.platform && end <= MAX_X && free(end) && this.random() < tier.sideMove ? end : 0;
+        return [x, row[1], type, param];
+      });
+    }
+    addMedals(rows, route, legs, boosts) {
+      let ring = 0;
+      for (const [i, { kind, gap }] of legs.entries()) {
+        const [x, y] = route[i], [nextX] = route[i + 1];
+        if (kind === "boost") {
+          const [ringX, ringY] = boosts[ring++];
+          for (let j = 1; j <= ENDLESS_GEN.boostMedals.count; j++) {
+            rows.push([ringX + ENDLESS_GEN.boostMedals.centerOffset, ringY - j * ENDLESS_GEN.boostMedals.spacing, OBJECT.medal, 0]);
+          }
+        } else if (kind === "spring") {
+          for (let j = 1; j <= ENDLESS_GEN.springMedals.count; j++) {
+            rows.push([nextX + ENDLESS_GEN.sideSpacing, y - ENDLESS_GEN.springMedals.offset - j * ENDLESS_GEN.springMedals.spacing, OBJECT.medal, 0]);
+          }
+        } else {
+          const pairs = Math.ceil(gap / ENDLESS_GEN.medalPairSpacing);
+          for (let j = 1; j <= pairs; j++) {
+            const t = j / (pairs + 1);
+            const mx = Math.floor(x + (nextX - x) * t) + ENDLESS_GEN.medalCenterOffset;
+            const my = Math.floor(y - gap * t);
+            rows.push([clamp(mx - ENDLESS_GEN.medalPairShift, 0, MEDAL_MAX_X), my, OBJECT.medal, 0]);
+            rows.push([clamp(mx + ENDLESS_GEN.medalPairShift, 0, MEDAL_MAX_X), my, OBJECT.medal, 0]);
+          }
+        }
+      }
+    }
+    addEnemies(rows, route, world2, budget) {
+      const gaps = this.shuffle(route.slice(1).map((upper, i) => [route[i], upper]).filter(([lower, upper]) => lower[1] - upper[1] >= ENDLESS_GEN.enemyGap));
+      const enemy = this.enemyByWorld[world2 - 1];
+      for (const [a, b] of gaps) {
+        if (budget.enemy < ENDLESS_GEN.rateUnits) break;
+        const y = Math.floor((a[1] + b[1]) / 2) - ENDLESS_GEN.enemyVerticalOffset;
+        const side = b[0] > ENDLESS.spawnX ? ENDLESS_GEN.enemyLeft : ENDLESS_GEN.enemyRight;
+        for (let attempt = 0; attempt < ENDLESS_GEN.enemyTries; attempt++) {
+          const x = this.integer(side[0], side[1]);
+          const end = Math.min(MAX_X, x + this.integer(...ENDLESS_GEN.enemyPatrol));
+          const blocked = rows.some((row) => {
+            if (row[2] === OBJECT.medal || Math.abs(row[1] - y) >= ENDLESS_GEN.enemyClearance) return false;
+            const [left, right] = patrolRange(row);
+            return left < end + WIDTH && right + WIDTH > x;
+          });
+          if (blocked) continue;
+          rows.push([x, y, enemy, end]);
+          budget.enemy -= ENDLESS_GEN.rateUnits;
+          break;
+        }
+      }
+    }
+    candidate(height, tier, world2, budget, attempts) {
+      const config = ENDLESS_TIERS[tier - 1];
+      const top = this.top - height;
+      const legs = this.plan(height, config, budget);
+      const { route, boosts } = this.pathAndBoosts(this.entry, legs, config);
+      const path = route.slice(1);
+      const rows = [...path, ...boosts];
+      const allPath = [...this.previousPath, ...path];
+      for (const platform2 of path) {
+        for (const side of this.sidePlatforms(platform2, config)) {
+          if (side[2] === OBJECT.spike && blocksRoute(side, allPath)) rows.push([side[0], side[1], OBJECT.vanish, 0]);
+          else rows.push(side);
+        }
+      }
+      this.addMedals(rows, route, legs, boosts);
+      for (const [x, y] of this.shuffle(path.filter((row) => row[1] - ENDLESS_GEN.scoreRingOffset >= top))) {
+        if (budget.score < ENDLESS_GEN.rateUnits) break;
+        const left = clamp(x - ENDLESS_GEN.scoreRingLeftOffset, 0, VIEW - objectBox(OBJECT.ring).width);
+        rows.push([left, y - ENDLESS_GEN.scoreRingOffset, OBJECT.ring, 0]);
+        budget.score -= ENDLESS_GEN.rateUnits;
+      }
+      this.addEnemies(rows, route, world2, budget);
+      return { tier, world: world2, bottom: this.top, top, path, rows, attempts, fallback: false };
+    }
+    fallback(tier, world2) {
+      let [x, y] = this.entry;
+      const path = [];
+      for (let i = 0; i < ENDLESS_GEN.fallbackRows; i++) {
+        x = clamp(x + this.integer(-ENDLESS_GEN.fallbackShift, ENDLESS_GEN.fallbackShift), 0, MAX_X);
+        y -= ENDLESS_GEN.fallbackGap;
+        path.push([x, y, OBJECT.platform, 0]);
+      }
+      const rows = [...path];
+      const legs = path.map(() => ({ kind: "normal", gap: ENDLESS_GEN.fallbackGap }));
+      this.addMedals(rows, [this.entry, ...path], legs, []);
+      return { tier, world: world2, bottom: this.top, top: y, path, rows, attempts: ENDLESS_GEN.maxAttempts, fallback: true };
+    }
+    accept(piece, budget) {
+      this.top = piece.top;
+      this.previousPath = piece.path;
+      this.budget = budget;
+      const interval = ENDLESS_TIERS[piece.tier - 1].orbInterval;
+      const target = this.lastOrbHeight + interval;
+      if (-piece.top < target) return piece;
+      const candidates = piece.path.filter((row) => row[1] - ENDLESS.orbOffset >= piece.top);
+      const distance = (row) => Math.abs(target + row[1] - ENDLESS.orbOffset);
+      const platform2 = candidates.reduce((closest, row) => distance(row) < distance(closest) ? row : closest);
+      const orb = [platform2[0] + ORB_X_OFFSET, platform2[1] - ENDLESS.orbOffset, OBJECT.orb, 0];
+      this.lastOrbHeight = -orb[1];
+      return { ...piece, rows: [...piece.rows, orb] };
+    }
+    append(tier) {
+      const world2 = endlessWorldAtHeight(-this.top);
+      const config = ENDLESS_TIERS[tier - 1];
+      for (let attempt = 1; attempt <= ENDLESS_GEN.maxAttempts; attempt++) {
+        const height = this.integer(...ENDLESS_GEN.pieceHeight);
+        const budget = this.accrue(height, config, world2);
+        const piece2 = this.candidate(height, tier, world2, budget, attempt);
+        if (!checkEndlessPiece(piece2, this.previousPath).length) return this.accept(piece2, budget);
+      }
+      const piece = this.fallback(tier, world2);
+      return this.accept(piece, this.accrue(piece.bottom - piece.top, config, world2));
+    }
+  };
+
   // minigame/src/core/perks.ts
   function perkDefinition(id) {
     const card = PERKS.cards[id];
@@ -1243,11 +1596,12 @@
     constructor(seed, onEndlessDeath, options) {
       this.pieces = [];
       this.highestY = 0;
+      this.sea = null;
       this.world = 1;
       this.result = null;
       var _a6;
       this.seed = seed;
-      this.layout = new EndlessLayout(seed);
+      this.layout = (options == null ? void 0 : options.runtimeLayout) ? new EndlessGenerator(seed, enemyByWorld) : new EndlessLayout(seed);
       this.onEndlessDeath = onEndlessDeath;
       this.perks = (options == null ? void 0 : options.perks) || (options == null ? void 0 : options.startingPerk) || ((_a6 = options == null ? void 0 : options.rerollTickets) != null ? _a6 : 0) > 0 ? new PerkRun(seed, options) : null;
     }
@@ -1265,13 +1619,14 @@
       world2.objects = kept;
       while (this.pieces.length && this.pieces[0].top > keepUntil) this.pieces.shift();
       while (this.pieces.length < ENDLESS.aheadPieces || this.pieces[this.pieces.length - ENDLESS.aheadPieces].bottom > camera) {
-        const { world: theme, bottom, top, rows } = this.layout.append();
+        const piece = this.layout.append(this.tier);
+        const { world: theme, bottom, top, rows } = piece;
         if (top > keepUntil) continue;
-        this.pieces.push({ world: theme, bottom, top });
+        this.pieces.push({ world: theme, bottom, top, route: "tier" in piece ? piece.path : void 0 });
         kept.push(...createObjects(rows.filter(([, y]) => y <= keepUntil)));
       }
       const center = camera + VIEW / 2;
-      this.world = (_c = (_b6 = this.pieces.find((piece) => piece.top < center && piece.bottom >= center)) == null ? void 0 : _b6.world) != null ? _c : this.pieces[0].world;
+      this.world = this.usesGeneratedLayout ? endlessWorldAtHeight(-center) : (_c = (_b6 = this.pieces.find((piece) => piece.top < center && piece.bottom >= center)) == null ? void 0 : _b6.world) != null ? _c : this.pieces[0].world;
       const enemyType = enemyByWorld[this.world - 1];
       for (const obj of kept) {
         if (isEnemy(obj.type)) obj.type = enemyType;
@@ -1279,6 +1634,56 @@
     }
     get height() {
       return endlessHeight(this.highestY);
+    }
+    get usesGeneratedLayout() {
+      return this.layout instanceof EndlessGenerator;
+    }
+    get tier() {
+      return effectiveEndlessTier(this.height);
+    }
+    get cloudSea() {
+      return this.sea;
+    }
+    advanceCloudSea(world2) {
+      var _a6;
+      if (!this.usesGeneratedLayout || world2.paused || ((_a6 = this.perks) == null ? void 0 : _a6.offers.length)) return false;
+      if (this.height < ENDLESS_CLOUD.startMeters) return false;
+      const limit = world2.camera + VIEW + ENDLESS_CLOUD.maxBelowCamera;
+      const advanced = this.sea ? this.sea.y - ENDLESS_TIERS[this.tier - 1].cloudSpeed : limit;
+      const y = Math.min(advanced, limit);
+      this.sea = { y, previousY: this.sea && advanced <= limit ? this.sea.y : y };
+      return world2.player.y > y;
+    }
+    catchAboveCloudSea(world2) {
+      if (!this.sea) return null;
+      this.lowerCloudSea(ENDLESS_CLOUD.catcherDrop);
+      let nearest = null;
+      let bestDistance = Infinity;
+      for (const platform2 of world2.objects) {
+        if (platform2.consumed || platform2.vanish > 0 || platform2.y - LAND_BASE >= this.sea.y) continue;
+        const onRoute = this.pieces.some((piece) => {
+          var _a6;
+          return (_a6 = piece.route) == null ? void 0 : _a6.some(([x2, y2, type, param]) => x2 === platform2.startX && y2 === platform2.y && type === platform2.type && param === platform2.param);
+        });
+        if (!onRoute) continue;
+        const x = platform2.x + Math.floor(objectBox(platform2.type).width / 2);
+        const y = platform2.y - LAND_BASE;
+        const distance = (x - world2.player.x) ** 2 + (y - world2.player.y) ** 2;
+        if (distance < bestDistance) {
+          nearest = { x, y };
+          bestDistance = distance;
+        }
+      }
+      return nearest;
+    }
+    /** Reserved for the ad revival flow in M2.9. */
+    lowerCloudSeaForRevive() {
+      this.lowerCloudSea(ENDLESS_CLOUD.reviveDrop);
+    }
+    lowerCloudSea(distance) {
+      if (!this.sea) return;
+      const y = this.sea.y + distance;
+      this.sea = { y, previousY: y };
     }
     score(processScore) {
       return processScore + this.height * ENDLESS.unitsPerMeter;
@@ -2088,7 +2493,7 @@
     world2.result = "playing";
   }
   function stepWorld(world2, input) {
-    var _a6, _b6, _c;
+    var _a6, _b6;
     world2.sounds.length = 0;
     if (isWorldFrozen(world2)) return;
     if (world2.settlement) {
@@ -2171,8 +2576,26 @@
           world2.autoRiseUsed = true;
         }
         world2.camera = Math.max(world2.cameraTop, Math.min(world2.camera, p.y - VIEW * CAMERA_LINE));
-        (_a6 = world2.endless) == null ? void 0 : _a6.sync(world2);
-        if (p.y > world2.camera + VIEW + DEATH_MARGIN) {
+        const endless = world2.endless;
+        endless == null ? void 0 : endless.sync(world2);
+        if (endless == null ? void 0 : endless.advanceCloudSea(world2)) {
+          if (!world2.modifiers.consumeCatcher()) enterDeath(world2);
+          else {
+            const platform2 = endless.catchAboveCloudSea(world2);
+            if (platform2) {
+              p.x = p.px = platform2.x;
+              p.y = p.py = platform2.y;
+              p.vx = p.coast = 0;
+              startBounce(p, "rise");
+              p.landed = p.previouslyLanded = false;
+              world2.sounds.push("spring");
+            } else {
+              rescueFromFall(world2);
+              p.y = Math.min(p.y, endless.cloudSea.y - LAND_BASE);
+              world2.arenaCloud.y = p.y - PLATFORM_OFFSET - LAND_BASE;
+            }
+          }
+        } else if (p.y > world2.camera + VIEW + DEATH_MARGIN) {
           if ((arena == null ? void 0 : arena.phase) === "fight" && (p.state === "fall" || p.state === "hurt") || world2.modifiers.consumeCatcher()) {
             rescueFromFall(world2);
           } else enterDeath(world2);
@@ -2181,7 +2604,7 @@
       if (arena && world2.player.state !== "dead") {
         if (entering) {
           if (arena.frames === ENTRY_FRAME) {
-            (_b6 = arena.boss) != null ? _b6 : arena.boss = new arena.create(world2.difficulty);
+            (_a6 = arena.boss) != null ? _a6 : arena.boss = new arena.create(world2.difficulty);
             if (world2.session.bossHp !== null) arena.boss.hp = Math.min(world2.session.bossHp, arena.boss.maxHp);
             arena.phase = "fight";
             arena.frames = 0;
@@ -2196,7 +2619,7 @@
           arena.frames++;
           arena.boss.step(world2, true);
         } else {
-          (_c = arena.boss) == null ? void 0 : _c.step(world2, false);
+          (_b6 = arena.boss) == null ? void 0 : _b6.step(world2, false);
         }
       }
     }
@@ -5911,6 +6334,32 @@
     }
   };
 
+  // minigame/src/scenes/endlessHud.ts
+  var PAUSE_BUBBLE = { x: 48, y: 45, size: 64 };
+  var PAUSE_TOUCH_SCALE = 1.4;
+  var PERK_HUD_CELL = { width: 54, height: 73, iconSize: 40, iconY: 23, countY: 62, overlapAlpha: 0.35 };
+  var GAP = 8;
+  function hudRectsOverlap(a, b) {
+    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  }
+  function layoutEndlessHud(cardCount, pause = PAUSE_BUBBLE, capsule) {
+    if (!cardCount) return { pause, cards: null };
+    const left = pause.x - PERK_HUD_CELL.width / 2;
+    const top = pause.y + pause.size * PAUSE_TOUCH_SCALE / 2 + GAP;
+    const height = PERK_HUD_CELL.height * cardCount;
+    const column = { left, top, right: left + PERK_HUD_CELL.width, bottom: top + height };
+    if (capsule && hudRectsOverlap(column, {
+      left: capsule.left - GAP,
+      right: capsule.right + GAP,
+      top: capsule.top - GAP,
+      bottom: capsule.bottom + GAP
+    })) {
+      const below = capsule.bottom + GAP;
+      return { pause, cards: { ...column, top: below, bottom: below + height } };
+    }
+    return { pause, cards: column };
+  }
+
   // minigame/src/render/boss.ts
   function bodyFrame(boss) {
     const { frame: frame2, action } = boss.animation;
@@ -6069,10 +6518,269 @@
     ctx2.restore();
   }
 
+  // minigame/src/render/celebration.ts
+  var FX_COLORS = ["#FF7AA8", "#FFD45C", "#7FD9FF", "#B79CFF", "#8EE6A6", "#FFFFFF"];
+  var DEFAULT_FX_VIEW = { x: 0, y: 0, width: 768, height: 1024 };
+  var clamp01 = (value) => Math.max(0, Math.min(1, value));
+  var easeOutCubic = (t) => 1 - (1 - clamp01(t)) ** 3;
+  var easeInQuad = (t) => clamp01(t) ** 2;
+  function easeOutBack(t, overshoot = 1.70158) {
+    const x = clamp01(t) - 1;
+    return 1 + (overshoot + 1) * x ** 3 + overshoot * x ** 2;
+  }
+  function updateFxQuality(quality, elapsed) {
+    if (elapsed <= 0 || quality.reduced) return;
+    quality.slow = elapsed > 25 ? quality.slow + elapsed : 0;
+    if (quality.slow >= 1e3) quality.reduced = true;
+  }
+  var fxCount = (count, quality) => quality.reduced ? Math.ceil(count / 2) : count;
+  var noise = (seed) => {
+    const n = Math.sin(seed * 78.233 + 12.9898) * 43758.5453;
+    return n - Math.floor(n);
+  };
+  var gradients = /* @__PURE__ */ new WeakMap();
+  function cachedGradient(ctx2, key, build) {
+    let cache = gradients.get(ctx2);
+    if (!cache) {
+      cache = /* @__PURE__ */ new Map();
+      gradients.set(ctx2, cache);
+    }
+    let gradient = cache.get(key);
+    if (!gradient) {
+      gradient = build();
+      cache.set(key, gradient);
+    }
+    return gradient;
+  }
+  function clearFxGradients(ctx2) {
+    gradients.delete(ctx2);
+  }
+  function drawSun(ctx2, x, y, time, scale, alpha, orange = false, speed = 12) {
+    if (scale <= 0) return;
+    const color = orange ? "255,210,130" : "255,236,160";
+    const glow = cachedGradient(ctx2, `sun:${x}:${y}:${color}`, () => {
+      const g = ctx2.createRadialGradient(x, y, 0, x, y, 360);
+      g.addColorStop(0, `rgba(${color},0.55)`);
+      g.addColorStop(1, `rgba(${color},0)`);
+      return g;
+    });
+    ctx2.save();
+    ctx2.globalAlpha = alpha;
+    ctx2.fillStyle = glow;
+    ctx2.beginPath();
+    ctx2.ellipse(x, y, 200 * scale, 150 * scale, 0, 0, Math.PI * 2);
+    ctx2.fill();
+    for (let i = 0; i < 12; i++) {
+      const a = (i * 30 + time / 1e3 * speed) * Math.PI / 180;
+      ctx2.beginPath();
+      ctx2.moveTo(x, y);
+      for (const offset of [-0.11, 0.11]) ctx2.lineTo(x + Math.cos(a + offset) * 360 * scale, y + Math.sin(a + offset) * 360 * scale);
+      ctx2.closePath();
+      ctx2.fill();
+    }
+    ctx2.restore();
+  }
+  function drawVignette(ctx2, view, amount) {
+    const { x, y, width: w, height: h } = view;
+    const gradient = cachedGradient(ctx2, `vignette:${x}:${y}:${w}:${h}`, () => {
+      const r = Math.hypot(w, h) / 2;
+      const g = ctx2.createRadialGradient(x + w / 2, y + h / 2, r * 0.22, x + w / 2, y + h / 2, r);
+      g.addColorStop(0, "rgba(23,28,68,0)");
+      g.addColorStop(1, "rgba(23,28,68,0.45)");
+      return g;
+    });
+    ctx2.save();
+    ctx2.globalAlpha = clamp01(amount);
+    ctx2.fillStyle = gradient;
+    ctx2.fillRect(x, y, w, h);
+    ctx2.restore();
+  }
+  function drawConfetti(ctx2, i, x, y, time, alpha = 1) {
+    ctx2.save();
+    ctx2.globalAlpha = alpha;
+    ctx2.fillStyle = FX_COLORS[i % FX_COLORS.length];
+    ctx2.translate(x, y);
+    ctx2.rotate(i * 1.31 + time * (1.5 + i % 4));
+    ctx2.scale(1, Math.cos(i + time * 6));
+    if (i % 3 === 0) {
+      ctx2.beginPath();
+      ctx2.arc(0, 0, 3, 0, Math.PI * 2);
+      ctx2.fill();
+    } else ctx2.fillRect(-4, -7, 8, 14);
+    ctx2.restore();
+  }
+  var CLOUD = { radius: 95, spacing: 104, rim: 10, back: 8, front: "#fffbed", backColor: "#dcecf7" };
+  var CLOUD_REACH = CLOUD.radius * 1.35 + CLOUD.rim + CLOUD.back;
+  var CLOUD_OVERLAP = 24;
+  function cloudCurtainBody(view, progress2) {
+    const top = view.y + view.height + CLOUD_REACH - progress2 * (view.height + CLOUD_REACH);
+    return { top, bottom: top + view.height, reach: CLOUD_REACH };
+  }
+  function puffRow(ctx2, view, edge, direction, seed, grow, lift, sway) {
+    const count = Math.ceil(view.width / CLOUD.spacing) + 2;
+    for (let i = 0; i < count; i++) {
+      const r = CLOUD.radius * (0.75 + 0.35 * noise(i + seed)) + grow;
+      const jitter = (noise(i + seed + 7) - 0.5) * CLOUD.radius * 0.5;
+      const cx = view.x - CLOUD.spacing / 2 + i * CLOUD.spacing + (noise(i + seed + 3) - 0.5) * 30 + sway * (i % 2 ? 1 : -1);
+      ctx2.moveTo(cx + r, edge + direction * (jitter + lift));
+      ctx2.arc(cx, edge + direction * (jitter + lift), r, 0, Math.PI * 2);
+    }
+  }
+  function drawCloudCurtain(ctx2, view, progress2) {
+    if (progress2 <= 0 || progress2 >= 2) return;
+    const { x, y, width: w, height: h } = view;
+    const body = cloudCurtainBody(view, progress2), sway = Math.sin(progress2 * 3) * 6;
+    ctx2.save();
+    ctx2.beginPath();
+    ctx2.rect(x, y, w, h);
+    ctx2.clip();
+    for (const back of [true, false]) {
+      const grow = back ? CLOUD.back : 0, lift = back ? CLOUD.rim : 0, pad = CLOUD_OVERLAP + lift;
+      ctx2.fillStyle = back ? CLOUD.backColor : CLOUD.front;
+      ctx2.fillRect(x, body.top - pad, w, h + 2 * pad);
+      ctx2.beginPath();
+      puffRow(ctx2, view, body.top, -1, 11, grow, lift, sway);
+      puffRow(ctx2, view, body.bottom, 1, 37, grow, lift, -sway);
+      ctx2.fill();
+    }
+    ctx2.restore();
+  }
+
+  // minigame/src/scenes/levelUp.ts
+  var LEVEL_UP = { enter: 340, hold: 1200, exit: 260, duration: 1800, accent: 660 };
+  function createLevelUp() {
+    return { tier: 1, accentElapsed: LEVEL_UP.accent, textElapsed: LEVEL_UP.duration };
+  }
+  function advanceLevelUp(fx, tier, elapsed, powerVisible, frozen) {
+    if (frozen) return;
+    const delta = Math.max(0, elapsed);
+    if (tier > fx.tier) {
+      fx.tier = tier;
+      fx.accentElapsed = 0;
+      fx.textElapsed = null;
+    } else fx.accentElapsed = Math.min(LEVEL_UP.accent, fx.accentElapsed + delta);
+    if (powerVisible) {
+      if (fx.textElapsed !== null && fx.textElapsed < LEVEL_UP.duration) fx.textElapsed = null;
+    } else if (fx.textElapsed === null) fx.textElapsed = 0;
+    else fx.textElapsed = Math.min(LEVEL_UP.duration, fx.textElapsed + delta);
+  }
+  function levelUpPulse(fx) {
+    const t = clamp01(fx.accentElapsed / LEVEL_UP.accent);
+    return 4 * t * (1 - t);
+  }
+  function levelUpTextTransform(elapsed, restY, startY) {
+    if (elapsed < LEVEL_UP.enter) {
+      const t = clamp01(elapsed / LEVEL_UP.enter);
+      return { y: startY + (restY - startY) * easeOutBack(t, 0.86), scale: 1 + 0.045 * Math.sin(t * Math.PI), alpha: 1 };
+    }
+    const exit = clamp01((elapsed - LEVEL_UP.enter - LEVEL_UP.hold) / LEVEL_UP.exit);
+    return { y: restY - 104 * exit ** 2, scale: 1, alpha: 1 - exit };
+  }
+
+  // minigame/src/render/levelUp.ts
+  function clipOutsideCardColumn(ctx2, area, column) {
+    const { x, y, width, height } = area;
+    const right = x + width, bottom = y + height;
+    ctx2.beginPath();
+    if (!column || !hudRectsOverlap({ left: x, right, top: y, bottom }, column)) {
+      ctx2.rect(x, y, width, height);
+    } else {
+      const left = Math.max(x, column.left), top = Math.max(y, column.top);
+      const innerRight = Math.min(right, column.right), innerBottom = Math.min(bottom, column.bottom);
+      if (top > y) ctx2.rect(x, y, width, top - y);
+      if (innerBottom < bottom) ctx2.rect(x, innerBottom, width, bottom - innerBottom);
+      if (left > x) ctx2.rect(x, top, left - x, innerBottom - top);
+      if (innerRight < right) ctx2.rect(innerRight, top, right - innerRight, innerBottom - top);
+    }
+    ctx2.clip();
+  }
+  function drawAccent(ctx2, area, elapsed, pulse, column) {
+    const { x, y, width, height } = area;
+    const right = x + width, bottom = y + height;
+    const edge = Math.min(width * 0.17, height * 0.2);
+    const strips = [
+      { rect: [x, y, edge, height], axis: [x, y, x + edge, y] },
+      { rect: [right - edge, y, edge, height], axis: [right, y, right - edge, y] },
+      { rect: [x, y, width, edge], axis: [x, y, x, y + edge] },
+      { rect: [x, bottom - edge, width, edge], axis: [x, bottom, x, bottom - edge] }
+    ];
+    ctx2.globalAlpha = pulse;
+    for (const { rect, axis } of strips) {
+      const [x0, y0, x1, y1] = axis;
+      ctx2.fillStyle = cachedGradient(ctx2, `level-up:${axis.join(":")}`, () => {
+        const gradient = ctx2.createLinearGradient(x0, y0, x1, y1);
+        gradient.addColorStop(0, "rgba(166, 52, 22, .59)");
+        gradient.addColorStop(0.48, "rgba(246, 127, 49, .24)");
+        gradient.addColorStop(1, "rgba(255, 172, 71, 0)");
+        return gradient;
+      });
+      ctx2.fillRect(rect[0], rect[1], rect[2], rect[3]);
+    }
+    ctx2.lineJoin = "round";
+    ctx2.lineCap = "round";
+    ctx2.lineWidth = 4;
+    ctx2.strokeStyle = "#ffcf85";
+    const travel = elapsed / LEVEL_UP.accent * height * 0.47;
+    const leftArrow = column ? Math.max(x + 34, column.right + 24) : x + 34;
+    for (const arrowX of [leftArrow, right - 34]) {
+      for (let i = 0; i < 4; i++) {
+        const tip = y + height * (0.64 + 0.12 * i) - travel;
+        ctx2.globalAlpha = pulse * (1 - i * 0.14);
+        ctx2.beginPath();
+        ctx2.moveTo(arrowX - 12, tip + 13);
+        ctx2.lineTo(arrowX, tip);
+        ctx2.lineTo(arrowX + 12, tip + 13);
+        ctx2.stroke();
+      }
+    }
+  }
+  function drawTitle(ctx2, area, tier, elapsed) {
+    const { x, y, width, height } = area;
+    const restY = y + Math.min(205, Math.max(96, height * 0.24));
+    const motion = levelUpTextTransform(elapsed, restY, y + height + 65);
+    ctx2.translate(x + width / 2, motion.y);
+    ctx2.scale(motion.scale, motion.scale);
+    ctx2.globalAlpha = motion.alpha;
+    ctx2.textAlign = "center";
+    ctx2.textBaseline = "middle";
+    ctx2.lineJoin = "round";
+    ctx2.strokeStyle = "#fff8eb";
+    const gradient = ctx2.createLinearGradient(0, -51, 0, 42);
+    gradient.addColorStop(0, "#ffbe61");
+    gradient.addColorStop(0.47, "#fa802f");
+    gradient.addColorStop(1, "#d83b27");
+    ctx2.fillStyle = gradient;
+    ctx2.lineWidth = 4;
+    ctx2.font = "900 26px sans-serif";
+    ctx2.strokeText("LEVEL UP", 0, -42);
+    ctx2.fillText("LEVEL UP", 0, -42);
+    ctx2.lineWidth = 7;
+    ctx2.font = "900 59px sans-serif";
+    const label = `\u96BE\u5EA6 Lv.${tier}`;
+    ctx2.strokeText(label, 0, 9);
+    ctx2.fillText(label, 0, 9);
+  }
+  function drawLevelUp(ctx2, fx, view, hudBottom, column = null) {
+    const pulse = levelUpPulse(fx);
+    const title = fx.textElapsed !== null && fx.textElapsed < LEVEL_UP.duration ? fx.textElapsed : null;
+    if (pulse <= 0 && title === null) return;
+    const y = Math.max(view.y, hudBottom + 8);
+    const area = { ...view, y, height: view.y + view.height - y };
+    if (area.height <= 0) return;
+    ctx2.save();
+    clipOutsideCardColumn(ctx2, area, column);
+    if (pulse > 0) drawAccent(ctx2, area, fx.accentElapsed, pulse, column);
+    if (title !== null) drawTitle(ctx2, area, fx.tier, title);
+    ctx2.restore();
+  }
+
   // minigame/src/render/renderer.ts
   var SX = DESIGN_WIDTH / VIEW;
   var SY = DESIGN_HEIGHT / VIEW;
   var INK = "#171c44";
+  var ENDLESS_HUD_COLOR = "#2B3566";
+  var ENDLESS_HUD_OUTLINE = "#FFFFFF";
+  var PLAYER_SPRITE_BOUNDS = { halfWidth: 48, height: 112 };
   var tween = (from, to, alpha) => from + (to - from) * alpha;
   var wrap = (n, period) => (n % period + period) % period;
   function objectSprite(obj) {
@@ -6172,19 +6880,54 @@
     ctx2.textBaseline = "middle";
     ctx2.fillText(label, x, y);
   }
+  function endlessHudOutline(ctx2, width) {
+    ctx2.strokeStyle = ENDLESS_HUD_OUTLINE;
+    ctx2.lineJoin = "round";
+    ctx2.lineWidth = width;
+    ctx2.shadowColor = "rgba(16, 19, 47, 0.52)";
+    ctx2.shadowBlur = 2;
+    ctx2.shadowOffsetY = 1;
+  }
+  function endlessHudText(ctx2, label, x, y, size, heavy = false) {
+    ctx2.save();
+    ctx2.font = `${heavy ? 800 : 600} ${size}px sans-serif`;
+    ctx2.textAlign = "center";
+    ctx2.textBaseline = "middle";
+    endlessHudOutline(ctx2, 4);
+    if (typeof ctx2.strokeText === "function") ctx2.strokeText(label, x, y);
+    else {
+      ctx2.fillStyle = ENDLESS_HUD_OUTLINE;
+      for (let i = 0; i < 8; i++) {
+        const angle2 = i * Math.PI / 4;
+        ctx2.fillText(label, x + 2 * Math.cos(angle2), y + 2 * Math.sin(angle2));
+      }
+    }
+    ctx2.shadowColor = "transparent";
+    ctx2.fillStyle = ENDLESS_HUD_COLOR;
+    ctx2.fillText(label, x, y);
+    ctx2.restore();
+  }
   function drawPerkIcon(ctx2, art2, id, x, y, width, depleted = false) {
     art2.sprite(ctx2, `perk_${id}`, x, y, width, void 0, depleted ? "gray" : false);
   }
-  function drawPerkLayerIcon(ctx2, art2, card, x, y, width, depleted = false) {
+  function drawPerkLayerIcon(ctx2, art2, card, x, y, width, depleted = false, outlined = false) {
     drawPerkIcon(ctx2, art2, card.id, x, y, width, depleted);
     const slots = perkDefinition(card.id).maxLayers;
     ctx2.save();
-    ctx2.fillStyle = INK;
+    ctx2.fillStyle = outlined ? ENDLESS_HUD_COLOR : INK;
     ctx2.strokeStyle = "#596384";
     ctx2.lineWidth = 1.5;
+    const spacing = outlined ? 12 : 11;
     for (let i = 0; i < slots; i++) {
       ctx2.beginPath();
-      ctx2.arc(x + (i - (slots - 1) / 2) * 11, y + width / 2 + 7, 3.5, 0, 2 * Math.PI);
+      ctx2.arc(x + (i - (slots - 1) / 2) * spacing, y + width / 2 + 7, 3.5, 0, 2 * Math.PI);
+      if (outlined) {
+        endlessHudOutline(ctx2, 3);
+        ctx2.stroke();
+        ctx2.shadowColor = "transparent";
+        ctx2.strokeStyle = ENDLESS_HUD_COLOR;
+        ctx2.lineWidth = 1.5;
+      }
       if (i < card.layer) ctx2.fill();
       else ctx2.stroke();
     }
@@ -6248,44 +6991,135 @@
     art2.sprite(ctx2, `ui_char_${world2.character}`, markerX, markerY, 44);
     ctx2.restore();
   }
-  function drawEndlessPerks(ctx2, art2, world2) {
+  function shadowHud(ctx2) {
+    ctx2.shadowColor = "rgba(16, 19, 47, 0.96)";
+    ctx2.shadowBlur = 4;
+    ctx2.shadowOffsetY = 2;
+  }
+  function drawEndlessPerks(ctx2, art2, world2, column, playerBounds) {
     var _a6;
     const perks = (_a6 = world2.endless) == null ? void 0 : _a6.perks;
     if (!perks) return;
     const cards2 = perks.build;
     if (!cards2.length) return;
-    const spacing = 66;
-    const width = spacing * cards2.length;
-    const left = 410 - width / 2;
-    ctx2.fillStyle = "rgba(255,255,255,0.78)";
-    ctx2.fillRect(left, 76, width, 88);
     const charges = {
       shield: perks.shieldCharges,
       catcher: perks.catcherCharges,
       airJump: perks.airJumpCharges,
       allIn: perks.allInCharges
     };
+    const legacySpacing = 66;
+    const legacyWidth = legacySpacing * cards2.length;
+    const legacyLeft = 410 - legacyWidth / 2;
+    ctx2.save();
+    if (column) {
+      shadowHud(ctx2);
+      if (playerBounds && hudRectsOverlap(column, playerBounds)) ctx2.globalAlpha *= PERK_HUD_CELL.overlapAlpha;
+    } else {
+      ctx2.fillStyle = "rgba(255,255,255,0.78)";
+      ctx2.fillRect(legacyLeft, 76, legacyWidth, 88);
+    }
     cards2.forEach((card, index) => {
-      const x = left + (index + 0.5) * spacing;
+      const x = column ? (column.left + column.right) / 2 : legacyLeft + (index + 0.5) * legacySpacing;
+      const top = column ? column.top + index * PERK_HUD_CELL.height : 0;
       const { id } = card;
       const count = id === "shield" || id === "catcher" || id === "airJump" || id === "allIn" ? charges[id] : void 0;
-      drawPerkLayerIcon(ctx2, art2, card, x, 102, 50, count === 0);
+      drawPerkLayerIcon(
+        ctx2,
+        art2,
+        card,
+        x,
+        column ? top + PERK_HUD_CELL.iconY : 102,
+        column ? PERK_HUD_CELL.iconSize : 50,
+        count === 0,
+        !!column
+      );
       if (count !== void 0) {
-        text(ctx2, `\u4F59 ${count}`, x, 152, 18, count === 0 ? "#596384" : INK);
+        if (column) endlessHudText(ctx2, `\u4F59 ${count}`, x, top + PERK_HUD_CELL.countY, 17);
+        else text(ctx2, `\u4F59 ${count}`, x, 152, 18, count === 0 ? "#596384" : INK);
       }
     });
+    ctx2.restore();
   }
-  function hud(ctx2, art2, world2, camera, rightY = HUD_RIGHT.y) {
-    ctx2.fillStyle = "rgba(255,255,255,0.78)";
-    ctx2.fillRect(0, 0, DESIGN_WIDTH, 76);
+  function drawCloudSea(ctx2, world2, camera, alpha, flash, hudBottom, column) {
+    var _a6;
+    const sea = (_a6 = world2.endless) == null ? void 0 : _a6.cloudSea;
+    if (!sea) return;
+    const top = (tween(sea.previousY, sea.y, alpha) - camera) * SY;
+    const amplitude = 9;
+    if (top > DESIGN_HEIGHT + amplitude) return;
+    const wave = (x) => top + amplitude * Math.sin(x / 35 + world2.tick / 6);
+    ctx2.beginPath();
+    ctx2.moveTo(0, wave(0));
+    for (let x = 8; x <= DESIGN_WIDTH; x += 8) ctx2.lineTo(x, wave(x));
+    ctx2.lineTo(DESIGN_WIDTH, DESIGN_HEIGHT);
+    ctx2.lineTo(0, DESIGN_HEIGHT);
+    ctx2.closePath();
+    ctx2.fillStyle = "rgba(177, 222, 251, 0.74)";
+    ctx2.fill();
+    ctx2.beginPath();
+    ctx2.moveTo(0, wave(0));
+    for (let x = 8; x <= DESIGN_WIDTH; x += 8) ctx2.lineTo(x, wave(x));
+    ctx2.strokeStyle = "rgba(249, 254, 255, 0.87)";
+    ctx2.lineWidth = 5;
+    ctx2.stroke();
+    if (flash > 0 && hudBottom < DESIGN_HEIGHT && top + amplitude > hudBottom) {
+      ctx2.save();
+      clipOutsideCardColumn(ctx2, { x: 0, y: hudBottom, width: DESIGN_WIDTH, height: DESIGN_HEIGHT - hudBottom }, column);
+      ctx2.beginPath();
+      ctx2.moveTo(0, wave(0));
+      for (let x = 8; x <= DESIGN_WIDTH; x += 8) ctx2.lineTo(x, wave(x));
+      ctx2.strokeStyle = `rgba(255, 209, 128, ${flash})`;
+      ctx2.lineWidth = 10;
+      ctx2.stroke();
+      ctx2.restore();
+    }
+  }
+  function drawEndlessWarnings(ctx2, world2) {
+    const run = world2.endless;
+    if (!run || world2.player.state === "dead") return;
+    const center = DESIGN_WIDTH / 2;
+    if (!run.cloudSea || run.cloudSea.y - world2.player.y >= ENDLESS_CLOUD.warningDistance || world2.tick % HUD_FLASH_PERIOD >= HUD_FLASH_PERIOD / 2) return;
+    const y = DESIGN_HEIGHT - 50;
+    ctx2.beginPath();
+    ctx2.moveTo(center - 22, y + 10);
+    ctx2.lineTo(center, y - 16);
+    ctx2.lineTo(center + 22, y + 10);
+    ctx2.lineTo(center, y + 2);
+    ctx2.closePath();
+    ctx2.fillStyle = "#f79058";
+    ctx2.fill();
+    ctx2.strokeStyle = INK;
+    ctx2.lineWidth = 3;
+    ctx2.stroke();
+  }
+  function hud(ctx2, art2, world2, camera, rightY, endlessHud, playerBounds) {
+    var _a6, _b6;
+    if (!endlessHud) {
+      ctx2.fillStyle = "rgba(255,255,255,0.78)";
+      ctx2.fillRect(0, 0, DESIGN_WIDTH, 76);
+    }
     if (world2.endless) {
-      art2.sprite(ctx2, "ui_icon_medal", 112, 45, 44);
-      text(ctx2, String(world2.medals), 180, 45, 31);
-      art2.sprite(ctx2, "txt_score", 300, 45);
-      text(ctx2, String(world2.endless.score(world2.score)), 410, 45, 29);
-      rightPill(ctx2, rightY);
-      text(ctx2, `${endlessHeight(world2.player.y)} \u7C73`, 630, rightY, 31);
-      drawEndlessPerks(ctx2, art2, world2);
+      const y = (_a6 = endlessHud == null ? void 0 : endlessHud.pause.y) != null ? _a6 : 45;
+      const score = String(world2.endless.score(world2.score));
+      const height = `${endlessHeight(world2.player.y)} \u7C73`;
+      ctx2.save();
+      if (endlessHud) shadowHud(ctx2);
+      art2.sprite(ctx2, "ui_icon_medal", endlessHud ? 120 : 112, y, 44);
+      if (endlessHud) {
+        endlessHudText(ctx2, String(world2.medals), 180, y, 31, true);
+        endlessHudText(ctx2, "\u5206\u6570", 300, y, 27);
+        endlessHudText(ctx2, score, 410, y, 29, true);
+        endlessHudText(ctx2, height, 630, rightY, 31, true);
+      } else {
+        text(ctx2, String(world2.medals), 180, y, 31);
+        art2.sprite(ctx2, "txt_score", 300, y);
+        text(ctx2, score, 410, y, 29);
+        rightPill(ctx2, rightY);
+        text(ctx2, height, 630, rightY, 31);
+      }
+      ctx2.restore();
+      drawEndlessPerks(ctx2, art2, world2, (_b6 = endlessHud == null ? void 0 : endlessHud.cards) != null ? _b6 : null, playerBounds);
     } else {
       campaignHud(ctx2, art2, world2, camera, rightY);
     }
@@ -6319,9 +7153,10 @@
     for (let y = clouds; y < height; y += tile) art2.sprite(ctx2, `bg_${tone}_clouds`, 0, y, width, tile);
     drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
   }
-  function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y) {
-    var _a6, _b6;
+  function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y, endless = {}) {
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     const camera = tween(world2.previousCamera, world2.camera, alpha);
+    const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = endless.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
     const p = world2.player;
     if (world2.arenaCloud) {
       ctx2.save();
@@ -6330,7 +7165,7 @@
       ctx2.restore();
     }
     for (const obj of world2.objects) drawObject(ctx2, art2, obj, camera, alpha, p.state === "rise", world2.tick);
-    const boss = (_a6 = world2.arena) == null ? void 0 : _a6.boss;
+    const boss = (_e = world2.arena) == null ? void 0 : _e.boss;
     if (boss) {
       drawBoss(ctx2, art2, boss, camera, alpha);
       for (const minion of boss.minions) {
@@ -6361,8 +7196,16 @@
       ctx2.restore();
     }
     effects(ctx2, art2, world2, alpha);
-    hud(ctx2, art2, world2, camera, hudRightY);
-    if (boss && ((_b6 = world2.arena) == null ? void 0 : _b6.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
+    const bounds = (endlessHud == null ? void 0 : endlessHud.cards) && !hidePlayer ? {
+      left: x - PLAYER_SPRITE_BOUNDS.halfWidth,
+      right: x + PLAYER_SPRITE_BOUNDS.halfWidth,
+      top: y - PLAYER_SPRITE_BOUNDS.height,
+      bottom: y
+    } : null;
+    drawCloudSea(ctx2, world2, camera, alpha, (_f = endless.cloudFlash) != null ? _f : 0, (_g = endless.hudBottom) != null ? _g : 76, (_h = endlessHud == null ? void 0 : endlessHud.cards) != null ? _h : null);
+    hud(ctx2, art2, world2, camera, hudRightY, endlessHud, bounds);
+    drawEndlessWarnings(ctx2, world2);
+    if (boss && ((_i = world2.arena) == null ? void 0 : _i.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
     return {
       x,
       y,
@@ -6609,134 +7452,6 @@
       drawButton(ctx2, art2, UNLOCK, `\u5168\u90E8\u89E3\u9501 ${unlockAll ? "\u5F00" : "\u5173"}`, unlockAll);
     }
     if (showFinalRequirements) drawRequirements(ctx2, art2, progress2);
-  }
-
-  // minigame/src/render/celebration.ts
-  var FX_COLORS = ["#FF7AA8", "#FFD45C", "#7FD9FF", "#B79CFF", "#8EE6A6", "#FFFFFF"];
-  var DEFAULT_FX_VIEW = { x: 0, y: 0, width: 768, height: 1024 };
-  var clamp01 = (value) => Math.max(0, Math.min(1, value));
-  var easeOutCubic = (t) => 1 - (1 - clamp01(t)) ** 3;
-  var easeInQuad = (t) => clamp01(t) ** 2;
-  function easeOutBack(t, overshoot = 1.70158) {
-    const x = clamp01(t) - 1;
-    return 1 + (overshoot + 1) * x ** 3 + overshoot * x ** 2;
-  }
-  function updateFxQuality(quality, elapsed) {
-    if (elapsed <= 0 || quality.reduced) return;
-    quality.slow = elapsed > 25 ? quality.slow + elapsed : 0;
-    if (quality.slow >= 1e3) quality.reduced = true;
-  }
-  var fxCount = (count, quality) => quality.reduced ? Math.ceil(count / 2) : count;
-  var noise = (seed) => {
-    const n = Math.sin(seed * 78.233 + 12.9898) * 43758.5453;
-    return n - Math.floor(n);
-  };
-  var gradients = /* @__PURE__ */ new WeakMap();
-  function cachedGradient(ctx2, key, build) {
-    let cache = gradients.get(ctx2);
-    if (!cache) {
-      cache = /* @__PURE__ */ new Map();
-      gradients.set(ctx2, cache);
-    }
-    let gradient = cache.get(key);
-    if (!gradient) {
-      gradient = build();
-      cache.set(key, gradient);
-    }
-    return gradient;
-  }
-  function clearFxGradients(ctx2) {
-    gradients.delete(ctx2);
-  }
-  function drawSun(ctx2, x, y, time, scale, alpha, orange = false, speed = 12) {
-    if (scale <= 0) return;
-    const color = orange ? "255,210,130" : "255,236,160";
-    const glow = cachedGradient(ctx2, `sun:${x}:${y}:${color}`, () => {
-      const g = ctx2.createRadialGradient(x, y, 0, x, y, 360);
-      g.addColorStop(0, `rgba(${color},0.55)`);
-      g.addColorStop(1, `rgba(${color},0)`);
-      return g;
-    });
-    ctx2.save();
-    ctx2.globalAlpha = alpha;
-    ctx2.fillStyle = glow;
-    ctx2.beginPath();
-    ctx2.ellipse(x, y, 200 * scale, 150 * scale, 0, 0, Math.PI * 2);
-    ctx2.fill();
-    for (let i = 0; i < 12; i++) {
-      const a = (i * 30 + time / 1e3 * speed) * Math.PI / 180;
-      ctx2.beginPath();
-      ctx2.moveTo(x, y);
-      for (const offset of [-0.11, 0.11]) ctx2.lineTo(x + Math.cos(a + offset) * 360 * scale, y + Math.sin(a + offset) * 360 * scale);
-      ctx2.closePath();
-      ctx2.fill();
-    }
-    ctx2.restore();
-  }
-  function drawVignette(ctx2, view, amount) {
-    const { x, y, width: w, height: h } = view;
-    const gradient = cachedGradient(ctx2, `vignette:${x}:${y}:${w}:${h}`, () => {
-      const r = Math.hypot(w, h) / 2;
-      const g = ctx2.createRadialGradient(x + w / 2, y + h / 2, r * 0.22, x + w / 2, y + h / 2, r);
-      g.addColorStop(0, "rgba(23,28,68,0)");
-      g.addColorStop(1, "rgba(23,28,68,0.45)");
-      return g;
-    });
-    ctx2.save();
-    ctx2.globalAlpha = clamp01(amount);
-    ctx2.fillStyle = gradient;
-    ctx2.fillRect(x, y, w, h);
-    ctx2.restore();
-  }
-  function drawConfetti(ctx2, i, x, y, time, alpha = 1) {
-    ctx2.save();
-    ctx2.globalAlpha = alpha;
-    ctx2.fillStyle = FX_COLORS[i % FX_COLORS.length];
-    ctx2.translate(x, y);
-    ctx2.rotate(i * 1.31 + time * (1.5 + i % 4));
-    ctx2.scale(1, Math.cos(i + time * 6));
-    if (i % 3 === 0) {
-      ctx2.beginPath();
-      ctx2.arc(0, 0, 3, 0, Math.PI * 2);
-      ctx2.fill();
-    } else ctx2.fillRect(-4, -7, 8, 14);
-    ctx2.restore();
-  }
-  var CLOUD = { radius: 95, spacing: 104, rim: 10, back: 8, front: "#fffbed", backColor: "#dcecf7" };
-  var CLOUD_REACH = CLOUD.radius * 1.35 + CLOUD.rim + CLOUD.back;
-  var CLOUD_OVERLAP = 24;
-  function cloudCurtainBody(view, progress2) {
-    const top = view.y + view.height + CLOUD_REACH - progress2 * (view.height + CLOUD_REACH);
-    return { top, bottom: top + view.height, reach: CLOUD_REACH };
-  }
-  function puffRow(ctx2, view, edge, direction, seed, grow, lift, sway) {
-    const count = Math.ceil(view.width / CLOUD.spacing) + 2;
-    for (let i = 0; i < count; i++) {
-      const r = CLOUD.radius * (0.75 + 0.35 * noise(i + seed)) + grow;
-      const jitter = (noise(i + seed + 7) - 0.5) * CLOUD.radius * 0.5;
-      const cx = view.x - CLOUD.spacing / 2 + i * CLOUD.spacing + (noise(i + seed + 3) - 0.5) * 30 + sway * (i % 2 ? 1 : -1);
-      ctx2.moveTo(cx + r, edge + direction * (jitter + lift));
-      ctx2.arc(cx, edge + direction * (jitter + lift), r, 0, Math.PI * 2);
-    }
-  }
-  function drawCloudCurtain(ctx2, view, progress2) {
-    if (progress2 <= 0 || progress2 >= 2) return;
-    const { x, y, width: w, height: h } = view;
-    const body = cloudCurtainBody(view, progress2), sway = Math.sin(progress2 * 3) * 6;
-    ctx2.save();
-    ctx2.beginPath();
-    ctx2.rect(x, y, w, h);
-    ctx2.clip();
-    for (const back of [true, false]) {
-      const grow = back ? CLOUD.back : 0, lift = back ? CLOUD.rim : 0, pad = CLOUD_OVERLAP + lift;
-      ctx2.fillStyle = back ? CLOUD.backColor : CLOUD.front;
-      ctx2.fillRect(x, body.top - pad, w, h + 2 * pad);
-      ctx2.beginPath();
-      puffRow(ctx2, view, body.top, -1, 11, grow, lift, sway);
-      puffRow(ctx2, view, body.bottom, 1, 37, grow, lift, -sway);
-      ctx2.fill();
-    }
-    ctx2.restore();
   }
 
   // minigame/src/scenes/resultFx.ts
@@ -7390,9 +8105,7 @@
   var MUSIC_BUBBLE = { x: 702, y: 66, size: 84 };
   var CONTROL_BUBBLE = { ...MUSIC_BUBBLE, x: 598 };
   var STORY_BUBBLE = { ...CONTROL_BUBBLE, x: 494 };
-  var PAUSE_BUBBLE = { x: 48, y: 45, size: 64 };
   var DIFFICULTY_BUBBLE = { x: 598, y: 156, w: 292, height: 64 };
-  var PAUSE_TOUCH_SCALE = 1.4;
   var CENTER4 = DESIGN_WIDTH / 2;
   var BUTTON_HEIGHT = 92;
   var FRIEND_POP = 250;
@@ -7514,7 +8227,7 @@
     art2.sprite(ctx2, "ui_bubble", bubble.x, bubble.y, bubble.size);
     art2.sprite(ctx2, icon, bubble.x, bubble.y, bubble.size * 0.58);
   }
-  function drawTitle(ctx2, art2, time, scheme, autoDoubleJump, entrance = ENTRANCE.done) {
+  function drawTitle2(ctx2, art2, time, scheme, autoDoubleJump, entrance = ENTRANCE.done) {
     art2.sprite(ctx2, "ui_logo", CENTER4, 270 + Math.sin(time / 470) * 5, 560 * logoBounce(entrance));
     art2.sprite(ctx2, "plat_normal", CENTER4, 482, 230);
     const jump = time % 1600 / 1600;
@@ -7656,7 +8369,7 @@
       ctx2.translate(-CENTER4, -centerY);
     }
     if (scene2 === "title") {
-      drawTitle(ctx2, art2, titleTime2, scheme, autoDoubleJump, entrance);
+      drawTitle2(ctx2, art2, titleTime2, scheme, autoDoubleJump, entrance);
     } else if (scene2 === "paused") {
       const panelTop = scheme === "drag" ? 138 : 196, panelBottom = endless ? 926 - ENDLESS_EXIT_SHIFT : 926;
       art2.panel(ctx2, 68, panelTop, 632, panelBottom - panelTop, "ui_pause_panel");
@@ -8321,6 +9034,7 @@
   var stillCanvas = null;
   var resultFx = null;
   var powerHint = null;
+  var levelUp = createLevelUp();
   var entranceScene = null;
   var sceneAge = 0;
   var entranceSkipped = false;
@@ -8371,6 +9085,12 @@
       HUD_RIGHT.half * 2 * scale
     );
     const hudRightY = (hudTop - y) / scale + HUD_RIGHT.half;
+    const capsuleBounds = capsule && capsule.right > capsule.left && capsule.bottom > capsule.top ? {
+      left: (capsule.left - x) / scale,
+      right: (capsule.right - x) / scale,
+      top: (capsule.top - y) / scale,
+      bottom: (capsule.bottom - y) / scale
+    } : void 0;
     const storyArea = { x: side, y: top, width: right - side, height: availableHeight };
     const skipWidth = STORY_SKIP.width * scale;
     const skipHeight = STORY_SKIP.height * scale;
@@ -8390,6 +9110,7 @@
       story: storyBubble,
       difficulty: difficultyBox,
       hudRightY,
+      capsuleBounds,
       pause: clearCapsule(PAUSE_BUBBLE),
       storyArea,
       storySkip: { x: skipX, y: skipY, width: skipWidth, height: skipHeight }
@@ -8401,6 +9122,10 @@
     screen = fitCanvas();
     controls.reset();
   });
+  function endlessHudFor(stage) {
+    var _a6, _b6, _c;
+    return layoutEndlessHud((_c = (_b6 = (_a6 = stage == null ? void 0 : stage.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0, screen.pause, screen.capsuleBounds);
+  }
   function showStory(id, image2) {
     return new Promise((complete) => {
       scene = "story";
@@ -8508,6 +9233,7 @@
     if (!canPlayEndless(progress)) return;
     endlessEntryOpen = false;
     powerHint = null;
+    levelUp = createLevelUp();
     const character = endlessCharacter();
     lastEndlessSeed = nextEndlessSeed(lastEndlessSeed);
     newEndlessRecord = false;
@@ -8521,7 +9247,7 @@
         newEndlessRecord = true;
         saveEndlessBest(best);
       }
-    }, { perks: true });
+    }, { perks: true, runtimeLayout: true });
     world = run;
     run.paused = !visible;
     scene = "playing";
@@ -8852,7 +9578,7 @@
     context.restore();
   }
   function render(alpha) {
-    var _a6, _b6, _c, _d, _e;
+    var _a6, _b6, _c, _d, _e, _f, _g;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const active = activeScene();
@@ -8870,6 +9596,14 @@
     }
     const stage = scene === "playing" || scene === "gameover" || victory ? world : null;
     const overlays = playOverlays(active === "perkChoice" ? active : scene, !!(world == null ? void 0 : world.paused), !!victory);
+    const endlessHud = endlessHudFor(stage);
+    const hudBottom = Math.max(
+      76,
+      pause.y + pause.size * PAUSE_TOUCH_SCALE / 2,
+      screen.hudRightY + HUD_RIGHT.half,
+      (_d = (_c = screen.capsuleBounds) == null ? void 0 : _c.bottom) != null ? _d : 0
+    );
+    const levelUpVisible = (stage == null ? void 0 : stage.endless) && stage.player.state !== "dead" && overlays.banner;
     let victoryPlayer;
     if (active === "loading" || active === "error") {
       context.fillStyle = "#e1f3fc";
@@ -8883,7 +9617,15 @@
       context.clip();
       context.translate(x, y);
       context.scale(scale, scale);
-      victoryPlayer = drawWorld(context, art, stage, victory ? 1 : stageAlpha, !!victory, screen.hudRightY);
+      victoryPlayer = drawWorld(
+        context,
+        art,
+        stage,
+        victory ? 1 : stageAlpha,
+        !!victory,
+        screen.hudRightY,
+        { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom }
+      );
       if (overlays.pauseBubble) drawBubble(context, art, pause, "ui_icon_pause");
       context.restore();
       if (overlays.joystick && controls.scheme === "wheel") {
@@ -8917,6 +9659,16 @@
       renderVictoryOverlay(tone);
       return;
     }
+    if (levelUpVisible) {
+      const effectHeight = controls.scheme === "wheel" ? y + height : windowHeight;
+      drawLevelUp(
+        context,
+        levelUp,
+        { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: effectHeight / scale },
+        hudBottom,
+        endlessHud.cards
+      );
+    }
     if (stage && powerHint && overlays.banner) drawPowerBanner(
       context,
       art,
@@ -8945,8 +9697,8 @@
         selection.unlockAll || characters.unlockedCharacters[open]
       );
     } else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
-    else if (active === "perkChoice" && ((_c = world == null ? void 0 : world.endless) == null ? void 0 : _c.perks)) drawPerkChoice(context, art, world.endless.perks);
-    else if (active === "endlessResult" && ((_d = world == null ? void 0 : world.endless) == null ? void 0 : _d.result)) {
+    else if (active === "perkChoice" && ((_e = world == null ? void 0 : world.endless) == null ? void 0 : _e.perks)) drawPerkChoice(context, art, world.endless.perks);
+    else if (active === "endlessResult" && ((_f = world == null ? void 0 : world.endless) == null ? void 0 : _f.result)) {
       const pop = panelPop(entranceTime());
       if (!pop.done) {
         context.save();
@@ -8955,7 +9707,7 @@
         context.scale(pop.scale, pop.scale);
         context.translate(-DESIGN_WIDTH / 2, -517);
       }
-      drawEndlessResult(context, art, world.endless.result, newEndlessRecord, void 0, (_e = world.endless.perks) == null ? void 0 : _e.build);
+      drawEndlessResult(context, art, world.endless.result, newEndlessRecord, void 0, (_g = world.endless.perks) == null ? void 0 : _g.build);
       if (!pop.done) context.restore();
     } else drawMenu(
       context,
@@ -9047,6 +9799,9 @@
           break;
         }
       }
+    }
+    if (scene === "playing" && (world == null ? void 0 : world.endless) && world.player.state !== "dead") {
+      advanceLevelUp(levelUp, world.endless.tier, elapsed, !!powerHint && powerHint.elapsed < POWER_HINT.duration, isWorldFrozen(world));
     }
     if (victory && world && advanceVictory(victory, 0, world)) {
       victory = null;

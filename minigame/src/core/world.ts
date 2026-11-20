@@ -209,8 +209,26 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
         world.autoRiseUsed = true;
       }
       world.camera = Math.max(world.cameraTop, Math.min(world.camera, p.y - VIEW * CAMERA_LINE));
-      world.endless?.sync(world);
-      if (p.y > world.camera + VIEW + DEATH_MARGIN) {
+      const endless = world.endless;
+      endless?.sync(world);
+      if (endless?.advanceCloudSea(world)) {
+        if (!world.modifiers.consumeCatcher()) enterDeath(world);
+        else {
+          const platform = endless.catchAboveCloudSea(world);
+          if (platform) {
+            p.x = p.px = platform.x;
+            p.y = p.py = platform.y;
+            p.vx = p.coast = 0;
+            startBounce(p, "rise");
+            p.landed = p.previouslyLanded = false;
+            world.sounds.push("spring");
+          } else {
+            rescueFromFall(world);
+            p.y = Math.min(p.y, endless.cloudSea!.y - LAND_BASE);
+            world.arenaCloud!.y = p.y - PLATFORM_OFFSET - LAND_BASE;
+          }
+        }
+      } else if (p.y > world.camera + VIEW + DEATH_MARGIN) {
         if ((arena?.phase === "fight" && (p.state === "fall" || p.state === "hurt")) || world.modifiers.consumeCatcher()) {
           rescueFromFall(world);
         } else enterDeath(world);

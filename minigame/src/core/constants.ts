@@ -133,6 +133,44 @@ export const ENDLESS = {
   unlockLevel: 3,
 } as const;
 
+// [本作] TODO(verify): DEV_SPEC M2.10b and GAME_RULES §13b. Counts are per 1000 world units.
+export const ENDLESS_TIERS = [
+  { gap: [24, 38], doubles: 0, pathVanish: .00, sideVanish: .05, spike: .00, sideMove: .00, pathMove: .00, enemies: 3, springs: 2, boosts: 1, width: [3, 4], orbInterval: 1000, cloudSpeed: 0 },
+  { gap: [26, 40], doubles: 1, pathVanish: .05, sideVanish: .10, spike: .00, sideMove: .05, pathMove: .00, enemies: 4, springs: 2, boosts: 1, width: [2, 3], orbInterval: 1200, cloudSpeed: .6 },
+  { gap: [26, 42], doubles: 1, pathVanish: .10, sideVanish: .15, spike: .05, sideMove: .10, pathMove: .05, enemies: 6, springs: 2, boosts: 1, width: [2, 3], orbInterval: 1400, cloudSpeed: .7 },
+  { gap: [28, 44], doubles: 2, pathVanish: .15, sideVanish: .20, spike: .10, sideMove: .15, pathMove: .10, enemies: 8, springs: 1, boosts: 1, width: [1, 3], orbInterval: 1600, cloudSpeed: .8 },
+  { gap: [28, 46], doubles: 2, pathVanish: .20, sideVanish: .25, spike: .12, sideMove: .15, pathMove: .15, enemies: 10, springs: 1, boosts: 1, width: [1, 2], orbInterval: 1800, cloudSpeed: .9 },
+  { gap: [30, 48], doubles: 3, pathVanish: .30, sideVanish: .30, spike: .15, sideMove: .20, pathMove: .15, enemies: 12, springs: 1, boosts: 1, width: [1, 2], orbInterval: 2000, cloudSpeed: 1 },
+  { gap: [30, 50], doubles: 3, pathVanish: .40, sideVanish: .35, spike: .18, sideMove: .20, pathMove: .20, enemies: 14, springs: 1, boosts: 0, width: [1, 2], orbInterval: 2200, cloudSpeed: 1.1 },
+  { gap: [32, 52], doubles: 4, pathVanish: .50, sideVanish: .40, spike: .20, sideMove: .25, pathMove: .20, enemies: 16, springs: 1, boosts: 0, width: [1, 2], orbInterval: 2500, cloudSpeed: 1.2 },
+] as const;
+
+// [本作] TODO(verify): DEV_SPEC M2.10b. Placement ranges follow design_boss_levels.py's design_climb/check.
+export const ENDLESS_GEN = {
+  heightPerTier: 300, rateUnits: 1000,
+  pieceHeight: [150, 260], maxAttempts: 20,
+  jumpLimit: { spring: 96, boost: 170 },
+  doubleGap: [58, 64], springGap: [78, 92], boostGap: 160, boostOffset: 22,
+  pathShift: 52, sideSpacing: 6, spikeSideDistance: 34,
+  pathPatrol: [18, 36], sidePatrol: [18, 30],
+  fallbackGap: 34, fallbackShift: 30, fallbackRows: 6,
+  medalPairSpacing: 38, medalPairShift: 8, medalCenterOffset: 4,
+  springMedals: { count: 5, offset: 12, spacing: 13 },
+  boostMedals: { count: 9, spacing: 16, centerOffset: 14 },
+  enemyGap: 30, enemyVerticalOffset: 4, enemyClearance: 16, enemyTries: 20,
+  enemyLeft: [0, 20], enemyRight: [70, 90], enemyPatrol: [16, 40],
+  scoreRingsByWorld: [3, 4, 6, 3, 3, 4, 8, 10], scoreRingOffset: 30, scoreRingLeftOffset: 10,
+} as const;
+
+// [本作] TODO(verify): DEV_SPEC M2.10b §上升云海. Distances are in world units.
+export const ENDLESS_CLOUD = {
+  startMeters: 200,
+  maxBelowCamera: VIEW,
+  catcherDrop: VIEW / 2,
+  reviveDrop: VIEW,
+  warningDistance: VIEW / 2,
+} as const;
+
 // TODO(verify): GAME_RULES §14 and DEV_SPEC M2.10. Upgrade values start at layer 0.
 export const PERKS = {
   firstOfferHeight: 1000, // TODO(verify): world units
