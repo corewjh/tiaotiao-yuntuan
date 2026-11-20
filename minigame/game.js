@@ -6778,7 +6778,8 @@
   var SX = DESIGN_WIDTH / VIEW;
   var SY = DESIGN_HEIGHT / VIEW;
   var INK = "#171c44";
-  var HUD_WHITE = "#fff9ee";
+  var ENDLESS_HUD_COLOR = "#2B3566";
+  var ENDLESS_HUD_OUTLINE = "#FFFFFF";
   var PLAYER_SPRITE_BOUNDS = { halfWidth: 48, height: 112 };
   var tween = (from, to, alpha) => from + (to - from) * alpha;
   var wrap = (n, period) => (n % period + period) % period;
@@ -6879,6 +6880,33 @@
     ctx2.textBaseline = "middle";
     ctx2.fillText(label, x, y);
   }
+  function endlessHudOutline(ctx2, width) {
+    ctx2.strokeStyle = ENDLESS_HUD_OUTLINE;
+    ctx2.lineJoin = "round";
+    ctx2.lineWidth = width;
+    ctx2.shadowColor = "rgba(16, 19, 47, 0.52)";
+    ctx2.shadowBlur = 2;
+    ctx2.shadowOffsetY = 1;
+  }
+  function endlessHudText(ctx2, label, x, y, size, heavy = false) {
+    ctx2.save();
+    ctx2.font = `${heavy ? 800 : 600} ${size}px sans-serif`;
+    ctx2.textAlign = "center";
+    ctx2.textBaseline = "middle";
+    endlessHudOutline(ctx2, 4);
+    if (typeof ctx2.strokeText === "function") ctx2.strokeText(label, x, y);
+    else {
+      ctx2.fillStyle = ENDLESS_HUD_OUTLINE;
+      for (let i = 0; i < 8; i++) {
+        const angle2 = i * Math.PI / 4;
+        ctx2.fillText(label, x + 2 * Math.cos(angle2), y + 2 * Math.sin(angle2));
+      }
+    }
+    ctx2.shadowColor = "transparent";
+    ctx2.fillStyle = ENDLESS_HUD_COLOR;
+    ctx2.fillText(label, x, y);
+    ctx2.restore();
+  }
   function drawPerkIcon(ctx2, art2, id, x, y, width, depleted = false) {
     art2.sprite(ctx2, `perk_${id}`, x, y, width, void 0, depleted ? "gray" : false);
   }
@@ -6886,12 +6914,20 @@
     drawPerkIcon(ctx2, art2, card.id, x, y, width, depleted);
     const slots = perkDefinition(card.id).maxLayers;
     ctx2.save();
-    ctx2.fillStyle = outlined ? "#fff9ee" : INK;
-    ctx2.strokeStyle = outlined ? "#fff9ee" : "#596384";
+    ctx2.fillStyle = outlined ? ENDLESS_HUD_COLOR : INK;
+    ctx2.strokeStyle = "#596384";
     ctx2.lineWidth = 1.5;
+    const spacing = outlined ? 12 : 11;
     for (let i = 0; i < slots; i++) {
       ctx2.beginPath();
-      ctx2.arc(x + (i - (slots - 1) / 2) * 11, y + width / 2 + 7, 3.5, 0, 2 * Math.PI);
+      ctx2.arc(x + (i - (slots - 1) / 2) * spacing, y + width / 2 + 7, 3.5, 0, 2 * Math.PI);
+      if (outlined) {
+        endlessHudOutline(ctx2, 3);
+        ctx2.stroke();
+        ctx2.shadowColor = "transparent";
+        ctx2.strokeStyle = ENDLESS_HUD_COLOR;
+        ctx2.lineWidth = 1.5;
+      }
       if (i < card.layer) ctx2.fill();
       else ctx2.stroke();
     }
@@ -6999,8 +7035,8 @@
         !!column
       );
       if (count !== void 0) {
-        const color = column ? count === 0 ? "#e4e4ee" : HUD_WHITE : count === 0 ? "#596384" : INK;
-        text(ctx2, `\u4F59 ${count}`, x, column ? top + PERK_HUD_CELL.countY : 152, column ? 17 : 18, color);
+        if (column) endlessHudText(ctx2, `\u4F59 ${count}`, x, top + PERK_HUD_CELL.countY, 17);
+        else text(ctx2, `\u4F59 ${count}`, x, 152, 18, count === 0 ? "#596384" : INK);
       }
     });
     ctx2.restore();
@@ -7065,16 +7101,23 @@
     }
     if (world2.endless) {
       const y = (_a6 = endlessHud == null ? void 0 : endlessHud.pause.y) != null ? _a6 : 45;
-      const ink = endlessHud ? HUD_WHITE : INK;
+      const score = String(world2.endless.score(world2.score));
+      const height = `${endlessHeight(world2.player.y)} \u7C73`;
       ctx2.save();
       if (endlessHud) shadowHud(ctx2);
       art2.sprite(ctx2, "ui_icon_medal", endlessHud ? 120 : 112, y, 44);
-      text(ctx2, String(world2.medals), 180, y, 31, ink);
-      if (endlessHud) text(ctx2, "\u5206\u6570", 300, y, 27, ink);
-      else art2.sprite(ctx2, "txt_score", 300, y);
-      text(ctx2, String(world2.endless.score(world2.score)), 410, y, 29, ink);
-      if (!endlessHud) rightPill(ctx2, rightY);
-      text(ctx2, `${endlessHeight(world2.player.y)} \u7C73`, 630, rightY, 31, ink);
+      if (endlessHud) {
+        endlessHudText(ctx2, String(world2.medals), 180, y, 31, true);
+        endlessHudText(ctx2, "\u5206\u6570", 300, y, 27);
+        endlessHudText(ctx2, score, 410, y, 29, true);
+        endlessHudText(ctx2, height, 630, rightY, 31, true);
+      } else {
+        text(ctx2, String(world2.medals), 180, y, 31);
+        art2.sprite(ctx2, "txt_score", 300, y);
+        text(ctx2, score, 410, y, 29);
+        rightPill(ctx2, rightY);
+        text(ctx2, height, 630, rightY, 31);
+      }
       ctx2.restore();
       drawEndlessPerks(ctx2, art2, world2, (_b6 = endlessHud == null ? void 0 : endlessHud.cards) != null ? _b6 : null, playerBounds);
     } else {

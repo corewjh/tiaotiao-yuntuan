@@ -22,7 +22,8 @@ import { clipOutsideCardColumn } from "./levelUp.ts";
 const SX = DESIGN_WIDTH / VIEW;
 const SY = DESIGN_HEIGHT / VIEW;
 const INK = "#171c44";
-const HUD_WHITE = "#fff9ee";
+const ENDLESS_HUD_COLOR = "#2B3566";
+const ENDLESS_HUD_OUTLINE = "#FFFFFF";
 // All player action frames have a 96×112 design canvas with a centered foot anchor (ASSETS §4).
 const PLAYER_SPRITE_BOUNDS = { halfWidth: 48, height: 112 } as const;
 
@@ -118,6 +119,37 @@ export function text(ctx: CanvasRenderingContext2D, label: string, x: number, y:
   ctx.fillText(label, x, y);
 }
 
+function endlessHudOutline(ctx: CanvasRenderingContext2D, width: number) {
+  ctx.strokeStyle = ENDLESS_HUD_OUTLINE;
+  ctx.lineJoin = "round";
+  ctx.lineWidth = width;
+  ctx.shadowColor = "rgba(16, 19, 47, 0.52)";
+  ctx.shadowBlur = 2;
+  ctx.shadowOffsetY = 1;
+}
+
+function endlessHudText(ctx: CanvasRenderingContext2D, label: string, x: number, y: number,
+                        size: number, heavy = false) {
+  ctx.save();
+  ctx.font = `${heavy ? 800 : 600} ${size}px sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  endlessHudOutline(ctx, 4);
+  if (typeof ctx.strokeText === "function") ctx.strokeText(label, x, y);
+  else {
+    // Canvas adapters without text strokes can paint the outline with offset fills.
+    ctx.fillStyle = ENDLESS_HUD_OUTLINE;
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      ctx.fillText(label, x + 2 * Math.cos(angle), y + 2 * Math.sin(angle));
+    }
+  }
+  ctx.shadowColor = "transparent";
+  ctx.fillStyle = ENDLESS_HUD_COLOR;
+  ctx.fillText(label, x, y);
+  ctx.restore();
+}
+
 export function drawPerkIcon(ctx: CanvasRenderingContext2D, art: Artwork, id: PerkId,
                              x: number, y: number, width: number, depleted = false) {
   art.sprite(ctx, `perk_${id}`, x, y, width, undefined, depleted ? "gray" : false);
@@ -128,12 +160,20 @@ export function drawPerkLayerIcon(ctx: CanvasRenderingContext2D, art: Artwork, c
   drawPerkIcon(ctx, art, card.id, x, y, width, depleted);
   const slots = perkDefinition(card.id).maxLayers;
   ctx.save();
-  ctx.fillStyle = outlined ? "#fff9ee" : INK;
-  ctx.strokeStyle = outlined ? "#fff9ee" : "#596384";
+  ctx.fillStyle = outlined ? ENDLESS_HUD_COLOR : INK;
+  ctx.strokeStyle = "#596384";
   ctx.lineWidth = 1.5;
+  const spacing = outlined ? 12 : 11;
   for (let i = 0; i < slots; i++) {
     ctx.beginPath();
-    ctx.arc(x + (i - (slots - 1) / 2) * 11, y + width / 2 + 7, 3.5, 0, 2 * Math.PI);
+    ctx.arc(x + (i - (slots - 1) / 2) * spacing, y + width / 2 + 7, 3.5, 0, 2 * Math.PI);
+    if (outlined) {
+      endlessHudOutline(ctx, 3);
+      ctx.stroke();
+      ctx.shadowColor = "transparent";
+      ctx.strokeStyle = ENDLESS_HUD_COLOR;
+      ctx.lineWidth = 1.5;
+    }
     if (i < card.layer) ctx.fill();
     else ctx.stroke();
   }
@@ -234,8 +274,8 @@ function drawEndlessPerks(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     drawPerkLayerIcon(ctx, art, card, x, column ? top + PERK_HUD_CELL.iconY : 102,
       column ? PERK_HUD_CELL.iconSize : 50, count === 0, !!column);
     if (count !== undefined) {
-      const color = column ? (count === 0 ? "#e4e4ee" : HUD_WHITE) : (count === 0 ? "#596384" : INK);
-      text(ctx, `余 ${count}`, x, column ? top + PERK_HUD_CELL.countY : 152, column ? 17 : 18, color);
+      if (column) endlessHudText(ctx, `余 ${count}`, x, top + PERK_HUD_CELL.countY, 17);
+      else text(ctx, `余 ${count}`, x, 152, 18, count === 0 ? "#596384" : INK);
     }
   });
   ctx.restore();
@@ -304,16 +344,23 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
   }
   if (world.endless) {
     const y = endlessHud?.pause.y ?? 45;
-    const ink = endlessHud ? HUD_WHITE : INK;
+    const score = String(world.endless.score(world.score));
+    const height = `${endlessHeight(world.player.y)} 米`;
     ctx.save();
     if (endlessHud) shadowHud(ctx);
     art.sprite(ctx, "ui_icon_medal", endlessHud ? 120 : 112, y, 44);
-    text(ctx, String(world.medals), 180, y, 31, ink);
-    if (endlessHud) text(ctx, "分数", 300, y, 27, ink);
-    else art.sprite(ctx, "txt_score", 300, y);
-    text(ctx, String(world.endless.score(world.score)), 410, y, 29, ink);
-    if (!endlessHud) rightPill(ctx, rightY);
-    text(ctx, `${endlessHeight(world.player.y)} 米`, 630, rightY, 31, ink);
+    if (endlessHud) {
+      endlessHudText(ctx, String(world.medals), 180, y, 31, true);
+      endlessHudText(ctx, "分数", 300, y, 27);
+      endlessHudText(ctx, score, 410, y, 29, true);
+      endlessHudText(ctx, height, 630, rightY, 31, true);
+    } else {
+      text(ctx, String(world.medals), 180, y, 31);
+      art.sprite(ctx, "txt_score", 300, y);
+      text(ctx, score, 410, y, 29);
+      rightPill(ctx, rightY);
+      text(ctx, height, 630, rightY, 31);
+    }
     ctx.restore();
     drawEndlessPerks(ctx, art, world, endlessHud?.cards ?? null, playerBounds);
   } else {

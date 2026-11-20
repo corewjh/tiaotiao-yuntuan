@@ -52,29 +52,34 @@ function hudWorld() {
 
 function hudDrawCalls() {
   const fills: HudRect[] = [];
-  const labels: { label: string; x: number; y: number; color: string; shadow: string; alpha: number }[] = [];
+  const labels: { label: string; x: number; y: number; color: string; font: string; alpha: number }[] = [];
+  const outlines: { label: string; color: string; width: number; shadow: string; alpha: number }[] = [];
   const icons: { key: string; x: number; y: number; size?: number; shadow: string; alpha: number }[] = [];
-  const dots: number[] = [];
+  const dots: { color: string; shadow: string; alpha: number }[] = [];
   const saved: { globalAlpha: number; shadowColor: string }[] = [];
   const canvas = {
-    shadowColor: "", globalAlpha: 1, fillStyle: "",
+    shadowColor: "", globalAlpha: 1, fillStyle: "", strokeStyle: "", lineWidth: 0, font: "",
     fillRect(x: number, y: number, w: number, h: number) { fills.push({ left: x, top: y, right: x + w, bottom: y + h }); },
     fillText(label: string, x: number, y: number) {
-      labels.push({ label, x, y, color: this.fillStyle, shadow: this.shadowColor, alpha: this.globalAlpha });
+      labels.push({ label, x, y, color: this.fillStyle, font: this.font, alpha: this.globalAlpha });
+    },
+    strokeText(label: string) {
+      outlines.push({ label, color: this.strokeStyle, width: this.lineWidth, shadow: this.shadowColor, alpha: this.globalAlpha });
     },
     save() { saved.push({ globalAlpha: this.globalAlpha, shadowColor: this.shadowColor }); },
     restore() { Object.assign(this, saved.pop()); },
-    translate() {}, scale() {}, beginPath() {}, arc() {},
-    fill() { dots.push(this.globalAlpha); }, stroke() { dots.push(this.globalAlpha); },
+    translate() {}, scale() {}, beginPath() {}, arc() {}, rect() {}, clip() {},
+    fill() { dots.push({ color: this.fillStyle, shadow: this.shadowColor, alpha: this.globalAlpha }); },
+    stroke() { dots.push({ color: this.strokeStyle, shadow: this.shadowColor, alpha: this.globalAlpha }); },
   };
   const ctx = canvas as unknown as CanvasRenderingContext2D;
   const art = { sprite(context: CanvasRenderingContext2D, key: string, x: number, y: number, size?: number) {
     icons.push({ key, x, y, size, shadow: context.shadowColor, alpha: context.globalAlpha });
   } } as unknown as Artwork;
-  return { ctx, art, dots, fills, labels, icons };
+  return { ctx, art, dots, fills, labels, outlines, icons };
 }
 
-test("the generated run draws shadowed white metrics and vertical cards without either backing panel", () => {
+test("endless metrics, charge counts and layer dots use navy with a white outline and no backing panel", () => {
   const world = hudWorld();
   const hud = hudDrawCalls();
   const layout = layoutEndlessHud(2);
@@ -89,11 +94,16 @@ test("the generated run draws shadowed white metrics and vertical cards without 
   assert.ok(perkIcons.every(icon => icon.shadow === darkShadow));
   assert.equal(hud.icons.find(({ key }) => key === "ui_icon_medal")?.shadow, darkShadow);
   assert.equal(hud.labels.find(({ label }) => label.endsWith("米"))?.y, 120);
+  assert.equal(hud.labels.find(({ x }) => x === 410)?.font, "800 29px sans-serif");
+  assert.equal(hud.labels.find(({ label }) => label === "分数")?.font, "600 27px sans-serif");
+  const lightShadow = "rgba(16, 19, 47, 0.52)";
   for (const label of ["分数", "0 米", "余 1", "余 2"]) {
-    const entry = hud.labels.find(item => item.label === label);
-    assert.equal(entry?.color, "#fff9ee");
-    assert.equal(entry?.shadow, darkShadow);
+    assert.equal(hud.labels.find(item => item.label === label)?.color, "#2B3566");
+    assert.deepEqual(hud.outlines.find(item => item.label === label), { label, color: "#FFFFFF", width: 4, shadow: lightShadow, alpha: 1 });
   }
+  assert.deepEqual(hud.dots.map(({ color }) => color), ["#FFFFFF", "#2B3566", "#FFFFFF", "#2B3566",
+    "#FFFFFF", "#2B3566", "#FFFFFF", "#2B3566"]);
+  assert.ok(hud.dots.filter(dot => dot.color === "#FFFFFF").every(dot => dot.shadow === lightShadow));
 });
 
 test("the rendered player overlap dims the entire card column to 35% and clears on exit", () => {
@@ -107,9 +117,28 @@ test("the rendered player overlap dims the entire card column to 35% and clears 
     drawWorld(hud.ctx, hud.art, world, alpha);
     assert.deepEqual(hud.icons.filter(({ key }) => key.startsWith("perk_")).map(icon => icon.alpha), [expected, expected]);
     assert.deepEqual(hud.labels.filter(({ label }) => label.startsWith("余 ")).map(label => label.alpha), [expected, expected]);
-    assert.deepEqual(hud.dots, [expected, expected, expected, expected]);
+    assert.deepEqual(hud.outlines.filter(({ label }) => label.startsWith("余 ")).map(label => label.alpha), [expected, expected]);
+    assert.equal(hud.dots.length, 8);
+    assert.ok(hud.dots.every(dot => dot.alpha === expected));
     assert.equal(hud.labels.find(({ label }) => label === "分数")?.alpha, 1);
     assert.equal(hud.ctx.globalAlpha, 1);
+  }
+});
+
+test("the HUD palette keeps the original invincibility and extra-life flash sprites and phases", () => {
+  const world = hudWorld();
+  for (const [invincible, extraLifeFlash, expectedInvAlpha, expectedLife] of [[30, 4, 0.32, true], [29, 3, 1, false]] as const) {
+    world.player.invincible = invincible;
+    world.extraLifeFlash = extraLifeFlash;
+    const hud = hudDrawCalls();
+    drawWorld(hud.ctx, hud.art, world, 1);
+    const power = hud.icons.filter(({ key }) => key === "ui_inv_track" || key === "ui_inv_fill");
+    assert.deepEqual(power.map(({ key, alpha, shadow }) => [key, alpha, shadow]), [
+      ["ui_inv_track", expectedInvAlpha, ""], ["ui_inv_fill", expectedInvAlpha, ""],
+    ]);
+    const life = hud.icons.find(({ key }) => key === "txt_extra_life");
+    assert.equal(!!life, expectedLife);
+    if (life) assert.equal(life.shadow, "");
   }
 });
 
