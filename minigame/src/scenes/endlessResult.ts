@@ -3,7 +3,7 @@ import type { EndlessBest } from "../core/endlessProgress.ts";
 import type { PerkLayer } from "../core/perks.ts";
 import { DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
-import { drawPerkBadge, text } from "../render/renderer.ts";
+import { drawPerkLayerIcon, text } from "../render/renderer.ts";
 
 const CENTER = DESIGN_WIDTH / 2;
 const BUTTONS = [
@@ -34,7 +34,7 @@ export function drawEndlessResult(ctx: CanvasRenderingContext2D, art: Artwork,
   }
   text(ctx, "本局构筑", 222, 595, 26);
   if (build.length) {
-    build.forEach((card, index) => drawPerkBadge(ctx, art, card, 320 + index * 66, 595, 54));
+    build.forEach((card, index) => drawPerkLayerIcon(ctx, art, card, 320 + index * 66, 589, 54));
   } else text(ctx, "无卡牌", 500, 595, 25, "#596384");
   for (const box of BUTTONS) {
     art.panel(ctx, box.x, box.y, box.w, box.h, box.frame);

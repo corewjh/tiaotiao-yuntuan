@@ -6,7 +6,7 @@ import { newEndlessBest } from "../minigame/src/core/endlessProgress.ts";
 import type { EndlessSettlement } from "../minigame/src/core/endlessRun.ts";
 import { createObject, objectBox } from "../minigame/src/core/objects.ts";
 import type { PerkId } from "../minigame/src/core/perks.ts";
-import { canDoubleJump, playerBox, remainingAirJumps } from "../minigame/src/core/player.ts";
+import { canDoubleJump, playerBox } from "../minigame/src/core/player.ts";
 import { DEFAULT_RUN_MODIFIERS } from "../minigame/src/core/runModifiers.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { World } from "../minigame/src/core/types.ts";
@@ -168,9 +168,9 @@ test("Catcher Cloud rescues the fall once and then allows normal death after cro
   assert.equal(deaths.length, 1);
 });
 
-test("Long Invincibility extends power-orb duration to 200, 240 and 280 frames", () => {
+test("Long Invincibility extends power-orb duration to 200, 250 and 300 frames", () => {
   const world = runWithPerks(72);
-  for (const frames of [200, 240, 280]) {
+  for (const frames of [200, 250, 300]) {
     earn(world, "invTime");
     const p = world.player;
     p.state = "fall";
@@ -203,15 +203,26 @@ function pressJump(world: World, vy = 0) {
   return world.sounds.includes("double_jump");
 }
 
-test("Air Jump uses the double-jump window and trajectory and refills on platform landings", () => {
+test("Air Jump grants 2, 3 and 4 charges per world, refills on upgrades and crossings, and does not refill on landing", () => {
   const world = runWithPerks(33);
   const p = world.player;
-  for (const charges of [1, 1, 2]) {
-    earn(world, "airJump");
+  function land() {
     p.state = "fall";
     collide(world, [createObject(p.x - 4, p.y - 1, OBJECT.platform, 0)]);
+    assert.equal(p.state, "rise");
+  }
+  for (const charges of [2, 3, 4]) {
+    if (charges === 4) {
+      reach(world, 4499);
+      assert.equal(world.modifiers.airJumpCharges, 0);
+      reach(world, 4500);
+      assert.equal(world.modifiers.airJumpCharges, 3);
+      takePerk(world, "airJump");
+    } else earn(world, "airJump");
+    assert.equal(world.modifiers.airJumpCharges, charges);
+    land();
     assert.equal(pressJump(world), true);
-    assert.equal(remainingAirJumps(p, world.modifiers), charges);
+    assert.equal(world.modifiers.airJumpCharges, charges);
     assert.equal(pressJump(world, -5), false);
     for (let left = charges; left > 0; left--) {
       const y = p.y;
@@ -222,13 +233,13 @@ test("Air Jump uses the double-jump window and trajectory and refills on platfor
         stepWorld(world, NO_INPUT);
       }
       assert.equal(y - p.y, 20);
-      assert.equal(remainingAirJumps(p, world.modifiers), left - 1);
+      assert.equal(world.modifiers.airJumpCharges, left - 1);
+      land();
+      assert.equal(world.modifiers.airJumpCharges, left - 1);
+      assert.equal(pressJump(world), true); // The ordinary double jump is still granted each takeoff.
     }
     assert.equal(canDoubleJump(p, world.modifiers), false);
     assert.equal(pressJump(world), false);
-    p.state = "fall";
-    collide(world, [createObject(p.x - 4, p.y - 1, OBJECT.platform, 0)]);
-    assert.equal(remainingAirJumps(p, world.modifiers), charges);
   }
 });
 
@@ -241,10 +252,12 @@ test("the White Cloud invincible third jump takes priority without consuming an 
   assert.equal(p.vy, -5);
   assert.equal(pressJump(world), true);
   assert.equal(p.vy, -7);
-  assert.equal(remainingAirJumps(p, world.modifiers), 1);
-  assert.equal(pressJump(world), true);
-  assert.equal(p.vy, -5);
-  assert.equal(remainingAirJumps(p, world.modifiers), 0);
+  assert.equal(world.modifiers.airJumpCharges, 2);
+  for (const left of [1, 0]) {
+    assert.equal(pressJump(world), true);
+    assert.equal(p.vy, -5);
+    assert.equal(world.modifiers.airJumpCharges, left);
+  }
   assert.equal(pressJump(world), false);
 });
 

@@ -5,8 +5,9 @@ import {
 } from "../core/constants.ts";
 import { isEnemy, isPlatform, objectBox } from "../core/objects.ts";
 import { endlessHeight } from "../core/endlessRun.ts";
+import { perkDefinition } from "../core/perks.ts";
 import type { PerkId, PerkLayer } from "../core/perks.ts";
-import { canDoubleJump, remainingAirJumps } from "../core/player.ts";
+import { canDoubleJump } from "../core/player.ts";
 import { DEFAULT_RUN_MODIFIERS } from "../core/runModifiers.ts";
 import type { Player, StageObject, World } from "../core/types.ts";
 import type { Joystick } from "../input/joystick.ts";
@@ -112,20 +113,25 @@ export function text(ctx: CanvasRenderingContext2D, label: string, x: number, y:
 }
 
 export function drawPerkIcon(ctx: CanvasRenderingContext2D, art: Artwork, id: PerkId,
-                             x: number, y: number, width: number) {
-  art.sprite(ctx, `perk_${id}`, x, y, width);
+                             x: number, y: number, width: number, depleted = false) {
+  art.sprite(ctx, `perk_${id}`, x, y, width, undefined, depleted ? "gray" : false);
 }
 
-export function drawPerkBadge(ctx: CanvasRenderingContext2D, art: Artwork, card: PerkLayer,
-                              x: number, y: number, width: number) {
-  drawPerkIcon(ctx, art, card.id, x, y, width);
-  const badgeX = x + width * 0.42;
-  const badgeY = y - width * 0.33;
+export function drawPerkLayerIcon(ctx: CanvasRenderingContext2D, art: Artwork, card: PerkLayer,
+                                  x: number, y: number, width: number, depleted = false) {
+  drawPerkIcon(ctx, art, card.id, x, y, width, depleted);
+  const slots = perkDefinition(card.id).maxLayers;
+  ctx.save();
   ctx.fillStyle = INK;
-  ctx.beginPath();
-  ctx.arc(badgeX, badgeY, 12, 0, 2 * Math.PI);
-  ctx.fill();
-  text(ctx, String(card.layer), badgeX, badgeY, 17, "#ffffff");
+  ctx.strokeStyle = "#596384";
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < slots; i++) {
+    ctx.beginPath();
+    ctx.arc(x + (i - (slots - 1) / 2) * 11, y + width / 2 + 7, 3.5, 0, 2 * Math.PI);
+    if (i < card.layer) ctx.fill();
+    else ctx.stroke();
+  }
+  ctx.restore();
 }
 
 export function drawCrowns(ctx: CanvasRenderingContext2D, art: Artwork, lit: number,
@@ -193,19 +199,20 @@ function drawEndlessPerks(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   const width = spacing * cards.length;
   const left = 410 - width / 2;
   ctx.fillStyle = "rgba(255,255,255,0.78)";
-  ctx.fillRect(left, 76, width, 72);
+  ctx.fillRect(left, 76, width, 88);
   const charges = {
     shield: perks.shieldCharges,
     catcher: perks.catcherCharges,
-    airJump: remainingAirJumps(world.player, world.modifiers),
+    airJump: perks.airJumpCharges,
     allIn: perks.allInCharges,
   };
   cards.forEach((card, index) => {
     const x = left + (index + 0.5) * spacing;
-    drawPerkBadge(ctx, art, card, x, 105, 50);
     const { id } = card;
-    if (id === "shield" || id === "catcher" || id === "airJump" || id === "allIn") {
-      text(ctx, `余 ${charges[id]}`, x, 137, 18, charges[id] === 0 ? "#596384" : INK);
+    const count = id === "shield" || id === "catcher" || id === "airJump" || id === "allIn" ? charges[id] : undefined;
+    drawPerkLayerIcon(ctx, art, card, x, 102, 50, count === 0);
+    if (count !== undefined) {
+      text(ctx, `余 ${count}`, x, 152, 18, count === 0 ? "#596384" : INK);
     }
   });
 }

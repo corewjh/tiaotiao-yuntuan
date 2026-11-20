@@ -25,14 +25,10 @@ function canUseInvincibleJump(player: Readonly<Player>) {
   return player.extraJumps === 1 && player.character === CHARACTER.white && player.invincible > 0;
 }
 
-export function remainingAirJumps(player: Readonly<Player>, modifiers: RunModifiers) {
-  return modifiers.airJumps - (player.perkAirJumpsUsed ?? 0);
-}
-
 export function canDoubleJump(player: Readonly<Player>, modifiers = DEFAULT_RUN_MODIFIERS): boolean {
   return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt"
     && player.state !== "dead" && player.vy > JUMP.double
-    && (player.extraJumps === 0 || canUseInvincibleJump(player) || remainingAirJumps(player, modifiers) > 0);
+    && (player.extraJumps === 0 || canUseInvincibleJump(player) || modifiers.airJumpCharges > 0);
 }
 
 export function startBounce(player: Player, kind: "rise" | "spring" | "boost", modifiers = DEFAULT_RUN_MODIFIERS) {
@@ -42,7 +38,6 @@ export function startBounce(player: Player, kind: "rise" | "spring" | "boost", m
     ? PINK_INVINCIBLE_JUMP : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
   player.age = 0;
   player.extraJumps = 0;
-  if (kind !== "boost" && player.perkAirJumpsUsed !== undefined) player.perkAirJumpsUsed = 0;
   player.jumpBuffer = null;
   player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
   player.landed = kind !== "boost";
@@ -134,7 +129,7 @@ export function stepPlayer(player: Player, input: Readonly<InputSnapshot>, tick:
     player.y += JUMP.double;
     player.vy = invincibleJump ? JUMP.triple : JUMP.double;
     if (player.extraJumps === 0 || invincibleJump) player.extraJumps++;
-    else player.perkAirJumpsUsed = (player.perkAirJumpsUsed ?? 0) + 1;
+    else modifiers.consumeAirJump();
     player.heldGravity = 0;
     player.state = "double";
     player.age = 0;

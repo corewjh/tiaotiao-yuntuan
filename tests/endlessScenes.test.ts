@@ -123,6 +123,7 @@ test("the app starts an unlocked run with the selected character and retries its
     await new Promise<void>(resolve => setImmediate(resolve));
     click(384, 640);
     click(141, 46);
+    click(527, 696);
     frame();
     assert.ok(rendered.includes("assets/atlas_chars.png"));
     finish();

@@ -33,7 +33,6 @@ export interface Player {
   age: number;
   heldGravity: number;
   extraJumps: number;
-  perkAirJumpsUsed?: number;
   jumpBuffer: { direction: JumpDirection; ticks: number } | null;
   invincible: number;
   blink: number;

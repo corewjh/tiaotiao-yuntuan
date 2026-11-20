@@ -36,6 +36,7 @@ export class PerkRun {
   private shieldRemaining = 0;
   private allInRemaining = 0;
   private catcherRemaining = 0;
+  private airJumpRemaining = 0;
   private remainingRerolls: number;
 
   constructor(seed: number, options: PerkRunOptions = {}) {
@@ -53,6 +54,7 @@ export class PerkRun {
   get shieldCharges() { return this.shieldRemaining; }
   get allInCharges() { return this.allInRemaining; }
   get catcherCharges() { return this.catcherRemaining; }
+  get airJumpCharges() { return this.airJumpRemaining; }
   get rerollTickets() { return this.remainingRerolls; }
   get canReroll() { return this.rerollCandidates().length > 0; }
 
@@ -65,6 +67,7 @@ export class PerkRun {
     if (this.pending.length || height <= this.highestHeight) return;
     if (Math.floor(height / ENDLESS.worldStep) > Math.floor(this.highestHeight / ENDLESS.worldStep)) {
       this.shieldRemaining = this.value("shield");
+      this.airJumpRemaining = this.value("airJump");
     }
     this.highestHeight = height;
     if (height < this.offerHeight) return;
@@ -120,6 +123,7 @@ export class PerkRun {
     if (id === "shield") this.shieldRemaining += this.value(id) - PERKS.cards[id].values[previous];
     if (id === "catcher") this.catcherRemaining += this.value(id) - PERKS.cards[id].values[previous];
     if (id === "allIn") this.allInRemaining = this.value(id);
+    if (id === "airJump") this.airJumpRemaining = this.value(id);
   }
 
   choose(id: PerkId): boolean {
@@ -147,5 +151,9 @@ export class PerkRun {
     if (this.catcherRemaining === 0) return false;
     this.catcherRemaining--;
     return true;
+  }
+
+  consumeAirJump(): void {
+    if (this.airJumpRemaining > 0) this.airJumpRemaining--;
   }
 }

@@ -17,8 +17,8 @@ function takeOffer(run: PerkRun, id = run.offers[0]) {
 
 test("perk definitions specify the layer values for all 12 upgrades and three fallbacks", () => {
   const values = {
-    shield: [0, 1, 2, 3], keeper: [10, 7, 5, 3], catcher: [0, 1, 2, 3], invTime: [160, 200, 240, 280],
-    spring: [-13, -14, -15, -16], airJump: [0, 1, 1, 2], light: [1, 1.1, 1.2, 1.3],
+    shield: [0, 1, 2, 3], keeper: [10, 7, 5, 3], catcher: [0, 1, 2, 3], invTime: [160, 200, 250, 300],
+    spring: [-13, -14, -15, -16], airJump: [0, 2, 3, 4], light: [1, 1.1, 1.2, 1.3],
     magnet: [0, 6, 12, 18], ringCore: [0, 1, 2, 3], bounty: [1, 1.5, 2, 2.5],
     frenzy: [1, 1.3, 1.6, 2], allIn: [0, 2], fbStars: [10], fbScore: [1000], fbShield: [1],
   };

@@ -181,12 +181,12 @@
       // TODO(verify)
       catcher: { name: "\u515C\u5E95\u4E91", category: "defense", values: [0, 1, 2, 3] },
       // TODO(verify)
-      invTime: { name: "\u65E0\u654C\u5EF6\u957F", category: "defense", values: [INVINCIBLE_TICKS, 200, 240, 280] },
+      invTime: { name: "\u65E0\u654C\u5EF6\u957F", category: "defense", values: [INVINCIBLE_TICKS, 200, 250, 300] },
       // TODO(verify)
       spring: { name: "\u5F39\u529B\u4E91", category: "movement", values: [JUMP.spring, -14, -15, -16] },
       // TODO(verify)
-      airJump: { name: "\u7A7A\u4E2D\u8865\u8DF3", category: "movement", values: [0, 1, 1, 2] },
-      // TODO(verify)
+      airJump: { name: "\u7A7A\u4E2D\u8865\u8DF3", category: "movement", values: [0, 2, 3, 4] },
+      // TODO(verify): charges per world
       light: { name: "\u8F7B\u76C8", category: "movement", values: [1, 1.1, 1.2, 1.3] },
       // TODO(verify)
       magnet: { name: "\u661F\u661F\u78C1\u94C1", category: "score", values: [0, 6, 12, 18] },
@@ -632,7 +632,7 @@
     medalLoss: cards.keeper.values[0],
     invincibleTicks: cards.invTime.values[0],
     springSpeed: cards.spring.values[0],
-    airJumps: cards.airJump.values[0],
+    airJumpCharges: cards.airJump.values[0],
     movementScale: cards.light.values[0],
     medalReach: cards.magnet.values[0],
     ringReach: cards.ringCore.values[0],
@@ -640,14 +640,18 @@
     finalScoreScale: cards.frenzy.values[0],
     shieldBlinkTicks: 0,
     consumeShield: () => false,
-    consumeCatcher: () => false
+    consumeCatcher: () => false,
+    consumeAirJump: () => {
+    }
   });
   function createRunModifiers(perks) {
     return {
       medalLoss: perks.value("keeper") * (perks.layer("frenzy") ? PERKS.frenzyMedalLossMultiplier : 1),
       invincibleTicks: perks.value("invTime"),
       springSpeed: perks.value("spring"),
-      airJumps: perks.value("airJump"),
+      get airJumpCharges() {
+        return perks.airJumpCharges;
+      },
       movementScale: perks.value("light"),
       medalReach: perks.value("magnet"),
       ringReach: perks.value("ringCore"),
@@ -655,7 +659,8 @@
       finalScoreScale: perks.value("frenzy"),
       shieldBlinkTicks: PERKS.shieldBlinkTicks,
       consumeShield: () => perks.consumeShield(),
-      consumeCatcher: () => perks.consumeCatcher()
+      consumeCatcher: () => perks.consumeCatcher(),
+      consumeAirJump: () => perks.consumeAirJump()
     };
   }
 
@@ -679,19 +684,14 @@
   function canUseInvincibleJump(player) {
     return player.extraJumps === 1 && player.character === CHARACTER.white && player.invincible > 0;
   }
-  function remainingAirJumps(player, modifiers) {
-    var _a6;
-    return modifiers.airJumps - ((_a6 = player.perkAirJumpsUsed) != null ? _a6 : 0);
-  }
   function canDoubleJump(player, modifiers = DEFAULT_RUN_MODIFIERS) {
-    return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt" && player.state !== "dead" && player.vy > JUMP.double && (player.extraJumps === 0 || canUseInvincibleJump(player) || remainingAirJumps(player, modifiers) > 0);
+    return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt" && player.state !== "dead" && player.vy > JUMP.double && (player.extraJumps === 0 || canUseInvincibleJump(player) || modifiers.airJumpCharges > 0);
   }
   function startBounce(player, kind, modifiers = DEFAULT_RUN_MODIFIERS) {
     player.state = kind;
     player.vy = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0 ? PINK_INVINCIBLE_JUMP : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
     player.age = 0;
     player.extraJumps = 0;
-    if (kind !== "boost" && player.perkAirJumpsUsed !== void 0) player.perkAirJumpsUsed = 0;
     player.jumpBuffer = null;
     player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
     player.landed = kind !== "boost";
@@ -758,7 +758,7 @@
     player.coast = Math.sign(player.vx) * Math.max(0, Math.abs(player.vx) - decay);
   }
   function stepPlayer(player, input, tick, modifiers = DEFAULT_RUN_MODIFIERS) {
-    var _a6, _b6, _c, _d;
+    var _a6, _b6, _c;
     player.px = player.x;
     player.py = player.y;
     player.previouslyLanded = player.landed;
@@ -784,7 +784,7 @@
       player.y += JUMP.double;
       player.vy = invincibleJump ? JUMP.triple : JUMP.double;
       if (player.extraJumps === 0 || invincibleJump) player.extraJumps++;
-      else player.perkAirJumpsUsed = ((_d = player.perkAirJumpsUsed) != null ? _d : 0) + 1;
+      else modifiers.consumeAirJump();
       player.heldGravity = 0;
       player.state = "double";
       player.age = 0;
@@ -1108,6 +1108,7 @@
       this.shieldRemaining = 0;
       this.allInRemaining = 0;
       this.catcherRemaining = 0;
+      this.airJumpRemaining = 0;
       var _a6;
       this.random = seededRandom(seed, PERK_RANDOM_SALT);
       const tickets = (_a6 = options.rerollTickets) != null ? _a6 : 0;
@@ -1132,6 +1133,9 @@
     get catcherCharges() {
       return this.catcherRemaining;
     }
+    get airJumpCharges() {
+      return this.airJumpRemaining;
+    }
     get rerollTickets() {
       return this.remainingRerolls;
     }
@@ -1150,6 +1154,7 @@
       if (this.pending.length || height <= this.highestHeight) return;
       if (Math.floor(height / ENDLESS.worldStep) > Math.floor(this.highestHeight / ENDLESS.worldStep)) {
         this.shieldRemaining = this.value("shield");
+        this.airJumpRemaining = this.value("airJump");
       }
       this.highestHeight = height;
       if (height < this.offerHeight) return;
@@ -1198,6 +1203,7 @@
       if (id === "shield") this.shieldRemaining += this.value(id) - PERKS.cards[id].values[previous];
       if (id === "catcher") this.catcherRemaining += this.value(id) - PERKS.cards[id].values[previous];
       if (id === "allIn") this.allInRemaining = this.value(id);
+      if (id === "airJump") this.airJumpRemaining = this.value(id);
     }
     choose(id) {
       if (!this.pending.includes(id)) return false;
@@ -1222,6 +1228,9 @@
       if (this.catcherRemaining === 0) return false;
       this.catcherRemaining--;
       return true;
+    }
+    consumeAirJump() {
+      if (this.airJumpRemaining > 0) this.airJumpRemaining--;
     }
   };
 
@@ -5798,6 +5807,7 @@
       this.frames = /* @__PURE__ */ new Map();
       this.backgrounds = /* @__PURE__ */ new Map();
       this.highlights = /* @__PURE__ */ new Map();
+      this.grays = /* @__PURE__ */ new Map();
     }
     async load() {
       const backgroundJobs = BACKGROUNDS.map(async (name) => {
@@ -5840,30 +5850,40 @@
     hasSprite(key) {
       return this.frames.has(key);
     }
-    sprite(ctx2, key, x, y, width, height, bright = false) {
+    sprite(ctx2, key, x, y, width, height, effect = false) {
       const { frame: frame2, image: img } = this.frames.get(key);
       const { rect, anchor } = frame2;
       const w = width != null ? width : rect.w;
       const h = height != null ? height : rect.h * w / rect.w;
       const left = x - anchor.x * w / rect.w;
       const top = y - anchor.y * h / rect.h;
-      if (!bright) {
+      if (!effect) {
         ctx2.drawImage(img, rect.x, rect.y, rect.w, rect.h, left, top, w, h);
         return;
       }
-      let highlight = this.highlights.get(key);
-      if (!highlight) {
-        highlight = platform.createCanvas();
-        highlight.width = rect.w;
-        highlight.height = rect.h;
-        const tint = highlight.getContext("2d");
+      const variants = effect === "gray" ? this.grays : this.highlights;
+      let variant = variants.get(key);
+      if (!variant) {
+        variant = platform.createCanvas();
+        variant.width = rect.w;
+        variant.height = rect.h;
+        const tint = variant.getContext("2d");
         tint.drawImage(img, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h);
-        tint.globalCompositeOperation = "source-atop";
-        tint.fillStyle = "rgba(255,255,255,0.48)";
-        tint.fillRect(0, 0, rect.w, rect.h);
-        this.highlights.set(key, highlight);
+        if (effect === "gray") {
+          const pixels = tint.getImageData(0, 0, rect.w, rect.h);
+          for (let i = 0; i < pixels.data.length; i += 4) {
+            const gray = 0.2126 * pixels.data[i] + 0.7152 * pixels.data[i + 1] + 0.0722 * pixels.data[i + 2];
+            pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = gray;
+          }
+          tint.putImageData(pixels, 0, 0);
+        } else {
+          tint.globalCompositeOperation = "source-atop";
+          tint.fillStyle = "rgba(255,255,255,0.48)";
+          tint.fillRect(0, 0, rect.w, rect.h);
+        }
+        variants.set(key, variant);
       }
-      ctx2.drawImage(highlight, left, top, w, h);
+      ctx2.drawImage(variant, left, top, w, h);
     }
     panel(ctx2, x, y, w, h, key = "ui_panel") {
       const { frame: frame2, image: img } = this.frames.get(key);
@@ -6152,18 +6172,23 @@
     ctx2.textBaseline = "middle";
     ctx2.fillText(label, x, y);
   }
-  function drawPerkIcon(ctx2, art2, id, x, y, width) {
-    art2.sprite(ctx2, `perk_${id}`, x, y, width);
+  function drawPerkIcon(ctx2, art2, id, x, y, width, depleted = false) {
+    art2.sprite(ctx2, `perk_${id}`, x, y, width, void 0, depleted ? "gray" : false);
   }
-  function drawPerkBadge(ctx2, art2, card, x, y, width) {
-    drawPerkIcon(ctx2, art2, card.id, x, y, width);
-    const badgeX = x + width * 0.42;
-    const badgeY = y - width * 0.33;
+  function drawPerkLayerIcon(ctx2, art2, card, x, y, width, depleted = false) {
+    drawPerkIcon(ctx2, art2, card.id, x, y, width, depleted);
+    const slots = perkDefinition(card.id).maxLayers;
+    ctx2.save();
     ctx2.fillStyle = INK;
-    ctx2.beginPath();
-    ctx2.arc(badgeX, badgeY, 12, 0, 2 * Math.PI);
-    ctx2.fill();
-    text(ctx2, String(card.layer), badgeX, badgeY, 17, "#ffffff");
+    ctx2.strokeStyle = "#596384";
+    ctx2.lineWidth = 1.5;
+    for (let i = 0; i < slots; i++) {
+      ctx2.beginPath();
+      ctx2.arc(x + (i - (slots - 1) / 2) * 11, y + width / 2 + 7, 3.5, 0, 2 * Math.PI);
+      if (i < card.layer) ctx2.fill();
+      else ctx2.stroke();
+    }
+    ctx2.restore();
   }
   function drawCrowns(ctx2, art2, lit, x, y, width) {
     const spacing = width * 1.18;
@@ -6233,19 +6258,20 @@
     const width = spacing * cards2.length;
     const left = 410 - width / 2;
     ctx2.fillStyle = "rgba(255,255,255,0.78)";
-    ctx2.fillRect(left, 76, width, 72);
+    ctx2.fillRect(left, 76, width, 88);
     const charges = {
       shield: perks.shieldCharges,
       catcher: perks.catcherCharges,
-      airJump: remainingAirJumps(world2.player, world2.modifiers),
+      airJump: perks.airJumpCharges,
       allIn: perks.allInCharges
     };
     cards2.forEach((card, index) => {
       const x = left + (index + 0.5) * spacing;
-      drawPerkBadge(ctx2, art2, card, x, 105, 50);
       const { id } = card;
-      if (id === "shield" || id === "catcher" || id === "airJump" || id === "allIn") {
-        text(ctx2, `\u4F59 ${charges[id]}`, x, 137, 18, charges[id] === 0 ? "#596384" : INK);
+      const count = id === "shield" || id === "catcher" || id === "airJump" || id === "allIn" ? charges[id] : void 0;
+      drawPerkLayerIcon(ctx2, art2, card, x, 102, 50, count === 0);
+      if (count !== void 0) {
+        text(ctx2, `\u4F59 ${count}`, x, 152, 18, count === 0 ? "#596384" : INK);
       }
     });
   }
@@ -6369,23 +6395,50 @@
     ctx2.restore();
   }
 
-  // minigame/src/scenes/endlessResult.ts
+  // minigame/src/scenes/endlessEntry.ts
   var CENTER = DESIGN_WIDTH / 2;
   var BUTTONS = [
+    { x: 116, y: 654, w: 250, h: 84, action: "back", label: "\u8FD4\u56DE", frame: "ui_btn_secondary" },
+    { x: 402, y: 654, w: 250, h: 84, action: "start", label: "\u5F00\u59CB", frame: "ui_btn_primary" }
+  ];
+  function endlessEntryActionAt(x, y) {
+    var _a6;
+    return (_a6 = BUTTONS.find((box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)) == null ? void 0 : _a6.action;
+  }
+  function drawEndlessEntry(ctx2, art2, character, best) {
+    art2.panel(ctx2, 68, 229, 632, 552);
+    text(ctx2, "\u65E0\u5C3D\u6A21\u5F0F", CENTER, 285, 46);
+    art2.sprite(ctx2, `ui_char_${character}`, 304, 365, 88);
+    art2.sprite(ctx2, `txt_char_name_${character}`, 455, 365);
+    if (best) {
+      text(ctx2, "\u6700\u9AD8\u5206", 238, 458, 28);
+      text(ctx2, String(best.score), 505, 458, 34);
+      text(ctx2, "\u6700\u9AD8\u9AD8\u5EA6", 238, 508, 28);
+      text(ctx2, `${best.height} \u7C73`, 505, 508, 34);
+    } else text(ctx2, "\u6682\u65E0\u7EAA\u5F55", CENTER, 483, 30, "#596384");
+    for (const box of BUTTONS) {
+      art2.panel(ctx2, box.x, box.y, box.w, box.h, box.frame);
+      text(ctx2, box.label, box.x + box.w / 2, box.y + box.h / 2, 32);
+    }
+  }
+
+  // minigame/src/scenes/endlessResult.ts
+  var CENTER2 = DESIGN_WIDTH / 2;
+  var BUTTONS2 = [
     { x: 116, y: 652, w: 250, h: 84, action: "retry", label: "\u518D\u6765\u4E00\u5C40", frame: "ui_btn_primary" },
     { x: 402, y: 652, w: 250, h: 84, action: "select", label: "\u56DE\u9009\u5173", frame: "ui_btn_secondary" }
   ];
   function endlessResultActionAt(x, y) {
     var _a6;
-    return (_a6 = BUTTONS.find((box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)) == null ? void 0 : _a6.action;
+    return (_a6 = BUTTONS2.find((box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)) == null ? void 0 : _a6.action;
   }
   function drawEndlessResult(ctx2, art2, result, newRecord, best, build = []) {
     art2.panel(ctx2, 68, 255, 632, 525);
-    text(ctx2, "\u65E0\u5C3D\u7ED3\u7B97", CENTER, 323, 46);
+    text(ctx2, "\u65E0\u5C3D\u7ED3\u7B97", CENTER2, 323, 46);
     text(
       ctx2,
       newRecord ? "\u65B0\u7EAA\u5F55" : best ? `\u672C\u5C40\u672A\u5237\u65B0\u7EAA\u5F55 \xB7 \u6700\u4F73 ${best.score} \u5206 / ${best.height} \u7C73` : "\u672C\u5C40\u672A\u5237\u65B0\u7EAA\u5F55",
-      CENTER,
+      CENTER2,
       379,
       27,
       newRecord ? "#a75225" : "#495678"
@@ -6401,9 +6454,9 @@
     }
     text(ctx2, "\u672C\u5C40\u6784\u7B51", 222, 595, 26);
     if (build.length) {
-      build.forEach((card, index) => drawPerkBadge(ctx2, art2, card, 320 + index * 66, 595, 54));
+      build.forEach((card, index) => drawPerkLayerIcon(ctx2, art2, card, 320 + index * 66, 589, 54));
     } else text(ctx2, "\u65E0\u5361\u724C", 500, 595, 25, "#596384");
-    for (const box of BUTTONS) {
+    for (const box of BUTTONS2) {
       art2.panel(ctx2, box.x, box.y, box.w, box.h, box.frame);
       text(ctx2, box.label, box.x + box.w / 2, box.y + box.h / 2, 32);
     }
@@ -6415,7 +6468,7 @@
     background: first.background,
     levels: LEVELS.filter((level2) => level2.world === first.world)
   }));
-  var CENTER2 = DESIGN_WIDTH / 2;
+  var CENTER3 = DESIGN_WIDTH / 2;
   var ENDLESS_BUTTON = { x: 62, y: 16, w: 158, h: 60 };
   var THUMBNAIL = { x: 144, y: 252, w: 480, h: 146 };
   var PREVIOUS = { x: 44, y: 281, w: 88, h: 88 };
@@ -6466,7 +6519,7 @@
     art2.sprite(ctx2, `bg_${tone}_clouds`, x, top, w, height);
     ctx2.fillStyle = "rgba(23,28,68,0.78)";
     ctx2.fillRect(x, y + h - 64, w, 64);
-    text(ctx2, world2.name, CENTER2, y + h - 32, 35, "#ffffff");
+    text(ctx2, world2.name, CENTER3, y + h - 32, 35, "#ffffff");
     text(ctx2, `${page + 1} / ${WORLDS.length}`, x + w - 62, y + h - 32, 26, "#ffffff");
     ctx2.restore();
     ctx2.lineWidth = 4;
@@ -6497,9 +6550,9 @@
     ctx2.fillStyle = "rgba(23,28,68,0.55)";
     ctx2.fillRect(-1e3, -1e3, DESIGN_WIDTH + 2e3, DESIGN_HEIGHT + 2e3);
     art2.panel(ctx2, 62, 180, 644, 652);
-    text(ctx2, "\u6700\u7EC8\u5173\u5C1A\u672A\u89E3\u9501", CENTER2, 253, 43);
-    text(ctx2, `\u524D ${LEVELS.length - 1} \u5173\u6BCF\u5173\u81F3\u5C11 ${CROWN_COLLECTION_COUNT} \u9876\u738B\u51A0`, CENTER2, 315, 30, MUTED);
-    text(ctx2, `\u8FD8\u5DEE ${missing.length} \u5173`, CENTER2, 353, 27, MUTED);
+    text(ctx2, "\u6700\u7EC8\u5173\u5C1A\u672A\u89E3\u9501", CENTER3, 253, 43);
+    text(ctx2, `\u524D ${LEVELS.length - 1} \u5173\u6BCF\u5173\u81F3\u5C11 ${CROWN_COLLECTION_COUNT} \u9876\u738B\u51A0`, CENTER3, 315, 30, MUTED);
+    text(ctx2, `\u8FD8\u5DEE ${missing.length} \u5173`, CENTER3, 353, 27, MUTED);
     for (const [index, level2] of missing.entries()) {
       text(ctx2, stageLabel(level2), 174 + index % 4 * 140, 407 + Math.floor(index / 4) * 54, 31);
     }
@@ -6519,8 +6572,8 @@
     if (selection2.lockedLevelHint) {
       const previous = LEVELS.find((level2) => level2.id === selection2.lockedLevelHint - 1);
       if (previous) {
-        art2.panel(ctx2, CENTER2 - 170, 199, 340, 47, "ui_btn_secondary");
-        text(ctx2, `\u901A\u8FC7 ${stageLabel(previous)} \u89E3\u9501`, CENTER2, 222, 26);
+        art2.panel(ctx2, CENTER3 - 170, 199, 340, 47, "ui_btn_secondary");
+        text(ctx2, `\u901A\u8FC7 ${stageLabel(previous)} \u89E3\u9501`, CENTER3, 222, 26);
       }
     }
   }
@@ -6541,7 +6594,7 @@
       draw();
       ctx2.restore();
     };
-    shift(0, (_a6 = entrance == null ? void 0 : entrance.titleY) != null ? _a6 : 0, 1, () => art2.sprite(ctx2, "txt_choose", CENTER2, 46));
+    shift(0, (_a6 = entrance == null ? void 0 : entrance.titleY) != null ? _a6 : 0, 1, () => art2.sprite(ctx2, "txt_choose", CENTER3, 46));
     if (canPlayEndless(progress2)) drawButton(ctx2, art2, ENDLESS_BUTTON, "\u65E0\u5C3D", true);
     drawCharacters(ctx2, art2, selection2, characters2, (_b6 = entrance == null ? void 0 : entrance.portrait) != null ? _b6 : 1);
     shift((_c = slide == null ? void 0 : slide.dx) != null ? _c : 0, 0, (_d = slide == null ? void 0 : slide.alpha) != null ? _d : 1, () => drawThumbnail(ctx2, art2, world2, page));
@@ -7340,42 +7393,42 @@
   var PAUSE_BUBBLE = { x: 48, y: 45, size: 64 };
   var DIFFICULTY_BUBBLE = { x: 598, y: 156, w: 292, height: 64 };
   var PAUSE_TOUCH_SCALE = 1.4;
-  var CENTER3 = DESIGN_WIDTH / 2;
+  var CENTER4 = DESIGN_WIDTH / 2;
   var BUTTON_HEIGHT = 92;
   var FRIEND_POP = 250;
   var PAUSE_CONTROL_HEIGHT = 76;
   var PAUSE_CONTROL = {
-    drag: { x: CENTER3, y: 365, w: 396 },
-    wheel: { x: CENTER3, y: 448, w: 396 }
+    drag: { x: CENTER4, y: 365, w: 396 },
+    wheel: { x: CENTER4, y: 448, w: 396 }
   };
   var PAUSE_SENSITIVITY_Y = 449;
-  var PAUSE_AUTO_JUMP = { x: CENTER3, y: 534, w: 396 };
-  var PAUSE_DIFFICULTY = { x: CENTER3, y: 620, w: 396 };
-  var TITLE_AUTO_JUMP = { x: CENTER3, y: 640, w: 396 };
+  var PAUSE_AUTO_JUMP = { x: CENTER4, y: 534, w: 396 };
+  var PAUSE_DIFFICULTY = { x: CENTER4, y: 620, w: 396 };
+  var TITLE_AUTO_JUMP = { x: CENTER4, y: 640, w: 396 };
   var TITLE_SENSITIVITY_Y = 724;
   var SENSITIVITY_OPTIONS = [
-    { action: "low", label: "\u4F4E", x: CENTER3 - 32 },
-    { action: "mid", label: "\u4E2D", x: CENTER3 + 65 },
-    { action: "high", label: "\u9AD8", x: CENTER3 + 162 }
+    { action: "low", label: "\u4F4E", x: CENTER4 - 32 },
+    { action: "mid", label: "\u4E2D", x: CENTER4 + 65 },
+    { action: "high", label: "\u9AD8", x: CENTER4 + 162 }
   ];
   var SENSITIVITY_OPTION_WIDTH = 88;
   var SENSITIVITY_OPTION_HEIGHT = 56;
   var CONTROL_OPTIONS = [
-    { action: "drag", label: "drag_option", x: CENTER3, y: 425, w: 342 },
-    { action: "wheel", label: "wheel_option", x: CENTER3, y: 535, w: 342 }
+    { action: "drag", label: "drag_option", x: CENTER4, y: 425, w: 342 },
+    { action: "wheel", label: "wheel_option", x: CENTER4, y: 535, w: 342 }
   ];
-  var START = { action: "start", label: "start", x: CENTER3, y: 640, w: 334 };
-  var LOAD_RETRY = { action: "retry", label: "retry", x: CENTER3, y: 632, w: 260 };
-  var LOAD_BACK = { action: "select", label: "back_select", x: CENTER3, y: 740, w: 260, secondary: true };
+  var START = { action: "start", label: "start", x: CENTER4, y: 640, w: 334 };
+  var LOAD_RETRY = { action: "retry", label: "retry", x: CENTER4, y: 632, w: 260 };
+  var LOAD_BACK = { action: "select", label: "back_select", x: CENTER4, y: 740, w: 260, secondary: true };
   var GAME_OVER = [
     { action: "retry", label: "retry", x: 230, y: 584, w: 254 },
     { action: "select", label: "back_select", x: 538, y: 584, w: 254, secondary: true }
   ];
   var CLEAR_RETRY = { action: "retry", label: "retry", x: 230, y: 780, w: 254, secondary: true };
-  var RESUME = { action: "resume", label: "resume", x: CENTER3, y: 351, w: 312 };
+  var RESUME = { action: "resume", label: "resume", x: CENTER4, y: 351, w: 312 };
   var PAUSE_EXITS = [
-    { action: "retry", label: "restart_level", x: CENTER3, y: 735, w: 312, secondary: true },
-    { action: "title", label: "home", x: CENTER3, y: 849, w: 312, secondary: true }
+    { action: "retry", label: "restart_level", x: CENTER4, y: 735, w: 312, secondary: true },
+    { action: "title", label: "home", x: CENTER4, y: 849, w: 312, secondary: true }
   ];
   var PAUSE_BUTTONS = {
     drag: [{ ...RESUME, y: 277 }, ...PAUSE_EXITS],
@@ -7401,7 +7454,7 @@
     if (scene2 !== "clear" || !clear) return (_a6 = MENU_BUTTONS[scene2]) != null ? _a6 : [];
     if (typeof clear.continuation === "number") {
       return [
-        { action: clear.continuation, label: "next_level", x: CENTER3, y: 730, w: 334 },
+        { action: clear.continuation, label: "next_level", x: CENTER4, y: 730, w: 334 },
         { ...CLEAR_RETRY, y: 832 },
         { action: "select", label: "back_select", x: 538, y: 832, w: 254, secondary: true }
       ];
@@ -7462,12 +7515,12 @@
     art2.sprite(ctx2, icon, bubble.x, bubble.y, bubble.size * 0.58);
   }
   function drawTitle(ctx2, art2, time, scheme, autoDoubleJump, entrance = ENTRANCE.done) {
-    art2.sprite(ctx2, "ui_logo", CENTER3, 270 + Math.sin(time / 470) * 5, 560 * logoBounce(entrance));
-    art2.sprite(ctx2, "plat_normal", CENTER3, 482, 230);
+    art2.sprite(ctx2, "ui_logo", CENTER4, 270 + Math.sin(time / 470) * 5, 560 * logoBounce(entrance));
+    art2.sprite(ctx2, "plat_normal", CENTER4, 482, 230);
     const jump = time % 1600 / 1600;
     const bounce = Math.sin(jump * Math.PI) * 86;
     const pose = jump < 0.5 ? "rise" : "fall";
-    art2.sprite(ctx2, `player_${pose}_${Math.floor(time / 150) % 2}`, CENTER3, 504 - bounce, 145);
+    art2.sprite(ctx2, `player_${pose}_${Math.floor(time / 150) % 2}`, CENTER4, 504 - bounce, 145);
     for (const [i, [x, y]] of [[233, 360], [533, 328], [488, 441]].entries()) {
       art2.sprite(ctx2, `medal_${Math.floor(time / 250 + i) % 3}`, x, y, 38);
     }
@@ -7477,7 +7530,7 @@
     ctx2.globalAlpha = 0.62 + 0.38 * Math.cos(time / 230) ** 2;
     art2.sprite(ctx2, "fx_star_0", 443, 281, 25);
     ctx2.restore();
-    art2.sprite(ctx2, "ui_rules_card", CENTER3, 875);
+    art2.sprite(ctx2, "ui_rules_card", CENTER4, 875);
     ctx2.fillStyle = "#171c44";
     ctx2.fillRect(271, 800, 2, 151);
     ctx2.fillRect(495, 800, 2, 151);
@@ -7533,7 +7586,7 @@
     text(ctx2, `\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3 ${enabled ? "\u5F00" : "\u5173"}`, x, y, 30);
   }
   function drawSensitivitySetting(ctx2, art2, y, sensitivity) {
-    text(ctx2, "\u7075\u654F\u5EA6\uFF1A", CENTER3 - 145, y, 30);
+    text(ctx2, "\u7075\u654F\u5EA6\uFF1A", CENTER4 - 145, y, 30);
     for (const { action, label, x } of SENSITIVITY_OPTIONS) {
       const frame2 = action === sensitivity ? "ui_btn_primary" : "ui_btn_secondary";
       art2.panel(
@@ -7564,8 +7617,8 @@
   function drawControlPanel(ctx2, art2, scheme, autoDoubleJump, sensitivity) {
     const box = controlPanelBox(scheme);
     art2.panel(ctx2, box.x, box.y, box.w, box.h, "ui_pause_panel");
-    text(ctx2, "\u70B9\u9762\u677F\u5916\u5173\u95ED", CENTER3, box.y + box.h + 34, 24, "#ffffff");
-    art2.sprite(ctx2, "txt_controls", CENTER3, 345);
+    text(ctx2, "\u70B9\u9762\u677F\u5916\u5173\u95ED", CENTER4, box.y + box.h + 34, 24, "#ffffff");
+    art2.sprite(ctx2, "txt_controls", CENTER4, 345);
     for (const button of CONTROL_OPTIONS) {
       const frame2 = button.action === scheme ? "ui_btn_primary" : "ui_btn_secondary";
       art2.panel(ctx2, button.x - button.w / 2, button.y - BUTTON_HEIGHT / 2, button.w, BUTTON_HEIGHT, frame2);
@@ -7580,9 +7633,9 @@
     if (gameOverPop && !gameOverPop.done) {
       ctx2.save();
       ctx2.globalAlpha *= gameOverPop.alpha;
-      ctx2.translate(CENTER3, 497);
+      ctx2.translate(CENTER4, 497);
       ctx2.scale(gameOverPop.scale, gameOverPop.scale);
-      ctx2.translate(-CENTER3, -497);
+      ctx2.translate(-CENTER4, -497);
     }
     const layout = scene2 === "clear" && (clear == null ? void 0 : clear.fx) ? resultLayout(
       clearPanelHeight(
@@ -7598,16 +7651,16 @@
       const entrance2 = resultEntrance(clear.fx), centerY = layout.panel.y + layout.panel.h / 2;
       ctx2.save();
       ctx2.globalAlpha = entrance2.alpha;
-      ctx2.translate(CENTER3, centerY);
+      ctx2.translate(CENTER4, centerY);
       ctx2.scale(entrance2.scale, entrance2.scale);
-      ctx2.translate(-CENTER3, -centerY);
+      ctx2.translate(-CENTER4, -centerY);
     }
     if (scene2 === "title") {
       drawTitle(ctx2, art2, titleTime2, scheme, autoDoubleJump, entrance);
     } else if (scene2 === "paused") {
       const panelTop = scheme === "drag" ? 138 : 196, panelBottom = endless ? 926 - ENDLESS_EXIT_SHIFT : 926;
       art2.panel(ctx2, 68, panelTop, 632, panelBottom - panelTop, "ui_pause_panel");
-      art2.sprite(ctx2, "txt_paused", CENTER3, panelTop + 56);
+      art2.sprite(ctx2, "txt_paused", CENTER4, panelTop + 56);
       const { x, y, w } = PAUSE_CONTROL[scheme];
       art2.panel(ctx2, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, "ui_btn_secondary");
       text(ctx2, "\u64CD\u63A7\uFF1A", x - 115, y, 30);
@@ -7619,7 +7672,7 @@
       drawAutoJumpSetting(ctx2, art2, PAUSE_AUTO_JUMP, autoDoubleJump);
       if (!endless) {
         drawDifficultySetting(ctx2, art2, PAUSE_DIFFICULTY, difficulty2);
-        text(ctx2, "\u4E0B\u6B21\u8FDB\u5173\u6216\u91CD\u751F\u751F\u6548", CENTER3, 677, 25);
+        text(ctx2, "\u4E0B\u6B21\u8FDB\u5173\u6216\u91CD\u751F\u751F\u6548", CENTER4, 677, 25);
       }
     } else if (scene2 === "clear" && clear) {
       const { settlement } = clear;
@@ -7629,7 +7682,7 @@
       const friendLine = newFriend === void 0 ? void 0 : clear.friendLine;
       art2.panel(ctx2, 61, 207, 646, (_a6 = layout == null ? void 0 : layout.panel.h) != null ? _a6 : clearPanelHeight(threeButtons, newFriend, friendLine));
       if (clear.fx) drawResultTitle(ctx2, art2, clear.fx, at(276, 297), view);
-      else art2.sprite(ctx2, "txt_clear", CENTER3, at(276, 297));
+      else art2.sprite(ctx2, "txt_clear", CENTER4, at(276, 297));
       const fx = clear.fx, rolling = isScoreRolling(settlement);
       const number = (label, y, size, active = false) => layout ? drawResultNumber(ctx2, label, y, size, layout, active && fx ? rollPulse(fx.time) : 1, active ? ROLL_COLOR : void 0) : text(ctx2, label, 522, y, size);
       art2.sprite(ctx2, "txt_process_score", 221, at(362, 396));
@@ -7643,9 +7696,9 @@
         const popping = pop !== 1, fading = age < ROLL_FX.hintFade;
         if (popping) {
           ctx2.save();
-          ctx2.translate(CENTER3, totalY);
+          ctx2.translate(CENTER4, totalY);
           ctx2.scale(pop, pop);
-          ctx2.translate(-CENTER3, -totalY);
+          ctx2.translate(-CENTER4, -totalY);
         }
         art2.sprite(ctx2, "txt_total", 221, totalY);
         number(String(settlement.total), totalY, 43);
@@ -7656,14 +7709,14 @@
           ctx2.globalAlpha *= clamp01(age / ROLL_FX.hintFade);
         }
         if (!settlement.collectionComplete) {
-          text(ctx2, `\u7ED3\u7B97\u65F6\u6301\u6709 ${EXTRA_LIFE_MEDALS} \u9897\u661F\u661F\u53EF\u83B7 ${CROWN_COLLECTION_COUNT} \u9876\u738B\u51A0`, CENTER3, at(662, 713), 28);
+          text(ctx2, `\u7ED3\u7B97\u65F6\u6301\u6709 ${EXTRA_LIFE_MEDALS} \u9897\u661F\u661F\u53EF\u83B7 ${CROWN_COLLECTION_COUNT} \u9876\u738B\u51A0`, CENTER4, at(662, 713), 28);
         } else if (settlement.crowns < MAX_CROWNS) {
-          text(ctx2, `\u518D\u5FEB\u4E00\u70B9\uFF0C${settlement.crownTimeSeconds} \u79D2\u5185\u8FC7\u5173`, CENTER3, at(662, 713), 28);
+          text(ctx2, `\u518D\u5FEB\u4E00\u70B9\uFF0C${settlement.crownTimeSeconds} \u79D2\u5185\u8FC7\u5173`, CENTER4, at(662, 713), 28);
         }
         if (fading) ctx2.restore();
       }
-      if (clear.fx) drawResultCrowns(ctx2, art2, clear.fx, settlement, CENTER3, at(616, 667));
-      else if (!isScoreRolling(settlement)) drawCrowns(ctx2, art2, shownCrowns(settlement), CENTER3, at(616, 667), 64);
+      if (clear.fx) drawResultCrowns(ctx2, art2, clear.fx, settlement, CENTER4, at(616, 667));
+      else if (!isScoreRolling(settlement)) drawCrowns(ctx2, art2, shownCrowns(settlement), CENTER4, at(616, 667), 64);
       if (newFriend !== void 0) {
         const age = fx ? revealAge(fx, fx.friendAt) : Infinity, k = clamp01(age / FRIEND_POP);
         art2.sprite(ctx2, `ui_char_${newFriend}`, 190, at(920, 872), 60 * easeOutBack(k, 2.4));
@@ -7672,13 +7725,13 @@
           ctx2.globalAlpha *= k;
         }
         art2.sprite(ctx2, `txt_new_friend_${newFriend}`, 412, at(920, 872));
-        if (friendLine) text(ctx2, friendLine, CENTER3, at(978, 942), 28);
+        if (friendLine) text(ctx2, friendLine, CENTER4, at(978, 942), 28);
         if (k < 1) ctx2.restore();
       }
     } else if (scene2 === "gameover") {
       art2.panel(ctx2, 68, 332, 632, 330);
-      art2.sprite(ctx2, "txt_gameover", CENTER3, 438);
-      art2.sprite(ctx2, "txt_try_again", CENTER3, 504);
+      art2.sprite(ctx2, "txt_gameover", CENTER4, 438);
+      art2.sprite(ctx2, "txt_try_again", CENTER4, 504);
     }
     const buttonFx = scene2 === "clear" ? clear == null ? void 0 : clear.fx : void 0;
     const ready = buttonFx && clear ? !isScoreRolling(clear.settlement) && resultCrownsReady(buttonFx, clear.settlement) : true;
@@ -7707,10 +7760,10 @@
   }
   function drawLoading(ctx2, art2, scene2, canRetryLoad = false, canLeaveLoad2 = false) {
     const frame2 = scene2 === "loading" ? "txt_loading" : "txt_load_error";
-    if (scene2 === "error" && canRetryLoad) text(ctx2, "\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5", CENTER3, DESIGN_HEIGHT / 2, 31);
-    else if (art2.hasSprite(frame2)) art2.sprite(ctx2, frame2, CENTER3, DESIGN_HEIGHT / 2);
-    else if (scene2 === "error") text(ctx2, "\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u5C0F\u6E38\u620F", CENTER3, DESIGN_HEIGHT / 2, 31);
-    else text(ctx2, "\u52A0\u8F7D\u4E2D\u2026", CENTER3, DESIGN_HEIGHT / 2, 31);
+    if (scene2 === "error" && canRetryLoad) text(ctx2, "\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5", CENTER4, DESIGN_HEIGHT / 2, 31);
+    else if (art2.hasSprite(frame2)) art2.sprite(ctx2, frame2, CENTER4, DESIGN_HEIGHT / 2);
+    else if (scene2 === "error") text(ctx2, "\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u5C0F\u6E38\u620F", CENTER4, DESIGN_HEIGHT / 2, 31);
+    else text(ctx2, "\u52A0\u8F7D\u4E2D\u2026", CENTER4, DESIGN_HEIGHT / 2, 31);
     if (scene2 === "error" && canRetryLoad) {
       if (art2.hasSprite("ui_btn_primary")) {
         art2.sprite(ctx2, "ui_btn_primary", LOAD_RETRY.x, LOAD_RETRY.y, LOAD_RETRY.w, BUTTON_HEIGHT);
@@ -7728,14 +7781,15 @@
   }
 
   // minigame/src/scenes/perkChoice.ts
-  var CENTER4 = DESIGN_WIDTH / 2;
+  var CENTER5 = DESIGN_WIDTH / 2;
   var CARD_WIDTH = 196;
   var CARD_TOP = 395;
   var CARD_HEIGHT = 233;
   var CARD_GAP = 16;
-  var REROLL = { x: CENTER4 - 112, y: 650, w: 224, h: 62 };
+  var REROLL = { x: CENTER5 - 112, y: 650, w: 224, h: 62 };
+  var MAGNET_REACH = ["\u539F\u6709", "\u5C0F", "\u4E2D", "\u5927"];
   function cardX(index, count) {
-    return CENTER4 + (index - (count - 1) / 2) * (CARD_WIDTH + CARD_GAP);
+    return CENTER5 + (index - (count - 1) / 2) * (CARD_WIDTH + CARD_GAP);
   }
   function inBox(x, y, box) {
     return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
@@ -7744,6 +7798,12 @@
     if (perks.canReroll && inBox(x, y, REROLL)) return "reroll";
     if (y < CARD_TOP || y > CARD_TOP + CARD_HEIGHT) return void 0;
     return perks.offers.find((_, index) => Math.abs(x - cardX(index, perks.offers.length)) <= CARD_WIDTH / 2);
+  }
+  function invincibleSeconds(ticks) {
+    return Number((ticks * TICK_MS / 1e3).toFixed(1));
+  }
+  function springHeightBonus(speed) {
+    return Math.round(100 * ((speed / PERKS.cards.spring.values[0]) ** 2 - 1));
   }
   function perkCopy(perks, id) {
     if (id === "fbStars") return { effect: `+${PERKS.cards[id].values[0]} \u9897\u661F\u661F` };
@@ -7761,19 +7821,17 @@
       case "catcher":
         return { effect: `${change} \u6B21\u6258\u56DE` };
       case "invTime":
-        return { effect: `${change} \u5E27\u65E0\u654C` };
+        return { effect: `\u65E0\u654C ${invincibleSeconds(before)} \u79D2 \u2192 ${invincibleSeconds(after)} \u79D2` };
       case "spring":
-        return { effect: `\u5F39\u901F ${-before} \u2192 ${-after}` };
+        return { effect: `\u5F39\u8DF3\u9AD8\u5EA6 +${springHeightBonus(before)}% \u2192 +${springHeightBonus(after)}%` };
       case "airJump":
-        return { effect: `${change} \u6B21\u8865\u8DF3` };
+        return { effect: `\u6BCF\u4E16\u754C ${change} \u6B21\u8865\u8DF3` };
       case "light":
         return { effect: `\u79FB\u901F ${Math.round(before * 100)}% \u2192 ${Math.round(after * 100)}%` };
       case "magnet":
-        return { effect: `\u8303\u56F4 +${before} \u2192 +${after}` };
-      case "ringCore": {
-        const base = RING_POINTS[0][0];
-        return { effect: `\u6EE1\u5206\u533A \xB1${base + before} \u2192 \xB1${base + after}` };
-      }
+        return { effect: `\u5438\u661F\u8303\u56F4 ${MAGNET_REACH[layer]} \u2192 ${MAGNET_REACH[layer + 1]}` };
+      case "ringCore":
+        return { effect: "\u6EE1\u5206\u533A \u53D8\u5BBD\u4E00\u6863" };
       case "bounty":
         return { effect: `\u649E\u602A\u5206 \xD7${before} \u2192 \xD7${after}` };
       case "frenzy":
@@ -7785,7 +7843,7 @@
   function drawPerkChoice(ctx2, art2, perks) {
     const hasTicket = perks.rerollTickets > 0;
     art2.panel(ctx2, 52, 302, DESIGN_WIDTH - 104, hasTicket ? 435 : 355);
-    text(ctx2, "\u9009\u62E9\u4E00\u5F20\u5361", CENTER4, 350, 39);
+    text(ctx2, "\u9009\u62E9\u4E00\u5F20\u5361", CENTER5, 350, 39);
     perks.offers.forEach((id, index) => {
       const x = cardX(index, perks.offers.length);
       const { name } = perkDefinition(id);
@@ -7793,7 +7851,8 @@
       art2.panel(ctx2, x - CARD_WIDTH / 2, CARD_TOP, CARD_WIDTH, CARD_HEIGHT, "ui_btn_secondary");
       drawPerkIcon(ctx2, art2, id, x, 464, 102);
       text(ctx2, name, x, 532, 27);
-      text(ctx2, effect, x, 569, 21, "#414b74");
+      const effectSize = id === "spring" || id === "invTime" || id === "airJump" ? 18 : 21;
+      text(ctx2, effect, x, 569, effectSize, "#414b74");
       if (cost) text(ctx2, cost, x, 599, 18, "#9a344d");
     });
     if (hasTicket) {
@@ -7803,7 +7862,7 @@
         ctx2.fillStyle = "#e0e4eb";
         ctx2.fillRect(REROLL.x, REROLL.y, REROLL.w, REROLL.h);
       }
-      text(ctx2, "\u6362\u4E00\u6279", CENTER4, REROLL.y + REROLL.h / 2, 28, enabled ? void 0 : "#586175");
+      text(ctx2, "\u6362\u4E00\u6279", CENTER5, REROLL.y + REROLL.h / 2, 28, enabled ? void 0 : "#586175");
     }
   }
 
@@ -7925,7 +7984,7 @@
   var ROW = { x: 128, y: 197, width: 512, height: 54 };
   var ROW_STEP = 62;
   var BACK2 = { x: 254, y: 898, width: 260, height: 70 };
-  var CENTER5 = DESIGN_WIDTH / 2;
+  var CENTER6 = DESIGN_WIDTH / 2;
   function rowBox(index) {
     return { ...ROW, y: ROW.y + index * ROW_STEP };
   }
@@ -7936,16 +7995,16 @@
   }
   function drawStoryList(ctx2, art2, seen, failed) {
     art2.panel(ctx2, 78, 94, 612, 896);
-    text(ctx2, "\u6545\u4E8B", CENTER5, 147, 46);
+    text(ctx2, "\u6545\u4E8B", CENTER6, 147, 46);
     for (const [index, { id, title }] of TITLES.entries()) {
       const { x, y, width, height } = rowBox(index);
       const unlocked = seen.has(id);
       art2.panel(ctx2, x, y, width, height, "ui_btn_secondary");
-      text(ctx2, unlocked ? title : "\uFF1F\uFF1F\uFF1F", CENTER5, y + height / 2, 31, unlocked ? "#171c44" : "#596579");
+      text(ctx2, unlocked ? title : "\uFF1F\uFF1F\uFF1F", CENTER6, y + height / 2, 31, unlocked ? "#171c44" : "#596579");
     }
-    if (failed) text(ctx2, "\u52A0\u8F7D\u5931\u8D25", CENTER5, 852, 29);
+    if (failed) text(ctx2, "\u52A0\u8F7D\u5931\u8D25", CENTER6, 852, 29);
     art2.panel(ctx2, BACK2.x, BACK2.y, BACK2.width, BACK2.height, "ui_btn_secondary");
-    text(ctx2, "\u8FD4\u56DE", CENTER5, BACK2.y + BACK2.height / 2, 33);
+    text(ctx2, "\u8FD4\u56DE", CENTER6, BACK2.y + BACK2.height / 2, 33);
   }
 
   // minigame/src/scenes/characterIntro.ts
@@ -8250,6 +8309,7 @@
   var visible = true;
   var controlPanel = false;
   var soundPanel = false;
+  var endlessEntryOpen = false;
   var titleTime = 0;
   var accumulator = 0;
   var previousTime;
@@ -8440,11 +8500,15 @@
     controls.reset();
     accumulator = 0;
   }
-  function startEndless() {
+  function endlessCharacter() {
     var _a6;
+    return (world == null ? void 0 : world.endless) ? world.character : (_a6 = selection.devCharacter) != null ? _a6 : characters.character;
+  }
+  function startEndless() {
     if (!canPlayEndless(progress)) return;
+    endlessEntryOpen = false;
     powerHint = null;
-    const character = (world == null ? void 0 : world.endless) ? world.character : (_a6 = selection.devCharacter) != null ? _a6 : characters.character;
+    const character = endlessCharacter();
     lastEndlessSeed = nextEndlessSeed(lastEndlessSeed);
     newEndlessRecord = false;
     levelSession = null;
@@ -8497,6 +8561,7 @@
     selection.lockedLevelHint = null;
     selection.lockedCharacterHint = null;
     characterIntro.open = null;
+    endlessEntryOpen = false;
     world = null;
     levelSession = null;
     void audio.setMusic("title");
@@ -8631,7 +8696,7 @@
     } else if (action === "closeRequirements") {
       selection.showFinalRequirements = false;
     } else if (action === "endless") {
-      startEndless();
+      endlessEntryOpen = true;
     } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
       selection.showFinalRequirements = true;
     } else if (typeof action === "number" && !progress[action].unlocked && !selection.unlockAll) {
@@ -8672,6 +8737,17 @@
         return;
       }
       if (active === "select") {
+        if (endlessEntryOpen) {
+          const action3 = endlessEntryActionAt(x / screen.scale, y / screen.scale);
+          if (action3 === "back") {
+            endlessEntryOpen = false;
+            audio.play("ui_back");
+          } else if (action3 === "start") {
+            audio.play("ui_tap");
+            startEndless();
+          }
+          return;
+        }
         if (closeCharacterIntroOutside(characterIntro, x / screen.scale, y / screen.scale)) return;
         const action2 = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, canPlayEndless(progress));
         if (action2 !== void 0) {
@@ -8858,7 +8934,11 @@
         slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : void 0
       });
       const open = characterIntro.open;
-      if (open !== null) drawCharacterIntro(
+      if (endlessEntryOpen) {
+        context.fillStyle = "rgba(23,28,68,0.38)";
+        context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
+        drawEndlessEntry(context, art, endlessCharacter(), endlessBest);
+      } else if (open !== null) drawCharacterIntro(
         context,
         art,
         characterIntro,

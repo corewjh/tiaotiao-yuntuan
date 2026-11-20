@@ -5,7 +5,7 @@ export interface RunModifiers {
   readonly medalLoss: number;
   readonly invincibleTicks: number;
   readonly springSpeed: number;
-  readonly airJumps: number;
+  readonly airJumpCharges: number;
   readonly movementScale: number;
   readonly medalReach: number;
   readonly ringReach: number;
@@ -14,6 +14,7 @@ export interface RunModifiers {
   readonly shieldBlinkTicks: number;
   readonly consumeShield: () => boolean;
   readonly consumeCatcher: () => boolean;
+  readonly consumeAirJump: () => void;
 }
 
 const { cards } = PERKS;
@@ -21,7 +22,7 @@ export const DEFAULT_RUN_MODIFIERS: RunModifiers = Object.freeze({
   medalLoss: cards.keeper.values[0],
   invincibleTicks: cards.invTime.values[0],
   springSpeed: cards.spring.values[0],
-  airJumps: cards.airJump.values[0],
+  airJumpCharges: cards.airJump.values[0],
   movementScale: cards.light.values[0],
   medalReach: cards.magnet.values[0],
   ringReach: cards.ringCore.values[0],
@@ -30,6 +31,7 @@ export const DEFAULT_RUN_MODIFIERS: RunModifiers = Object.freeze({
   shieldBlinkTicks: 0,
   consumeShield: () => false,
   consumeCatcher: () => false,
+  consumeAirJump: () => {},
 });
 
 export function createRunModifiers(perks: PerkRun): RunModifiers {
@@ -37,7 +39,7 @@ export function createRunModifiers(perks: PerkRun): RunModifiers {
     medalLoss: perks.value("keeper") * (perks.layer("frenzy") ? PERKS.frenzyMedalLossMultiplier : 1),
     invincibleTicks: perks.value("invTime"),
     springSpeed: perks.value("spring"),
-    airJumps: perks.value("airJump"),
+    get airJumpCharges() { return perks.airJumpCharges; },
     movementScale: perks.value("light"),
     medalReach: perks.value("magnet"),
     ringReach: perks.value("ringCore"),
@@ -46,5 +48,6 @@ export function createRunModifiers(perks: PerkRun): RunModifiers {
     shieldBlinkTicks: PERKS.shieldBlinkTicks,
     consumeShield: () => perks.consumeShield(),
     consumeCatcher: () => perks.consumeCatcher(),
+    consumeAirJump: () => perks.consumeAirJump(),
   };
 }

@@ -20,6 +20,7 @@ import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import type { KeyEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { drawJoystick, drawSky, drawWorld, HUD_RIGHT, text } from "./render/renderer.ts";
+import { drawEndlessEntry, endlessEntryActionAt } from "./scenes/endlessEntry.ts";
 import { drawEndlessResult, endlessResultActionAt } from "./scenes/endlessResult.ts";
 import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
 import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
@@ -74,6 +75,7 @@ let playedThisSession = false;
 let visible = true;
 let controlPanel = false;
 let soundPanel = false;
+let endlessEntryOpen = false;
 let titleTime = 0;
 let accumulator = 0;
 let previousTime: number | undefined;
@@ -253,10 +255,15 @@ function finishLevel() {
   accumulator = 0;
 }
 
+function endlessCharacter() {
+  return world?.endless ? world.character : selection.devCharacter ?? characters.character;
+}
+
 function startEndless() {
   if (!canPlayEndless(progress)) return;
+  endlessEntryOpen = false;
   powerHint = null;
-  const character = world?.endless ? world.character : selection.devCharacter ?? characters.character;
+  const character = endlessCharacter();
   lastEndlessSeed = nextEndlessSeed(lastEndlessSeed);
   newEndlessRecord = false;
   levelSession = null;
@@ -308,6 +315,7 @@ async function openLevelSelect(showFinalRequirements: boolean) {
   selection.lockedLevelHint = null;
   selection.lockedCharacterHint = null;
   characterIntro.open = null;
+  endlessEntryOpen = false;
   world = null;
   levelSession = null;
   void audio.setMusic("title");
@@ -446,7 +454,7 @@ function chooseStage(action: SelectAction) {
   } else if (action === "closeRequirements") {
     selection.showFinalRequirements = false;
   } else if (action === "endless") {
-    startEndless();
+    endlessEntryOpen = true;
   } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
     selection.showFinalRequirements = true;
   } else if (typeof action === "number" && !progress[action].unlocked && !selection.unlockAll) {
@@ -487,6 +495,17 @@ platform.onTouchStart(({ changedTouches }) => {
       return;
     }
     if (active === "select") {
+      if (endlessEntryOpen) {
+        const action = endlessEntryActionAt(x / screen.scale, y / screen.scale);
+        if (action === "back") {
+          endlessEntryOpen = false;
+          audio.play("ui_back");
+        } else if (action === "start") {
+          audio.play("ui_tap");
+          startEndless();
+        }
+        return;
+      }
       if (closeCharacterIntroOutside(characterIntro, x / screen.scale, y / screen.scale)) return;
       const action = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, canPlayEndless(progress));
       if (action !== undefined) {
@@ -651,7 +670,11 @@ function render(alpha: number) {
     drawLevelSelect(context, art, selection, progress, characters, devBuild, {
       entrance: selectEntrance(entranceTime()), slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : undefined });
     const open = characterIntro.open;
-    if (open !== null) drawCharacterIntro(context, art, characterIntro,
+    if (endlessEntryOpen) {
+      context.fillStyle = "rgba(23,28,68,0.38)";
+      context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
+      drawEndlessEntry(context, art, endlessCharacter(), endlessBest);
+    } else if (open !== null) drawCharacterIntro(context, art, characterIntro,
       selection.unlockAll || characters.unlockedCharacters[open]);
   }
   else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
