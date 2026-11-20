@@ -10,7 +10,7 @@ export function drawCharacterIntro(ctx: CanvasRenderingContext2D, art: Artwork,
   const box = CHARACTER_INTRO_BOX;
   ctx.save();
   ctx.fillStyle = "rgba(23,28,68,0.5)";
-  ctx.fillRect(0, 0, 768, 1024);
+  ctx.fillRect(-1000, -1000, 768 + 2000, 1024 + 2000); // M2.8f G11: cover the whole tall/wide view
   art.panel(ctx, box.x, box.y, box.w, box.h);
   if (unlocked) {
     art.sprite(ctx, `ui_char_${id}`, 384, 335, 112);

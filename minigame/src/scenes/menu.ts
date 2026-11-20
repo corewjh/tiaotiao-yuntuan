@@ -74,6 +74,8 @@ const CONTROL_OPTIONS = [
 ] as const;
 const START: Button = { action: "start", label: "start", x: CENTER, y: 640, w: 334 };
 const LOAD_RETRY: Button = { action: "retry", label: "retry", x: CENTER, y: 632, w: 260 };
+// [本作] M2.8f G1: a failed or stalled Boss load can always go back to level select.
+const LOAD_BACK: Button = { action: "select", label: "back_select", x: CENTER, y: 740, w: 260, secondary: true };
 const GAME_OVER: Button[] = [
   { action: "retry", label: "retry", x: 230, y: 584, w: 254 },
   { action: "select", label: "back_select", x: 538, y: 584, w: 254, secondary: true },
@@ -88,6 +90,12 @@ const PAUSE_BUTTONS: Record<ControlScheme, readonly Button[]> = {
   drag: [{ ...RESUME, y: 277 }, ...PAUSE_EXITS],
   wheel: [RESUME, ...PAUSE_EXITS],
 };
+// [本作] M2.8f G20: endless hides the difficulty row, so its exits move up and the panel shortens.
+const ENDLESS_EXIT_SHIFT = 95;
+const ENDLESS_PAUSE_BUTTONS: Record<ControlScheme, readonly Button[]> = {
+  drag: [{ ...RESUME, y: 277 }, ...PAUSE_EXITS.map(button => ({ ...button, y: button.y - ENDLESS_EXIT_SHIFT }))],
+  wheel: [RESUME, ...PAUSE_EXITS.map(button => ({ ...button, y: button.y - ENDLESS_EXIT_SHIFT }))],
+};
 const MENU_BUTTONS: Partial<Record<Scene, readonly Button[]>> = {
   title: [START], gameover: GAME_OVER,
 };
@@ -98,8 +106,8 @@ export function clearContinuation(levelId: number, progress: CampaignProgress): 
   return next === FINAL_LEVEL_ID && !progress[next].unlocked ? "selectFinalRequirements" : next;
 }
 
-function menuButtons(scene: Scene, clear: ClearMenu | null, scheme: ControlScheme): readonly Button[] {
-  if (scene === "paused") return PAUSE_BUTTONS[scheme];
+function menuButtons(scene: Scene, clear: ClearMenu | null, scheme: ControlScheme, endless = false): readonly Button[] {
+  if (scene === "paused") return (endless ? ENDLESS_PAUSE_BUTTONS : PAUSE_BUTTONS)[scheme];
   if (scene !== "clear" || !clear) return MENU_BUTTONS[scene] ?? [];
   if (typeof clear.continuation === "number") {
     return [
@@ -131,7 +139,8 @@ function sensitivityAt(x: number, y: number, rowY: number) {
 
 export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubbles, controlPanel: boolean,
                          canRetryLoad = false, clear: ClearMenu | null = null,
-                         scheme: ControlScheme = "drag", endless = false, soundPanel = false): Action | undefined {
+                         scheme: ControlScheme = "drag", endless = false, soundPanel = false,
+                         canAbortLoad = false): Action | undefined {
   if (scene === "clear" && clear) {
     const { settlement } = clear;
     if (isScoreRolling(settlement) || (clear.fx ? !resultCrownsReady(clear.fx, settlement)
@@ -143,7 +152,11 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
       if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
       const sensitivity = scheme === "drag" ? sensitivityAt(x, y, TITLE_SENSITIVITY_Y) : undefined;
       if (sensitivity) return sensitivity;
-      return CONTROL_OPTIONS.find(button => inButton(x, y, button))?.action ?? "closeControls";
+      // M2.8f G12: blank taps inside the panel are swallowed; only taps outside it close (like the sound panel).
+      const option = CONTROL_OPTIONS.find(button => inButton(x, y, button))?.action;
+      if (option) return option;
+      const panel = controlPanelBox(scheme);
+      return x >= panel.x && x <= panel.x + panel.w && y >= panel.y && y <= panel.y + panel.h ? undefined : "closeControls";
     }
     if (inBubble(x, y, bubbles.music)) return "music";
     if (inBubble(x, y, bubbles.control)) return "controls";
@@ -153,6 +166,7 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
   }
   if (scene === "playing" && inBubble(x, y, bubbles.pause)) return "pause";
   if (scene === "error" && canRetryLoad && inButton(x, y, LOAD_RETRY)) return LOAD_RETRY.action;
+  if ((scene === "error" && canRetryLoad || scene === "loading" && canAbortLoad) && inButton(x, y, LOAD_BACK)) return LOAD_BACK.action;
   if (scene === "paused") {
     if (inButton(x, y, PAUSE_CONTROL[scheme], PAUSE_CONTROL_HEIGHT)) return "toggleControls";
     const sensitivity = scheme === "drag" ? sensitivityAt(x, y, PAUSE_SENSITIVITY_Y) : undefined;
@@ -160,7 +174,7 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
     if (inButton(x, y, PAUSE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
     if (!endless && inButton(x, y, PAUSE_DIFFICULTY, PAUSE_CONTROL_HEIGHT)) return "toggleDifficulty";
   }
-  return menuButtons(scene, clear, scheme).find(button => inButton(x, y, button))?.action;
+  return menuButtons(scene, clear, scheme, endless).find(button => inButton(x, y, button))?.action;
 }
 
 export function drawBubble(ctx: CanvasRenderingContext2D, art: Artwork, bubble: Bubble, icon: string) {
@@ -257,6 +271,10 @@ function drawSensitivitySetting(ctx: CanvasRenderingContext2D, art: Artwork, y: 
   }
 }
 
+// [本作] M2.8f G13: the chosen option gets an orange dot under it; the other stays muted.
+function selectedMark(ctx: CanvasRenderingContext2D, x: number, y: number, _width: number) {
+  text(ctx, "●", x, y + 24, 11, "#ff9f43");
+}
 export function drawDifficultySetting(ctx: CanvasRenderingContext2D, art: Artwork,
                                       box: ButtonBox, difficulty: Difficulty, height = PAUSE_CONTROL_HEIGHT) {
   art.panel(ctx, box.x - box.w / 2, box.y - height / 2, box.w, height, "ui_btn_secondary");
@@ -264,11 +282,17 @@ export function drawDifficultySetting(ctx: CanvasRenderingContext2D, art: Artwor
   text(ctx, "简单", box.x - 18, box.y, 27, difficulty === "easy" ? "#171c44" : "#596579");
   text(ctx, "/", box.x + 31, box.y, 27);
   text(ctx, "普通", box.x + 80, box.y, 27, difficulty === "normal" ? "#171c44" : "#596579");
+  selectedMark(ctx, box.x + (difficulty === "easy" ? -18 : 80), box.y, 54);
 }
 
+function controlPanelBox(scheme: ControlScheme) {
+  return { x: 114, y: 288, w: 540, h: scheme === "drag" ? 496 : 448 };
+}
 export function drawControlPanel(ctx: CanvasRenderingContext2D, art: Artwork, scheme: ControlScheme,
                                  autoDoubleJump: boolean, sensitivity: DragSensitivity) {
-  art.panel(ctx, 114, 288, 540, scheme === "drag" ? 496 : 448, "ui_pause_panel");
+  const box = controlPanelBox(scheme);
+  art.panel(ctx, box.x, box.y, box.w, box.h, "ui_pause_panel");
+  text(ctx, "点面板外关闭", CENTER, box.y + box.h + 34, 24, "#ffffff"); // M2.8f G25
   art.sprite(ctx, "txt_controls", CENTER, 345);
   for (const button of CONTROL_OPTIONS) {
     const frame = button.action === scheme ? "ui_btn_primary" : "ui_btn_secondary";
@@ -301,8 +325,8 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
   if (scene === "title") {
     drawTitle(ctx, art, titleTime, scheme, autoDoubleJump, entrance);
   } else if (scene === "paused") {
-    const panelTop = scheme === "drag" ? 138 : 196;
-    art.panel(ctx, 68, panelTop, 632, 926 - panelTop, "ui_pause_panel");
+    const panelTop = scheme === "drag" ? 138 : 196, panelBottom = endless ? 926 - ENDLESS_EXIT_SHIFT : 926;
+    art.panel(ctx, 68, panelTop, 632, panelBottom - panelTop, "ui_pause_panel");
     art.sprite(ctx, "txt_paused", CENTER, panelTop + 56);
     const { x, y, w } = PAUSE_CONTROL[scheme];
     art.panel(ctx, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, "ui_btn_secondary");
@@ -310,6 +334,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     text(ctx, "拖动", x - 24, y, 30, scheme === "drag" ? "#171c44" : "#596579");
     text(ctx, "⇄", x + 43, y, 32);
     text(ctx, "轮盘", x + 109, y, 30, scheme === "wheel" ? "#171c44" : "#596579");
+    selectedMark(ctx, x + (scheme === "drag" ? -24 : 109), y, 60);
     if (scheme === "drag") drawSensitivitySetting(ctx, art, PAUSE_SENSITIVITY_Y, sensitivity);
     drawAutoJumpSetting(ctx, art, PAUSE_AUTO_JUMP, autoDoubleJump);
     if (!endless) {
@@ -347,7 +372,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
       if (age < ROLL_FX.shine) drawTotalShine(ctx, age, totalY);
       if (fading) { ctx.save(); ctx.globalAlpha *= clamp01(age / ROLL_FX.hintFade); }
       if (!settlement.collectionComplete) {
-        text(ctx, `结算时持有 ${EXTRA_LIFE_MEDALS} 颗星星可获 ${CROWN_COLLECTION_COUNT} 顶`, CENTER, at(662, 713), 28);
+        text(ctx, `结算时持有 ${EXTRA_LIFE_MEDALS} 颗星星可获 ${CROWN_COLLECTION_COUNT} 顶王冠`, CENTER, at(662, 713), 28);
       } else if (settlement.crowns < MAX_CROWNS) {
         text(ctx, `再快一点，${settlement.crownTimeSeconds} 秒内过关`, CENTER, at(662, 713), 28);
       }
@@ -371,7 +396,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
   }
   const buttonFx = scene === "clear" ? clear?.fx : undefined;
   const ready = buttonFx && clear ? !isScoreRolling(clear.settlement) && resultCrownsReady(buttonFx, clear.settlement) : true;
-  for (const [index, b] of menuButtons(scene, clear, scheme).entries()) {
+  for (const [index, b] of menuButtons(scene, clear, scheme, endless).entries()) {
     const frame = b.action === "start" ? "ui_title_start" : b.secondary ? "ui_btn_secondary" : "ui_btn_primary";
     const style = buttonFx
       ? clearButtonStyle(index, buttonFx.time, ready, revealAge(buttonFx, buttonFx.readyAt), buttonFx.skipped) : null;
@@ -394,13 +419,18 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
 }
 
 export function drawLoading(ctx: CanvasRenderingContext2D, art: Artwork, scene: "loading" | "error",
-                            canRetryLoad = false) {
+                            canRetryLoad = false, canAbortLoad = false) {
   const frame = scene === "loading" ? "txt_loading" : "txt_load_error";
   if (scene === "error" && canRetryLoad) text(ctx, "加载失败，请重试", CENTER, DESIGN_HEIGHT / 2, 31);
   else if (art.hasSprite(frame)) art.sprite(ctx, frame, CENTER, DESIGN_HEIGHT / 2);
   else if (scene === "error") text(ctx, "加载失败，请重新打开小游戏", CENTER, DESIGN_HEIGHT / 2, 31);
+  else text(ctx, "加载中…", CENTER, DESIGN_HEIGHT / 2, 31); // M2.8f G9: atlases not decoded yet
   if (scene === "error" && canRetryLoad) {
     art.sprite(ctx, "ui_btn_primary", LOAD_RETRY.x, LOAD_RETRY.y, LOAD_RETRY.w, BUTTON_HEIGHT);
     art.sprite(ctx, `txt_${LOAD_RETRY.label}`, LOAD_RETRY.x, LOAD_RETRY.y);
+  }
+  if (scene === "error" && canRetryLoad || scene === "loading" && canAbortLoad) {
+    art.sprite(ctx, "ui_btn_secondary", LOAD_BACK.x, LOAD_BACK.y, LOAD_BACK.w, BUTTON_HEIGHT);
+    art.sprite(ctx, `txt_${LOAD_BACK.label}`, LOAD_BACK.x, LOAD_BACK.y);
   }
 }

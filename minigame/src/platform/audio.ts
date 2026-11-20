@@ -41,8 +41,13 @@ export function createAudio() {
   const bgm = platform.createInnerAudioContext();
   bgm.loop = true;
   bgm.volume = 0.55;
-  let musicEnabled = platform.getStorageSync(MUSIC_KEY) !== false;
-  let sfxEnabled = platform.getStorageSync(SFX_KEY) !== false;
+  // M2.8f G26: storage can throw on some clients; fall back to "on" and keep playing.
+  const readFlag = (key: string) => { try { return platform.getStorageSync(key) !== false; } catch { return true; } };
+  const writeFlag = (key: string, value: boolean) => {
+    try { platform.setStorageSync(key, value); } catch (error) { console.warn("保存声音设置失败", error); }
+  };
+  let musicEnabled = readFlag(MUSIC_KEY);
+  let sfxEnabled = readFlag(SFX_KEY);
   let track: Track = "title";
   let foreground = true;
   bgm.onError(() => {});
@@ -99,13 +104,13 @@ export function createAudio() {
     },
     toggleMusic() {
       musicEnabled = !musicEnabled;
-      platform.setStorageSync(MUSIC_KEY, musicEnabled);
+      writeFlag(MUSIC_KEY, musicEnabled);
       if (musicEnabled) void setMusic(track);
       else if (bgm.src) bgm.pause();
     },
     toggleSfx() {
       sfxEnabled = !sfxEnabled;
-      platform.setStorageSync(SFX_KEY, sfxEnabled);
+      writeFlag(SFX_KEY, sfxEnabled);
       if (!sfxEnabled) stopEffects();
     },
     stopEffects,

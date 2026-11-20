@@ -19,7 +19,10 @@ export interface Selection {
   unlockAll: boolean;
   showFinalRequirements: boolean;
   devCharacter: CharacterId | null;
+  /** @deprecated M2.8f G24: never set since locked characters open the intro card; kept for save/test shape. */
   lockedCharacterHint: CharacterId | null;
+  /** M2.8f G8: a tapped locked level shows which stage unlocks it. */
+  lockedLevelHint?: number | null;
 }
 
 type Level = typeof LEVELS[number];
@@ -120,7 +123,7 @@ function drawLevelCard(ctx: CanvasRenderingContext2D, art: Artwork, level: Level
 function drawRequirements(ctx: CanvasRenderingContext2D, art: Artwork, progress: CampaignProgress) {
   const missing = missingFinalCrowns(progress);
   ctx.fillStyle = "rgba(23,28,68,0.55)";
-  ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+  ctx.fillRect(-1000, -1000, DESIGN_WIDTH + 2000, DESIGN_HEIGHT + 2000); // M2.8f G11: whole view
   art.panel(ctx, 62, 180, 644, 652);
   text(ctx, "最终关尚未解锁", CENTER, 253, 43);
   text(ctx, `前 ${LEVELS.length - 1} 关每关至少 ${CROWN_COLLECTION_COUNT} 顶王冠`, CENTER, 315, 30, MUTED);
@@ -142,9 +145,12 @@ function drawCharacters(ctx: CanvasRenderingContext2D, art: Artwork, selection: 
     art.sprite(ctx, open ? `ui_char_${id}` : "ui_char_locked", x, box.y + 41, 64 * portrait);
     art.sprite(ctx, open ? `txt_char_name_${id}` : `txt_char_unlock_${id}`, x, box.y + 84);
   }
-  if (selection.lockedCharacterHint !== null) {
-    art.panel(ctx, CENTER - 158, 199, 316, 47, "ui_btn_secondary");
-    art.sprite(ctx, `txt_char_unlock_${selection.lockedCharacterHint}`, CENTER, 222, 177);
+  if (selection.lockedLevelHint) {
+    const previous = LEVELS.find(level => level.id === selection.lockedLevelHint! - 1);
+    if (previous) {
+      art.panel(ctx, CENTER - 170, 199, 340, 47, "ui_btn_secondary");
+      text(ctx, `通过 ${stageLabel(previous)} 解锁`, CENTER, 222, 26);
+    }
   }
 }
 
