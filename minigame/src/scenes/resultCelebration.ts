@@ -1,5 +1,5 @@
 import type { Settlement } from "../core/types.ts";
-import { clamp01, easeInOut, easeOutBack, easeOutCubic, fxCount, noise } from "../render/celebration.ts";
+import { clamp01, easeOutBack, easeOutCubic, fxCount, noise } from "../render/celebration.ts";
 import type { FxViewport } from "../render/celebration.ts";
 import { RESULT_FX } from "./resultFx.ts";
 import type { ResultFx } from "./resultFx.ts";
@@ -25,8 +25,11 @@ export function resultLayout(panelHeight: number, crownY: number, view: FxViewpo
 export function resultEntrance(fx: Pick<ResultFx, "time" | "cloudEntrance">) {
   const t = clamp01(fx.time / CELEBRATION.panelEntrance);
   return { alpha: t, scale: 0.92 + 0.08 * easeOutBack(t),
-    cloud: fx.cloudEntrance ? 1 + easeInOut(clamp01(fx.time / CELEBRATION.cloudExit)) : 2 };
+    cloud: fx.cloudEntrance ? 1 + easeOutCubic(clamp01(fx.time / CELEBRATION.cloudExit)) : 2 };
 }
+// [本作] TODO(verify): M2.8f F16. The loop is drawn 1200 ms ahead so the first crouch starts ~100 ms
+// after the result appears and the first cheer jump lands with the first crowns, not 1.3 s later.
+export const CHEER_LEAD = 1200;
 export function resultCheerPose(time: number) {
   const t = Math.max(0, time) % CELEBRATION.loop;
   if (t < 1300) return { frame: 3, lift: Math.sin(t / 1300 * Math.PI * 2) * 3, sx: 1, sy: 1 };
@@ -55,7 +58,9 @@ export function resultFireworks(fx: Readonly<ResultFx>, score?: Readonly<Settlem
 }
 export function resultParticleCount(fx: Readonly<ResultFx>, score: Readonly<Settlement>) {
   const rain = fxCount(fx.time < CELEBRATION.rainOpening ? CELEBRATION.particles : CELEBRATION.rainLoop, fx.quality);
-  const sparks = resultFireworks(fx, score).reduce((sum, burst) => sum + fxCount(burst.count, fx.quality), 0);
+  // M2.8f F12: each burst's 100 ms bloom counts as one more element.
+  const sparks = resultFireworks(fx, score).reduce((sum, burst) => sum + fxCount(burst.count, fx.quality)
+    + (fx.time - burst.at < 100 ? 1 : 0), 0);
   const activeCrown = !fx.skipped && fx.crownTime >= 0 && fx.crownTime < score.crowns * RESULT_FX.crownInterval;
   const flashAge = fx.crownTime - 2 * RESULT_FX.crownInterval;
   const flash = !fx.skipped && score.crowns === 3 && flashAge >= 0 && flashAge < RESULT_FX.flash ? 1 : 0;

@@ -128,7 +128,7 @@ id：dandelion、lantern_owl、lotus_bell、conch、gloom_cloud、bubble_whale�
 - 小游戏图标：直接用 `art/style/icon_1024.png` 缩放（已有 144 版 `icon_144.png`），不要重新生成
 - 分享图 `art/share_500x400.jpg` / `minigame/assets/share.jpg`：500×400（5:4），≤128KB；小白团跳跃、云层、新版「跳跳云团」logo，关键内容留在中央安全区，除 logo 不加文字。
 - 朋友圈 `art/share_timeline_400x400.jpg` / `minigame/assets/share_timeline.jpg`：400×400（1:1），≤96KB；使用同一插画中央裁切和新版 logo，供 imageUrl / imagePreviewUrl。
-- M2.8 字标保留 `art/ui_logo.svg` 的站酷快乐体 OFL 字形及 metadata；模型只生成小云点缀。分享插画由内置 image_gen 生成，精确叠入原字标，提示词见 `art/prompts.json`，构图源见 `art/m2.8/share_background.png`。
+- M2.8f 起字标由 `tools/fonts/render_logo.py` 用站酷快乐体（OFL，字体放在 `tools/fonts/`，不进包）重新排字，旧的 `art/ui_logo.svg` 与换色脚本已删除；小云点缀沿用 `art/m2.8/logo_cloud.png`。分享图的 logo 由同一脚本合成。分享插画由内置 image_gen 生成，精确叠入原字标，提示词见 `art/prompts.json`，构图源见 `art/m2.8/share_background.png`。
 
 ## 5. 生成与后处理流程（Codex 执行）
 1. 在 `art/prompts.json` 里为每个素材写一条提示词（风格前缀 + 具体描述 + 尺寸），提示词入库，方便重生成。

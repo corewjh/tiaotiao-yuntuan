@@ -19,7 +19,7 @@ import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, 
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import type { KeyEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
-import { drawJoystick, drawSky, drawWorld, text } from "./render/renderer.ts";
+import { drawJoystick, drawSky, drawWorld, HUD_RIGHT, text } from "./render/renderer.ts";
 import { drawEndlessResult, endlessResultActionAt } from "./scenes/endlessResult.ts";
 import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
 import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
@@ -40,6 +40,8 @@ import { advancePowerHint, powerBannerLayout, powerHintEvent, POWER_HINT, refres
 import type { PowerHint } from "./scenes/powerHint.ts";
 import { drawPowerBanner, drawPowerGlow } from "./render/powerHint.ts";
 import { drawSoundSettings, soundBubbleIcon } from "./scenes/soundSettings.ts";
+import { playOverlays } from "./scenes/playOverlay.ts";
+import { ENTRANCE, pageSlide, panelPop, resultTapBlocked, selectEntrance } from "./scenes/entrance.ts";
 import { clearFxGradients } from "./render/celebration.ts";
 
 configureSharing();
@@ -67,6 +69,7 @@ let world: World | null = null;
 let levelSession: LevelSession | null = null;
 let difficulty: Difficulty = loadDifficulty();
 let retryLevel: number | null = null;
+let playedThisSession = false;
 let visible = true;
 let controlPanel = false;
 let soundPanel = false;
@@ -78,8 +81,18 @@ let story: { playback: StoryPlayback; image: HTMLImageElement; complete: () => v
 let storyReplayFailed = false;
 let victory: Victory | null = null;
 let victoryStill: { canvas: HTMLCanvasElement; player: ReturnType<typeof drawWorld> } | null = null;
+let stillCanvas: HTMLCanvasElement | null = null;
 let resultFx: ResultFx | null = null;
 let powerHint: PowerHint | null = null;
+// M2.8f F18/G4: render-time age of the visible scene; a tap jumps the entrance (never the cooldown).
+let entranceScene: Scene | null = null;
+let sceneAge = 0;
+let entranceSkipped = false;
+let pageFlip: { time: number; direction: number } | null = null;
+// M2.8f G1: bumped when the player leaves a pending level load, so a late Boss download cannot start it.
+let loadToken = 0;
+const LOAD_ABORT_MS = 15000;
+const entranceTime = () => entranceSkipped ? ENTRANCE.done : sceneAge;
 
 function fitCanvas() {
   const { windowWidth, windowHeight, pixelRatio, safeArea } =
@@ -112,16 +125,25 @@ function fitCanvas() {
     const shiftedTop = clearCapsuleY(x + bubble.x * scale - size / 2, y + bubble.y * scale - size / 2, size, size);
     return { ...bubble, y: (shiftedTop + size / 2 - y) / scale };
   }
-  const music = clearCapsule(MUSIC_BUBBLE);
-  const control = clearCapsule(CONTROL_BUBBLE);
-  const storyBubble = clearCapsule(STORY_BUBBLE);
+  // M2.8f G3: the three title bubbles share one row (the lowest any of them needs to clear the capsule).
+  const shifted = [MUSIC_BUBBLE, CONTROL_BUBBLE, STORY_BUBBLE].map(clearCapsule);
+  const rowY = Math.max(...shifted.map(bubble => bubble.y));
+  const [music, control, storyBubble] = shifted.map(bubble => ({ ...bubble, y: rowY }));
+  // When pushed down, the difficulty pill moves left onto the same row instead of covering the logo.
+  const difficultyBox = rowY > MUSIC_BUBBLE.y + 0.5
+    ? { ...DIFFICULTY_BUBBLE, x: STORY_BUBBLE.x - STORY_BUBBLE.size / 2 - 12 - DIFFICULTY_BUBBLE.w / 2, y: rowY }
+    : { ...DIFFICULTY_BUBBLE, y: rowY + 90 };
+  // M2.8f G2: drop the HUD's right metric below the capsule when they overlap.
+  const hudTop = clearCapsuleY(x + HUD_RIGHT.x * scale, y + (HUD_RIGHT.y - HUD_RIGHT.half) * scale,
+    HUD_RIGHT.width * scale, HUD_RIGHT.half * 2 * scale);
+  const hudRightY = (hudTop - y) / scale + HUD_RIGHT.half;
   const storyArea = { x: side, y: top, width: right - side, height: availableHeight };
   const skipWidth = STORY_SKIP.width * scale;
   const skipHeight = STORY_SKIP.height * scale;
   const skipX = right - skipWidth - STORY_SKIP.margin * scale;
   const skipY = clearCapsuleY(skipX, top + STORY_SKIP.margin * scale, skipWidth, skipHeight);
   return { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, story: storyBubble,
-    difficulty: { ...DIFFICULTY_BUBBLE, y: Math.max(music.y, control.y, storyBubble.y) + 90 },
+    difficulty: difficultyBox, hudRightY,
     pause: clearCapsule(PAUSE_BUBBLE), storyArea,
     storySkip: { x: skipX, y: skipY, width: skipWidth, height: skipHeight } };
 }
@@ -167,10 +189,13 @@ async function startLevel(id: number, entry: "enter" | "retry") {
   powerHint = null;
   retryLevel = null;
   controls.reset();
+  playedThisSession = true;
+  const token = ++loadToken;
   const queue = entry === "enter" ? storiesBeforeLevel(id, storySeen) : [];
   if (queue.length) {
     scene = "story";
     await playUnseenStories(queue, storySeen, showStory);
+    if (token !== loadToken) return;
   }
   scene = "loading";
   levelSession = new LevelSession(difficulty);
@@ -178,11 +203,13 @@ async function startLevel(id: number, entry: "enter" | "retry") {
     try {
       await art.loadBoss();
     } catch (error) {
+      if (token !== loadToken) return;
       console.warn("Boss 素材加载失败", error);
       retryLevel = id;
       scene = "error";
       return;
     }
+    if (token !== loadToken) return;
   }
   void audio.setMusic(musicForWorld(selected.world));
   level = selected;
@@ -194,6 +221,15 @@ async function startLevel(id: number, entry: "enter" | "retry") {
   accumulator = 0;
   if (visible) audio.play("jump");
 }
+
+function canAbortLoad() {
+  return scene === "loading" && levelSession !== null && sceneAge >= LOAD_ABORT_MS;
+}
+// Back to Select is offered after a failed Boss load or a stalled one; never when the main assets failed.
+function canLeaveLoad() {
+  return scene === "error" && retryLevel !== null || canAbortLoad();
+}
+let mainLoadFailed = false; // M2.8f G22
 
 function activeScene(): Scene {
   if (victory) return "victory";
@@ -210,6 +246,7 @@ function finishLevel() {
     if (world.settlement.newFriend !== undefined) saveCharacters(characters);
   }
   scene = world.endless?.result ? "endlessResult" : world.result;
+  powerHint = null; // M2.8f G19: never carry a frozen banner or glow onto a result page.
   controls.reset();
   accumulator = 0;
 }
@@ -246,22 +283,35 @@ function clearMenu() {
     friendLine: FRIEND_LINES[level.id], fx: resultFx ?? undefined } : null;
 }
 
+function resumeWorldPage() {
+  const cleared = LEVELS.filter(entry => progress[entry.id].cleared).map(entry => entry.id);
+  if (!cleared.length) return 0;
+  const furthest = Math.max(...cleared);
+  const next = LEVELS.find(entry => entry.id === furthest + 1) ?? LEVELS.find(entry => entry.id === furthest)!;
+  return next.world - 1;
+}
+
 async function openLevelSelect(showFinalRequirements: boolean) {
+  loadToken++;
+  retryLevel = null;
   const ending = scene === "clear" ? storyAfterClear(level.id, storySeen) : undefined;
   if (ending) {
     scene = "story";
     await playUnseenStories([ending], storySeen, showStory);
   }
   scene = "select";
-  selection.page = level.world - 1;
+  // M2.8f G7: before any level this session, open on the world of the stage after the furthest clear.
+  selection.page = playedThisSession ? level.world - 1 : resumeWorldPage();
   selection.showFinalRequirements = showFinalRequirements;
+  selection.lockedLevelHint = null;
   selection.lockedCharacterHint = null;
   characterIntro.open = null;
   world = null;
   levelSession = null;
   void audio.setMusic("title");
-  // Warm up the portrait atlases in the background. Entering a Boss stage still awaits its assets.
-  void art.loadBoss().catch(() => {});
+  // Warm up the portrait atlases in the background once any Boss stage (X-3) is unlocked (M2.8f G17).
+  // Entering a Boss stage still awaits its assets.
+  if (LEVELS.some(entry => entry.kind === "boss" && progress[entry.id].unlocked)) void art.loadBoss().catch(() => {});
 }
 
 function pauseGame() {
@@ -359,6 +409,8 @@ function choose(action: Action) {
     void audio.setMusic("title");
   } else if (action === "retry" && world?.endless) {
     startEndless();
+  } else if (action === "retry" && mainLoadFailed) {
+    loadMainAssets();
   } else {
     const id = action === "retry" ? retryLevel ?? level.id : action;
     void startLevel(id, action === "retry" ? "retry" : "enter");
@@ -367,6 +419,7 @@ function choose(action: Action) {
 
 function chooseStage(action: SelectAction) {
   selection.lockedCharacterHint = null;
+  selection.lockedLevelHint = null;
   if (typeof action === "object") {
     const id = action.character;
     const active = selection.devCharacter ?? characters.character;
@@ -375,16 +428,16 @@ function chooseStage(action: SelectAction) {
       audio.play("ui_tap");
       return;
     }
+    // characterIntroTap only lets an available character through (M2.8f G24 removed the dead locked branch).
     if (selectCharacter(characters, id)) {
       selection.devCharacter = null;
       saveCharacters(characters);
     } else if (selection.unlockAll) {
       selection.devCharacter = id;
-    } else {
-      selection.lockedCharacterHint = id;
     }
   } else if (action === "previous" || action === "next") {
     selection.page += action === "next" ? 1 : -1;
+    pageFlip = { time: 0, direction: action === "next" ? 1 : -1 };
   } else if (action === "unlockAll") {
     selection.unlockAll = !selection.unlockAll;
     if (!selection.unlockAll) selection.devCharacter = null;
@@ -394,6 +447,8 @@ function chooseStage(action: SelectAction) {
     startEndless();
   } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
     selection.showFinalRequirements = true;
+  } else if (typeof action === "number" && !progress[action].unlocked && !selection.unlockAll) {
+    selection.lockedLevelHint = action; // M2.8f G8
   } else {
     choose(action);
     return;
@@ -404,6 +459,9 @@ function chooseStage(action: SelectAction) {
 platform.onTouchStart(({ changedTouches }) => {
   const pressedAt = Date.now();
   const active = activeScene();
+  if (resultTapBlocked(active, sceneAge)) return;
+  entranceSkipped = true;
+  pageFlip = null;
   if (active === "victory" && world) {
     if (victory) requestVictorySkip(victory, world);
     finishLevel();
@@ -441,14 +499,15 @@ platform.onTouchStart(({ changedTouches }) => {
       return;
     }
     const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
-      retryLevel !== null, clearMenu(), controls.scheme, !!world?.endless, soundPanel);
+      retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless, soundPanel, canLeaveLoad());
     if (action) {
       choose(action);
       return;
     }
-    const touchTop = controls.scheme === "drag" ? 0 : screen.height;
-    if (active === "playing" && world && x >= 0 && x <= screen.width
-      && y >= touchTop && y < screen.height + JOYSTICK.area) {
+    // M2.8f G5: drag uses relative motion, so it accepts the whole window (tall-phone bottoms, tablet
+    // margins); the wheel keeps its strip below the design area.
+    const insideWheel = x >= 0 && x <= screen.width && y >= screen.height && y < screen.height + JOYSTICK.area;
+    if (active === "playing" && world && (controls.scheme === "drag" || insideWheel)) {
       controls.start(touch, Date.now(), world.player.x, { design: screen.scale, world: screen.width / VIEW });
     }
   }
@@ -524,6 +583,7 @@ function render(alpha: number) {
   const tone = backgroundTone(endlessWorld === undefined ? level.background : LEVELS[(endlessWorld - 1) * 3].background);
   if (victory && victoryStill) { renderVictoryOverlay(tone); return; }
   const stage = scene === "playing" || scene === "gameover" || victory ? world : null;
+  const overlays = playOverlays(scene, !!world?.paused, !!victory);
   let victoryPlayer: ReturnType<typeof drawWorld> | undefined;
   if (active === "loading" || active === "error") {
     context.fillStyle = "#e1f3fc";
@@ -537,47 +597,62 @@ function render(alpha: number) {
     context.clip();
     context.translate(x, y);
     context.scale(scale, scale);
-    victoryPlayer = drawWorld(context, art, stage, victory ? 1 : stageAlpha, !!victory);
-    if (scene === "playing") drawBubble(context, art, pause, "ui_icon_pause");
+    victoryPlayer = drawWorld(context, art, stage, victory ? 1 : stageAlpha, !!victory, screen.hudRightY);
+    if (overlays.pauseBubble) drawBubble(context, art, pause, "ui_icon_pause");
     context.restore();
-    if (scene === "playing" && controls.scheme === "wheel") {
+    if (overlays.joystick && controls.scheme === "wheel") {
       drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump);
     }
   } else {
     art.cover(context, active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
   }
-  if (stage && powerHint && !victory) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
+  if (stage && powerHint && overlays.glow) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
   if (active === "paused" || active === "clear" || active === "gameover" || active === "endlessResult") {
-    context.fillStyle = "rgba(23,28,68,0.28)";
+    const dim = active === "gameover" || active === "endlessResult" ? panelPop(entranceTime()).alpha : 1;
+    context.fillStyle = `rgba(23,28,68,${0.28 * dim})`;
     context.fillRect(0, 0, windowWidth, windowHeight);
   }
   context.save();
   context.translate(x, y);
   context.scale(scale, scale);
   if (victory) {
-    const frozen = platform.createCanvas();
-    frozen.width = canvas.width; frozen.height = canvas.height;
-    frozen.getContext("2d")!.drawImage(canvas, 0, 0);
+    // M2.8f F20: reuse one offscreen canvas for every victory still instead of allocating a full-screen one each time.
+    stillCanvas ??= platform.createCanvas();
+    const frozen = stillCanvas;
+    if (frozen.width !== canvas.width || frozen.height !== canvas.height) { frozen.width = canvas.width; frozen.height = canvas.height; }
+    const still = frozen.getContext("2d")!;
+    still.setTransform(1, 0, 0, 1, 0, 0);
+    still.clearRect(0, 0, frozen.width, frozen.height);
+    still.drawImage(canvas, 0, 0);
     victoryStill = { canvas: frozen, player: victoryPlayer! };
     context.restore();
     renderVictoryOverlay(tone);
     return;
   }
-  if (stage && powerHint) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2));
-  if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
+  if (stage && powerHint && overlays.banner) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2,
+    Math.max(76, screen.hudRightY + HUD_RIGHT.half)),
+    { x: -x / scale, width: windowWidth / scale });
+  if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null || mainLoadFailed, canLeaveLoad());
   else if (active === "select") {
-    drawLevelSelect(context, art, selection, progress, characters, devBuild);
+    drawLevelSelect(context, art, selection, progress, characters, devBuild, {
+      entrance: selectEntrance(entranceTime()), slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : undefined });
     const open = characterIntro.open;
     if (open !== null) drawCharacterIntro(context, art, characterIntro,
       selection.unlockAll || characters.unlockedCharacters[open]);
   }
   else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
   else if (active === "endlessResult" && world?.endless?.result) {
+    const pop = panelPop(entranceTime());
+    if (!pop.done) {
+      context.save(); context.globalAlpha *= pop.alpha;
+      context.translate(DESIGN_WIDTH / 2, 517); context.scale(pop.scale, pop.scale); context.translate(-DESIGN_WIDTH / 2, -517);
+    }
     drawEndlessResult(context, art, world.endless.result, newEndlessRecord);
+    if (!pop.done) context.restore();
   }
   else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,
     difficulty, controls.dragSensitivity, !!world?.endless,
-    { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale });
+    { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale }, entranceTime());
   if (active === "title") {
     drawBubble(context, art, music, soundBubbleIcon(audio.musicEnabled, audio.sfxEnabled));
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
@@ -659,15 +734,36 @@ function frame(now: number) {
       resultFx.friendPending = false;
     }
   }
+  const shown = activeScene();
+  if (shown !== entranceScene) {
+    entranceScene = shown;
+    sceneAge = 0;
+    entranceSkipped = false;
+  } else sceneAge += elapsed;
+  if (pageFlip) {
+    pageFlip.time += elapsed;
+    if (scene !== "select" || pageFlip.time >= ENTRANCE.slide) pageFlip = null;
+  }
   render(accumulator / TICK_MS);
 }
 
 requestAnimationFrame(frame);
-void art.load().then(() => {
-  scene = "title";
-  void preloadStoryPackage();
-  if (visible) audio.startMusic();
-}).catch((error: unknown) => {
-  scene = "error";
-  console.error(error);
-});
+function loadMainAssets() {
+  mainLoadFailed = false;
+  scene = "loading";
+  void art.load().then(() => {
+    scene = "title";
+    void preloadStoryPackage();
+    if (visible) audio.startMusic();
+  }).catch((error: unknown) => {
+    scene = "error";
+    mainLoadFailed = true; // M2.8f G22: offer Retry instead of "reopen the mini game"
+    console.error(error);
+  });
+}
+loadMainAssets();
+// M2.8f G15: calls/alarms can interrupt audio without onHide; resume the BGM when they end.
+platform.onAudioInterruptionBegin?.(() => audio.stopEffects());
+platform.onAudioInterruptionEnd?.(() => { if (visible) audio.startMusic(); });
+// M2.8f G17: log memory pressure so device tests can correlate it with atlas warm-up.
+platform.onMemoryWarning?.(result => console.warn("内存告警", result?.level));

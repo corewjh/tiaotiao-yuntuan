@@ -118,16 +118,25 @@ export function drawCrowns(ctx: CanvasRenderingContext2D, art: Artwork, lit: num
   }
 }
 
-function campaignHud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number) {
+// [本作] TODO(verify) M2.8f G2: on short phones the WeChat capsule covers the HUD's right end; the
+// time (or endless height) then drops just below the capsule on its own translucent pill.
+export const HUD_RIGHT = { x: 590, width: 140, y: 45, half: 24 } as const;
+function rightPill(ctx: CanvasRenderingContext2D, rightY: number) {
+  if (rightY === HUD_RIGHT.y) return;
+  ctx.fillStyle = "rgba(255,255,255,0.78)";
+  ctx.fillRect(HUD_RIGHT.x, rightY - HUD_RIGHT.half, HUD_RIGHT.width, HUD_RIGHT.half * 2);
+}
+function campaignHud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number, rightY: number) {
   const metrics = [
-    { icon: "ui_icon_medal", value: String(world.medals), x: 150, color: INK },
-    { icon: "ui_icon_life", value: String(world.lives), x: 280, color: INK },
+    { icon: "ui_icon_medal", value: String(world.medals), x: 150, y: 45, color: INK },
+    { icon: "ui_icon_life", value: String(world.lives), x: 280, y: 45, color: INK },
     { icon: "ui_icon_time", value: `${Math.floor(world.seconds / 60)}:${String(world.seconds % 60).padStart(2, "0")}`,
-      x: 650, color: world.seconds < WARNING_SECONDS ? "#a22949" : INK },
+      x: 650, y: rightY, color: world.seconds < WARNING_SECONDS ? "#a22949" : INK },
   ];
-  for (const { icon, value, x, color } of metrics) {
-    art.sprite(ctx, icon, x - 38, 45, 44);
-    text(ctx, value, x + 30, 45, 31, color);
+  rightPill(ctx, rightY);
+  for (const { icon, value, x, y, color } of metrics) {
+    art.sprite(ctx, icon, x - 38, y, 44);
+    text(ctx, value, x + 30, y, 31, color);
   }
   art.sprite(ctx, "txt_score", 399, 45);
   text(ctx, String(world.score), 506, 45, 29);
@@ -156,7 +165,7 @@ function campaignHud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonl
   ctx.restore();
 }
 
-function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number) {
+function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number, rightY: number = HUD_RIGHT.y) {
   ctx.fillStyle = "rgba(255,255,255,0.78)";
   ctx.fillRect(0, 0, DESIGN_WIDTH, 76);
   if (world.endless) {
@@ -164,9 +173,10 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
     text(ctx, String(world.medals), 180, 45, 31);
     art.sprite(ctx, "txt_score", 300, 45);
     text(ctx, String(world.endless.score(world.score)), 410, 45, 29);
-    text(ctx, `${endlessHeight(world.player.y)} 米`, 630, 45, 31);
+    rightPill(ctx, rightY);
+    text(ctx, `${endlessHeight(world.player.y)} 米`, 630, rightY, 31);
   } else {
-    campaignHud(ctx, art, world, camera);
+    campaignHud(ctx, art, world, camera, rightY);
   }
   const remaining = world.player.invincible;
   if (remaining > 0) {
@@ -202,7 +212,7 @@ export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Read
 }
 
 export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>,
-                          alpha: number, hidePlayer = false) {
+                          alpha: number, hidePlayer = false, hudRightY: number = HUD_RIGHT.y) {
   const camera = tween(world.previousCamera, world.camera, alpha);
 
   const p = world.player;
@@ -240,7 +250,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     ctx.restore();
   }
   effects(ctx, art, world, alpha);
-  hud(ctx, art, world, camera);
+  hud(ctx, art, world, camera, hudRightY);
   if (boss && world.arena?.phase === "fight" && !boss.exited) drawBossHealth(ctx, art, boss);
   return { x, y, frame: playerSprite(p, world.tick), facing: p.facing,
     invincible: p.invincible > 0 && p.state !== "dead" };

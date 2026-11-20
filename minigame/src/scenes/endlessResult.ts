@@ -1,4 +1,5 @@
 import type { EndlessSettlement } from "../core/endlessRun.ts";
+import type { EndlessBest } from "../core/endlessProgress.ts";
 import { DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
 import { text } from "../render/renderer.ts";
@@ -14,10 +15,12 @@ export function endlessResultActionAt(x: number, y: number) {
 }
 
 export function drawEndlessResult(ctx: CanvasRenderingContext2D, art: Artwork,
-                                  result: EndlessSettlement, newRecord: boolean) {
+                                  result: EndlessSettlement, newRecord: boolean, best?: EndlessBest | null) {
   art.panel(ctx, 68, 255, 632, 525);
   text(ctx, "无尽结算", CENTER, 323, 46);
-  text(ctx, newRecord ? "新纪录" : "本局未刷新纪录", CENTER, 393, 27, newRecord ? "#a75225" : "#495678");
+  // M2.8f G18: without a new record, show the standing best as the next target.
+  text(ctx, newRecord ? "新纪录" : best ? `本局未刷新纪录 · 最佳 ${best.score} 分 / ${best.height} 米` : "本局未刷新纪录",
+    CENTER, 393, 27, newRecord ? "#a75225" : "#495678");
   const stats = [
     { label: "分数", value: String(result.score), y: 463, size: 44 },
     { label: "高度", value: `${result.height} 米`, y: 534, size: 34 },

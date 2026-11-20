@@ -3,11 +3,18 @@
  * Platforms/rings are audited at their authored coordinates; enemy damage,
  * moving/vanishing schedules, invincibility and character powers are excluded.
  * A finite bitset graph preserves reachable integer x, coast speed and tick parity.
+ *
+ * [本作] TODO(verify) M2.8f adds a camera model (on by default): the camera only moves up
+ * (world.ts: camera = min(camera, feet - VIEW * CAMERA_LINE), never above cameraTop), objects below it
+ * are discarded exactly like core/objects.ts advanceObject, and the player dies below camera + VIEW +
+ * DEATH_MARGIN. Each jump starts from the most optimistic camera its source allows, so a star reported
+ * unreachable here really cannot be collected; `--geometry` restores the M2.8e camera-free audit.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { CHARACTER, COAST_DECAY, COAST_INTERVAL, GRAVITY, JUMP, LAND_BASE, LAND_WINDOW,
-  MARKER, OBJECT, PLATFORM_OFFSET, RUN, UNDERSIDE_BUFFER, VIEW, WALK } from "../../minigame/src/core/constants.ts";
+import { CAMERA_LINE, CHARACTER, CHECKPOINT_CAMERA_LINE, COAST_DECAY, COAST_INTERVAL, DEATH_MARGIN, GRAVITY, JUMP,
+  LAND_BASE, LAND_WINDOW, MARKER, OBJECT, ORIGINAL_HEIGHT, PLATFORM_OFFSET, RUN, UNDERSIDE_BUFFER, VIEW, WALK }
+  from "../../minigame/src/core/constants.ts";
 import { objectBox } from "../../minigame/src/core/objects.ts";
 import { playerBox, playerDamageBox, spawnPlayer, startBounce, stepPlayer } from "../../minigame/src/core/player.ts";
 import { NO_INPUT } from "../../minigame/src/core/types.ts";
@@ -74,7 +81,31 @@ export const FLIGHTS = Object.fromEntries((["rise", "spring", "boost"] as const)
   return [kind, [...unique.values()]];
 })) as Record<Kind, Frame[][]>;
 
-export function auditLevel(level: ReachLevel): ReachReport {
+// core/objects.ts advanceObject: discarded once below the camera (bottom margin 0 for audits).
+const discarded = (objectY: number, camera: number) =>
+  Math.floor(objectY * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW) > ORIGINAL_HEIGHT;
+
+/** M2.8f: heights (ring.y - star.y) a star collects on a straight boost rise from that ring (no double jump).
+ * Heights missing from this set are the boost "dead zone": the ring snaps the player in the same tick,
+ * and the next rising frames skip past the star. Uses the same rising window as auditLevel's collect. */
+export function straightBoostHeights(limit = 220) {
+  const medal = objectBox(OBJECT.medal).height, box = playerBox({ ...spawnPlayer(0, 0), state: "boost", age: 0 });
+  const frames = [{ y: -LAND_BASE, height: box.height, rising: true },
+    ...FLIGHTS.boost[0].map(f => ({ y: -LAND_BASE + f.y, height: f.height, rising: f.rising }))];
+  const heights = new Set<number>();
+  for (let dy = 0; dy <= limit; dy++) {
+    const starY = -dy;
+    if (frames.some(f => f.rising && starY > f.y - f.height - medal && starY < f.y - f.height + UNDERSIDE_BUFFER)) heights.add(dy);
+  }
+  return heights;
+}
+
+export interface AuditOptions { camera?: boolean }
+export function auditLevel(level: ReachLevel, options: AuditOptions = {}): ReachReport {
+  const cameraModel = options.camera ?? true;
+  const cameraTop = Math.max(0, Math.min(...level.rows.map(([, y]) => y)) - VIEW);
+  const follow = (camera: number, feet: number) => Math.max(cameraTop, Math.min(camera, feet - VIEW * CAMERA_LINE));
+  const gone = (objectY: number, camera: number) => cameraModel && discarded(objectY, camera);
   const geometry: Geom[] = level.rows.map(([x, y, type, param], row) => ({ row, x, y, type, param }))
     .filter(obj => obj.type <= OBJECT.boost || obj.type === OBJECT.medal)
     .map(obj => ({ ...obj, ...objectBox(obj.type), masks: new Map() }));
@@ -107,10 +138,10 @@ export function auditLevel(level: ReachLevel): ReachReport {
     for (let y = Math.floor(low) + 1; y < high; y++) result.push(...table.get(y) ?? []);
     return result.sort((a, b) => a.row - b.row);
   }
-  function collect(bits: bigint, y: number, height: number, halfWidth: number, rising: boolean, mode: Mode) {
+  function collect(bits: bigint, y: number, height: number, halfWidth: number, rising: boolean, mode: Mode, camera: number) {
     const candidates = rising ? near(starY, y - height - objectBox(OBJECT.medal).height, y - height + UNDERSIDE_BUFFER)
       : near(starY, y - LAND_WINDOW, y);
-    for (const star of candidates) if (bits & mask(star, halfWidth)) {
+    for (const star of candidates) if (!gone(star.y, camera) && (bits & mask(star, halfWidth))) {
       const set = modes.get(star.row) ?? new Set<Mode>(); set.add(mode); modes.set(star.row, set);
     }
   }
@@ -121,14 +152,18 @@ export function auditLevel(level: ReachLevel): ReachReport {
     source.done = [...source.incoming];
     const obj = byRow.get(source.row)!, kind: Kind = obj.type === OBJECT.boost ? "boost" : obj.type === OBJECT.spring ? "spring" : "rise";
     const origin = obj.y + (source.spawn ? LAND_BASE : kind === "boost" ? -LAND_BASE : PLATFORM_OFFSET + LAND_BASE);
+    // Most optimistic camera at this source: the spawn framing, else the follow line through the take-off feet.
+    const startCamera = source.spawn ? Math.max(cameraTop, origin - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE)
+      : follow(Infinity, origin);
     if (kind === "boost") {
       const box = playerBox({ ...spawnPlayer(0, 0), state: "boost", age: 0 });
-      collect(union(delta), origin, box.height, box.width >> 1, true, "boost");
+      collect(union(delta), origin, box.height, box.width >> 1, true, "boost", startCamera);
     }
     for (const flight of FLIGHTS[kind]) {
-      let states = [...delta];
+      let states = [...delta], camera = startCamera;
       for (let t = 0; t < flight.length; t++) {
         const f = flight[t], y = origin + f.y, phase = (source.phase + t + 1) % COAST_INTERVAL;
+        if (cameraModel && y > camera + VIEW + DEATH_MARGIN) break;
         const cacheKey = `${phase}:${states.join(",")}`;
         let advanced = horizontalCache.get(cacheKey);
         if (!advanced) {
@@ -141,6 +176,7 @@ export function auditLevel(level: ReachLevel): ReachReport {
         const candidates = f.state === "fall" ? near(terrainY, y - LAND_WINDOW, y)
           : f.rising ? near(terrainY, head - Math.max(objectBox(OBJECT.boost).height, objectBox(OBJECT.spike).height), head + UNDERSIDE_BUFFER) : [];
         for (const target of candidates) {
+          if (gone(target.y, camera)) continue;
           let hitMask = 0n, destination = false;
           if (f.state === "fall" && target.type <= OBJECT.spring) {
             hitMask = mask(target, quarter); destination = true;
@@ -160,7 +196,8 @@ export function auditLevel(level: ReachLevel): ReachReport {
         }
         const bits = union(states);
         if (bits && (f.rising || f.state === "fall")) collect(bits, y, f.height, f.width >> 1,
-          f.rising, kind === "rise" ? f.doubled ? "double" : "ordinary" : kind);
+          f.rising, kind === "rise" ? f.doubled ? "double" : "ordinary" : kind, camera);
+        camera = follow(camera, y);
         if (!bits || y < goal) break;
       }
     }
@@ -175,9 +212,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (key: string) => { const at = process.argv.indexOf(key); return at < 0 ? undefined : process.argv[at + 1]; };
   const data = JSON.parse(readFileSync(arg("--input") ?? new URL("../../data/levels24.json", import.meta.url), "utf8"));
   const ids = arg("--levels")?.split(",").map(Number) ?? [...TARGET_IDS];
+  const camera = !process.argv.includes("--geometry");
   const reports: ReachReport[] = [];
   for (const id of ids) {
-    const report = auditLevel(data.levels.find((level: ReachLevel) => level.id === id)); reports.push(report);
+    const report = auditLevel(data.levels.find((level: ReachLevel) => level.id === id), { camera }); reports.push(report);
     process.stdout.write(`Level ${id}: ${report.reachable}/${report.total}; unreachable ${JSON.stringify(report.unreachable)}; sources ${report.sources}\n`);
   }
   if (arg("--json")) writeFileSync(arg("--json")!, JSON.stringify({ physics: { JUMP, GRAVITY, WALK, RUN, COAST_DECAY, COAST_INTERVAL }, reports }, null, 2) + "\n");
