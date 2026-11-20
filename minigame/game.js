@@ -6310,14 +6310,36 @@
   }
 
   // minigame/src/render/victory.ts
+  var CHEER_IDLE = { breath: 200, crouch: 70, rise: 130, fall: 130, land: 120, hop: 30, sway: 3 };
   function cheerPose(time, lift = 90) {
     const t = Math.max(0, time);
     if (t < 150) return { frame: 0, lift: 0, sx: 1, sy: 1 };
     if (t < 450) return { frame: 1, lift: lift * easeOutCubic((t - 150) / 300), sx: 1, sy: 1 };
     if (t < 700) return { frame: 2, lift, sx: 1, sy: 1 };
     if (t < 900) return { frame: 2, lift: lift * (1 - ((t - 700) / 200) ** 2), sx: 1, sy: 1 };
-    const squash = 1 - clamp01((t - 900) / 150);
-    return { frame: 3, lift: 0, sx: 1 + 0.12 * squash, sy: 1 - 0.1 * squash };
+    if (t < 1050) {
+      const squash = 1 - clamp01((t - 900) / 150);
+      return { frame: 3, lift: 0, sx: 1 + 0.12 * squash, sy: 1 - 0.1 * squash };
+    }
+    const { breath, crouch, rise, fall, land: land2, hop, sway } = CHEER_IDLE;
+    let k = t - 1050;
+    if (k < breath) return { frame: 3, lift: Math.sin(k / breath * Math.PI) * sway, sx: 1, sy: 1 };
+    k -= breath;
+    if (k < crouch) {
+      const d = Math.sin(k / crouch * Math.PI);
+      return { frame: 0, lift: 0, sx: 1 + 0.05 * d, sy: 1 - 0.05 * d };
+    }
+    k -= crouch;
+    if (k < rise) return { frame: 1, lift: hop * easeOutCubic(k / rise), sx: 1, sy: 1 };
+    k -= rise;
+    if (k < fall) return { frame: 2, lift: hop * (1 - (k / fall) ** 2), sx: 1, sy: 1 };
+    k -= fall;
+    if (k < land2) {
+      const squash = 1 - clamp01(k / land2);
+      return { frame: 3, lift: 0, sx: 1 + 0.06 * squash, sy: 1 - 0.05 * squash };
+    }
+    k -= land2;
+    return { frame: 3, lift: Math.sin(k / 650 * Math.PI * 2) * sway, sx: 1, sy: 1 };
   }
   function drawCheer(ctx2, art2, character, pose, x, y, width) {
     ctx2.save();
@@ -6342,6 +6364,33 @@
       x: x0 + (CHEER_STAGE.x - x0) * k,
       y: y0 + (CHEER_STAGE.y - y0) * k,
       width: CHEER_STAGE.startWidth + (CHEER_STAGE.width - CHEER_STAGE.startWidth) * k
+    };
+  }
+  var CANNON = {
+    drag: 6,
+    terminal: 150,
+    rise: 560,
+    riseSpread: 300,
+    reach: 260,
+    reachSpread: 260,
+    sway: 18,
+    puff: 120,
+    edge: 30,
+    base: 60
+  };
+  function cannonOrigin(side, view) {
+    return { x: side ? view.x + view.width - CANNON.edge : view.x + CANNON.edge, y: view.y + view.height - CANNON.base };
+  }
+  function cannonPiece(id, side, seconds, view) {
+    const s = Math.max(0, seconds), k = CANNON.drag, burst = (1 - Math.exp(-k * s)) / k, scale = view.height / 1024;
+    const origin = cannonOrigin(side, view);
+    const reach = (CANNON.reach + noise(id) * CANNON.reachSpread) * k;
+    const rise = (CANNON.rise + noise(id + 80) * CANNON.riseSpread) * scale * k;
+    const terminal = CANNON.terminal * scale * (0.7 + 0.6 * noise(id + 40));
+    const sway = Math.sin(s * 2.2 + id) * CANNON.sway * Math.min(1, s * 2);
+    return {
+      x: origin.x + (side ? -1 : 1) * reach * burst + sway,
+      y: origin.y + terminal * s - (rise + terminal) * burst
     };
   }
   function victoryTitle(cue) {
@@ -6416,14 +6465,19 @@
       }
     }
     const seconds = (t - 500) / 1e3;
-    if (seconds >= 0) for (let side = 0; side < 2; side++) {
-      for (let i = 0; i < fxCount(VICTORY.particles, cue.quality); i++) {
-        const id = i + side * VICTORY.particles, sign = side ? -1 : 1;
-        const dragX = (1 - Math.exp(-0.7 * seconds)) / 0.7, dragY = (1 - Math.exp(-0.5 * seconds)) / 0.5;
-        const x = (side ? 738 : 30) + sign * (230 + noise(id) * 210) * dragX;
-        const heightScale = view.height / 1024;
-        const y = view.y + view.height - 60 - (950 + noise(id + 80) * 220) * heightScale * dragY + 200 * heightScale * seconds ** 2;
-        drawConfetti(ctx2, id, x, y, seconds, 0.9);
+    if (seconds >= 0) {
+      if (t < 500 + CANNON.puff) for (let side = 0; side < 2; side++) {
+        const puff = (t - 500) / CANNON.puff, origin = cannonOrigin(side, view);
+        ctx2.save();
+        ctx2.globalAlpha = 0.8 * (1 - puff);
+        art2.sprite(ctx2, "fx_dust", origin.x, origin.y - 10, 90 + 70 * puff);
+        ctx2.restore();
+      }
+      for (let side = 0; side < 2; side++) {
+        for (let i = 0; i < fxCount(VICTORY.particles, cue.quality); i++) {
+          const id = i + side * VICTORY.particles, piece = cannonPiece(id, side, seconds, view);
+          drawConfetti(ctx2, id, piece.x, piece.y, seconds, 0.9);
+        }
       }
     }
     drawCloudCurtain(ctx2, view, victoryCloudProgress(cue));
