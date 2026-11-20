@@ -58,7 +58,9 @@ export function resultFireworks(fx: Readonly<ResultFx>, score?: Readonly<Settlem
 }
 export function resultParticleCount(fx: Readonly<ResultFx>, score: Readonly<Settlement>) {
   const rain = fxCount(fx.time < CELEBRATION.rainOpening ? CELEBRATION.particles : CELEBRATION.rainLoop, fx.quality);
-  const sparks = resultFireworks(fx, score).reduce((sum, burst) => sum + fxCount(burst.count, fx.quality), 0);
+  // M2.8f F12: each burst's 100 ms bloom counts as one more element.
+  const sparks = resultFireworks(fx, score).reduce((sum, burst) => sum + fxCount(burst.count, fx.quality)
+    + (fx.time - burst.at < 100 ? 1 : 0), 0);
   const activeCrown = !fx.skipped && fx.crownTime >= 0 && fx.crownTime < score.crowns * RESULT_FX.crownInterval;
   const flashAge = fx.crownTime - 2 * RESULT_FX.crownInterval;
   const flash = !fx.skipped && score.crowns === 3 && flashAge >= 0 && flashAge < RESULT_FX.flash ? 1 : 0;

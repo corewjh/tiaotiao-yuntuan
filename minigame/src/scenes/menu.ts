@@ -9,11 +9,12 @@ import type { DragSensitivity } from "../input/drag.ts";
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
-import { resultCrownsReady } from "./resultFx.ts";
+import { resultCrownsReady, revealAge } from "./resultFx.ts";
 import type { ResultFx } from "./resultFx.ts";
-import { drawResultBackdrop, drawResultCharacter, drawResultCrowns, drawResultNumber, drawResultTitle } from "../render/resultFx.ts";
+import { drawResultBackdrop, drawResultCharacter, drawResultCrowns, drawResultNumber, drawResultTitle, drawTotalShine,
+  ROLL_COLOR, ROLL_FX, rollPulse, totalPop } from "../render/resultFx.ts";
 import { resultEntrance, resultLayout } from "./resultCelebration.ts";
-import { DEFAULT_FX_VIEW, drawCloudCurtain } from "../render/celebration.ts";
+import { clamp01, DEFAULT_FX_VIEW, drawCloudCurtain, easeOutBack } from "../render/celebration.ts";
 import type { FxViewport } from "../render/celebration.ts";
 import { soundSettingsActionAt } from "./soundSettings.ts";
 import type { SoundAction } from "./soundSettings.ts";
@@ -48,6 +49,7 @@ interface ButtonBox { x: number; y: number; w: number }
 interface Button extends ButtonBox { action: Action; label: string; secondary?: boolean }
 const CENTER = DESIGN_WIDTH / 2;
 const BUTTON_HEIGHT = 92;
+const FRIEND_POP = 250;
 const PAUSE_CONTROL_HEIGHT = 76;
 const PAUSE_CONTROL: Record<ControlScheme, ButtonBox> = {
   drag: { x: CENTER, y: 365, w: 396 },
@@ -318,29 +320,43 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     art.panel(ctx, 61, 207, 646, layout?.panel.h ?? clearPanelHeight(threeButtons, newFriend, friendLine));
     if (clear.fx) drawResultTitle(ctx, art, clear.fx, at(276, 297), view);
     else art.sprite(ctx, "txt_clear", CENTER, at(276, 297));
-    const number = (label: string, y: number, size: number) => layout ? drawResultNumber(ctx, label, y, size, layout)
+    const fx = clear.fx, rolling = isScoreRolling(settlement);
+    const number = (label: string, y: number, size: number, active = false) => layout
+      ? drawResultNumber(ctx, label, y, size, layout, active && fx ? rollPulse(fx.time) : 1, active ? ROLL_COLOR : undefined)
       : text(ctx, label, 522, y, size);
     art.sprite(ctx, "txt_process_score", 221, at(362, 396));
     number(String(settlement.processScore), at(362, 396), 33);
     art.sprite(ctx, "txt_medal_bonus", 221, at(424, 462));
-    number(`${settlement.shownMedals} × ${MEDAL_POINTS}`, at(424, 462), 33);
+    number(`${settlement.shownMedals} × ${MEDAL_POINTS}`, at(424, 462), 33, settlement.shownMedals < settlement.medals);
     art.sprite(ctx, "txt_time_bonus", 221, at(486, 528));
-    number(String(settlement.shownTimeBonus), at(486, 528), 33);
-    if (!isScoreRolling(settlement)) {
-      art.sprite(ctx, "txt_total", 221, at(558, 609));
-      number(String(settlement.total), at(558, 609), 43);
+    number(String(settlement.shownTimeBonus), at(486, 528), 33, settlement.shownTimeBonus > settlement.timeBonus);
+    if (!rolling) {
+      const age = fx ? revealAge(fx, fx.rolledAt) : Infinity, totalY = at(558, 609), pop = totalPop(age);
+      // Only a natural reveal animates; a fast-forward or plain menu draw uses no extra canvas state.
+      const popping = pop !== 1, fading = age < ROLL_FX.hintFade;
+      if (popping) { ctx.save(); ctx.translate(CENTER, totalY); ctx.scale(pop, pop); ctx.translate(-CENTER, -totalY); }
+      art.sprite(ctx, "txt_total", 221, totalY);
+      number(String(settlement.total), totalY, 43);
+      if (popping) ctx.restore();
+      if (age < ROLL_FX.shine) drawTotalShine(ctx, age, totalY);
+      if (fading) { ctx.save(); ctx.globalAlpha *= clamp01(age / ROLL_FX.hintFade); }
       if (!settlement.collectionComplete) {
         text(ctx, `结算时持有 ${EXTRA_LIFE_MEDALS} 颗星星可获 ${CROWN_COLLECTION_COUNT} 顶`, CENTER, at(662, 713), 28);
       } else if (settlement.crowns < MAX_CROWNS) {
         text(ctx, `再快一点，${settlement.crownTimeSeconds} 秒内过关`, CENTER, at(662, 713), 28);
       }
+      if (fading) ctx.restore();
     }
     if (clear.fx) drawResultCrowns(ctx, art, clear.fx, settlement, CENTER, at(616, 667));
     else if (!isScoreRolling(settlement)) drawCrowns(ctx, art, shownCrowns(settlement), CENTER, at(616, 667), 64);
     if (newFriend !== undefined) {
-      art.sprite(ctx, `ui_char_${newFriend}`, 190, at(920, 872), 60);
+      // [本作] TODO(verify): M2.8f F15 portrait pops 0 -> 1.15 -> 1 and the copy fades in over 250 ms.
+      const age = fx ? revealAge(fx, fx.friendAt) : Infinity, k = clamp01(age / FRIEND_POP);
+      art.sprite(ctx, `ui_char_${newFriend}`, 190, at(920, 872), 60 * easeOutBack(k, 2.4));
+      if (k < 1) { ctx.save(); ctx.globalAlpha *= k; }
       art.sprite(ctx, `txt_new_friend_${newFriend}`, 412, at(920, 872));
       if (friendLine) text(ctx, friendLine, CENTER, at(978, 942), 28);
+      if (k < 1) ctx.restore();
     }
   } else if (scene === "gameover") {
     art.panel(ctx, 68, 332, 632, 330);
