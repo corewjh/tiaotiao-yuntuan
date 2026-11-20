@@ -1,5 +1,6 @@
 import { ENDLESS, PERKS, VIEW } from "./constants.ts";
 import { EndlessLayout } from "./endless.ts";
+import { effectiveEndlessTier, EndlessGenerator, endlessWorldAtHeight } from "./endlessGen.ts";
 import { LEVELS } from "./levels.ts";
 import { createObjects, isEnemy } from "./objects.ts";
 import { PerkRun } from "./perks.ts";
@@ -17,7 +18,10 @@ export interface EndlessSettlement {
   readonly medals: number;
 }
 
-export interface EndlessRunOptions extends PerkRunOptions { readonly perks?: boolean }
+export interface EndlessRunOptions extends PerkRunOptions {
+  readonly perks?: boolean;
+  readonly runtimeLayout?: boolean;
+}
 
 export function endlessHeight(y: number) {
   return Math.floor(Math.max(0, -y) / ENDLESS.unitsPerMeter);
@@ -25,7 +29,7 @@ export function endlessHeight(y: number) {
 
 export class EndlessRun {
   readonly seed: number;
-  private readonly layout: EndlessLayout;
+  private readonly layout: EndlessLayout | EndlessGenerator;
   private readonly onEndlessDeath?: (result: EndlessSettlement) => void;
   private readonly pieces: PiecePosition[] = [];
   private highestY = 0;
@@ -35,7 +39,7 @@ export class EndlessRun {
 
   constructor(seed: number, onEndlessDeath?: (result: EndlessSettlement) => void, options?: EndlessRunOptions) {
     this.seed = seed;
-    this.layout = new EndlessLayout(seed);
+    this.layout = options?.runtimeLayout ? new EndlessGenerator(seed, enemyByWorld) : new EndlessLayout(seed);
     this.onEndlessDeath = onEndlessDeath;
     this.perks = options?.perks || options?.startingPerk || (options?.rerollTickets ?? 0) > 0
       ? new PerkRun(seed, options) : null;
@@ -58,14 +62,14 @@ export class EndlessRun {
     while (this.pieces.length && this.pieces[0].top > keepUntil) this.pieces.shift();
     while (this.pieces.length < ENDLESS.aheadPieces
       || this.pieces[this.pieces.length - ENDLESS.aheadPieces].bottom > camera) {
-      const { world: theme, bottom, top, rows } = this.layout.append();
+      const { world: theme, bottom, top, rows } = this.layout.append(this.tier);
       if (top > keepUntil) continue;
       this.pieces.push({ world: theme, bottom, top });
       kept.push(...createObjects(rows.filter(([, y]) => y <= keepUntil)));
     }
     const center = camera + VIEW / 2;
-    this.world = this.pieces.find(piece => piece.top < center && piece.bottom >= center)?.world
-      ?? this.pieces[0].world;
+    this.world = this.layout instanceof EndlessGenerator ? endlessWorldAtHeight(-center)
+      : this.pieces.find(piece => piece.top < center && piece.bottom >= center)?.world ?? this.pieces[0].world;
     const enemyType = enemyByWorld[this.world - 1];
     for (const obj of kept) {
       if (isEnemy(obj.type)) obj.type = enemyType;
@@ -73,6 +77,7 @@ export class EndlessRun {
   }
 
   get height() { return endlessHeight(this.highestY); }
+  get tier() { return effectiveEndlessTier(this.height, this.perks?.selectedCount ?? 0); }
 
   score(processScore: number) {
     return processScore + this.height * ENDLESS.unitsPerMeter;

@@ -159,6 +159,51 @@
     unitsPerMeter: 10,
     unlockLevel: 3
   };
+  var ENDLESS_TIERS = [
+    { gap: [24, 38], doubles: 0, pathVanish: 0, sideVanish: 0.05, spike: 0, sideMove: 0, pathMove: 0, enemies: 3, springs: 2, boosts: 1, width: [3, 4], orbInterval: 1e3, cloudSpeed: 0 },
+    { gap: [26, 40], doubles: 1, pathVanish: 0.05, sideVanish: 0.1, spike: 0, sideMove: 0.05, pathMove: 0, enemies: 4, springs: 2, boosts: 1, width: [2, 3], orbInterval: 1200, cloudSpeed: 0.6 },
+    { gap: [26, 42], doubles: 1, pathVanish: 0.1, sideVanish: 0.15, spike: 0.05, sideMove: 0.1, pathMove: 0.05, enemies: 6, springs: 2, boosts: 1, width: [2, 3], orbInterval: 1400, cloudSpeed: 0.7 },
+    { gap: [28, 44], doubles: 2, pathVanish: 0.15, sideVanish: 0.2, spike: 0.1, sideMove: 0.15, pathMove: 0.1, enemies: 8, springs: 1, boosts: 1, width: [1, 3], orbInterval: 1600, cloudSpeed: 0.8 },
+    { gap: [28, 46], doubles: 2, pathVanish: 0.2, sideVanish: 0.25, spike: 0.12, sideMove: 0.15, pathMove: 0.15, enemies: 10, springs: 1, boosts: 1, width: [1, 2], orbInterval: 1800, cloudSpeed: 0.9 },
+    { gap: [30, 48], doubles: 3, pathVanish: 0.3, sideVanish: 0.3, spike: 0.15, sideMove: 0.2, pathMove: 0.15, enemies: 12, springs: 1, boosts: 1, width: [1, 2], orbInterval: 2e3, cloudSpeed: 1 },
+    { gap: [30, 50], doubles: 3, pathVanish: 0.4, sideVanish: 0.35, spike: 0.18, sideMove: 0.2, pathMove: 0.2, enemies: 14, springs: 1, boosts: 0, width: [1, 2], orbInterval: 2200, cloudSpeed: 1.1 },
+    { gap: [32, 52], doubles: 4, pathVanish: 0.5, sideVanish: 0.4, spike: 0.2, sideMove: 0.25, pathMove: 0.2, enemies: 16, springs: 1, boosts: 0, width: [1, 2], orbInterval: 2500, cloudSpeed: 1.2 }
+  ];
+  var ENDLESS_GEN = {
+    heightPerTier: 150,
+    cardsPerTier: 2,
+    rateUnits: 1e3,
+    pieceHeight: [150, 260],
+    maxAttempts: 20,
+    jumpLimit: { spring: 96, boost: 170 },
+    doubleGap: [58, 64],
+    springGap: [78, 92],
+    boostGap: 160,
+    boostOffset: 22,
+    pathShift: 52,
+    sideSpacing: 6,
+    spikeSideDistance: 34,
+    pathPatrol: [18, 36],
+    sidePatrol: [18, 30],
+    fallbackGap: 34,
+    fallbackShift: 30,
+    fallbackRows: 6,
+    medalPairSpacing: 38,
+    medalPairShift: 8,
+    medalCenterOffset: 4,
+    springMedals: { count: 5, offset: 12, spacing: 13 },
+    boostMedals: { count: 9, spacing: 16, centerOffset: 14 },
+    enemyGap: 30,
+    enemyVerticalOffset: 4,
+    enemyClearance: 16,
+    enemyTries: 20,
+    enemyLeft: [0, 20],
+    enemyRight: [70, 90],
+    enemyPatrol: [16, 40],
+    scoreRingsByWorld: [3, 4, 6, 3, 3, 4, 8, 10],
+    scoreRingOffset: 30,
+    scoreRingLeftOffset: 10
+  };
   var PERKS = {
     firstOfferHeight: 1e3,
     // TODO(verify): world units
@@ -1086,6 +1131,308 @@
     }
   };
 
+  // minigame/src/core/endlessGen.ts
+  var SPECIALS = ["boost", "spring", "double"];
+  var STREAM_SALT = 1668049261;
+  var WIDTH = objectBox(OBJECT.platform).width;
+  var MAX_X = VIEW - WIDTH;
+  var BOOST_WIDTH = objectBox(OBJECT.boost).width;
+  var MEDAL_MAX_X = VIEW - objectBox(OBJECT.medal).width;
+  var ORB_X_OFFSET = Math.floor((WIDTH - objectBox(OBJECT.orb).width) / 2);
+  var ENDLESS_ROUTE_START = [ENDLESS.spawnX, 0, OBJECT.platform, 0];
+  var clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+  function effectiveEndlessTier(heightMeters, chosenCards) {
+    return Math.min(ENDLESS_TIERS.length, 1 + Math.floor(heightMeters / ENDLESS_GEN.heightPerTier) + Math.floor(chosenCards / ENDLESS_GEN.cardsPerTier));
+  }
+  function endlessWorldAtHeight(height) {
+    return 1 + Math.floor(Math.max(0, height) / ENDLESS.worldStep) % ENDLESS.worldCount;
+  }
+  function patrolRange([x, , type, param]) {
+    const end = type === OBJECT.platform && param > 0 ? param : x;
+    return [Math.min(x, end), Math.max(x, end)];
+  }
+  function horizontalGap(a, b) {
+    const [aLeft, aRight] = patrolRange(a);
+    const [bLeft, bRight] = patrolRange(b);
+    return Math.max(aRight - bLeft, bRight - aLeft);
+  }
+  function blocksRoute(spike, route) {
+    const [x, y] = spike;
+    const margin = WIDTH + ENDLESS.spikeHorizontalPadding;
+    return route.some((point) => {
+      const [left, right] = patrolRange(point);
+      return point[1] > y && point[1] - y <= ENDLESS.spikeClearance && x > left - margin && x < right + margin;
+    });
+  }
+  function checkEndlessPiece(piece, previousPath) {
+    var _a6;
+    const errors = [];
+    const previous = previousPath[previousPath.length - 1];
+    const height = piece.bottom - piece.top;
+    if (height < ENDLESS_GEN.pieceHeight[0] || height > ENDLESS_GEN.pieceHeight[1]) errors.push(`piece height ${height}`);
+    if (!previous || previous[1] !== piece.bottom || ((_a6 = piece.path[piece.path.length - 1]) == null ? void 0 : _a6[1]) !== piece.top) {
+      errors.push("route does not meet both piece boundaries");
+      return errors;
+    }
+    const route = [previous, ...piece.path];
+    const boosts = piece.rows.filter((row) => row[2] === OBJECT.boost);
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1], b = route[i];
+      const gap = a[1] - b[1];
+      const center = a[0] + WIDTH / 2;
+      const ring = boosts.some(([x, y]) => y === a[1] - ENDLESS_GEN.boostOffset && center >= x && center <= x + BOOST_WIDTH);
+      const limit = i === 1 ? ENDLESS.seamRise : a[2] === OBJECT.spring ? ENDLESS_GEN.jumpLimit.spring : ring ? ENDLESS_GEN.jumpLimit.boost : ENDLESS.seamRise;
+      if (gap <= 0 || gap > limit) errors.push(`vertical gap ${gap} at ${b[1]}`);
+      const distance = horizontalGap(a, b);
+      if (distance > ENDLESS.seamRun) errors.push(`horizontal gap ${distance} at ${b[1]}`);
+      if (b[2] > OBJECT.spring || b[2] === OBJECT.spike || !piece.rows.some((row) => row.every((value, field) => value === b[field]))) {
+        errors.push(`missing route platform at ${b[1]}`);
+      }
+    }
+    for (const row of piece.rows) {
+      if (row[1] < piece.top || row[1] >= piece.bottom) errors.push(`row outside piece at ${row[1]}`);
+      if (row[2] === OBJECT.spike && blocksRoute(row, [...previousPath, ...piece.path])) {
+        errors.push(`spike obstructs the route at ${row[1]}`);
+      }
+    }
+    return errors;
+  }
+  var EndlessGenerator = class {
+    constructor(seed, enemyByWorld2) {
+      this.top = 0;
+      this.previousPath = [ENDLESS_ROUTE_START];
+      this.budget = { boost: 0, spring: 0, double: 0, enemy: 0, score: 0 };
+      this.lastOrbHeight = 0;
+      this.random = seededRandom(seed, STREAM_SALT);
+      this.enemyByWorld = enemyByWorld2;
+    }
+    get entry() {
+      return this.previousPath[this.previousPath.length - 1];
+    }
+    integer(low, high) {
+      return low + Math.floor(this.random() * (high - low + 1));
+    }
+    shuffle(items) {
+      for (let i = items.length - 1; i > 0; i--) {
+        const j = this.integer(0, i);
+        [items[i], items[j]] = [items[j], items[i]];
+      }
+      return items;
+    }
+    accrue(height, tier, world2) {
+      return {
+        boost: tier.boosts ? this.budget.boost + tier.boosts * height : 0,
+        spring: this.budget.spring + tier.springs * height,
+        double: tier.doubles ? this.budget.double + tier.doubles * height : 0,
+        enemy: this.budget.enemy + tier.enemies * height,
+        score: this.budget.score + ENDLESS_GEN.scoreRingsByWorld[world2 - 1] * height
+      };
+    }
+    plan(height, tier, budget) {
+      const [min, max] = tier.gap;
+      const specials = [];
+      let ordinary = height;
+      while (true) {
+        const due = SPECIALS.filter((kind) => budget[kind] >= ENDLESS_GEN.rateUnits).sort((a, b) => budget[b] - budget[a]);
+        let placed = false;
+        for (const kind of due) {
+          const gap = kind === "boost" ? ENDLESS_GEN.boostGap : kind === "spring" ? this.integer(...ENDLESS_GEN.springGap) : this.integer(...ENDLESS_GEN.doubleGap);
+          const left = ordinary - gap;
+          const minNormals = 2 * (specials.length + 1);
+          if (Math.max(minNormals, Math.ceil(left / max)) > Math.floor(left / min)) continue;
+          specials.push({ kind, gap });
+          ordinary = left;
+          budget[kind] -= ENDLESS_GEN.rateUnits;
+          placed = true;
+          break;
+        }
+        if (!placed) break;
+      }
+      const low = Math.max(2 * specials.length, Math.ceil(ordinary / max));
+      const high = Math.floor(ordinary / min);
+      if (low > high) return [];
+      const count = clamp(Math.round(2 * ordinary / (min + max)), low, high);
+      const insertion = /* @__PURE__ */ new Map();
+      let slot = -1;
+      for (const [i, leg] of this.shuffle(specials).entries()) {
+        slot = this.integer(slot + 2, count - 1 - 2 * (specials.length - i - 1));
+        insertion.set(slot, leg);
+      }
+      const legs = [];
+      for (let i = 0; i < count; i++) {
+        const special = insertion.get(i);
+        if (special) legs.push(special);
+        const remaining = count - i - 1;
+        const gap = this.integer(Math.max(min, ordinary - remaining * max), Math.min(max, ordinary - remaining * min));
+        legs.push({ kind: "normal", gap });
+        ordinary -= gap;
+      }
+      return legs;
+    }
+    pathAndBoosts(start, legs, tier) {
+      var _a6;
+      const route = [start];
+      const boosts = [];
+      for (const [i, { kind, gap }] of legs.entries()) {
+        const [x, y] = route[i];
+        const launch = (_a6 = legs[i + 1]) == null ? void 0 : _a6.kind;
+        const fixed = i === legs.length - 1 || kind === "boost" || launch === "boost";
+        const type = launch === "spring" ? OBJECT.spring : !fixed && kind !== "spring" && this.random() < tier.pathVanish ? OBJECT.vanish : OBJECT.platform;
+        const nx = this.integer(Math.max(0, x - ENDLESS_GEN.pathShift), Math.min(MAX_X, x + ENDLESS_GEN.pathShift));
+        route.push([nx, y - gap, type, 0]);
+        if (kind === "boost") {
+          const left = clamp(x - (BOOST_WIDTH - WIDTH) / 2, 0, VIEW - BOOST_WIDTH);
+          boosts.push([Math.round(left), y - ENDLESS_GEN.boostOffset, OBJECT.boost, 0]);
+        }
+      }
+      for (let i = 1; i < route.length - 1; i++) {
+        const [x, y, type] = route[i];
+        if (type !== OBJECT.platform || legs[i - 1].kind === "boost" || legs[i].kind === "boost" || this.random() >= tier.pathMove) continue;
+        const span = this.integer(...ENDLESS_GEN.pathPatrol);
+        for (const direction of this.shuffle([-1, 1])) {
+          const end = x + direction * span;
+          if (end <= 0 || end > MAX_X) continue;
+          const moving = [x, y, type, end];
+          if (horizontalGap(route[i - 1], moving) > ENDLESS.seamRun || horizontalGap(moving, route[i + 1]) > ENDLESS.seamRun) continue;
+          route[i] = moving;
+          break;
+        }
+      }
+      return { route, boosts };
+    }
+    sidePlatforms(row, tier) {
+      const [left, right] = patrolRange(row);
+      const clearance = WIDTH + ENDLESS_GEN.sideSpacing;
+      const slots = [];
+      for (let x = left - clearance; x >= 0; x -= clearance) slots.push(x);
+      for (let x = right + clearance; x <= MAX_X; x += clearance) slots.push(x);
+      const count = this.integer(tier.width[0], tier.width[1]) - 1;
+      const chosen = this.shuffle(slots).slice(0, count);
+      return chosen.map((slot, index) => {
+        const others = chosen.filter((_, i) => i !== index);
+        const free = (x2) => (x2 <= left - clearance || x2 >= right + clearance) && others.every((other) => Math.abs(x2 - other) >= clearance);
+        const offset = this.integer(-ENDLESS_GEN.sideSpacing, ENDLESS_GEN.sideSpacing);
+        const x = slot + offset >= 0 && slot + offset <= MAX_X && free(slot + offset) ? slot + offset : slot;
+        chosen[index] = x;
+        const roll = this.random();
+        const type = roll < tier.spike && Math.abs(x - row[0]) > ENDLESS_GEN.spikeSideDistance ? OBJECT.spike : roll < tier.spike + tier.sideVanish ? OBJECT.vanish : OBJECT.platform;
+        const end = x + this.integer(...ENDLESS_GEN.sidePatrol);
+        const param = type === OBJECT.platform && end <= MAX_X && free(end) && this.random() < tier.sideMove ? end : 0;
+        return [x, row[1], type, param];
+      });
+    }
+    addMedals(rows, route, legs, boosts) {
+      let ring = 0;
+      for (const [i, { kind, gap }] of legs.entries()) {
+        const [x, y] = route[i], [nextX] = route[i + 1];
+        if (kind === "boost") {
+          const [ringX, ringY] = boosts[ring++];
+          for (let j = 1; j <= ENDLESS_GEN.boostMedals.count; j++) {
+            rows.push([ringX + ENDLESS_GEN.boostMedals.centerOffset, ringY - j * ENDLESS_GEN.boostMedals.spacing, OBJECT.medal, 0]);
+          }
+        } else if (kind === "spring") {
+          for (let j = 1; j <= ENDLESS_GEN.springMedals.count; j++) {
+            rows.push([nextX + ENDLESS_GEN.sideSpacing, y - ENDLESS_GEN.springMedals.offset - j * ENDLESS_GEN.springMedals.spacing, OBJECT.medal, 0]);
+          }
+        } else {
+          const pairs = Math.ceil(gap / ENDLESS_GEN.medalPairSpacing);
+          for (let j = 1; j <= pairs; j++) {
+            const t = j / (pairs + 1);
+            const mx = Math.floor(x + (nextX - x) * t) + ENDLESS_GEN.medalCenterOffset;
+            const my = Math.floor(y - gap * t);
+            rows.push([clamp(mx - ENDLESS_GEN.medalPairShift, 0, MEDAL_MAX_X), my, OBJECT.medal, 0]);
+            rows.push([clamp(mx + ENDLESS_GEN.medalPairShift, 0, MEDAL_MAX_X), my, OBJECT.medal, 0]);
+          }
+        }
+      }
+    }
+    addEnemies(rows, route, world2, budget) {
+      const gaps = this.shuffle(route.slice(1).map((upper, i) => [route[i], upper]).filter(([lower, upper]) => lower[1] - upper[1] >= ENDLESS_GEN.enemyGap));
+      const enemy = this.enemyByWorld[world2 - 1];
+      for (const [a, b] of gaps) {
+        if (budget.enemy < ENDLESS_GEN.rateUnits) break;
+        const y = Math.floor((a[1] + b[1]) / 2) - ENDLESS_GEN.enemyVerticalOffset;
+        const side = b[0] > ENDLESS.spawnX ? ENDLESS_GEN.enemyLeft : ENDLESS_GEN.enemyRight;
+        for (let attempt = 0; attempt < ENDLESS_GEN.enemyTries; attempt++) {
+          const x = this.integer(side[0], side[1]);
+          const end = Math.min(MAX_X, x + this.integer(...ENDLESS_GEN.enemyPatrol));
+          const blocked = rows.some((row) => {
+            if (row[2] === OBJECT.medal || Math.abs(row[1] - y) >= ENDLESS_GEN.enemyClearance) return false;
+            const [left, right] = patrolRange(row);
+            return left < end + WIDTH && right + WIDTH > x;
+          });
+          if (blocked) continue;
+          rows.push([x, y, enemy, end]);
+          budget.enemy -= ENDLESS_GEN.rateUnits;
+          break;
+        }
+      }
+    }
+    candidate(height, tier, world2, budget, attempts) {
+      const config = ENDLESS_TIERS[tier - 1];
+      const top = this.top - height;
+      const legs = this.plan(height, config, budget);
+      const { route, boosts } = this.pathAndBoosts(this.entry, legs, config);
+      const path = route.slice(1);
+      const rows = [...path, ...boosts];
+      const allPath = [...this.previousPath, ...path];
+      for (const platform2 of path) {
+        for (const side of this.sidePlatforms(platform2, config)) {
+          if (side[2] === OBJECT.spike && blocksRoute(side, allPath)) rows.push([side[0], side[1], OBJECT.vanish, 0]);
+          else rows.push(side);
+        }
+      }
+      this.addMedals(rows, route, legs, boosts);
+      for (const [x, y] of this.shuffle(path.filter((row) => row[1] - ENDLESS_GEN.scoreRingOffset >= top))) {
+        if (budget.score < ENDLESS_GEN.rateUnits) break;
+        const left = clamp(x - ENDLESS_GEN.scoreRingLeftOffset, 0, VIEW - objectBox(OBJECT.ring).width);
+        rows.push([left, y - ENDLESS_GEN.scoreRingOffset, OBJECT.ring, 0]);
+        budget.score -= ENDLESS_GEN.rateUnits;
+      }
+      this.addEnemies(rows, route, world2, budget);
+      return { tier, world: world2, bottom: this.top, top, path, rows, attempts, fallback: false };
+    }
+    fallback(tier, world2) {
+      let [x, y] = this.entry;
+      const path = [];
+      for (let i = 0; i < ENDLESS_GEN.fallbackRows; i++) {
+        x = clamp(x + this.integer(-ENDLESS_GEN.fallbackShift, ENDLESS_GEN.fallbackShift), 0, MAX_X);
+        y -= ENDLESS_GEN.fallbackGap;
+        path.push([x, y, OBJECT.platform, 0]);
+      }
+      const rows = [...path];
+      const legs = path.map(() => ({ kind: "normal", gap: ENDLESS_GEN.fallbackGap }));
+      this.addMedals(rows, [this.entry, ...path], legs, []);
+      return { tier, world: world2, bottom: this.top, top: y, path, rows, attempts: ENDLESS_GEN.maxAttempts, fallback: true };
+    }
+    accept(piece, budget) {
+      this.top = piece.top;
+      this.previousPath = piece.path;
+      this.budget = budget;
+      const interval = ENDLESS_TIERS[piece.tier - 1].orbInterval;
+      const target = this.lastOrbHeight + interval;
+      if (-piece.top < target) return piece;
+      const candidates = piece.path.filter((row) => row[1] - ENDLESS.orbOffset >= piece.top);
+      const distance = (row) => Math.abs(target + row[1] - ENDLESS.orbOffset);
+      const platform2 = candidates.reduce((closest, row) => distance(row) < distance(closest) ? row : closest);
+      const orb = [platform2[0] + ORB_X_OFFSET, platform2[1] - ENDLESS.orbOffset, OBJECT.orb, 0];
+      this.lastOrbHeight = -orb[1];
+      return { ...piece, rows: [...piece.rows, orb] };
+    }
+    append(tier) {
+      const world2 = endlessWorldAtHeight(-this.top);
+      const config = ENDLESS_TIERS[tier - 1];
+      for (let attempt = 1; attempt <= ENDLESS_GEN.maxAttempts; attempt++) {
+        const height = this.integer(...ENDLESS_GEN.pieceHeight);
+        const budget = this.accrue(height, config, world2);
+        const piece2 = this.candidate(height, tier, world2, budget, attempt);
+        if (!checkEndlessPiece(piece2, this.previousPath).length) return this.accept(piece2, budget);
+      }
+      const piece = this.fallback(tier, world2);
+      return this.accept(piece, this.accrue(piece.bottom - piece.top, config, world2));
+    }
+  };
+
   // minigame/src/core/perks.ts
   function perkDefinition(id) {
     const card = PERKS.cards[id];
@@ -1105,6 +1452,7 @@
       this.offerHeight = PERKS.firstOfferHeight;
       this.offerGap = PERKS.firstOfferHeight + PERKS.offerGapIncrease;
       this.pending = [];
+      this.choicesMade = 0;
       this.shieldRemaining = 0;
       this.allInRemaining = 0;
       this.catcherRemaining = 0;
@@ -1120,6 +1468,9 @@
     }
     get nextOfferHeight() {
       return this.offerHeight;
+    }
+    get selectedCount() {
+      return this.choicesMade;
     }
     get build() {
       return Array.from(this.owned, ([id, layer]) => ({ id, layer }));
@@ -1208,6 +1559,7 @@
     choose(id) {
       if (!this.pending.includes(id)) return false;
       this.pending = [];
+      this.choicesMade++;
       if (isUpgrade(id)) {
         this.addLayer(id);
       } else if (id === "fbShield") {
@@ -1247,7 +1599,7 @@
       this.result = null;
       var _a6;
       this.seed = seed;
-      this.layout = new EndlessLayout(seed);
+      this.layout = (options == null ? void 0 : options.runtimeLayout) ? new EndlessGenerator(seed, enemyByWorld) : new EndlessLayout(seed);
       this.onEndlessDeath = onEndlessDeath;
       this.perks = (options == null ? void 0 : options.perks) || (options == null ? void 0 : options.startingPerk) || ((_a6 = options == null ? void 0 : options.rerollTickets) != null ? _a6 : 0) > 0 ? new PerkRun(seed, options) : null;
     }
@@ -1265,13 +1617,13 @@
       world2.objects = kept;
       while (this.pieces.length && this.pieces[0].top > keepUntil) this.pieces.shift();
       while (this.pieces.length < ENDLESS.aheadPieces || this.pieces[this.pieces.length - ENDLESS.aheadPieces].bottom > camera) {
-        const { world: theme, bottom, top, rows } = this.layout.append();
+        const { world: theme, bottom, top, rows } = this.layout.append(this.tier);
         if (top > keepUntil) continue;
         this.pieces.push({ world: theme, bottom, top });
         kept.push(...createObjects(rows.filter(([, y]) => y <= keepUntil)));
       }
       const center = camera + VIEW / 2;
-      this.world = (_c = (_b6 = this.pieces.find((piece) => piece.top < center && piece.bottom >= center)) == null ? void 0 : _b6.world) != null ? _c : this.pieces[0].world;
+      this.world = this.layout instanceof EndlessGenerator ? endlessWorldAtHeight(-center) : (_c = (_b6 = this.pieces.find((piece) => piece.top < center && piece.bottom >= center)) == null ? void 0 : _b6.world) != null ? _c : this.pieces[0].world;
       const enemyType = enemyByWorld[this.world - 1];
       for (const obj of kept) {
         if (isEnemy(obj.type)) obj.type = enemyType;
@@ -1279,6 +1631,10 @@
     }
     get height() {
       return endlessHeight(this.highestY);
+    }
+    get tier() {
+      var _a6, _b6;
+      return effectiveEndlessTier(this.height, (_b6 = (_a6 = this.perks) == null ? void 0 : _a6.selectedCount) != null ? _b6 : 0);
     }
     score(processScore) {
       return processScore + this.height * ENDLESS.unitsPerMeter;
@@ -8521,7 +8877,7 @@
         newEndlessRecord = true;
         saveEndlessBest(best);
       }
-    }, { perks: true });
+    }, { perks: true, runtimeLayout: true });
     world = run;
     run.paused = !visible;
     scene = "playing";

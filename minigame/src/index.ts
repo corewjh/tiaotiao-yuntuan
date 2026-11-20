@@ -276,7 +276,7 @@ function startEndless() {
       newEndlessRecord = true;
       saveEndlessBest(best);
     }
-  }, { perks: true });
+  }, { perks: true, runtimeLayout: true });
   world = run;
   run.paused = !visible;
   scene = "playing";

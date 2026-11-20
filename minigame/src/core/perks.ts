@@ -33,6 +33,7 @@ export class PerkRun {
   private offerHeight: number = PERKS.firstOfferHeight;
   private offerGap = PERKS.firstOfferHeight + PERKS.offerGapIncrease;
   private pending: readonly PerkId[] = [];
+  private choicesMade = 0;
   private shieldRemaining = 0;
   private allInRemaining = 0;
   private catcherRemaining = 0;
@@ -48,6 +49,7 @@ export class PerkRun {
 
   get offers() { return this.pending; }
   get nextOfferHeight() { return this.offerHeight; }
+  get selectedCount() { return this.choicesMade; }
   get build(): readonly PerkLayer[] {
     return Array.from(this.owned, ([id, layer]) => ({ id, layer }));
   }
@@ -129,6 +131,7 @@ export class PerkRun {
   choose(id: PerkId): boolean {
     if (!this.pending.includes(id)) return false;
     this.pending = [];
+    this.choicesMade++;
     if (isUpgrade(id)) {
       this.addLayer(id);
     } else if (id === "fbShield") {
