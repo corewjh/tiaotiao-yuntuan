@@ -139,6 +139,7 @@ export const PERKS = {
   offerGapIncrease: 500, // TODO(verify): world units
   maxChoices: 3, // TODO(verify)
   maxOwned: 5, // TODO(verify)
+  maxRerolls: 1, // TODO(verify): per run
   shieldBlinkTicks: 50, // TODO(verify)
   frenzyMedalLossMultiplier: 2, // TODO(verify)
   cards: {
@@ -154,8 +155,8 @@ export const PERKS = {
     bounty: { name: "撞怪奖金", category: "score", values: [1, 1.5, 2, 2.5] }, // TODO(verify)
     frenzy: { name: "高空狂热", category: "tradeoff", values: [1, 1.3, 1.6, 2] }, // TODO(verify)
     allIn: { name: "孤注一掷", category: "tradeoff", values: [0, 2] }, // TODO(verify): one-time shield charges
-    fbStars: { name: "星星 +10", category: "fallback", values: [10] }, // TODO(verify)
-    fbScore: { name: "+1000 分", category: "fallback", values: [1000] }, // TODO(verify)
+    fbStars: { name: "星星补给", category: "fallback", values: [10] }, // TODO(verify)
+    fbScore: { name: "积分奖励", category: "fallback", values: [1000] }, // TODO(verify)
     fbShield: { name: "补充云护盾", category: "fallback", values: [1] }, // TODO(verify)
   },
 } as const;

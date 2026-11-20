@@ -1,8 +1,9 @@
 import type { EndlessSettlement } from "../core/endlessRun.ts";
 import type { EndlessBest } from "../core/endlessProgress.ts";
+import type { PerkLayer } from "../core/perks.ts";
 import { DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
-import { text } from "../render/renderer.ts";
+import { drawPerkBadge, text } from "../render/renderer.ts";
 
 const CENTER = DESIGN_WIDTH / 2;
 const BUTTONS = [
@@ -15,21 +16,26 @@ export function endlessResultActionAt(x: number, y: number) {
 }
 
 export function drawEndlessResult(ctx: CanvasRenderingContext2D, art: Artwork,
-                                  result: EndlessSettlement, newRecord: boolean, best?: EndlessBest | null) {
+                                  result: EndlessSettlement, newRecord: boolean, best?: EndlessBest | null,
+                                  build: readonly PerkLayer[] = []) {
   art.panel(ctx, 68, 255, 632, 525);
   text(ctx, "无尽结算", CENTER, 323, 46);
   // M2.8f G18: without a new record, show the standing best as the next target.
   text(ctx, newRecord ? "新纪录" : best ? `本局未刷新纪录 · 最佳 ${best.score} 分 / ${best.height} 米` : "本局未刷新纪录",
-    CENTER, 393, 27, newRecord ? "#a75225" : "#495678");
+    CENTER, 379, 27, newRecord ? "#a75225" : "#495678");
   const stats = [
-    { label: "分数", value: String(result.score), y: 463, size: 44 },
-    { label: "高度", value: `${result.height} 米`, y: 534, size: 34 },
-    { label: "星星", value: String(result.medals), y: 596, size: 34 },
+    { label: "分数", value: String(result.score), y: 437, size: 42 },
+    { label: "高度", value: `${result.height} 米`, y: 488, size: 32 },
+    { label: "星星", value: String(result.medals), y: 536, size: 32 },
   ];
   for (const { label, value, y, size } of stats) {
     text(ctx, label, 222, y, 31);
     text(ctx, value, 500, y, size);
   }
+  text(ctx, "本局构筑", 222, 595, 26);
+  if (build.length) {
+    build.forEach((card, index) => drawPerkBadge(ctx, art, card, 320 + index * 66, 595, 54));
+  } else text(ctx, "无卡牌", 500, 595, 25, "#596384");
   for (const box of BUTTONS) {
     art.panel(ctx, box.x, box.y, box.w, box.h, box.frame);
     text(ctx, box.label, box.x + box.w / 2, box.y + box.h / 2, 32);

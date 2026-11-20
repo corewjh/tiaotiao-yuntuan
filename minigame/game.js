@@ -168,6 +168,8 @@
     // TODO(verify)
     maxOwned: 5,
     // TODO(verify)
+    maxRerolls: 1,
+    // TODO(verify): per run
     shieldBlinkTicks: 50,
     // TODO(verify)
     frenzyMedalLossMultiplier: 2,
@@ -197,9 +199,9 @@
       // TODO(verify)
       allIn: { name: "\u5B64\u6CE8\u4E00\u63B7", category: "tradeoff", values: [0, 2] },
       // TODO(verify): one-time shield charges
-      fbStars: { name: "\u661F\u661F +10", category: "fallback", values: [10] },
+      fbStars: { name: "\u661F\u661F\u8865\u7ED9", category: "fallback", values: [10] },
       // TODO(verify)
-      fbScore: { name: "+1000 \u5206", category: "fallback", values: [1e3] },
+      fbScore: { name: "\u79EF\u5206\u5956\u52B1", category: "fallback", values: [1e3] },
       // TODO(verify)
       fbShield: { name: "\u8865\u5145\u4E91\u62A4\u76FE", category: "fallback", values: [1] }
       // TODO(verify)
@@ -1097,7 +1099,7 @@
   var fallbacks = cardIds.filter((id) => !isUpgrade(id));
   var PERK_RANDOM_SALT = 1885696619;
   var PerkRun = class {
-    constructor(seed) {
+    constructor(seed, options = {}) {
       this.owned = /* @__PURE__ */ new Map();
       this.highestHeight = 0;
       this.offerHeight = PERKS.firstOfferHeight;
@@ -1106,7 +1108,11 @@
       this.shieldRemaining = 0;
       this.allInRemaining = 0;
       this.catcherRemaining = 0;
+      var _a6;
       this.random = seededRandom(seed, PERK_RANDOM_SALT);
+      const tickets = (_a6 = options.rerollTickets) != null ? _a6 : 0;
+      this.remainingRerolls = Number.isSafeInteger(tickets) ? Math.min(PERKS.maxRerolls, Math.max(0, tickets)) : 0;
+      if (options.startingPerk) this.addLayer(options.startingPerk);
     }
     get offers() {
       return this.pending;
@@ -1125,6 +1131,12 @@
     }
     get catcherCharges() {
       return this.catcherRemaining;
+    }
+    get rerollTickets() {
+      return this.remainingRerolls;
+    }
+    get canReroll() {
+      return this.rerollCandidates().length > 0;
     }
     layer(id) {
       var _a6;
@@ -1147,30 +1159,51 @@
       } while (height >= this.offerHeight);
       this.pending = this.draw();
     }
-    draw() {
+    eligibleCards() {
       const candidates = upgrades.filter((id) => {
         const layer = this.layer(id);
         return layer < perkDefinition(id).maxLayers && (layer > 0 || this.owned.size < PERKS.maxOwned);
       });
-      const fill = fallbacks.filter((id) => id !== "fbShield" || this.owned.has("shield"));
+      const fill = candidates.length < PERKS.maxChoices ? fallbacks.filter((id) => id !== "fbShield" || this.owned.has("shield")) : [];
+      return { candidates, fill };
+    }
+    draw(required) {
+      const { candidates, fill } = this.eligibleCards();
       const offers = [];
       while (offers.length < PERKS.maxChoices) {
         const pool = candidates.length ? candidates : fill;
         if (!pool.length) break;
-        const [id] = pool.splice(Math.floor(this.random() * pool.length), 1);
+        const forcedIndex = required === void 0 ? -1 : pool.indexOf(required);
+        const index = forcedIndex < 0 ? Math.floor(this.random() * pool.length) : forcedIndex;
+        const [id] = pool.splice(index, 1);
         offers.push(id);
       }
       return offers;
+    }
+    rerollCandidates() {
+      if (!this.remainingRerolls || !this.pending.length) return [];
+      const { candidates, fill } = this.eligibleCards();
+      return [...candidates, ...fill].filter((id) => !this.pending.includes(id));
+    }
+    reroll() {
+      const available = this.rerollCandidates();
+      if (!available.length) return false;
+      this.pending = this.draw(available[Math.floor(this.random() * available.length)]);
+      this.remainingRerolls--;
+      return true;
+    }
+    addLayer(id) {
+      const previous = this.layer(id);
+      this.owned.set(id, previous + 1);
+      if (id === "shield") this.shieldRemaining += this.value(id) - PERKS.cards[id].values[previous];
+      if (id === "catcher") this.catcherRemaining += this.value(id) - PERKS.cards[id].values[previous];
+      if (id === "allIn") this.allInRemaining = this.value(id);
     }
     choose(id) {
       if (!this.pending.includes(id)) return false;
       this.pending = [];
       if (isUpgrade(id)) {
-        const previous = this.layer(id);
-        this.owned.set(id, previous + 1);
-        if (id === "shield") this.shieldRemaining += this.value(id) - PERKS.cards[id].values[previous];
-        if (id === "catcher") this.catcherRemaining += this.value(id) - PERKS.cards[id].values[previous];
-        if (id === "allIn") this.allInRemaining = this.value(id);
+        this.addLayer(id);
       } else if (id === "fbShield") {
         this.shieldRemaining = Math.min(this.value("shield"), this.shieldRemaining + PERKS.cards[id].values[0]);
       }
@@ -1203,10 +1236,11 @@
       this.highestY = 0;
       this.world = 1;
       this.result = null;
+      var _a6;
       this.seed = seed;
       this.layout = new EndlessLayout(seed);
       this.onEndlessDeath = onEndlessDeath;
-      this.perks = (options == null ? void 0 : options.perks) ? new PerkRun(seed) : null;
+      this.perks = (options == null ? void 0 : options.perks) || (options == null ? void 0 : options.startingPerk) || ((_a6 = options == null ? void 0 : options.rerollTickets) != null ? _a6 : 0) > 0 ? new PerkRun(seed, options) : null;
     }
     sync(world2) {
       var _a6, _b6, _c;
@@ -1227,8 +1261,8 @@
         this.pieces.push({ world: theme, bottom, top });
         kept.push(...createObjects(rows.filter(([, y]) => y <= keepUntil)));
       }
-      const center2 = camera + VIEW / 2;
-      this.world = (_c = (_b6 = this.pieces.find((piece) => piece.top < center2 && piece.bottom >= center2)) == null ? void 0 : _b6.world) != null ? _c : this.pieces[0].world;
+      const center = camera + VIEW / 2;
+      this.world = (_c = (_b6 = this.pieces.find((piece) => piece.top < center && piece.bottom >= center)) == null ? void 0 : _b6.world) != null ? _c : this.pieces[0].world;
       const enemyType = enemyByWorld[this.world - 1];
       for (const obj of kept) {
         if (isEnemy(obj.type)) obj.type = enemyType;
@@ -1988,6 +2022,7 @@
   function createEndlessWorld(seed, character = CHARACTER.white, onEndlessDeath, options) {
     const world2 = createWorld(ENDLESS_START_ROWS, void 0, null, character);
     world2.endless = new EndlessRun(seed, onEndlessDeath, options);
+    if ((options == null ? void 0 : options.startingPerk) && world2.endless.perks) world2.modifiers = createRunModifiers(world2.endless.perks);
     world2.cameraTop = -Infinity;
     world2.camera = world2.previousCamera = world2.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE;
     world2.lives = ENDLESS.lives;
@@ -5430,6 +5465,197 @@
     }
   };
 
+  // minigame/assets/atlas_perks.json
+  var atlas_perks_default = {
+    image: "atlas_perks.png",
+    size: [
+      492,
+      296
+    ],
+    frames: {
+      perk_shield: {
+        rect: {
+          x: 2,
+          y: 2,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      perk_keeper: {
+        rect: {
+          x: 100,
+          y: 2,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      perk_catcher: {
+        rect: {
+          x: 198,
+          y: 2,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      perk_invTime: {
+        rect: {
+          x: 296,
+          y: 2,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      perk_spring: {
+        rect: {
+          x: 394,
+          y: 2,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      perk_airJump: {
+        rect: {
+          x: 2,
+          y: 100,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      perk_light: {
+        rect: {
+          x: 100,
+          y: 100,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      perk_magnet: {
+        rect: {
+          x: 198,
+          y: 100,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      perk_ringCore: {
+        rect: {
+          x: 296,
+          y: 100,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      perk_bounty: {
+        rect: {
+          x: 394,
+          y: 100,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      perk_frenzy: {
+        rect: {
+          x: 2,
+          y: 198,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      perk_allIn: {
+        rect: {
+          x: 100,
+          y: 198,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      perk_fbStars: {
+        rect: {
+          x: 198,
+          y: 198,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      perk_fbScore: {
+        rect: {
+          x: 296,
+          y: 198,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      },
+      perk_fbShield: {
+        rect: {
+          x: 394,
+          y: 198,
+          w: 96,
+          h: 96
+        },
+        anchor: {
+          x: 48,
+          y: 48
+        }
+      }
+    }
+  };
+
   // minigame/assets/atlas_parallax.json
   var atlas_parallax_default = {
     image: "atlas_parallax.png",
@@ -5552,7 +5778,7 @@
   var TONES = ["morning", "day", "dusk", "night", "cloudtop", "skysea", "desert", "storm"];
   var DESIGN_WIDTH = 768;
   var DESIGN_HEIGHT = 1024;
-  var ATLASES = [atlas_main_default, atlas_enemies_default, atlas_parallax_default, atlas_parallax_m2_default, atlas_ui_default, atlas_chars_default, atlas_fx_default];
+  var ATLASES = [atlas_main_default, atlas_enemies_default, atlas_parallax_default, atlas_parallax_m2_default, atlas_ui_default, atlas_chars_default, atlas_fx_default, atlas_perks_default];
   var BACKGROUNDS = [...TONES, "title"];
   var BOSS_PACKAGE = "subpkg_boss";
   function backgroundTone(name) {
@@ -5926,6 +6152,19 @@
     ctx2.textBaseline = "middle";
     ctx2.fillText(label, x, y);
   }
+  function drawPerkIcon(ctx2, art2, id, x, y, width) {
+    art2.sprite(ctx2, `perk_${id}`, x, y, width);
+  }
+  function drawPerkBadge(ctx2, art2, card, x, y, width) {
+    drawPerkIcon(ctx2, art2, card.id, x, y, width);
+    const badgeX = x + width * 0.42;
+    const badgeY = y - width * 0.33;
+    ctx2.fillStyle = INK;
+    ctx2.beginPath();
+    ctx2.arc(badgeX, badgeY, 12, 0, 2 * Math.PI);
+    ctx2.fill();
+    text(ctx2, String(card.layer), badgeX, badgeY, 17, "#ffffff");
+  }
   function drawCrowns(ctx2, art2, lit, x, y, width) {
     const spacing = width * 1.18;
     for (let slot = 0; slot < MAX_CROWNS; slot++) {
@@ -5984,6 +6223,32 @@
     art2.sprite(ctx2, `ui_char_${world2.character}`, markerX, markerY, 44);
     ctx2.restore();
   }
+  function drawEndlessPerks(ctx2, art2, world2) {
+    var _a6;
+    const perks = (_a6 = world2.endless) == null ? void 0 : _a6.perks;
+    if (!perks) return;
+    const cards2 = perks.build;
+    if (!cards2.length) return;
+    const spacing = 66;
+    const width = spacing * cards2.length;
+    const left = 410 - width / 2;
+    ctx2.fillStyle = "rgba(255,255,255,0.78)";
+    ctx2.fillRect(left, 76, width, 72);
+    const charges = {
+      shield: perks.shieldCharges,
+      catcher: perks.catcherCharges,
+      airJump: remainingAirJumps(world2.player, world2.modifiers),
+      allIn: perks.allInCharges
+    };
+    cards2.forEach((card, index) => {
+      const x = left + (index + 0.5) * spacing;
+      drawPerkBadge(ctx2, art2, card, x, 105, 50);
+      const { id } = card;
+      if (id === "shield" || id === "catcher" || id === "airJump" || id === "allIn") {
+        text(ctx2, `\u4F59 ${charges[id]}`, x, 137, 18, charges[id] === 0 ? "#596384" : INK);
+      }
+    });
+  }
   function hud(ctx2, art2, world2, camera, rightY = HUD_RIGHT.y) {
     ctx2.fillStyle = "rgba(255,255,255,0.78)";
     ctx2.fillRect(0, 0, DESIGN_WIDTH, 76);
@@ -5994,22 +6259,23 @@
       text(ctx2, String(world2.endless.score(world2.score)), 410, 45, 29);
       rightPill(ctx2, rightY);
       text(ctx2, `${endlessHeight(world2.player.y)} \u7C73`, 630, rightY, 31);
+      drawEndlessPerks(ctx2, art2, world2);
     } else {
       campaignHud(ctx2, art2, world2, camera, rightY);
     }
     const remaining = world2.player.invincible;
     if (remaining > 0) {
-      const center2 = DESIGN_WIDTH / 2;
+      const center = DESIGN_WIDTH / 2;
       const fillWidth = 374;
       ctx2.save();
       if (remaining < INVINCIBLE_FLASH_BELOW && remaining % HUD_FLASH_PERIOD >= HUD_FLASH_PERIOD / 2) {
         ctx2.globalAlpha = 0.32;
       }
-      art2.sprite(ctx2, "ui_inv_track", center2, 3);
+      art2.sprite(ctx2, "ui_inv_track", center, 3);
       ctx2.beginPath();
-      ctx2.rect(center2 - fillWidth / 2, 7, fillWidth * remaining / INVINCIBLE_TICKS, 12);
+      ctx2.rect(center - fillWidth / 2, 7, fillWidth * remaining / world2.modifiers.invincibleTicks, 12);
       ctx2.clip();
-      art2.sprite(ctx2, "ui_inv_fill", center2, 7);
+      art2.sprite(ctx2, "ui_inv_fill", center, 7);
       ctx2.restore();
     }
     if (world2.extraLifeFlash > 0 && world2.extraLifeFlash % HUD_FLASH_PERIOD < HUD_FLASH_PERIOD / 2) {
@@ -6113,26 +6379,30 @@
     var _a6;
     return (_a6 = BUTTONS.find((box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)) == null ? void 0 : _a6.action;
   }
-  function drawEndlessResult(ctx2, art2, result, newRecord, best) {
+  function drawEndlessResult(ctx2, art2, result, newRecord, best, build = []) {
     art2.panel(ctx2, 68, 255, 632, 525);
     text(ctx2, "\u65E0\u5C3D\u7ED3\u7B97", CENTER, 323, 46);
     text(
       ctx2,
       newRecord ? "\u65B0\u7EAA\u5F55" : best ? `\u672C\u5C40\u672A\u5237\u65B0\u7EAA\u5F55 \xB7 \u6700\u4F73 ${best.score} \u5206 / ${best.height} \u7C73` : "\u672C\u5C40\u672A\u5237\u65B0\u7EAA\u5F55",
       CENTER,
-      393,
+      379,
       27,
       newRecord ? "#a75225" : "#495678"
     );
     const stats = [
-      { label: "\u5206\u6570", value: String(result.score), y: 463, size: 44 },
-      { label: "\u9AD8\u5EA6", value: `${result.height} \u7C73`, y: 534, size: 34 },
-      { label: "\u661F\u661F", value: String(result.medals), y: 596, size: 34 }
+      { label: "\u5206\u6570", value: String(result.score), y: 437, size: 42 },
+      { label: "\u9AD8\u5EA6", value: `${result.height} \u7C73`, y: 488, size: 32 },
+      { label: "\u661F\u661F", value: String(result.medals), y: 536, size: 32 }
     ];
     for (const { label, value, y, size } of stats) {
       text(ctx2, label, 222, y, 31);
       text(ctx2, value, 500, y, size);
     }
+    text(ctx2, "\u672C\u5C40\u6784\u7B51", 222, 595, 26);
+    if (build.length) {
+      build.forEach((card, index) => drawPerkBadge(ctx2, art2, card, 320 + index * 66, 595, 54));
+    } else text(ctx2, "\u65E0\u5361\u724C", 500, 595, 25, "#596384");
     for (const box of BUTTONS) {
       art2.panel(ctx2, box.x, box.y, box.w, box.h, box.frame);
       text(ctx2, box.label, box.x + box.w / 2, box.y + box.h / 2, 32);
@@ -7458,25 +7728,83 @@
   }
 
   // minigame/src/scenes/perkChoice.ts
-  var center = DESIGN_WIDTH / 2;
-  var rowWidth = 432;
-  var rowHeight = 74;
-  var rowStep = 91;
-  function rowCenter(index, count) {
-    return 550 + (index - (count - 1) / 2) * rowStep;
+  var CENTER4 = DESIGN_WIDTH / 2;
+  var CARD_WIDTH = 196;
+  var CARD_TOP = 395;
+  var CARD_HEIGHT = 233;
+  var CARD_GAP = 16;
+  var REROLL = { x: CENTER4 - 112, y: 650, w: 224, h: 62 };
+  function cardX(index, count) {
+    return CENTER4 + (index - (count - 1) / 2) * (CARD_WIDTH + CARD_GAP);
   }
-  function perkChoiceAt(offers, x, y) {
-    if (Math.abs(x - center) > rowWidth / 2) return void 0;
-    return offers.find((_, index) => Math.abs(y - rowCenter(index, offers.length)) <= rowHeight / 2);
+  function inBox(x, y, box) {
+    return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
   }
-  function drawPerkChoice(ctx2, art2, offers) {
-    art2.panel(ctx2, center - 264, 307, 528, 424);
-    text(ctx2, "\u9009\u62E9\u4E00\u5F20\u5361", center, 368, 42);
-    offers.forEach((id, index) => {
-      const y = rowCenter(index, offers.length);
-      art2.panel(ctx2, center - rowWidth / 2, y - rowHeight / 2, rowWidth, rowHeight, "ui_btn_secondary");
-      text(ctx2, perkDefinition(id).name, center, y, 30);
+  function perkChoiceAt(perks, x, y) {
+    if (perks.canReroll && inBox(x, y, REROLL)) return "reroll";
+    if (y < CARD_TOP || y > CARD_TOP + CARD_HEIGHT) return void 0;
+    return perks.offers.find((_, index) => Math.abs(x - cardX(index, perks.offers.length)) <= CARD_WIDTH / 2);
+  }
+  function perkCopy(perks, id) {
+    if (id === "fbStars") return { effect: `+${PERKS.cards[id].values[0]} \u9897\u661F\u661F` };
+    if (id === "fbScore") return { effect: `+${PERKS.cards[id].values[0]} \u5206` };
+    if (id === "fbShield") return { effect: `\u8865 ${PERKS.cards[id].values[0]} \u6B21\u62B5\u4F24` };
+    const { values } = PERKS.cards[id];
+    const layer = perks.layer(id);
+    const before = values[layer], after = values[layer + 1];
+    const change = `${before} \u2192 ${after}`;
+    switch (id) {
+      case "shield":
+        return { effect: `${change} \u6B21\u62B5\u4F24` };
+      case "keeper":
+        return { effect: `\u6263\u661F ${change} \u9897` };
+      case "catcher":
+        return { effect: `${change} \u6B21\u6258\u56DE` };
+      case "invTime":
+        return { effect: `${change} \u5E27\u65E0\u654C` };
+      case "spring":
+        return { effect: `\u5F39\u901F ${-before} \u2192 ${-after}` };
+      case "airJump":
+        return { effect: `${change} \u6B21\u8865\u8DF3` };
+      case "light":
+        return { effect: `\u79FB\u901F ${Math.round(before * 100)}% \u2192 ${Math.round(after * 100)}%` };
+      case "magnet":
+        return { effect: `\u8303\u56F4 +${before} \u2192 +${after}` };
+      case "ringCore": {
+        const base = RING_POINTS[0][0];
+        return { effect: `\u6EE1\u5206\u533A \xB1${base + before} \u2192 \xB1${base + after}` };
+      }
+      case "bounty":
+        return { effect: `\u649E\u602A\u5206 \xD7${before} \u2192 \xD7${after}` };
+      case "frenzy":
+        return { effect: `\u7ED3\u7B97 \xD7${before} \u2192 \xD7${after}`, cost: `\u53D7\u4F24\u6263\u661F \xD7${PERKS.frenzyMedalLossMultiplier}` };
+      case "allIn":
+        return { effect: `${change} \u6B21\u62B5\u4F24`, cost: "\u6E05\u7A7A\u6301\u6709\u661F\u661F" };
+    }
+  }
+  function drawPerkChoice(ctx2, art2, perks) {
+    const hasTicket = perks.rerollTickets > 0;
+    art2.panel(ctx2, 52, 302, DESIGN_WIDTH - 104, hasTicket ? 435 : 355);
+    text(ctx2, "\u9009\u62E9\u4E00\u5F20\u5361", CENTER4, 350, 39);
+    perks.offers.forEach((id, index) => {
+      const x = cardX(index, perks.offers.length);
+      const { name } = perkDefinition(id);
+      const { effect, cost } = perkCopy(perks, id);
+      art2.panel(ctx2, x - CARD_WIDTH / 2, CARD_TOP, CARD_WIDTH, CARD_HEIGHT, "ui_btn_secondary");
+      drawPerkIcon(ctx2, art2, id, x, 464, 102);
+      text(ctx2, name, x, 532, 27);
+      text(ctx2, effect, x, 569, 21, "#414b74");
+      if (cost) text(ctx2, cost, x, 599, 18, "#9a344d");
     });
+    if (hasTicket) {
+      const enabled = perks.canReroll;
+      if (enabled) art2.panel(ctx2, REROLL.x, REROLL.y, REROLL.w, REROLL.h, "ui_btn_secondary");
+      else {
+        ctx2.fillStyle = "#e0e4eb";
+        ctx2.fillRect(REROLL.x, REROLL.y, REROLL.w, REROLL.h);
+      }
+      text(ctx2, "\u6362\u4E00\u6279", CENTER4, REROLL.y + REROLL.h / 2, 28, enabled ? void 0 : "#586175");
+    }
   }
 
   // minigame/src/scenes/play.ts
@@ -7597,7 +7925,7 @@
   var ROW = { x: 128, y: 197, width: 512, height: 54 };
   var ROW_STEP = 62;
   var BACK2 = { x: 254, y: 898, width: 260, height: 70 };
-  var CENTER4 = DESIGN_WIDTH / 2;
+  var CENTER5 = DESIGN_WIDTH / 2;
   function rowBox(index) {
     return { ...ROW, y: ROW.y + index * ROW_STEP };
   }
@@ -7608,16 +7936,16 @@
   }
   function drawStoryList(ctx2, art2, seen, failed) {
     art2.panel(ctx2, 78, 94, 612, 896);
-    text(ctx2, "\u6545\u4E8B", CENTER4, 147, 46);
+    text(ctx2, "\u6545\u4E8B", CENTER5, 147, 46);
     for (const [index, { id, title }] of TITLES.entries()) {
       const { x, y, width, height } = rowBox(index);
       const unlocked = seen.has(id);
       art2.panel(ctx2, x, y, width, height, "ui_btn_secondary");
-      text(ctx2, unlocked ? title : "\uFF1F\uFF1F\uFF1F", CENTER4, y + height / 2, 31, unlocked ? "#171c44" : "#596579");
+      text(ctx2, unlocked ? title : "\uFF1F\uFF1F\uFF1F", CENTER5, y + height / 2, 31, unlocked ? "#171c44" : "#596579");
     }
-    if (failed) text(ctx2, "\u52A0\u8F7D\u5931\u8D25", CENTER4, 852, 29);
+    if (failed) text(ctx2, "\u52A0\u8F7D\u5931\u8D25", CENTER5, 852, 29);
     art2.panel(ctx2, BACK2.x, BACK2.y, BACK2.width, BACK2.height, "ui_btn_secondary");
-    text(ctx2, "\u8FD4\u56DE", CENTER4, BACK2.y + BACK2.height / 2, 33);
+    text(ctx2, "\u8FD4\u56DE", CENTER5, BACK2.y + BACK2.height / 2, 33);
   }
 
   // minigame/src/scenes/characterIntro.ts
@@ -8358,8 +8686,11 @@
         return;
       }
       if (active === "perkChoice" && ((_a6 = world == null ? void 0 : world.endless) == null ? void 0 : _a6.perks)) {
-        const id = perkChoiceAt(world.endless.perks.offers, x / screen.scale, y / screen.scale);
-        if (id && world.endless.choosePerk(world, id)) {
+        const perks = world.endless.perks;
+        const choice = perkChoiceAt(perks, x / screen.scale, y / screen.scale);
+        if (choice === "reroll") {
+          if (perks.reroll()) audio.play("ui_tap");
+        } else if (choice && world.endless.choosePerk(world, choice)) {
           accumulator = 0;
           previousTime = void 0;
           audio.play("ui_tap");
@@ -8445,7 +8776,7 @@
     context.restore();
   }
   function render(alpha) {
-    var _a6, _b6, _c, _d;
+    var _a6, _b6, _c, _d, _e;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const active = activeScene();
@@ -8534,7 +8865,7 @@
         selection.unlockAll || characters.unlockedCharacters[open]
       );
     } else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
-    else if (active === "perkChoice" && ((_c = world == null ? void 0 : world.endless) == null ? void 0 : _c.perks)) drawPerkChoice(context, art, world.endless.perks.offers);
+    else if (active === "perkChoice" && ((_c = world == null ? void 0 : world.endless) == null ? void 0 : _c.perks)) drawPerkChoice(context, art, world.endless.perks);
     else if (active === "endlessResult" && ((_d = world == null ? void 0 : world.endless) == null ? void 0 : _d.result)) {
       const pop = panelPop(entranceTime());
       if (!pop.done) {
@@ -8544,7 +8875,7 @@
         context.scale(pop.scale, pop.scale);
         context.translate(-DESIGN_WIDTH / 2, -517);
       }
-      drawEndlessResult(context, art, world.endless.result, newEndlessRecord);
+      drawEndlessResult(context, art, world.endless.result, newEndlessRecord, void 0, (_e = world.endless.perks) == null ? void 0 : _e.build);
       if (!pop.done) context.restore();
     } else drawMenu(
       context,

@@ -4541,6 +4541,237 @@
     "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered. 5:4 WeChat share illustration: original white cloud mascot from icon_1024.png, jumping in center lower half, cloud layers and distant sky island. Quiet top 30% sky reserved for exact existing logo. Important content inside middle 65% width and 75% height; no text. Bright airy turquoise sky. Match reference character and style.",
     "composition": "500x400 base; center crop x50..450 for square 400x400; composite exact art/m2.8/logo_after.png at y38, widths 340 / 320, respectively."
   },
+  "m210Perks": {
+    "tool": "built-in image_gen",
+    "reference": "art/style/icon_1024.png",
+    "assets": {
+      "perk_shield": {
+        "size": [
+          96,
+          96
+        ],
+        "anchor": [
+          48,
+          48
+        ],
+        "content_size": [
+          88,
+          88
+        ],
+        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. A broad ice-blue scalloped shield with a clearly visible little ivory puff cloud stamped in its middle. Cool cyan rim and almost white surface glint. A sturdy defensive emblem."
+      },
+      "perk_keeper": {
+        "size": [
+          96,
+          96
+        ],
+        "anchor": [
+          48,
+          48
+        ],
+        "content_size": [
+          88,
+          88
+        ],
+        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. A lavender drawstring coin pouch standing upright, snugly closed with a small bow, with a large flat golden five-point star sewn on its front. Compact, gently bulging shape with a clean silhouette."
+      },
+      "perk_catcher": {
+        "size": [
+          96,
+          96
+        ],
+        "anchor": [
+          48,
+          48
+        ],
+        "content_size": [
+          88,
+          88
+        ],
+        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. A fluffy wide cupped white cloud hammock with a concave top under a small coral pink downward chevron clearly pointing into the soft bowl. Cloud base shaded periwinkle. Keep the two pieces close like a single symbol."
+      },
+      "perk_invTime": {
+        "size": [
+          96,
+          96
+        ],
+        "anchor": [
+          48,
+          48
+        ],
+        "content_size": [
+          88,
+          88
+        ],
+        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. A chunky upright round golden stopwatch with a wide opalescent rainbow face and a single bold navy clock hand. Prominent top button and generous soft highlights. No numerals, no tick marks."
+      },
+      "perk_spring": {
+        "size": [
+          96,
+          96
+        ],
+        "anchor": [
+          48,
+          48
+        ],
+        "content_size": [
+          88,
+          88
+        ],
+        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. A compact mid-compression glossy peach coral spring coil with two or three thick curved visible turns and a single upward accent just above it, seated on a tiny fluffy white puff. Strong silhouette, no mechanical details."
+      },
+      "perk_airJump": {
+        "size": [
+          96,
+          96
+        ],
+        "anchor": [
+          48,
+          48
+        ],
+        "content_size": [
+          88,
+          88
+        ],
+        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. A pair of chunky rounded mint and sky-blue chevrons traveling straight up above one tiny ivory puff, forming a tight upright silhouette. Big graphic arrows, no text or shadow."
+      },
+      "perk_light": {
+        "size": [
+          96,
+          96
+        ],
+        "anchor": [
+          48,
+          48
+        ],
+        "content_size": [
+          88,
+          88
+        ],
+        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. One light ivory and pale mint feather tilted up-right, with one softly curved shaft and just a couple of broad edges. A small blue motion stroke snugly placed alongside the feather. Clear thin end, plump upper shape."
+      },
+      "perk_magnet": {
+        "size": [
+          96,
+          96
+        ],
+        "anchor": [
+          48,
+          48
+        ],
+        "content_size": [
+          88,
+          88
+        ],
+        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. A horseshoe magnet with thick coral pink body and sky-blue end caps tilted diagonally, visibly attracting one small golden five-point star between its two ends. Compact and punchy, all shapes dark navy edged."
+      },
+      "perk_ringCore": {
+        "size": [
+          96,
+          96
+        ],
+        "anchor": [
+          48,
+          48
+        ],
+        "content_size": [
+          88,
+          88
+        ],
+        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. A thick rounded golden oval hoop seen at a shallow angle, with one blue and ivory bullseye at the luminous center and soft glints. The iconic flat ellipse and target should remain readable at tiny size."
+      },
+      "perk_bounty": {
+        "size": [
+          96,
+          96
+        ],
+        "anchor": [
+          48,
+          48
+        ],
+        "content_size": [
+          88,
+          88
+        ],
+        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. A gold bounty medal with a cyan blue short ribbon and a simple dark-lavender chubby storm-cloud critter face stamped on the coin. The creature face has only two eyes and one tiny spike on the side. No extra stars or digits."
+      },
+      "perk_frenzy": {
+        "size": [
+          96,
+          96
+        ],
+        "anchor": [
+          48,
+          48
+        ],
+        "content_size": [
+          88,
+          88
+        ],
+        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. A bold orange and pink rising flame with a strong navy outline, enclosing a large ivory lightning bolt. Tall unified shape, warm energetic colors, softly rounded contours."
+      },
+      "perk_allIn": {
+        "size": [
+          96,
+          96
+        ],
+        "anchor": [
+          48,
+          48
+        ],
+        "content_size": [
+          88,
+          88
+        ],
+        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. Two overlapping compact lavender kite-shaped shields with one big gold five-point star in front. Deep plum edge accents against a soft periwinkle fill. Double shield silhouette must read clearly and feel distinct from a single icy blue shield."
+      },
+      "perk_fbStars": {
+        "size": [
+          96,
+          96
+        ],
+        "anchor": [
+          48,
+          48
+        ],
+        "content_size": [
+          88,
+          88
+        ],
+        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. A tight little pile of three warm yellow five-point stars, one large in front, two considerably smaller behind. Round star points, peach shadows, clear confident navy outlines."
+      },
+      "perk_fbScore": {
+        "size": [
+          96,
+          96
+        ],
+        "anchor": [
+          48,
+          48
+        ],
+        "content_size": [
+          88,
+          88
+        ],
+        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. A short stack of two large sunny yellow coin discs with one contrasting mint up-chevron on the face of the top circular coin. Simple golden score token, no stars, no numerals, no currency symbol."
+      },
+      "perk_fbShield": {
+        "size": [
+          96,
+          96
+        ],
+        "anchor": [
+          48,
+          48
+        ],
+        "content_size": [
+          88,
+          88
+        ],
+        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. A small mint green rounded kite shield with a clear large ivory plus symbol centered on its face. Green palette should clearly differentiate from ice-blue main shield. The plus is a simple pictogram, no other marks."
+      }
+    }
+  },
   "m28Rings": {
     "tool": "built-in image_gen",
     "reference": [

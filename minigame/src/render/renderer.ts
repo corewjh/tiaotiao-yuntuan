@@ -1,11 +1,12 @@
 import {
-  ARENA_CLOUD_TICKS, CHARACTER, COMBO_LABEL, ENEMY_HIT_TURN, HUD_FLASH_PERIOD, INVINCIBLE_FLASH_BELOW, INVINCIBLE_TICKS,
+  ARENA_CLOUD_TICKS, CHARACTER, COMBO_LABEL, ENEMY_HIT_TURN, HUD_FLASH_PERIOD, INVINCIBLE_FLASH_BELOW,
   JOYSTICK, LAND_BASE, MARKER, MAX_CROWNS, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
   RING_BREAK_TICKS, SPRING_PRESSED_TICKS, VANISH_TICKS, VANISH_VISIBLE_TICKS, VIEW, WARNING_SECONDS,
 } from "../core/constants.ts";
 import { isEnemy, isPlatform, objectBox } from "../core/objects.ts";
 import { endlessHeight } from "../core/endlessRun.ts";
-import { canDoubleJump } from "../core/player.ts";
+import type { PerkId, PerkLayer } from "../core/perks.ts";
+import { canDoubleJump, remainingAirJumps } from "../core/player.ts";
 import { DEFAULT_RUN_MODIFIERS } from "../core/runModifiers.ts";
 import type { Player, StageObject, World } from "../core/types.ts";
 import type { Joystick } from "../input/joystick.ts";
@@ -110,6 +111,23 @@ export function text(ctx: CanvasRenderingContext2D, label: string, x: number, y:
   ctx.fillText(label, x, y);
 }
 
+export function drawPerkIcon(ctx: CanvasRenderingContext2D, art: Artwork, id: PerkId,
+                             x: number, y: number, width: number) {
+  art.sprite(ctx, `perk_${id}`, x, y, width);
+}
+
+export function drawPerkBadge(ctx: CanvasRenderingContext2D, art: Artwork, card: PerkLayer,
+                              x: number, y: number, width: number) {
+  drawPerkIcon(ctx, art, card.id, x, y, width);
+  const badgeX = x + width * 0.42;
+  const badgeY = y - width * 0.33;
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.arc(badgeX, badgeY, 12, 0, 2 * Math.PI);
+  ctx.fill();
+  text(ctx, String(card.layer), badgeX, badgeY, 17, "#ffffff");
+}
+
 export function drawCrowns(ctx: CanvasRenderingContext2D, art: Artwork, lit: number,
                            x: number, y: number, width: number) {
   const spacing = width * 1.18; // TODO(verify): crown spacing on small screens.
@@ -166,6 +184,32 @@ function campaignHud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonl
   ctx.restore();
 }
 
+function drawEndlessPerks(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>) {
+  const perks = world.endless?.perks;
+  if (!perks) return;
+  const cards = perks.build;
+  if (!cards.length) return;
+  const spacing = 66;
+  const width = spacing * cards.length;
+  const left = 410 - width / 2;
+  ctx.fillStyle = "rgba(255,255,255,0.78)";
+  ctx.fillRect(left, 76, width, 72);
+  const charges = {
+    shield: perks.shieldCharges,
+    catcher: perks.catcherCharges,
+    airJump: remainingAirJumps(world.player, world.modifiers),
+    allIn: perks.allInCharges,
+  };
+  cards.forEach((card, index) => {
+    const x = left + (index + 0.5) * spacing;
+    drawPerkBadge(ctx, art, card, x, 105, 50);
+    const { id } = card;
+    if (id === "shield" || id === "catcher" || id === "airJump" || id === "allIn") {
+      text(ctx, `余 ${charges[id]}`, x, 137, 18, charges[id] === 0 ? "#596384" : INK);
+    }
+  });
+}
+
 function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number, rightY: number = HUD_RIGHT.y) {
   ctx.fillStyle = "rgba(255,255,255,0.78)";
   ctx.fillRect(0, 0, DESIGN_WIDTH, 76);
@@ -176,6 +220,7 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
     text(ctx, String(world.endless.score(world.score)), 410, 45, 29);
     rightPill(ctx, rightY);
     text(ctx, `${endlessHeight(world.player.y)} 米`, 630, rightY, 31);
+    drawEndlessPerks(ctx, art, world);
   } else {
     campaignHud(ctx, art, world, camera, rightY);
   }
@@ -189,7 +234,7 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
     }
     art.sprite(ctx, "ui_inv_track", center, 3);
     ctx.beginPath();
-    ctx.rect(center - fillWidth / 2, 7, fillWidth * remaining / INVINCIBLE_TICKS, 12);
+    ctx.rect(center - fillWidth / 2, 7, fillWidth * remaining / world.modifiers.invincibleTicks, 12);
     ctx.clip();
     art.sprite(ctx, "ui_inv_fill", center, 7);
     ctx.restore();

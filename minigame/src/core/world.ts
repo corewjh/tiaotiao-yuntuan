@@ -10,7 +10,7 @@ import { EndlessRun } from "./endlessRun.ts";
 import type { EndlessRunOptions, EndlessSettlement } from "./endlessRun.ts";
 import { advanceObject, createObjects, isPlatform, objectBox } from "./objects.ts";
 import { spawnPlayer, startBounce, stepPlayer } from "./player.ts";
-import { DEFAULT_RUN_MODIFIERS } from "./runModifiers.ts";
+import { createRunModifiers, DEFAULT_RUN_MODIFIERS } from "./runModifiers.ts";
 import { LevelSession } from "./session.ts";
 import { advanceSettlement, scoreOnClear, takeNewFriendSound } from "./score.ts";
 import type { CharacterId, InputSnapshot, LevelRows, World } from "./types.ts";
@@ -55,6 +55,7 @@ export function createEndlessWorld(seed: number, character: CharacterId = CHARAC
                                    onEndlessDeath?: (result: EndlessSettlement) => void, options?: EndlessRunOptions): World {
   const world = createWorld(ENDLESS_START_ROWS, undefined, null, character);
   world.endless = new EndlessRun(seed, onEndlessDeath, options);
+  if (options?.startingPerk && world.endless.perks) world.modifiers = createRunModifiers(world.endless.perks);
   world.cameraTop = -Infinity;
   world.camera = world.previousCamera = world.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE;
   world.lives = ENDLESS.lives;

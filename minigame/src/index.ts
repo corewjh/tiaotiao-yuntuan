@@ -501,8 +501,11 @@ platform.onTouchStart(({ changedTouches }) => {
       return;
     }
     if (active === "perkChoice" && world?.endless?.perks) {
-      const id = perkChoiceAt(world.endless.perks.offers, x / screen.scale, y / screen.scale);
-      if (id && world.endless.choosePerk(world, id)) {
+      const perks = world.endless.perks;
+      const choice = perkChoiceAt(perks, x / screen.scale, y / screen.scale);
+      if (choice === "reroll") {
+        if (perks.reroll()) audio.play("ui_tap");
+      } else if (choice && world.endless.choosePerk(world, choice)) {
         accumulator = 0;
         previousTime = undefined;
         audio.play("ui_tap");
@@ -652,14 +655,14 @@ function render(alpha: number) {
       selection.unlockAll || characters.unlockedCharacters[open]);
   }
   else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
-  else if (active === "perkChoice" && world?.endless?.perks) drawPerkChoice(context, art, world.endless.perks.offers);
+  else if (active === "perkChoice" && world?.endless?.perks) drawPerkChoice(context, art, world.endless.perks);
   else if (active === "endlessResult" && world?.endless?.result) {
     const pop = panelPop(entranceTime());
     if (!pop.done) {
       context.save(); context.globalAlpha *= pop.alpha;
       context.translate(DESIGN_WIDTH / 2, 517); context.scale(pop.scale, pop.scale); context.translate(-DESIGN_WIDTH / 2, -517);
     }
-    drawEndlessResult(context, art, world.endless.result, newEndlessRecord);
+    drawEndlessResult(context, art, world.endless.result, newEndlessRecord, undefined, world.endless.perks?.build);
     if (!pop.done) context.restore();
   }
   else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,

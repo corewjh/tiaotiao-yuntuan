@@ -626,6 +626,30 @@ def build_character_atlas():
     print(f"atlas_chars: {len(frames)} frames, {path.stat().st_size:,} bytes (transparent palette)")
 
 
+def build_perk_atlas():
+    entries = json.loads((ART / "prompts.json").read_text(encoding="utf-8"))["m210Perks"]["assets"]
+    sprites = {name: sprite(open_rgba(ART / "source" / f"{name}.png"), name, entry)
+               for name, entry in entries.items()}
+    columns = 5
+    frames = write_atlas("atlas_perks", sprites, entries,
+                         width=columns * max(frame.width for frame in sprites.values()) + (columns + 1) * GUTTER,
+                         dithering=0)
+    cell_width, cell_height = 114, 126
+    rows = (len(frames) + columns - 1) // columns
+    sheet = Image.new("RGBA", (columns * cell_width, rows * cell_height), "#edf6ff")
+    draw = ImageDraw.Draw(sheet)
+    font = ImageFont.load_default(size=13)
+    for index, (name, frame) in enumerate(frames.items()):
+        x = (index % columns) * cell_width + cell_width // 2
+        y = (index // columns) * cell_height
+        sheet.alpha_composite(frame, (x - frame.width // 2, y + 6))
+        draw.text((x, y + 109), name.removeprefix("perk_"), font=font, fill="#171c44", anchor="mt")
+    review = ART / "perks"
+    review.mkdir(parents=True, exist_ok=True)
+    sheet.convert("RGB").save(review / "contact_sheet.png", optimize=True)
+    print(f"atlas_perks: {len(frames)} frames, {(OUTPUT / 'atlas_perks.png').stat().st_size:,} bytes")
+
+
 def character_contact_sheet(frames):
     actions = [name.removeprefix("p1_") for name in frames if name.startswith("p1_")]
     rows = [[f"p{character}_{action}" for action in actions] for character in (1, 2, 3)]
@@ -658,6 +682,7 @@ if __name__ == "__main__":
     modes.add_argument("--ui-logo", action="store_true", help="Replace logo in place and refresh title preview.")
     modes.add_argument("--boss", action="store_true", help="Pack the Boss art into art/boss for review.")
     modes.add_argument("--characters", action="store_true", help="Pack character art into its own atlas and review sheet.")
+    modes.add_argument("--perks", action="store_true", help="Pack the endless perk icons and build their review sheet.")
     args = parser.parse_args()
     try:
         if args.backgrounds_m2:
@@ -673,6 +698,8 @@ if __name__ == "__main__":
             build_boss_atlases()
         elif args.characters:
             build_character_atlas()
+        elif args.perks:
+            build_perk_atlas()
         else:
             build()
     except (OSError, ValueError) as error:

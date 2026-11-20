@@ -3,7 +3,7 @@ import { EndlessLayout } from "./endless.ts";
 import { LEVELS } from "./levels.ts";
 import { createObjects, isEnemy } from "./objects.ts";
 import { PerkRun } from "./perks.ts";
-import type { PerkId } from "./perks.ts";
+import type { PerkId, PerkRunOptions } from "./perks.ts";
 import { createRunModifiers } from "./runModifiers.ts";
 import type { World } from "./types.ts";
 
@@ -17,7 +17,7 @@ export interface EndlessSettlement {
   readonly medals: number;
 }
 
-export interface EndlessRunOptions { readonly perks?: boolean }
+export interface EndlessRunOptions extends PerkRunOptions { readonly perks?: boolean }
 
 export function endlessHeight(y: number) {
   return Math.floor(Math.max(0, -y) / ENDLESS.unitsPerMeter);
@@ -37,7 +37,8 @@ export class EndlessRun {
     this.seed = seed;
     this.layout = new EndlessLayout(seed);
     this.onEndlessDeath = onEndlessDeath;
-    this.perks = options?.perks ? new PerkRun(seed) : null;
+    this.perks = options?.perks || options?.startingPerk || (options?.rerollTickets ?? 0) > 0
+      ? new PerkRun(seed, options) : null;
   }
 
   sync(world: World) {
