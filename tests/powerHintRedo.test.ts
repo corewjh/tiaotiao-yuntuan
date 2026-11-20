@@ -86,7 +86,9 @@ test("M2.8c: ribbon motion draws four fading ghosts and six colored speed lines,
   const labels: string[] = [];
   const ctx = canvasMock({ stroke() { lines++; }, fillText(label) { labels.push(String(label)); } });
   const art = { sprite(c: CanvasRenderingContext2D, key: string) { sprites.push({ key, alpha: c.globalAlpha }); } } as never;
-  for (const time of [140, 1000, 3300]) {
+  // M2.8f F9 (authorized rewrite): ghosts now follow real past positions and fade with speed, so the
+  // moving samples are 140 ms (fast entrance) and 3500 ms (fast exit, before the final fade) instead of 3300 ms (exit just started).
+  for (const time of [140, 1000, 3500]) {
     hint.elapsed = time; sprites.length = 0; lines = 0;
     drawPowerBanner(ctx, art, hint);
     const moving = time !== 1000;
@@ -95,6 +97,12 @@ test("M2.8c: ribbon motion draws four fading ghosts and six colored speed lines,
     assert.equal(lines, moving ? 6 : 0);
     assert.equal(sprites.filter(s => s.key === "fx_star_0").length, moving ? 0 : 6);
     if (moving) assert.deepEqual(sprites.filter(s => s.key === "fx_ribbon").map(s => s.alpha), [0.06, 0.12, 0.22, 0.35, 1]);
+  }
+  for (const time of [3290, 279]) {
+    hint.elapsed = time; sprites.length = 0; lines = 0;
+    drawPowerBanner(ctx, art, hint);
+    const ghosts = sprites.filter(s => s.key === "fx_ribbon").slice(0, -1);
+    assert.ok(ghosts.every(s => s.alpha < 0.1), `ghosts fade near rest at ${time}`);
   }
   assert.ok(labels.includes("无敌！吸星星"));
   sprites.length = 0; hint.elapsed = 3630;

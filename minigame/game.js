@@ -7407,12 +7407,21 @@
     }
     return null;
   }
-  function powerBannerTransform(elapsed) {
+  var DEFAULT_TRAVEL = { enter: POWER_HINT.entranceX, exit: POWER_HINT.exitX };
+  function bannerTravel(box, view) {
+    if (!view) return DEFAULT_TRAVEL;
+    const margin = 16;
+    return {
+      enter: Math.min(POWER_HINT.entranceX, view.x - (box.x + box.w) - margin),
+      exit: Math.max(POWER_HINT.exitX, view.x + view.width - box.x + margin)
+    };
+  }
+  function powerBannerTransform(elapsed, travel = DEFAULT_TRAVEL) {
     if (elapsed < POWER_HINT.entrance) {
       const t2 = clamp01(elapsed / POWER_HINT.entrance);
       return {
         phase: "enter",
-        x: POWER_HINT.entranceX * (1 - easeOutBack(t2, 1.275)),
+        x: travel.enter * (1 - easeOutBack(t2, 1.275)),
         scale: 1 + (POWER_HINT.peak - 1) * Math.sin(t2 * Math.PI),
         alpha: 1
       };
@@ -7421,10 +7430,18 @@
     const t = clamp01((elapsed - POWER_HINT.exitStart) / POWER_HINT.exit);
     return {
       phase: elapsed < POWER_HINT.duration ? "exit" : "done",
-      x: POWER_HINT.exitX * t ** 3,
+      x: travel.exit * t ** 3,
       scale: 1,
       alpha: clamp01((POWER_HINT.duration - elapsed) / POWER_HINT.fade)
     };
+  }
+  var BANNER_TRAIL = { step: 24, fullSpeed: 1.2 };
+  function bannerMotion(elapsed, travel = DEFAULT_TRAVEL) {
+    const x = powerBannerTransform(elapsed, travel).x;
+    const before = powerBannerTransform(Math.max(0, elapsed - BANNER_TRAIL.step), travel).x;
+    const speed = elapsed < BANNER_TRAIL.step && elapsed < POWER_HINT.entrance ? Infinity : Math.abs(x - before) / BANNER_TRAIL.step;
+    const ghosts = [1, 2, 3, 4].map((i) => powerBannerTransform(Math.max(0, elapsed - i * BANNER_TRAIL.step), travel).x - x);
+    return { speed: clamp01(speed / BANNER_TRAIL.fullSpeed), ghosts };
   }
   function powerBannerLayout(pauseBottom = 77, hudBottom = 76) {
     const expansion = (POWER_HINT.peak - 1) * POWER_BANNER.h / 2;
@@ -7467,20 +7484,23 @@
     }
     ctx2.restore();
   }
-  function drawPowerBanner(ctx2, art2, hint, box = powerBannerLayout()) {
+  var BANNER_SHINE = { sweep: 450, period: 1200 };
+  function drawPowerBanner(ctx2, art2, hint, box = powerBannerLayout(), view) {
     var _a3;
-    const transform = powerBannerTransform(hint.elapsed);
+    const travel = bannerTravel(box, view);
+    const transform = powerBannerTransform(hint.elapsed, travel);
     if (transform.phase === "done") return;
     const quality = (_a3 = hint.quality) != null ? _a3 : FULL_QUALITY, moving = transform.phase !== "hold";
     const holdTime = Math.max(0, hint.elapsed - POWER_HINT.entrance);
     const bob = moving ? 0 : Math.sin(holdTime / 320) * 4;
     const portraitX = -box.w / 2 + 84;
+    const motion = moving ? bannerMotion(hint.elapsed, travel) : null;
     ctx2.save();
     ctx2.translate(box.x + box.w / 2 + transform.x, box.y + box.h / 2);
     ctx2.scale(transform.scale, transform.scale);
-    if (moving) {
+    if (motion && motion.speed > 0.01) {
       ctx2.save();
-      ctx2.globalAlpha = transform.alpha * 0.6;
+      ctx2.globalAlpha = transform.alpha * 0.6 * motion.speed;
       ctx2.strokeStyle = `rgb(${POWER_COLORS[hint.character]})`;
       const lines = fxCount(6, quality);
       for (let i = 0; i < lines; i++) {
@@ -7488,15 +7508,15 @@
         const end = -box.w / 2 - 24 - Math.sin(hint.elapsed / 45 + i) * 14;
         ctx2.lineWidth = 2 + fullIndex % 3;
         ctx2.beginPath();
-        ctx2.moveTo(end - 80 - fullIndex * 24, y);
+        ctx2.moveTo(end - (80 + fullIndex * 24) * motion.speed, y);
         ctx2.lineTo(end, y);
         ctx2.stroke();
       }
       ctx2.restore();
       for (let i = fxCount(4, quality) - 1; i >= 0; i--) {
         ctx2.save();
-        ctx2.translate(-(i + 1) * 40, 0);
-        ctx2.globalAlpha = TRAIL_ALPHA[i] * transform.alpha;
+        ctx2.translate(motion.ghosts[i], 0);
+        ctx2.globalAlpha = TRAIL_ALPHA[i] * transform.alpha * motion.speed;
         art2.sprite(ctx2, "fx_ribbon", 0, 0, box.w, box.h);
         art2.sprite(ctx2, `ui_char_${hint.character}`, portraitX, 0, 84);
         ctx2.restore();
@@ -7515,16 +7535,20 @@
         art2.sprite(ctx2, "fx_star_0", portraitX + Math.cos(angle2) * 54, bob + Math.sin(angle2) * 48, 10 + i % 3 * 3);
         ctx2.restore();
       }
-      ctx2.save();
-      ctx2.beginPath();
-      ctx2.rect(-box.w / 2 + 140, -box.h / 2 + 8, box.w - 190, box.h - 16);
-      ctx2.clip();
-      ctx2.globalAlpha = 0.22;
-      ctx2.fillStyle = "#FFFFFF";
-      ctx2.translate(-220 + holdTime % 1200 / 1200 * 580, 0);
-      ctx2.rotate(-0.3);
-      ctx2.fillRect(-14, -70, 28, 140);
-      ctx2.restore();
+      const glint = holdTime % BANNER_SHINE.period;
+      if (glint < BANNER_SHINE.sweep) {
+        const k = glint / BANNER_SHINE.sweep;
+        ctx2.save();
+        ctx2.beginPath();
+        ctx2.rect(-box.w / 2 + 140, -box.h / 2 + 8, box.w - 190, box.h - 16);
+        ctx2.clip();
+        ctx2.globalAlpha = 0.3 * Math.sin(k * Math.PI);
+        ctx2.fillStyle = "#FFFFFF";
+        ctx2.translate(-220 + k * 580, 0);
+        ctx2.rotate(-0.3);
+        ctx2.fillRect(-14, -70, 28, 140);
+        ctx2.restore();
+      }
     }
     ctx2.restore();
   }
@@ -8101,7 +8125,13 @@
       renderVictoryOverlay(tone);
       return;
     }
-    if (stage && powerHint && overlays.banner) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2));
+    if (stage && powerHint && overlays.banner) drawPowerBanner(
+      context,
+      art,
+      powerHint,
+      powerBannerLayout(pause.y + pause.size / 2),
+      { x: -x / scale, width: windowWidth / scale }
+    );
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
     else if (active === "select") {
       drawLevelSelect(context, art, selection, progress, characters, devBuild, {

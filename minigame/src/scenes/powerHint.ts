@@ -49,17 +49,39 @@ export function advancePowerHint(hint: PowerHint, elapsed: number, paused: boole
   return null;
 }
 
-export function powerBannerTransform(elapsed: number) {
+export interface BannerTravel { enter: number; exit: number }
+const DEFAULT_TRAVEL: BannerTravel = { enter: POWER_HINT.entranceX, exit: POWER_HINT.exitX };
+/** M2.8f F19: on wide screens start and end fully off the visible view, never short of the defaults. */
+export function bannerTravel(box: { x: number; w: number }, view?: { x: number; width: number }): BannerTravel {
+  if (!view) return DEFAULT_TRAVEL;
+  const margin = 16; // 768-wide phones keep exactly the original -700 / 900 travel
+  return { enter: Math.min(POWER_HINT.entranceX, view.x - (box.x + box.w) - margin),
+    exit: Math.max(POWER_HINT.exitX, view.x + view.width - box.x + margin) };
+}
+
+export function powerBannerTransform(elapsed: number, travel: BannerTravel = DEFAULT_TRAVEL) {
   if (elapsed < POWER_HINT.entrance) {
     const t = clamp01(elapsed / POWER_HINT.entrance);
-    return { phase: "enter" as PowerPhase, x: POWER_HINT.entranceX * (1 - easeOutBack(t, 1.275)),
+    return { phase: "enter" as PowerPhase, x: travel.enter * (1 - easeOutBack(t, 1.275)),
       scale: 1 + (POWER_HINT.peak - 1) * Math.sin(t * Math.PI), alpha: 1 };
   }
   if (elapsed < POWER_HINT.exitStart) return { phase: "hold" as PowerPhase, x: 0, scale: 1, alpha: 1 };
   const t = clamp01((elapsed - POWER_HINT.exitStart) / POWER_HINT.exit);
   return { phase: (elapsed < POWER_HINT.duration ? "exit" : "done") as PowerPhase,
-    x: POWER_HINT.exitX * t ** 3, scale: 1,
+    x: travel.exit * t ** 3, scale: 1,
     alpha: clamp01((POWER_HINT.duration - elapsed) / POWER_HINT.fade) };
+}
+
+// [本作] TODO(verify): M2.8f F9. Ghosts sit where the banner really was 24/48/72/96 ms ago and fade with
+// its speed, so they collapse into the banner as it settles, follow the overshoot back, and grow in
+// as the exit accelerates instead of popping on/off at phase boundaries.
+export const BANNER_TRAIL = { step: 24, fullSpeed: 1.2 } as const;
+export function bannerMotion(elapsed: number, travel: BannerTravel = DEFAULT_TRAVEL) {
+  const x = powerBannerTransform(elapsed, travel).x;
+  const before = powerBannerTransform(Math.max(0, elapsed - BANNER_TRAIL.step), travel).x;
+  const speed = elapsed < BANNER_TRAIL.step && elapsed < POWER_HINT.entrance ? Infinity : Math.abs(x - before) / BANNER_TRAIL.step;
+  const ghosts = [1, 2, 3, 4].map(i => powerBannerTransform(Math.max(0, elapsed - i * BANNER_TRAIL.step), travel).x - x);
+  return { speed: clamp01(speed / BANNER_TRAIL.fullSpeed), ghosts };
 }
 
 export function powerBannerLayout(pauseBottom = 77, hudBottom = 76) {

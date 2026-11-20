@@ -1,5 +1,5 @@
 import { CHARACTER_POWERS } from "../scenes/characterIntro.ts";
-import { POWER_BANNER, POWER_HINT, powerBannerLayout, powerBannerTransform, powerGlowAlpha } from "../scenes/powerHint.ts";
+import { bannerMotion, bannerTravel, POWER_BANNER, POWER_HINT, powerBannerLayout, powerBannerTransform, powerGlowAlpha } from "../scenes/powerHint.ts";
 import type { PowerHint } from "../scenes/powerHint.ts";
 import type { Artwork } from "./artwork.ts";
 import { text } from "./renderer.ts";
@@ -42,29 +42,34 @@ export function powerBannerParticleCount(hint: Readonly<PowerHint>) {
 }
 
 // [本作] TODO(verify): fx_ribbon plate, 4 ghosts, 6 speed lines and stars, ±4 px portrait sway.
+// [本作] TODO(verify): M2.8f F10. The hold shine is a 450 ms glint followed by a 750 ms rest.
+export const BANNER_SHINE = { sweep: 450, period: 1200 } as const;
 export function drawPowerBanner(ctx: CanvasRenderingContext2D, art: Artwork, hint: Readonly<PowerHint>,
-                                  box: ReturnType<typeof powerBannerLayout> = powerBannerLayout()) {
-  const transform = powerBannerTransform(hint.elapsed);
+                                  box: ReturnType<typeof powerBannerLayout> = powerBannerLayout(),
+                                  view?: { x: number; width: number }) {
+  const travel = bannerTravel(box, view);
+  const transform = powerBannerTransform(hint.elapsed, travel);
   if (transform.phase === "done") return;
   const quality = hint.quality ?? FULL_QUALITY, moving = transform.phase !== "hold";
   const holdTime = Math.max(0, hint.elapsed - POWER_HINT.entrance);
   const bob = moving ? 0 : Math.sin(holdTime / 320) * 4;
   const portraitX = -box.w / 2 + 84;
+  const motion = moving ? bannerMotion(hint.elapsed, travel) : null;
   ctx.save(); ctx.translate(box.x + box.w / 2 + transform.x, box.y + box.h / 2);
   ctx.scale(transform.scale, transform.scale);
-  if (moving) {
-    ctx.save(); ctx.globalAlpha = transform.alpha * 0.6;
+  if (motion && motion.speed > 0.01) {
+    ctx.save(); ctx.globalAlpha = transform.alpha * 0.6 * motion.speed;
     ctx.strokeStyle = `rgb(${POWER_COLORS[hint.character]})`;
     const lines = fxCount(6, quality);
     for (let i = 0; i < lines; i++) {
       const fullIndex = quality.reduced ? i * 2 : i, y = -55 + fullIndex * 22;
       const end = -box.w / 2 - 24 - Math.sin(hint.elapsed / 45 + i) * 14;
       ctx.lineWidth = 2 + fullIndex % 3;
-      ctx.beginPath(); ctx.moveTo(end - 80 - fullIndex * 24, y); ctx.lineTo(end, y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(end - (80 + fullIndex * 24) * motion.speed, y); ctx.lineTo(end, y); ctx.stroke();
     }
     ctx.restore();
     for (let i = fxCount(4, quality) - 1; i >= 0; i--) {
-      ctx.save(); ctx.translate(-(i + 1) * 40, 0); ctx.globalAlpha = TRAIL_ALPHA[i] * transform.alpha;
+      ctx.save(); ctx.translate(motion.ghosts[i], 0); ctx.globalAlpha = TRAIL_ALPHA[i] * transform.alpha * motion.speed;
       art.sprite(ctx, "fx_ribbon", 0, 0, box.w, box.h);
       art.sprite(ctx, `ui_char_${hint.character}`, portraitX, 0, 84); ctx.restore();
     }
@@ -81,10 +86,14 @@ export function drawPowerBanner(ctx: CanvasRenderingContext2D, art: Artwork, hin
       art.sprite(ctx, "fx_star_0", portraitX + Math.cos(angle) * 54, bob + Math.sin(angle) * 48, 10 + i % 3 * 3);
       ctx.restore();
     }
-    ctx.save(); ctx.beginPath(); ctx.rect(-box.w / 2 + 140, -box.h / 2 + 8, box.w - 190, box.h - 16); ctx.clip();
-    ctx.globalAlpha = 0.22; ctx.fillStyle = "#FFFFFF";
-    ctx.translate(-220 + holdTime % 1200 / 1200 * 580, 0); ctx.rotate(-0.3);
-    ctx.fillRect(-14, -70, 28, 140); ctx.restore();
+    const glint = holdTime % BANNER_SHINE.period;
+    if (glint < BANNER_SHINE.sweep) {
+      const k = glint / BANNER_SHINE.sweep;
+      ctx.save(); ctx.beginPath(); ctx.rect(-box.w / 2 + 140, -box.h / 2 + 8, box.w - 190, box.h - 16); ctx.clip();
+      ctx.globalAlpha = 0.3 * Math.sin(k * Math.PI); ctx.fillStyle = "#FFFFFF";
+      ctx.translate(-220 + k * 580, 0); ctx.rotate(-0.3);
+      ctx.fillRect(-14, -70, 28, 140); ctx.restore();
+    }
   }
   ctx.restore();
 }

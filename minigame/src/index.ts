@@ -578,7 +578,8 @@ function render(alpha: number) {
     renderVictoryOverlay(tone);
     return;
   }
-  if (stage && powerHint && overlays.banner) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2));
+  if (stage && powerHint && overlays.banner) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2),
+    { x: -x / scale, width: windowWidth / scale });
   if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
   else if (active === "select") {
     drawLevelSelect(context, art, selection, progress, characters, devBuild, {
