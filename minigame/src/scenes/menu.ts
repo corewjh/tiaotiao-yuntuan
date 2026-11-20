@@ -10,6 +10,7 @@ import { DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 import { resultCrownsReady, revealAge } from "./resultFx.ts";
+import { clearButtonStyle, ENTRANCE, logoBounce, panelPop } from "./entrance.ts";
 import type { ResultFx } from "./resultFx.ts";
 import { drawResultBackdrop, drawResultCharacter, drawResultCrowns, drawResultNumber, drawResultTitle, drawTotalShine,
   ROLL_COLOR, ROLL_FX, rollPulse, totalPop } from "../render/resultFx.ts";
@@ -168,8 +169,8 @@ export function drawBubble(ctx: CanvasRenderingContext2D, art: Artwork, bubble: 
 }
 
 function drawTitle(ctx: CanvasRenderingContext2D, art: Artwork, time: number, scheme: ControlScheme,
-                   autoDoubleJump: boolean) {
-  art.sprite(ctx, "ui_logo", CENTER, 270 + Math.sin(time / 470) * 5, 560);
+                   autoDoubleJump: boolean, entrance: number = ENTRANCE.done) {
+  art.sprite(ctx, "ui_logo", CENTER, 270 + Math.sin(time / 470) * 5, 560 * logoBounce(entrance));
   art.sprite(ctx, "plat_normal", CENTER, 482, 230);
   const jump = time % 1600 / 1600;
   const bounce = Math.sin(jump * Math.PI) * 86;
@@ -281,7 +282,12 @@ export function drawControlPanel(ctx: CanvasRenderingContext2D, art: Artwork, sc
 export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Scene, titleTime: number,
                          clear: ClearMenu | null, scheme: ControlScheme, autoDoubleJump: boolean,
                          difficulty: Difficulty = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false,
-                         view: FxViewport = DEFAULT_FX_VIEW) {
+                         view: FxViewport = DEFAULT_FX_VIEW, entrance: number = ENTRANCE.done) {
+  const gameOverPop = scene === "gameover" ? panelPop(entrance) : null;
+  if (gameOverPop && !gameOverPop.done) {
+    ctx.save(); ctx.globalAlpha *= gameOverPop.alpha;
+    ctx.translate(CENTER, 497); ctx.scale(gameOverPop.scale, gameOverPop.scale); ctx.translate(-CENTER, -497);
+  }
   const layout = scene === "clear" && clear?.fx ? resultLayout(
     clearPanelHeight(typeof clear.continuation === "number", clear.settlement.newFriend,
       clear.settlement.newFriend === undefined ? undefined : clear.friendLine),
@@ -293,7 +299,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     ctx.translate(CENTER, centerY); ctx.scale(entrance.scale, entrance.scale); ctx.translate(-CENTER, -centerY);
   }
   if (scene === "title") {
-    drawTitle(ctx, art, titleTime, scheme, autoDoubleJump);
+    drawTitle(ctx, art, titleTime, scheme, autoDoubleJump, entrance);
   } else if (scene === "paused") {
     const panelTop = scheme === "drag" ? 138 : 196;
     art.panel(ctx, 68, panelTop, 632, 926 - panelTop, "ui_pause_panel");
@@ -363,12 +369,23 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     art.sprite(ctx, "txt_gameover", CENTER, 438);
     art.sprite(ctx, "txt_try_again", CENTER, 504);
   }
-  for (const b of menuButtons(scene, clear, scheme)) {
+  const buttonFx = scene === "clear" ? clear?.fx : undefined;
+  const ready = buttonFx && clear ? !isScoreRolling(clear.settlement) && resultCrownsReady(buttonFx, clear.settlement) : true;
+  for (const [index, b] of menuButtons(scene, clear, scheme).entries()) {
     const frame = b.action === "start" ? "ui_title_start" : b.secondary ? "ui_btn_secondary" : "ui_btn_primary";
+    const style = buttonFx
+      ? clearButtonStyle(index, buttonFx.time, ready, revealAge(buttonFx, buttonFx.readyAt), buttonFx.skipped) : null;
+    const styled = style !== null && (style.dy !== 0 || style.alpha !== 1 || style.scale !== 1);
+    if (styled) {
+      ctx.save(); ctx.globalAlpha *= style.alpha;
+      ctx.translate(b.x, b.y + style.dy); ctx.scale(style.scale, style.scale); ctx.translate(-b.x, -b.y);
+    }
     art.sprite(ctx, frame, b.x, b.y, b.w, b.action === "start" ? 88 : BUTTON_HEIGHT);
     if (endless && scene === "paused" && b.action === "retry") text(ctx, "再来一局", b.x, b.y, 34);
     else art.sprite(ctx, `txt_${b.label}`, b.x, b.y);
+    if (styled) ctx.restore();
   }
+  if (gameOverPop && !gameOverPop.done) ctx.restore();
   if (layout && clear?.fx) {
     ctx.restore();
     drawResultCharacter(ctx, art, clear.fx, layout);

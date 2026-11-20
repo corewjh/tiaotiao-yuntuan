@@ -9,6 +9,7 @@ import { missingFinalCrowns } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
 import { backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
+import type { SelectEntrance } from "./entrance.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 
 export type SelectAction = number | "previous" | "next" | "title" | "unlockAll" | "closeRequirements" | "endless"
@@ -95,6 +96,27 @@ function drawThumbnail(ctx: CanvasRenderingContext2D, art: Artwork, world: typeo
   ctx.strokeRect(x, y, w, h);
 }
 
+function drawLevelCard(ctx: CanvasRenderingContext2D, art: Artwork, level: Level, index: number,
+                       progress: CampaignProgress, unlockAll: boolean) {
+  const entry = progress[level.id];
+  const open = entry.unlocked || unlockAll;
+  const { x, y, w, h } = levelBox(index);
+  art.panel(ctx, x, y, w, h, open ? "ui_btn_primary" : "ui_btn_secondary");
+  if (!open) art.sprite(ctx, "ui_lock", 116, y + h / 2, 42);
+  const portrait = `ui_boss_icon_${BOSS_ORDER[level.world - 1]}`;
+  if (level.kind === "boss" && art.hasSprite(portrait)) {
+    art.sprite(ctx, portrait, 175, y + h / 2, 64);
+    text(ctx, stageLabel(level), 248, y + h / 2, 42);
+  } else {
+    text(ctx, stageLabel(level), 214, y + (level.kind === "boss" ? 40 : h / 2), 42);
+    if (level.kind === "boss") text(ctx, "Boss", 214, y + 77, 26);
+  }
+  text(ctx, entry.cleared ? "已过关" : "未过关", 394, y + 33, 30, entry.cleared ? INK : MUTED);
+  drawCrowns(ctx, art, entry.bestCrowns, 394, y + 73, 36);
+  text(ctx, "最高分", 580, y + 33, 26, MUTED);
+  text(ctx, entry.cleared ? entry.bestScore.toLocaleString("zh-CN") : "—", 580, y + 72, 30);
+}
+
 function drawRequirements(ctx: CanvasRenderingContext2D, art: Artwork, progress: CampaignProgress) {
   const missing = missingFinalCrowns(progress);
   ctx.fillStyle = "rgba(23,28,68,0.55)";
@@ -110,14 +132,14 @@ function drawRequirements(ctx: CanvasRenderingContext2D, art: Artwork, progress:
 }
 
 function drawCharacters(ctx: CanvasRenderingContext2D, art: Artwork, selection: Selection,
-                        characters: Readonly<CharacterProgress>) {
+                        characters: Readonly<CharacterProgress>, portrait = 1) {
   const active = selection.devCharacter ?? characters.character;
   for (const id of CHARACTER_IDS) {
     const open = selection.unlockAll || characters.unlockedCharacters[id];
     const box = characterBox(id);
     const x = box.x + box.w / 2;
     art.panel(ctx, box.x, box.y, box.w, box.h, id === active ? "ui_btn_primary" : "ui_btn_secondary");
-    art.sprite(ctx, open ? `ui_char_${id}` : "ui_char_locked", x, box.y + 41, 64);
+    art.sprite(ctx, open ? `ui_char_${id}` : "ui_char_locked", x, box.y + 41, 64 * portrait);
     art.sprite(ctx, open ? `txt_char_name_${id}` : `txt_char_unlock_${id}`, x, box.y + 84);
   }
   if (selection.lockedCharacterHint !== null) {
@@ -126,34 +148,28 @@ function drawCharacters(ctx: CanvasRenderingContext2D, art: Artwork, selection: 
   }
 }
 
+export interface SelectMotion { entrance?: SelectEntrance; slide?: { dx: number; alpha: number } }
 export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, selection: Selection,
-                                progress: CampaignProgress, characters: CharacterProgress, devBuild: boolean) {
+                                progress: CampaignProgress, characters: CharacterProgress, devBuild: boolean,
+                                motion: SelectMotion = {}) {
   const { page, unlockAll, showFinalRequirements } = selection;
   const world = WORLDS[page];
-  art.sprite(ctx, "txt_choose", CENTER, 46);
+  // [本作] M2.8f F18: drawing-only offsets; every hit box above stays where it is.
+  const entrance = motion.entrance && !motion.entrance.done ? motion.entrance : undefined;
+  const slide = motion.slide && motion.slide.dx !== 0 ? motion.slide : undefined;
+  const shift = (dx: number, dy: number, alpha: number, draw: () => void) => {
+    if (dx === 0 && dy === 0 && alpha === 1) { draw(); return; }
+    ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(dx, dy); draw(); ctx.restore();
+  };
+  shift(0, entrance?.titleY ?? 0, 1, () => art.sprite(ctx, "txt_choose", CENTER, 46));
   if (canPlayEndless(progress)) drawButton(ctx, art, ENDLESS_BUTTON, "无尽", true);
-  drawCharacters(ctx, art, selection, characters);
-  drawThumbnail(ctx, art, world, page);
+  drawCharacters(ctx, art, selection, characters, entrance?.portrait ?? 1);
+  shift(slide?.dx ?? 0, 0, slide?.alpha ?? 1, () => drawThumbnail(ctx, art, world, page));
   if (page > 0) drawButton(ctx, art, PREVIOUS, "‹");
   if (page < WORLDS.length - 1) drawButton(ctx, art, NEXT, "›");
   for (const [index, level] of world.levels.entries()) {
-    const entry = progress[level.id];
-    const open = entry.unlocked || unlockAll;
-    const { x, y, w, h } = levelBox(index);
-    art.panel(ctx, x, y, w, h, open ? "ui_btn_primary" : "ui_btn_secondary");
-    if (!open) art.sprite(ctx, "ui_lock", 116, y + h / 2, 42);
-    const portrait = `ui_boss_icon_${BOSS_ORDER[level.world - 1]}`;
-    if (level.kind === "boss" && art.hasSprite(portrait)) {
-      art.sprite(ctx, portrait, 175, y + h / 2, 64);
-      text(ctx, stageLabel(level), 248, y + h / 2, 42);
-    } else {
-      text(ctx, stageLabel(level), 214, y + (level.kind === "boss" ? 40 : h / 2), 42);
-      if (level.kind === "boss") text(ctx, "Boss", 214, y + 77, 26);
-    }
-    text(ctx, entry.cleared ? "已过关" : "未过关", 394, y + 33, 30, entry.cleared ? INK : MUTED);
-    drawCrowns(ctx, art, entry.bestCrowns, 394, y + 73, 36);
-    text(ctx, "最高分", 580, y + 33, 26, MUTED);
-    text(ctx, entry.cleared ? entry.bestScore.toLocaleString("zh-CN") : "—", 580, y + 72, 30);
+    const card = entrance?.cards[index];
+    shift(slide?.dx ?? 0, card?.dy ?? 0, (card?.alpha ?? 1) * (slide?.alpha ?? 1), () => drawLevelCard(ctx, art, level, index, progress, unlockAll));
   }
   drawButton(ctx, art, BACK, "回首页");
   if (devBuild) {

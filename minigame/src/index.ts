@@ -41,6 +41,7 @@ import type { PowerHint } from "./scenes/powerHint.ts";
 import { drawPowerBanner, drawPowerGlow } from "./render/powerHint.ts";
 import { drawSoundSettings, soundBubbleIcon } from "./scenes/soundSettings.ts";
 import { playOverlays } from "./scenes/playOverlay.ts";
+import { ENTRANCE, pageSlide, panelPop, selectEntrance } from "./scenes/entrance.ts";
 import { clearFxGradients } from "./render/celebration.ts";
 
 configureSharing();
@@ -81,6 +82,12 @@ let victory: Victory | null = null;
 let victoryStill: { canvas: HTMLCanvasElement; player: ReturnType<typeof drawWorld> } | null = null;
 let resultFx: ResultFx | null = null;
 let powerHint: PowerHint | null = null;
+// M2.8f F18/G4: render-time age of the visible scene; a tap jumps the entrance (never the cooldown).
+let entranceScene: Scene | null = null;
+let sceneAge = 0;
+let entranceSkipped = false;
+let pageFlip: { time: number; direction: number } | null = null;
+const entranceTime = () => entranceSkipped ? ENTRANCE.done : sceneAge;
 
 function fitCanvas() {
   const { windowWidth, windowHeight, pixelRatio, safeArea } =
@@ -387,6 +394,7 @@ function chooseStage(action: SelectAction) {
     }
   } else if (action === "previous" || action === "next") {
     selection.page += action === "next" ? 1 : -1;
+    pageFlip = { time: 0, direction: action === "next" ? 1 : -1 };
   } else if (action === "unlockAll") {
     selection.unlockAll = !selection.unlockAll;
     if (!selection.unlockAll) selection.devCharacter = null;
@@ -406,6 +414,8 @@ function chooseStage(action: SelectAction) {
 platform.onTouchStart(({ changedTouches }) => {
   const pressedAt = Date.now();
   const active = activeScene();
+  entranceSkipped = true;
+  pageFlip = null;
   if (active === "victory" && world) {
     if (victory) requestVictorySkip(victory, world);
     finishLevel();
@@ -551,7 +561,8 @@ function render(alpha: number) {
   }
   if (stage && powerHint && overlays.glow) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
   if (active === "paused" || active === "clear" || active === "gameover" || active === "endlessResult") {
-    context.fillStyle = "rgba(23,28,68,0.28)";
+    const dim = active === "gameover" || active === "endlessResult" ? panelPop(entranceTime()).alpha : 1;
+    context.fillStyle = `rgba(23,28,68,${0.28 * dim})`;
     context.fillRect(0, 0, windowWidth, windowHeight);
   }
   context.save();
@@ -569,18 +580,25 @@ function render(alpha: number) {
   if (stage && powerHint && overlays.banner) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2));
   if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
   else if (active === "select") {
-    drawLevelSelect(context, art, selection, progress, characters, devBuild);
+    drawLevelSelect(context, art, selection, progress, characters, devBuild, {
+      entrance: selectEntrance(entranceTime()), slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : undefined });
     const open = characterIntro.open;
     if (open !== null) drawCharacterIntro(context, art, characterIntro,
       selection.unlockAll || characters.unlockedCharacters[open]);
   }
   else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
   else if (active === "endlessResult" && world?.endless?.result) {
+    const pop = panelPop(entranceTime());
+    if (!pop.done) {
+      context.save(); context.globalAlpha *= pop.alpha;
+      context.translate(DESIGN_WIDTH / 2, 517); context.scale(pop.scale, pop.scale); context.translate(-DESIGN_WIDTH / 2, -517);
+    }
     drawEndlessResult(context, art, world.endless.result, newEndlessRecord);
+    if (!pop.done) context.restore();
   }
   else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,
     difficulty, controls.dragSensitivity, !!world?.endless,
-    { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale });
+    { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale }, entranceTime());
   if (active === "title") {
     drawBubble(context, art, music, soundBubbleIcon(audio.musicEnabled, audio.sfxEnabled));
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
@@ -661,6 +679,16 @@ function frame(now: number) {
       audio.play("new_friend");
       resultFx.friendPending = false;
     }
+  }
+  const shown = activeScene();
+  if (shown !== entranceScene) {
+    entranceScene = shown;
+    sceneAge = 0;
+    entranceSkipped = false;
+  } else sceneAge += elapsed;
+  if (pageFlip) {
+    pageFlip.time += elapsed;
+    if (scene !== "select" || pageFlip.time >= ENTRANCE.slide) pageFlip = null;
   }
   render(accumulator / TICK_MS);
 }

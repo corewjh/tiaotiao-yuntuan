@@ -20,7 +20,8 @@
 | B1 演出 bug（F2 F3 F4 F5+G19） | 完成 | 927fe1d | 265 | 3,482,075 |
 | B2 云幕（F1 F16） | 完成 | 9665a50 | 269 | 3,482,961 |
 | B3 过场（F6 F7） | 完成 | dd39b31 | 272 | 3,484,970 |
-| B4 结算（F8 F11 F12 F13 F15 F17） | 完成 | 见下 | 278 | 3,489,933 |
+| B4 结算（F8 F11 F12 F13 F15 F17） | 完成 | dff4f63 | 278 | 3,489,933 |
+| B5 入场（F14 F18；G4 待确认） | F14、F18 完成，G4 暂停 | 见下 | 282 | 3,495,476 |
 
 ## B1：演出 bug
 
@@ -109,3 +110,18 @@
 - **改动文件**：`scenes/resultFx.ts`、`scenes/resultCelebration.ts`、`scenes/menu.ts`、`render/resultFx.ts`、`minigame/game.js`，新增 `tests/fxPolishB4.test.ts`（6 项）。
 - **验证**：278 项全部通过，旧测试一条都没改。中途 `tests/menu.test.ts` 的 7 项曾失败（它的 mock ctx 没有 save 方法），改为只有动画进行中才调用 save/translate 之后就恢复通过，测试文件本身没改。typecheck、build、`git diff --check` 都通过。
 - **主包**：3,489,933 B（本块 +4,963 B）。
+
+## B5：按钮与场景入场
+
+- **F14**：结算页按钮在面板弹入之后入场：从 220 ms 起每个按钮错开 60 ms，用 200 ms easeOutBack 从下方 24 px 弹入。滚分和亮冠期间按钮 alpha 为 0.6；可以响应的那一刻回到 1，并在 200 ms 内轻弹到 1.06（以 `ResultFx.readyAt` 计时）。快进后直接显示终态。命中区没变。
+- **F18**（新增 `scenes/entrance.ts`，入场都不超过 240 ms，不挡输入，任意点击都会让入场立刻到终态）：
+  - **选关**：标题从 −40 px 回弹，三张关卡卡片错开 40 ms 上浮淡入（各 160 ms），角色头像从 0.85 回弹到 1。
+  - **翻页**：200 ms 横滑 80 px，透明度从 0.4 到 1。
+  - **标题页**：logo 从 0.86 回弹到 1。
+  - **失败页、无尽结算**：面板 220 ms 弹入，暗层同步淡入。
+  - **选关进关卡**：保持硬切。
+  - 这些都只改绘制；`selectActionAt`、`actionAt` 的命中区没变。为了能整体平移，选关的关卡卡片绘制抽成了 `drawLevelCard`。
+- **G4 暂停，需要确认**：400 ms 结果页点击冷却接上之后，表外旧测试 `tests/endlessScenes.test.ts`「the app starts an unlocked run with the selected character and retries its result with a new seed」失败了。这个测试在无尽结算出现的同一帧就点「再来一局」（`click(241, 694)`），正好被冷却挡掉。按规则我没有改这个测试，已经把冷却的接线撤掉；判定函数 `resultTapBlocked` 和它的单元测试保留，等你决定。
+- **改动文件**：`scenes/entrance.ts`（新增）、`scenes/menu.ts`、`scenes/levelSelect.ts`、`scenes/resultFx.ts`、`index.ts`、`minigame/game.js`，新增 `tests/fxPolishB5.test.ts`（4 项）。
+- **验证**：282 项全部通过，旧测试一条都没改；typecheck、build、`git diff --check` 都通过。
+- 主包 3,495,476 B（本块 +5,543 B）。

@@ -21,6 +21,8 @@ export interface ResultFx {
   /** Render time the score roll / crowns+friend finished naturally; SKIPPED_AT after a fast-forward (M2.8f F13/F15). */
   rolledAt: number | null;
   friendAt: number | null;
+  /** Render time buttons became tappable (score rolled and crowns lit), M2.8f F14. */
+  readyAt: number | null;
 }
 /** Marks a reveal reached by fast-forward: drawn at its final state without a pop. */
 export const SKIPPED_AT = -1e9;
@@ -28,7 +30,7 @@ export const SKIPPED_AT = -1e9;
 export function createResultFx(character: CharacterId = 0): ResultFx {
   return { character, time: 0, crownTime: -RESULT_FX.crownDelay, rollingFinished: false,
     emitted: 0, skipped: false, friendPending: false, cloudEntrance: false,
-    quality: { slow: 0, reduced: false }, seed: Math.random() * 10000, rolledAt: null, friendAt: null };
+    quality: { slow: 0, reduced: false }, seed: Math.random() * 10000, rolledAt: null, friendAt: null, readyAt: null };
 }
 
 export function resultCrownsReady(fx: Readonly<ResultFx>, score: Readonly<Settlement>) {
@@ -51,6 +53,7 @@ export function advanceResultFx(fx: ResultFx, score: Readonly<Settlement>, elaps
   const revealAt = fx.skipped ? SKIPPED_AT : fx.time;
   if (fx.rolledAt === null && fx.rollingFinished) fx.rolledAt = revealAt;
   if (fx.friendAt === null && score.newFriend !== undefined && resultCrownsReady(fx, score)) fx.friendAt = revealAt;
+  if (fx.readyAt === null && resultCrownsReady(fx, score)) fx.readyAt = revealAt;
   return sounds;
 }
 

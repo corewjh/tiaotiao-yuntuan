@@ -5941,6 +5941,25 @@
     ctx2.strokeStyle = INK2;
     ctx2.strokeRect(x, y, w, h);
   }
+  function drawLevelCard(ctx2, art2, level2, index, progress2, unlockAll) {
+    const entry = progress2[level2.id];
+    const open = entry.unlocked || unlockAll;
+    const { x, y, w, h } = levelBox(index);
+    art2.panel(ctx2, x, y, w, h, open ? "ui_btn_primary" : "ui_btn_secondary");
+    if (!open) art2.sprite(ctx2, "ui_lock", 116, y + h / 2, 42);
+    const portrait = `ui_boss_icon_${BOSS_ORDER[level2.world - 1]}`;
+    if (level2.kind === "boss" && art2.hasSprite(portrait)) {
+      art2.sprite(ctx2, portrait, 175, y + h / 2, 64);
+      text(ctx2, stageLabel(level2), 248, y + h / 2, 42);
+    } else {
+      text(ctx2, stageLabel(level2), 214, y + (level2.kind === "boss" ? 40 : h / 2), 42);
+      if (level2.kind === "boss") text(ctx2, "Boss", 214, y + 77, 26);
+    }
+    text(ctx2, entry.cleared ? "\u5DF2\u8FC7\u5173" : "\u672A\u8FC7\u5173", 394, y + 33, 30, entry.cleared ? INK2 : MUTED);
+    drawCrowns(ctx2, art2, entry.bestCrowns, 394, y + 73, 36);
+    text(ctx2, "\u6700\u9AD8\u5206", 580, y + 33, 26, MUTED);
+    text(ctx2, entry.cleared ? entry.bestScore.toLocaleString("zh-CN") : "\u2014", 580, y + 72, 30);
+  }
   function drawRequirements(ctx2, art2, progress2) {
     const missing = missingFinalCrowns(progress2);
     ctx2.fillStyle = "rgba(23,28,68,0.55)";
@@ -5954,7 +5973,7 @@
     }
     drawButton(ctx2, art2, CLOSE, "\u8FD4\u56DE\u9009\u5173", true);
   }
-  function drawCharacters(ctx2, art2, selection2, characters2) {
+  function drawCharacters(ctx2, art2, selection2, characters2, portrait = 1) {
     var _a3;
     const active = (_a3 = selection2.devCharacter) != null ? _a3 : characters2.character;
     for (const id of CHARACTER_IDS) {
@@ -5962,7 +5981,7 @@
       const box = characterBox(id);
       const x = box.x + box.w / 2;
       art2.panel(ctx2, box.x, box.y, box.w, box.h, id === active ? "ui_btn_primary" : "ui_btn_secondary");
-      art2.sprite(ctx2, open ? `ui_char_${id}` : "ui_char_locked", x, box.y + 41, 64);
+      art2.sprite(ctx2, open ? `ui_char_${id}` : "ui_char_locked", x, box.y + 41, 64 * portrait);
       art2.sprite(ctx2, open ? `txt_char_name_${id}` : `txt_char_unlock_${id}`, x, box.y + 84);
     }
     if (selection2.lockedCharacterHint !== null) {
@@ -5970,33 +5989,32 @@
       art2.sprite(ctx2, `txt_char_unlock_${selection2.lockedCharacterHint}`, CENTER2, 222, 177);
     }
   }
-  function drawLevelSelect(ctx2, art2, selection2, progress2, characters2, devBuild2) {
+  function drawLevelSelect(ctx2, art2, selection2, progress2, characters2, devBuild2, motion = {}) {
+    var _a3, _b3, _c, _d, _e, _f, _g, _h;
     const { page, unlockAll, showFinalRequirements } = selection2;
     const world2 = WORLDS[page];
-    art2.sprite(ctx2, "txt_choose", CENTER2, 46);
+    const entrance = motion.entrance && !motion.entrance.done ? motion.entrance : void 0;
+    const slide = motion.slide && motion.slide.dx !== 0 ? motion.slide : void 0;
+    const shift = (dx, dy, alpha, draw) => {
+      if (dx === 0 && dy === 0 && alpha === 1) {
+        draw();
+        return;
+      }
+      ctx2.save();
+      ctx2.globalAlpha *= alpha;
+      ctx2.translate(dx, dy);
+      draw();
+      ctx2.restore();
+    };
+    shift(0, (_a3 = entrance == null ? void 0 : entrance.titleY) != null ? _a3 : 0, 1, () => art2.sprite(ctx2, "txt_choose", CENTER2, 46));
     if (canPlayEndless(progress2)) drawButton(ctx2, art2, ENDLESS_BUTTON, "\u65E0\u5C3D", true);
-    drawCharacters(ctx2, art2, selection2, characters2);
-    drawThumbnail(ctx2, art2, world2, page);
+    drawCharacters(ctx2, art2, selection2, characters2, (_b3 = entrance == null ? void 0 : entrance.portrait) != null ? _b3 : 1);
+    shift((_c = slide == null ? void 0 : slide.dx) != null ? _c : 0, 0, (_d = slide == null ? void 0 : slide.alpha) != null ? _d : 1, () => drawThumbnail(ctx2, art2, world2, page));
     if (page > 0) drawButton(ctx2, art2, PREVIOUS, "\u2039");
     if (page < WORLDS.length - 1) drawButton(ctx2, art2, NEXT, "\u203A");
     for (const [index, level2] of world2.levels.entries()) {
-      const entry = progress2[level2.id];
-      const open = entry.unlocked || unlockAll;
-      const { x, y, w, h } = levelBox(index);
-      art2.panel(ctx2, x, y, w, h, open ? "ui_btn_primary" : "ui_btn_secondary");
-      if (!open) art2.sprite(ctx2, "ui_lock", 116, y + h / 2, 42);
-      const portrait = `ui_boss_icon_${BOSS_ORDER[level2.world - 1]}`;
-      if (level2.kind === "boss" && art2.hasSprite(portrait)) {
-        art2.sprite(ctx2, portrait, 175, y + h / 2, 64);
-        text(ctx2, stageLabel(level2), 248, y + h / 2, 42);
-      } else {
-        text(ctx2, stageLabel(level2), 214, y + (level2.kind === "boss" ? 40 : h / 2), 42);
-        if (level2.kind === "boss") text(ctx2, "Boss", 214, y + 77, 26);
-      }
-      text(ctx2, entry.cleared ? "\u5DF2\u8FC7\u5173" : "\u672A\u8FC7\u5173", 394, y + 33, 30, entry.cleared ? INK2 : MUTED);
-      drawCrowns(ctx2, art2, entry.bestCrowns, 394, y + 73, 36);
-      text(ctx2, "\u6700\u9AD8\u5206", 580, y + 33, 26, MUTED);
-      text(ctx2, entry.cleared ? entry.bestScore.toLocaleString("zh-CN") : "\u2014", 580, y + 72, 30);
+      const card = entrance == null ? void 0 : entrance.cards[index];
+      shift((_e = slide == null ? void 0 : slide.dx) != null ? _e : 0, (_f = card == null ? void 0 : card.dy) != null ? _f : 0, ((_g = card == null ? void 0 : card.alpha) != null ? _g : 1) * ((_h = slide == null ? void 0 : slide.alpha) != null ? _h : 1), () => drawLevelCard(ctx2, art2, level2, index, progress2, unlockAll));
     }
     drawButton(ctx2, art2, BACK, "\u56DE\u9996\u9875");
     if (devBuild2) {
@@ -6150,7 +6168,8 @@
       quality: { slow: 0, reduced: false },
       seed: Math.random() * 1e4,
       rolledAt: null,
-      friendAt: null
+      friendAt: null,
+      readyAt: null
     };
   }
   function resultCrownsReady(fx, score) {
@@ -6172,6 +6191,7 @@
     const revealAt = fx.skipped ? SKIPPED_AT : fx.time;
     if (fx.rolledAt === null && fx.rollingFinished) fx.rolledAt = revealAt;
     if (fx.friendAt === null && score.newFriend !== void 0 && resultCrownsReady(fx, score)) fx.friendAt = revealAt;
+    if (fx.readyAt === null && resultCrownsReady(fx, score)) fx.readyAt = revealAt;
     return sounds;
   }
   function revealAge(fx, at) {
@@ -6182,6 +6202,53 @@
     fx.rollingFinished = true;
     fx.crownTime = score.crowns * RESULT_FX.crownInterval;
     fx.emitted = score.crowns;
+  }
+
+  // minigame/src/scenes/entrance.ts
+  var ENTRANCE = {
+    done: 1e9,
+    title: 240,
+    card: 160,
+    cardStagger: 40,
+    portrait: 200,
+    pop: 220,
+    slide: 200,
+    slideDistance: 80,
+    cooldown: 400,
+    buttonDelay: 220,
+    buttonStagger: 60,
+    button: 200,
+    buttonRise: 24,
+    readyPop: 200,
+    dimAlpha: 0.6
+  };
+  function selectEntrance(time) {
+    const title = clamp01(time / ENTRANCE.title);
+    return {
+      titleY: -40 * (1 - easeOutBack(title)),
+      cards: [0, 1, 2].map((index) => {
+        const k = clamp01((time - index * ENTRANCE.cardStagger) / ENTRANCE.card);
+        return { dy: 30 * (1 - easeOutCubic(k)), alpha: k };
+      }),
+      portrait: 0.85 + 0.15 * easeOutBack(clamp01(time / ENTRANCE.portrait)),
+      done: time >= Math.max(ENTRANCE.title, 2 * ENTRANCE.cardStagger + ENTRANCE.card, ENTRANCE.portrait)
+    };
+  }
+  function pageSlide(time, direction) {
+    const k = easeOutCubic(clamp01(time / ENTRANCE.slide));
+    return { dx: direction * ENTRANCE.slideDistance * (1 - k), alpha: 0.4 + 0.6 * k, done: time >= ENTRANCE.slide };
+  }
+  function panelPop(time) {
+    const t = clamp01(time / ENTRANCE.pop);
+    return { alpha: t, scale: 0.92 + 0.08 * easeOutBack(t), done: t >= 1 };
+  }
+  function logoBounce(time) {
+    return 0.86 + 0.14 * easeOutBack(clamp01(time / ENTRANCE.title), 2.4);
+  }
+  function clearButtonStyle(index, time, ready, readyAge, skipped) {
+    const k = skipped ? 1 : clamp01((time - ENTRANCE.buttonDelay - index * ENTRANCE.buttonStagger) / ENTRANCE.button);
+    const pop = readyAge < ENTRANCE.readyPop ? 1 + 0.06 * Math.sin(Math.PI * readyAge / ENTRANCE.readyPop) : 1;
+    return { dy: ENTRANCE.buttonRise * (1 - easeOutBack(k)), alpha: k * (ready ? 1 : ENTRANCE.dimAlpha), scale: pop };
   }
 
   // minigame/src/scenes/resultCelebration.ts
@@ -6845,8 +6912,8 @@
     art2.sprite(ctx2, "ui_bubble", bubble.x, bubble.y, bubble.size);
     art2.sprite(ctx2, icon, bubble.x, bubble.y, bubble.size * 0.58);
   }
-  function drawTitle(ctx2, art2, time, scheme, autoDoubleJump) {
-    art2.sprite(ctx2, "ui_logo", CENTER3, 270 + Math.sin(time / 470) * 5, 560);
+  function drawTitle(ctx2, art2, time, scheme, autoDoubleJump, entrance = ENTRANCE.done) {
+    art2.sprite(ctx2, "ui_logo", CENTER3, 270 + Math.sin(time / 470) * 5, 560 * logoBounce(entrance));
     art2.sprite(ctx2, "plat_normal", CENTER3, 482, 230);
     const jump = time % 1600 / 1600;
     const bounce = Math.sin(jump * Math.PI) * 86;
@@ -6949,8 +7016,16 @@
     drawAutoJumpSetting(ctx2, art2, TITLE_AUTO_JUMP, autoDoubleJump);
     if (scheme === "drag") drawSensitivitySetting(ctx2, art2, TITLE_SENSITIVITY_Y, sensitivity);
   }
-  function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false, view = DEFAULT_FX_VIEW) {
+  function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false, view = DEFAULT_FX_VIEW, entrance = ENTRANCE.done) {
     var _a3;
+    const gameOverPop = scene2 === "gameover" ? panelPop(entrance) : null;
+    if (gameOverPop && !gameOverPop.done) {
+      ctx2.save();
+      ctx2.globalAlpha *= gameOverPop.alpha;
+      ctx2.translate(CENTER3, 497);
+      ctx2.scale(gameOverPop.scale, gameOverPop.scale);
+      ctx2.translate(-CENTER3, -497);
+    }
     const layout = scene2 === "clear" && (clear == null ? void 0 : clear.fx) ? resultLayout(
       clearPanelHeight(
         typeof clear.continuation === "number",
@@ -6962,15 +7037,15 @@
     ) : null;
     if (layout && (clear == null ? void 0 : clear.fx)) {
       drawResultBackdrop(ctx2, clear.fx, view, layout);
-      const entrance = resultEntrance(clear.fx), centerY = layout.panel.y + layout.panel.h / 2;
+      const entrance2 = resultEntrance(clear.fx), centerY = layout.panel.y + layout.panel.h / 2;
       ctx2.save();
-      ctx2.globalAlpha = entrance.alpha;
+      ctx2.globalAlpha = entrance2.alpha;
       ctx2.translate(CENTER3, centerY);
-      ctx2.scale(entrance.scale, entrance.scale);
+      ctx2.scale(entrance2.scale, entrance2.scale);
       ctx2.translate(-CENTER3, -centerY);
     }
     if (scene2 === "title") {
-      drawTitle(ctx2, art2, titleTime2, scheme, autoDoubleJump);
+      drawTitle(ctx2, art2, titleTime2, scheme, autoDoubleJump, entrance);
     } else if (scene2 === "paused") {
       const panelTop = scheme === "drag" ? 138 : 196;
       art2.panel(ctx2, 68, panelTop, 632, 926 - panelTop, "ui_pause_panel");
@@ -7046,12 +7121,25 @@
       art2.sprite(ctx2, "txt_gameover", CENTER3, 438);
       art2.sprite(ctx2, "txt_try_again", CENTER3, 504);
     }
-    for (const b of menuButtons(scene2, clear, scheme)) {
+    const buttonFx = scene2 === "clear" ? clear == null ? void 0 : clear.fx : void 0;
+    const ready = buttonFx && clear ? !isScoreRolling(clear.settlement) && resultCrownsReady(buttonFx, clear.settlement) : true;
+    for (const [index, b] of menuButtons(scene2, clear, scheme).entries()) {
       const frame2 = b.action === "start" ? "ui_title_start" : b.secondary ? "ui_btn_secondary" : "ui_btn_primary";
+      const style = buttonFx ? clearButtonStyle(index, buttonFx.time, ready, revealAge(buttonFx, buttonFx.readyAt), buttonFx.skipped) : null;
+      const styled = style !== null && (style.dy !== 0 || style.alpha !== 1 || style.scale !== 1);
+      if (styled) {
+        ctx2.save();
+        ctx2.globalAlpha *= style.alpha;
+        ctx2.translate(b.x, b.y + style.dy);
+        ctx2.scale(style.scale, style.scale);
+        ctx2.translate(-b.x, -b.y);
+      }
       art2.sprite(ctx2, frame2, b.x, b.y, b.w, b.action === "start" ? 88 : BUTTON_HEIGHT);
       if (endless && scene2 === "paused" && b.action === "retry") text(ctx2, "\u518D\u6765\u4E00\u5C40", b.x, b.y, 34);
       else art2.sprite(ctx2, `txt_${b.label}`, b.x, b.y);
+      if (styled) ctx2.restore();
     }
+    if (gameOverPop && !gameOverPop.done) ctx2.restore();
     if (layout && (clear == null ? void 0 : clear.fx)) {
       ctx2.restore();
       drawResultCharacter(ctx2, art2, clear.fx, layout);
@@ -7489,6 +7577,11 @@
   var victoryStill = null;
   var resultFx = null;
   var powerHint = null;
+  var entranceScene = null;
+  var sceneAge = 0;
+  var entranceSkipped = false;
+  var pageFlip = null;
+  var entranceTime = () => entranceSkipped ? ENTRANCE.done : sceneAge;
   function fitCanvas() {
     var _a3, _b3, _c, _d, _e, _f, _g, _h, _i;
     const { windowWidth, windowHeight, pixelRatio, safeArea } = (_c = (_b3 = (_a3 = platform).getWindowInfo) == null ? void 0 : _b3.call(_a3)) != null ? _c : platform.getSystemInfoSync();
@@ -7810,6 +7903,7 @@
       }
     } else if (action === "previous" || action === "next") {
       selection.page += action === "next" ? 1 : -1;
+      pageFlip = { time: 0, direction: action === "next" ? 1 : -1 };
     } else if (action === "unlockAll") {
       selection.unlockAll = !selection.unlockAll;
       if (!selection.unlockAll) selection.devCharacter = null;
@@ -7828,6 +7922,8 @@
   platform.onTouchStart(({ changedTouches }) => {
     const pressedAt = Date.now();
     const active = activeScene();
+    entranceSkipped = true;
+    pageFlip = null;
     if (active === "victory" && world) {
       if (victory) requestVictorySkip(victory, world);
       finishLevel();
@@ -7984,7 +8080,8 @@
     }
     if (stage && powerHint && overlays.glow) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
     if (active === "paused" || active === "clear" || active === "gameover" || active === "endlessResult") {
-      context.fillStyle = "rgba(23,28,68,0.28)";
+      const dim = active === "gameover" || active === "endlessResult" ? panelPop(entranceTime()).alpha : 1;
+      context.fillStyle = `rgba(23,28,68,${0.28 * dim})`;
       context.fillRect(0, 0, windowWidth, windowHeight);
     }
     context.save();
@@ -8003,7 +8100,10 @@
     if (stage && powerHint && overlays.banner) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2));
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
     else if (active === "select") {
-      drawLevelSelect(context, art, selection, progress, characters, devBuild);
+      drawLevelSelect(context, art, selection, progress, characters, devBuild, {
+        entrance: selectEntrance(entranceTime()),
+        slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : void 0
+      });
       const open = characterIntro.open;
       if (open !== null) drawCharacterIntro(
         context,
@@ -8013,7 +8113,16 @@
       );
     } else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
     else if (active === "endlessResult" && ((_c = world == null ? void 0 : world.endless) == null ? void 0 : _c.result)) {
+      const pop = panelPop(entranceTime());
+      if (!pop.done) {
+        context.save();
+        context.globalAlpha *= pop.alpha;
+        context.translate(DESIGN_WIDTH / 2, 517);
+        context.scale(pop.scale, pop.scale);
+        context.translate(-DESIGN_WIDTH / 2, -517);
+      }
       drawEndlessResult(context, art, world.endless.result, newEndlessRecord);
+      if (!pop.done) context.restore();
     } else drawMenu(
       context,
       art,
@@ -8025,7 +8134,8 @@
       difficulty,
       controls.dragSensitivity,
       !!(world == null ? void 0 : world.endless),
-      { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale }
+      { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale },
+      entranceTime()
     );
     if (active === "title") {
       drawBubble(context, art, music, soundBubbleIcon(audio.musicEnabled, audio.sfxEnabled));
@@ -8110,6 +8220,16 @@
         audio.play("new_friend");
         resultFx.friendPending = false;
       }
+    }
+    const shown = activeScene();
+    if (shown !== entranceScene) {
+      entranceScene = shown;
+      sceneAge = 0;
+      entranceSkipped = false;
+    } else sceneAge += elapsed;
+    if (pageFlip) {
+      pageFlip.time += elapsed;
+      if (scene !== "select" || pageFlip.time >= ENTRANCE.slide) pageFlip = null;
     }
     render(accumulator / TICK_MS);
   }
