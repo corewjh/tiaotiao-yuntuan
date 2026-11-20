@@ -1,4 +1,5 @@
 import { canDoubleJump } from "../core/player.ts";
+import { DEFAULT_RUN_MODIFIERS } from "../core/runModifiers.ts";
 import type { InputSnapshot, JumpDirection, Player } from "../core/types.ts";
 import type { KeyEvent, TouchPoint } from "../platform/wx.ts";
 import { DEFAULT_DRAG_SENSITIVITY, Drag } from "./drag.ts";
@@ -91,16 +92,16 @@ export class Controller {
   keyDown(event: KeyEvent) { this.latch(() => this.keyboard.press(event)); }
   keyUp(event: KeyEvent) { this.keyboard.release(event); }
 
-  take(player: Readonly<Player>, nextTick: number): InputSnapshot {
+  take(player: Readonly<Player>, nextTick: number, modifiers = DEFAULT_RUN_MODIFIERS): InputSnapshot {
     if (this.scheme === "drag") {
       this.latch(() => {
-        this.drag.update(player, nextTick);
+        this.drag.update(player, nextTick, undefined, modifiers.movementScale);
         return null;
       });
     }
     // stepPlayer consumes this window by advancing extraJumps and changing vy.
     // Latching at the touch event would lose an up push made before the window opens.
-    const heldJump = this.autoDoubleJump && canDoubleJump(player)
+    const heldJump = this.autoDoubleJump && canDoubleJump(player, modifiers)
       ? (this.scheme === "drag" ? this.drag.heldJump : this.joystick.heldJump) : null;
     const snapshot = {
       heldL: this.heldL, heldR: this.heldR,

@@ -4,6 +4,7 @@ import enemies from "../../assets/atlas_enemies.json" with { type: "json" };
 import ui from "../../assets/atlas_ui.json" with { type: "json" };
 import characters from "../../assets/atlas_chars.json" with { type: "json" };
 import fx from "../../assets/atlas_fx.json" with { type: "json" };
+import perks from "../../assets/atlas_perks.json" with { type: "json" };
 import parallax from "../../assets/atlas_parallax.json" with { type: "json" };
 import parallaxM2 from "../../assets/atlas_parallax_m2.json" with { type: "json" };
 import { BOSS_ORDER } from "../core/boss/animation.ts";
@@ -20,7 +21,7 @@ const TONES = ["morning", "day", "dusk", "night", "cloudtop", "skysea", "desert"
 export type Tone = typeof TONES[number];
 export const DESIGN_WIDTH = 768;
 export const DESIGN_HEIGHT = 1024;
-const ATLASES: Atlas[] = [main, enemies, parallax, parallaxM2, ui, characters, fx];
+const ATLASES: Atlas[] = [main, enemies, parallax, parallaxM2, ui, characters, fx, perks];
 type Background = Tone | "title";
 const BACKGROUNDS: Background[] = [...TONES, "title"];
 const BOSS_PACKAGE = "subpkg_boss";
@@ -42,6 +43,7 @@ export class Artwork {
   private frames = new Map<string, { image: HTMLImageElement; frame: Frame }>();
   private backgrounds = new Map<Background, HTMLImageElement>();
   private highlights = new Map<string, HTMLCanvasElement>();
+  private grays = new Map<string, HTMLCanvasElement>();
   private bossLoad: Promise<void> | undefined;
 
   async load() {
@@ -92,30 +94,40 @@ export class Artwork {
   }
 
   sprite(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, width?: number, height?: number,
-         bright = false) {
+         effect: boolean | "gray" = false) {
     const { frame, image: img } = this.frames.get(key)!;
     const { rect, anchor } = frame;
     const w = width ?? rect.w;
     const h = height ?? rect.h * w / rect.w;
     const left = x - anchor.x * w / rect.w;
     const top = y - anchor.y * h / rect.h;
-    if (!bright) {
+    if (!effect) {
       ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h, left, top, w, h);
       return;
     }
-    let highlight = this.highlights.get(key);
-    if (!highlight) {
-      highlight = platform.createCanvas();
-      highlight.width = rect.w;
-      highlight.height = rect.h;
-      const tint = highlight.getContext("2d")!;
+    const variants = effect === "gray" ? this.grays : this.highlights;
+    let variant = variants.get(key);
+    if (!variant) {
+      variant = platform.createCanvas();
+      variant.width = rect.w;
+      variant.height = rect.h;
+      const tint = variant.getContext("2d")!;
       tint.drawImage(img, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h);
-      tint.globalCompositeOperation = "source-atop";
-      tint.fillStyle = "rgba(255,255,255,0.48)";
-      tint.fillRect(0, 0, rect.w, rect.h);
-      this.highlights.set(key, highlight);
+      if (effect === "gray") {
+        const pixels = tint.getImageData(0, 0, rect.w, rect.h);
+        for (let i = 0; i < pixels.data.length; i += 4) {
+          const gray = 0.2126 * pixels.data[i] + 0.7152 * pixels.data[i + 1] + 0.0722 * pixels.data[i + 2];
+          pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = gray;
+        }
+        tint.putImageData(pixels, 0, 0);
+      } else {
+        tint.globalCompositeOperation = "source-atop";
+        tint.fillStyle = "rgba(255,255,255,0.48)";
+        tint.fillRect(0, 0, rect.w, rect.h);
+      }
+      variants.set(key, variant);
     }
-    ctx.drawImage(highlight, left, top, w, h);
+    ctx.drawImage(variant, left, top, w, h);
   }
 
   panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, key = "ui_panel") {

@@ -7,9 +7,10 @@ import { collide, enterDeath } from "./collide.ts";
 import { advanceEffects } from "./effects.ts";
 import { ENDLESS_START_ROWS } from "./endless.ts";
 import { EndlessRun } from "./endlessRun.ts";
-import type { EndlessSettlement } from "./endlessRun.ts";
+import type { EndlessRunOptions, EndlessSettlement } from "./endlessRun.ts";
 import { advanceObject, createObjects, isPlatform, objectBox } from "./objects.ts";
 import { spawnPlayer, startBounce, stepPlayer } from "./player.ts";
+import { createRunModifiers, DEFAULT_RUN_MODIFIERS } from "./runModifiers.ts";
 import { LevelSession } from "./session.ts";
 import { advanceSettlement, scoreOnClear, takeNewFriendSound } from "./score.ts";
 import type { CharacterId, InputSnapshot, LevelRows, World } from "./types.ts";
@@ -39,7 +40,7 @@ export function createWorld(rows: LevelRows, random = Math.random, boss: BossId 
   const arena = createArena(boss, difficulty);
   if (arena?.boss && session.bossHp !== null) arena.boss.hp = Math.min(session.bossHp, arena.boss.maxHp);
   return {
-    endless: null, session, difficulty, arenaCloud: null,
+    endless: null, modifiers: DEFAULT_RUN_MODIFIERS, session, difficulty, arenaCloud: null,
     character, rows, objects, player, random, goal, autoRiseLine, autoRiseUsed: false,
     arena, finishOnGoalLanding: boss === null && autoRiseLine !== null,
     camera, previousCamera: camera, cameraTop, mapHeight, tick: 0, paused: false,
@@ -51,15 +52,30 @@ export function createWorld(rows: LevelRows, random = Math.random, boss: BossId 
 }
 
 export function createEndlessWorld(seed: number, character: CharacterId = CHARACTER.white,
-                                   onEndlessDeath?: (result: EndlessSettlement) => void): World {
+                                   onEndlessDeath?: (result: EndlessSettlement) => void, options?: EndlessRunOptions): World {
   const world = createWorld(ENDLESS_START_ROWS, undefined, null, character);
-  world.endless = new EndlessRun(seed, onEndlessDeath);
+  world.endless = new EndlessRun(seed, onEndlessDeath, options);
+  if (options?.startingPerk && world.endless.perks) world.modifiers = createRunModifiers(world.endless.perks);
   world.cameraTop = -Infinity;
   world.camera = world.previousCamera = world.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE;
   world.lives = ENDLESS.lives;
   world.seconds = 0;
   world.endless.sync(world);
   return world;
+}
+
+export function isWorldFrozen(world: Readonly<World>) {
+  return world.paused || (world.endless?.perks?.offers.length ?? 0) > 0;
+}
+
+function rescueFromFall(world: World) {
+  // TODO(verify): [本作] GAME_RULES §7. Fit an ordinary cloud inside the bottom edge.
+  const p = world.player;
+  const y = world.camera + VIEW - objectBox(OBJECT.platform).height;
+  world.arenaCloud = { x: p.x, y, ticks: ARENA_CLOUD_TICKS };
+  p.y = y + PLATFORM_OFFSET + LAND_BASE;
+  startBounce(p, "rise");
+  world.sounds.push("spring");
 }
 
 function loseLife(world: World) {
@@ -105,7 +121,7 @@ function loseLife(world: World) {
 
 export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   world.sounds.length = 0;
-  if (world.paused) return;
+  if (isWorldFrozen(world)) return;
   if (world.settlement) {
     if (advanceSettlement(world.settlement)) world.sounds.push("score_roll");
     const newFriend = takeNewFriendSound(world.settlement);
@@ -158,7 +174,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
     }
   }
 
-  if (stepPlayer(p, input, world.tick)) world.sounds.push("double_jump");
+  if (stepPlayer(p, input, world.tick, world.modifiers)) world.sounds.push("double_jump");
   if (p.state === "dead") {
     if (p.vy === FALL_CAP && p.y > world.camera + VIEW + DEATH_MARGIN) {
       loseLife(world);
@@ -195,13 +211,8 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
       world.camera = Math.max(world.cameraTop, Math.min(world.camera, p.y - VIEW * CAMERA_LINE));
       world.endless?.sync(world);
       if (p.y > world.camera + VIEW + DEATH_MARGIN) {
-        if (arena?.phase === "fight" && (p.state === "fall" || p.state === "hurt")) {
-          // TODO(verify): [本作] GAME_RULES §7. Fit an ordinary cloud inside the bottom edge.
-          const y = world.camera + VIEW - objectBox(OBJECT.platform).height;
-          world.arenaCloud = { x: p.x, y, ticks: ARENA_CLOUD_TICKS };
-          p.y = y + PLATFORM_OFFSET + LAND_BASE;
-          startBounce(p, "rise");
-          world.sounds.push("spring");
+        if ((arena?.phase === "fight" && (p.state === "fall" || p.state === "hurt")) || world.modifiers.consumeCatcher()) {
+          rescueFromFall(world);
         } else enterDeath(world);
       }
     }

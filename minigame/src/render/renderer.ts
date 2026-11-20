@@ -1,11 +1,14 @@
 import {
-  ARENA_CLOUD_TICKS, CHARACTER, COMBO_LABEL, ENEMY_HIT_TURN, HUD_FLASH_PERIOD, INVINCIBLE_FLASH_BELOW, INVINCIBLE_TICKS,
+  ARENA_CLOUD_TICKS, CHARACTER, COMBO_LABEL, ENEMY_HIT_TURN, HUD_FLASH_PERIOD, INVINCIBLE_FLASH_BELOW,
   JOYSTICK, LAND_BASE, MARKER, MAX_CROWNS, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
   RING_BREAK_TICKS, SPRING_PRESSED_TICKS, VANISH_TICKS, VANISH_VISIBLE_TICKS, VIEW, WARNING_SECONDS,
 } from "../core/constants.ts";
 import { isEnemy, isPlatform, objectBox } from "../core/objects.ts";
 import { endlessHeight } from "../core/endlessRun.ts";
+import { perkDefinition } from "../core/perks.ts";
+import type { PerkId, PerkLayer } from "../core/perks.ts";
 import { canDoubleJump } from "../core/player.ts";
+import { DEFAULT_RUN_MODIFIERS } from "../core/runModifiers.ts";
 import type { Player, StageObject, World } from "../core/types.ts";
 import type { Joystick } from "../input/joystick.ts";
 import type { Artwork, Tone } from "./artwork.ts";
@@ -109,6 +112,28 @@ export function text(ctx: CanvasRenderingContext2D, label: string, x: number, y:
   ctx.fillText(label, x, y);
 }
 
+export function drawPerkIcon(ctx: CanvasRenderingContext2D, art: Artwork, id: PerkId,
+                             x: number, y: number, width: number, depleted = false) {
+  art.sprite(ctx, `perk_${id}`, x, y, width, undefined, depleted ? "gray" : false);
+}
+
+export function drawPerkLayerIcon(ctx: CanvasRenderingContext2D, art: Artwork, card: PerkLayer,
+                                  x: number, y: number, width: number, depleted = false) {
+  drawPerkIcon(ctx, art, card.id, x, y, width, depleted);
+  const slots = perkDefinition(card.id).maxLayers;
+  ctx.save();
+  ctx.fillStyle = INK;
+  ctx.strokeStyle = "#596384";
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < slots; i++) {
+    ctx.beginPath();
+    ctx.arc(x + (i - (slots - 1) / 2) * 11, y + width / 2 + 7, 3.5, 0, 2 * Math.PI);
+    if (i < card.layer) ctx.fill();
+    else ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function drawCrowns(ctx: CanvasRenderingContext2D, art: Artwork, lit: number,
                            x: number, y: number, width: number) {
   const spacing = width * 1.18; // TODO(verify): crown spacing on small screens.
@@ -165,6 +190,33 @@ function campaignHud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonl
   ctx.restore();
 }
 
+function drawEndlessPerks(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>) {
+  const perks = world.endless?.perks;
+  if (!perks) return;
+  const cards = perks.build;
+  if (!cards.length) return;
+  const spacing = 66;
+  const width = spacing * cards.length;
+  const left = 410 - width / 2;
+  ctx.fillStyle = "rgba(255,255,255,0.78)";
+  ctx.fillRect(left, 76, width, 88);
+  const charges = {
+    shield: perks.shieldCharges,
+    catcher: perks.catcherCharges,
+    airJump: perks.airJumpCharges,
+    allIn: perks.allInCharges,
+  };
+  cards.forEach((card, index) => {
+    const x = left + (index + 0.5) * spacing;
+    const { id } = card;
+    const count = id === "shield" || id === "catcher" || id === "airJump" || id === "allIn" ? charges[id] : undefined;
+    drawPerkLayerIcon(ctx, art, card, x, 102, 50, count === 0);
+    if (count !== undefined) {
+      text(ctx, `余 ${count}`, x, 152, 18, count === 0 ? "#596384" : INK);
+    }
+  });
+}
+
 function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number, rightY: number = HUD_RIGHT.y) {
   ctx.fillStyle = "rgba(255,255,255,0.78)";
   ctx.fillRect(0, 0, DESIGN_WIDTH, 76);
@@ -175,6 +227,7 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
     text(ctx, String(world.endless.score(world.score)), 410, 45, 29);
     rightPill(ctx, rightY);
     text(ctx, `${endlessHeight(world.player.y)} 米`, 630, rightY, 31);
+    drawEndlessPerks(ctx, art, world);
   } else {
     campaignHud(ctx, art, world, camera, rightY);
   }
@@ -188,7 +241,7 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
     }
     art.sprite(ctx, "ui_inv_track", center, 3);
     ctx.beginPath();
-    ctx.rect(center - fillWidth / 2, 7, fillWidth * remaining / INVINCIBLE_TICKS, 12);
+    ctx.rect(center - fillWidth / 2, 7, fillWidth * remaining / world.modifiers.invincibleTicks, 12);
     ctx.clip();
     art.sprite(ctx, "ui_inv_fill", center, 7);
     ctx.restore();
@@ -257,7 +310,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
 }
 
 export function drawJoystick(ctx: CanvasRenderingContext2D, art: Artwork, joystick: Readonly<Joystick>,
-                             x: number, y: number, width: number, player: Readonly<Player>, autoDoubleJump: boolean) {
+                             x: number, y: number, width: number, player: Readonly<Player>, autoDoubleJump: boolean,
+                             modifiers = DEFAULT_RUN_MODIFIERS) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, width, JOYSTICK.area);
@@ -268,7 +322,7 @@ export function drawJoystick(ctx: CanvasRenderingContext2D, art: Artwork, joysti
   // [本作] TODO(verify): show the direction consumed by the active input mode.
   const selected = autoDoubleJump ? joystick.heldJump : joystick.direction;
   for (const [index, [direction, asset]] of ([["L", "left"], ["M", "center"], ["R", "right"]] as const).entries()) {
-    ctx.globalAlpha = (selected ? direction === selected : canDoubleJump(player)) ? 1 : 0.62;
+    ctx.globalAlpha = (selected ? direction === selected : canDoubleJump(player, modifiers)) ? 1 : 0.62;
     art.sprite(ctx, `ui_joy_dir_${asset}`, bx + (index - 1) * 30, by - (index === 1 ? 38 : 23), 22);
   }
   ctx.globalAlpha = 1;

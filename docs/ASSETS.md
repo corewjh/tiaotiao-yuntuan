@@ -124,6 +124,8 @@ id：dandelion、lantern_owl、lotus_bell、conch、gloom_cloud、bubble_whale�
 | `ui_progress_track` `ui_progress_fill` `ui_progress_marker` | 右侧高度进度条：竖向细槽（约半屏高）、填充、小云团子头像标记 |
 | `ui_inv_track` `ui_inv_fill` | 顶部无敌计时条：横向槽和填充（彩虹/星光感，与光球呼应） |
 
+M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.json` 的 `m210Perks` 生成并放在 `art/source/`。运行 `tools/process_assets --perks` 生成 `atlas_perks` 和 `art/perks/contact_sheet.png`。单帧为 96 × 96，中心锚点，图集采用带透明度的索引 PNG。
+
 ### 4.8 发布用图
 - 小游戏图标：直接用 `art/style/icon_1024.png` 缩放（已有 144 版 `icon_144.png`），不要重新生成
 - 分享图 `art/share_500x400.jpg` / `minigame/assets/share.jpg`：500×400（5:4），≤128KB；小白团跳跃、云层、新版「跳跳云团」logo，关键内容留在中央安全区，除 logo 不加文字。
