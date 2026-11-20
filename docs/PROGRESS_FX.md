@@ -23,7 +23,8 @@
 | B4 结算（F8 F11 F12 F13 F15 F17） | 完成 | dff4f63 | 278 | 3,489,933 |
 | B5 入场（F14 F18） | 完成 | 1011af2 | 282 | 3,495,476 |
 | B5b G4 结果页点击冷却 | 完成 | b525737 | 282 | 3,495,680 |
-| B6 横幅（F9 F10 F19） | 完成 | 见下 | 285 | 3,497,149 |
+| B6 横幅（F9 F10 F19） | 完成 | 6f92b6c | 285 | 3,497,149 |
+| B7 logo 与分享图（L1） | 完成 | 见下 | 284 | 3,488,099 |
 
 ## B1：演出 bug
 
@@ -152,3 +153,30 @@
 - **改动文件**：`scenes/powerHint.ts`、`render/powerHint.ts`、`index.ts`、`minigame/game.js`、`tests/powerHintRedo.test.ts`（上面这一条），新增 `tests/fxPolishB6.test.ts`（3 项）。
 - **验证**：285 项全部通过；typecheck、build、`git diff --check` 都通过。
 - 主包 3,497,149 B（本块 +1,469 B）。
+
+## B7：logo 重新排字与分享图
+
+- 新增 `tools/fonts/`：
+  - `ZCOOLKuaiLe-Regular.ttf` 和 `OFL.txt`，取自 Google Fonts 的 `ofl/zcoolkuaile`，sha256 记在 README 和脚本里。
+  - `render_logo.py`、`requirements.txt`（Pillow 11.3.0）、`README.md`。
+  - `--check` 可以验证已提交的文件与重新渲染的结果一致，本块已经跑过并通过。字体不进 `minigame/`。
+- **排字**：
+  - 用真实字形，不再用折线化的 SVG 路径。字号 127 px，四个字不旋转，基线对齐，只有 ±1 px 错落。
+  - 配色和层次沿用原来的：深靛外描边加投影 → 奶白 keyline → #64759e 细边 → #FFE27A→#FF9F43 面渐变加高光。
+  - 字里的封闭空心保持深靛色，keyline 只描外圈，所以「团」里的「才」和「跳」的口部都能看清。面层做了 1.2 px 的圆角处理。
+  - 两朵小云用 `art/m2.8/logo_cloud.png`，放在原来的位置。
+- **atlas_ui**：只换了 `ui_logo` 那个矩形（560×160，锚点不变），帧表和矩形外的像素逐字节不变。文件从 514,705 B 变成 516,016 B（+1,311 B）。
+- **分享图**：尺寸不变（500×400 和 400×400），logo 的位置和缩放与旧图一致。底图是生成旧图时用的干净底图 `art/m2.8/share_background.png`，400×400 那张取 x 50–450，这是比对后确认的，平均差异约 1.2/255。logo 以外的像素和旧 JPEG 只差压缩噪声：平均每通道约 1/255，个别边缘点最多差 50。
+  - 质量 92 时，`share.jpg` 从 64,384 变成 58,598 B，`share_timeline.jpg` 从 56,995 变成 52,420 B，都在预算内。
+  - `art/share_*.jpg` 与安装的副本逐字节相同，`sharing.test.ts` 通过。
+- **删除**：`art/ui_logo.svg`、`tools/recolor_ui_logo.py`（按需求方答复 6），以及只给旧换色测试用的 `tests/fixtures/ui_logo_m28d_face.png`。`docs/ASSETS.md` 里的字标说明已经更新。
+- **改写的旧测试**（属于第 6 节已授权的 L1）：
+  - `tests/assets.test.ts`「rounded logo retains the four exact OFL glyphs and license metadata」
+    - 原断言：SVG 里有标题和 OFL 声明，四个 glyph path 的哈希等于 `a9092709…`，`<use>` 的顺序是 8df3、8df3、4e91、56e2。
+    - 新断言：脚本里的 TEXT 是「跳跳云团」、FONT_SHA256 等于实际字体文件的哈希，`OFL.txt` 含 OFL 1.1 声明，`art/ui_logo.svg` 已删除，`minigame/` 下没有任何字体文件。
+  - `tests/logoRecolor.test.ts`（4 项）改名为 `tests/logoTypeset.test.ts`（3 项）。
+    - 原断言：logo 外的 RGBA 哈希和帧表哈希不变；RGBA 模式、尺寸、alpha 哈希不变，增量 ≤30 KB；只有浅色字面像素变化，深靛、白色 keyline 和云都保持原像素；四个字有金到橙的渐变和顶部高光。
+    - 新断言：logo 外的 RGBA 哈希和帧表哈希不变（同一份 fixture）；RGBA 模式和尺寸不变，比 514,705 B 增加不超过 10 KB；logo 已经换掉（超过 10,000 个像素变化）；面层上金下橙（顶部 G 通道平均值比底部高 40 以上）；有深靛外描边；四个字的底边相差不超过 5 px，说明字没有旋转。
+    - 原来的 alpha 哈希和「只改字面」两条断言随重新排字不再成立，所以删掉了。
+- **验证**：284 项全部通过（logo 测试从 4 项变成 3 项）；typecheck、build、`git diff --check` 都通过。
+- 主包 3,488,099 B（本块 −9,050 B，因为分享图 JPEG 变小了）。
