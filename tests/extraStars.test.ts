@@ -12,7 +12,8 @@ import { COAST_INTERVAL, OBJECT, RUN, VIEW } from "../minigame/src/core/constant
 import { objectBox } from "../minigame/src/core/objects.ts";
 import { spawnPlayer, stepPlayer } from "../minigame/src/core/player.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
-import { auditLevel, FLIGHTS, horizontalStep, TARGET_IDS } from "../tools/levels/star_reach.ts";
+import { auditLevel, FLIGHTS, horizontalStep, straightBoostHeights, TARGET_IDS } from "../tools/levels/star_reach.ts";
+import { PAIR_BAND, PAIR_KEEP } from "../tools/levels/design_extra_stars.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const sha = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
@@ -72,13 +73,20 @@ test("M2.8e: all eight stage-1 levels have at least 100 reachable stars and the 
 });
 
 test("M2.8e: every boost has a reachable vertical column and all new stars avoid platforms and complete enemy patrol ranges", () => {
+  const live = straightBoostHeights(220);
   for (const id of TARGET_IDS) {
     const level = data.levels.find(level => level.id === id)!, edit = overlay.levels[id], report = reports.get(id)!;
     const rings = level.rows.filter(row => row[2] === OBJECT.boost);
     assert.equal(edit.columns.length, rings.length);
     for (const ring of rings) {
       const column = edit.columns.find(column => column.ring[0] === ring[0] && column.ring[1] === ring[1])!;
-      assert.ok(column.stars.length >= 5 && column.stars.length <= 8);
+      // M2.8f S4 (authorized rewrite): a side-by-side partner ring keeps only PAIR_KEEP stars; the ring with the
+      // longest column in each pair keeps 5-8. Was: every column has 5-8 stars.
+      const partners = edit.columns.filter(other => other !== column && Math.abs(other.ring[1] - ring[1]) <= PAIR_BAND);
+      if (column.stars.length === PAIR_KEEP) assert.ok(partners.some(other => other.stars.length >= 5), `${id} ${ring}`);
+      else assert.ok(column.stars.length >= 5 && column.stars.length <= 8);
+      // M2.8f S1/S3: no column star sits in the straight-boost dead zone.
+      for (const row of column.stars) assert.ok(live.has(ring[1] - row[1]), `${id}: dead-zone star ${row}`);
       assert.equal(new Set(column.stars.map(row => row[0])).size, 1);
       for (const row of column.stars) {
         assert.ok(row[1] < ring[1] && ring[1] - row[1] <= 190);

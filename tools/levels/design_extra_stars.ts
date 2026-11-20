@@ -1,10 +1,16 @@
-/** [本作] TODO(verify): M2.8e authored star overlay, deterministic and reproducible. */
+/** [本作] TODO(verify): M2.8e authored star overlay, deterministic and reproducible.
+ * M2.8f rules: (1) column stars avoid the straight-boost dead zone (straightBoostHeights);
+ * (2) every audit uses star_reach's camera model; (3) side-by-side rings (|dy| <= PAIR_BAND) are mutually
+ * exclusive after one boost, so only the ring with the longest column keeps it and its partners keep their
+ * PAIR_KEEP lowest stars; the level is then topped up to >= 100 camera-reachable stars on ordinary routes.
+ * CLI: `node tools/levels/design_extra_stars.ts` rewrites extra_stars.json and resets data/levels24.json to
+ * the overlay-free base; then `python3 tools/levels/build_levels.py --overlay-only` merges the new overlay. */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { OBJECT, VIEW, MARKER } from "../../minigame/src/core/constants.ts";
 import { objectBox } from "../../minigame/src/core/objects.ts";
-import { auditLevel, FLIGHTS, TARGET_IDS } from "./star_reach.ts";
+import { auditLevel, FLIGHTS, straightBoostHeights, TARGET_IDS } from "./star_reach.ts";
 import type { ReachReport } from "./star_reach.ts";
 
 type Row = number[];
@@ -69,14 +75,19 @@ function pathSpacing(all: Level[], level: Level) {
   return gaps[Math.floor(gaps.length / 2)];
 }
 
-export function designStars(input: { levels: Level[] }): Overlay {
+export const PAIR_BAND = 24, PAIR_KEEP = 2;
+export function stripOverlay(input: { levels: Level[] }): Level[] {
   const old: Overlay | undefined = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : undefined;
-  const levels = input.levels.map(level => {
+  return input.levels.map(level => {
     if (!old?.levels[level.id]) return level;
     // Only strip an overlay when the current target no longer matches its original baseline.
     return digest(encode(level)) === old.baseline.levels[level.id] ? level : removeOverlay(level, old.levels[level.id]);
   });
-  const result: Overlay = { version: 1, baseline: { commit: "c2c3ded", levels: {}, nonStars: {},
+}
+
+export function designStars(input: { levels: Level[] }): Overlay {
+  const levels = stripOverlay(input);
+  const result: Overlay = { version: 2, baseline: { commit: "c2c3ded", levels: {}, nonStars: {},
     endless: digest(readFileSync(`${ROOT}data/endless_chunks.json`)) }, levels: {} };
   for (const level of levels) {
     result.baseline.levels[level.id] = digest(encode(level));
@@ -90,8 +101,11 @@ export function designStars(input: { levels: Level[] }): Overlay {
     const spacing = pathSpacing(levels, level);
     const boostRise = -Math.min(...FLIGHTS.boost.flat().filter(frame => !frame.doubled).map(frame => frame.y));
     let working = level.rows.map(row => [...row]);
+    const live = straightBoostHeights(boostRise);
+    const rings = level.rows.filter(row => row[2] === OBJECT.boost);
+    const columns: { ring: Row; stars: Row[] }[] = [];
     // Audit a generously spaced vertical grid, then choose a safe subset. Star geometry never blocks movement.
-    for (const ring of level.rows.filter(row => row[2] === OBJECT.boost)) {
+    for (const ring of rings) {
       const center = ring[0] + Math.floor(objectBox(OBJECT.boost).width / 2) - Math.floor(objectBox(OBJECT.medal).width / 2);
       let chosen: Row[] = [];
       const offsets = [0];
@@ -100,7 +114,8 @@ export function designStars(input: { levels: Level[] }): Overlay {
         const candidates: Row[] = [];
         for (let dy = spacing; dy <= boostRise; dy++) {
           const row = [center + offset, ring[1] - dy, OBJECT.medal, 0];
-          if (row[1] > goal + spacing && clearSpot(row, working)) candidates.push(row);
+          // M2.8f rule 1: only heights a straight boost rise actually sweeps (no dead zone).
+          if (live.has(dy) && row[1] > goal + spacing && clearSpot(row, working)) candidates.push(row);
         }
         const report = auditLevel({ ...level, rows: [...working, ...candidates] });
         const reachable = new Set(report.stars.filter(star => star.modes.includes("boost")).map(star => `${star.x},${star.y}`));
@@ -118,7 +133,21 @@ export function designStars(input: { levels: Level[] }): Overlay {
         if (chosen.length >= 8) break;
       }
       if (chosen.length < 5) throw new Error(`Level ${id}, boost ${ring.slice(0, 2)}: only ${chosen.length} clear reachable column stars`);
-      edit.columns.push({ ring: ring.slice(0, 2), stars: chosen }); edit.add.push(...chosen); working.push(...chosen);
+      columns.push({ ring, stars: chosen }); working.push(...chosen);
+    }
+    // M2.8f rule 3: after one boost the camera discards a side-by-side partner ring, so only one column of
+    // each group can be collected. The longest column stays; partners keep their PAIR_KEEP lowest stars.
+    for (const column of columns) {
+      const group = columns.filter(other => Math.abs(other.ring[1] - column.ring[1]) <= PAIR_BAND);
+      if (group.length < 2) continue;
+      const primary = group.reduce((best, other) => other.stars.length > best.stars.length ? other : best);
+      if (column === primary) continue;
+      const keep = [...column.stars].sort((a, b) => b[1] - a[1]).slice(0, PAIR_KEEP);
+      working = working.filter(row => !column.stars.includes(row) || keep.includes(row));
+      column.stars = column.stars.filter(row => keep.includes(row));
+    }
+    for (const column of columns) {
+      edit.columns.push({ ring: column.ring.slice(0, 2), stars: column.stars }); edit.add.push(...column.stars);
     }
     // Keep every original star. Relocate only points the static audit could not reach.
     for (const [x, y] of before.unreachable) {
@@ -165,5 +194,9 @@ export function designStars(input: { levels: Level[] }): Overlay {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const input = JSON.parse(readFileSync(`${ROOT}data/levels24.json`, "utf8"));
-  writeFileSync(FILE, JSON.stringify(designStars(input), null, 2) + "\n");
+  const overlay = designStars(input);
+  // Reset levels24 to the overlay-free base (same compact format as build_levels.py) before saving the new overlay,
+  // so `build_levels.py --overlay-only` never keeps stars from a previous overlay.
+  writeFileSync(`${ROOT}data/levels24.json`, JSON.stringify({ ...input, levels: stripOverlay(input) }));
+  writeFileSync(FILE, JSON.stringify(overlay, null, 2) + "\n");
 }
