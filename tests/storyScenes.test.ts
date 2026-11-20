@@ -43,7 +43,7 @@ test("story rendering fits both image shapes and puts the exact captions in the 
   captions.length = covers.length = 0;
   drawStory(ctx, art, area, skip, beginStory("w1"), image);
   assert.deepEqual(captions.map(({ line }) => line), [...STORIES.w1.lines, "跳过"]);
-  assert.ok(captions.slice(0, 2).every(({ x, y }) => x === 375 && y > 420 && y < 547));
+  assert.ok(captions.slice(0, 2).every(({ x, y }) => x === 375 && y > 315 + 16 + 40 && y < 315 + 16 + 183 - 40));
   assert.deepEqual(covers, []);
 });
 
@@ -240,7 +240,7 @@ test("banner image and separate caption panel fit short and tall safe areas belo
     assert.ok(box.x >= area.x && box.x + box.width <= area.width);
     assert.ok(box.y > skip.y + skip.height);
     assert.ok(box.y + box.height <= height);
-    assert.ok(box.panel.y >= box.y + 420 * box.scale);
+    assert.ok(box.panel.y >= box.y + 315 * box.scale);
     assert.ok(box.panel.y + box.panel.height <= height);
     assert.ok(box.fontSize * box.scale >= 28);
     assert.ok(box.lineHeight >= box.fontSize * 1.5);

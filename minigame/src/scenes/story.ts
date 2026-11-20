@@ -10,6 +10,12 @@ const STORY_INK = "#171c44";
 const IMAGE_WIDTH = 750;
 const COMIC_HEIGHT = 1334;
 const BANNER_HEIGHT = 420;
+// [本作] The banner JPGs keep a pale caption strip in their last ~105 px (y 315-420) from M2.5a.
+// Only the illustration above it is drawn; the caption lives in the separate panel.
+export const BANNER_VISIBLE = 315;
+// ui_panel has 18 px transparent margin plus ~20 px border/rim on each edge.
+const PANEL_EDGE = 40;
+const PANEL_BREATH = 14;
 const CAPTION_FRACTION = 1 / 4;
 
 export function storyImageBox(area: StoryBox, comic: boolean) {
@@ -31,15 +37,16 @@ export function storyBannerLayout(area: StoryBox, skip: StoryBox) {
   const fontSize = 30;
   const lineHeight = fontSize * 1.5;
   const padding = fontSize * 0.6;
-  const panelHeight = padding * 2 + fontSize + lineHeight;
+  const textTop = PANEL_EDGE + PANEL_BREATH;
+  const panelHeight = textTop * 2 + fontSize + lineHeight;
   const gap = 16;
-  const scale = Math.min(area.width / IMAGE_WIDTH, availableHeight / (BANNER_HEIGHT + gap + panelHeight));
+  const scale = Math.min(area.width / IMAGE_WIDTH, availableHeight / (BANNER_VISIBLE + gap + panelHeight));
   const width = IMAGE_WIDTH * scale;
-  const height = (BANNER_HEIGHT + gap + panelHeight) * scale;
+  const height = (BANNER_VISIBLE + gap + panelHeight) * scale;
   const x = area.x + (area.width - width) / 2;
   const y = top + (availableHeight - height) * 0.42;
-  return { x, y, width, height, scale, fontSize, lineHeight, padding,
-    panel: { x, y: y + (BANNER_HEIGHT + gap) * scale, width, height: panelHeight * scale } };
+  return { x, y, width, height, scale, fontSize, lineHeight, padding, textTop,
+    panel: { x, y: y + (BANNER_VISIBLE + gap) * scale, width, height: panelHeight * scale } };
 }
 
 export function insideStoryBox(box: StoryBox, x: number, y: number) {
@@ -56,7 +63,8 @@ export function drawStory(ctx: CanvasRenderingContext2D, art: Artwork, area: Sto
   const story = STORIES[playback.id];
   const comic = story.type === "comic";
   const box = comic ? storyImageBox(area, true) : storyBannerLayout(area, skip);
-  ctx.drawImage(image, box.x, box.y, box.width, (comic ? COMIC_HEIGHT : BANNER_HEIGHT) * box.scale);
+  if (comic) ctx.drawImage(image, box.x, box.y, box.width, COMIC_HEIGHT * box.scale);
+  else ctx.drawImage(image, 0, 0, IMAGE_WIDTH, BANNER_VISIBLE, box.x, box.y, box.width, BANNER_VISIBLE * box.scale);
   ctx.save();
   ctx.translate(box.x, box.y);
   ctx.scale(box.scale, box.scale);
@@ -73,11 +81,11 @@ export function drawStory(ctx: CanvasRenderingContext2D, art: Artwork, area: Sto
       }
     }
   } else {
-    const { fontSize, lineHeight, padding, panel } = storyBannerLayout(area, skip);
-    const panelTop = BANNER_HEIGHT + 16;
+    const { fontSize, lineHeight, textTop, panel } = storyBannerLayout(area, skip);
+    const panelTop = BANNER_VISIBLE + 16;
     art.panel(ctx, 0, panelTop, IMAGE_WIDTH, panel.height / box.scale, "ui_panel");
     for (const [index, line] of story.lines.entries()) {
-      const y = panelTop + padding + fontSize / 2 + lineHeight * index;
+      const y = panelTop + textTop + fontSize / 2 + lineHeight * index;
       text(ctx, line, IMAGE_WIDTH / 2, y, fontSize, STORY_INK);
     }
   }
