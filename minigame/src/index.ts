@@ -40,6 +40,7 @@ import { advancePowerHint, powerBannerLayout, powerHintEvent, POWER_HINT, refres
 import type { PowerHint } from "./scenes/powerHint.ts";
 import { drawPowerBanner, drawPowerGlow } from "./render/powerHint.ts";
 import { drawSoundSettings, soundBubbleIcon } from "./scenes/soundSettings.ts";
+import { playOverlays } from "./scenes/playOverlay.ts";
 import { clearFxGradients } from "./render/celebration.ts";
 
 configureSharing();
@@ -210,6 +211,7 @@ function finishLevel() {
     if (world.settlement.newFriend !== undefined) saveCharacters(characters);
   }
   scene = world.endless?.result ? "endlessResult" : world.result;
+  powerHint = null; // M2.8f G19: never carry a frozen banner or glow onto a result page.
   controls.reset();
   accumulator = 0;
 }
@@ -524,6 +526,7 @@ function render(alpha: number) {
   const tone = backgroundTone(endlessWorld === undefined ? level.background : LEVELS[(endlessWorld - 1) * 3].background);
   if (victory && victoryStill) { renderVictoryOverlay(tone); return; }
   const stage = scene === "playing" || scene === "gameover" || victory ? world : null;
+  const overlays = playOverlays(scene, !!world?.paused, !!victory);
   let victoryPlayer: ReturnType<typeof drawWorld> | undefined;
   if (active === "loading" || active === "error") {
     context.fillStyle = "#e1f3fc";
@@ -538,15 +541,15 @@ function render(alpha: number) {
     context.translate(x, y);
     context.scale(scale, scale);
     victoryPlayer = drawWorld(context, art, stage, victory ? 1 : stageAlpha, !!victory);
-    if (scene === "playing") drawBubble(context, art, pause, "ui_icon_pause");
+    if (overlays.pauseBubble) drawBubble(context, art, pause, "ui_icon_pause");
     context.restore();
-    if (scene === "playing" && controls.scheme === "wheel") {
+    if (overlays.joystick && controls.scheme === "wheel") {
       drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump);
     }
   } else {
     art.cover(context, active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
   }
-  if (stage && powerHint && !victory) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
+  if (stage && powerHint && overlays.glow) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
   if (active === "paused" || active === "clear" || active === "gameover" || active === "endlessResult") {
     context.fillStyle = "rgba(23,28,68,0.28)";
     context.fillRect(0, 0, windowWidth, windowHeight);
@@ -563,7 +566,7 @@ function render(alpha: number) {
     renderVictoryOverlay(tone);
     return;
   }
-  if (stage && powerHint) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2));
+  if (stage && powerHint && overlays.banner) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2));
   if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
   else if (active === "select") {
     drawLevelSelect(context, art, selection, progress, characters, devBuild);

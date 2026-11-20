@@ -13,13 +13,15 @@ export interface Victory {
   character: CharacterId;
   boss: boolean;
   skipElapsed: number | null;
+  /** Natural cloud clock (0..1) when skipped; the fast curtain continues from here. M2.8f F2. */
+  skipFrom: number;
   quality: FxQuality;
 }
 
 export function beginVictory(world: Readonly<World>): Victory | null {
   if (world.endless || !world.sounds.includes("clear")) return null;
   return { elapsed: 0, character: world.character, boss: world.arena !== null,
-    skipElapsed: null, quality: { slow: 0, reduced: false } };
+    skipElapsed: null, skipFrom: 0, quality: { slow: 0, reduced: false } };
 }
 
 export function advanceVictory(victory: Victory, elapsed: number, world: Readonly<World>) {
@@ -27,20 +29,27 @@ export function advanceVictory(victory: Victory, elapsed: number, world: Readonl
     const delta = Math.max(0, elapsed);
     updateFxQuality(victory.quality, delta);
     if (victory.skipElapsed === null) victory.elapsed = Math.min(VICTORY.duration, victory.elapsed + delta);
-    else victory.skipElapsed = Math.min(VICTORY.skipDuration, victory.skipElapsed + delta);
+    else victory.skipElapsed = Math.min(skipLength(victory), victory.skipElapsed + delta);
   }
-  const complete = victory.skipElapsed === null ? victory.elapsed >= VICTORY.duration : victory.skipElapsed >= VICTORY.skipDuration;
+  const complete = victory.skipElapsed === null ? victory.elapsed >= VICTORY.duration : victory.skipElapsed >= skipLength(victory);
   return complete && world.settlement !== null;
 }
 
+// [本作] TODO(verify): a skip keeps the curtain's current position and only speeds up the rest,
+// so a late skip never drops the clouds or takes longer than the natural remainder (M2.8f F2).
+const naturalCloudClock = (victory: Readonly<Victory>) => clamp01((victory.elapsed - VICTORY.cloudStart) / VICTORY.cloudDuration);
+export function skipLength(victory: Readonly<Victory>) { return VICTORY.skipDuration * (1 - victory.skipFrom); }
+
 export function victoryCloudProgress(victory: Readonly<Victory>) {
-  return easeInOut(victory.skipElapsed === null
-    ? clamp01((victory.elapsed - VICTORY.cloudStart) / VICTORY.cloudDuration)
-    : clamp01(victory.skipElapsed / VICTORY.skipDuration));
+  if (victory.skipElapsed === null) return easeInOut(naturalCloudClock(victory));
+  const length = skipLength(victory);
+  const t = length <= 0 ? 1 : clamp01(victory.skipElapsed / length);
+  return easeInOut(victory.skipFrom + (1 - victory.skipFrom) * t);
 }
 
 export function requestVictorySkip(victory: Victory, world: World) {
   if (victory.skipElapsed !== null) return;
+  victory.skipFrom = naturalCloudClock(victory);
   victory.skipElapsed = 0;
   skipVictory(world);
 }

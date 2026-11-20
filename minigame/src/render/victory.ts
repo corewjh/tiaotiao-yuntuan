@@ -43,6 +43,16 @@ export function drawCheer(ctx: CanvasRenderingContext2D, art: Artwork, character
   ctx.restore();
 }
 
+// [本作] TODO(verify): M2.8f F3. During the 150 ms crouch the hero glides from its last on-screen
+// spot to centre stage, growing from in-game size (112 px visible = 132 px cheer frame) to 200.
+export const CHEER_STAGE = { x: 384, y: 650, width: 200, startWidth: 200 * 112 / 170, start: 200, glide: 150 } as const;
+export function cheerStage(t: number, from?: { x: number; y: number }) {
+  const k = from ? easeOutCubic((t - CHEER_STAGE.start) / CHEER_STAGE.glide) : 1;
+  const x0 = from?.x ?? CHEER_STAGE.x, y0 = from?.y ?? CHEER_STAGE.y;
+  return { x: x0 + (CHEER_STAGE.x - x0) * k, y: y0 + (CHEER_STAGE.y - y0) * k,
+    width: CHEER_STAGE.startWidth + (CHEER_STAGE.width - CHEER_STAGE.startWidth) * k };
+}
+
 export interface VictoryStill {
   backdrop(): void;
   player: { x: number; y: number; frame: string; facing: number; invincible: boolean };
@@ -70,7 +80,8 @@ export function drawVictory(ctx: CanvasRenderingContext2D, art: Artwork, cue: Re
     ctx.restore();
   } else if (t >= 200) {
     drawSun(ctx, 384, 550, Math.max(0, t - 500), easeOutBack((t - 200) / 300), 1, cue.boss);
-    drawCheer(ctx, art, cue.character, cheerPose(t - 200), 384, 650, 200);
+    const stage = cheerStage(t, still?.player);
+    drawCheer(ctx, art, cue.character, cheerPose(t - 200), stage.x, stage.y, stage.width);
     const dust = (t - 1100) / 300;
     if (dust >= 0 && dust < 1) {
       ctx.save(); ctx.globalAlpha = 1 - dust;

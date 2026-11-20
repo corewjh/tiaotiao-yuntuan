@@ -6261,6 +6261,7 @@
       character: world2.character,
       boss: world2.arena !== null,
       skipElapsed: null,
+      skipFrom: 0,
       quality: { slow: 0, reduced: false }
     };
   }
@@ -6269,16 +6270,24 @@
       const delta = Math.max(0, elapsed);
       updateFxQuality(victory2.quality, delta);
       if (victory2.skipElapsed === null) victory2.elapsed = Math.min(VICTORY.duration, victory2.elapsed + delta);
-      else victory2.skipElapsed = Math.min(VICTORY.skipDuration, victory2.skipElapsed + delta);
+      else victory2.skipElapsed = Math.min(skipLength(victory2), victory2.skipElapsed + delta);
     }
-    const complete = victory2.skipElapsed === null ? victory2.elapsed >= VICTORY.duration : victory2.skipElapsed >= VICTORY.skipDuration;
+    const complete = victory2.skipElapsed === null ? victory2.elapsed >= VICTORY.duration : victory2.skipElapsed >= skipLength(victory2);
     return complete && world2.settlement !== null;
   }
+  var naturalCloudClock = (victory2) => clamp01((victory2.elapsed - VICTORY.cloudStart) / VICTORY.cloudDuration);
+  function skipLength(victory2) {
+    return VICTORY.skipDuration * (1 - victory2.skipFrom);
+  }
   function victoryCloudProgress(victory2) {
-    return easeInOut(victory2.skipElapsed === null ? clamp01((victory2.elapsed - VICTORY.cloudStart) / VICTORY.cloudDuration) : clamp01(victory2.skipElapsed / VICTORY.skipDuration));
+    if (victory2.skipElapsed === null) return easeInOut(naturalCloudClock(victory2));
+    const length = skipLength(victory2);
+    const t = length <= 0 ? 1 : clamp01(victory2.skipElapsed / length);
+    return easeInOut(victory2.skipFrom + (1 - victory2.skipFrom) * t);
   }
   function requestVictorySkip(victory2, world2) {
     if (victory2.skipElapsed !== null) return;
+    victory2.skipFrom = naturalCloudClock(victory2);
     victory2.skipElapsed = 0;
     skipVictory(world2);
   }
@@ -6310,6 +6319,17 @@
     art2.sprite(ctx2, `cheer_${character}_${pose.frame}`, 0, 0, width);
     ctx2.restore();
   }
+  var CHEER_STAGE = { x: 384, y: 650, width: 200, startWidth: 200 * 112 / 170, start: 200, glide: 150 };
+  function cheerStage(t, from) {
+    var _a3, _b3;
+    const k = from ? easeOutCubic((t - CHEER_STAGE.start) / CHEER_STAGE.glide) : 1;
+    const x0 = (_a3 = from == null ? void 0 : from.x) != null ? _a3 : CHEER_STAGE.x, y0 = (_b3 = from == null ? void 0 : from.y) != null ? _b3 : CHEER_STAGE.y;
+    return {
+      x: x0 + (CHEER_STAGE.x - x0) * k,
+      y: y0 + (CHEER_STAGE.y - y0) * k,
+      width: CHEER_STAGE.startWidth + (CHEER_STAGE.width - CHEER_STAGE.startWidth) * k
+    };
+  }
   function victoryTitle(cue) {
     return cue.boss ? "txt_defeat" : "txt_summit";
   }
@@ -6336,7 +6356,8 @@
       ctx2.restore();
     } else if (t >= 200) {
       drawSun(ctx2, 384, 550, Math.max(0, t - 500), easeOutBack((t - 200) / 300), 1, cue.boss);
-      drawCheer(ctx2, art2, cue.character, cheerPose(t - 200), 384, 650, 200);
+      const stage = cheerStage(t, still == null ? void 0 : still.player);
+      drawCheer(ctx2, art2, cue.character, cheerPose(t - 200), stage.x, stage.y, stage.width);
       const dust = (t - 1100) / 300;
       if (dust >= 0 && dust < 1) {
         ctx2.save();
@@ -7239,6 +7260,12 @@
     ctx2.restore();
   }
 
+  // minigame/src/scenes/playOverlay.ts
+  function playOverlays(scene2, paused, inVictory) {
+    const live = scene2 === "playing" && !inVictory;
+    return { pauseBubble: live, joystick: live, glow: live, banner: live && !paused };
+  }
+
   // minigame/src/index.ts
   configureSharing();
   var canvas = platform.createCanvas();
@@ -7429,6 +7456,7 @@
       if (world.settlement.newFriend !== void 0) saveCharacters(characters);
     }
     scene = ((_a3 = world.endless) == null ? void 0 : _a3.result) ? "endlessResult" : world.result;
+    powerHint = null;
     controls.reset();
     accumulator = 0;
   }
@@ -7753,6 +7781,7 @@
       return;
     }
     const stage = scene === "playing" || scene === "gameover" || victory ? world : null;
+    const overlays = playOverlays(scene, !!(world == null ? void 0 : world.paused), !!victory);
     let victoryPlayer;
     if (active === "loading" || active === "error") {
       context.fillStyle = "#e1f3fc";
@@ -7767,15 +7796,15 @@
       context.translate(x, y);
       context.scale(scale, scale);
       victoryPlayer = drawWorld(context, art, stage, victory ? 1 : stageAlpha, !!victory);
-      if (scene === "playing") drawBubble(context, art, pause, "ui_icon_pause");
+      if (overlays.pauseBubble) drawBubble(context, art, pause, "ui_icon_pause");
       context.restore();
-      if (scene === "playing" && controls.scheme === "wheel") {
+      if (overlays.joystick && controls.scheme === "wheel") {
         drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump);
       }
     } else {
       art.cover(context, active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
     }
-    if (stage && powerHint && !victory) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
+    if (stage && powerHint && overlays.glow) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
     if (active === "paused" || active === "clear" || active === "gameover" || active === "endlessResult") {
       context.fillStyle = "rgba(23,28,68,0.28)";
       context.fillRect(0, 0, windowWidth, windowHeight);
@@ -7793,7 +7822,7 @@
       renderVictoryOverlay(tone);
       return;
     }
-    if (stage && powerHint) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2));
+    if (stage && powerHint && overlays.banner) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2));
     if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null);
     else if (active === "select") {
       drawLevelSelect(context, art, selection, progress, characters, devBuild);
