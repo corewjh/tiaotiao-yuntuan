@@ -1,5 +1,5 @@
 import {
-  ARENA_CLOUD_TICKS, CHARACTER, COMBO_LABEL, ENEMY_HIT_TURN, HUD_FLASH_PERIOD, INVINCIBLE_FLASH_BELOW,
+  ARENA_CLOUD_TICKS, CHARACTER, COMBO_LABEL, ENDLESS_CLOUD, ENEMY_HIT_TURN, HUD_FLASH_PERIOD, INVINCIBLE_FLASH_BELOW,
   JOYSTICK, LAND_BASE, MARKER, MAX_CROWNS, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
   RING_BREAK_TICKS, SPRING_PRESSED_TICKS, VANISH_TICKS, VANISH_VISIBLE_TICKS, VIEW, WARNING_SECONDS,
 } from "../core/constants.ts";
@@ -217,6 +217,56 @@ function drawEndlessPerks(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   });
 }
 
+function drawCloudSea(ctx: CanvasRenderingContext2D, world: Readonly<World>, camera: number, alpha: number) {
+  const sea = world.endless?.cloudSea;
+  if (!sea) return;
+  const top = (tween(sea.previousY, sea.y, alpha) - camera) * SY;
+  const amplitude = 9;
+  if (top > DESIGN_HEIGHT + amplitude) return;
+  const wave = (x: number) => top + amplitude * Math.sin(x / 35 + world.tick / 6);
+  ctx.beginPath();
+  ctx.moveTo(0, wave(0));
+  for (let x = 8; x <= DESIGN_WIDTH; x += 8) ctx.lineTo(x, wave(x));
+  ctx.lineTo(DESIGN_WIDTH, DESIGN_HEIGHT);
+  ctx.lineTo(0, DESIGN_HEIGHT);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(177, 222, 251, 0.74)";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(0, wave(0));
+  for (let x = 8; x <= DESIGN_WIDTH; x += 8) ctx.lineTo(x, wave(x));
+  ctx.strokeStyle = "rgba(249, 254, 255, 0.87)";
+  ctx.lineWidth = 5;
+  ctx.stroke();
+}
+
+function drawEndlessWarnings(ctx: CanvasRenderingContext2D, world: Readonly<World>) {
+  const run = world.endless;
+  if (!run || world.player.state === "dead") return;
+  const center = DESIGN_WIDTH / 2;
+  const tier = run.difficultyBanner(world.tick);
+  if (tier !== null) {
+    ctx.fillStyle = "rgba(23, 28, 68, 0.78)";
+    ctx.fillRect(center - 96, 183, 192, 48);
+    text(ctx, `难度 ${tier}`, center, 207, 28, "#ffffff");
+  }
+
+  if (!run.cloudSea || run.cloudSea.y - world.player.y >= ENDLESS_CLOUD.warningDistance
+    || world.tick % HUD_FLASH_PERIOD >= HUD_FLASH_PERIOD / 2) return;
+  const y = DESIGN_HEIGHT - 50;
+  ctx.beginPath();
+  ctx.moveTo(center - 22, y + 10);
+  ctx.lineTo(center, y - 16);
+  ctx.lineTo(center + 22, y + 10);
+  ctx.lineTo(center, y + 2);
+  ctx.closePath();
+  ctx.fillStyle = "#f79058";
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+}
+
 function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number, rightY: number = HUD_RIGHT.y) {
   ctx.fillStyle = "rgba(255,255,255,0.78)";
   ctx.fillRect(0, 0, DESIGN_WIDTH, 76);
@@ -303,7 +353,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     ctx.restore();
   }
   effects(ctx, art, world, alpha);
+  drawCloudSea(ctx, world, camera, alpha);
   hud(ctx, art, world, camera, hudRightY);
+  drawEndlessWarnings(ctx, world);
   if (boss && world.arena?.phase === "fight" && !boss.exited) drawBossHealth(ctx, art, boss);
   return { x, y, frame: playerSprite(p, world.tick), facing: p.facing,
     invincible: p.invincible > 0 && p.state !== "dead" };

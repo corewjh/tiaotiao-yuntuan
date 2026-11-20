@@ -1,14 +1,16 @@
-import { ENDLESS, PERKS, VIEW } from "./constants.ts";
+import { ENDLESS, ENDLESS_CLOUD, ENDLESS_TIERS, LAND_BASE, PERKS, TICK_MS, VIEW } from "./constants.ts";
 import { EndlessLayout } from "./endless.ts";
 import { effectiveEndlessTier, EndlessGenerator, endlessWorldAtHeight } from "./endlessGen.ts";
+import type { GeneratedEndlessPiece } from "./endlessGen.ts";
 import { LEVELS } from "./levels.ts";
-import { createObjects, isEnemy } from "./objects.ts";
+import { createObjects, isEnemy, objectBox } from "./objects.ts";
 import { PerkRun } from "./perks.ts";
 import type { PerkId, PerkRunOptions } from "./perks.ts";
 import { createRunModifiers } from "./runModifiers.ts";
 import type { World } from "./types.ts";
 
-interface PiecePosition { world: number; bottom: number; top: number }
+interface PiecePosition { world: number; bottom: number; top: number; route?: GeneratedEndlessPiece["path"] }
+interface CloudSea { readonly y: number; readonly previousY: number }
 const enemyByWorld = LEVELS.filter(level => level.stage === 1).map(level => level.enemyType);
 
 export interface EndlessSettlement {
@@ -33,6 +35,9 @@ export class EndlessRun {
   private readonly onEndlessDeath?: (result: EndlessSettlement) => void;
   private readonly pieces: PiecePosition[] = [];
   private highestY = 0;
+  private sea: CloudSea | null = null;
+  private announcedTier = 1;
+  private tierBannerUntil = 0;
   readonly perks: PerkRun | null;
   world = 1;
   result: EndlessSettlement | null = null;
@@ -62,9 +67,10 @@ export class EndlessRun {
     while (this.pieces.length && this.pieces[0].top > keepUntil) this.pieces.shift();
     while (this.pieces.length < ENDLESS.aheadPieces
       || this.pieces[this.pieces.length - ENDLESS.aheadPieces].bottom > camera) {
-      const { world: theme, bottom, top, rows } = this.layout.append(this.tier);
+      const piece = this.layout.append(this.tier);
+      const { world: theme, bottom, top, rows } = piece;
       if (top > keepUntil) continue;
-      this.pieces.push({ world: theme, bottom, top });
+      this.pieces.push({ world: theme, bottom, top, route: "tier" in piece ? piece.path : undefined });
       kept.push(...createObjects(rows.filter(([, y]) => y <= keepUntil)));
     }
     const center = camera + VIEW / 2;
@@ -78,6 +84,59 @@ export class EndlessRun {
 
   get height() { return endlessHeight(this.highestY); }
   get tier() { return effectiveEndlessTier(this.height, this.perks?.selectedCount ?? 0); }
+  get cloudSea() { return this.sea; }
+
+  difficultyBanner(tick: number) {
+    return tick < this.tierBannerUntil ? this.announcedTier : null;
+  }
+
+  advanceCloudSea(world: Readonly<World>) {
+    if (!(this.layout instanceof EndlessGenerator) || world.paused || this.perks?.offers.length) return false;
+    const tier = this.tier;
+    if (tier > this.announcedTier) {
+      this.announcedTier = tier;
+      this.tierBannerUntil = world.tick + Math.ceil(ENDLESS_CLOUD.tierBannerMs / TICK_MS);
+    }
+    if (this.height < ENDLESS_CLOUD.startMeters) return false;
+
+    const limit = world.camera + VIEW + ENDLESS_CLOUD.maxBelowCamera;
+    const advanced = this.sea ? this.sea.y - ENDLESS_TIERS[tier - 1].cloudSpeed : limit;
+    const y = Math.min(advanced, limit);
+    this.sea = { y, previousY: this.sea && advanced <= limit ? this.sea.y : y };
+    return world.player.y > y;
+  }
+
+  catchAboveCloudSea(world: Readonly<World>) {
+    if (!this.sea) return null;
+    this.lowerCloudSea(ENDLESS_CLOUD.catcherDrop);
+    let nearest: { x: number; y: number } | null = null;
+    let bestDistance = Infinity;
+    for (const platform of world.objects) {
+      if (platform.consumed || platform.vanish > 0 || platform.y - LAND_BASE >= this.sea.y) continue;
+      const onRoute = this.pieces.some(piece => piece.route?.some(([x, y, type, param]) =>
+        x === platform.startX && y === platform.y && type === platform.type && param === platform.param));
+      if (!onRoute) continue;
+      const x = platform.x + Math.floor(objectBox(platform.type).width / 2);
+      const y = platform.y - LAND_BASE;
+      const distance = (x - world.player.x) ** 2 + (y - world.player.y) ** 2;
+      if (distance < bestDistance) {
+        nearest = { x, y };
+        bestDistance = distance;
+      }
+    }
+    return nearest;
+  }
+
+  /** Reserved for the ad revival flow in M2.9. */
+  lowerCloudSeaForRevive() {
+    this.lowerCloudSea(ENDLESS_CLOUD.reviveDrop);
+  }
+
+  private lowerCloudSea(distance: number) {
+    if (!this.sea) return;
+    const y = this.sea.y + distance;
+    this.sea = { y, previousY: y };
+  }
 
   score(processScore: number) {
     return processScore + this.height * ENDLESS.unitsPerMeter;

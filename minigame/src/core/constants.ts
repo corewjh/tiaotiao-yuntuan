@@ -162,6 +162,16 @@ export const ENDLESS_GEN = {
   scoreRingsByWorld: [3, 4, 6, 3, 3, 4, 8, 10], scoreRingOffset: 30, scoreRingLeftOffset: 10,
 } as const;
 
+// [本作] TODO(verify): DEV_SPEC M2.10b §上升云海. Distances are in world units.
+export const ENDLESS_CLOUD = {
+  startMeters: 200,
+  maxBelowCamera: VIEW,
+  catcherDrop: VIEW / 2,
+  reviveDrop: VIEW,
+  warningDistance: VIEW / 2,
+  tierBannerMs: 1500,
+} as const;
+
 // TODO(verify): GAME_RULES §14 and DEV_SPEC M2.10. Upgrade values start at layer 0.
 export const PERKS = {
   firstOfferHeight: 1000, // TODO(verify): world units

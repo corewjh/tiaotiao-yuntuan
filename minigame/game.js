@@ -204,6 +204,14 @@
     scoreRingOffset: 30,
     scoreRingLeftOffset: 10
   };
+  var ENDLESS_CLOUD = {
+    startMeters: 200,
+    maxBelowCamera: VIEW,
+    catcherDrop: VIEW / 2,
+    reviveDrop: VIEW,
+    warningDistance: VIEW / 2,
+    tierBannerMs: 1500
+  };
   var PERKS = {
     firstOfferHeight: 1e3,
     // TODO(verify): world units
@@ -1595,6 +1603,9 @@
     constructor(seed, onEndlessDeath, options) {
       this.pieces = [];
       this.highestY = 0;
+      this.sea = null;
+      this.announcedTier = 1;
+      this.tierBannerUntil = 0;
       this.world = 1;
       this.result = null;
       var _a6;
@@ -1617,9 +1628,10 @@
       world2.objects = kept;
       while (this.pieces.length && this.pieces[0].top > keepUntil) this.pieces.shift();
       while (this.pieces.length < ENDLESS.aheadPieces || this.pieces[this.pieces.length - ENDLESS.aheadPieces].bottom > camera) {
-        const { world: theme, bottom, top, rows } = this.layout.append(this.tier);
+        const piece = this.layout.append(this.tier);
+        const { world: theme, bottom, top, rows } = piece;
         if (top > keepUntil) continue;
-        this.pieces.push({ world: theme, bottom, top });
+        this.pieces.push({ world: theme, bottom, top, route: "tier" in piece ? piece.path : void 0 });
         kept.push(...createObjects(rows.filter(([, y]) => y <= keepUntil)));
       }
       const center = camera + VIEW / 2;
@@ -1635,6 +1647,58 @@
     get tier() {
       var _a6, _b6;
       return effectiveEndlessTier(this.height, (_b6 = (_a6 = this.perks) == null ? void 0 : _a6.selectedCount) != null ? _b6 : 0);
+    }
+    get cloudSea() {
+      return this.sea;
+    }
+    difficultyBanner(tick) {
+      return tick < this.tierBannerUntil ? this.announcedTier : null;
+    }
+    advanceCloudSea(world2) {
+      var _a6;
+      if (!(this.layout instanceof EndlessGenerator) || world2.paused || ((_a6 = this.perks) == null ? void 0 : _a6.offers.length)) return false;
+      const tier = this.tier;
+      if (tier > this.announcedTier) {
+        this.announcedTier = tier;
+        this.tierBannerUntil = world2.tick + Math.ceil(ENDLESS_CLOUD.tierBannerMs / TICK_MS);
+      }
+      if (this.height < ENDLESS_CLOUD.startMeters) return false;
+      const limit = world2.camera + VIEW + ENDLESS_CLOUD.maxBelowCamera;
+      const advanced = this.sea ? this.sea.y - ENDLESS_TIERS[tier - 1].cloudSpeed : limit;
+      const y = Math.min(advanced, limit);
+      this.sea = { y, previousY: this.sea && advanced <= limit ? this.sea.y : y };
+      return world2.player.y > y;
+    }
+    catchAboveCloudSea(world2) {
+      if (!this.sea) return null;
+      this.lowerCloudSea(ENDLESS_CLOUD.catcherDrop);
+      let nearest = null;
+      let bestDistance = Infinity;
+      for (const platform2 of world2.objects) {
+        if (platform2.consumed || platform2.vanish > 0 || platform2.y - LAND_BASE >= this.sea.y) continue;
+        const onRoute = this.pieces.some((piece) => {
+          var _a6;
+          return (_a6 = piece.route) == null ? void 0 : _a6.some(([x2, y2, type, param]) => x2 === platform2.startX && y2 === platform2.y && type === platform2.type && param === platform2.param);
+        });
+        if (!onRoute) continue;
+        const x = platform2.x + Math.floor(objectBox(platform2.type).width / 2);
+        const y = platform2.y - LAND_BASE;
+        const distance = (x - world2.player.x) ** 2 + (y - world2.player.y) ** 2;
+        if (distance < bestDistance) {
+          nearest = { x, y };
+          bestDistance = distance;
+        }
+      }
+      return nearest;
+    }
+    /** Reserved for the ad revival flow in M2.9. */
+    lowerCloudSeaForRevive() {
+      this.lowerCloudSea(ENDLESS_CLOUD.reviveDrop);
+    }
+    lowerCloudSea(distance) {
+      if (!this.sea) return;
+      const y = this.sea.y + distance;
+      this.sea = { y, previousY: y };
     }
     score(processScore) {
       return processScore + this.height * ENDLESS.unitsPerMeter;
@@ -2444,7 +2508,7 @@
     world2.result = "playing";
   }
   function stepWorld(world2, input) {
-    var _a6, _b6, _c;
+    var _a6, _b6;
     world2.sounds.length = 0;
     if (isWorldFrozen(world2)) return;
     if (world2.settlement) {
@@ -2527,8 +2591,26 @@
           world2.autoRiseUsed = true;
         }
         world2.camera = Math.max(world2.cameraTop, Math.min(world2.camera, p.y - VIEW * CAMERA_LINE));
-        (_a6 = world2.endless) == null ? void 0 : _a6.sync(world2);
-        if (p.y > world2.camera + VIEW + DEATH_MARGIN) {
+        const endless = world2.endless;
+        endless == null ? void 0 : endless.sync(world2);
+        if (endless == null ? void 0 : endless.advanceCloudSea(world2)) {
+          if (!world2.modifiers.consumeCatcher()) enterDeath(world2);
+          else {
+            const platform2 = endless.catchAboveCloudSea(world2);
+            if (platform2) {
+              p.x = p.px = platform2.x;
+              p.y = p.py = platform2.y;
+              p.vx = p.coast = 0;
+              startBounce(p, "rise");
+              p.landed = p.previouslyLanded = false;
+              world2.sounds.push("spring");
+            } else {
+              rescueFromFall(world2);
+              p.y = Math.min(p.y, endless.cloudSea.y - LAND_BASE);
+              world2.arenaCloud.y = p.y - PLATFORM_OFFSET - LAND_BASE;
+            }
+          }
+        } else if (p.y > world2.camera + VIEW + DEATH_MARGIN) {
           if ((arena == null ? void 0 : arena.phase) === "fight" && (p.state === "fall" || p.state === "hurt") || world2.modifiers.consumeCatcher()) {
             rescueFromFall(world2);
           } else enterDeath(world2);
@@ -2537,7 +2619,7 @@
       if (arena && world2.player.state !== "dead") {
         if (entering) {
           if (arena.frames === ENTRY_FRAME) {
-            (_b6 = arena.boss) != null ? _b6 : arena.boss = new arena.create(world2.difficulty);
+            (_a6 = arena.boss) != null ? _a6 : arena.boss = new arena.create(world2.difficulty);
             if (world2.session.bossHp !== null) arena.boss.hp = Math.min(world2.session.bossHp, arena.boss.maxHp);
             arena.phase = "fight";
             arena.frames = 0;
@@ -2552,7 +2634,7 @@
           arena.frames++;
           arena.boss.step(world2, true);
         } else {
-          (_c = arena.boss) == null ? void 0 : _c.step(world2, false);
+          (_b6 = arena.boss) == null ? void 0 : _b6.step(world2, false);
         }
       }
     }
@@ -6631,6 +6713,53 @@
       }
     });
   }
+  function drawCloudSea(ctx2, world2, camera, alpha) {
+    var _a6;
+    const sea = (_a6 = world2.endless) == null ? void 0 : _a6.cloudSea;
+    if (!sea) return;
+    const top = (tween(sea.previousY, sea.y, alpha) - camera) * SY;
+    const amplitude = 9;
+    if (top > DESIGN_HEIGHT + amplitude) return;
+    const wave = (x) => top + amplitude * Math.sin(x / 35 + world2.tick / 6);
+    ctx2.beginPath();
+    ctx2.moveTo(0, wave(0));
+    for (let x = 8; x <= DESIGN_WIDTH; x += 8) ctx2.lineTo(x, wave(x));
+    ctx2.lineTo(DESIGN_WIDTH, DESIGN_HEIGHT);
+    ctx2.lineTo(0, DESIGN_HEIGHT);
+    ctx2.closePath();
+    ctx2.fillStyle = "rgba(177, 222, 251, 0.74)";
+    ctx2.fill();
+    ctx2.beginPath();
+    ctx2.moveTo(0, wave(0));
+    for (let x = 8; x <= DESIGN_WIDTH; x += 8) ctx2.lineTo(x, wave(x));
+    ctx2.strokeStyle = "rgba(249, 254, 255, 0.87)";
+    ctx2.lineWidth = 5;
+    ctx2.stroke();
+  }
+  function drawEndlessWarnings(ctx2, world2) {
+    const run = world2.endless;
+    if (!run || world2.player.state === "dead") return;
+    const center = DESIGN_WIDTH / 2;
+    const tier = run.difficultyBanner(world2.tick);
+    if (tier !== null) {
+      ctx2.fillStyle = "rgba(23, 28, 68, 0.78)";
+      ctx2.fillRect(center - 96, 183, 192, 48);
+      text(ctx2, `\u96BE\u5EA6 ${tier}`, center, 207, 28, "#ffffff");
+    }
+    if (!run.cloudSea || run.cloudSea.y - world2.player.y >= ENDLESS_CLOUD.warningDistance || world2.tick % HUD_FLASH_PERIOD >= HUD_FLASH_PERIOD / 2) return;
+    const y = DESIGN_HEIGHT - 50;
+    ctx2.beginPath();
+    ctx2.moveTo(center - 22, y + 10);
+    ctx2.lineTo(center, y - 16);
+    ctx2.lineTo(center + 22, y + 10);
+    ctx2.lineTo(center, y + 2);
+    ctx2.closePath();
+    ctx2.fillStyle = "#f79058";
+    ctx2.fill();
+    ctx2.strokeStyle = INK;
+    ctx2.lineWidth = 3;
+    ctx2.stroke();
+  }
   function hud(ctx2, art2, world2, camera, rightY = HUD_RIGHT.y) {
     ctx2.fillStyle = "rgba(255,255,255,0.78)";
     ctx2.fillRect(0, 0, DESIGN_WIDTH, 76);
@@ -6717,7 +6846,9 @@
       ctx2.restore();
     }
     effects(ctx2, art2, world2, alpha);
+    drawCloudSea(ctx2, world2, camera, alpha);
     hud(ctx2, art2, world2, camera, hudRightY);
+    drawEndlessWarnings(ctx2, world2);
     if (boss && ((_b6 = world2.arena) == null ? void 0 : _b6.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
     return {
       x,
