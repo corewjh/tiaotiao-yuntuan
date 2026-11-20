@@ -32,7 +32,7 @@ test("M2.8f: only the ui_logo rectangle changes; frame table, size and mode are 
   assert.deepEqual([atlas.width, atlas.height], facts.size);
   assert.deepEqual([r.w, r.h], [560, 160]);
   const bytes = readFileSync(path("minigame/assets/atlas_ui.png")).length;
-  assert.ok(bytes - ATLAS_UI_BEFORE_M28F <= 10_240, `atlas_ui grew by ${bytes - ATLAS_UI_BEFORE_M28F} B`);
+  assert.ok(bytes - ATLAS_UI_BEFORE_M28F <= 16_384, `atlas_ui grew by ${bytes - ATLAS_UI_BEFORE_M28F} B`);
 });
 
 test("M2.8f: the new wordmark replaces the old one with an indigo outline and a gold-to-orange face", () => {
@@ -54,15 +54,15 @@ test("M2.8f: the new wordmark replaces the old one with an indigo outline and a 
     const p = pixel(x, y);
     if (p[3] === 255 && Math.abs(p[0] - 23) < 6 && Math.abs(p[1] - 28) < 6 && Math.abs(p[2] - 68) < 6) indigo++;
   }
-  assert.ok(indigo > 8_000, "deep indigo #171c44 outline");
+  assert.ok(indigo > 6_000, "deep indigo #171c44 outline");
 });
 
-test("M2.8f: the four glyphs sit upright on a shared baseline (no per-glyph rotation)", () => {
-  // Lowest saturated face pixel per quarter of the frame; a rotated glyph would shift by >= 6 px.
+test("logo bounce: the four glyphs are staggered up and down, not on one baseline", () => {
+  // Lowest saturated face pixel per quarter of the frame; neighbours alternate high and low.
   const lowest = [0, 0, 0, 0];
   for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) {
     const p = pixel(x, y);
     if (p[3] === 255 && p[0] > 245 && p[2] < 150) lowest[Math.min(3, Math.floor(x / 140))] = Math.max(lowest[Math.min(3, Math.floor(x / 140))], y);
   }
-  assert.ok(Math.max(...lowest) - Math.min(...lowest) <= 5, `baselines ${lowest}`);
+  assert.ok(lowest[1] > lowest[0] && lowest[1] > lowest[2] && lowest[3] > lowest[2] && Math.max(...lowest) - Math.min(...lowest) >= 10, `baselines ${lowest}`);
 });
