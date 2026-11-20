@@ -1,4 +1,4 @@
-import { ENDLESS, ENDLESS_CLOUD, ENDLESS_TIERS, LAND_BASE, PERKS, TICK_MS, VIEW } from "./constants.ts";
+import { ENDLESS, ENDLESS_CLOUD, ENDLESS_TIERS, LAND_BASE, PERKS, VIEW } from "./constants.ts";
 import { EndlessLayout } from "./endless.ts";
 import { effectiveEndlessTier, EndlessGenerator, endlessWorldAtHeight } from "./endlessGen.ts";
 import type { GeneratedEndlessPiece } from "./endlessGen.ts";
@@ -36,8 +36,6 @@ export class EndlessRun {
   private readonly pieces: PiecePosition[] = [];
   private highestY = 0;
   private sea: CloudSea | null = null;
-  private announcedTier = 1;
-  private tierBannerUntil = 0;
   readonly perks: PerkRun | null;
   world = 1;
   result: EndlessSettlement | null = null;
@@ -86,21 +84,12 @@ export class EndlessRun {
   get tier() { return effectiveEndlessTier(this.height, this.perks?.selectedCount ?? 0); }
   get cloudSea() { return this.sea; }
 
-  difficultyBanner(tick: number) {
-    return tick < this.tierBannerUntil ? this.announcedTier : null;
-  }
-
   advanceCloudSea(world: Readonly<World>) {
     if (!(this.layout instanceof EndlessGenerator) || world.paused || this.perks?.offers.length) return false;
-    const tier = this.tier;
-    if (tier > this.announcedTier) {
-      this.announcedTier = tier;
-      this.tierBannerUntil = world.tick + Math.ceil(ENDLESS_CLOUD.tierBannerMs / TICK_MS);
-    }
     if (this.height < ENDLESS_CLOUD.startMeters) return false;
 
     const limit = world.camera + VIEW + ENDLESS_CLOUD.maxBelowCamera;
-    const advanced = this.sea ? this.sea.y - ENDLESS_TIERS[tier - 1].cloudSpeed : limit;
+    const advanced = this.sea ? this.sea.y - ENDLESS_TIERS[this.tier - 1].cloudSpeed : limit;
     const y = Math.min(advanced, limit);
     this.sea = { y, previousY: this.sea && advanced <= limit ? this.sea.y : y };
     return world.player.y > y;

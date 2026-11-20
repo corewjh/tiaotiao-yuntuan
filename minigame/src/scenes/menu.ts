@@ -19,6 +19,9 @@ import { clamp01, DEFAULT_FX_VIEW, drawCloudCurtain, easeOutBack } from "../rend
 import type { FxViewport } from "../render/celebration.ts";
 import { soundSettingsActionAt } from "./soundSettings.ts";
 import type { SoundAction } from "./soundSettings.ts";
+import { PAUSE_TOUCH_SCALE } from "./endlessHud.ts";
+
+export { PAUSE_BUBBLE, PAUSE_TOUCH_SCALE } from "./endlessHud.ts";
 
 export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover"
   | "story" | "storyList" | "endlessResult" | "perkChoice" | "victory";
@@ -36,9 +39,7 @@ export interface Bubble { x: number; y: number; size: number }
 export const MUSIC_BUBBLE: Bubble = { x: 702, y: 66, size: 84 };
 export const CONTROL_BUBBLE: Bubble = { ...MUSIC_BUBBLE, x: 598 };
 export const STORY_BUBBLE: Bubble = { ...CONTROL_BUBBLE, x: 494 };
-export const PAUSE_BUBBLE: Bubble = { x: 48, y: 45, size: 64 };
 export const DIFFICULTY_BUBBLE = { x: 598, y: 156, w: 292, height: 64 };
-export const PAUSE_TOUCH_SCALE = 1.4;
 
 interface MenuBubbles {
   music: Bubble;

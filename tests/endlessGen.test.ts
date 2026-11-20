@@ -71,12 +71,12 @@ test("the route checker rejects an obstructing spike, a missing launch ring, and
 });
 
 test("effective difficulty counts height thresholds and every successful card choice including fallbacks", () => {
-  assert.equal(effectiveEndlessTier(149, 1), 1);
-  assert.equal(effectiveEndlessTier(150, 1), 2);
-  assert.equal(effectiveEndlessTier(149, 2), 2);
-  assert.equal(effectiveEndlessTier(299, 4), 4);
-  assert.equal(effectiveEndlessTier(300, 4), 5);
-  assert.equal(effectiveEndlessTier(750, 4), 8);
+  assert.equal(effectiveEndlessTier(299, 1), 1);
+  assert.equal(effectiveEndlessTier(300, 1), 2);
+  assert.equal(effectiveEndlessTier(299, 2), 2);
+  assert.equal(effectiveEndlessTier(599, 4), 4);
+  assert.equal(effectiveEndlessTier(600, 4), 5);
+  assert.equal(effectiveEndlessTier(1500, 4), 8);
   assert.equal(effectiveEndlessTier(5000, 25), 8);
   const perks = new PerkRun(0, { startingPerk: "ringCore", rerollTickets: 1 });
   assert.equal(perks.selectedCount, 0);

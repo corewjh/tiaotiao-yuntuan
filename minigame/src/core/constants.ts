@@ -147,7 +147,7 @@ export const ENDLESS_TIERS = [
 
 // [本作] TODO(verify): DEV_SPEC M2.10b. Placement ranges follow design_boss_levels.py's design_climb/check.
 export const ENDLESS_GEN = {
-  heightPerTier: 150, cardsPerTier: 2, rateUnits: 1000,
+  heightPerTier: 300, cardsPerTier: 2, rateUnits: 1000,
   pieceHeight: [150, 260], maxAttempts: 20,
   jumpLimit: { spring: 96, boost: 170 },
   doubleGap: [58, 64], springGap: [78, 92], boostGap: 160, boostOffset: 22,
@@ -169,7 +169,6 @@ export const ENDLESS_CLOUD = {
   catcherDrop: VIEW / 2,
   reviveDrop: VIEW,
   warningDistance: VIEW / 2,
-  tierBannerMs: 1500,
 } as const;
 
 // TODO(verify): GAME_RULES §14 and DEV_SPEC M2.10. Upgrade values start at layer 0.

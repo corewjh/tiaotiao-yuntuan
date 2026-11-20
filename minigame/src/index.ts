@@ -21,6 +21,7 @@ import type { KeyEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { drawJoystick, drawSky, drawWorld, HUD_RIGHT, text } from "./render/renderer.ts";
 import { drawEndlessEntry, endlessEntryActionAt } from "./scenes/endlessEntry.ts";
+import { layoutEndlessHud, PAUSE_TOUCH_SCALE } from "./scenes/endlessHud.ts";
 import { drawEndlessResult, endlessResultActionAt } from "./scenes/endlessResult.ts";
 import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
 import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
@@ -41,6 +42,8 @@ import { drawCharacterIntro } from "./render/characterIntro.ts";
 import { advancePowerHint, powerBannerLayout, powerHintEvent, POWER_HINT, refreshPowerHint } from "./scenes/powerHint.ts";
 import type { PowerHint } from "./scenes/powerHint.ts";
 import { drawPowerBanner, drawPowerGlow } from "./render/powerHint.ts";
+import { drawLevelUp } from "./render/levelUp.ts";
+import { advanceLevelUp, createLevelUp, levelUpPulse } from "./scenes/levelUp.ts";
 import { drawSoundSettings, soundBubbleIcon } from "./scenes/soundSettings.ts";
 import { playOverlays } from "./scenes/playOverlay.ts";
 import { ENTRANCE, pageSlide, panelPop, resultTapBlocked, selectEntrance } from "./scenes/entrance.ts";
@@ -87,6 +90,7 @@ let victoryStill: { canvas: HTMLCanvasElement; player: ReturnType<typeof drawWor
 let stillCanvas: HTMLCanvasElement | null = null;
 let resultFx: ResultFx | null = null;
 let powerHint: PowerHint | null = null;
+let levelUp = createLevelUp();
 // M2.8f F18/G4: render-time age of the visible scene; a tap jumps the entrance (never the cooldown).
 let entranceScene: Scene | null = null;
 let sceneAge = 0;
@@ -140,13 +144,17 @@ function fitCanvas() {
   const hudTop = clearCapsuleY(x + HUD_RIGHT.x * scale, y + (HUD_RIGHT.y - HUD_RIGHT.half) * scale,
     HUD_RIGHT.width * scale, HUD_RIGHT.half * 2 * scale);
   const hudRightY = (hudTop - y) / scale + HUD_RIGHT.half;
+  const capsuleBounds = capsule && capsule.right > capsule.left && capsule.bottom > capsule.top ? {
+    left: (capsule.left - x) / scale, right: (capsule.right - x) / scale,
+    top: (capsule.top - y) / scale, bottom: (capsule.bottom - y) / scale,
+  } : undefined;
   const storyArea = { x: side, y: top, width: right - side, height: availableHeight };
   const skipWidth = STORY_SKIP.width * scale;
   const skipHeight = STORY_SKIP.height * scale;
   const skipX = right - skipWidth - STORY_SKIP.margin * scale;
   const skipY = clearCapsuleY(skipX, top + STORY_SKIP.margin * scale, skipWidth, skipHeight);
   return { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, story: storyBubble,
-    difficulty: difficultyBox, hudRightY,
+    difficulty: difficultyBox, hudRightY, capsuleBounds,
     pause: clearCapsule(PAUSE_BUBBLE), storyArea,
     storySkip: { x: skipX, y: skipY, width: skipWidth, height: skipHeight } };
 }
@@ -155,6 +163,10 @@ platform.onWindowResize?.(() => {
   screen = fitCanvas();
   controls.reset();
 });
+
+function endlessHudFor(stage: Readonly<World> | null) {
+  return layoutEndlessHud(stage?.endless?.perks?.build.length ?? 0, screen.pause, screen.capsuleBounds);
+}
 
 function showStory(id: StoryId, image: HTMLImageElement) {
   return new Promise<void>(complete => {
@@ -263,6 +275,7 @@ function startEndless() {
   if (!canPlayEndless(progress)) return;
   endlessEntryOpen = false;
   powerHint = null;
+  levelUp = createLevelUp();
   const character = endlessCharacter();
   lastEndlessSeed = nextEndlessSeed(lastEndlessSeed);
   newEndlessRecord = false;
@@ -531,7 +544,8 @@ platform.onTouchStart(({ changedTouches }) => {
       }
       return;
     }
-    const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
+    const touchLayout = active === "playing" && world?.endless ? { ...screen, pause: endlessHudFor(world).pause } : screen;
+    const action = actionAt(active, x / screen.scale, y / screen.scale, touchLayout, controlPanel,
       retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless, soundPanel, canLeaveLoad());
     if (action) {
       choose(action);
@@ -617,6 +631,10 @@ function render(alpha: number) {
   if (victory && victoryStill) { renderVictoryOverlay(tone); return; }
   const stage = scene === "playing" || scene === "gameover" || victory ? world : null;
   const overlays = playOverlays(active === "perkChoice" ? active : scene, !!world?.paused, !!victory);
+  const endlessHud = endlessHudFor(stage);
+  const hudBottom = Math.max(76, endlessHud.pause.y + endlessHud.pause.size * PAUSE_TOUCH_SCALE / 2,
+    screen.hudRightY + HUD_RIGHT.half, screen.capsuleBounds?.bottom ?? 0);
+  const levelUpVisible = stage?.endless && stage.player.state !== "dead" && overlays.banner;
   let victoryPlayer: ReturnType<typeof drawWorld> | undefined;
   if (active === "loading" || active === "error") {
     context.fillStyle = "#e1f3fc";
@@ -630,8 +648,9 @@ function render(alpha: number) {
     context.clip();
     context.translate(x, y);
     context.scale(scale, scale);
-    victoryPlayer = drawWorld(context, art, stage, victory ? 1 : stageAlpha, !!victory, screen.hudRightY);
-    if (overlays.pauseBubble) drawBubble(context, art, pause, "ui_icon_pause");
+    victoryPlayer = drawWorld(context, art, stage, victory ? 1 : stageAlpha, !!victory, screen.hudRightY,
+      { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom });
+    if (overlays.pauseBubble) drawBubble(context, art, endlessHud.pause, "ui_icon_pause");
     context.restore();
     if (overlays.joystick && controls.scheme === "wheel") {
       drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
@@ -661,6 +680,10 @@ function render(alpha: number) {
     context.restore();
     renderVictoryOverlay(tone);
     return;
+  }
+  if (levelUpVisible) {
+    const effectHeight = controls.scheme === "wheel" ? y + height : windowHeight;
+    drawLevelUp(context, levelUp, { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: effectHeight / scale }, hudBottom);
   }
   if (stage && powerHint && overlays.banner) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2,
     Math.max(76, screen.hudRightY + HUD_RIGHT.half)),
@@ -764,6 +787,10 @@ function frame(now: number) {
         break;
       }
     }
+  }
+  if (scene === "playing" && world?.endless && world.player.state !== "dead") {
+    // Process all fixed ticks and invincible-orb events before allowing the latest tier title to enter.
+    advanceLevelUp(levelUp, world.endless.tier, elapsed, !!powerHint && powerHint.elapsed < POWER_HINT.duration, isWorldFrozen(world));
   }
   if (victory && world && advanceVictory(victory, 0, world)) {
     victory = null;

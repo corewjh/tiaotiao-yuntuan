@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEATH_MARGIN, ENDLESS_CLOUD, ENDLESS_TIERS, JUMP, LAND_BASE, LAND_WINDOW, OBJECT, TICK_MS, VIEW } from "../minigame/src/core/constants.ts";
+import { DEATH_MARGIN, ENDLESS_CLOUD, ENDLESS_TIERS, JUMP, LAND_BASE, LAND_WINDOW, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
 import { EndlessGenerator } from "../minigame/src/core/endlessGen.ts";
 import type { GeneratedEndlessPiece } from "../minigame/src/core/endlessGen.ts";
 import type { EndlessSettlement } from "../minigame/src/core/endlessRun.ts";
@@ -55,13 +55,17 @@ test("cloud sea appears at 200 meters and snaps to at most one screen below the 
   const capped = world.camera + VIEW * 2;
   assert.deepEqual(run.cloudSea, { y: capped, previousY: capped });
   stepWorld(world, NO_INPUT);
-  closeTo(run.cloudSea!.y, capped - 0.6);
+  assert.equal(run.cloudSea!.y, capped); // At 200 meters, a run without cards is still tier 1.
+  reach(world, 3000);
+  const tierTwoStart = run.cloudSea!.y;
+  stepWorld(world, NO_INPUT);
+  closeTo(run.cloudSea!.y, tierTwoStart - 0.6);
 });
 
 test("cloud sea uses each current tier speed and does not change speed when only the world changes", () => {
   const world = createEndlessWorld(42, undefined, undefined, { runtimeLayout: true });
   const run = world.endless!;
-  for (const [index, height] of [2000, 3000, 4500, 6000, 7500, 9000, 10500].entries()) {
+  for (const [index, height] of [3000, 6000, 9000, 12000, 15000, 18000, 21000].entries()) {
     reach(world, height);
     assert.equal(run.tier, index + 2);
     const before = run.cloudSea!.y;
@@ -69,7 +73,7 @@ test("cloud sea uses each current tier speed and does not change speed when only
     closeTo(before - run.cloudSea!.y, ENDLESS_TIERS[index + 1].cloudSpeed);
   }
   const beforeWorld = run.world;
-  reach(world, 13700);
+  reach(world, 22700);
   assert.notEqual(run.world, beforeWorld);
   assert.equal(run.tier, 8);
   const before = run.cloudSea!.y;
@@ -139,7 +143,7 @@ test("Catcher Cloud sends the player above the nearest live route platform and d
   });
   const world = createEndlessWorld(0, undefined, undefined, { runtimeLayout: true, startingPerk: "catcher" });
   const run = world.endless!;
-  reach(world, 2000);
+  reach(world, 3000);
   const other = run.perks!.offers.find(id => id !== "catcher");
   assert.ok(other);
   takeOffer(world, other);
@@ -170,28 +174,12 @@ test("Catcher Cloud sends the player above the nearest live route platform and d
   assert.deepEqual(run.cloudSea, { y: beforeRevive + VIEW, previousY: beforeRevive + VIEW });
 });
 
-test("a tier increase shows the difficulty for 1.5 seconds without freezing play", () => {
-  const world = createEndlessWorld(42, undefined, undefined, { runtimeLayout: true });
-  const run = world.endless!;
-  reach(world, 1499);
-  assert.equal(run.difficultyBanner(world.tick), null);
-  reach(world, 1500);
-  const raisedAt = world.tick;
-  assert.equal(run.difficultyBanner(world.tick), 2);
-  for (let i = 0; i < 1500 / TICK_MS - 1; i++) stepWorld(world, NO_INPUT);
-  assert.equal(run.difficultyBanner(world.tick), 2);
-  stepWorld(world, NO_INPUT);
-  assert.equal(world.tick - raisedAt, 1500 / TICK_MS);
-  assert.equal(run.difficultyBanner(world.tick), null);
-});
-
 test("story worlds and the original test layout do not create a cloud sea", () => {
   const story = createWorld([[52, 0, OBJECT.platform, -1]]);
   const legacy = createEndlessWorld(42);
   for (const world of [story, legacy]) {
     reach(world, 3000);
     assert.equal(world.endless?.cloudSea ?? null, null);
-    assert.equal(world.endless?.difficultyBanner(world.tick) ?? null, null);
   }
 });
 
@@ -199,14 +187,16 @@ test("the renderer draws the translucent wave and flashes the warning arrow with
   Object.defineProperty(globalThis, "wx", { value: {}, configurable: true });
   const { drawWorld } = await import("../minigame/src/render/renderer.ts").finally(() => Reflect.deleteProperty(globalThis, "wx"));
   const world = createEndlessWorld(42, undefined, undefined, { runtimeLayout: true });
-  reach(world, 2000);
+  reach(world, 3000);
   waitForVisibleSea(world);
   const sea = world.endless!.cloudSea!.y;
   world.objects = [];
   const colors: string[] = [];
+  const strokes: string[] = [];
+  const clips: number[] = [];
   const canvas = {
-    fillStyle: "", fill() { colors.push(this.fillStyle); },
-    beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {},
+    fillStyle: "", fill() { colors.push(this.fillStyle); }, strokeStyle: "", stroke() { strokes.push(this.strokeStyle); },
+    beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, rect(_x: number, y: number) { clips.push(y); }, clip() {},
     save() {}, restore() {}, translate() {}, scale() {}, fillRect() {}, fillText() {},
   };
   const ctx = canvas as unknown as CanvasRenderingContext2D;
@@ -223,4 +213,7 @@ test("the renderer draws the translucent wave and flashes the warning arrow with
   world.tick += 2;
   drawWorld(ctx, art, world, 1);
   assert.ok(!colors.includes("#f79058"));
+  drawWorld(ctx, art, world, 1, false, undefined, { cloudFlash: 0.8, hudBottom: 170 });
+  assert.ok(strokes.includes("rgba(255, 209, 128, 0.8)"));
+  assert.deepEqual(clips, [170]);
 });

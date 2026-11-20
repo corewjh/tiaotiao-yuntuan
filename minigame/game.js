@@ -170,7 +170,7 @@
     { gap: [32, 52], doubles: 4, pathVanish: 0.5, sideVanish: 0.4, spike: 0.2, sideMove: 0.25, pathMove: 0.2, enemies: 16, springs: 1, boosts: 0, width: [1, 2], orbInterval: 2500, cloudSpeed: 1.2 }
   ];
   var ENDLESS_GEN = {
-    heightPerTier: 150,
+    heightPerTier: 300,
     cardsPerTier: 2,
     rateUnits: 1e3,
     pieceHeight: [150, 260],
@@ -209,8 +209,7 @@
     maxBelowCamera: VIEW,
     catcherDrop: VIEW / 2,
     reviveDrop: VIEW,
-    warningDistance: VIEW / 2,
-    tierBannerMs: 1500
+    warningDistance: VIEW / 2
   };
   var PERKS = {
     firstOfferHeight: 1e3,
@@ -1604,8 +1603,6 @@
       this.pieces = [];
       this.highestY = 0;
       this.sea = null;
-      this.announcedTier = 1;
-      this.tierBannerUntil = 0;
       this.world = 1;
       this.result = null;
       var _a6;
@@ -1651,20 +1648,12 @@
     get cloudSea() {
       return this.sea;
     }
-    difficultyBanner(tick) {
-      return tick < this.tierBannerUntil ? this.announcedTier : null;
-    }
     advanceCloudSea(world2) {
       var _a6;
       if (!(this.layout instanceof EndlessGenerator) || world2.paused || ((_a6 = this.perks) == null ? void 0 : _a6.offers.length)) return false;
-      const tier = this.tier;
-      if (tier > this.announcedTier) {
-        this.announcedTier = tier;
-        this.tierBannerUntil = world2.tick + Math.ceil(ENDLESS_CLOUD.tierBannerMs / TICK_MS);
-      }
       if (this.height < ENDLESS_CLOUD.startMeters) return false;
       const limit = world2.camera + VIEW + ENDLESS_CLOUD.maxBelowCamera;
-      const advanced = this.sea ? this.sea.y - ENDLESS_TIERS[tier - 1].cloudSpeed : limit;
+      const advanced = this.sea ? this.sea.y - ENDLESS_TIERS[this.tier - 1].cloudSpeed : limit;
       const y = Math.min(advanced, limit);
       this.sea = { y, previousY: this.sea && advanced <= limit ? this.sea.y : y };
       return world2.player.y > y;
@@ -6349,6 +6338,37 @@
     }
   };
 
+  // minigame/src/scenes/endlessHud.ts
+  var PAUSE_BUBBLE = { x: 48, y: 45, size: 64 };
+  var PAUSE_TOUCH_SCALE = 1.4;
+  var PERK_HUD_CELL = { width: 54, height: 72, iconSize: 43, iconY: 24, countY: 63 };
+  var GAP = 8;
+  var MIN_SCALE = 0.7;
+  function layoutEndlessHud(cardCount, pause = PAUSE_BUBBLE, capsule) {
+    if (!cardCount) return { pause, cards: null };
+    const cell = PERK_HUD_CELL;
+    const rowLeft = (factor) => Math.max(GAP, pause.x - cell.width * factor / 2);
+    let left = rowLeft(1);
+    const width = cardCount * cell.width;
+    let top = GAP;
+    let scale = 1;
+    if (capsule && capsule.right > left - GAP && capsule.left < left + width + GAP && capsule.bottom > top - GAP && capsule.top < top + cell.height + GAP) {
+      const rightLimit = capsule.left - GAP;
+      const availableScale = Math.min((rightLimit - GAP) / width, (rightLimit - pause.x) / (width - cell.width / 2));
+      if (availableScale >= MIN_SCALE) {
+        scale = Math.min(1, availableScale);
+        left = rowLeft(scale);
+      } else top = capsule.bottom + GAP;
+    }
+    const cards2 = { left, top, right: left + width * scale, bottom: top + cell.height * scale, scale };
+    const radius = pause.size * PAUSE_TOUCH_SCALE / 2;
+    let pauseY = Math.max(pause.y, cards2.bottom + GAP + radius);
+    if (capsule && pause.x + radius + GAP > capsule.left && pause.x - radius - GAP < capsule.right && pauseY + radius + GAP > capsule.top && pauseY - radius - GAP < capsule.bottom) {
+      pauseY = capsule.bottom + GAP + radius;
+    }
+    return { pause: { ...pause, y: pauseY }, cards: cards2 };
+  }
+
   // minigame/src/render/boss.ts
   function bodyFrame(boss) {
     const { frame: frame2, action } = boss.animation;
@@ -6613,12 +6633,12 @@
   function drawPerkIcon(ctx2, art2, id, x, y, width, depleted = false) {
     art2.sprite(ctx2, `perk_${id}`, x, y, width, void 0, depleted ? "gray" : false);
   }
-  function drawPerkLayerIcon(ctx2, art2, card, x, y, width, depleted = false) {
+  function drawPerkLayerIcon(ctx2, art2, card, x, y, width, depleted = false, outlined = false) {
     drawPerkIcon(ctx2, art2, card.id, x, y, width, depleted);
     const slots = perkDefinition(card.id).maxLayers;
     ctx2.save();
-    ctx2.fillStyle = INK;
-    ctx2.strokeStyle = "#596384";
+    ctx2.fillStyle = outlined ? "#fff9ee" : INK;
+    ctx2.strokeStyle = outlined ? "#fff9ee" : "#596384";
     ctx2.lineWidth = 1.5;
     for (let i = 0; i < slots; i++) {
       ctx2.beginPath();
@@ -6636,8 +6656,8 @@
     }
   }
   var HUD_RIGHT = { x: 590, width: 140, y: 45, half: 24 };
-  function rightPill(ctx2, rightY) {
-    if (rightY === HUD_RIGHT.y) return;
+  function rightPill(ctx2, rightY, separate = false) {
+    if (!separate && rightY === HUD_RIGHT.y) return;
     ctx2.fillStyle = "rgba(255,255,255,0.78)";
     ctx2.fillRect(HUD_RIGHT.x, rightY - HUD_RIGHT.half, HUD_RIGHT.width, HUD_RIGHT.half * 2);
   }
@@ -6686,34 +6706,35 @@
     art2.sprite(ctx2, `ui_char_${world2.character}`, markerX, markerY, 44);
     ctx2.restore();
   }
-  function drawEndlessPerks(ctx2, art2, world2) {
+  function drawEndlessPerks(ctx2, art2, world2, row) {
     var _a6;
     const perks = (_a6 = world2.endless) == null ? void 0 : _a6.perks;
     if (!perks) return;
     const cards2 = perks.build;
-    if (!cards2.length) return;
-    const spacing = 66;
-    const width = spacing * cards2.length;
-    const left = 410 - width / 2;
-    ctx2.fillStyle = "rgba(255,255,255,0.78)";
-    ctx2.fillRect(left, 76, width, 88);
     const charges = {
       shield: perks.shieldCharges,
       catcher: perks.catcherCharges,
       airJump: perks.airJumpCharges,
       allIn: perks.allInCharges
     };
+    ctx2.save();
+    ctx2.translate(row.left, row.top);
+    ctx2.scale(row.scale, row.scale);
+    ctx2.shadowColor = "rgba(16, 19, 47, 0.96)";
+    ctx2.shadowBlur = 4;
+    ctx2.shadowOffsetY = 2;
     cards2.forEach((card, index) => {
-      const x = left + (index + 0.5) * spacing;
+      const x = (index + 0.5) * PERK_HUD_CELL.width;
       const { id } = card;
       const count = id === "shield" || id === "catcher" || id === "airJump" || id === "allIn" ? charges[id] : void 0;
-      drawPerkLayerIcon(ctx2, art2, card, x, 102, 50, count === 0);
+      drawPerkLayerIcon(ctx2, art2, card, x, PERK_HUD_CELL.iconY, PERK_HUD_CELL.iconSize, count === 0, true);
       if (count !== void 0) {
-        text(ctx2, `\u4F59 ${count}`, x, 152, 18, count === 0 ? "#596384" : INK);
+        text(ctx2, `\u4F59 ${count}`, x, PERK_HUD_CELL.countY, 17, count === 0 ? "#e4e4ee" : "#fff9ee");
       }
     });
+    ctx2.restore();
   }
-  function drawCloudSea(ctx2, world2, camera, alpha) {
+  function drawCloudSea(ctx2, world2, camera, alpha, flash, hudBottom) {
     var _a6;
     const sea = (_a6 = world2.endless) == null ? void 0 : _a6.cloudSea;
     if (!sea) return;
@@ -6735,17 +6756,24 @@
     ctx2.strokeStyle = "rgba(249, 254, 255, 0.87)";
     ctx2.lineWidth = 5;
     ctx2.stroke();
+    if (flash > 0 && hudBottom < DESIGN_HEIGHT && top + amplitude > hudBottom) {
+      ctx2.save();
+      ctx2.beginPath();
+      ctx2.rect(0, hudBottom, DESIGN_WIDTH, DESIGN_HEIGHT - hudBottom);
+      ctx2.clip();
+      ctx2.beginPath();
+      ctx2.moveTo(0, wave(0));
+      for (let x = 8; x <= DESIGN_WIDTH; x += 8) ctx2.lineTo(x, wave(x));
+      ctx2.strokeStyle = `rgba(255, 209, 128, ${flash})`;
+      ctx2.lineWidth = 10;
+      ctx2.stroke();
+      ctx2.restore();
+    }
   }
   function drawEndlessWarnings(ctx2, world2) {
     const run = world2.endless;
     if (!run || world2.player.state === "dead") return;
     const center = DESIGN_WIDTH / 2;
-    const tier = run.difficultyBanner(world2.tick);
-    if (tier !== null) {
-      ctx2.fillStyle = "rgba(23, 28, 68, 0.78)";
-      ctx2.fillRect(center - 96, 183, 192, 48);
-      text(ctx2, `\u96BE\u5EA6 ${tier}`, center, 207, 28, "#ffffff");
-    }
     if (!run.cloudSea || run.cloudSea.y - world2.player.y >= ENDLESS_CLOUD.warningDistance || world2.tick % HUD_FLASH_PERIOD >= HUD_FLASH_PERIOD / 2) return;
     const y = DESIGN_HEIGHT - 50;
     ctx2.beginPath();
@@ -6760,17 +6788,20 @@
     ctx2.lineWidth = 3;
     ctx2.stroke();
   }
-  function hud(ctx2, art2, world2, camera, rightY = HUD_RIGHT.y) {
+  function hud(ctx2, art2, world2, camera, rightY, endlessHud) {
     ctx2.fillStyle = "rgba(255,255,255,0.78)";
-    ctx2.fillRect(0, 0, DESIGN_WIDTH, 76);
+    const cards2 = endlessHud.cards;
+    if (cards2) ctx2.fillRect(94, endlessHud.pause.y - 28, 454, 56);
+    else ctx2.fillRect(0, 0, DESIGN_WIDTH, 76);
     if (world2.endless) {
-      art2.sprite(ctx2, "ui_icon_medal", 112, 45, 44);
-      text(ctx2, String(world2.medals), 180, 45, 31);
-      art2.sprite(ctx2, "txt_score", 300, 45);
-      text(ctx2, String(world2.endless.score(world2.score)), 410, 45, 29);
-      rightPill(ctx2, rightY);
+      const y = cards2 ? endlessHud.pause.y : 45;
+      art2.sprite(ctx2, "ui_icon_medal", cards2 ? 120 : 112, y, 44);
+      text(ctx2, String(world2.medals), 180, y, 31);
+      art2.sprite(ctx2, "txt_score", 300, y);
+      text(ctx2, String(world2.endless.score(world2.score)), 410, y, 29);
+      rightPill(ctx2, rightY, !!cards2);
       text(ctx2, `${endlessHeight(world2.player.y)} \u7C73`, 630, rightY, 31);
-      drawEndlessPerks(ctx2, art2, world2);
+      if (cards2) drawEndlessPerks(ctx2, art2, world2, cards2);
     } else {
       campaignHud(ctx2, art2, world2, camera, rightY);
     }
@@ -6778,15 +6809,16 @@
     if (remaining > 0) {
       const center = DESIGN_WIDTH / 2;
       const fillWidth = 374;
+      const trackY = cards2 ? cards2.bottom + 4 : 3;
       ctx2.save();
       if (remaining < INVINCIBLE_FLASH_BELOW && remaining % HUD_FLASH_PERIOD >= HUD_FLASH_PERIOD / 2) {
         ctx2.globalAlpha = 0.32;
       }
-      art2.sprite(ctx2, "ui_inv_track", center, 3);
+      art2.sprite(ctx2, "ui_inv_track", center, trackY);
       ctx2.beginPath();
-      ctx2.rect(center - fillWidth / 2, 7, fillWidth * remaining / world2.modifiers.invincibleTicks, 12);
+      ctx2.rect(center - fillWidth / 2, trackY + 4, fillWidth * remaining / world2.modifiers.invincibleTicks, 12);
       ctx2.clip();
-      art2.sprite(ctx2, "ui_inv_fill", center, 7);
+      art2.sprite(ctx2, "ui_inv_fill", center, trackY + 4);
       ctx2.restore();
     }
     if (world2.extraLifeFlash > 0 && world2.extraLifeFlash % HUD_FLASH_PERIOD < HUD_FLASH_PERIOD / 2) {
@@ -6804,9 +6836,10 @@
     for (let y = clouds; y < height; y += tile) art2.sprite(ctx2, `bg_${tone}_clouds`, 0, y, width, tile);
     drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
   }
-  function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y) {
-    var _a6, _b6;
+  function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y, endless = {}) {
+    var _a6, _b6, _c, _d, _e, _f, _g, _h;
     const camera = tween(world2.previousCamera, world2.camera, alpha);
+    const endlessHud = (_d = endless.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = (_a6 = world2.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0);
     const p = world2.player;
     if (world2.arenaCloud) {
       ctx2.save();
@@ -6815,7 +6848,7 @@
       ctx2.restore();
     }
     for (const obj of world2.objects) drawObject(ctx2, art2, obj, camera, alpha, p.state === "rise", world2.tick);
-    const boss = (_a6 = world2.arena) == null ? void 0 : _a6.boss;
+    const boss = (_e = world2.arena) == null ? void 0 : _e.boss;
     if (boss) {
       drawBoss(ctx2, art2, boss, camera, alpha);
       for (const minion of boss.minions) {
@@ -6846,10 +6879,10 @@
       ctx2.restore();
     }
     effects(ctx2, art2, world2, alpha);
-    drawCloudSea(ctx2, world2, camera, alpha);
-    hud(ctx2, art2, world2, camera, hudRightY);
+    drawCloudSea(ctx2, world2, camera, alpha, (_f = endless.cloudFlash) != null ? _f : 0, (_g = endless.hudBottom) != null ? _g : 76);
+    hud(ctx2, art2, world2, camera, hudRightY, endlessHud);
     drawEndlessWarnings(ctx2, world2);
-    if (boss && ((_b6 = world2.arena) == null ? void 0 : _b6.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
+    if (boss && ((_h = world2.arena) == null ? void 0 : _h.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
     return {
       x,
       y,
@@ -7877,9 +7910,7 @@
   var MUSIC_BUBBLE = { x: 702, y: 66, size: 84 };
   var CONTROL_BUBBLE = { ...MUSIC_BUBBLE, x: 598 };
   var STORY_BUBBLE = { ...CONTROL_BUBBLE, x: 494 };
-  var PAUSE_BUBBLE = { x: 48, y: 45, size: 64 };
   var DIFFICULTY_BUBBLE = { x: 598, y: 156, w: 292, height: 64 };
-  var PAUSE_TOUCH_SCALE = 1.4;
   var CENTER4 = DESIGN_WIDTH / 2;
   var BUTTON_HEIGHT = 92;
   var FRIEND_POP = 250;
@@ -8754,6 +8785,119 @@
     ctx2.restore();
   }
 
+  // minigame/src/scenes/levelUp.ts
+  var LEVEL_UP = { enter: 340, hold: 1200, exit: 260, duration: 1800, accent: 660 };
+  function createLevelUp() {
+    return { tier: 1, accentElapsed: LEVEL_UP.accent, textElapsed: LEVEL_UP.duration };
+  }
+  function advanceLevelUp(fx, tier, elapsed, powerVisible, frozen) {
+    if (frozen) return;
+    const delta = Math.max(0, elapsed);
+    if (tier > fx.tier) {
+      fx.tier = tier;
+      fx.accentElapsed = 0;
+      fx.textElapsed = null;
+    } else fx.accentElapsed = Math.min(LEVEL_UP.accent, fx.accentElapsed + delta);
+    if (powerVisible) {
+      if (fx.textElapsed !== null && fx.textElapsed < LEVEL_UP.duration) fx.textElapsed = null;
+    } else if (fx.textElapsed === null) fx.textElapsed = 0;
+    else fx.textElapsed = Math.min(LEVEL_UP.duration, fx.textElapsed + delta);
+  }
+  function levelUpPulse(fx) {
+    const t = clamp01(fx.accentElapsed / LEVEL_UP.accent);
+    return 4 * t * (1 - t);
+  }
+  function levelUpTextTransform(elapsed, restY, startY) {
+    if (elapsed < LEVEL_UP.enter) {
+      const t = clamp01(elapsed / LEVEL_UP.enter);
+      return { y: startY + (restY - startY) * easeOutBack(t, 0.86), scale: 1 + 0.045 * Math.sin(t * Math.PI), alpha: 1 };
+    }
+    const exit = clamp01((elapsed - LEVEL_UP.enter - LEVEL_UP.hold) / LEVEL_UP.exit);
+    return { y: restY - 104 * exit ** 2, scale: 1, alpha: 1 - exit };
+  }
+
+  // minigame/src/render/levelUp.ts
+  function drawAccent(ctx2, area, elapsed, pulse) {
+    const { x, y, width, height } = area;
+    const right = x + width, bottom = y + height;
+    const edge = Math.min(width * 0.17, height * 0.2);
+    const strips = [
+      { rect: [x, y, edge, height], axis: [x, y, x + edge, y] },
+      { rect: [right - edge, y, edge, height], axis: [right, y, right - edge, y] },
+      { rect: [x, y, width, edge], axis: [x, y, x, y + edge] },
+      { rect: [x, bottom - edge, width, edge], axis: [x, bottom, x, bottom - edge] }
+    ];
+    ctx2.globalAlpha = pulse;
+    for (const { rect, axis } of strips) {
+      const [x0, y0, x1, y1] = axis;
+      ctx2.fillStyle = cachedGradient(ctx2, `level-up:${axis.join(":")}`, () => {
+        const gradient = ctx2.createLinearGradient(x0, y0, x1, y1);
+        gradient.addColorStop(0, "rgba(166, 52, 22, .59)");
+        gradient.addColorStop(0.48, "rgba(246, 127, 49, .24)");
+        gradient.addColorStop(1, "rgba(255, 172, 71, 0)");
+        return gradient;
+      });
+      ctx2.fillRect(rect[0], rect[1], rect[2], rect[3]);
+    }
+    ctx2.lineJoin = "round";
+    ctx2.lineCap = "round";
+    ctx2.lineWidth = 4;
+    ctx2.strokeStyle = "#ffcf85";
+    const travel = elapsed / LEVEL_UP.accent * height * 0.47;
+    for (const column of [x + 34, right - 34]) {
+      for (let i = 0; i < 4; i++) {
+        const tip = y + height * (0.64 + 0.12 * i) - travel;
+        ctx2.globalAlpha = pulse * (1 - i * 0.14);
+        ctx2.beginPath();
+        ctx2.moveTo(column - 12, tip + 13);
+        ctx2.lineTo(column, tip);
+        ctx2.lineTo(column + 12, tip + 13);
+        ctx2.stroke();
+      }
+    }
+  }
+  function drawTitle2(ctx2, area, tier, elapsed) {
+    const { x, y, width, height } = area;
+    const restY = y + Math.min(205, Math.max(96, height * 0.24));
+    const motion = levelUpTextTransform(elapsed, restY, y + height + 65);
+    ctx2.translate(x + width / 2, motion.y);
+    ctx2.scale(motion.scale, motion.scale);
+    ctx2.globalAlpha = motion.alpha;
+    ctx2.textAlign = "center";
+    ctx2.textBaseline = "middle";
+    ctx2.lineJoin = "round";
+    ctx2.strokeStyle = "#fff8eb";
+    const gradient = ctx2.createLinearGradient(0, -51, 0, 42);
+    gradient.addColorStop(0, "#ffbe61");
+    gradient.addColorStop(0.47, "#fa802f");
+    gradient.addColorStop(1, "#d83b27");
+    ctx2.fillStyle = gradient;
+    ctx2.lineWidth = 4;
+    ctx2.font = "900 26px sans-serif";
+    ctx2.strokeText("LEVEL UP", 0, -42);
+    ctx2.fillText("LEVEL UP", 0, -42);
+    ctx2.lineWidth = 7;
+    ctx2.font = "900 59px sans-serif";
+    const label = `\u96BE\u5EA6 Lv.${tier}`;
+    ctx2.strokeText(label, 0, 9);
+    ctx2.fillText(label, 0, 9);
+  }
+  function drawLevelUp(ctx2, fx, view, hudBottom) {
+    const pulse = levelUpPulse(fx);
+    const title = fx.textElapsed !== null && fx.textElapsed < LEVEL_UP.duration ? fx.textElapsed : null;
+    if (pulse <= 0 && title === null) return;
+    const y = Math.max(view.y, hudBottom + 8);
+    const area = { ...view, y, height: view.y + view.height - y };
+    if (area.height <= 0) return;
+    ctx2.save();
+    ctx2.beginPath();
+    ctx2.rect(area.x, area.y, area.width, area.height);
+    ctx2.clip();
+    if (pulse > 0) drawAccent(ctx2, area, fx.accentElapsed, pulse);
+    if (title !== null) drawTitle2(ctx2, area, fx.tier, title);
+    ctx2.restore();
+  }
+
   // minigame/src/scenes/playOverlay.ts
   function playOverlays(scene2, paused, inVictory) {
     const live = scene2 === "playing" && !inVictory;
@@ -8808,6 +8952,7 @@
   var stillCanvas = null;
   var resultFx = null;
   var powerHint = null;
+  var levelUp = createLevelUp();
   var entranceScene = null;
   var sceneAge = 0;
   var entranceSkipped = false;
@@ -8858,6 +9003,12 @@
       HUD_RIGHT.half * 2 * scale
     );
     const hudRightY = (hudTop - y) / scale + HUD_RIGHT.half;
+    const capsuleBounds = capsule && capsule.right > capsule.left && capsule.bottom > capsule.top ? {
+      left: (capsule.left - x) / scale,
+      right: (capsule.right - x) / scale,
+      top: (capsule.top - y) / scale,
+      bottom: (capsule.bottom - y) / scale
+    } : void 0;
     const storyArea = { x: side, y: top, width: right - side, height: availableHeight };
     const skipWidth = STORY_SKIP.width * scale;
     const skipHeight = STORY_SKIP.height * scale;
@@ -8877,6 +9028,7 @@
       story: storyBubble,
       difficulty: difficultyBox,
       hudRightY,
+      capsuleBounds,
       pause: clearCapsule(PAUSE_BUBBLE),
       storyArea,
       storySkip: { x: skipX, y: skipY, width: skipWidth, height: skipHeight }
@@ -8888,6 +9040,10 @@
     screen = fitCanvas();
     controls.reset();
   });
+  function endlessHudFor(stage) {
+    var _a6, _b6, _c;
+    return layoutEndlessHud((_c = (_b6 = (_a6 = stage == null ? void 0 : stage.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0, screen.pause, screen.capsuleBounds);
+  }
   function showStory(id, image2) {
     return new Promise((complete) => {
       scene = "story";
@@ -8995,6 +9151,7 @@
     if (!canPlayEndless(progress)) return;
     endlessEntryOpen = false;
     powerHint = null;
+    levelUp = createLevelUp();
     const character = endlessCharacter();
     lastEndlessSeed = nextEndlessSeed(lastEndlessSeed);
     newEndlessRecord = false;
@@ -9260,11 +9417,12 @@
         }
         return;
       }
+      const touchLayout = active === "playing" && (world == null ? void 0 : world.endless) ? { ...screen, pause: endlessHudFor(world).pause } : screen;
       const action = actionAt(
         active,
         x / screen.scale,
         y / screen.scale,
-        screen,
+        touchLayout,
         controlPanel,
         retryLevel !== null || mainLoadFailed,
         clearMenu(),
@@ -9339,7 +9497,7 @@
     context.restore();
   }
   function render(alpha) {
-    var _a6, _b6, _c, _d, _e;
+    var _a6, _b6, _c, _d, _e, _f, _g;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const active = activeScene();
@@ -9357,6 +9515,14 @@
     }
     const stage = scene === "playing" || scene === "gameover" || victory ? world : null;
     const overlays = playOverlays(active === "perkChoice" ? active : scene, !!(world == null ? void 0 : world.paused), !!victory);
+    const endlessHud = endlessHudFor(stage);
+    const hudBottom = Math.max(
+      76,
+      endlessHud.pause.y + endlessHud.pause.size * PAUSE_TOUCH_SCALE / 2,
+      screen.hudRightY + HUD_RIGHT.half,
+      (_d = (_c = screen.capsuleBounds) == null ? void 0 : _c.bottom) != null ? _d : 0
+    );
+    const levelUpVisible = (stage == null ? void 0 : stage.endless) && stage.player.state !== "dead" && overlays.banner;
     let victoryPlayer;
     if (active === "loading" || active === "error") {
       context.fillStyle = "#e1f3fc";
@@ -9370,8 +9536,16 @@
       context.clip();
       context.translate(x, y);
       context.scale(scale, scale);
-      victoryPlayer = drawWorld(context, art, stage, victory ? 1 : stageAlpha, !!victory, screen.hudRightY);
-      if (overlays.pauseBubble) drawBubble(context, art, pause, "ui_icon_pause");
+      victoryPlayer = drawWorld(
+        context,
+        art,
+        stage,
+        victory ? 1 : stageAlpha,
+        !!victory,
+        screen.hudRightY,
+        { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom }
+      );
+      if (overlays.pauseBubble) drawBubble(context, art, endlessHud.pause, "ui_icon_pause");
       context.restore();
       if (overlays.joystick && controls.scheme === "wheel") {
         drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
@@ -9404,6 +9578,10 @@
       renderVictoryOverlay(tone);
       return;
     }
+    if (levelUpVisible) {
+      const effectHeight = controls.scheme === "wheel" ? y + height : windowHeight;
+      drawLevelUp(context, levelUp, { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: effectHeight / scale }, hudBottom);
+    }
     if (stage && powerHint && overlays.banner) drawPowerBanner(
       context,
       art,
@@ -9432,8 +9610,8 @@
         selection.unlockAll || characters.unlockedCharacters[open]
       );
     } else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
-    else if (active === "perkChoice" && ((_c = world == null ? void 0 : world.endless) == null ? void 0 : _c.perks)) drawPerkChoice(context, art, world.endless.perks);
-    else if (active === "endlessResult" && ((_d = world == null ? void 0 : world.endless) == null ? void 0 : _d.result)) {
+    else if (active === "perkChoice" && ((_e = world == null ? void 0 : world.endless) == null ? void 0 : _e.perks)) drawPerkChoice(context, art, world.endless.perks);
+    else if (active === "endlessResult" && ((_f = world == null ? void 0 : world.endless) == null ? void 0 : _f.result)) {
       const pop = panelPop(entranceTime());
       if (!pop.done) {
         context.save();
@@ -9442,7 +9620,7 @@
         context.scale(pop.scale, pop.scale);
         context.translate(-DESIGN_WIDTH / 2, -517);
       }
-      drawEndlessResult(context, art, world.endless.result, newEndlessRecord, void 0, (_e = world.endless.perks) == null ? void 0 : _e.build);
+      drawEndlessResult(context, art, world.endless.result, newEndlessRecord, void 0, (_g = world.endless.perks) == null ? void 0 : _g.build);
       if (!pop.done) context.restore();
     } else drawMenu(
       context,
@@ -9534,6 +9712,9 @@
           break;
         }
       }
+    }
+    if (scene === "playing" && (world == null ? void 0 : world.endless) && world.player.state !== "dead") {
+      advanceLevelUp(levelUp, world.endless.tier, elapsed, !!powerHint && powerHint.elapsed < POWER_HINT.duration, isWorldFrozen(world));
     }
     if (victory && world && advanceVictory(victory, 0, world)) {
       victory = null;
