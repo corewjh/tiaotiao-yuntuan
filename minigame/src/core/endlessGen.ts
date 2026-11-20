@@ -30,9 +30,8 @@ export interface GeneratedEndlessPiece {
 
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 
-export function effectiveEndlessTier(heightMeters: number, chosenCards: number) {
-  return Math.min(ENDLESS_TIERS.length, 1 + Math.floor(heightMeters / GEN.heightPerTier)
-    + Math.floor(chosenCards / GEN.cardsPerTier));
+export function effectiveEndlessTier(heightMeters: number) {
+  return Math.min(ENDLESS_TIERS.length, 1 + Math.floor(heightMeters / GEN.heightPerTier));
 }
 
 export function endlessWorldAtHeight(height: number) {

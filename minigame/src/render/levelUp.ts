@@ -1,9 +1,28 @@
 import { LEVEL_UP, levelUpPulse, levelUpTextTransform } from "../scenes/levelUp.ts";
 import type { LevelUpPresentation } from "../scenes/levelUp.ts";
+import { hudRectsOverlap } from "../scenes/endlessHud.ts";
+import type { HudRect } from "../scenes/endlessHud.ts";
 import { cachedGradient } from "./celebration.ts";
 import type { FxViewport } from "./celebration.ts";
 
-function drawAccent(ctx: CanvasRenderingContext2D, area: FxViewport, elapsed: number, pulse: number) {
+export function clipOutsideCardColumn(ctx: CanvasRenderingContext2D, area: FxViewport, column: HudRect | null) {
+  const { x, y, width, height } = area;
+  const right = x + width, bottom = y + height;
+  ctx.beginPath();
+  if (!column || !hudRectsOverlap({ left: x, right, top: y, bottom }, column)) {
+    ctx.rect(x, y, width, height);
+  } else {
+    const left = Math.max(x, column.left), top = Math.max(y, column.top);
+    const innerRight = Math.min(right, column.right), innerBottom = Math.min(bottom, column.bottom);
+    if (top > y) ctx.rect(x, y, width, top - y);
+    if (innerBottom < bottom) ctx.rect(x, innerBottom, width, bottom - innerBottom);
+    if (left > x) ctx.rect(x, top, left - x, innerBottom - top);
+    if (innerRight < right) ctx.rect(innerRight, top, right - innerRight, innerBottom - top);
+  }
+  ctx.clip();
+}
+
+function drawAccent(ctx: CanvasRenderingContext2D, area: FxViewport, elapsed: number, pulse: number, column: HudRect | null) {
   const { x, y, width, height } = area;
   const right = x + width, bottom = y + height;
   const edge = Math.min(width * .17, height * .2);
@@ -30,14 +49,15 @@ function drawAccent(ctx: CanvasRenderingContext2D, area: FxViewport, elapsed: nu
   ctx.lineWidth = 4;
   ctx.strokeStyle = "#ffcf85";
   const travel = elapsed / LEVEL_UP.accent * height * .47;
-  for (const column of [x + 34, right - 34]) {
+  const leftArrow = column ? Math.max(x + 34, column.right + 24) : x + 34;
+  for (const arrowX of [leftArrow, right - 34]) {
     for (let i = 0; i < 4; i++) {
       const tip = y + height * (.64 + .12 * i) - travel;
       ctx.globalAlpha = pulse * (1 - i * .14);
       ctx.beginPath();
-      ctx.moveTo(column - 12, tip + 13);
-      ctx.lineTo(column, tip);
-      ctx.lineTo(column + 12, tip + 13);
+      ctx.moveTo(arrowX - 12, tip + 13);
+      ctx.lineTo(arrowX, tip);
+      ctx.lineTo(arrowX + 12, tip + 13);
       ctx.stroke();
     }
   }
@@ -71,7 +91,7 @@ function drawTitle(ctx: CanvasRenderingContext2D, area: FxViewport, tier: number
 }
 
 export function drawLevelUp(ctx: CanvasRenderingContext2D, fx: Readonly<LevelUpPresentation>,
-                            view: FxViewport, hudBottom: number) {
+                            view: FxViewport, hudBottom: number, column: HudRect | null = null) {
   const pulse = levelUpPulse(fx);
   const title = fx.textElapsed !== null && fx.textElapsed < LEVEL_UP.duration ? fx.textElapsed : null;
   if (pulse <= 0 && title === null) return;
@@ -79,10 +99,8 @@ export function drawLevelUp(ctx: CanvasRenderingContext2D, fx: Readonly<LevelUpP
   const area = { ...view, y, height: view.y + view.height - y };
   if (area.height <= 0) return;
   ctx.save();
-  ctx.beginPath();
-  ctx.rect(area.x, area.y, area.width, area.height);
-  ctx.clip();
-  if (pulse > 0) drawAccent(ctx, area, fx.accentElapsed, pulse);
+  clipOutsideCardColumn(ctx, area, column);
+  if (pulse > 0) drawAccent(ctx, area, fx.accentElapsed, pulse, column);
   if (title !== null) drawTitle(ctx, area, fx.tier, title);
   ctx.restore();
 }

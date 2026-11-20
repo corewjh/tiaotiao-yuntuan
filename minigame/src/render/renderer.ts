@@ -11,16 +11,20 @@ import { canDoubleJump } from "../core/player.ts";
 import { DEFAULT_RUN_MODIFIERS } from "../core/runModifiers.ts";
 import type { Player, StageObject, World } from "../core/types.ts";
 import type { Joystick } from "../input/joystick.ts";
-import { layoutEndlessHud, PERK_HUD_CELL } from "../scenes/endlessHud.ts";
-import type { EndlessHudLayout } from "../scenes/endlessHud.ts";
+import { hudRectsOverlap, layoutEndlessHud, PERK_HUD_CELL } from "../scenes/endlessHud.ts";
+import type { EndlessHudLayout, HudRect } from "../scenes/endlessHud.ts";
 import type { Artwork, Tone } from "./artwork.ts";
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
 import { drawBoss, drawBossHealth } from "./boss.ts";
 import { drawArenaSky } from "./arenaSky.ts";
+import { clipOutsideCardColumn } from "./levelUp.ts";
 
 const SX = DESIGN_WIDTH / VIEW;
 const SY = DESIGN_HEIGHT / VIEW;
 const INK = "#171c44";
+const HUD_WHITE = "#fff9ee";
+// All player action frames have a 96×112 design canvas with a centered foot anchor (ASSETS §4).
+const PLAYER_SPRITE_BOUNDS = { halfWidth: 48, height: 112 } as const;
 
 const tween = (from: number, to: number, alpha: number) => from + (to - from) * alpha;
 const wrap = (n: number, period: number) => (n % period + period) % period;
@@ -148,8 +152,8 @@ export function drawCrowns(ctx: CanvasRenderingContext2D, art: Artwork, lit: num
 // [本作] TODO(verify) M2.8f G2: on short phones the WeChat capsule covers the HUD's right end; the
 // time (or endless height) then drops just below the capsule on its own translucent pill.
 export const HUD_RIGHT = { x: 590, width: 140, y: 45, half: 24 } as const;
-function rightPill(ctx: CanvasRenderingContext2D, rightY: number, separate = false) {
-  if (!separate && rightY === HUD_RIGHT.y) return;
+function rightPill(ctx: CanvasRenderingContext2D, rightY: number) {
+  if (rightY === HUD_RIGHT.y) return;
   ctx.fillStyle = "rgba(255,255,255,0.78)";
   ctx.fillRect(HUD_RIGHT.x, rightY - HUD_RIGHT.half, HUD_RIGHT.width, HUD_RIGHT.half * 2);
 }
@@ -192,36 +196,53 @@ function campaignHud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonl
   ctx.restore();
 }
 
-function drawEndlessPerks(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, row: NonNullable<EndlessHudLayout["cards"]>) {
+function shadowHud(ctx: CanvasRenderingContext2D) {
+  ctx.shadowColor = "rgba(16, 19, 47, 0.96)";
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 2;
+}
+
+function drawEndlessPerks(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>,
+                          column: HudRect | null, playerBounds: HudRect | null) {
   const perks = world.endless?.perks;
   if (!perks) return;
   const cards = perks.build;
+  if (!cards.length) return;
   const charges = {
     shield: perks.shieldCharges,
     catcher: perks.catcherCharges,
     airJump: perks.airJumpCharges,
     allIn: perks.allInCharges,
   };
+  const legacySpacing = 66;
+  const legacyWidth = legacySpacing * cards.length;
+  const legacyLeft = 410 - legacyWidth / 2;
   ctx.save();
-  ctx.translate(row.left, row.top);
-  ctx.scale(row.scale, row.scale);
-  ctx.shadowColor = "rgba(16, 19, 47, 0.96)";
-  ctx.shadowBlur = 4;
-  ctx.shadowOffsetY = 2;
+  if (column) {
+    shadowHud(ctx);
+    if (playerBounds && hudRectsOverlap(column, playerBounds)) ctx.globalAlpha *= PERK_HUD_CELL.overlapAlpha;
+  } else {
+    // Draw the original HUD for callers running the imported layout.
+    ctx.fillStyle = "rgba(255,255,255,0.78)";
+    ctx.fillRect(legacyLeft, 76, legacyWidth, 88);
+  }
   cards.forEach((card, index) => {
-    const x = (index + 0.5) * PERK_HUD_CELL.width;
+    const x = column ? (column.left + column.right) / 2 : legacyLeft + (index + 0.5) * legacySpacing;
+    const top = column ? column.top + index * PERK_HUD_CELL.height : 0;
     const { id } = card;
     const count = id === "shield" || id === "catcher" || id === "airJump" || id === "allIn" ? charges[id] : undefined;
-    drawPerkLayerIcon(ctx, art, card, x, PERK_HUD_CELL.iconY, PERK_HUD_CELL.iconSize, count === 0, true);
+    drawPerkLayerIcon(ctx, art, card, x, column ? top + PERK_HUD_CELL.iconY : 102,
+      column ? PERK_HUD_CELL.iconSize : 50, count === 0, !!column);
     if (count !== undefined) {
-      text(ctx, `余 ${count}`, x, PERK_HUD_CELL.countY, 17, count === 0 ? "#e4e4ee" : "#fff9ee");
+      const color = column ? (count === 0 ? "#e4e4ee" : HUD_WHITE) : (count === 0 ? "#596384" : INK);
+      text(ctx, `余 ${count}`, x, column ? top + PERK_HUD_CELL.countY : 152, column ? 17 : 18, color);
     }
   });
   ctx.restore();
 }
 
 function drawCloudSea(ctx: CanvasRenderingContext2D, world: Readonly<World>, camera: number, alpha: number,
-                      flash: number, hudBottom: number) {
+                      flash: number, hudBottom: number, column: HudRect | null) {
   const sea = world.endless?.cloudSea;
   if (!sea) return;
   const top = (tween(sea.previousY, sea.y, alpha) - camera) * SY;
@@ -244,9 +265,7 @@ function drawCloudSea(ctx: CanvasRenderingContext2D, world: Readonly<World>, cam
   ctx.stroke();
   if (flash > 0 && hudBottom < DESIGN_HEIGHT && top + amplitude > hudBottom) {
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, hudBottom, DESIGN_WIDTH, DESIGN_HEIGHT - hudBottom);
-    ctx.clip();
+    clipOutsideCardColumn(ctx, { x: 0, y: hudBottom, width: DESIGN_WIDTH, height: DESIGN_HEIGHT - hudBottom }, column);
     ctx.beginPath();
     ctx.moveTo(0, wave(0));
     for (let x = 8; x <= DESIGN_WIDTH; x += 8) ctx.lineTo(x, wave(x));
@@ -278,20 +297,25 @@ function drawEndlessWarnings(ctx: CanvasRenderingContext2D, world: Readonly<Worl
 }
 
 function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, camera: number, rightY: number,
-             endlessHud: EndlessHudLayout) {
-  ctx.fillStyle = "rgba(255,255,255,0.78)";
-  const cards = endlessHud.cards;
-  if (cards) ctx.fillRect(94, endlessHud.pause.y - 28, 454, 56);
-  else ctx.fillRect(0, 0, DESIGN_WIDTH, 76);
+             endlessHud: EndlessHudLayout | undefined, playerBounds: HudRect | null) {
+  if (!endlessHud) {
+    ctx.fillStyle = "rgba(255,255,255,0.78)";
+    ctx.fillRect(0, 0, DESIGN_WIDTH, 76);
+  }
   if (world.endless) {
-    const y = cards ? endlessHud.pause.y : 45;
-    art.sprite(ctx, "ui_icon_medal", cards ? 120 : 112, y, 44);
-    text(ctx, String(world.medals), 180, y, 31);
-    art.sprite(ctx, "txt_score", 300, y);
-    text(ctx, String(world.endless.score(world.score)), 410, y, 29);
-    rightPill(ctx, rightY, !!cards);
-    text(ctx, `${endlessHeight(world.player.y)} 米`, 630, rightY, 31);
-    if (cards) drawEndlessPerks(ctx, art, world, cards);
+    const y = endlessHud?.pause.y ?? 45;
+    const ink = endlessHud ? HUD_WHITE : INK;
+    ctx.save();
+    if (endlessHud) shadowHud(ctx);
+    art.sprite(ctx, "ui_icon_medal", endlessHud ? 120 : 112, y, 44);
+    text(ctx, String(world.medals), 180, y, 31, ink);
+    if (endlessHud) text(ctx, "分数", 300, y, 27, ink);
+    else art.sprite(ctx, "txt_score", 300, y);
+    text(ctx, String(world.endless.score(world.score)), 410, y, 29, ink);
+    if (!endlessHud) rightPill(ctx, rightY);
+    text(ctx, `${endlessHeight(world.player.y)} 米`, 630, rightY, 31, ink);
+    ctx.restore();
+    drawEndlessPerks(ctx, art, world, endlessHud?.cards ?? null, playerBounds);
   } else {
     campaignHud(ctx, art, world, camera, rightY);
   }
@@ -299,16 +323,15 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
   if (remaining > 0) {
     const center = DESIGN_WIDTH / 2;
     const fillWidth = 374;
-    const trackY = cards ? cards.bottom + 4 : 3;
     ctx.save();
     if (remaining < INVINCIBLE_FLASH_BELOW && remaining % HUD_FLASH_PERIOD >= HUD_FLASH_PERIOD / 2) {
       ctx.globalAlpha = 0.32;
     }
-    art.sprite(ctx, "ui_inv_track", center, trackY);
+    art.sprite(ctx, "ui_inv_track", center, 3);
     ctx.beginPath();
-    ctx.rect(center - fillWidth / 2, trackY + 4, fillWidth * remaining / world.modifiers.invincibleTicks, 12);
+    ctx.rect(center - fillWidth / 2, 7, fillWidth * remaining / world.modifiers.invincibleTicks, 12);
     ctx.clip();
-    art.sprite(ctx, "ui_inv_fill", center, trackY + 4);
+    art.sprite(ctx, "ui_inv_fill", center, 7);
     ctx.restore();
   }
   if (world.extraLifeFlash > 0 && world.extraLifeFlash % HUD_FLASH_PERIOD < HUD_FLASH_PERIOD / 2) {
@@ -339,7 +362,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
                           alpha: number, hidePlayer = false, hudRightY: number = HUD_RIGHT.y,
                           endless: EndlessRenderOptions = {}) {
   const camera = tween(world.previousCamera, world.camera, alpha);
-  const endlessHud = endless.hud ?? layoutEndlessHud(world.endless?.perks?.build.length ?? 0);
+  const endlessHud = world.endless?.usesGeneratedLayout
+    ? endless.hud ?? layoutEndlessHud(world.endless.perks?.build.length ?? 0) : undefined;
 
   const p = world.player;
   if (world.arenaCloud) {
@@ -376,8 +400,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     ctx.restore();
   }
   effects(ctx, art, world, alpha);
-  drawCloudSea(ctx, world, camera, alpha, endless.cloudFlash ?? 0, endless.hudBottom ?? 76);
-  hud(ctx, art, world, camera, hudRightY, endlessHud);
+  const bounds = endlessHud?.cards && !hidePlayer ? {
+    left: x - PLAYER_SPRITE_BOUNDS.halfWidth, right: x + PLAYER_SPRITE_BOUNDS.halfWidth,
+    top: y - PLAYER_SPRITE_BOUNDS.height, bottom: y,
+  } : null;
+  drawCloudSea(ctx, world, camera, alpha, endless.cloudFlash ?? 0, endless.hudBottom ?? 76, endlessHud?.cards ?? null);
+  hud(ctx, art, world, camera, hudRightY, endlessHud, bounds);
   drawEndlessWarnings(ctx, world);
   if (boss && world.arena?.phase === "fight" && !boss.exited) drawBossHealth(ctx, art, boss);
   return { x, y, frame: playerSprite(p, world.tick), facing: p.facing,

@@ -544,8 +544,7 @@ platform.onTouchStart(({ changedTouches }) => {
       }
       return;
     }
-    const touchLayout = active === "playing" && world?.endless ? { ...screen, pause: endlessHudFor(world).pause } : screen;
-    const action = actionAt(active, x / screen.scale, y / screen.scale, touchLayout, controlPanel,
+    const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
       retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless, soundPanel, canLeaveLoad());
     if (action) {
       choose(action);
@@ -632,7 +631,7 @@ function render(alpha: number) {
   const stage = scene === "playing" || scene === "gameover" || victory ? world : null;
   const overlays = playOverlays(active === "perkChoice" ? active : scene, !!world?.paused, !!victory);
   const endlessHud = endlessHudFor(stage);
-  const hudBottom = Math.max(76, endlessHud.pause.y + endlessHud.pause.size * PAUSE_TOUCH_SCALE / 2,
+  const hudBottom = Math.max(76, pause.y + pause.size * PAUSE_TOUCH_SCALE / 2,
     screen.hudRightY + HUD_RIGHT.half, screen.capsuleBounds?.bottom ?? 0);
   const levelUpVisible = stage?.endless && stage.player.state !== "dead" && overlays.banner;
   let victoryPlayer: ReturnType<typeof drawWorld> | undefined;
@@ -650,7 +649,7 @@ function render(alpha: number) {
     context.scale(scale, scale);
     victoryPlayer = drawWorld(context, art, stage, victory ? 1 : stageAlpha, !!victory, screen.hudRightY,
       { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom });
-    if (overlays.pauseBubble) drawBubble(context, art, endlessHud.pause, "ui_icon_pause");
+    if (overlays.pauseBubble) drawBubble(context, art, pause, "ui_icon_pause");
     context.restore();
     if (overlays.joystick && controls.scheme === "wheel") {
       drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
@@ -683,7 +682,8 @@ function render(alpha: number) {
   }
   if (levelUpVisible) {
     const effectHeight = controls.scheme === "wheel" ? y + height : windowHeight;
-    drawLevelUp(context, levelUp, { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: effectHeight / scale }, hudBottom);
+    drawLevelUp(context, levelUp, { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: effectHeight / scale }, hudBottom,
+      endlessHud.cards);
   }
   if (stage && powerHint && overlays.banner) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2,
     Math.max(76, screen.hudRightY + HUD_RIGHT.half)),

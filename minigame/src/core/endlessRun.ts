@@ -72,7 +72,7 @@ export class EndlessRun {
       kept.push(...createObjects(rows.filter(([, y]) => y <= keepUntil)));
     }
     const center = camera + VIEW / 2;
-    this.world = this.layout instanceof EndlessGenerator ? endlessWorldAtHeight(-center)
+    this.world = this.usesGeneratedLayout ? endlessWorldAtHeight(-center)
       : this.pieces.find(piece => piece.top < center && piece.bottom >= center)?.world ?? this.pieces[0].world;
     const enemyType = enemyByWorld[this.world - 1];
     for (const obj of kept) {
@@ -81,11 +81,12 @@ export class EndlessRun {
   }
 
   get height() { return endlessHeight(this.highestY); }
-  get tier() { return effectiveEndlessTier(this.height, this.perks?.selectedCount ?? 0); }
+  get usesGeneratedLayout() { return this.layout instanceof EndlessGenerator; }
+  get tier() { return effectiveEndlessTier(this.height); }
   get cloudSea() { return this.sea; }
 
   advanceCloudSea(world: Readonly<World>) {
-    if (!(this.layout instanceof EndlessGenerator) || world.paused || this.perks?.offers.length) return false;
+    if (!this.usesGeneratedLayout || world.paused || this.perks?.offers.length) return false;
     if (this.height < ENDLESS_CLOUD.startMeters) return false;
 
     const limit = world.camera + VIEW + ENDLESS_CLOUD.maxBelowCamera;

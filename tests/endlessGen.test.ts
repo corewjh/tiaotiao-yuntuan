@@ -4,7 +4,6 @@ import { ENDLESS, ENDLESS_GEN, ENDLESS_TIERS, OBJECT, VIEW } from "../minigame/s
 import { checkEndlessPiece, effectiveEndlessTier, ENDLESS_ROUTE_START, EndlessGenerator } from "../minigame/src/core/endlessGen.ts";
 import type { GeneratedEndlessPiece } from "../minigame/src/core/endlessGen.ts";
 import { isEnemy } from "../minigame/src/core/objects.ts";
-import { PerkRun } from "../minigame/src/core/perks.ts";
 import { createEndlessWorld } from "../minigame/src/core/world.ts";
 
 const SEEDS = [0, 1, 42, 97, 15476, -2026, 65537, 2 ** 31, 2 ** 32 - 1, 2 ** 40 + 37];
@@ -12,13 +11,10 @@ const ENEMIES = [10, 11, 12, 13, 14, 15, 16, 11];
 
 function climb(seed: number, meters: number, fixedTier?: number) {
   const generator = new EndlessGenerator(seed, ENEMIES);
-  const perks = new PerkRun(seed);
   const pieces: GeneratedEndlessPiece[] = [];
   let highest = 0;
   while (highest < meters * ENDLESS.unitsPerMeter) {
-    perks.observeHeight(highest);
-    if (perks.offers.length) assert.ok(perks.choose(perks.offers[0]));
-    const tier = fixedTier ?? effectiveEndlessTier(Math.floor(highest / ENDLESS.unitsPerMeter), perks.selectedCount);
+    const tier = fixedTier ?? effectiveEndlessTier(Math.floor(highest / ENDLESS.unitsPerMeter));
     const piece = generator.append(tier);
     pieces.push(piece);
     highest = -piece.top;
@@ -45,7 +41,7 @@ test("runtime generation passes the route and seam checker for ten seeds climbin
   }
 });
 
-test("the same run seed and choices reproduce runtime pieces on a separate deterministic stream", () => {
+test("the same run seed and height reproduce runtime pieces on a separate deterministic stream", () => {
   const first = climb(2 ** 40 + 37, 1000);
   assert.deepEqual(climb(2 ** 40 + 37, 1000), first);
   assert.notDeepEqual(climb(37, 1000), first);
@@ -70,28 +66,15 @@ test("the route checker rejects an obstructing spike, a missing launch ring, and
   assert.fail("the tier-one fixture should place a boost ring");
 });
 
-test("effective difficulty counts height thresholds and every successful card choice including fallbacks", () => {
-  assert.equal(effectiveEndlessTier(299, 1), 1);
-  assert.equal(effectiveEndlessTier(300, 1), 2);
-  assert.equal(effectiveEndlessTier(299, 2), 2);
-  assert.equal(effectiveEndlessTier(599, 4), 4);
-  assert.equal(effectiveEndlessTier(600, 4), 5);
-  assert.equal(effectiveEndlessTier(1500, 4), 8);
-  assert.equal(effectiveEndlessTier(5000, 25), 8);
-  const perks = new PerkRun(0, { startingPerk: "ringCore", rerollTickets: 1 });
-  assert.equal(perks.selectedCount, 0);
-  perks.observeHeight(perks.nextOfferHeight);
-  assert.equal(perks.choose("fbStars"), false);
-  assert.equal(perks.reroll(), true);
-  assert.equal(perks.selectedCount, 0);
-  for (let i = 0; i < 20; i++) {
-    const fallback = perks.offers.find(id => id === "fbStars" || id === "fbScore" || id === "fbShield");
-    assert.ok(perks.choose(fallback ?? perks.offers[0]));
-    assert.equal(perks.selectedCount, i + 1);
-    if (fallback) return;
-    perks.observeHeight(perks.nextOfferHeight);
-  }
-  assert.fail("expected at least one fallback to be chosen");
+test("effective difficulty increases every 300 meters and caps at tier eight from 2100 meters", () => {
+  assert.equal(effectiveEndlessTier(0), 1);
+  assert.equal(effectiveEndlessTier(299), 1);
+  assert.equal(effectiveEndlessTier(300), 2);
+  assert.equal(effectiveEndlessTier(599), 2);
+  assert.equal(effectiveEndlessTier(600), 3);
+  assert.equal(effectiveEndlessTier(2099), 7);
+  assert.equal(effectiveEndlessTier(2100), 8);
+  assert.equal(effectiveEndlessTier(5000), 8);
 });
 
 test("the highest difficulty has larger normal gaps and more disappearing clouds and enemies than the lowest", t => {
@@ -124,7 +107,7 @@ test("the highest difficulty has larger normal gaps and more disappearing clouds
   t.diagnostic(`tier 1 ${JSON.stringify(low)}, tier 8 ${JSON.stringify(high)} (counts per 1000 units)`);
 });
 
-test("an opted-in endless run uses generated rows, keeps the world cycle, and evaluates its tier from run state", () => {
+test("an opted-in endless run uses generated rows, keeps the world cycle, and ignores card choices and falls for its tier", () => {
   const world = createEndlessWorld(42, undefined, undefined, { perks: true, runtimeLayout: true });
   const run = world.endless!;
   const first = new EndlessGenerator(42, ENEMIES).append(1);
@@ -137,9 +120,14 @@ test("an opted-in endless run uses generated rows, keeps the world cycle, and ev
     world.player.y = -height;
     run.sync(world);
     assert.equal(run.world, theme);
-    assert.equal(run.tier, effectiveEndlessTier(run.height, run.perks!.selectedCount));
+    const tier = effectiveEndlessTier(run.height);
+    assert.equal(run.tier, tier);
     const offered = run.perks!.offers[0];
     if (offered) assert.ok(run.choosePerk(world, offered));
-    assert.equal(run.tier, effectiveEndlessTier(run.height, run.perks!.selectedCount));
+    assert.equal(run.tier, tier);
   }
+  world.player.y += 4000;
+  run.sync(world);
+  assert.equal(run.height, 3600);
+  assert.equal(run.tier, 8);
 });

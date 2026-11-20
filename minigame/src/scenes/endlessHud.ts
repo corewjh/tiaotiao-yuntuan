@@ -3,37 +3,27 @@ export interface PauseBubble { readonly x: number; readonly y: number; readonly 
 
 export const PAUSE_BUBBLE = { x: 48, y: 45, size: 64 } as const;
 export const PAUSE_TOUCH_SCALE = 1.4;
-export const PERK_HUD_CELL = { width: 54, height: 72, iconSize: 43, iconY: 24, countY: 63 } as const;
-
+// [本作] TODO(verify): M2.10b round two. Dimensions are design pixels.
+export const PERK_HUD_CELL = { width: 54, height: 73, iconSize: 40, iconY: 23, countY: 62, overlapAlpha: 0.35 } as const;
 const GAP = 8;
-const MIN_SCALE = 0.7;
+
+export function hudRectsOverlap(a: HudRect, b: HudRect) {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
 
 export function layoutEndlessHud(cardCount: number, pause: PauseBubble = PAUSE_BUBBLE, capsule?: HudRect) {
   if (!cardCount) return { pause, cards: null };
-  const cell = PERK_HUD_CELL;
-  const rowLeft = (factor: number) => Math.max(GAP, pause.x - cell.width * factor / 2);
-  let left = rowLeft(1);
-  const width = cardCount * cell.width;
-  let top = GAP;
-  let scale = 1;
-  if (capsule && capsule.right > left - GAP && capsule.left < left + width + GAP
-    && capsule.bottom > top - GAP && capsule.top < top + cell.height + GAP) {
-    const rightLimit = capsule.left - GAP;
-    const availableScale = Math.min((rightLimit - GAP) / width, (rightLimit - pause.x) / (width - cell.width / 2));
-    if (availableScale >= MIN_SCALE) {
-      scale = Math.min(1, availableScale);
-      left = rowLeft(scale);
-    } else top = capsule.bottom + GAP;
+  const left = pause.x - PERK_HUD_CELL.width / 2;
+  const top = pause.y + pause.size * PAUSE_TOUCH_SCALE / 2 + GAP;
+  const height = PERK_HUD_CELL.height * cardCount;
+  const column = { left, top, right: left + PERK_HUD_CELL.width, bottom: top + height };
+  if (capsule && hudRectsOverlap(column, {
+    left: capsule.left - GAP, right: capsule.right + GAP, top: capsule.top - GAP, bottom: capsule.bottom + GAP,
+  })) {
+    const below = capsule.bottom + GAP;
+    return { pause, cards: { ...column, top: below, bottom: below + height } };
   }
-
-  const cards = { left, top, right: left + width * scale, bottom: top + cell.height * scale, scale };
-  const radius = pause.size * PAUSE_TOUCH_SCALE / 2;
-  let pauseY = Math.max(pause.y, cards.bottom + GAP + radius);
-  if (capsule && pause.x + radius + GAP > capsule.left && pause.x - radius - GAP < capsule.right
-    && pauseY + radius + GAP > capsule.top && pauseY - radius - GAP < capsule.bottom) {
-    pauseY = capsule.bottom + GAP + radius;
-  }
-  return { pause: { ...pause, y: pauseY }, cards };
+  return { pause, cards: column };
 }
 
 export type EndlessHudLayout = ReturnType<typeof layoutEndlessHud>;

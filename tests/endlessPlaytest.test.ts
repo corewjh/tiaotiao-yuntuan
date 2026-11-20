@@ -3,7 +3,7 @@ import test from "node:test";
 import { createEndlessWorld } from "../minigame/src/core/world.ts";
 import type { Artwork } from "../minigame/src/render/artwork.ts";
 import { drawLevelUp } from "../minigame/src/render/levelUp.ts";
-import { layoutEndlessHud, PAUSE_BUBBLE, PAUSE_TOUCH_SCALE, PERK_HUD_CELL } from "../minigame/src/scenes/endlessHud.ts";
+import { hudRectsOverlap, layoutEndlessHud, PAUSE_BUBBLE, PAUSE_TOUCH_SCALE, PERK_HUD_CELL } from "../minigame/src/scenes/endlessHud.ts";
 import type { HudRect } from "../minigame/src/scenes/endlessHud.ts";
 import { advanceLevelUp, createLevelUp, LEVEL_UP, levelUpPulse, levelUpTextTransform } from "../minigame/src/scenes/levelUp.ts";
 import { advancePowerHint, POWER_HINT, refreshPowerHint } from "../minigame/src/scenes/powerHint.ts";
@@ -13,11 +13,7 @@ const { actionAt } = await import("../minigame/src/scenes/menu.ts");
 const { drawWorld } = await import("../minigame/src/render/renderer.ts");
 Reflect.deleteProperty(globalThis, "wx");
 
-function intersects(a: HudRect, b: HudRect) {
-  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-}
-
-test("the left card row clears the capsule and the enlarged pause touch area", () => {
+test("the left card column clears the capsule and leaves the pause bubble and touch area fixed", () => {
   const radius = PAUSE_BUBBLE.size * PAUSE_TOUCH_SCALE / 2;
   for (const capsule of [
     undefined,
@@ -28,43 +24,98 @@ test("the left card row clears the capsule and the enlarged pause touch area", (
   ]) {
     const { cards, pause } = layoutEndlessHud(5, PAUSE_BUBBLE, capsule);
     assert.ok(cards);
-    assert.ok(Math.abs(cards.left + PERK_HUD_CELL.width * cards.scale / 2 - pause.x) < 1e-9);
-    assert.ok(cards.bottom < pause.y - radius);
-    assert.ok(!capsule || !intersects(cards, capsule));
+    assert.equal(pause, PAUSE_BUBBLE);
+    assert.equal((cards.left + cards.right) / 2, pause.x);
+    assert.equal(cards.bottom - cards.top, 5 * PERK_HUD_CELL.height);
+    assert.ok(cards.top > pause.y + radius);
+    assert.ok(!capsule || !hudRectsOverlap(cards, capsule));
     const pauseBounds = { left: pause.x - radius, right: pause.x + radius, top: pause.y - radius, bottom: pause.y + radius };
-    assert.ok(!capsule || !intersects(pauseBounds, capsule));
+    assert.ok(!hudRectsOverlap(pauseBounds, cards));
     const bubbles = { pause, music: PAUSE_BUBBLE, control: PAUSE_BUBBLE };
     assert.equal(actionAt("playing", pause.x, pause.y, bubbles, false), "pause");
-    assert.equal(actionAt("playing", cards.left + 12, cards.bottom, bubbles, false), undefined);
+    assert.equal(actionAt("playing", pause.x, cards.top, bubbles, false), undefined);
   }
   assert.deepEqual(layoutEndlessHud(0), { pause: PAUSE_BUBBLE, cards: null });
 });
 
-test("the card row uses an outlined icon and charge label with no background fill", () => {
-  const world = createEndlessWorld(7, undefined, undefined, { runtimeLayout: true, startingPerk: "shield" });
+function hudWorld() {
+  const world = createEndlessWorld(18, undefined, undefined, { runtimeLayout: true, perks: true });
+  const run = world.endless!;
+  const perks = run.perks!;
+  for (const id of ["allIn", "shield"] as const) {
+    perks.observeHeight(perks.nextOfferHeight);
+    assert.ok(run.choosePerk(world, id));
+  }
   world.objects = [];
-  const layout = layoutEndlessHud(1);
+  return world;
+}
+
+function hudDrawCalls() {
   const fills: HudRect[] = [];
-  const text: { label: string; shadowColor: string }[] = [];
-  const perkIcons: string[] = [];
+  const labels: { label: string; x: number; y: number; color: string; shadow: string; alpha: number }[] = [];
+  const icons: { key: string; x: number; y: number; size?: number; shadow: string; alpha: number }[] = [];
+  const dots: number[] = [];
+  const saved: { globalAlpha: number; shadowColor: string }[] = [];
   const canvas = {
-    shadowColor: "", shadowBlur: 0,
+    shadowColor: "", globalAlpha: 1, fillStyle: "",
     fillRect(x: number, y: number, w: number, h: number) { fills.push({ left: x, top: y, right: x + w, bottom: y + h }); },
-    fillText(label: string) { text.push({ label, shadowColor: this.shadowColor }); },
-    save() {}, restore() {}, translate() {}, scale() {}, beginPath() {}, arc() {}, fill() {}, stroke() {},
+    fillText(label: string, x: number, y: number) {
+      labels.push({ label, x, y, color: this.fillStyle, shadow: this.shadowColor, alpha: this.globalAlpha });
+    },
+    save() { saved.push({ globalAlpha: this.globalAlpha, shadowColor: this.shadowColor }); },
+    restore() { Object.assign(this, saved.pop()); },
+    translate() {}, scale() {}, beginPath() {}, arc() {},
+    fill() { dots.push(this.globalAlpha); }, stroke() { dots.push(this.globalAlpha); },
   };
   const ctx = canvas as unknown as CanvasRenderingContext2D;
-  const art = { sprite(context: CanvasRenderingContext2D, id: string) {
-    if (id.startsWith("perk_")) perkIcons.push(context.shadowColor);
+  const art = { sprite(context: CanvasRenderingContext2D, key: string, x: number, y: number, size?: number) {
+    icons.push({ key, x, y, size, shadow: context.shadowColor, alpha: context.globalAlpha });
   } } as unknown as Artwork;
-  drawWorld(ctx, art, world, 1, false, undefined, { hud: layout });
-  assert.ok(!fills.some(rect => intersects(rect, layout.cards!)));
-  assert.deepEqual(perkIcons, ["rgba(16, 19, 47, 0.96)"]);
-  assert.deepEqual(text.find(entry => entry.label === "余 1"), { label: "余 1", shadowColor: perkIcons[0] });
+  return { ctx, art, dots, fills, labels, icons };
+}
+
+test("the generated run draws shadowed white metrics and vertical cards without either backing panel", () => {
+  const world = hudWorld();
+  const hud = hudDrawCalls();
+  const layout = layoutEndlessHud(2);
+  drawWorld(hud.ctx, hud.art, world, 1, false, 120, { hud: layout });
+  assert.deepEqual(hud.fills, []);
+  const perkIcons = hud.icons.filter(({ key }) => key.startsWith("perk_"));
+  assert.deepEqual(perkIcons.map(({ x, y, size }) => [x, y, size]), [
+    [PAUSE_BUBBLE.x, layout.cards!.top + PERK_HUD_CELL.iconY, 40],
+    [PAUSE_BUBBLE.x, layout.cards!.top + PERK_HUD_CELL.height + PERK_HUD_CELL.iconY, 40],
+  ]);
+  const darkShadow = "rgba(16, 19, 47, 0.96)";
+  assert.ok(perkIcons.every(icon => icon.shadow === darkShadow));
+  assert.equal(hud.icons.find(({ key }) => key === "ui_icon_medal")?.shadow, darkShadow);
+  assert.equal(hud.labels.find(({ label }) => label.endsWith("米"))?.y, 120);
+  for (const label of ["分数", "0 米", "余 1", "余 2"]) {
+    const entry = hud.labels.find(item => item.label === label);
+    assert.equal(entry?.color, "#fff9ee");
+    assert.equal(entry?.shadow, darkShadow);
+  }
+});
+
+test("the rendered player overlap dims the entire card column to 35% and clears on exit", () => {
+  const world = hudWorld();
+  world.camera = world.previousCamera = 0;
+  world.player.px = 8;
+  world.player.x = 24;
+  world.player.y = world.player.py = 26;
+  for (const [alpha, expected] of [[0.5, 0.35], [1, 1]]) {
+    const hud = hudDrawCalls();
+    drawWorld(hud.ctx, hud.art, world, alpha);
+    assert.deepEqual(hud.icons.filter(({ key }) => key.startsWith("perk_")).map(icon => icon.alpha), [expected, expected]);
+    assert.deepEqual(hud.labels.filter(({ label }) => label.startsWith("余 ")).map(label => label.alpha), [expected, expected]);
+    assert.deepEqual(hud.dots, [expected, expected, expected, expected]);
+    assert.equal(hud.labels.find(({ label }) => label === "分数")?.alpha, 1);
+    assert.equal(hud.ctx.globalAlpha, 1);
+  }
 });
 
 function overlayCalls() {
   const clips: number[] = [];
+  const clipRects: HudRect[] = [];
   const filled: string[] = [];
   const outlined: string[] = [];
   let gradientStrips = 0;
@@ -72,14 +123,29 @@ function overlayCalls() {
   const ctx = {
     createLinearGradient() { return { addColorStop() {} }; },
     fillRect() { gradientStrips++; }, stroke() { arrows++; },
-    rect(_x: number, y: number) { clips.push(y); },
+    rect(x: number, y: number, w: number, h: number) {
+      clips.push(y);
+      clipRects.push({ left: x, right: x + w, top: y, bottom: y + h });
+    },
     fillText(value: string) { filled.push(value); }, strokeText(value: string) { outlined.push(value); },
     save() {}, restore() {}, beginPath() {}, clip() {}, moveTo() {}, lineTo() {}, translate() {}, scale() {},
   } as unknown as CanvasRenderingContext2D;
-  return { ctx, clips, filled, outlined, get gradientStrips() { return gradientStrips; }, get arrows() { return arrows; } };
+  return { ctx, clips, clipRects, filled, outlined, get gradientStrips() { return gradientStrips; }, get arrows() { return arrows; } };
 }
 
 const view = { x: 0, y: -30, width: 768, height: 1150 };
+
+test("level-up effects clip out the fixed HUD band and the vertical card column", () => {
+  const fx = createLevelUp();
+  advanceLevelUp(fx, 2, 0, false, false);
+  advanceLevelUp(fx, 2, 100, false, false);
+  const hud = layoutEndlessHud(5).cards!;
+  const calls = overlayCalls();
+  drawLevelUp(calls.ctx, fx, view, 90, hud);
+  assert.ok(calls.clipRects.length > 1);
+  assert.ok(calls.clipRects.every(rect => rect.top >= 98 && !hudRectsOverlap(rect, hud)));
+  assert.equal(calls.arrows, 8);
+});
 
 test("a same-frame power pickup queues the tier title but plays the accent immediately", () => {
   const fx = createLevelUp();

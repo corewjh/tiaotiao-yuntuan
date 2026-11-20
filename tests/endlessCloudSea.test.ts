@@ -86,7 +86,9 @@ test("pause and card choice freeze cloud sea without advancing the run tick", ()
   const run = world.endless!;
   reach(world, 1000);
   takeOffer(world);
-  reach(world, 2000);
+  reach(world, 3000);
+  takeOffer(world);
+  stepWorld(world, NO_INPUT);
   const sea = run.cloudSea;
   assert.ok(sea);
   world.paused = true;
@@ -96,7 +98,7 @@ test("pause and card choice freeze cloud sea without advancing the run tick", ()
   assert.equal(world.tick, beforePause);
   world.paused = false;
 
-  reach(world, 2500);
+  reach(world, 4500);
   assert.ok(run.perks!.offers.length);
   const beforeChoice = world.tick;
   for (let i = 0; i < 8; i++) stepWorld(world, NO_INPUT);
@@ -114,7 +116,7 @@ test("cloud contact bypasses invincibility, blink and both shields, then settles
   const run = world.endless!;
   reach(world, 1000);
   takeOffer(world, "allIn");
-  reach(world, 2500);
+  reach(world, 3000);
   takeOffer(world, "shield");
   stepWorld(world, NO_INPUT);
   approachSea(world);
