@@ -115,7 +115,7 @@ def main():
         result = build_original(d)
     elif out.exists():
         result = json.loads(out.read_text())
-        print('使用现有 levels24.json 叠加 extra_stars（不重建原版布局）')
+        print('使用现有 levels24.json 叠加 extra_stars（不重建布局）')
     else:
         sys.exit('没有 reference 二进制，也没有现有 levels24.json 可叠加')
     apply_extra_stars(result['levels'], ROOT / 'data/design/extra_stars.json')
