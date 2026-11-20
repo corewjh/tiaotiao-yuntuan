@@ -37,11 +37,15 @@ RIM = (100, 117, 158)      # #64759e thin rim inside the keyline
 TOP, BOTTOM = (255, 226, 122), (255, 159, 67)  # #FFE27A -> #FF9F43 face gradient
 GLINT = (255, 250, 216)
 # Outward radii from the glyph edge in frame pixels (same layering as the M2.8d logo).
-OUTER, KEY, RIM_R, FACE = 11.0, 7.2, 3.8, 1.2  # FACE slightly bolds the strokes
+OUTER, KEY, RIM_R, FACE = 13.0, 8.4, 4.4, 1.4  # FACE slightly bolds the strokes
 ROUND = 1.2  # blur-and-threshold radius that softens the font's sharp corners (rounder, cuter)
+OUTER_ROUND = 3.0  # rounds the outer indigo outline's corners (soft, sticker-like silhouette)
 SHADOW_DY = 4
-GAP = 2 * OUTER - 3          # outer outlines of neighbours just kiss
-STAGGER = (1, -1, 1, -1)     # <= 2 px playful baseline offsets, no rotation
+GAP = 2 * OUTER - 16         # rotated neighbours overlap their outlines slightly
+# Bouncy layout: per-glyph vertical offset (px, + is down), tilt (degrees, + is counter-clockwise), scale.
+STAGGER = (-10, 8, -8, 10)
+TILT = (9, -7, 6, -8)
+SCALE = (1.0, 1.0, 1.0, 0.93)  # 团's square frame reads heavy at full size
 CLOUDS = [(0, 0, 52, 28), (508, 130, 48, 27)]  # same boxes as the previous logo
 
 
@@ -49,44 +53,72 @@ def font_at(size):
     return ImageFont.truetype(str(FONT), size)
 
 
-def layout(size):
-    """Ink boxes of each glyph at `size` (supersampled px) laid out with a uniform gap."""
+def glyph_tile(ch, size, radius):
+    """One glyph (plus its stroke) on its own tile, rotated by its tilt, with its centre offset."""
     font = font_at(size)
-    boxes = [font.getbbox(ch) for ch in TEXT]
-    widths = [b[2] - b[0] for b in boxes]
+    pad = round((radius + 4) * SS)
+    box = font.getbbox(ch, stroke_width=round(radius * SS))
+    tile = Image.new("L", (box[2] - box[0] + 2 * pad, box[3] - box[1] + 2 * pad), 0)
+    ImageDraw.Draw(tile).text((pad - box[0], pad - box[1]), ch, font=font, fill=255,
+                              stroke_width=round(radius * SS), stroke_fill=255)
+    return tile
+
+
+def placed(size):
+    """Centres of each glyph in supersampled px, laid out left to right with a uniform gap."""
+    sizes = [round(size * k) for k in SCALE]
+    widths = []
+    for ch, s in zip(TEXT, sizes):
+        b = font_at(s).getbbox(ch)
+        widths.append(b[2] - b[0])
     total = sum(widths) + GAP * SS * (len(TEXT) - 1)
-    top = min(b[1] for b in boxes)
-    bottom = max(b[3] for b in boxes)
-    return font, boxes, widths, total, bottom - top, top
-
-
-def fit():
-    """Largest size whose outlined, shadowed word fits the 560x160 frame with a little air."""
-    best = None
-    for size in range(300, 700, 2):
-        _, _, _, total, height, _ = layout(size)
-        if total + 2 * OUTER * SS <= (W - 14) * SS and height + (2 * OUTER + SHADOW_DY) * SS <= (H - 12) * SS:
-            best = size
-    return best
+    x = (W * SS - total) / 2
+    centres = []
+    for w, dy in zip(widths, STAGGER):
+        centres.append((x + w / 2, (H - SHADOW_DY) * SS / 2 + dy * SS))
+        x += w + GAP * SS
+    return sizes, centres
 
 
 def glyph_mask(size, radius):
-    font, boxes, widths, total, height, top = layout(size)
     mask = Image.new("L", (W * SS, H * SS), 0)
-    draw = ImageDraw.Draw(mask)
-    x = (W * SS - total) / 2
-    y0 = (H * SS - height - SHADOW_DY * SS) / 2 - top
-    for ch, box, width, stagger in zip(TEXT, boxes, widths, STAGGER):
-        draw.text((round(x - box[0]), round(y0 + stagger * SS)), ch, font=font, fill=255,
-                  stroke_width=round(radius * SS), stroke_fill=255) if radius else \
-            draw.text((round(x - box[0]), round(y0 + stagger * SS)), ch, font=font, fill=255)
-        x += width + GAP * SS
+    sizes, centres = placed(size)
+    for ch, s, (cx, cy), tilt in zip(TEXT, sizes, centres, TILT):
+        # Centre on the bare glyph's ink box so every stroke radius rotates about the same point.
+        font = font_at(s)
+        b = font.getbbox(ch)
+        tile = glyph_tile(ch, s, radius)
+        pad = round((radius + 4) * SS)
+        sb = font.getbbox(ch, stroke_width=round(radius * SS))
+        gx = pad - sb[0] + (b[0] + b[2]) / 2  # glyph centre inside the tile
+        gy = pad - sb[1] + (b[1] + b[3]) / 2
+        rot = tile.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=False, center=(gx, gy))
+        mask = union(mask, _at(rot, round(cx - gx), round(cy - gy)))
     return mask
 
 
-def rounded(mask):
+def _at(tile, x, y):
+    canvas = Image.new("L", (W * SS, H * SS), 0)
+    canvas.paste(tile, (x, y))
+    return canvas
+
+
+def fit():
+    """Largest size whose outlined, shadowed, tilted word fits the 560x160 frame with a little air."""
+    best = None
+    for size in range(300, 700, 8):
+        bounds = glyph_mask(size, OUTER).getbbox()
+        if bounds[0] >= 7 * SS and bounds[2] <= (W - 7) * SS and bounds[1] >= 4 * SS \
+                and bounds[3] + SHADOW_DY * SS <= (H - 4) * SS:
+            best = size
+        elif best:
+            break
+    return best
+
+
+def rounded(mask, radius=ROUND):
     """Round convex corners and fill hairline notches; deterministic for a given Pillow build."""
-    return mask.filter(ImageFilter.GaussianBlur(ROUND * SS)).point(lambda v: 255 if v >= 128 else 0)
+    return mask.filter(ImageFilter.GaussianBlur(radius * SS)).point(lambda v: 255 if v >= 128 else 0)
 
 
 def holes(mask):
@@ -131,7 +163,7 @@ def render_logo():
     big = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
     glyph = glyph_mask(size, 0)
     counters = holes(glyph)
-    outer = glyph_mask(size, OUTER)
+    outer = rounded(glyph_mask(size, OUTER), OUTER_ROUND)
     outer = union(outer, holes(outer))
     shadow = Image.new("L", outer.size, 0)
     shadow.paste(outer, (0, SHADOW_DY * SS))
