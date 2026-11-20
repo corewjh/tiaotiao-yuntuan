@@ -1,6 +1,7 @@
 import data from "../../../data/endless_chunks.json" with { type: "json" };
 import { ENDLESS, MARKER, OBJECT } from "./constants.ts";
 import { objectBox } from "./objects.ts";
+import { seededRandom } from "./seededRandom.ts";
 import type { LevelRows } from "./types.ts";
 
 type PathPoint = { x: number; y: number };
@@ -13,18 +14,6 @@ const orbXOffset = Math.floor((platformWidth - objectBox(OBJECT.orb).width) / 2)
 
 export const ENDLESS_START_ROWS: LevelRows = ENDLESS.spawnXs.map(x =>
   [x, 0, OBJECT.platform, x === ENDLESS.spawnX ? MARKER.start : 0]);
-
-function seededRandom(seed: number) {
-  if (!Number.isSafeInteger(seed)) throw new RangeError("Endless seed must be a safe integer");
-  // Mulberry32, mixing in the high bits of seeds larger than 32 bits.
-  let state = (seed ^ Math.trunc(seed / 2 ** 32)) >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let value = Math.imul(state ^ (state >>> 15), state | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 2 ** 32;
-  };
-}
 
 export interface EndlessPiece {
   readonly world: number;
