@@ -7238,6 +7238,9 @@
   var IMAGE_WIDTH = 750;
   var COMIC_HEIGHT = 1334;
   var BANNER_HEIGHT = 420;
+  var BANNER_VISIBLE = 315;
+  var PANEL_EDGE = 40;
+  var PANEL_BREATH = 14;
   var CAPTION_FRACTION = 1 / 4;
   function storyImageBox(area, comic) {
     const imageHeight = comic ? COMIC_HEIGHT : BANNER_HEIGHT;
@@ -7258,11 +7261,12 @@
     const fontSize = 30;
     const lineHeight = fontSize * 1.5;
     const padding = fontSize * 0.6;
-    const panelHeight = padding * 2 + fontSize + lineHeight;
+    const textTop = PANEL_EDGE + PANEL_BREATH;
+    const panelHeight = textTop * 2 + fontSize + lineHeight;
     const gap = 16;
-    const scale = Math.min(area.width / IMAGE_WIDTH, availableHeight / (BANNER_HEIGHT + gap + panelHeight));
+    const scale = Math.min(area.width / IMAGE_WIDTH, availableHeight / (BANNER_VISIBLE + gap + panelHeight));
     const width = IMAGE_WIDTH * scale;
-    const height = (BANNER_HEIGHT + gap + panelHeight) * scale;
+    const height = (BANNER_VISIBLE + gap + panelHeight) * scale;
     const x = area.x + (area.width - width) / 2;
     const y = top + (availableHeight - height) * 0.42;
     return {
@@ -7274,7 +7278,8 @@
       fontSize,
       lineHeight,
       padding,
-      panel: { x, y: y + (BANNER_HEIGHT + gap) * scale, width, height: panelHeight * scale }
+      textTop,
+      panel: { x, y: y + (BANNER_VISIBLE + gap) * scale, width, height: panelHeight * scale }
     };
   }
   function insideStoryBox(box, x, y) {
@@ -7288,7 +7293,8 @@
     const story2 = STORIES[playback.id];
     const comic = story2.type === "comic";
     const box = comic ? storyImageBox(area, true) : storyBannerLayout(area, skip);
-    ctx2.drawImage(image2, box.x, box.y, box.width, (comic ? COMIC_HEIGHT : BANNER_HEIGHT) * box.scale);
+    if (comic) ctx2.drawImage(image2, box.x, box.y, box.width, COMIC_HEIGHT * box.scale);
+    else ctx2.drawImage(image2, 0, 0, IMAGE_WIDTH, BANNER_VISIBLE, box.x, box.y, box.width, BANNER_VISIBLE * box.scale);
     ctx2.save();
     ctx2.translate(box.x, box.y);
     ctx2.scale(box.scale, box.scale);
@@ -7305,11 +7311,11 @@
         }
       }
     } else {
-      const { fontSize, lineHeight, padding, panel } = storyBannerLayout(area, skip);
-      const panelTop = BANNER_HEIGHT + 16;
+      const { fontSize, lineHeight, textTop, panel } = storyBannerLayout(area, skip);
+      const panelTop = BANNER_VISIBLE + 16;
       art2.panel(ctx2, 0, panelTop, IMAGE_WIDTH, panel.height / box.scale, "ui_panel");
       for (const [index, line] of story2.lines.entries()) {
-        const y = panelTop + padding + fontSize / 2 + lineHeight * index;
+        const y = panelTop + textTop + fontSize / 2 + lineHeight * index;
         text(ctx2, line, IMAGE_WIDTH / 2, y, fontSize, STORY_INK);
       }
     }
