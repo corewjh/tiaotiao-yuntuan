@@ -1,7 +1,10 @@
-import { ENDLESS, VIEW } from "./constants.ts";
+import { ENDLESS, PERKS, VIEW } from "./constants.ts";
 import { EndlessLayout } from "./endless.ts";
 import { LEVELS } from "./levels.ts";
 import { createObjects, isEnemy } from "./objects.ts";
+import { PerkRun } from "./perks.ts";
+import type { PerkId } from "./perks.ts";
+import { createRunModifiers } from "./runModifiers.ts";
 import type { World } from "./types.ts";
 
 interface PiecePosition { world: number; bottom: number; top: number }
@@ -14,6 +17,8 @@ export interface EndlessSettlement {
   readonly medals: number;
 }
 
+export interface EndlessRunOptions { readonly perks?: boolean }
+
 export function endlessHeight(y: number) {
   return Math.floor(Math.max(0, -y) / ENDLESS.unitsPerMeter);
 }
@@ -24,19 +29,22 @@ export class EndlessRun {
   private readonly onEndlessDeath?: (result: EndlessSettlement) => void;
   private readonly pieces: PiecePosition[] = [];
   private highestY = 0;
+  readonly perks: PerkRun | null;
   world = 1;
   result: EndlessSettlement | null = null;
 
-  constructor(seed: number, onEndlessDeath?: (result: EndlessSettlement) => void) {
+  constructor(seed: number, onEndlessDeath?: (result: EndlessSettlement) => void, options?: EndlessRunOptions) {
     this.seed = seed;
     this.layout = new EndlessLayout(seed);
     this.onEndlessDeath = onEndlessDeath;
+    this.perks = options?.perks ? new PerkRun(seed) : null;
   }
 
   sync(world: World) {
     const camera = world.camera;
     const keepUntil = camera + VIEW + ENDLESS.keepBelow;
     this.highestY = Math.min(this.highestY, world.player.y);
+    this.perks?.observeHeight(-this.highestY);
 
     // Reclaim objects independently of their original off-screen collision cutoff.
     const kept = world.objects.filter(obj => {
@@ -69,9 +77,22 @@ export class EndlessRun {
     return processScore + this.height * ENDLESS.unitsPerMeter;
   }
 
+  choosePerk(world: World, id: PerkId) {
+    if (world.endless !== this || !this.perks?.choose(id)) return false;
+    if (id === "allIn") world.medals = 0;
+    if (id === "fbStars") world.medals += PERKS.cards.fbStars.values[0];
+    if (id === "fbScore") world.score += PERKS.cards.fbScore.values[0];
+    world.modifiers = createRunModifiers(this.perks);
+    return true;
+  }
+
   finish(world: Readonly<World>) {
     if (this.result) return;
-    this.result = { seed: this.seed, score: this.score(world.score), height: this.height, medals: world.medals };
+    // Every base score is a multiple of 10, so the final multiplier should yield an integer.
+    const baseScore = this.score(world.score);
+    const scale = world.modifiers.finalScoreScale;
+    const score = scale === 1 ? baseScore : Math.round(baseScore * scale);
+    this.result = { seed: this.seed, score, height: this.height, medals: world.medals };
     this.onEndlessDeath?.(this.result);
   }
 }

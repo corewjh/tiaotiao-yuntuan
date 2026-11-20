@@ -31,6 +31,7 @@ export class PerkRun {
   private pending: readonly PerkId[] = [];
   private shieldRemaining = 0;
   private allInRemaining = 0;
+  private catcherRemaining = 0;
 
   constructor(seed: number) {
     this.random = seededRandom(seed, PERK_RANDOM_SALT);
@@ -43,6 +44,7 @@ export class PerkRun {
   }
   get shieldCharges() { return this.shieldRemaining; }
   get allInCharges() { return this.allInRemaining; }
+  get catcherCharges() { return this.catcherRemaining; }
 
   layer(id: UpgradePerkId) { return this.owned.get(id) ?? 0; }
 
@@ -87,6 +89,7 @@ export class PerkRun {
       const previous = this.layer(id);
       this.owned.set(id, previous + 1);
       if (id === "shield") this.shieldRemaining += this.value(id) - PERKS.cards[id].values[previous];
+      if (id === "catcher") this.catcherRemaining += this.value(id) - PERKS.cards[id].values[previous];
       if (id === "allIn") this.allInRemaining = this.value(id);
     } else if (id === "fbShield") {
       this.shieldRemaining = Math.min(this.value("shield"), this.shieldRemaining + PERKS.cards[id].values[0]);
@@ -101,6 +104,12 @@ export class PerkRun {
     }
     if (this.shieldRemaining === 0) return false;
     this.shieldRemaining--;
+    return true;
+  }
+
+  consumeCatcher(): boolean {
+    if (this.catcherRemaining === 0) return false;
+    this.catcherRemaining--;
     return true;
   }
 }

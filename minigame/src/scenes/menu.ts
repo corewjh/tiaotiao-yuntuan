@@ -21,7 +21,7 @@ import { soundSettingsActionAt } from "./soundSettings.ts";
 import type { SoundAction } from "./soundSettings.ts";
 
 export type Scene = "loading" | "error" | "title" | "select" | "playing" | "paused" | "clear" | "gameover"
-  | "story" | "storyList" | "endlessResult" | "victory";
+  | "story" | "storyList" | "endlessResult" | "perkChoice" | "victory";
 type ClearContinuation = number | "select" | "selectFinalRequirements";
 export interface ClearMenu {
   settlement: Readonly<Settlement>;

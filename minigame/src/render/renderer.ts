@@ -6,6 +6,7 @@ import {
 import { isEnemy, isPlatform, objectBox } from "../core/objects.ts";
 import { endlessHeight } from "../core/endlessRun.ts";
 import { canDoubleJump } from "../core/player.ts";
+import { DEFAULT_RUN_MODIFIERS } from "../core/runModifiers.ts";
 import type { Player, StageObject, World } from "../core/types.ts";
 import type { Joystick } from "../input/joystick.ts";
 import type { Artwork, Tone } from "./artwork.ts";
@@ -257,7 +258,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
 }
 
 export function drawJoystick(ctx: CanvasRenderingContext2D, art: Artwork, joystick: Readonly<Joystick>,
-                             x: number, y: number, width: number, player: Readonly<Player>, autoDoubleJump: boolean) {
+                             x: number, y: number, width: number, player: Readonly<Player>, autoDoubleJump: boolean,
+                             modifiers = DEFAULT_RUN_MODIFIERS) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, width, JOYSTICK.area);
@@ -268,7 +270,7 @@ export function drawJoystick(ctx: CanvasRenderingContext2D, art: Artwork, joysti
   // [本作] TODO(verify): show the direction consumed by the active input mode.
   const selected = autoDoubleJump ? joystick.heldJump : joystick.direction;
   for (const [index, [direction, asset]] of ([["L", "left"], ["M", "center"], ["R", "right"]] as const).entries()) {
-    ctx.globalAlpha = (selected ? direction === selected : canDoubleJump(player)) ? 1 : 0.62;
+    ctx.globalAlpha = (selected ? direction === selected : canDoubleJump(player, modifiers)) ? 1 : 0.62;
     art.sprite(ctx, `ui_joy_dir_${asset}`, bx + (index - 1) * 30, by - (index === 1 ? 38 : 23), 22);
   }
   ctx.globalAlpha = 1;

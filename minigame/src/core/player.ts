@@ -3,6 +3,8 @@ import {
   ORIGINAL_WIDTH, PINK_INVINCIBLE_JUMP, PLAYER_BOX_PIXELS, PLAYER_DAMAGE_SCALE, RUN, TAKEOFF_SPEED_FRAMES, VIEW, WALK,
 } from "./constants.ts";
 import type { CharacterId, InputSnapshot, Player } from "./types.ts";
+import { DEFAULT_RUN_MODIFIERS } from "./runModifiers.ts";
+import type { RunModifiers } from "./runModifiers.ts";
 
 export function playerBox(player: Readonly<Player>) {
   const frames = PLAYER_BOX_PIXELS[player.state];
@@ -18,21 +20,29 @@ export function playerDamageBox(player: Readonly<Player>, pixels = false) {
     insetX: width * (1 - PLAYER_DAMAGE_SCALE) / 2, removedTop: height * (1 - PLAYER_DAMAGE_SCALE) };
 }
 
-export function canDoubleJump(player: Readonly<Player>): boolean {
+function canUseInvincibleJump(player: Readonly<Player>) {
   // q.java:329–341 grants a second airborne jump only to character 0 while invincible.
-  const limit = player.character === CHARACTER.white && player.invincible > 0 ? 2 : 1;
-  return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt"
-    && player.state !== "dead" && player.vy > JUMP.double
-    && player.extraJumps < limit;
+  return player.extraJumps === 1 && player.character === CHARACTER.white && player.invincible > 0;
 }
 
-export function startBounce(player: Player, kind: "rise" | "spring" | "boost") {
+export function remainingAirJumps(player: Readonly<Player>, modifiers: RunModifiers) {
+  return modifiers.airJumps - (player.perkAirJumpsUsed ?? 0);
+}
+
+export function canDoubleJump(player: Readonly<Player>, modifiers = DEFAULT_RUN_MODIFIERS): boolean {
+  return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt"
+    && player.state !== "dead" && player.vy > JUMP.double
+    && (player.extraJumps === 0 || canUseInvincibleJump(player) || remainingAirJumps(player, modifiers) > 0);
+}
+
+export function startBounce(player: Player, kind: "rise" | "spring" | "boost", modifiers = DEFAULT_RUN_MODIFIERS) {
   player.state = kind;
   // q.java:158–163 applies the high jump to ordinary takeoffs only.
   player.vy = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0
-    ? PINK_INVINCIBLE_JUMP : JUMP[kind];
+    ? PINK_INVINCIBLE_JUMP : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
   player.age = 0;
   player.extraJumps = 0;
+  if (kind !== "boost" && player.perkAirJumpsUsed !== undefined) player.perkAirJumpsUsed = 0;
   player.jumpBuffer = null;
   player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
   player.landed = kind !== "boost";
@@ -61,16 +71,18 @@ export function knockFromBoss(player: Player, alwaysLeft: boolean) {
 }
 
 function moveHorizontally(player: Player, input: Readonly<InputSnapshot>, tick: number,
-                          jump: InputSnapshot["pressJump"]) {
+                          jump: InputSnapshot["pressJump"], scale: number) {
   const knock = player.bossKnock;
   if (knock?.firstFrame) {
     knock.firstFrame = false;
     player.vx = 0;
     return;
   }
-  let move = jump === "L" ? -WALK : jump === "R" ? WALK
-    : input.pressR ? WALK : input.pressL ? -WALK
-    : input.heldR ? RUN : input.heldL ? -RUN : player.coast;
+  const walk = WALK * scale;
+  const run = RUN * scale;
+  let move = jump === "L" ? -walk : jump === "R" ? walk
+    : input.pressR ? walk : input.pressL ? -walk
+    : input.heldR ? run : input.heldL ? -run : player.coast;
   if (knock && Math.sign(move) === -knock.direction) {
     const held = knock.direction === 1 ? input.heldL : input.heldR;
     const fresh = knock.direction === 1 ? input.pressL || jump === "L" : input.pressR || jump === "R";
@@ -81,16 +93,16 @@ function moveHorizontally(player: Player, input: Readonly<InputSnapshot>, tick: 
     }
   }
   // TODO(verify): [本作] GAME_RULES §7. Keep press/coast timing; cap only state 11.
-  if (player.state === "hurt") move = Math.max(-HURT_RUN, Math.min(HURT_RUN, move));
+  if (player.state === "hurt") move = Math.max(-HURT_RUN * scale, Math.min(HURT_RUN * scale, move));
   if (move !== 0) player.facing = move < 0 ? -1 : 1;
   const x = player.x + move;
   player.x = Math.max(0, Math.min(VIEW, x));
   player.vx = x <= 0 || x >= VIEW ? 0 : move;
-  const decay = tick % COAST_INTERVAL === 0 ? COAST_DECAY : 0;
+  const decay = tick % COAST_INTERVAL === 0 ? COAST_DECAY * scale : 0;
   player.coast = Math.sign(player.vx) * Math.max(0, Math.abs(player.vx) - decay);
 }
 
-export function stepPlayer(player: Player, input: Readonly<InputSnapshot>, tick: number): boolean {
+export function stepPlayer(player: Player, input: Readonly<InputSnapshot>, tick: number, modifiers = DEFAULT_RUN_MODIFIERS): boolean {
   player.px = player.x;
   player.py = player.y;
   player.previouslyLanded = player.landed;
@@ -106,21 +118,23 @@ export function stepPlayer(player: Player, input: Readonly<InputSnapshot>, tick:
   // A queued press may use a window opened by this tick's gravity. Replace the vertical
   // update with the usual -5 trigger step, preserving the ordinary jump trajectory.
   const opensThisTick = !fresh && player.jumpBuffer !== null && player.heldGravity === 0
-    && canDoubleJump({ ...player, vy: Math.min(FALL_CAP, player.vy + GRAVITY) });
-  const jump = !blocked && !player.bossKnock?.firstFrame && (canDoubleJump(player) || opensThisTick)
+    && canDoubleJump({ ...player, vy: Math.min(FALL_CAP, player.vy + GRAVITY) }, modifiers);
+  const jump = !blocked && !player.bossKnock?.firstFrame && (canDoubleJump(player, modifiers) || opensThisTick)
     ? requested : null;
   if (jump !== null) player.jumpBuffer = null;
   else if (!blocked && fresh) player.jumpBuffer = { direction: input.pressJump!, ticks: DOUBLE_JUMP_BUFFER_TICKS };
   else if (player.jumpBuffer && --player.jumpBuffer.ticks === 0) player.jumpBuffer = null;
-  if (player.state !== "dead") moveHorizontally(player, input, tick, jump);
+  if (player.state !== "dead") moveHorizontally(player, input, tick, jump, modifiers.movementScale);
   if (player.state === "autoRise") {
     player.y += AUTO_RISE_STEP;
     return false;
   }
   if (jump !== null) {
+    const invincibleJump = canUseInvincibleJump(player);
     player.y += JUMP.double;
-    player.vy = player.extraJumps > 0 ? JUMP.triple : JUMP.double;
-    player.extraJumps++;
+    player.vy = invincibleJump ? JUMP.triple : JUMP.double;
+    if (player.extraJumps === 0 || invincibleJump) player.extraJumps++;
+    else player.perkAirJumpsUsed = (player.perkAirJumpsUsed ?? 0) + 1;
     player.heldGravity = 0;
     player.state = "double";
     player.age = 0;

@@ -21,13 +21,13 @@ export function addMedal(world: World) {
 }
 
 export function addEnemyScore(world: World) {
-  const points = ++world.enemyChain * ENEMY_POINTS;
+  const points = ++world.enemyChain * ENEMY_POINTS * world.modifiers.enemyScoreScale;
   world.score += points;
   setComboLabel(world, points);
 }
 
-export function pointsForRing(distance: number) {
-  return RING_POINTS.find(([limit]) => distance < limit)![1];
+export function pointsForRing(distance: number, reach = 0) {
+  return RING_POINTS.find(([limit]) => distance < limit + reach)![1];
 }
 
 // x.java:3632–3649 computes the final score using the stopped clock and current holdings.

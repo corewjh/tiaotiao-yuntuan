@@ -38,18 +38,18 @@ interface Finger {
   pushingUp: boolean;
 }
 
-function coastDistance(coast: number, nextTick: number) {
+function coastDistance(coast: number, nextTick: number, decay: number) {
   let distance = 0;
   for (let speed = Math.abs(coast); speed > 0; nextTick++) {
     distance += speed;
-    if (nextTick % COAST_INTERVAL === 0) speed = Math.max(0, speed - COAST_DECAY);
+    if (nextTick % COAST_INTERVAL === 0) speed = Math.max(0, speed - decay);
   }
   return distance;
 }
 
-function stoppingDistance(speed: number, tick: number) {
-  const coast = tick % COAST_INTERVAL === 0 ? Math.max(0, speed - COAST_DECAY) : speed;
-  return speed + coastDistance(coast, tick + 1);
+function stoppingDistance(speed: number, tick: number, decay: number) {
+  const coast = tick % COAST_INTERVAL === 0 ? Math.max(0, speed - decay) : speed;
+  return speed + coastDistance(coast, tick + 1, decay);
 }
 
 export class Drag {
@@ -103,7 +103,7 @@ export class Drag {
     if (this.finger?.id === id) this.finger = null;
   }
 
-  update(player: Readonly<Motion>, nextTick: number, startDistance = START_DISTANCE) {
+  update(player: Readonly<Motion>, nextTick: number, startDistance = START_DISTANCE, movementScale = 1) {
     const wasResumed = this.resumedCoast;
     this.resumedCoast = false;
     const previous = this.direction;
@@ -115,7 +115,8 @@ export class Drag {
     const distance = Math.abs(diff);
     const direction = diff < 0 ? "L" : "R";
     const continuing = direction === previous;
-    const runSpeed = player.state === "hurt" ? HURT_RUN : RUN;
+    const runSpeed = (player.state === "hurt" ? HURT_RUN : RUN) * movementScale;
+    const coastDecay = COAST_DECAY * movementScale;
     if (player.vx === 0) {
       if (distance <= ARRIVAL_DISTANCE) this.targetX = null;
       if (distance <= startDistance) return;
@@ -126,24 +127,24 @@ export class Drag {
     } else if (!continuing) {
       // [本作] TODO(verify): §10 resume before rest when the target is beyond the coast endpoint.
       if ((this.targetX - this.coastStartTarget) * Math.sign(player.vx) <= 0) return;
-      const coast = player.state === "hurt" ? Math.min(HURT_RUN, Math.abs(player.coast)) : player.coast;
+      const coast = player.state === "hurt" ? Math.min(runSpeed, Math.abs(player.coast)) : player.coast;
       if (distance <= startDistance + COAST_RESTART_MARGIN
-        || distance - coastDistance(coast, nextTick) <= COAST_RESTART_MARGIN) return;
+        || distance - coastDistance(coast, nextTick, coastDecay) <= COAST_RESTART_MARGIN) return;
     }
 
     // Budget this tick's input and all later coast ticks. Holding can raise the speed to RUN immediately.
-    const speed = continuing ? runSpeed : WALK;
-    const stop = stoppingDistance(speed, nextTick);
+    const speed = continuing ? runSpeed : WALK * movementScale;
+    const stop = stoppingDistance(speed, nextTick, coastDecay);
     const holdingAfterRestart = wasResumed && continuing && player.vx !== 0;
     if (holdingAfterRestart) {
       // [本作] TODO(verify): only this resumed hold compares releasing now vs one tick later.
-      const releaseNow = coastDistance(Math.min(Math.abs(player.coast), runSpeed), nextTick);
+      const releaseNow = coastDistance(Math.min(Math.abs(player.coast), runSpeed), nextTick, coastDecay);
       if (releaseNow <= distance && stop < releaseNow) return;
     }
     if (distance < stop) return;
     if (player.vx === 0 && !continuing && distance - stop > ARRIVAL_DISTANCE) {
       // A step after the next decay boundary can land closer without passing the target.
-      const delayedStop = stoppingDistance(speed, nextTick + 1);
+      const delayedStop = stoppingDistance(speed, nextTick + 1, coastDecay);
       if (distance >= delayedStop && distance - delayedStop <= ARRIVAL_DISTANCE) return;
     }
     this.resumedCoast = holdingAfterRestart || (!continuing && player.vx !== 0);

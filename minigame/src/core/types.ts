@@ -3,6 +3,7 @@ import type { Arena } from "./boss/arena.ts";
 import type { Boss } from "./boss/boss.ts";
 import type { LevelSession } from "./session.ts";
 import type { EndlessRun } from "./endlessRun.ts";
+import type { RunModifiers } from "./runModifiers.ts";
 
 export type JumpDirection = "L" | "M" | "R";
 export type Difficulty = keyof typeof DIFFICULTY;
@@ -32,6 +33,7 @@ export interface Player {
   age: number;
   heldGravity: number;
   extraJumps: number;
+  perkAirJumpsUsed?: number;
   jumpBuffer: { direction: JumpDirection; ticks: number } | null;
   invincible: number;
   blink: number;
@@ -102,6 +104,7 @@ export interface Settlement {
 
 export interface World {
   endless: EndlessRun | null;
+  modifiers: RunModifiers;
   difficulty: Difficulty;
   readonly session: LevelSession;
   arenaCloud: { x: number; y: number; ticks: number } | null;
