@@ -30,8 +30,8 @@ const art = { panel() {}, sprite() {}, background() {}, hasSprite: () => false }
 
 test("M2.8f G1/G9: failed or stalled Boss loads offer Back to Select; atlases-not-ready shows text", () => {
   assert.equal(actionAt("error", 384, 632, bubbles, false, true), "retry");
-  assert.equal(actionAt("error", 384, 740, bubbles, false, true), "select");
-  assert.equal(actionAt("error", 384, 740, bubbles, false, false), undefined);
+  assert.equal(actionAt("error", 384, 740, bubbles, false, true, null, "drag", false, false, true), "select");
+  assert.equal(actionAt("error", 384, 740, bubbles, false, true), undefined); // B10 G22: main-asset failure has no Back
   assert.equal(actionAt("loading", 384, 740, bubbles, false), undefined);
   assert.equal(actionAt("loading", 384, 740, bubbles, false, false, null, "drag", false, false, true), "select");
   const sprites: string[] = [];

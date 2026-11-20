@@ -26,7 +26,8 @@
 | B6 横幅（F9 F10 F19） | 完成 | 6f92b6c | 285 | 3,497,149 |
 | B7 logo 与分享图（L1） | 完成 | bfef402 | 284 | 3,488,099 |
 | B8 星星（S1–S4） | 完成 | 7933aae | 286 | 3,487,336 |
-| B9 全局（表现层） | 完成，G25 只做一半 | 见下 | 292 | 3,491,767 |
+| B9 全局（表现层） | 完成，G25 只做一半 | 16490d4 | 292 | 3,491,767 |
+| B10 全局（批准项）+ F20 | 完成 | 见下 | 294 | 3,493,318 |
 
 ## B1：演出 bug
 
@@ -248,3 +249,30 @@
 - **改动文件**：`index.ts`、`scenes/menu.ts`、`scenes/levelSelect.ts`、`scenes/endlessResult.ts`、`render/renderer.ts`、`render/characterIntro.ts`、`platform/audio.ts`、`minigame/game.js`，新增 `tests/globalPolishB9.test.ts`（6 项）。
 - **验证**：292 项全部通过；typecheck、build、`git diff --check` 都通过。G2、G3 的实际位置要在真机上（16:9 机型和胶囊）确认。
 - 主包 3,491,767 B（本块 +4,431 B）。
+
+## B10：已批准的全局项与 F20
+
+- **G5**：拖动方案在整个窗口里都能开始拖动，长屏底部和平板两侧不再有点了没反应的区域。拖动用的是相对位移，灵敏度不变。轮盘方案仍然只认设计区下方 136 px 那条。
+- **G14**：暂停气泡的点击半径放大到 1.4 倍（`PAUSE_TOUCH_SCALE`），画出来的大小不变。
+- **G15**：注册 `wx.onAudioInterruptionBegin`（停音效）和 `onAudioInterruptionEnd`（在前台时续播 BGM），API 不存在时跳过。
+- **G17**（只做批准的部分）：
+  - 选关页的 Boss 图集预热，改成至少有一个 X-3 关解锁后才做。
+  - 注册 `wx.onMemoryWarning`，只打日志。
+  - 天空图懒加载没做。
+- **G22**：主包素材加载失败时，显示「加载失败，请重试」和重试按钮，点了重新跑 `art.load()`。新增的 app 级测试发现了一个真 bug：图集没加载时，重试按钮要画的贴图不存在，渲染会抛错。已改成没有贴图时画纯色按钮加文字「重试」。主包失败时不显示「回选关」。为此把 `actionAt` / `drawLoading` 的最后一个参数改名为 `canLeaveLoad`，并同步了我在 B9 写的测试。
+- **G23**：选关页的最高分改用 `String()`，不再带千分位，和 HUD、结算页一致。
+- **F20**：过场定格改为复用同一张离屏画布，只在尺寸变化时重设大小，每次清空后再拷贝，不再每次过场新建一张全屏画布。
+  - 没做：烟花「每帧只算一次」和彩纸改 setTransform。原因是彩纸要先读出当前变换才能改，而测试的 mock 没有 `getTransform`，收益又小，这两项留在报告里。
+- **改动文件**：`index.ts`、`platform/wx.ts`（补充可选 API 的类型）、`scenes/menu.ts`、`scenes/levelSelect.ts`、`minigame/game.js`。新增测试 `tests/globalPolishB10.test.ts`（1 项）和 `tests/mainLoadRetry.test.ts`（1 项，需要单独的文件，因为 index 和 wx 平台模块要用这个测试自己的 mock 首次加载）。
+- **验证**：294 项全部通过；typecheck、build、`git diff --check` 都通过。
+- 主包 3,493,318 B（本块 +1,551 B；整个 M2.8f 比基线 3,480,645 B 多 12,673 B）。
+
+## 收尾
+
+- B1–B10 全部完成并推送，草稿 PR #18。
+- 暂缓、没做：G10、G16、G21（需求方答复 8）；G27、fx_glow_soft（不做）；G25 里剧情列表那句文案（表外旧测试锁定了原文）；F20 里的烟花和彩纸两项细化。
+- 真机待确认（TODO(verify)）：
+  - 云幕和彩纸炮的观感；结算页各个动画同时进行时有没有遮挡。
+  - 横幅残影；logo 在标题页的效果。
+  - 16:9 机型上胶囊和 HUD、标题气泡的避让。
+  - 星星新布局的实际手感，尤其是 13、16、22 关的并排环。

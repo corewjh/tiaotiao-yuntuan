@@ -50,6 +50,9 @@ interface WeChatGame {
   onKeyUp?(listener: (event: KeyEvent) => void): void;
   onHide(listener: () => void): void;
   onShow(listener: () => void): void;
+  onAudioInterruptionBegin?(listener: () => void): void;
+  onAudioInterruptionEnd?(listener: () => void): void;
+  onMemoryWarning?(listener: (result?: { level?: number }) => void): void;
 }
 
 declare const wx: WeChatGame;

@@ -38,6 +38,7 @@ export const CONTROL_BUBBLE: Bubble = { ...MUSIC_BUBBLE, x: 598 };
 export const STORY_BUBBLE: Bubble = { ...CONTROL_BUBBLE, x: 494 };
 export const PAUSE_BUBBLE: Bubble = { x: 48, y: 45, size: 64 };
 export const DIFFICULTY_BUBBLE = { x: 598, y: 156, w: 292, height: 64 };
+export const PAUSE_TOUCH_SCALE = 1.4;
 
 interface MenuBubbles {
   music: Bubble;
@@ -140,7 +141,7 @@ function sensitivityAt(x: number, y: number, rowY: number) {
 export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubbles, controlPanel: boolean,
                          canRetryLoad = false, clear: ClearMenu | null = null,
                          scheme: ControlScheme = "drag", endless = false, soundPanel = false,
-                         canAbortLoad = false): Action | undefined {
+                         canLeaveLoad = false): Action | undefined {
   if (scene === "clear" && clear) {
     const { settlement } = clear;
     if (isScoreRolling(settlement) || (clear.fx ? !resultCrownsReady(clear.fx, settlement)
@@ -164,9 +165,10 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
     const difficulty = bubbles.difficulty ?? DIFFICULTY_BUBBLE;
     if (inButton(x, y, difficulty, difficulty.height)) return "toggleDifficulty";
   }
-  if (scene === "playing" && inBubble(x, y, bubbles.pause)) return "pause";
+  // M2.8f G14: the small pause bubble gets a 1.4x touch radius; its drawing is unchanged.
+  if (scene === "playing" && inBubble(x, y, { ...bubbles.pause, size: bubbles.pause.size * PAUSE_TOUCH_SCALE })) return "pause";
   if (scene === "error" && canRetryLoad && inButton(x, y, LOAD_RETRY)) return LOAD_RETRY.action;
-  if ((scene === "error" && canRetryLoad || scene === "loading" && canAbortLoad) && inButton(x, y, LOAD_BACK)) return LOAD_BACK.action;
+  if ((scene === "error" || scene === "loading") && canLeaveLoad && inButton(x, y, LOAD_BACK)) return LOAD_BACK.action;
   if (scene === "paused") {
     if (inButton(x, y, PAUSE_CONTROL[scheme], PAUSE_CONTROL_HEIGHT)) return "toggleControls";
     const sensitivity = scheme === "drag" ? sensitivityAt(x, y, PAUSE_SENSITIVITY_Y) : undefined;
@@ -419,17 +421,24 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
 }
 
 export function drawLoading(ctx: CanvasRenderingContext2D, art: Artwork, scene: "loading" | "error",
-                            canRetryLoad = false, canAbortLoad = false) {
+                            canRetryLoad = false, canLeaveLoad = false) {
   const frame = scene === "loading" ? "txt_loading" : "txt_load_error";
   if (scene === "error" && canRetryLoad) text(ctx, "加载失败，请重试", CENTER, DESIGN_HEIGHT / 2, 31);
   else if (art.hasSprite(frame)) art.sprite(ctx, frame, CENTER, DESIGN_HEIGHT / 2);
   else if (scene === "error") text(ctx, "加载失败，请重新打开小游戏", CENTER, DESIGN_HEIGHT / 2, 31);
   else text(ctx, "加载中…", CENTER, DESIGN_HEIGHT / 2, 31); // M2.8f G9: atlases not decoded yet
   if (scene === "error" && canRetryLoad) {
-    art.sprite(ctx, "ui_btn_primary", LOAD_RETRY.x, LOAD_RETRY.y, LOAD_RETRY.w, BUTTON_HEIGHT);
-    art.sprite(ctx, `txt_${LOAD_RETRY.label}`, LOAD_RETRY.x, LOAD_RETRY.y);
+    if (art.hasSprite("ui_btn_primary")) {
+      art.sprite(ctx, "ui_btn_primary", LOAD_RETRY.x, LOAD_RETRY.y, LOAD_RETRY.w, BUTTON_HEIGHT);
+      art.sprite(ctx, `txt_${LOAD_RETRY.label}`, LOAD_RETRY.x, LOAD_RETRY.y);
+    } else {
+      // M2.8f G22: the main atlases failed, so draw the retry button without any sprite.
+      ctx.fillStyle = "#ffe27a";
+      ctx.fillRect(LOAD_RETRY.x - LOAD_RETRY.w / 2, LOAD_RETRY.y - BUTTON_HEIGHT / 2, LOAD_RETRY.w, BUTTON_HEIGHT);
+      text(ctx, "重试", LOAD_RETRY.x, LOAD_RETRY.y, 34);
+    }
   }
-  if (scene === "error" && canRetryLoad || scene === "loading" && canAbortLoad) {
+  if (canLeaveLoad) {
     art.sprite(ctx, "ui_btn_secondary", LOAD_BACK.x, LOAD_BACK.y, LOAD_BACK.w, BUTTON_HEIGHT);
     art.sprite(ctx, `txt_${LOAD_BACK.label}`, LOAD_BACK.x, LOAD_BACK.y);
   }

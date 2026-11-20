@@ -81,6 +81,7 @@ let story: { playback: StoryPlayback; image: HTMLImageElement; complete: () => v
 let storyReplayFailed = false;
 let victory: Victory | null = null;
 let victoryStill: { canvas: HTMLCanvasElement; player: ReturnType<typeof drawWorld> } | null = null;
+let stillCanvas: HTMLCanvasElement | null = null;
 let resultFx: ResultFx | null = null;
 let powerHint: PowerHint | null = null;
 // M2.8f F18/G4: render-time age of the visible scene; a tap jumps the entrance (never the cooldown).
@@ -224,6 +225,11 @@ async function startLevel(id: number, entry: "enter" | "retry") {
 function canAbortLoad() {
   return scene === "loading" && levelSession !== null && sceneAge >= LOAD_ABORT_MS;
 }
+// Back to Select is offered after a failed Boss load or a stalled one; never when the main assets failed.
+function canLeaveLoad() {
+  return scene === "error" && retryLevel !== null || canAbortLoad();
+}
+let mainLoadFailed = false; // M2.8f G22
 
 function activeScene(): Scene {
   if (victory) return "victory";
@@ -303,8 +309,9 @@ async function openLevelSelect(showFinalRequirements: boolean) {
   world = null;
   levelSession = null;
   void audio.setMusic("title");
-  // Warm up the portrait atlases in the background. Entering a Boss stage still awaits its assets.
-  void art.loadBoss().catch(() => {});
+  // Warm up the portrait atlases in the background once any Boss stage (X-3) is unlocked (M2.8f G17).
+  // Entering a Boss stage still awaits its assets.
+  if (LEVELS.some(entry => entry.kind === "boss" && progress[entry.id].unlocked)) void art.loadBoss().catch(() => {});
 }
 
 function pauseGame() {
@@ -402,6 +409,8 @@ function choose(action: Action) {
     void audio.setMusic("title");
   } else if (action === "retry" && world?.endless) {
     startEndless();
+  } else if (action === "retry" && mainLoadFailed) {
+    loadMainAssets();
   } else {
     const id = action === "retry" ? retryLevel ?? level.id : action;
     void startLevel(id, action === "retry" ? "retry" : "enter");
@@ -490,14 +499,15 @@ platform.onTouchStart(({ changedTouches }) => {
       return;
     }
     const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
-      retryLevel !== null, clearMenu(), controls.scheme, !!world?.endless, soundPanel, canAbortLoad());
+      retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless, soundPanel, canLeaveLoad());
     if (action) {
       choose(action);
       return;
     }
-    const touchTop = controls.scheme === "drag" ? 0 : screen.height;
-    if (active === "playing" && world && x >= 0 && x <= screen.width
-      && y >= touchTop && y < screen.height + JOYSTICK.area) {
+    // M2.8f G5: drag uses relative motion, so it accepts the whole window (tall-phone bottoms, tablet
+    // margins); the wheel keeps its strip below the design area.
+    const insideWheel = x >= 0 && x <= screen.width && y >= screen.height && y < screen.height + JOYSTICK.area;
+    if (active === "playing" && world && (controls.scheme === "drag" || insideWheel)) {
       controls.start(touch, Date.now(), world.player.x, { design: screen.scale, world: screen.width / VIEW });
     }
   }
@@ -606,9 +616,14 @@ function render(alpha: number) {
   context.translate(x, y);
   context.scale(scale, scale);
   if (victory) {
-    const frozen = platform.createCanvas();
-    frozen.width = canvas.width; frozen.height = canvas.height;
-    frozen.getContext("2d")!.drawImage(canvas, 0, 0);
+    // M2.8f F20: reuse one offscreen canvas for every victory still instead of allocating a full-screen one each time.
+    stillCanvas ??= platform.createCanvas();
+    const frozen = stillCanvas;
+    if (frozen.width !== canvas.width || frozen.height !== canvas.height) { frozen.width = canvas.width; frozen.height = canvas.height; }
+    const still = frozen.getContext("2d")!;
+    still.setTransform(1, 0, 0, 1, 0, 0);
+    still.clearRect(0, 0, frozen.width, frozen.height);
+    still.drawImage(canvas, 0, 0);
     victoryStill = { canvas: frozen, player: victoryPlayer! };
     context.restore();
     renderVictoryOverlay(tone);
@@ -617,7 +632,7 @@ function render(alpha: number) {
   if (stage && powerHint && overlays.banner) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2,
     Math.max(76, screen.hudRightY + HUD_RIGHT.half)),
     { x: -x / scale, width: windowWidth / scale });
-  if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null, canAbortLoad());
+  if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null || mainLoadFailed, canLeaveLoad());
   else if (active === "select") {
     drawLevelSelect(context, art, selection, progress, characters, devBuild, {
       entrance: selectEntrance(entranceTime()), slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : undefined });
@@ -733,11 +748,22 @@ function frame(now: number) {
 }
 
 requestAnimationFrame(frame);
-void art.load().then(() => {
-  scene = "title";
-  void preloadStoryPackage();
-  if (visible) audio.startMusic();
-}).catch((error: unknown) => {
-  scene = "error";
-  console.error(error);
-});
+function loadMainAssets() {
+  mainLoadFailed = false;
+  scene = "loading";
+  void art.load().then(() => {
+    scene = "title";
+    void preloadStoryPackage();
+    if (visible) audio.startMusic();
+  }).catch((error: unknown) => {
+    scene = "error";
+    mainLoadFailed = true; // M2.8f G22: offer Retry instead of "reopen the mini game"
+    console.error(error);
+  });
+}
+loadMainAssets();
+// M2.8f G15: calls/alarms can interrupt audio without onHide; resume the BGM when they end.
+platform.onAudioInterruptionBegin?.(() => audio.stopEffects());
+platform.onAudioInterruptionEnd?.(() => { if (visible) audio.startMusic(); });
+// M2.8f G17: log memory pressure so device tests can correlate it with atlas warm-up.
+platform.onMemoryWarning?.(result => console.warn("内存告警", result?.level));

@@ -234,12 +234,12 @@
     { character: CHARACTER.egg, level: 21 }
   ];
   function restoreCharacters(progress2, selected, unlocked) {
-    var _a3, _b3;
+    var _a6, _b6;
     const unlockedCharacters = CHARACTER_IDS.map((id) => id === CHARACTER.white || Array.isArray(unlocked) && unlocked[id] === true);
     for (const entry of CHARACTER_UNLOCKS) {
-      if ((_a3 = progress2[entry.level]) == null ? void 0 : _a3.cleared) unlockedCharacters[entry.character] = true;
+      if ((_a6 = progress2[entry.level]) == null ? void 0 : _a6.cleared) unlockedCharacters[entry.character] = true;
     }
-    const character = (_b3 = CHARACTER_IDS.find((id) => selected === id && unlockedCharacters[id])) != null ? _b3 : CHARACTER.white;
+    const character = (_b6 = CHARACTER_IDS.find((id) => selected === id && unlockedCharacters[id])) != null ? _b6 : CHARACTER.white;
     return { character, unlockedCharacters };
   }
   function selectCharacter(progress2, id) {
@@ -256,8 +256,8 @@
 
   // minigame/src/core/endlessProgress.ts
   function canPlayEndless(progress2) {
-    var _a3;
-    return ((_a3 = progress2[ENDLESS.unlockLevel]) == null ? void 0 : _a3.cleared) === true;
+    var _a6;
+    return ((_a6 = progress2[ENDLESS.unlockLevel]) == null ? void 0 : _a6.cleared) === true;
   }
   function restoreEndlessBest(saved) {
     if (!saved || typeof saved !== "object") return null;
@@ -266,9 +266,9 @@
     return { score, height };
   }
   function newEndlessBest(best, run) {
-    var _a3, _b3;
+    var _a6, _b6;
     if (best && run.score <= best.score && run.height <= best.height) return null;
-    return { score: Math.max((_a3 = best == null ? void 0 : best.score) != null ? _a3 : 0, run.score), height: Math.max((_b3 = best == null ? void 0 : best.height) != null ? _b3 : 0, run.height) };
+    return { score: Math.max((_a6 = best == null ? void 0 : best.score) != null ? _a6 : 0, run.score), height: Math.max((_b6 = best == null ? void 0 : best.height) != null ? _b6 : 0, run.height) };
   }
   function nextEndlessSeed(previous, random = Math.random) {
     const seed = Math.floor(random() * 2 ** 32);
@@ -281,17 +281,17 @@
     return LEVELS.slice(0, -1).filter((level2) => progress2[level2.id].bestCrowns < CROWN_COLLECTION_COUNT);
   }
   function restoreProgress(saved) {
-    var _a3, _b3;
+    var _a6, _b6;
     const entries = saved !== null && typeof saved === "object" ? saved : {};
     const progress2 = {};
     for (const { id } of LEVELS) {
       const entry = entries[id];
       const legacyCleared = (entry == null ? void 0 : entry.cleared) === true ? CROWN_CLEAR_COUNT : 0;
       const legacyCrowns = (entry == null ? void 0 : entry.collected) === true ? CROWN_COLLECTION_COUNT : legacyCleared;
-      const savedCrowns = (_a3 = entry == null ? void 0 : entry.bestCrowns) != null ? _a3 : 0;
+      const savedCrowns = (_a6 = entry == null ? void 0 : entry.bestCrowns) != null ? _a6 : 0;
       const validCrowns = Number.isInteger(savedCrowns) && savedCrowns >= 0 && savedCrowns <= MAX_CROWNS ? savedCrowns : 0;
       const bestCrowns = Math.max(legacyCrowns, validCrowns);
-      const best = (_b3 = entry == null ? void 0 : entry.bestScore) != null ? _b3 : 0;
+      const best = (_b6 = entry == null ? void 0 : entry.bestScore) != null ? _b6 : 0;
       progress2[id] = {
         unlocked: id === LEVELS[0].id || (entry == null ? void 0 : entry.unlocked) === true,
         cleared: bestCrowns > 0,
@@ -668,7 +668,7 @@
     player.coast = Math.sign(player.vx) * Math.max(0, Math.abs(player.vx) - decay);
   }
   function stepPlayer(player, input, tick) {
-    var _a3, _b3, _c;
+    var _a6, _b6, _c;
     player.px = player.x;
     player.py = player.y;
     player.previouslyLanded = player.landed;
@@ -678,7 +678,7 @@
     if (blocked) player.jumpBuffer = null;
     if (player.state === "standing") return false;
     const fresh = input.pressJump !== null;
-    const requested = fresh ? input.pressJump : (_b3 = (_a3 = player.jumpBuffer) == null ? void 0 : _a3.direction) != null ? _b3 : null;
+    const requested = fresh ? input.pressJump : (_b6 = (_a6 = player.jumpBuffer) == null ? void 0 : _a6.direction) != null ? _b6 : null;
     const opensThisTick = !fresh && player.jumpBuffer !== null && player.heldGravity === 0 && canDoubleJump({ ...player, vy: Math.min(FALL_CAP, player.vy + GRAVITY) });
     const jump = !blocked && !((_c = player.bossKnock) == null ? void 0 : _c.firstFrame) && (canDoubleJump(player) || opensThisTick) ? requested : null;
     if (jump !== null) player.jumpBuffer = null;
@@ -715,10 +715,10 @@
 
   // minigame/src/core/collide.ts
   function enterDeath(world2) {
-    var _a3;
+    var _a6;
     const p = world2.player;
     if (p.state === "dead") return;
-    if (((_a3 = world2.arena) == null ? void 0 : _a3.phase) === "fight" && world2.arena.boss) {
+    if (((_a6 = world2.arena) == null ? void 0 : _a6.phase) === "fight" && world2.arena.boss) {
       world2.session.bossHp = world2.arena.boss.hp;
     }
     p.state = "dead";
@@ -746,11 +746,11 @@
     world2.sounds.push("medal_scatter");
   }
   function land(world2, obj) {
-    var _a3, _b3, _c, _d, _e;
+    var _a6, _b6, _c, _d, _e;
     const p = world2.player;
     if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
       if (!world2.endless) {
-        (_c = (_a3 = world2.checkpointSnapshots)[_b3 = obj.param]) != null ? _c : _a3[_b3] = {
+        (_c = (_a6 = world2.checkpointSnapshots)[_b6 = obj.param]) != null ? _c : _a6[_b6] = {
           medals: world2.medals,
           score: world2.score,
           seconds: world2.seconds,
@@ -800,7 +800,7 @@
     world2.sounds.push("enemy_hit");
   }
   function collide(world2, objects = world2.objects, boxScale = 1) {
-    var _a3;
+    var _a6;
     const p = world2.player;
     for (const obj of objects) {
       if (p.state === "dead") break;
@@ -860,7 +860,7 @@
       } else if (isEnemy(obj.type) && p.blink === 0 && inside2(quarter)) {
         if (rising && overlapsFromBelow || falling && inLandingWindow && invincible) {
           knockEnemy(world2, obj);
-          if (((_a3 = world2.arena) == null ? void 0 : _a3.phase) !== "fight") addEnemyScore(world2);
+          if (((_a6 = world2.arena) == null ? void 0 : _a6.phase) !== "fight") addEnemyScore(world2);
         } else if (falling && inLandingWindow && inside2(quarter * PLAYER_DAMAGE_SCALE)) {
           p.y = top + LAND_BASE;
           hurt(world2);
@@ -906,9 +906,9 @@
     world2.sounds.push("curse_fire");
   }
   function advanceCurseShots(world2) {
-    var _a3;
+    var _a6;
     if (world2.character !== CHARACTER.egg) return;
-    const activeBoss = ((_a3 = world2.arena) == null ? void 0 : _a3.phase) === "fight" ? world2.arena.boss : null;
+    const activeBoss = ((_a6 = world2.arena) == null ? void 0 : _a6.phase) === "fight" ? world2.arena.boss : null;
     if (world2.player.invincible > 0 && world2.player.state !== "dead") {
       for (const target of world2.objects) lockEnemy(world2, target, null);
       if (activeBoss && activeBoss.hp > 0) {
@@ -1000,7 +1000,7 @@
       this.onEndlessDeath = onEndlessDeath;
     }
     sync(world2) {
-      var _a3, _b3;
+      var _a6, _b6;
       const camera = world2.camera;
       const keepUntil = camera + VIEW + ENDLESS.keepBelow;
       this.highestY = Math.min(this.highestY, world2.player.y);
@@ -1018,7 +1018,7 @@
         kept.push(...createObjects(rows.filter(([, y]) => y <= keepUntil)));
       }
       const center = camera + VIEW / 2;
-      this.world = (_b3 = (_a3 = this.pieces.find((piece) => piece.top < center && piece.bottom >= center)) == null ? void 0 : _a3.world) != null ? _b3 : this.pieces[0].world;
+      this.world = (_b6 = (_a6 = this.pieces.find((piece) => piece.top < center && piece.bottom >= center)) == null ? void 0 : _a6.world) != null ? _b6 : this.pieces[0].world;
       const enemyType = enemyByWorld[this.world - 1];
       for (const obj of kept) {
         if (isEnemy(obj.type)) obj.type = enemyType;
@@ -1031,10 +1031,10 @@
       return processScore + this.height * ENDLESS.unitsPerMeter;
     }
     finish(world2) {
-      var _a3;
+      var _a6;
       if (this.result) return;
       this.result = { seed: this.seed, score: this.score(world2.score), height: this.height, medals: world2.medals };
-      (_a3 = this.onEndlessDeath) == null ? void 0 : _a3.call(this, this.result);
+      (_a6 = this.onEndlessDeath) == null ? void 0 : _a6.call(this, this.result);
     }
   };
 
@@ -1547,8 +1547,8 @@
       this.summonAge = (this.summonAge + 1) % DIFFICULTY[this.difficulty].gloomSummonTicks;
     }
     onPatrol(world2) {
-      var _a3;
-      (_a3 = this.attackDelay) != null ? _a3 : this.attackDelay = randomInt(world2.random, this.wait(32), this.wait(80));
+      var _a6;
+      (_a6 = this.attackDelay) != null ? _a6 : this.attackDelay = randomInt(world2.random, this.wait(32), this.wait(80));
       if (this.attackDelay > 0) this.attackDelay--;
       else if (this.attackLeft > 0) {
         if (this.attackLeft === 16 && this.hurtAge === null) this.play("attack");
@@ -1709,10 +1709,10 @@
     return spawnPlayer(platform2.x + Math.floor(width / 2), platform2.y + LAND_BASE, character);
   }
   function createWorld(rows, random = Math.random, boss = null, character = CHARACTER.white, session = new LevelSession()) {
-    var _a3, _b3, _c, _d;
+    var _a6, _b6, _c, _d;
     const objects = createObjects(rows);
     const player = playerAtMarker(objects, MARKER.start, character);
-    const goal = (_b3 = (_a3 = objects.find((obj) => isPlatform(obj.type) && obj.param === MARKER.goal)) == null ? void 0 : _a3.y) != null ? _b3 : null;
+    const goal = (_b6 = (_a6 = objects.find((obj) => isPlatform(obj.type) && obj.param === MARKER.goal)) == null ? void 0 : _a6.y) != null ? _b6 : null;
     const autoRiseLine = (_d = (_c = objects.find((obj) => obj.type === OBJECT.platform && obj.param === MARKER.autoRise)) == null ? void 0 : _c.y) != null ? _d : null;
     const top = Math.min(...rows.map(([, y]) => y));
     const cameraTop = Math.max(0, top - VIEW);
@@ -1773,14 +1773,14 @@
     return world2;
   }
   function loseLife(world2) {
-    var _a3, _b3, _c, _d, _e, _f;
+    var _a6, _b6, _c, _d, _e, _f;
     world2.extraLifeAwarded = false;
     world2.curseShots = [];
     world2.arenaCloud = null;
     if (--world2.lives === 0) {
       world2.result = "gameover";
       world2.sounds.push("gameover");
-      (_a3 = world2.endless) == null ? void 0 : _a3.finish(world2);
+      (_a6 = world2.endless) == null ? void 0 : _a6.finish(world2);
       return;
     }
     world2.objects = createObjects(world2.rows);
@@ -1795,7 +1795,7 @@
     world2.player = playerAtMarker(world2.objects, world2.checkpoint, world2.character);
     world2.camera = Math.max(world2.cameraTop, world2.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
     world2.previousCamera = world2.camera;
-    const snapshot = world2.checkpoint === MARKER.start ? null : (_b3 = world2.checkpointSnapshots[world2.checkpoint]) != null ? _b3 : world2.lastCheckpointSnapshot;
+    const snapshot = world2.checkpoint === MARKER.start ? null : (_b6 = world2.checkpointSnapshots[world2.checkpoint]) != null ? _b6 : world2.lastCheckpointSnapshot;
     world2.medals = (_c = snapshot == null ? void 0 : snapshot.medals) != null ? _c : 0;
     world2.score = (_d = snapshot == null ? void 0 : snapshot.score) != null ? _d : 0;
     world2.extraLifeAwarded = (_e = snapshot == null ? void 0 : snapshot.extraLifeAwarded) != null ? _e : false;
@@ -1809,7 +1809,7 @@
     world2.result = "playing";
   }
   function stepWorld(world2, input) {
-    var _a3, _b3, _c;
+    var _a6, _b6, _c;
     world2.sounds.length = 0;
     if (world2.paused) return;
     if (world2.settlement) {
@@ -1892,7 +1892,7 @@
           world2.autoRiseUsed = true;
         }
         world2.camera = Math.max(world2.cameraTop, Math.min(world2.camera, p.y - VIEW * CAMERA_LINE));
-        (_a3 = world2.endless) == null ? void 0 : _a3.sync(world2);
+        (_a6 = world2.endless) == null ? void 0 : _a6.sync(world2);
         if (p.y > world2.camera + VIEW + DEATH_MARGIN) {
           if ((arena == null ? void 0 : arena.phase) === "fight" && (p.state === "fall" || p.state === "hurt")) {
             const y = world2.camera + VIEW - objectBox(OBJECT.platform).height;
@@ -1906,7 +1906,7 @@
       if (arena && world2.player.state !== "dead") {
         if (entering) {
           if (arena.frames === ENTRY_FRAME) {
-            (_b3 = arena.boss) != null ? _b3 : arena.boss = new arena.create(world2.difficulty);
+            (_b6 = arena.boss) != null ? _b6 : arena.boss = new arena.create(world2.difficulty);
             if (world2.session.bossHp !== null) arena.boss.hp = Math.min(world2.session.bossHp, arena.boss.maxHp);
             arena.phase = "fight";
             arena.frames = 0;
@@ -1964,13 +1964,13 @@
       this.finger = null;
     }
     get heldJump() {
-      var _a3, _b3;
-      return ((_a3 = this.finger) == null ? void 0 : _a3.pushingUp) ? (_b3 = this.direction) != null ? _b3 : "M" : null;
+      var _a6, _b6;
+      return ((_a6 = this.finger) == null ? void 0 : _a6.pushingUp) ? (_b6 = this.direction) != null ? _b6 : "M" : null;
     }
     start(id, x, y, time, playerX, scale, sensitivity) {
-      var _a3;
+      var _a6;
       if (this.finger) return;
-      const target = (_a3 = this.targetX) != null ? _a3 : playerX;
+      const target = (_a6 = this.targetX) != null ? _a6 : playerX;
       this.finger = {
         id,
         startX: x,
@@ -2015,17 +2015,17 @@
       return !finger.enteredUp && time - finger.startedAt < TAP_TIME_MS && finger.maxTravel < DRAG_DISTANCE;
     }
     cancel(id) {
-      var _a3;
-      if (((_a3 = this.finger) == null ? void 0 : _a3.id) === id) this.finger = null;
+      var _a6;
+      if (((_a6 = this.finger) == null ? void 0 : _a6.id) === id) this.finger = null;
     }
     update(player, nextTick, startDistance = START_DISTANCE) {
-      var _a3;
+      var _a6;
       const wasResumed = this.resumedCoast;
       this.resumedCoast = false;
       const previous = this.direction;
       this.direction = null;
       if (previous !== null || player.vx === 0 || this.targetX === null) this.coastStartTarget = this.targetX;
-      (_a3 = this.coastStartTarget) != null ? _a3 : this.coastStartTarget = player.x;
+      (_a6 = this.coastStartTarget) != null ? _a6 : this.coastStartTarget = player.x;
       if (this.targetX === null) return;
       const diff = this.targetX - player.x;
       const distance = Math.abs(diff);
@@ -2154,14 +2154,14 @@
     87: "KeyW"
   };
   function code(event) {
-    var _a3, _b3, _c;
+    var _a6, _b6, _c;
     if (event.code && KEYS[event.code]) return event.code;
-    const key = (_a3 = event.key) != null ? _a3 : "";
+    const key = (_a6 = event.key) != null ? _a6 : "";
     if (key === " ") return "Space";
     if (/^[a-z]$/i.test(key)) return `Key${key.toUpperCase()}`;
     if (/^[1-6]$/.test(key)) return `Digit${key}`;
     if (KEYS[key]) return key;
-    const number = (_b3 = event.keyCode) != null ? _b3 : 0;
+    const number = (_b6 = event.keyCode) != null ? _b6 : 0;
     if (number >= 49 && number <= 54) return `Digit${number - 48}`;
     if (number >= 97 && number <= 102) return `Numpad${number - 96}`;
     return (_c = KEY_NUMBERS[number]) != null ? _c : "";
@@ -2271,7 +2271,7 @@
       this.keyboard.release(event);
     }
     take(player, nextTick) {
-      var _a3;
+      var _a6;
       if (this.scheme === "drag") {
         this.latch(() => {
           this.drag.update(player, nextTick);
@@ -2284,7 +2284,7 @@
         heldR: this.heldR,
         pressL: this.pressL,
         pressR: this.pressR,
-        pressJump: (_a3 = this.pressJump) != null ? _a3 : heldJump
+        pressJump: (_a6 = this.pressJump) != null ? _a6 : heldJump
       };
       this.clearPresses();
       return snapshot;
@@ -2304,7 +2304,7 @@
   // minigame/src/platform/wx.ts
   var platform = wx;
   function configureSharing() {
-    var _a3;
+    var _a6;
     const card = (timeline) => {
       let best = null;
       try {
@@ -2316,12 +2316,12 @@
       return { title, imageUrl, query: "", ...timeline ? { imagePreviewUrl: imageUrl } : {} };
     };
     platform.onShareAppMessage(() => card(false));
-    (_a3 = platform.onShareTimeline) == null ? void 0 : _a3.call(platform, () => card(true));
+    (_a6 = platform.onShareTimeline) == null ? void 0 : _a6.call(platform, () => card(true));
     platform.showShareMenu({ withShareTicket: false, menus: ["shareAppMessage", "shareTimeline"] });
   }
   function useDevKeyboard() {
-    var _a3, _b3, _c;
-    const device = (_b3 = (_a3 = platform.getDeviceInfo) == null ? void 0 : _a3.call(platform)) != null ? _b3 : platform.getSystemInfoSync();
+    var _a6, _b6, _c;
+    const device = (_b6 = (_a6 = platform.getDeviceInfo) == null ? void 0 : _a6.call(platform)) != null ? _b6 : platform.getSystemInfoSync();
     const version = (_c = platform.getAccountInfoSync) == null ? void 0 : _c.call(platform).miniProgram.envVersion;
     return device.platform === "devtools" && (version === void 0 || version === "develop");
   }
@@ -2449,11 +2449,11 @@
       },
       stopEffects,
       play(sound, character = 0, volume = 1) {
-        var _a3, _b3;
+        var _a6, _b6;
         if (!sfxEnabled) return;
         const file = sound === "inv_get" ? `power_${character}` : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound === "score_roll" ? "score_tick" : sound;
         const src = `audio/sfx_${file}.mp3`;
-        const voice = (_b3 = (_a3 = voices.find((v) => !v.busy && v.audio.src === src)) != null ? _a3 : voices.find((v) => !v.busy)) != null ? _b3 : voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
+        const voice = (_b6 = (_a6 = voices.find((v) => !v.busy && v.audio.src === src)) != null ? _a6 : voices.find((v) => !v.busy)) != null ? _b6 : voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
         if (voice.busy) voice.audio.stop();
         if (voice.audio.src !== src) voice.audio.src = src;
         voice.audio.volume = Math.max(0, Math.min(1, volume));
@@ -5324,8 +5324,8 @@
   var BACKGROUNDS = [...TONES, "title"];
   var BOSS_PACKAGE = "subpkg_boss";
   function backgroundTone(name) {
-    var _a3;
-    return (_a3 = TONES.find((tone) => tone === name)) != null ? _a3 : "morning";
+    var _a6;
+    return (_a6 = TONES.find((tone) => tone === name)) != null ? _a6 : "morning";
   }
   function image(path) {
     return new Promise((resolve, reject) => {
@@ -5355,8 +5355,8 @@
       }
     }
     loadBoss() {
-      var _a3;
-      (_a3 = this.bossLoad) != null ? _a3 : this.bossLoad = new Promise((resolve, reject) => {
+      var _a6;
+      (_a6 = this.bossLoad) != null ? _a6 : this.bossLoad = new Promise((resolve, reject) => {
         const fail = () => reject(new Error("Boss \u5206\u5305\u52A0\u8F7D\u5931\u8D25"));
         if (platform.loadSubpackage) loadObservedSubpackage({ name: "boss", success: resolve, fail });
         else fail();
@@ -5462,7 +5462,7 @@
     ctx2.restore();
   }
   function drawAppendages(ctx2, art2, boss, x, y) {
-    var _a3, _b3;
+    var _a6, _b6;
     if (boss.id !== "lotus_bell" && boss.id !== "conch") return;
     const centers = boss.appendageBoxes.map((box) => ({
       x: (box.x + box.width / 2) * BOSS_DESIGN_SCALE,
@@ -5474,8 +5474,8 @@
       centers.sort((a, b) => distance(a) - distance(b));
       for (const [i, point] of centers.entries()) {
         const tip = i === centers.length - 1;
-        const prior = (_a3 = centers[i - 1]) != null ? _a3 : { x: 0, y: rootY };
-        const next = (_b3 = centers[i + 1]) != null ? _b3 : point;
+        const prior = (_a6 = centers[i - 1]) != null ? _a6 : { x: 0, y: rootY };
+        const next = (_b6 = centers[i + 1]) != null ? _b6 : point;
         const angle2 = Math.atan2(next.y - prior.y, next.x - prior.x) + Math.PI / 4;
         drawPart(
           ctx2,
@@ -5796,7 +5796,7 @@
     drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
   }
   function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y) {
-    var _a3, _b3;
+    var _a6, _b6;
     const camera = tween(world2.previousCamera, world2.camera, alpha);
     const p = world2.player;
     if (world2.arenaCloud) {
@@ -5806,7 +5806,7 @@
       ctx2.restore();
     }
     for (const obj of world2.objects) drawObject(ctx2, art2, obj, camera, alpha, p.state === "rise", world2.tick);
-    const boss = (_a3 = world2.arena) == null ? void 0 : _a3.boss;
+    const boss = (_a6 = world2.arena) == null ? void 0 : _a6.boss;
     if (boss) {
       drawBoss(ctx2, art2, boss, camera, alpha);
       for (const minion of boss.minions) {
@@ -5838,7 +5838,7 @@
     }
     effects(ctx2, art2, world2, alpha);
     hud(ctx2, art2, world2, camera, hudRightY);
-    if (boss && ((_b3 = world2.arena) == null ? void 0 : _b3.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
+    if (boss && ((_b6 = world2.arena) == null ? void 0 : _b6.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
     return {
       x,
       y,
@@ -5878,8 +5878,8 @@
     { x: 402, y: 652, w: 250, h: 84, action: "select", label: "\u56DE\u9009\u5173", frame: "ui_btn_secondary" }
   ];
   function endlessResultActionAt(x, y) {
-    var _a3;
-    return (_a3 = BUTTONS.find((box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)) == null ? void 0 : _a3.action;
+    var _a6;
+    return (_a6 = BUTTONS.find((box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)) == null ? void 0 : _a6.action;
   }
   function drawEndlessResult(ctx2, art2, result, newRecord, best) {
     art2.panel(ctx2, 68, 255, 632, 525);
@@ -5936,7 +5936,7 @@
     return `${level2.world}-${level2.stage}`;
   }
   function selectActionAt(selection2, devBuild2, x, y, endlessUnlocked = false) {
-    var _a3;
+    var _a6;
     if (selection2.showFinalRequirements) return inside(CLOSE, x, y) ? "closeRequirements" : void 0;
     if (endlessUnlocked && inside(ENDLESS_BUTTON, x, y)) return "endless";
     const character = CHARACTER_IDS.find((id) => inside(characterBox(id), x, y));
@@ -5945,7 +5945,7 @@
     if (selection2.page < WORLDS.length - 1 && inside(NEXT, x, y)) return "next";
     if (inside(BACK, x, y)) return "title";
     if (devBuild2 && inside(UNLOCK, x, y)) return "unlockAll";
-    return (_a3 = WORLDS[selection2.page].levels.find((_, index) => inside(levelBox(index), x, y))) == null ? void 0 : _a3.id;
+    return (_a6 = WORLDS[selection2.page].levels.find((_, index) => inside(levelBox(index), x, y))) == null ? void 0 : _a6.id;
   }
   function drawButton(ctx2, art2, box, label, primary = false) {
     art2.panel(ctx2, box.x, box.y, box.w, box.h, primary ? "ui_btn_primary" : "ui_btn_secondary");
@@ -5988,7 +5988,7 @@
     text(ctx2, entry.cleared ? "\u5DF2\u8FC7\u5173" : "\u672A\u8FC7\u5173", 394, y + 33, 30, entry.cleared ? INK2 : MUTED);
     drawCrowns(ctx2, art2, entry.bestCrowns, 394, y + 73, 36);
     text(ctx2, "\u6700\u9AD8\u5206", 580, y + 33, 26, MUTED);
-    text(ctx2, entry.cleared ? entry.bestScore.toLocaleString("zh-CN") : "\u2014", 580, y + 72, 30);
+    text(ctx2, entry.cleared ? String(entry.bestScore) : "\u2014", 580, y + 72, 30);
   }
   function drawRequirements(ctx2, art2, progress2) {
     const missing = missingFinalCrowns(progress2);
@@ -6004,8 +6004,8 @@
     drawButton(ctx2, art2, CLOSE, "\u8FD4\u56DE\u9009\u5173", true);
   }
   function drawCharacters(ctx2, art2, selection2, characters2, portrait = 1) {
-    var _a3;
-    const active = (_a3 = selection2.devCharacter) != null ? _a3 : characters2.character;
+    var _a6;
+    const active = (_a6 = selection2.devCharacter) != null ? _a6 : characters2.character;
     for (const id of CHARACTER_IDS) {
       const open = selection2.unlockAll || characters2.unlockedCharacters[id];
       const box = characterBox(id);
@@ -6023,7 +6023,7 @@
     }
   }
   function drawLevelSelect(ctx2, art2, selection2, progress2, characters2, devBuild2, motion = {}) {
-    var _a3, _b3, _c, _d, _e, _f, _g, _h;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h;
     const { page, unlockAll, showFinalRequirements } = selection2;
     const world2 = WORLDS[page];
     const entrance = motion.entrance && !motion.entrance.done ? motion.entrance : void 0;
@@ -6039,9 +6039,9 @@
       draw();
       ctx2.restore();
     };
-    shift(0, (_a3 = entrance == null ? void 0 : entrance.titleY) != null ? _a3 : 0, 1, () => art2.sprite(ctx2, "txt_choose", CENTER2, 46));
+    shift(0, (_a6 = entrance == null ? void 0 : entrance.titleY) != null ? _a6 : 0, 1, () => art2.sprite(ctx2, "txt_choose", CENTER2, 46));
     if (canPlayEndless(progress2)) drawButton(ctx2, art2, ENDLESS_BUTTON, "\u65E0\u5C3D", true);
-    drawCharacters(ctx2, art2, selection2, characters2, (_b3 = entrance == null ? void 0 : entrance.portrait) != null ? _b3 : 1);
+    drawCharacters(ctx2, art2, selection2, characters2, (_b6 = entrance == null ? void 0 : entrance.portrait) != null ? _b6 : 1);
     shift((_c = slide == null ? void 0 : slide.dx) != null ? _c : 0, 0, (_d = slide == null ? void 0 : slide.alpha) != null ? _d : 1, () => drawThumbnail(ctx2, art2, world2, page));
     if (page > 0) drawButton(ctx2, art2, PREVIOUS, "\u2039");
     if (page < WORLDS.length - 1) drawButton(ctx2, art2, NEXT, "\u203A");
@@ -6471,9 +6471,9 @@
   }
   var CHEER_STAGE = { x: 384, y: 650, width: 200, startWidth: 200 * 112 / 170, start: 200, glide: 150 };
   function cheerStage(t, from) {
-    var _a3, _b3;
+    var _a6, _b6;
     const k = from ? easeOutCubic((t - CHEER_STAGE.start) / CHEER_STAGE.glide) : 1;
-    const x0 = (_a3 = from == null ? void 0 : from.x) != null ? _a3 : CHEER_STAGE.x, y0 = (_b3 = from == null ? void 0 : from.y) != null ? _b3 : CHEER_STAGE.y;
+    const x0 = (_a6 = from == null ? void 0 : from.x) != null ? _a6 : CHEER_STAGE.x, y0 = (_b6 = from == null ? void 0 : from.y) != null ? _b6 : CHEER_STAGE.y;
     return {
       x: x0 + (CHEER_STAGE.x - x0) * k,
       y: y0 + (CHEER_STAGE.y - y0) * k,
@@ -6837,6 +6837,7 @@
   var STORY_BUBBLE = { ...CONTROL_BUBBLE, x: 494 };
   var PAUSE_BUBBLE = { x: 48, y: 45, size: 64 };
   var DIFFICULTY_BUBBLE = { x: 598, y: 156, w: 292, height: 64 };
+  var PAUSE_TOUCH_SCALE = 1.4;
   var CENTER3 = DESIGN_WIDTH / 2;
   var BUTTON_HEIGHT = 92;
   var FRIEND_POP = 250;
@@ -6893,9 +6894,9 @@
     return next === FINAL_LEVEL_ID && !progress2[next].unlocked ? "selectFinalRequirements" : next;
   }
   function menuButtons(scene2, clear, scheme, endless = false) {
-    var _a3;
+    var _a6;
     if (scene2 === "paused") return (endless ? ENDLESS_PAUSE_BUTTONS : PAUSE_BUTTONS)[scheme];
-    if (scene2 !== "clear" || !clear) return (_a3 = MENU_BUTTONS[scene2]) != null ? _a3 : [];
+    if (scene2 !== "clear" || !clear) return (_a6 = MENU_BUTTONS[scene2]) != null ? _a6 : [];
     if (typeof clear.continuation === "number") {
       return [
         { action: clear.continuation, label: "next_level", x: CENTER3, y: 730, w: 334 },
@@ -6916,11 +6917,11 @@
     return Math.abs(x - button.x) <= button.w / 2 && Math.abs(y - button.y) <= height / 2;
   }
   function sensitivityAt(x, y, rowY) {
-    var _a3;
-    return (_a3 = SENSITIVITY_OPTIONS.find((option) => inButton(x, y, { x: option.x, y: rowY, w: SENSITIVITY_OPTION_WIDTH }, SENSITIVITY_OPTION_HEIGHT))) == null ? void 0 : _a3.action;
+    var _a6;
+    return (_a6 = SENSITIVITY_OPTIONS.find((option) => inButton(x, y, { x: option.x, y: rowY, w: SENSITIVITY_OPTION_WIDTH }, SENSITIVITY_OPTION_HEIGHT))) == null ? void 0 : _a6.action;
   }
-  function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null, scheme = "drag", endless = false, soundPanel2 = false, canAbortLoad2 = false) {
-    var _a3, _b3, _c, _d;
+  function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null, scheme = "drag", endless = false, soundPanel2 = false, canLeaveLoad2 = false) {
+    var _a6, _b6, _c, _d;
     if (scene2 === "clear" && clear) {
       const { settlement } = clear;
       if (isScoreRolling(settlement) || (clear.fx ? !resultCrownsReady(clear.fx, settlement) : shownCrowns(settlement) < settlement.crowns)) return "skipSettlement";
@@ -6931,20 +6932,20 @@
         if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
         const sensitivity = scheme === "drag" ? sensitivityAt(x, y, TITLE_SENSITIVITY_Y) : void 0;
         if (sensitivity) return sensitivity;
-        const option = (_a3 = CONTROL_OPTIONS.find((button) => inButton(x, y, button))) == null ? void 0 : _a3.action;
+        const option = (_a6 = CONTROL_OPTIONS.find((button) => inButton(x, y, button))) == null ? void 0 : _a6.action;
         if (option) return option;
         const panel = controlPanelBox(scheme);
         return x >= panel.x && x <= panel.x + panel.w && y >= panel.y && y <= panel.y + panel.h ? void 0 : "closeControls";
       }
       if (inBubble(x, y, bubbles.music)) return "music";
       if (inBubble(x, y, bubbles.control)) return "controls";
-      if (inBubble(x, y, (_b3 = bubbles.story) != null ? _b3 : STORY_BUBBLE)) return "storyList";
+      if (inBubble(x, y, (_b6 = bubbles.story) != null ? _b6 : STORY_BUBBLE)) return "storyList";
       const difficulty2 = (_c = bubbles.difficulty) != null ? _c : DIFFICULTY_BUBBLE;
       if (inButton(x, y, difficulty2, difficulty2.height)) return "toggleDifficulty";
     }
-    if (scene2 === "playing" && inBubble(x, y, bubbles.pause)) return "pause";
+    if (scene2 === "playing" && inBubble(x, y, { ...bubbles.pause, size: bubbles.pause.size * PAUSE_TOUCH_SCALE })) return "pause";
     if (scene2 === "error" && canRetryLoad && inButton(x, y, LOAD_RETRY)) return LOAD_RETRY.action;
-    if ((scene2 === "error" && canRetryLoad || scene2 === "loading" && canAbortLoad2) && inButton(x, y, LOAD_BACK)) return LOAD_BACK.action;
+    if ((scene2 === "error" || scene2 === "loading") && canLeaveLoad2 && inButton(x, y, LOAD_BACK)) return LOAD_BACK.action;
     if (scene2 === "paused") {
       if (inButton(x, y, PAUSE_CONTROL[scheme], PAUSE_CONTROL_HEIGHT)) return "toggleControls";
       const sensitivity = scheme === "drag" ? sensitivityAt(x, y, PAUSE_SENSITIVITY_Y) : void 0;
@@ -7072,7 +7073,7 @@
     if (scheme === "drag") drawSensitivitySetting(ctx2, art2, TITLE_SENSITIVITY_Y, sensitivity);
   }
   function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false, view = DEFAULT_FX_VIEW, entrance = ENTRANCE.done) {
-    var _a3;
+    var _a6;
     const gameOverPop = scene2 === "gameover" ? panelPop(entrance) : null;
     if (gameOverPop && !gameOverPop.done) {
       ctx2.save();
@@ -7124,7 +7125,7 @@
       const at = (compact, original) => threeButtons ? compact : original;
       const newFriend = clear.fx ? resultCrownsReady(clear.fx, settlement) ? settlement.newFriend : void 0 : visibleNewFriend(settlement);
       const friendLine = newFriend === void 0 ? void 0 : clear.friendLine;
-      art2.panel(ctx2, 61, 207, 646, (_a3 = layout == null ? void 0 : layout.panel.h) != null ? _a3 : clearPanelHeight(threeButtons, newFriend, friendLine));
+      art2.panel(ctx2, 61, 207, 646, (_a6 = layout == null ? void 0 : layout.panel.h) != null ? _a6 : clearPanelHeight(threeButtons, newFriend, friendLine));
       if (clear.fx) drawResultTitle(ctx2, art2, clear.fx, at(276, 297), view);
       else art2.sprite(ctx2, "txt_clear", CENTER3, at(276, 297));
       const fx = clear.fx, rolling = isScoreRolling(settlement);
@@ -7202,17 +7203,23 @@
       drawCloudCurtain(ctx2, view, resultEntrance(clear.fx).cloud);
     }
   }
-  function drawLoading(ctx2, art2, scene2, canRetryLoad = false, canAbortLoad2 = false) {
+  function drawLoading(ctx2, art2, scene2, canRetryLoad = false, canLeaveLoad2 = false) {
     const frame2 = scene2 === "loading" ? "txt_loading" : "txt_load_error";
     if (scene2 === "error" && canRetryLoad) text(ctx2, "\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5", CENTER3, DESIGN_HEIGHT / 2, 31);
     else if (art2.hasSprite(frame2)) art2.sprite(ctx2, frame2, CENTER3, DESIGN_HEIGHT / 2);
     else if (scene2 === "error") text(ctx2, "\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u5C0F\u6E38\u620F", CENTER3, DESIGN_HEIGHT / 2, 31);
     else text(ctx2, "\u52A0\u8F7D\u4E2D\u2026", CENTER3, DESIGN_HEIGHT / 2, 31);
     if (scene2 === "error" && canRetryLoad) {
-      art2.sprite(ctx2, "ui_btn_primary", LOAD_RETRY.x, LOAD_RETRY.y, LOAD_RETRY.w, BUTTON_HEIGHT);
-      art2.sprite(ctx2, `txt_${LOAD_RETRY.label}`, LOAD_RETRY.x, LOAD_RETRY.y);
+      if (art2.hasSprite("ui_btn_primary")) {
+        art2.sprite(ctx2, "ui_btn_primary", LOAD_RETRY.x, LOAD_RETRY.y, LOAD_RETRY.w, BUTTON_HEIGHT);
+        art2.sprite(ctx2, `txt_${LOAD_RETRY.label}`, LOAD_RETRY.x, LOAD_RETRY.y);
+      } else {
+        ctx2.fillStyle = "#ffe27a";
+        ctx2.fillRect(LOAD_RETRY.x - LOAD_RETRY.w / 2, LOAD_RETRY.y - BUTTON_HEIGHT / 2, LOAD_RETRY.w, BUTTON_HEIGHT);
+        text(ctx2, "\u91CD\u8BD5", LOAD_RETRY.x, LOAD_RETRY.y, 34);
+      }
     }
-    if (scene2 === "error" && canRetryLoad || scene2 === "loading" && canAbortLoad2) {
+    if (canLeaveLoad2) {
       art2.sprite(ctx2, "ui_btn_secondary", LOAD_BACK.x, LOAD_BACK.y, LOAD_BACK.w, BUTTON_HEIGHT);
       art2.sprite(ctx2, `txt_${LOAD_BACK.label}`, LOAD_BACK.x, LOAD_BACK.y);
     }
@@ -7333,9 +7340,9 @@
     return { ...ROW, y: ROW.y + index * ROW_STEP };
   }
   function storyListActionAt(seen, x, y) {
-    var _a3;
+    var _a6;
     if (insideStoryBox(BACK2, x, y)) return "back";
-    return (_a3 = TITLES.find(({ id }, index) => seen.has(id) && insideStoryBox(rowBox(index), x, y))) == null ? void 0 : _a3.id;
+    return (_a6 = TITLES.find(({ id }, index) => seen.has(id) && insideStoryBox(rowBox(index), x, y))) == null ? void 0 : _a6.id;
   }
   function drawStoryList(ctx2, art2, seen, failed) {
     art2.panel(ctx2, 78, 94, 612, 896);
@@ -7435,14 +7442,14 @@
     return world2.sounds.includes("inv_get") ? { type: "power", character: world2.character } : null;
   }
   function refreshPowerHint(hint, event) {
-    var _a3;
+    var _a6;
     if (!hint || hint.elapsed >= POWER_HINT.duration) {
       return {
         character: event.character,
         elapsed: 0,
         glowElapsed: 0,
         exitSoundPlayed: false,
-        quality: (_a3 = hint == null ? void 0 : hint.quality) != null ? _a3 : { slow: 0, reduced: false }
+        quality: (_a6 = hint == null ? void 0 : hint.quality) != null ? _a6 : { slow: 0, reduced: false }
       };
     }
     hint.character = event.character;
@@ -7452,12 +7459,12 @@
     return hint;
   }
   function advancePowerHint(hint, elapsed, paused) {
-    var _a3, _b3;
+    var _a6, _b6;
     if (paused) return null;
     const delta = Math.max(0, elapsed), before = hint.elapsed;
     hint.elapsed += delta;
-    hint.glowElapsed = ((_a3 = hint.glowElapsed) != null ? _a3 : before) + delta;
-    (_b3 = hint.quality) != null ? _b3 : hint.quality = { slow: 0, reduced: false };
+    hint.glowElapsed = ((_a6 = hint.glowElapsed) != null ? _a6 : before) + delta;
+    (_b6 = hint.quality) != null ? _b6 : hint.quality = { slow: 0, reduced: false };
     updateFxQuality(hint.quality, delta);
     if (!hint.exitSoundPlayed && before < POWER_HINT.duration && hint.elapsed >= POWER_HINT.exitStart) {
       hint.exitSoundPlayed = true;
@@ -7515,8 +7522,8 @@
   var TRAIL_ALPHA = [0.35, 0.22, 0.12, 0.06];
   var FULL_QUALITY = { reduced: false, slow: 0 };
   function drawPowerGlow(ctx2, hint, remaining, width, height) {
-    var _a3;
-    const alpha = powerGlowAlpha(remaining, (_a3 = hint.glowElapsed) != null ? _a3 : hint.elapsed);
+    var _a6;
+    const alpha = powerGlowAlpha(remaining, (_a6 = hint.glowElapsed) != null ? _a6 : hint.elapsed);
     if (alpha <= 0) return;
     const edge = Math.min(POWER_HINT.glowWidth, width * 0.05);
     const rgb = POWER_COLORS[hint.character];
@@ -7544,11 +7551,11 @@
   }
   var BANNER_SHINE = { sweep: 450, period: 1200 };
   function drawPowerBanner(ctx2, art2, hint, box = powerBannerLayout(), view) {
-    var _a3;
+    var _a6;
     const travel = bannerTravel(box, view);
     const transform = powerBannerTransform(hint.elapsed, travel);
     if (transform.phase === "done") return;
-    const quality = (_a3 = hint.quality) != null ? _a3 : FULL_QUALITY, moving = transform.phase !== "hold";
+    const quality = (_a6 = hint.quality) != null ? _a6 : FULL_QUALITY, moving = transform.phase !== "hold";
     const holdTime = Math.max(0, hint.elapsed - POWER_HINT.entrance);
     const bob = moving ? 0 : Math.sin(holdTime / 320) * 4;
     const portraitX = -box.w / 2 + 84;
@@ -7661,6 +7668,7 @@
   var storyReplayFailed = false;
   var victory = null;
   var victoryStill = null;
+  var stillCanvas = null;
   var resultFx = null;
   var powerHint = null;
   var entranceScene = null;
@@ -7671,8 +7679,8 @@
   var LOAD_ABORT_MS = 15e3;
   var entranceTime = () => entranceSkipped ? ENTRANCE.done : sceneAge;
   function fitCanvas() {
-    var _a3, _b3, _c, _d, _e, _f, _g, _h, _i;
-    const { windowWidth, windowHeight, pixelRatio, safeArea } = (_c = (_b3 = (_a3 = platform).getWindowInfo) == null ? void 0 : _b3.call(_a3)) != null ? _c : platform.getSystemInfoSync();
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
+    const { windowWidth, windowHeight, pixelRatio, safeArea } = (_c = (_b6 = (_a6 = platform).getWindowInfo) == null ? void 0 : _b6.call(_a6)) != null ? _c : platform.getSystemInfoSync();
     const ratio = pixelRatio > 0 ? pixelRatio : 1;
     canvas.width = Math.round(windowWidth * ratio);
     canvas.height = Math.round(windowHeight * ratio);
@@ -7770,7 +7778,7 @@
     scene = "storyList";
   }
   async function startLevel(id, entry) {
-    var _a3;
+    var _a6;
     const selected = LEVELS.find((entry2) => entry2.id === id);
     if (!selected || !progress[id].unlocked && !selection.unlockAll) return;
     world = null;
@@ -7806,7 +7814,7 @@
       level.rows,
       void 0,
       level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null,
-      (_a3 = selection.devCharacter) != null ? _a3 : characters.character,
+      (_a6 = selection.devCharacter) != null ? _a6 : characters.character,
       levelSession
     );
     world.paused = !visible;
@@ -7817,12 +7825,16 @@
   function canAbortLoad() {
     return scene === "loading" && levelSession !== null && sceneAge >= LOAD_ABORT_MS;
   }
+  function canLeaveLoad() {
+    return scene === "error" && retryLevel !== null || canAbortLoad();
+  }
+  var mainLoadFailed = false;
   function activeScene() {
     if (victory) return "victory";
     return scene === "playing" && (world == null ? void 0 : world.paused) ? "paused" : scene;
   }
   function finishLevel() {
-    var _a3;
+    var _a6;
     if (scene !== "playing" || !world || world.result !== "clear" && world.result !== "gameover") return;
     if (world.result === "clear" && world.settlement) {
       resultFx = createResultFx(world.character);
@@ -7831,16 +7843,16 @@
       world.settlement.newFriend = unlockCharacter(characters, level.id);
       if (world.settlement.newFriend !== void 0) saveCharacters(characters);
     }
-    scene = ((_a3 = world.endless) == null ? void 0 : _a3.result) ? "endlessResult" : world.result;
+    scene = ((_a6 = world.endless) == null ? void 0 : _a6.result) ? "endlessResult" : world.result;
     powerHint = null;
     controls.reset();
     accumulator = 0;
   }
   function startEndless() {
-    var _a3;
+    var _a6;
     if (!canPlayEndless(progress)) return;
     powerHint = null;
-    const character = (world == null ? void 0 : world.endless) ? world.character : (_a3 = selection.devCharacter) != null ? _a3 : characters.character;
+    const character = (world == null ? void 0 : world.endless) ? world.character : (_a6 = selection.devCharacter) != null ? _a6 : characters.character;
     lastEndlessSeed = nextEndlessSeed(lastEndlessSeed);
     newEndlessRecord = false;
     levelSession = null;
@@ -7872,11 +7884,11 @@
     } : null;
   }
   function resumeWorldPage() {
-    var _a3;
+    var _a6;
     const cleared = LEVELS.filter((entry) => progress[entry.id].cleared).map((entry) => entry.id);
     if (!cleared.length) return 0;
     const furthest = Math.max(...cleared);
-    const next = (_a3 = LEVELS.find((entry) => entry.id === furthest + 1)) != null ? _a3 : LEVELS.find((entry) => entry.id === furthest);
+    const next = (_a6 = LEVELS.find((entry) => entry.id === furthest + 1)) != null ? _a6 : LEVELS.find((entry) => entry.id === furthest);
     return next.world - 1;
   }
   async function openLevelSelect(showFinalRequirements) {
@@ -7896,7 +7908,7 @@
     world = null;
     levelSession = null;
     void audio.setMusic("title");
-    void art.loadBoss().catch(() => {
+    if (LEVELS.some((entry) => entry.kind === "boss" && progress[entry.id].unlocked)) void art.loadBoss().catch(() => {
     });
   }
   function pauseGame() {
@@ -7993,18 +8005,20 @@
       void audio.setMusic("title");
     } else if (action === "retry" && (world == null ? void 0 : world.endless)) {
       startEndless();
+    } else if (action === "retry" && mainLoadFailed) {
+      loadMainAssets();
     } else {
       const id = action === "retry" ? retryLevel != null ? retryLevel : level.id : action;
       void startLevel(id, action === "retry" ? "retry" : "enter");
     }
   }
   function chooseStage(action) {
-    var _a3;
+    var _a6;
     selection.lockedCharacterHint = null;
     selection.lockedLevelHint = null;
     if (typeof action === "object") {
       const id = action.character;
-      const active = (_a3 = selection.devCharacter) != null ? _a3 : characters.character;
+      const active = (_a6 = selection.devCharacter) != null ? _a6 : characters.character;
       const available = selection.unlockAll || characters.unlockedCharacters[id];
       if (!characterIntroTap(characterIntro, id, active, available)) {
         audio.play("ui_tap");
@@ -8084,19 +8098,19 @@
         y / screen.scale,
         screen,
         controlPanel,
-        retryLevel !== null,
+        retryLevel !== null || mainLoadFailed,
         clearMenu(),
         controls.scheme,
         !!(world == null ? void 0 : world.endless),
         soundPanel,
-        canAbortLoad()
+        canLeaveLoad()
       );
       if (action) {
         choose(action);
         return;
       }
-      const touchTop = controls.scheme === "drag" ? 0 : screen.height;
-      if (active === "playing" && world && x >= 0 && x <= screen.width && y >= touchTop && y < screen.height + JOYSTICK.area) {
+      const insideWheel = x >= 0 && x <= screen.width && y >= screen.height && y < screen.height + JOYSTICK.area;
+      if (active === "playing" && world && (controls.scheme === "drag" || insideWheel)) {
         controls.start(touch, Date.now(), world.player.x, { design: screen.scale, world: screen.width / VIEW });
       }
     }
@@ -8157,17 +8171,17 @@
     context.restore();
   }
   function render(alpha) {
-    var _a3, _b3, _c;
+    var _a6, _b6, _c;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const active = activeScene();
     if (active === "story") {
       context.fillStyle = "#171c44";
       context.fillRect(0, 0, windowWidth, windowHeight);
-      drawStory(context, art, screen.storyArea, screen.storySkip, (_a3 = story == null ? void 0 : story.playback) != null ? _a3 : null, story == null ? void 0 : story.image);
+      drawStory(context, art, screen.storyArea, screen.storySkip, (_a6 = story == null ? void 0 : story.playback) != null ? _a6 : null, story == null ? void 0 : story.image);
       return;
     }
-    const endlessWorld = (_b3 = world == null ? void 0 : world.endless) == null ? void 0 : _b3.world;
+    const endlessWorld = (_b6 = world == null ? void 0 : world.endless) == null ? void 0 : _b6.world;
     const tone = backgroundTone(endlessWorld === void 0 ? level.background : LEVELS[(endlessWorld - 1) * 3].background);
     if (victory && victoryStill) {
       renderVictoryOverlay(tone);
@@ -8207,10 +8221,16 @@
     context.translate(x, y);
     context.scale(scale, scale);
     if (victory) {
-      const frozen = platform.createCanvas();
-      frozen.width = canvas.width;
-      frozen.height = canvas.height;
-      frozen.getContext("2d").drawImage(canvas, 0, 0);
+      stillCanvas != null ? stillCanvas : stillCanvas = platform.createCanvas();
+      const frozen = stillCanvas;
+      if (frozen.width !== canvas.width || frozen.height !== canvas.height) {
+        frozen.width = canvas.width;
+        frozen.height = canvas.height;
+      }
+      const still = frozen.getContext("2d");
+      still.setTransform(1, 0, 0, 1, 0, 0);
+      still.clearRect(0, 0, frozen.width, frozen.height);
+      still.drawImage(canvas, 0, 0);
       victoryStill = { canvas: frozen, player: victoryPlayer };
       context.restore();
       renderVictoryOverlay(tone);
@@ -8226,7 +8246,7 @@
       ),
       { x: -x / scale, width: windowWidth / scale }
     );
-    if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null, canAbortLoad());
+    if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null || mainLoadFailed, canLeaveLoad());
     else if (active === "select") {
       drawLevelSelect(context, art, selection, progress, characters, devBuild, {
         entrance: selectEntrance(entranceTime()),
@@ -8286,7 +8306,7 @@
     context.restore();
   }
   function frame(now) {
-    var _a3, _b3, _c;
+    var _a6, _b6, _c;
     requestAnimationFrame(frame);
     if (!visible) return;
     const elapsed = previousTime === void 0 ? 0 : Math.max(0, now - previousTime);
@@ -8309,8 +8329,8 @@
       accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
       for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
         accumulator -= TICK_MS;
-        const wasFighting = ((_a3 = world.arena) == null ? void 0 : _a3.phase) === "fight";
-        const previousEndlessWorld = (_b3 = world.endless) == null ? void 0 : _b3.world;
+        const wasFighting = ((_a6 = world.arena) == null ? void 0 : _a6.phase) === "fight";
+        const previousEndlessWorld = (_b6 = world.endless) == null ? void 0 : _b6.world;
         stepPlay(world, controls, victory !== null);
         const fighting = ((_c = world.arena) == null ? void 0 : _c.phase) === "fight";
         if (fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
@@ -8362,12 +8382,26 @@
     render(accumulator / TICK_MS);
   }
   requestAnimationFrame(frame);
-  void art.load().then(() => {
-    scene = "title";
-    void preloadStoryPackage();
+  function loadMainAssets() {
+    mainLoadFailed = false;
+    scene = "loading";
+    void art.load().then(() => {
+      scene = "title";
+      void preloadStoryPackage();
+      if (visible) audio.startMusic();
+    }).catch((error) => {
+      scene = "error";
+      mainLoadFailed = true;
+      console.error(error);
+    });
+  }
+  loadMainAssets();
+  var _a3, _b3;
+  (_b3 = (_a3 = platform).onAudioInterruptionBegin) == null ? void 0 : _b3.call(_a3, () => audio.stopEffects());
+  var _a4, _b4;
+  (_b4 = (_a4 = platform).onAudioInterruptionEnd) == null ? void 0 : _b4.call(_a4, () => {
     if (visible) audio.startMusic();
-  }).catch((error) => {
-    scene = "error";
-    console.error(error);
   });
+  var _a5, _b5;
+  (_b5 = (_a5 = platform).onMemoryWarning) == null ? void 0 : _b5.call(_a5, (result) => console.warn("\u5185\u5B58\u544A\u8B66", result == null ? void 0 : result.level));
 })();

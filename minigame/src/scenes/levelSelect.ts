@@ -117,7 +117,7 @@ function drawLevelCard(ctx: CanvasRenderingContext2D, art: Artwork, level: Level
   text(ctx, entry.cleared ? "已过关" : "未过关", 394, y + 33, 30, entry.cleared ? INK : MUTED);
   drawCrowns(ctx, art, entry.bestCrowns, 394, y + 73, 36);
   text(ctx, "最高分", 580, y + 33, 26, MUTED);
-  text(ctx, entry.cleared ? entry.bestScore.toLocaleString("zh-CN") : "—", 580, y + 72, 30);
+  text(ctx, entry.cleared ? String(entry.bestScore) : "—" /* M2.8f G23: same plain digits as HUD and results */, 580, y + 72, 30);
 }
 
 function drawRequirements(ctx: CanvasRenderingContext2D, art: Artwork, progress: CampaignProgress) {
