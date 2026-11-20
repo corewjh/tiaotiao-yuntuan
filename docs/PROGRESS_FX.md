@@ -21,7 +21,8 @@
 | B2 云幕（F1 F16） | 完成 | 9665a50 | 269 | 3,482,961 |
 | B3 过场（F6 F7） | 完成 | dd39b31 | 272 | 3,484,970 |
 | B4 结算（F8 F11 F12 F13 F15 F17） | 完成 | dff4f63 | 278 | 3,489,933 |
-| B5 入场（F14 F18；G4 待确认） | F14、F18 完成，G4 暂停 | 见下 | 282 | 3,495,476 |
+| B5 入场（F14 F18） | 完成 | 1011af2 | 282 | 3,495,476 |
+| B5b G4 结果页点击冷却 | 完成 | 见下 | 282 | 3,495,680 |
 
 ## B1：演出 bug
 
@@ -125,3 +126,12 @@
 - **改动文件**：`scenes/entrance.ts`（新增）、`scenes/menu.ts`、`scenes/levelSelect.ts`、`scenes/resultFx.ts`、`index.ts`、`minigame/game.js`，新增 `tests/fxPolishB5.test.ts`（4 项）。
 - **验证**：282 项全部通过，旧测试一条都没改；typecheck、build、`git diff --check` 都通过。
 - 主包 3,495,476 B（本块 +5,543 B）。
+
+## B5b：G4 结果页点击冷却（需求方 2026-11-20 授权改写测试）
+
+- 在 `index.ts` 的 touchstart 里重新接上 `resultTapBlocked`：失败页和无尽结算出现后 400 ms 内（按渲染时间，不能跳过）的点击都忽略，防止掉落时连点二段跳点中「重玩 / 回选关 / 再来一局」。别的场景不受影响。
+- **改写的旧测试**：`tests/endlessScenes.test.ts`「the app starts an unlocked run with the selected character and retries its result with a new seed」。
+  - 原来：无尽结算一出现，就立刻 `click(241, 694)`（再来一局）；第二局结束后，立刻 `click(527, 694)`（回选关）。
+  - 现在：两次点击之前都先 `settle()`，跑 7 帧（420 ms），再点同样的坐标。后面的断言（重开时使用的角色和新种子、存档不变、回到选关后出现「无尽」）一条都没改。
+- **验证**：282 项全部通过；typecheck、build、`git diff --check` 都通过。
+- 主包 3,495,680 B（+204 B）。

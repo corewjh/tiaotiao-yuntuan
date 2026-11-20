@@ -41,7 +41,7 @@ import type { PowerHint } from "./scenes/powerHint.ts";
 import { drawPowerBanner, drawPowerGlow } from "./render/powerHint.ts";
 import { drawSoundSettings, soundBubbleIcon } from "./scenes/soundSettings.ts";
 import { playOverlays } from "./scenes/playOverlay.ts";
-import { ENTRANCE, pageSlide, panelPop, selectEntrance } from "./scenes/entrance.ts";
+import { ENTRANCE, pageSlide, panelPop, resultTapBlocked, selectEntrance } from "./scenes/entrance.ts";
 import { clearFxGradients } from "./render/celebration.ts";
 
 configureSharing();
@@ -414,6 +414,7 @@ function chooseStage(action: SelectAction) {
 platform.onTouchStart(({ changedTouches }) => {
   const pressedAt = Date.now();
   const active = activeScene();
+  if (resultTapBlocked(active, sceneAge)) return;
   entranceSkipped = true;
   pageFlip = null;
   if (active === "victory" && world) {

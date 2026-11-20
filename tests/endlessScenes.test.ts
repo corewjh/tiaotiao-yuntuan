@@ -130,10 +130,14 @@ test("the app starts an unlocked run with the selected character and retries its
     assert.ok(loadEndlessBest());
     assert.deepEqual(storage.get("campaignProgress.v1"), savedCampaign);
 
+    // M2.8f G4: result pages ignore taps for 400 ms, so wait 7 frames (420 ms) before each result tap.
+    const settle = () => { for (let i = 0; i < 7; i++) frame(); };
+    settle();
     click(241, 694);
     frame();
     assert.ok(rendered.includes("assets/atlas_chars.png"));
     finish();
+    settle();
     click(527, 694);
     frame();
     assert.ok(labels.includes("无尽"));

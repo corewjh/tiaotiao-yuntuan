@@ -6245,6 +6245,9 @@
   function logoBounce(time) {
     return 0.86 + 0.14 * easeOutBack(clamp01(time / ENTRANCE.title), 2.4);
   }
+  function resultTapBlocked(scene2, sceneAge2) {
+    return (scene2 === "gameover" || scene2 === "endlessResult") && sceneAge2 < ENTRANCE.cooldown;
+  }
   function clearButtonStyle(index, time, ready, readyAge, skipped) {
     const k = skipped ? 1 : clamp01((time - ENTRANCE.buttonDelay - index * ENTRANCE.buttonStagger) / ENTRANCE.button);
     const pop = readyAge < ENTRANCE.readyPop ? 1 + 0.06 * Math.sin(Math.PI * readyAge / ENTRANCE.readyPop) : 1;
@@ -7922,6 +7925,7 @@
   platform.onTouchStart(({ changedTouches }) => {
     const pressedAt = Date.now();
     const active = activeScene();
+    if (resultTapBlocked(active, sceneAge)) return;
     entranceSkipped = true;
     pageFlip = null;
     if (active === "victory" && world) {
