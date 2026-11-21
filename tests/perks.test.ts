@@ -31,9 +31,9 @@ test("perk definitions specify the layer values for all 12 upgrades and three fa
   }
 });
 
-test("offers open at 100, 250, 450, 700 and 1000 meters of highest feet height", () => {
+test("offers open at 100, 250, 450, 700, 950, 1200 and 1450 meters of highest feet height", () => {
   const run = new PerkRun(12);
-  for (const height of [1000, 2500, 4500, 7000, 10000]) {
+  for (const height of [1000, 2500, 4500, 7000, 9500, 12000, 14500]) {
     assert.equal(run.nextOfferHeight, height);
     run.observeHeight(height - 1);
     assert.deepEqual(run.offers, []);
@@ -59,6 +59,17 @@ test("crossing several perk thresholds in one tick opens one offer", () => {
   run.observeHeight(4501);
   assert.deepEqual(run.offers, []);
   assert.equal(run.nextOfferHeight, 7000);
+  assert.equal(openOffer(run).length, 3);
+});
+
+test("crossing several fixed-gap thresholds in one tick still opens one offer", () => {
+  const run = new PerkRun(12);
+  run.observeHeight(14501);
+  assert.equal(run.offers.length, 3);
+  takeOffer(run);
+  run.observeHeight(14501);
+  assert.deepEqual(run.offers, []);
+  assert.equal(run.nextOfferHeight, 17000);
   assert.equal(openOffer(run).length, 3);
 });
 

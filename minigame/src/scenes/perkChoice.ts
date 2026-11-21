@@ -55,7 +55,7 @@ function perkCopy(perks: Readonly<PerkRun>, id: PerkId): { effect: string; cost?
     case "ringCore": return { effect: "满分区 变宽一档" };
     case "bounty": return { effect: `撞怪分 ×${before} → ×${after}` };
     case "frenzy": return { effect: `结算 ×${before} → ×${after}`, cost: `受伤扣星 ×${PERKS.frenzyMedalLossMultiplier}` };
-    case "allIn": return { effect: `${change} 次抵伤`, cost: "清空持有星星" };
+    case "allIn": return { effect: `${change} 次抵伤`, cost: "清空本局持有星星" };
   }
 }
 
@@ -73,6 +73,7 @@ export function drawPerkChoice(ctx: CanvasRenderingContext2D, art: Artwork, perk
     const effectSize = id === "spring" || id === "invTime" || id === "airJump" ? 18 : 21;
     text(ctx, effect, x, 569, effectSize, "#414b74");
     if (cost) text(ctx, cost, x, 599, 18, "#9a344d");
+    if (id === "allIn") text(ctx, "不影响钱包", x, 617, 16, "#414b74");
   });
   if (hasTicket) {
     const enabled = perks.canReroll;

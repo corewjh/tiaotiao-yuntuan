@@ -126,6 +126,36 @@ test("the app purchases and equips cosmetics, persists character and item purcha
     frame();
     assert.ok(labels.includes("选择开局卡（持有 1）"));
     assert.deepEqual(storage.get("shopItems"), { starter: 1, reroll: 1 });
+
+    await t.test("choosing All In clears run stars and leaves the saved wallet untouched through settlement", t => {
+      // Both seeds offer All In first. Avoid repeating the previous run's seed.
+      const seed = running.endless!.seed === 18 ? 20 : 18;
+      t.mock.method(Math, "random", () => seed / 2 ** 32);
+      const cardLabels = new Map<string, { x: number; y: number }>();
+      t.mock.method(ctx, "fillText", (label: string, x: number, y: number) => { cardLabels.set(label, { x, y }); });
+      const savedWallet = structuredClone(storage.get("starWallet"));
+      const writesBeforeChoice = walletWrites;
+
+      click(527, 696);
+      running.medals = 35;
+      frame();
+      assert.ok(cardLabels.has("清空本局持有星星"));
+      const note = cardLabels.get("不影响钱包");
+      assert.ok(note);
+      click(note.x, note.y);
+      assert.equal(running.endless!.perks!.layer("allIn"), 1);
+      assert.equal(running.medals, 0);
+      assert.deepEqual(storage.get("starWallet"), savedWallet);
+      assert.equal(walletWrites, writesBeforeChoice);
+
+      running.player.state = "dead";
+      running.player.y = 100000;
+      running.player.vy = FALL_CAP;
+      for (let i = 0; i < 9; i++) frame();
+      assert.ok(cardLabels.has("无尽结算"));
+      assert.deepEqual(storage.get("starWallet"), savedWallet);
+      assert.equal(walletWrites, writesBeforeChoice);
+    });
   } finally {
     Reflect.deleteProperty(globalThis, "wx");
     Reflect.deleteProperty(globalThis, "requestAnimationFrame");
