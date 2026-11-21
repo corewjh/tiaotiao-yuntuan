@@ -170,3 +170,9 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 - `wind_tuft.png` · 52 × 32 px · 3,123 B
 - `wind_leaf_mint.png` · 46 × 37 px · 2,823 B
 - `wind_leaf_gold.png` · 40 × 28 px · 2,462 B
+
+### M3.1 第二次试玩 · 追身落雷
+
+`subpkg_side1/atlas_boss_thunder_cloud.png` 收录 `side_bolt_0`、`side_bolt_1`、`side_bolt_2`，分别逐像素复制自 `subpkg_boss/atlas_boss_shared.png` 的 `boss_shot_lightning_0..2`。每帧 138 × 138 px，锚点 (69, 69)。合图 828 × 562 px、283,024 B（增加 48,249 B）；图集 JSON 2,176 B。
+
+逐帧 RGBA 已与源图比对。单帧裁出后以优化 PNG 编码的参考大小为 `side_bolt_0` 13,822 B、`side_bolt_1` 17,555 B、`side_bolt_2` 15,417 B。发布包只存合图；PNG 与 JSON 共增加 48,796 B。

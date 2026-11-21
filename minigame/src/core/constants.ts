@@ -59,7 +59,10 @@ export const WEATHER = {
   sun: { exposureTicks: 51, meltTicks: 17 },
   wind: { interval: 120, duration: 40, warningTicks: 25, speed: 1.2 },
   lightning: { interval: 75, warningTicks: 20, springTicks: 68, flickerTicks: 20 },
-  bossRain: { minWait: 32, maxWait: 80, warningTicks: 16 },
+  bossRain: { minWait: 24, maxWait: 56, warningTicks: 16, spread: 48 },
+  bossWind: { secondTick: 20, lowerOffset: 60 },
+  bossBolt: { interval: 90, warningTicks: 24, radiusPx: 20 },
+  bossGrace: 30,
 } as const;
 export const PATROL_SPEED = 1; // B6, c.java:79–99, including the turn after crossing an endpoint.
 export const PATROL_ABOVE_PX = 65; // B6, c.java:63–71.

@@ -92,7 +92,10 @@
     sun: { exposureTicks: 51, meltTicks: 17 },
     wind: { interval: 120, duration: 40, warningTicks: 25, speed: 1.2 },
     lightning: { interval: 75, warningTicks: 20, springTicks: 68, flickerTicks: 20 },
-    bossRain: { minWait: 32, maxWait: 80, warningTicks: 16 }
+    bossRain: { minWait: 24, maxWait: 56, warningTicks: 16, spread: 48 },
+    bossWind: { secondTick: 20, lowerOffset: 60 },
+    bossBolt: { interval: 90, warningTicks: 24, radiusPx: 20 },
+    bossGrace: 30
   };
   var PATROL_SPEED = 1;
   var PATROL_ABOVE_PX = 65;
@@ -2722,11 +2725,26 @@
       return this.motion.step();
     }
   };
+  var PhaseWeather = class extends Weather {
+    constructor() {
+      super(...arguments);
+      this.remaining = WEATHER.bossGrace;
+    }
+    step(objects, camera, random, playerY = camera + VIEW) {
+      if (this.remaining > 0) {
+        this.remaining--;
+        return;
+      }
+      super.step(objects, camera, random, playerY);
+    }
+  };
   var ThunderCloud = class extends HorizontalBoss {
     constructor(difficulty2 = "normal") {
       super("thunder_cloud", 48, difficulty2);
       this.activePhase = 0;
       this.rainTimer = null;
+      this.boltX = 0;
+      this.boltAge = -1;
     }
     get phaseNumber() {
       if (this.hp <= 0) return 0;
@@ -2741,16 +2759,17 @@
       const phase = this.phaseNumber;
       if (phase === this.activePhase) return;
       (_a6 = world2.weather) == null ? void 0 : _a6.stop();
-      world2.weather = phase ? new Weather({ mode: phase === 1 ? "rain" : phase === 2 ? "wind" : "lightning" }) : null;
+      world2.weather = phase ? new PhaseWeather({ mode: phase === 1 ? "rain" : phase === 2 ? "wind" : "lightning" }) : null;
       this.activePhase = phase;
+      this.boltAge = -1;
       this.rainTimer = null;
       this.play("idle");
     }
     onPatrol(world2) {
-      var _a6;
-      if (this.activePhase !== 1) return;
+      var _a6, _b6;
+      if (this.activePhase !== 1 || !((_a6 = world2.weather) == null ? void 0 : _a6.tick)) return;
       const { minWait, maxWait, warningTicks } = WEATHER.bossRain;
-      (_a6 = this.rainTimer) != null ? _a6 : this.rainTimer = randomInt(world2.random, this.wait(minWait), this.wait(maxWait)) + warningTicks;
+      (_b6 = this.rainTimer) != null ? _b6 : this.rainTimer = randomInt(world2.random, this.wait(minWait), this.wait(maxWait)) + warningTicks;
       if (--this.rainTimer === warningTicks) this.play("attack");
     }
     update(world2) {
@@ -2758,18 +2777,41 @@
       this.updateProjectiles(world2);
       super.update(world2);
       if (this.rainTimer === 0) {
-        this.projectiles.push(new WeatherShot(this.x, this.y, 0, this.difficulty));
+        for (const offset of [0, -WEATHER.bossRain.spread, WEATHER.bossRain.spread]) {
+          this.projectiles.push(new WeatherShot(this.x + offset, this.y, 0, this.difficulty));
+        }
         this.rainTimer = null;
         this.play("idle");
       }
       const weather = world2.weather;
+      if (this.activePhase === 3 && weather && weather.tick > 0) {
+        if (weather.tick % this.wait(WEATHER.bossBolt.interval) === 0) {
+          this.boltX = world2.player.x;
+          this.boltAge = 0;
+        } else if (this.boltAge >= 0) {
+          this.boltAge++;
+          if (this.boltAge >= WEATHER.bossBolt.warningTicks + LIGHTNING_ANIMATION.frames * LIGHTNING_ANIMATION.ticks_per_frame) {
+            this.boltAge = -1;
+          }
+        }
+      }
       if (this.activePhase !== 2 || !(weather == null ? void 0 : weather.gust)) return;
       const tick = weather.tick % WEATHER.wind.interval;
       if (tick === WEATHER.wind.interval - WEATHER.wind.warningTicks) this.play("attack");
-      else if (tick === 0 && !weather.gust.warning) {
-        this.projectiles.push(new WeatherShot(this.x, this.y, weather.gust.direction, this.difficulty));
+      else if (!weather.gust.warning && (tick === 0 || tick === WEATHER.bossWind.secondTick)) {
+        const y = this.y + (tick === 0 ? 0 : WEATHER.bossWind.lowerOffset);
+        this.projectiles.push(new WeatherShot(this.x, y, weather.gust.direction, this.difficulty));
         this.play("idle");
       }
+    }
+    collide(world2) {
+      if (super.collide(world2)) return true;
+      const player = world2.player;
+      if (this.boltAge !== WEATHER.bossBolt.warningTicks || !this.canReceiveContact(player)) return false;
+      const distance = Math.abs(player.x - this.boltX) * BOSS_PIXELS_X;
+      if (distance > WEATHER.bossBolt.radiusPx * DIFFICULTY[this.difficulty].hazardBox) return false;
+      hurt(world2);
+      return true;
     }
     onHit(world2) {
       this.syncWeather(world2);
@@ -7111,6 +7153,30 @@
     if (!boss.exited) {
       const bx = x(boss.px, boss.x);
       const by = y(boss.py, boss.y);
+      if (boss instanceof ThunderCloud && boss.boltAge >= 0) {
+        const column = boss.boltX * DESIGN_WIDTH / VIEW;
+        const floor = DESIGN_HEIGHT - 12;
+        const elapsed = boss.boltAge - WEATHER.bossBolt.warningTicks;
+        if (elapsed < 0) {
+          ctx2.save();
+          ctx2.strokeStyle = "#fff1a6";
+          ctx2.lineWidth = 3;
+          ctx2.globalAlpha *= 0.55 + 0.4 * Math.sin(boss.boltAge * 0.7) ** 2;
+          ctx2.setLineDash([10, 8]);
+          ctx2.beginPath();
+          ctx2.moveTo(column, 0);
+          for (let i = 1; i <= 16; i++) ctx2.lineTo(column + (i % 2 ? 6 : -6), floor * i / 16);
+          ctx2.stroke();
+          ctx2.setLineDash([]);
+          ctx2.beginPath();
+          ctx2.ellipse(column, floor, 34, 8, 0, 0, Math.PI * 2);
+          ctx2.stroke();
+          ctx2.restore();
+        } else {
+          const frame2 = Math.floor(elapsed / LIGHTNING_ANIMATION.ticks_per_frame);
+          art2.sprite(ctx2, `side_bolt_${frame2}`, column, DESIGN_HEIGHT / 2, 110, DESIGN_HEIGHT);
+        }
+      }
       if (boss instanceof ThunderCloud && boss.rainWarning) art2.sprite(ctx2, "boss_shot_raindrop_0", bx, by + 18, 34);
       art2.sprite(ctx2, `boss_${boss.id}_${bodyFrame(boss)}`, bx, by, void 0, void 0, boss.flashing);
       drawAppendages(ctx2, art2, boss, bx, by);

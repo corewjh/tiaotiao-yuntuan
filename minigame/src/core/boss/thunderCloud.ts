@@ -1,6 +1,8 @@
 import { DIFFICULTY, VIEW, WEATHER } from "../constants.ts";
 import type { Difficulty, World } from "../types.ts";
 import { Weather } from "../weather.ts";
+import { hurt } from "../collide.ts";
+import { BOSS_PIXELS_X, LIGHTNING_ANIMATION } from "./animation.ts";
 import { HorizontalBoss } from "./horizontalBoss.ts";
 import { randomInt } from "./motion.ts";
 import { LIGHTNING_RADIUS, LIGHTNING_SPEED, Projectile } from "./projectile.ts";
@@ -22,9 +24,21 @@ class WeatherShot extends Projectile {
   protected update() { return this.motion.step(); }
 }
 
+// World steps weather before the Boss. Hold this phase's clock at zero during the transition.
+class PhaseWeather extends Weather {
+  private remaining: number = WEATHER.bossGrace;
+  override step(objects: Parameters<Weather["step"]>[0], camera: number, random: () => number, playerY = camera + VIEW) {
+    if (this.remaining > 0) { this.remaining--; return; }
+    super.step(objects, camera, random, playerY);
+  }
+}
+
 export class ThunderCloud extends HorizontalBoss {
   private activePhase = 0;
   private rainTimer: number | null = null;
+
+  boltX = 0;
+  boltAge = -1;
 
   constructor(difficulty: Difficulty = "normal") { super("thunder_cloud", 48, difficulty); }
 
@@ -42,14 +56,15 @@ export class ThunderCloud extends HorizontalBoss {
     const phase = this.phaseNumber;
     if (phase === this.activePhase) return;
     world.weather?.stop();
-    world.weather = phase ? new Weather({ mode: phase === 1 ? "rain" : phase === 2 ? "wind" : "lightning" }) : null;
+    world.weather = phase ? new PhaseWeather({ mode: phase === 1 ? "rain" : phase === 2 ? "wind" : "lightning" }) : null;
     this.activePhase = phase;
+    this.boltAge = -1;
     this.rainTimer = null;
     this.play("idle");
   }
 
   protected onPatrol(world: World) {
-    if (this.activePhase !== 1) return;
+    if (this.activePhase !== 1 || !world.weather?.tick) return;
     const { minWait, maxWait, warningTicks } = WEATHER.bossRain;
     this.rainTimer ??= randomInt(world.random, this.wait(minWait), this.wait(maxWait)) + warningTicks;
     if (--this.rainTimer === warningTicks) this.play("attack");
@@ -60,18 +75,42 @@ export class ThunderCloud extends HorizontalBoss {
     this.updateProjectiles(world);
     super.update(world);
     if (this.rainTimer === 0) {
-      this.projectiles.push(new WeatherShot(this.x, this.y, 0, this.difficulty));
+      for (const offset of [0, -WEATHER.bossRain.spread, WEATHER.bossRain.spread]) {
+        this.projectiles.push(new WeatherShot(this.x + offset, this.y, 0, this.difficulty));
+      }
       this.rainTimer = null;
       this.play("idle");
     }
     const weather = world.weather;
+    if (this.activePhase === 3 && weather && weather.tick > 0) {
+      if (weather.tick % this.wait(WEATHER.bossBolt.interval) === 0) {
+        this.boltX = world.player.x;
+        this.boltAge = 0;
+      } else if (this.boltAge >= 0) {
+        this.boltAge++;
+        if (this.boltAge >= WEATHER.bossBolt.warningTicks + LIGHTNING_ANIMATION.frames * LIGHTNING_ANIMATION.ticks_per_frame) {
+          this.boltAge = -1;
+        }
+      }
+    }
     if (this.activePhase !== 2 || !weather?.gust) return;
     const tick = weather.tick % WEATHER.wind.interval;
     if (tick === WEATHER.wind.interval - WEATHER.wind.warningTicks) this.play("attack");
-    else if (tick === 0 && !weather.gust.warning) {
-      this.projectiles.push(new WeatherShot(this.x, this.y, weather.gust.direction, this.difficulty));
+    else if (!weather.gust.warning && (tick === 0 || tick === WEATHER.bossWind.secondTick)) {
+      const y = this.y + (tick === 0 ? 0 : WEATHER.bossWind.lowerOffset);
+      this.projectiles.push(new WeatherShot(this.x, y, weather.gust.direction, this.difficulty));
       this.play("idle");
     }
+  }
+
+  protected override collide(world: World) {
+    if (super.collide(world)) return true;
+    const player = world.player;
+    if (this.boltAge !== WEATHER.bossBolt.warningTicks || !this.canReceiveContact(player)) return false;
+    const distance = Math.abs(player.x - this.boltX) * BOSS_PIXELS_X;
+    if (distance > WEATHER.bossBolt.radiusPx * DIFFICULTY[this.difficulty].hazardBox) return false;
+    hurt(world);
+    return true;
   }
 
   protected onHit(world: World) { this.syncWeather(world); }
