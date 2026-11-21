@@ -286,6 +286,15 @@
   var IMPACT_ANIMATION = boss_anim_default.projectiles.impact;
   var LIGHTNING_ANIMATION = boss_anim_default.projectiles.lightning_ball;
   var BUBBLE_ANIMATION = boss_anim_default.projectiles.heart_bubble;
+  var thunderCloud = {
+    actions: {
+      idle: { loop: true, steps: [[0, 1]] },
+      attack: { loop: true, steps: [[1, 1]] },
+      hurt: { loop: true, steps: [[2, 1]] }
+    },
+    frames: [{ boxes: [[[-27, -41, 39, 40]]] }, { boxes: [[[-27, -42, 38, 41]]] }, { boxes: [] }],
+    groups: { 0: "body" }
+  };
   var BossAnimation = class _BossAnimation {
     constructor(animation, firstAction) {
       this.stepIndex = 0;
@@ -295,7 +304,7 @@
       this.action = firstAction;
     }
     static body(id, action) {
-      return new _BossAnimation(boss_anim_default.bosses[id === "thunder_cloud" ? "gloom_cloud" : id], action);
+      return new _BossAnimation(id === "thunder_cloud" ? thunderCloud : boss_anim_default.bosses[id], action);
     }
     static lotusVine(action) {
       return new _BossAnimation(boss_anim_default.bosses.lotus_bell.overlay, action);
@@ -783,14 +792,14 @@
   var START_LOCK_TICKS = 12;
   var PANEL_LOCK_TICKS = 6;
   var CAPTION_FADE_TICKS = 8;
-  function beginStory(id, startedAt = 0) {
-    return { id, panel: 0, ticks: 0, panelStartedAt: 0, startedAt };
+  function beginStory(id, startedAt = 0, line) {
+    return { id, panel: 0, ticks: 0, panelStartedAt: 0, startedAt, ...line && { line } };
   }
   function advanceStory(story2, skip, pressedAt = story2.startedAt) {
     if (pressedAt < story2.startedAt) return "ignored";
     if (skip) return "finished";
     if (story2.ticks < START_LOCK_TICKS || story2.ticks - story2.panelStartedAt < PANEL_LOCK_TICKS) return "ignored";
-    if (STORIES[story2.id].type === "banner" || story2.panel === STORIES[story2.id].lines.length - 1) {
+    if (story2.id === null || STORIES[story2.id].type === "banner" || story2.panel === STORIES[story2.id].lines.length - 1) {
       return "finished";
     }
     story2.panel++;
@@ -6882,6 +6891,9 @@
     background(ctx2, name, x, y, w, h) {
       ctx2.drawImage(this.backgrounds.get(name), x, y, w, h);
     }
+    sideStoryImage() {
+      return this.backgrounds.get("weather");
+    }
     cover(ctx2, name, width, height) {
       const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
       const w = DESIGN_WIDTH * scale;
@@ -7077,45 +7089,12 @@
     if (!boss.exited) {
       const bx = x(boss.px, boss.x);
       const by = y(boss.py, boss.y);
-      if (boss instanceof ThunderCloud && boss.rainWarning) {
-        ctx2.save();
-        ctx2.strokeStyle = "#5370af";
-        ctx2.lineWidth = 6;
-        ctx2.beginPath();
-        ctx2.moveTo(bx - 15, by + 20);
-        ctx2.lineTo(bx, by + 36);
-        ctx2.lineTo(bx + 15, by + 20);
-        ctx2.stroke();
-        ctx2.restore();
-      }
+      if (boss instanceof ThunderCloud && boss.rainWarning) art2.sprite(ctx2, "boss_shot_raindrop_0", bx, by + 18, 34);
       art2.sprite(ctx2, `boss_${boss.id}_${bodyFrame(boss)}`, bx, by, void 0, void 0, boss.flashing);
       drawAppendages(ctx2, art2, boss, bx, by);
     }
     for (const shot of boss.projectiles) {
-      const sx = x(shot.px, shot.x), sy = y(shot.py, shot.y);
-      if (shot.kind === "raindrop" || shot.kind === "whirlwind") {
-        ctx2.save();
-        ctx2.translate(sx, sy);
-        ctx2.beginPath();
-        if (shot.kind === "raindrop") {
-          ctx2.moveTo(0, -31);
-          ctx2.bezierCurveTo(-8, -14, -32, 8, -14, 22);
-          ctx2.bezierCurveTo(2, 38, 37, 19, 12, -11);
-          ctx2.closePath();
-          ctx2.fillStyle = "#76cde9";
-          ctx2.fill();
-        } else {
-          ctx2.moveTo(-24, -25);
-          ctx2.bezierCurveTo(52, -33, 54, -9, -20, -5);
-          ctx2.bezierCurveTo(-45, 2, -16, 16, 17, 12);
-          ctx2.quadraticCurveTo(29, 25, -6, 28);
-        }
-        ctx2.lineCap = "round";
-        ctx2.lineWidth = 6;
-        ctx2.strokeStyle = shot.kind === "raindrop" ? "#25477b" : "#4c5399";
-        ctx2.stroke();
-        ctx2.restore();
-      } else art2.sprite(ctx2, `boss_shot_${shot.kind}_${shot.frame}`, sx, sy);
+      art2.sprite(ctx2, `boss_shot_${shot.kind}_${shot.frame}`, x(shot.px, shot.x), y(shot.py, shot.y));
     }
     for (const impact of boss.impacts) {
       const frame2 = Math.floor(impact.age / IMPACT_ANIMATION.ticks_per_frame);
@@ -7125,18 +7104,6 @@
   function drawBossHealth(ctx2, art2, boss) {
     const x = DESIGN_WIDTH / 2;
     const y = 140;
-    if (boss.id === "thunder_cloud") {
-      ctx2.fillStyle = "rgba(31,33,79,0.9)";
-      ctx2.fillRect(x - 152, y - 30, 304, 60);
-      ctx2.fillStyle = "#ffd766";
-      ctx2.fillRect(x - 140, y + 5, 280 * boss.hp / boss.maxHp, 12);
-      ctx2.font = "bold 23px sans-serif";
-      ctx2.textAlign = "center";
-      ctx2.textBaseline = "middle";
-      ctx2.fillStyle = "#fff";
-      ctx2.fillText("\u96F7\u96E8\u4E91\u7CBE", x, y - 11);
-      return;
-    }
     const scale = 0.76;
     art2.sprite(ctx2, "ui_boss_hp_track", x, y, 410 * scale, 125 * scale, boss.flashing);
     art2.sprite(ctx2, "ui_boss_hp_icon", x - 195 * scale, y, 61 * scale, 45 * scale, boss.flashing);
@@ -8032,14 +7999,15 @@
     }
   }
   function drawSky(ctx2, art2, world2, tone, alpha, width, height, originY, sideStage) {
+    const scale = width / DESIGN_WIDTH;
+    const tile = DESIGN_HEIGHT * scale;
     if (sideStage !== void 0) {
       art2.cover(ctx2, "weather", width, height);
       ctx2.fillStyle = ["#4254902e", "#fff0a34a", "#75e3dc29", "#4a35633b"][sideStage - 1];
       ctx2.fillRect(0, 0, width, height);
+      drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
       return;
     }
-    const scale = width / DESIGN_WIDTH;
-    const tile = DESIGN_HEIGHT * scale;
     const camera = tween(world2.previousCamera, world2.camera, alpha) * SY2 * scale;
     const sky = -wrap(camera * 0.18 - originY, tile);
     const clouds = -wrap(camera * 0.43 - originY, tile);
@@ -9710,7 +9678,7 @@
       text(ctx2, "\u52A0\u8F7D\u4E2D\u2026", area.x + area.width / 2, area.y + area.height / 2, 20, "#ffffff");
       return;
     }
-    const story2 = STORIES[playback.id];
+    const story2 = playback.id === null ? { type: "banner", lines: [playback.line] } : STORIES[playback.id];
     const comic = story2.type === "comic";
     const box = comic ? storyImageBox(area, true) : storyBannerLayout(area, skip);
     if (comic) ctx2.drawImage(image2, box.x, box.y, box.width, COMIC_HEIGHT * box.scale);
@@ -9731,6 +9699,7 @@
         }
       }
     } else {
+      if (playback.id === null) art2.sprite(ctx2, "boss_thunder_cloud_idle", IMAGE_WIDTH / 2, 251, 315);
       const { fontSize, lineHeight, textTop, panel } = storyBannerLayout(area, skip);
       const panelTop = BANNER_VISIBLE + 16;
       art2.panel(ctx2, 0, panelTop, IMAGE_WIDTH, panel.height / box.scale, "ui_panel");
@@ -10173,7 +10142,7 @@
   }
 
   // minigame/src/scenes/side1.ts
-  var LABELS = ["\u96E8", "\u70C8\u65E5", "\u98CE\u4E0E\u96F7", "\u96F7\u96E8\u4E91\u7CBE"];
+  var LABELS = ["\u96E8", "\u70C8\u65E5", "\u98CE\u4E0E\u96F7", "\u96F7\u96E8\u4E91"];
   var BACK4 = { x: 250, y: 778, w: 268, h: 74 };
   var BUY = { x: 164, y: 506, w: 440, h: 90 };
   var rowBox2 = (index) => ({ x: 98, y: 284 + 116 * index, w: 572, h: 98 });
@@ -10370,13 +10339,23 @@
     var _a6, _b6, _c;
     return layoutEndlessHud((_c = (_b6 = (_a6 = stage == null ? void 0 : stage.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0, screen.pause, screen.capsuleBounds);
   }
-  function showStory(id, image2) {
+  function showStory(id, image2, line) {
     return new Promise((complete) => {
       scene = "story";
-      story = { playback: beginStory(id, Date.now()), image: image2, complete };
+      story = { playback: beginStory(id, Date.now(), line), image: image2, complete };
       previousTime = void 0;
       accumulator = 0;
     });
+  }
+  function showSideBossLine(index, resume) {
+    var _a6;
+    const line = (_a6 = sideLevel == null ? void 0 : sideLevel.bossLines) == null ? void 0 : _a6[index];
+    if (!line) return false;
+    controls.reset();
+    void showStory(null, art.sideStoryImage(), line).then(() => {
+      scene = resume;
+    });
+    return true;
   }
   function clickStory(skip, pressedAt = Date.now()) {
     if (!story) return;
@@ -11265,6 +11244,7 @@
         stepPlay(world, controls, victory !== null);
         const fighting = ((_c = world.arena) == null ? void 0 : _c.phase) === "fight";
         if (!sideLevel && fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
+        if (!wasFighting && fighting && world.session.bossHp === null && showSideBossLine(0, "playing")) break;
         if (world.endless && world.endless.world !== previousEndlessWorld) {
           void audio.setMusic(musicForWorld(world.endless.world));
         }
@@ -11300,6 +11280,7 @@
       victory = null;
       victoryStill = null;
       if (resultFx) resultFx.cloudEntrance = true;
+      showSideBossLine(1, "clear");
     }
     if (scene === "clear" && (world == null ? void 0 : world.settlement) && resultFx && !victory) {
       for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);

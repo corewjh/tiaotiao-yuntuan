@@ -134,15 +134,15 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 
 ### 4.10 外传 1「天气」（M3.1）
 
-背景与雷雨云精由内置 ImageGen 参考 `art/style/icon_1024.png` 生成。提示词见 `art/prompts.json` 的 `m31Weather`，裁切与打包脚本为 `tools/process_side1_art.py`，素材总览为 `art/contact_sheet_m3.1.jpg`。四关使用同一张天空图并由 Canvas 调色，雨丝、阳光、风线、闪电与云变色也由 Canvas 绘制。
+背景及雷雨云一家由内置 ImageGen 参考 `art/style/icon_1024.png` 生成。雷雨云与两种弹另参考项目内阿闷及主线 Boss 弹，提示词见 `art/prompts.json` 的 `m31Weather`，裁切与打包脚本为 `tools/process_side1_art.py`。四关使用同一张天空图并由 Canvas 调色，雨丝、阳光、风线、闪电与云变色也由 Canvas 绘制。
 
 以下运行时文件全部位于 `minigame/subpkg_side1/`。
 
 | 文件 | 规格 | 大小（字节） |
 |---|---|---:|
 | `bg_weather_sky.jpg` | 768 × 1024 雨云天空 | 37,271 |
-| `atlas_boss_thunder_cloud.png` | 612 × 156 透明图集，待机、蓄力、受击各一帧 | 88,649 |
-| `atlas_boss_thunder_cloud.json` | 三帧矩形与锚点 | 683 |
+| `atlas_boss_thunder_cloud.png` | 828 × 420，雷雨云三个动作、雨滴弹、小旋风及复用的主线血条 | 234,775 |
+| `atlas_boss_thunder_cloud.json` | 八帧矩形与锚点 | 1,629 |
 | `bgm_weather.mp3` | 原创 64 秒循环，立体声 44.1 kHz、128 kbps | 1,024,878 |
 | `plat_thin.png` | 144 × 56，薄云及透明云絮 | 8,161 |
 

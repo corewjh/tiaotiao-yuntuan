@@ -11,6 +11,7 @@ export interface SideLevel {
   kind: "climb" | "boss";
   rows: number[][];
   weather?: WeatherOptions;
+  bossLines?: readonly [string, string];
 }
 
 function readLevels() {

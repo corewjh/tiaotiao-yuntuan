@@ -110,6 +110,8 @@ export class Artwork {
     ctx.drawImage(this.backgrounds.get(name)!, x, y, w, h);
   }
 
+  sideStoryImage() { return this.backgrounds.get("weather")!; }
+
   cover(ctx: CanvasRenderingContext2D, name: Background, width: number, height: number) {
     const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
     const w = DESIGN_WIDTH * scale;

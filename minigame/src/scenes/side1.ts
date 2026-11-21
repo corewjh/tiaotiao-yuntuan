@@ -3,7 +3,7 @@ import { SIDE1_IDS, SIDE1_UNLOCK_PRICE } from "../core/sideProgress.ts";
 import type { Artwork } from "../render/artwork.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 
-const LABELS = ["雨", "烈日", "风与雷", "雷雨云精"] as const;
+const LABELS = ["雨", "烈日", "风与雷", "雷雨云"] as const;
 const BACK = { x: 250, y: 778, w: 268, h: 74 };
 const BUY = { x: 164, y: 506, w: 440, h: 90 };
 const rowBox = (index: number) => ({ x: 98, y: 284 + 116 * index, w: 572, h: 98 });

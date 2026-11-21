@@ -60,7 +60,7 @@ export function drawStory(ctx: CanvasRenderingContext2D, art: Artwork, area: Sto
     return;
   }
 
-  const story = STORIES[playback.id];
+  const story = playback.id === null ? { type: "banner", lines: [playback.line!] } : STORIES[playback.id];
   const comic = story.type === "comic";
   const box = comic ? storyImageBox(area, true) : storyBannerLayout(area, skip);
   if (comic) ctx.drawImage(image, box.x, box.y, box.width, COMIC_HEIGHT * box.scale);
@@ -81,6 +81,7 @@ export function drawStory(ctx: CanvasRenderingContext2D, art: Artwork, area: Sto
       }
     }
   } else {
+    if (playback.id === null) art.sprite(ctx, "boss_thunder_cloud_idle", IMAGE_WIDTH / 2, 251, 315);
     const { fontSize, lineHeight, textTop, panel } = storyBannerLayout(area, skip);
     const panelTop = BANNER_VISIBLE + 16;
     art.panel(ctx, 0, panelTop, IMAGE_WIDTH, panel.height / box.scale, "ui_panel");

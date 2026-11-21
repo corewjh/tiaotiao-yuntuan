@@ -18,6 +18,16 @@ interface AnimationData {
   frames: readonly { boxes: readonly (readonly (readonly number[])[])[] }[];
   groups: Record<string, string>;
 }
+// Independent side-boss poses. Keep the approved contact rectangles while replacing the animation data.
+const thunderCloud: AnimationData = {
+  actions: {
+    idle: { loop: true, steps: [[0, 1]] },
+    attack: { loop: true, steps: [[1, 1]] },
+    hurt: { loop: true, steps: [[2, 1]] },
+  },
+  frames: [{ boxes: [[[-27, -41, 39, 40]]] }, { boxes: [[[-27, -42, 38, 41]]] }, { boxes: [] }],
+  groups: { 0: "body" },
+};
 export interface BossBox {
   kind: BoxKind;
   x: number;
@@ -39,7 +49,7 @@ export class BossAnimation {
   }
 
   static body(id: BossId, action: string) {
-    return new BossAnimation(data.bosses[id === "thunder_cloud" ? "gloom_cloud" : id], action);
+    return new BossAnimation(id === "thunder_cloud" ? thunderCloud : data.bosses[id], action);
   }
 
   static lotusVine(action: string) {

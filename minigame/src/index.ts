@@ -201,13 +201,21 @@ function endlessHudFor(stage: Readonly<World> | null) {
   return layoutEndlessHud(stage?.endless?.perks?.build.length ?? 0, screen.pause, screen.capsuleBounds);
 }
 
-function showStory(id: StoryId, image: HTMLImageElement) {
+function showStory(id: StoryId | null, image: HTMLImageElement, line?: string) {
   return new Promise<void>(complete => {
     scene = "story";
-    story = { playback: beginStory(id, Date.now()), image, complete };
+    story = { playback: beginStory(id, Date.now(), line), image, complete };
     previousTime = undefined;
     accumulator = 0;
   });
+}
+
+function showSideBossLine(index: 0 | 1, resume: Scene) {
+  const line = sideLevel?.bossLines?.[index];
+  if (!line) return false;
+  controls.reset();
+  void showStory(null, art.sideStoryImage(), line).then(() => { scene = resume; });
+  return true;
 }
 
 function clickStory(skip: boolean, pressedAt = Date.now()) {
@@ -1008,6 +1016,7 @@ function frame(now: number) {
       stepPlay(world, controls, victory !== null);
       const fighting = world.arena?.phase === "fight";
       if (!sideLevel && fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
+      if (!wasFighting && fighting && world.session.bossHp === null && showSideBossLine(0, "playing")) break;
       if (world.endless && world.endless.world !== previousEndlessWorld) {
         void audio.setMusic(musicForWorld(world.endless.world));
       }
@@ -1041,6 +1050,7 @@ function frame(now: number) {
     victory = null;
     victoryStill = null;
     if (resultFx) resultFx.cloudEntrance = true;
+    showSideBossLine(1, "clear");
   }
   if (scene === "clear" && world?.settlement && resultFx && !victory) {
     for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);

@@ -394,14 +394,15 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
 
 export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, tone: Tone,
                         alpha: number, width: number, height: number, originY: number, sideStage?: number) {
+  const scale = width / DESIGN_WIDTH;
+  const tile = DESIGN_HEIGHT * scale;
   if (sideStage !== undefined) {
     art.cover(ctx, "weather", width, height);
     ctx.fillStyle = ["#4254902e", "#fff0a34a", "#75e3dc29", "#4a35633b"][sideStage - 1];
     ctx.fillRect(0, 0, width, height);
+    drawArenaSky(ctx, world.arena, world.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
     return;
   }
-  const scale = width / DESIGN_WIDTH;
-  const tile = DESIGN_HEIGHT * scale;
   const camera = tween(world.previousCamera, world.camera, alpha) * SY * scale;
   const sky = -wrap(camera * 0.18 - originY, tile);
   const clouds = -wrap(camera * 0.43 - originY, tile);

@@ -119,6 +119,7 @@ function buildStage(recipe: typeof RECIPES[number], index: number): SideLevel {
     id: 101 + index, stage: index + 1, kind: boss ? "boss" : "climb",
     rows: rows.sort((a, b) => b[1] - a[1]),
     ...(mode && { weather: { mode, aboveY } }),
+    ...(boss && { bossLines: ["雷雨云：听说有人欺负我家阿闷？", "雷雨云：原来是阿闷先捣乱……雨停了。"] }),
   };
   // Fill the boss approach by itself so automatic ascent cannot invalidate its 100-star minimum.
   return applyOverlay(level, designLevelStars(boss ? bossApproach(level) : level, STAR_SPACING));

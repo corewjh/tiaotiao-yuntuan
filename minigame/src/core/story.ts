@@ -68,22 +68,23 @@ const PANEL_LOCK_TICKS = 6;
 const CAPTION_FADE_TICKS = 8;
 
 export interface StoryPlayback {
-  id: StoryId;
+  id: StoryId | null;
+  line?: string;
   panel: number;
   ticks: number;
   panelStartedAt: number;
   startedAt: number;
 }
 
-export function beginStory(id: StoryId, startedAt = 0): StoryPlayback {
-  return { id, panel: 0, ticks: 0, panelStartedAt: 0, startedAt };
+export function beginStory(id: StoryId | null, startedAt = 0, line?: string): StoryPlayback {
+  return { id, panel: 0, ticks: 0, panelStartedAt: 0, startedAt, ...(line && { line }) };
 }
 
 export function advanceStory(story: StoryPlayback, skip: boolean, pressedAt = story.startedAt): "ignored" | "advanced" | "finished" {
   if (pressedAt < story.startedAt) return "ignored";
   if (skip) return "finished";
   if (story.ticks < START_LOCK_TICKS || story.ticks - story.panelStartedAt < PANEL_LOCK_TICKS) return "ignored";
-  if (STORIES[story.id].type === "banner" || story.panel === STORIES[story.id].lines.length - 1) {
+  if (story.id === null || STORIES[story.id].type === "banner" || story.panel === STORIES[story.id].lines.length - 1) {
     return "finished";
   }
   story.panel++;
