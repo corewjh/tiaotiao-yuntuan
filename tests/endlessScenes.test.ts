@@ -3,7 +3,9 @@ import test from "node:test";
 import { CHARACTER, TICK_MS } from "../minigame/src/core/constants.ts";
 import { restoreCharacters } from "../minigame/src/core/characterProgress.ts";
 import { canPlayEndless, newEndlessBest, nextEndlessSeed } from "../minigame/src/core/endlessProgress.ts";
+import { EndlessRun } from "../minigame/src/core/endlessRun.ts";
 import { recordClear, restoreProgress } from "../minigame/src/core/progress.ts";
+import type { World } from "../minigame/src/core/types.ts";
 import type { KeyEvent, TouchEvent } from "../minigame/src/platform/wx.ts";
 import type { Artwork } from "../minigame/src/render/artwork.ts";
 
@@ -68,6 +70,13 @@ test("an identical random draw still gives the next run a different seed", () =>
 
 test("the app starts an unlocked run with the selected character and retries its result with a new seed", async t => {
   t.mock.method(Math, "random", () => 0.5);
+  const settleRun = EndlessRun.prototype.finish;
+  const seeds: number[] = [];
+  t.mock.method(EndlessRun.prototype, "finish", function (this: EndlessRun, world: Readonly<World>) {
+    // Use a deposit on both runs so these taps exercise the wallet animation from frame zero.
+    settleRun.call(this, { ...world, medals: 42 });
+    seeds.push(this.seed);
+  });
   storage.clear();
   storage.set("musicEnabled", false);
   storage.set("campaignProgress.v1", { 3: { cleared: true, bestScore: 500 } });
@@ -131,17 +140,23 @@ test("the app starts an unlocked run with the selected character and retries its
     assert.ok(loadEndlessBest());
     assert.deepEqual(storage.get("campaignProgress.v1"), savedCampaign);
 
-    // M2.8f G4: result pages ignore taps for 400 ms, so wait 7 frames (420 ms) before each result tap.
-    const settle = () => { for (let i = 0; i < 7; i++) frame(); };
-    settle();
-    click(241, 694);
-    frame();
-    assert.ok(rendered.includes("assets/atlas_chars.png"));
+    await t.test("one retry tap starts a new run at the start of the wallet animation", () => {
+      assert.ok(labels.includes("+0"));
+      click(241, 694);
+      frame();
+      assert.ok(rendered.includes("assets/atlas_chars.png"));
+      assert.ok(!labels.includes("无尽结算"));
+    });
     finish();
-    settle();
-    click(527, 694);
-    frame();
-    assert.ok(labels.includes("无尽"));
+    assert.equal(seeds.length, 2);
+    assert.notEqual(seeds[1], seeds[0]);
+    await t.test("one back tap exits while the wallet animation is playing", () => {
+      assert.ok(labels.includes("+0"));
+      click(527, 694);
+      frame();
+      assert.ok(labels.includes("无尽"));
+      assert.ok(!labels.includes("无尽结算"));
+    });
     assert.deepEqual(storage.get("campaignProgress.v1"), savedCampaign);
   } finally {
     Reflect.deleteProperty(globalThis, "wx");

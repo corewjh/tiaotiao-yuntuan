@@ -3,7 +3,6 @@ import { FINAL_LEVEL_ID } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
 import { isScoreRolling, shownCrowns, visibleNewFriend } from "../core/score.ts";
 import type { CharacterId, Difficulty, Settlement } from "../core/types.ts";
-import type { WalletReceipt } from "../core/starWallet.ts";
 import type { ControlScheme } from "../input/controller.ts";
 import { DEFAULT_DRAG_SENSITIVITY } from "../input/drag.ts";
 import type { DragSensitivity } from "../input/drag.ts";
@@ -21,7 +20,8 @@ import type { FxViewport } from "../render/celebration.ts";
 import { soundSettingsActionAt } from "./soundSettings.ts";
 import type { SoundAction } from "./soundSettings.ts";
 import { PAUSE_TOUCH_SCALE } from "./endlessHud.ts";
-import { drawWalletReceipt, WALLET_RECEIPT_WIDTH } from "./walletReceipt.ts";
+import { drawWalletCapsule, WALLET_CAPSULE } from "./walletCapsule.ts";
+import type { WalletCapsule } from "./walletCapsule.ts";
 import { drawPortraitFrame } from "../render/appearance.ts";
 
 export { PAUSE_BUBBLE, PAUSE_TOUCH_SCALE } from "./endlessHud.ts";
@@ -34,7 +34,7 @@ export interface ClearMenu {
   continuation: ClearContinuation;
   friendLine?: string;
   fx?: ResultFx;
-  walletReceipt?: WalletReceipt;
+  wallet?: WalletCapsule;
   crownMilestoneNotice?: string;
 }
 export type Action = "start" | "retry" | "title" | "music" | "pause" | "resume" | "skipSettlement"
@@ -323,7 +323,8 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
   const layout = scene === "clear" && clear?.fx ? resultLayout(
     clearPanelHeight(typeof clear.continuation === "number", clear.settlement.newFriend,
       clear.settlement.newFriend === undefined ? undefined : clear.friendLine),
-    typeof clear.continuation === "number" ? 616 : 667, view) : null;
+    typeof clear.continuation === "number" ? 616 : 667, view,
+    clear.wallet ? WALLET_CAPSULE.h + WALLET_CAPSULE.gap + 10 : 0) : null;
   if (layout && clear?.fx) {
     drawResultBackdrop(ctx, clear.fx, view, layout);
     const entrance = resultEntrance(clear.fx), centerY = layout.panel.y + layout.panel.h / 2;
@@ -356,7 +357,8 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     const newFriend = clear.fx ? (resultCrownsReady(clear.fx, settlement) ? settlement.newFriend : undefined)
       : visibleNewFriend(settlement);
     const friendLine = newFriend === undefined ? undefined : clear.friendLine;
-    art.panel(ctx, 61, 207, 646, layout?.panel.h ?? clearPanelHeight(threeButtons, newFriend, friendLine));
+    const panel = layout?.panel ?? { x: 61, y: 207, w: 646, h: clearPanelHeight(threeButtons, newFriend, friendLine) };
+    art.panel(ctx, panel.x, panel.y, panel.w, panel.h);
     if (clear.fx) drawResultTitle(ctx, art, clear.fx, at(276, 297), view);
     else art.sprite(ctx, "txt_clear", CENTER, at(276, 297));
     const fx = clear.fx, rolling = isScoreRolling(settlement);
@@ -374,13 +376,6 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     const medalsY = at(424, 462);
     art.sprite(ctx, "txt_medal_bonus", 221, medalsY);
     number(`${settlement.shownMedals} × ${MEDAL_POINTS}`, medalsY, 33, settlement.shownMedals < settlement.medals);
-    if (clear.walletReceipt && settlement.shownMedals === settlement.medals) {
-      // The medal and time label sprites end at x = 296.
-      drawWalletReceipt(ctx, clear.walletReceipt, {
-        x: Math.max(306, (layout?.valueX ?? 522) - WALLET_RECEIPT_WIDTH / 2),
-        y: medalsY + 17, w: WALLET_RECEIPT_WIDTH, h: 26,
-      });
-    }
     art.sprite(ctx, "txt_time_bonus", 221, at(486, 528));
     number(String(settlement.shownTimeBonus), at(486, 528), 33, settlement.shownTimeBonus > settlement.timeBonus);
     if (!rolling) {
@@ -411,6 +406,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
       if (friendLine) text(ctx, friendLine, CENTER, at(978, 942), 28);
       if (k < 1) ctx.restore();
     }
+    if (clear.wallet) drawWalletCapsule(ctx, art, clear.wallet, panel, { x: layout?.valueX ?? 522, y: medalsY });
   } else if (scene === "gameover") {
     art.panel(ctx, 68, 332, 632, 330);
     art.sprite(ctx, "txt_gameover", CENTER, 438);

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bankStars, localWalletDay, restoreStarWallet, WALLET_DAILY_CAP } from "../minigame/src/core/starWallet.ts";
-import { walletReceiptText } from "../minigame/src/scenes/walletReceipt.ts";
 
 const day = "2026-11-21";
 const tomorrow = "2026-11-22";
@@ -24,10 +23,9 @@ test("campaign replays and endless settlements share the daily cap, including a 
   assert.equal(partial.wallet.balance, WALLET_DAILY_CAP);
   assert.equal(partial.wallet.bankedToday, WALLET_DAILY_CAP);
   assert.deepEqual(partial.receipt, { credited: 15, full: true });
-  assert.equal(walletReceiptText(partial.receipt), "+15 存入钱包 · 今日已满");
   const denied = bankStars(partial.wallet, 90, day);
   assert.equal(denied.wallet, partial.wallet);
-  assert.equal(walletReceiptText(denied.receipt), "今日已满");
+  assert.deepEqual(denied.receipt, { credited: 0, full: true });
 });
 
 test("first clears still bank every star after the daily cap and consume no allowance", () => {
@@ -35,7 +33,6 @@ test("first clears still bank every star after the daily cap and consume no allo
   const deposit = bankStars(full, 67, day, true);
   assert.deepEqual(deposit.wallet, { ...full, balance: WALLET_DAILY_CAP + 67 });
   assert.deepEqual(deposit.receipt, { credited: 67, full: false });
-  assert.equal(walletReceiptText(deposit.receipt), "+67 存入钱包");
 });
 
 test("missing and malformed wallet records restore to an empty wallet", () => {

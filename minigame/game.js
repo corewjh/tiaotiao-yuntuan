@@ -7619,32 +7619,107 @@
     text(ctx2, "\u4E0D\u4F7F\u7528\u5F00\u5C40\u5361", CENTER, 830, 28);
   }
 
-  // minigame/src/scenes/walletReceipt.ts
-  var WALLET_RECEIPT_WIDTH = 280;
-  function walletReceiptText(receipt) {
-    if (!receipt.full) return `+${receipt.credited} \u5B58\u5165\u94B1\u5305`;
-    return receipt.credited ? `+${receipt.credited} \u5B58\u5165\u94B1\u5305 \xB7 \u4ECA\u65E5\u5DF2\u6EE1` : "\u4ECA\u65E5\u5DF2\u6EE1";
+  // minigame/src/scenes/walletCapsule.ts
+  var WALLET_CAPSULE = { gap: 12, w: 480, h: 66, transfer: 800, bounce: 150, stars: 7 };
+  var INK3 = "#171c44";
+  var TRACK_COLOR = "#deedf8";
+  var FILL_COLOR = "#73c9f0";
+  var FULL_COLOR = "#ffca55";
+  function createWalletCapsule(wallet, receipt, firstClear = false) {
+    const cap = WALLET_DAILY_CAP + wallet.adBonusToday;
+    const duration = receipt.credited === 0 ? 0 : WALLET_CAPSULE.transfer + (!firstClear && wallet.bankedToday >= cap ? WALLET_CAPSULE.bounce : 0);
+    return {
+      credited: receipt.credited,
+      bankedToday: wallet.bankedToday,
+      cap,
+      firstClear,
+      duration,
+      age: duration ? null : 0
+    };
   }
-  function drawWalletReceipt(ctx2, receipt, { x, y, w, h }) {
+  function advanceWalletCapsule(capsule, elapsed, starsReady) {
+    if (!starsReady || capsule.age === capsule.duration) return;
+    capsule.age = capsule.age === null ? 0 : Math.min(capsule.duration, capsule.age + elapsed);
+  }
+  function skipWalletCapsule(capsule) {
+    if (capsule) capsule.age = capsule.duration;
+  }
+  function walletCapsuleView(capsule) {
+    var _a6;
+    const age = (_a6 = capsule.age) != null ? _a6 : 0;
+    const credited = Math.floor(capsule.credited * clamp01(age / WALLET_CAPSULE.transfer));
+    const banked = capsule.bankedToday - (capsule.firstClear ? 0 : capsule.credited - credited);
+    const full = banked >= capsule.cap;
+    const bouncing = capsule.duration > WALLET_CAPSULE.transfer && age > WALLET_CAPSULE.transfer && age < capsule.duration;
+    const lift = bouncing ? 5 * Math.sin(Math.PI * (age - WALLET_CAPSULE.transfer) / WALLET_CAPSULE.bounce) : 0;
+    return {
+      left: `+${credited}${capsule.firstClear ? " \u9996\u901A\u5956\u52B1" : ""}`,
+      right: `${full ? "\u4ECA\u65E5\u5DF2\u6EE1" : "\u4ECA\u65E5"} ${banked}/${capsule.cap}`,
+      progress: clamp01(banked / capsule.cap),
+      full,
+      lift,
+      flying: capsule.credited > 0 && capsule.age !== null && age < WALLET_CAPSULE.transfer
+    };
+  }
+  function walletCapsuleBox(panel) {
+    const { w, h, gap } = WALLET_CAPSULE;
+    return { x: panel.x + (panel.w - w) / 2, y: panel.y + panel.h + gap, w, h };
+  }
+  function drawFlyingStars(ctx2, art2, age, start, end) {
+    const stagger = 36;
+    const flight = WALLET_CAPSULE.transfer - (WALLET_CAPSULE.stars - 1) * stagger;
+    for (let i = 0; i < WALLET_CAPSULE.stars; i++) {
+      const phase = (age - i * stagger) / flight;
+      if (phase < 0 || phase >= 1) continue;
+      const spread = Math.sin(Math.PI * phase);
+      const x = start.x + (end.x - start.x) * phase + (i - 3) * 13 * spread;
+      const y = start.y + (end.y - start.y) * phase ** 1.45 - 33 * spread;
+      art2.sprite(ctx2, "fx_star_0", x, y, (17 + i % 3 * 4) * (1 - 0.46 * phase));
+    }
+  }
+  function drawWalletCapsule(ctx2, art2, capsule, panel, starNumber) {
+    var _a6;
+    const { left, right, progress: progress2, full, lift, flying } = walletCapsuleView(capsule);
+    const { x, y: top, w, h } = walletCapsuleBox(panel);
+    const y = top - lift;
+    const icon = { x: x + 31, y: y + 27 };
+    if (flying) drawFlyingStars(ctx2, art2, (_a6 = capsule.age) != null ? _a6 : 0, starNumber, icon);
     ctx2.save();
-    ctx2.beginPath();
-    ctx2.rect(x, y, w, h);
-    ctx2.clip();
-    ctx2.fillStyle = "#495678";
-    ctx2.font = "bold 21px sans-serif";
-    ctx2.textAlign = "center";
+    ctx2.fillStyle = "#fff";
+    ctx2.strokeStyle = INK3;
+    ctx2.lineWidth = 4;
+    const r = h / 2;
+    if (typeof ctx2.arc === "function") {
+      ctx2.beginPath();
+      ctx2.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5);
+      ctx2.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
+      ctx2.closePath();
+      ctx2.fill();
+      ctx2.stroke();
+    } else {
+      ctx2.fillRect(x, y, w, h);
+      ctx2.strokeRect(x, y, w, h);
+    }
+    art2.sprite(ctx2, "ui_icon_medal", icon.x, icon.y, 31);
+    ctx2.fillStyle = INK3;
+    ctx2.font = "bold 24px sans-serif";
     ctx2.textBaseline = "middle";
-    ctx2.fillText(walletReceiptText(receipt), x + w / 2, y + h / 2, w);
+    ctx2.textAlign = "left";
+    ctx2.fillText(left, x + 54, icon.y, 201);
+    ctx2.textAlign = "right";
+    ctx2.fillText(right, x + w - 25, icon.y, 201);
+    ctx2.fillStyle = TRACK_COLOR;
+    ctx2.fillRect(x + 30, y + 48, w - 60, 6);
+    ctx2.fillStyle = full ? FULL_COLOR : FILL_COLOR;
+    ctx2.fillRect(x + 30, y + 48, (w - 60) * progress2, 6);
     ctx2.restore();
   }
 
   // minigame/src/scenes/endlessResult.ts
   var CENTER2 = DESIGN_WIDTH / 2;
   var STARS_Y = 536;
-  var ENDLESS_RESULT_LAYOUT = {
-    wallet: { x: 403, y: STARS_Y - 16, w: WALLET_RECEIPT_WIDTH, h: 32 },
-    build: { x: 320, y: 589, gap: 66, iconSize: 54 }
-  };
+  var VALUE_X = 500;
+  var PANEL = { x: 68, y: 255, w: 632, h: 525 };
   var BUTTONS2 = [
     { x: 116, y: 652, w: 250, h: 84, action: "retry", label: "\u518D\u6765\u4E00\u5C40", frame: "ui_btn_primary" },
     { x: 402, y: 652, w: 250, h: 84, action: "select", label: "\u56DE\u9009\u5173", frame: "ui_btn_secondary" }
@@ -7653,9 +7728,9 @@
     var _a6;
     return (_a6 = BUTTONS2.find((box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)) == null ? void 0 : _a6.action;
   }
-  function drawEndlessResult(ctx2, art2, result, newRecord, best, build = [], walletReceipt2, character) {
+  function drawEndlessResult(ctx2, art2, result, newRecord, best, build = [], wallet, character) {
     var _a6;
-    art2.panel(ctx2, 68, 255, 632, 525);
+    art2.panel(ctx2, PANEL.x, PANEL.y, PANEL.w, PANEL.h);
     text(ctx2, "\u65E0\u5C3D\u7ED3\u7B97", CENTER2, 323, 46);
     if (((_a6 = art2.appearance) == null ? void 0 : _a6.frame) && character !== void 0) drawPortraitFrame(ctx2, art2, art2.appearance.frame, character, 608, 323, 82);
     text(
@@ -7667,20 +7742,19 @@
       newRecord ? "#a75225" : "#495678"
     );
     const stats = [
-      { label: "\u5206\u6570", value: String(result.score), y: 437, size: 42, valueX: 500 },
-      { label: "\u9AD8\u5EA6", value: `${result.height} \u7C73`, y: 488, size: 32, valueX: 500 },
-      { label: "\u661F\u661F", value: String(result.medals), y: STARS_Y, size: 32, valueX: walletReceipt2 ? 344 : 500 }
+      { label: "\u5206\u6570", value: String(result.score), y: 437, size: 42 },
+      { label: "\u9AD8\u5EA6", value: `${result.height} \u7C73`, y: 488, size: 32 },
+      { label: "\u661F\u661F", value: String(result.medals), y: STARS_Y, size: 32 }
     ];
-    for (const { label, value, y, size, valueX } of stats) {
+    for (const { label, value, y, size } of stats) {
       text(ctx2, label, 222, y, 31);
-      text(ctx2, value, valueX, y, size);
+      text(ctx2, value, VALUE_X, y, size);
     }
-    if (walletReceipt2) drawWalletReceipt(ctx2, walletReceipt2, ENDLESS_RESULT_LAYOUT.wallet);
     text(ctx2, "\u672C\u5C40\u6784\u7B51", 222, 595, 26);
     if (build.length) {
-      const { x, y, gap, iconSize } = ENDLESS_RESULT_LAYOUT.build;
-      build.forEach((card, index) => drawPerkLayerIcon(ctx2, art2, card, x + index * gap, y, iconSize));
+      build.forEach((card, index) => drawPerkLayerIcon(ctx2, art2, card, 320 + index * 66, 589, 54));
     } else text(ctx2, "\u65E0\u5361\u724C", 500, 595, 25, "#596384");
+    if (wallet) drawWalletCapsule(ctx2, art2, wallet, PANEL, { x: VALUE_X, y: STARS_Y });
     for (const box of BUTTONS2) {
       art2.panel(ctx2, box.x, box.y, box.w, box.h, box.frame);
       text(ctx2, box.label, box.x + box.w / 2, box.y + box.h / 2, 32);
@@ -7702,7 +7776,7 @@
   var SHOP = { x: 532, y: 798, w: 174, h: 82 };
   var UNLOCK = { ...BACK, y: 894, h: 54 };
   var CLOSE = { ...BACK, y: 725 };
-  var INK3 = "#171c44";
+  var INK4 = "#171c44";
   var MUTED = "#495678";
   function levelBox(index) {
     return { x: 62, y: 418 + index * 120, w: 644, h: 106 };
@@ -7750,7 +7824,7 @@
     text(ctx2, `${page + 1} / ${WORLDS.length}`, x + w - 62, y + h - 32, 26, "#ffffff");
     ctx2.restore();
     ctx2.lineWidth = 4;
-    ctx2.strokeStyle = INK3;
+    ctx2.strokeStyle = INK4;
     ctx2.strokeRect(x, y, w, h);
   }
   function drawLevelCard(ctx2, art2, level2, index, progress2, unlockAll) {
@@ -7767,7 +7841,7 @@
       text(ctx2, stageLabel(level2), 214, y + (level2.kind === "boss" ? 40 : h / 2), 42);
       if (level2.kind === "boss") text(ctx2, "Boss", 214, y + 77, 26);
     }
-    text(ctx2, entry.cleared ? "\u5DF2\u8FC7\u5173" : "\u672A\u8FC7\u5173", 394, y + 33, 30, entry.cleared ? INK3 : MUTED);
+    text(ctx2, entry.cleared ? "\u5DF2\u8FC7\u5173" : "\u672A\u8FC7\u5173", 394, y + 33, 30, entry.cleared ? INK4 : MUTED);
     drawCrowns(ctx2, art2, entry.bestCrowns, 394, y + 73, 36);
     text(ctx2, "\u6700\u9AD8\u5206", 580, y + 33, 26, MUTED);
     text(ctx2, entry.cleared ? String(entry.bestScore) : "\u2014", 580, y + 72, 30);
@@ -7958,15 +8032,18 @@
     repeatStart: 4900,
     repeat: 3500
   };
-  function resultLayout(panelHeight, crownY, view) {
+  function resultLayout(panelHeight, crownY, view, gapBelow = 0) {
     const bottom = 207 + panelHeight;
-    const below = view.y + view.height - bottom >= CELEBRATION.clearance;
+    const roomBelow = view.y + view.height - bottom;
+    const below = roomBelow >= CELEBRATION.clearance;
+    const scale = below ? Math.min(1, (roomBelow - gapBelow) / CELEBRATION.clearance) : 1;
     return {
       panel: { x: 61, y: 207, w: 646, h: panelHeight },
       crownY,
       character: {
         x: below ? 384 : 624,
-        y: below ? bottom + CELEBRATION.footOffset : crownY + 18,
+        y: below ? bottom + gapBelow + CELEBRATION.footOffset * scale : crownY + 18,
+        scale,
         position: below ? "below" : "crown"
       },
       valueX: below ? 522 : 430,
@@ -8366,7 +8443,9 @@
     ctx2.restore();
   }
   function drawResultCharacter(ctx2, art2, fx, layout) {
-    drawCheer(ctx2, art2, fx.character, resultCheerPose(fx.time + CHEER_LEAD), layout.character.x, layout.character.y, CELEBRATION.characterWidth);
+    const { x, y, scale } = layout.character;
+    const pose = resultCheerPose(fx.time + CHEER_LEAD);
+    drawCheer(ctx2, art2, fx.character, { ...pose, lift: pose.lift * scale }, x, y, CELEBRATION.characterWidth * scale);
   }
   var ROLL_COLOR = "#b8600f";
   function drawResultNumber(ctx2, label, y, size, layout, scale = 1, color) {
@@ -8742,7 +8821,8 @@
         clear.settlement.newFriend === void 0 ? void 0 : clear.friendLine
       ),
       typeof clear.continuation === "number" ? 616 : 667,
-      view
+      view,
+      clear.wallet ? WALLET_CAPSULE.h + WALLET_CAPSULE.gap + 10 : 0
     ) : null;
     if (layout && (clear == null ? void 0 : clear.fx)) {
       drawResultBackdrop(ctx2, clear.fx, view, layout);
@@ -8778,7 +8858,8 @@
       const at = (compact, original) => threeButtons ? compact : original;
       const newFriend = clear.fx ? resultCrownsReady(clear.fx, settlement) ? settlement.newFriend : void 0 : visibleNewFriend(settlement);
       const friendLine = newFriend === void 0 ? void 0 : clear.friendLine;
-      art2.panel(ctx2, 61, 207, 646, (_a6 = layout == null ? void 0 : layout.panel.h) != null ? _a6 : clearPanelHeight(threeButtons, newFriend, friendLine));
+      const panel = (_a6 = layout == null ? void 0 : layout.panel) != null ? _a6 : { x: 61, y: 207, w: 646, h: clearPanelHeight(threeButtons, newFriend, friendLine) };
+      art2.panel(ctx2, panel.x, panel.y, panel.w, panel.h);
       if (clear.fx) drawResultTitle(ctx2, art2, clear.fx, at(276, 297), view);
       else art2.sprite(ctx2, "txt_clear", CENTER4, at(276, 297));
       const fx = clear.fx, rolling = isScoreRolling(settlement);
@@ -8794,14 +8875,6 @@
       const medalsY = at(424, 462);
       art2.sprite(ctx2, "txt_medal_bonus", 221, medalsY);
       number(`${settlement.shownMedals} \xD7 ${MEDAL_POINTS}`, medalsY, 33, settlement.shownMedals < settlement.medals);
-      if (clear.walletReceipt && settlement.shownMedals === settlement.medals) {
-        drawWalletReceipt(ctx2, clear.walletReceipt, {
-          x: Math.max(306, ((_c = layout == null ? void 0 : layout.valueX) != null ? _c : 522) - WALLET_RECEIPT_WIDTH / 2),
-          y: medalsY + 17,
-          w: WALLET_RECEIPT_WIDTH,
-          h: 26
-        });
-      }
       art2.sprite(ctx2, "txt_time_bonus", 221, at(486, 528));
       number(String(settlement.shownTimeBonus), at(486, 528), 33, settlement.shownTimeBonus > settlement.timeBonus);
       if (!rolling) {
@@ -8841,6 +8914,7 @@
         if (friendLine) text(ctx2, friendLine, CENTER4, at(978, 942), 28);
         if (k < 1) ctx2.restore();
       }
+      if (clear.wallet) drawWalletCapsule(ctx2, art2, clear.wallet, panel, { x: (_c = layout == null ? void 0 : layout.valueX) != null ? _c : 522, y: medalsY });
     } else if (scene2 === "gameover") {
       art2.panel(ctx2, 68, 332, 632, 330);
       art2.sprite(ctx2, "txt_gameover", CENTER4, 438);
@@ -9566,7 +9640,7 @@
   var victoryStill = null;
   var stillCanvas = null;
   var resultFx = null;
-  var walletReceipt;
+  var walletCapsule;
   var crownMilestoneNotice;
   var powerHint = null;
   var levelUp = createLevelUp();
@@ -9751,20 +9825,20 @@
       starWallet = deposit.wallet;
       saveStarWallet(starWallet);
     }
-    return deposit.receipt;
+    return createWalletCapsule(deposit.wallet, deposit.receipt, firstClear);
   }
   function finishLevel() {
     var _a6;
     if (scene !== "playing" || !world || world.result !== "clear" && world.result !== "gameover") return;
     const endless = (_a6 = world.endless) == null ? void 0 : _a6.result;
-    walletReceipt = endless ? depositStars(endless.medals) : void 0;
+    walletCapsule = endless ? depositStars(endless.medals) : void 0;
     crownMilestoneNotice = void 0;
     if (world.result === "clear" && world.settlement) {
       const firstClear = !progress[level.id].cleared;
       resultFx = createResultFx(world.character);
       recordClear(progress, level.id, world.settlement);
       saveProgress(progress);
-      walletReceipt = depositStars(world.settlement.medals, firstClear);
+      walletCapsule = depositStars(world.settlement.medals, firstClear);
       const milestones = grantCrownMilestones(progress, shopOwned);
       if (milestones.length) {
         saveShopOwned(shopOwned);
@@ -9834,7 +9908,7 @@
       continuation: clearContinuation(level.id, progress),
       friendLine: FRIEND_LINES[level.id],
       fx: resultFx != null ? resultFx : void 0,
-      walletReceipt,
+      wallet: walletCapsule,
       crownMilestoneNotice
     } : null;
   }
@@ -10099,7 +10173,7 @@
     var _a6;
     const pressedAt = Date.now();
     const active = activeScene();
-    if (resultTapBlocked(active, sceneAge)) return;
+    if (active !== "endlessResult" && resultTapBlocked(active, sceneAge)) return;
     entranceSkipped = true;
     pageFlip = null;
     if (active === "victory" && world) {
@@ -10148,6 +10222,7 @@
       }
       if (active === "endlessResult") {
         const action2 = endlessResultActionAt(x / screen.scale, y / screen.scale);
+        skipWalletCapsule(walletCapsule);
         if (action2) choose(action2);
         return;
       }
@@ -10176,6 +10251,7 @@
         soundPanel,
         canLeaveLoad()
       );
+      if (active === "clear") skipWalletCapsule(walletCapsule);
       if (action) {
         choose(action);
         return;
@@ -10379,7 +10455,7 @@
         newEndlessRecord,
         void 0,
         (_g = world.endless.perks) == null ? void 0 : _g.build,
-        walletReceipt,
+        walletCapsule,
         world.character
       );
       if (!pop.done) context.restore();
@@ -10503,6 +10579,11 @@
       }
     }
     const shown = activeScene();
+    if (walletCapsule && (shown === "clear" || shown === "endlessResult")) {
+      const settlement = world == null ? void 0 : world.settlement;
+      const starsReady = shown === "endlessResult" || !!settlement && settlement.shownMedals === settlement.medals && !(world == null ? void 0 : world.paused);
+      advanceWalletCapsule(walletCapsule, elapsed, starsReady);
+    }
     if (shown !== entranceScene) {
       entranceScene = shown;
       sceneAge = 0;

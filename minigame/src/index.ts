@@ -11,7 +11,6 @@ import { buyCharacter, buyCosmetic, buyShopItem, cosmeticPrice, equippedAppearan
   SHOP_ITEMS, spendShopItem, toggleCosmetic } from "./core/shop.ts";
 import type { ShopItem } from "./core/shop.ts";
 import { bankStars, localWalletDay, walletOnDay } from "./core/starWallet.ts";
-import type { WalletReceipt } from "./core/starWallet.ts";
 import { FRIEND_LINES, advanceStory, beginStory, storiesBeforeLevel, storyAfterClear } from "./core/story.ts";
 import type { StoryId, StoryPlayback } from "./core/story.ts";
 import type { CharacterId, Difficulty, World } from "./core/types.ts";
@@ -45,6 +44,8 @@ import type { Victory } from "./scenes/victory.ts";
 import { drawVictory } from "./render/victory.ts";
 import { advanceResultFx, createResultFx, resultCrownsReady, skipResultFx } from "./scenes/resultFx.ts";
 import type { ResultFx } from "./scenes/resultFx.ts";
+import { advanceWalletCapsule, createWalletCapsule, skipWalletCapsule } from "./scenes/walletCapsule.ts";
+import type { WalletCapsule } from "./scenes/walletCapsule.ts";
 import { characterIntroTap, characterPurchaseAt, closeCharacterIntroOutside, loadCharacterIntro } from "./scenes/characterIntro.ts";
 import { drawCharacterIntro } from "./render/characterIntro.ts";
 import { advancePowerHint, powerBannerLayout, powerHintEvent, POWER_HINT, refreshPowerHint } from "./scenes/powerHint.ts";
@@ -109,7 +110,7 @@ let victory: Victory | null = null;
 let victoryStill: { canvas: HTMLCanvasElement; player: ReturnType<typeof drawWorld> } | null = null;
 let stillCanvas: HTMLCanvasElement | null = null;
 let resultFx: ResultFx | null = null;
-let walletReceipt: WalletReceipt | undefined;
+let walletCapsule: WalletCapsule | undefined;
 let crownMilestoneNotice: string | undefined;
 let powerHint: PowerHint | null = null;
 let levelUp = createLevelUp();
@@ -280,20 +281,20 @@ function depositStars(medals: number, firstClear = false) {
     starWallet = deposit.wallet;
     saveStarWallet(starWallet);
   }
-  return deposit.receipt;
+  return createWalletCapsule(deposit.wallet, deposit.receipt, firstClear);
 }
 
 function finishLevel() {
   if (scene !== "playing" || !world || (world.result !== "clear" && world.result !== "gameover")) return;
   const endless = world.endless?.result;
-  walletReceipt = endless ? depositStars(endless.medals) : undefined;
+  walletCapsule = endless ? depositStars(endless.medals) : undefined;
   crownMilestoneNotice = undefined;
   if (world.result === "clear" && world.settlement) {
     const firstClear = !progress[level.id].cleared;
     resultFx = createResultFx(world.character);
     recordClear(progress, level.id, world.settlement);
     saveProgress(progress);
-    walletReceipt = depositStars(world.settlement.medals, firstClear);
+    walletCapsule = depositStars(world.settlement.medals, firstClear);
     const milestones = grantCrownMilestones(progress, shopOwned);
     if (milestones.length) {
       saveShopOwned(shopOwned);
@@ -363,7 +364,7 @@ function startEndless() {
 function clearMenu() {
   const settlement = world?.settlement;
   return settlement ? { settlement, continuation: clearContinuation(level.id, progress),
-    friendLine: FRIEND_LINES[level.id], fx: resultFx ?? undefined, walletReceipt, crownMilestoneNotice } : null;
+    friendLine: FRIEND_LINES[level.id], fx: resultFx ?? undefined, wallet: walletCapsule, crownMilestoneNotice } : null;
 }
 
 function resumeWorldPage() {
@@ -621,7 +622,8 @@ function touchEndlessEntry(x: number, y: number) {
 platform.onTouchStart(({ changedTouches }) => {
   const pressedAt = Date.now();
   const active = activeScene();
-  if (resultTapBlocked(active, sceneAge)) return;
+  // Endless result controls are actionable as soon as the result appears.
+  if (active !== "endlessResult" && resultTapBlocked(active, sceneAge)) return;
   entranceSkipped = true;
   pageFlip = null;
   if (active === "victory" && world) {
@@ -670,6 +672,7 @@ platform.onTouchStart(({ changedTouches }) => {
     }
     if (active === "endlessResult") {
       const action = endlessResultActionAt(x / screen.scale, y / screen.scale);
+      skipWalletCapsule(walletCapsule);
       if (action) choose(action);
       return;
     }
@@ -687,6 +690,7 @@ platform.onTouchStart(({ changedTouches }) => {
     }
     const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
       retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless, soundPanel, canLeaveLoad());
+    if (active === "clear") skipWalletCapsule(walletCapsule);
     if (action) {
       choose(action);
       return;
@@ -850,7 +854,7 @@ function render(alpha: number) {
       context.translate(DESIGN_WIDTH / 2, 517); context.scale(pop.scale, pop.scale); context.translate(-DESIGN_WIDTH / 2, -517);
     }
     drawEndlessResult(context, art, world.endless.result, newEndlessRecord, undefined, world.endless.perks?.build,
-      walletReceipt, world.character);
+      walletCapsule, world.character);
     if (!pop.done) context.restore();
   }
   else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,
@@ -954,6 +958,12 @@ function frame(now: number) {
     }
   }
   const shown = activeScene();
+  if (walletCapsule && (shown === "clear" || shown === "endlessResult")) {
+    const settlement = world?.settlement;
+    const starsReady = shown === "endlessResult" || (!!settlement
+      && settlement.shownMedals === settlement.medals && !world?.paused);
+    advanceWalletCapsule(walletCapsule, elapsed, starsReady);
+  }
   if (shown !== entranceScene) {
     entranceScene = shown;
     sceneAge = 0;

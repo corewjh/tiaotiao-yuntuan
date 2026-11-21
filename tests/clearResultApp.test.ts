@@ -71,7 +71,7 @@ test("Back to Select first skips rolling, then keeps the saved clear/unlock on t
     click(538, 832); // still rolling: skip only
     frame();
     assert.equal(labels.some(line => line.startsWith("3-1")), false);
-    assert.ok(labels.includes("+1 存入钱包"));
+    assert.ok(labels.includes("+1 首通奖励"));
     click(538, 832);
     await new Promise<void>(resolve => setImmediate(resolve));
     frame();
@@ -87,14 +87,14 @@ test("Back to Select first skips rolling, then keeps the saved clear/unlock on t
     await new Promise<void>(resolve => setImmediate(resolve));
     for (let i = 0; i < 16; i++) frame();
     assert.deepEqual(storage.get("starWallet"), firstClearWallet);
-    assert.ok(!labels.some(line => line.includes("钱包") || line === "今日已满"));
+    assert.ok(!labels.some(line => line.startsWith("今日 ") || line.startsWith("今日已满 ")));
     // Retry the cleared stage and keep its highest score and unlock, even with no remaining allowance.
     target = "clear";
     collectOnNextFrame = true;
     click(230, 584);
     await new Promise<void>(resolve => setImmediate(resolve));
     for (let i = 0; i < 100; i++) frame();
-    assert.ok(labels.includes("今日已满"), labels.join(","));
+    assert.ok(labels.includes(`今日已满 ${WALLET_DAILY_CAP}/${WALLET_DAILY_CAP}`), labels.join(","));
     assert.deepEqual(storage.get("starWallet"), firstClearWallet);
   } finally {
     Reflect.deleteProperty(globalThis, "wx");

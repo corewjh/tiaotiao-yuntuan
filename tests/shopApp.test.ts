@@ -3,7 +3,7 @@ import test from "node:test";
 import { CHARACTER, FALL_CAP, PERKS, TICK_MS } from "../minigame/src/core/constants.ts";
 import { EndlessRun } from "../minigame/src/core/endlessRun.ts";
 import { CHARACTER_UNLOCK_PRICE, cosmeticPrice, findCosmetic, SHOP_ITEMS } from "../minigame/src/core/shop.ts";
-import { localWalletDay } from "../minigame/src/core/starWallet.ts";
+import { localWalletDay, WALLET_DAILY_CAP } from "../minigame/src/core/starWallet.ts";
 import type { World } from "../minigame/src/core/types.ts";
 import type { TouchEvent } from "../minigame/src/platform/wx.ts";
 import { canvasMock } from "./helpers/canvas.ts";
@@ -31,6 +31,7 @@ test("the app purchases and equips cosmetics, persists character and item purcha
   });
   let canvasCount = 0;
   let failOwnedWrite = false;
+  let walletWrites = 0;
   const sync = EndlessRun.prototype.sync;
   t.mock.method(EndlessRun.prototype, "sync", function (this: EndlessRun, world: World) {
     sync.call(this, world);
@@ -44,6 +45,7 @@ test("the app purchases and equips cosmetics, persists character and item purcha
     getStorageSync: (key: string) => storage.get(key),
     setStorageSync: (key: string, value: unknown) => {
       if (key === "shopOwned" && failOwnedWrite) throw new Error("test storage failure");
+      if (key === "starWallet") walletWrites++;
       storage.set(key, structuredClone(value));
     },
     getSystemInfoSync: () => ({ windowWidth: 768, windowHeight: 1160, pixelRatio: 1, platform: "devtools" }),
@@ -104,13 +106,22 @@ test("the app purchases and equips cosmetics, persists character and item purcha
     assert.deepEqual(storage.get("shopItems"), { starter: 1, reroll: 1 });
     assert.equal(running.endless!.perks!.rerollTickets, 0);
     click(172, 500);
+    const beforeSettlement = walletWrites;
     running.medals = 42;
     running.player.state = "dead";
     running.player.y = 100000;
     running.player.vy = FALL_CAP;
-    for (let i = 0; i < 14; i++) frame();
-    assert.ok(labels.includes("+42 存入钱包"));
+    for (let i = 0; i < 9; i++) frame();
+    assert.ok(labels.includes("无尽结算"));
+    assert.ok(!labels.includes("+42"));
     assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: remaining + 42, bankedToday: 42 });
+    assert.equal(walletWrites, beforeSettlement + 1);
+    await t.test("tapping empty space finishes the capsule without leaving the result or writing again", () => {
+      click(384, 603);
+      frame();
+      assert.ok(labels.includes("无尽结算") && labels.includes("+42") && labels.includes(`今日 42/${WALLET_DAILY_CAP}`));
+      assert.equal(walletWrites, beforeSettlement + 1);
+    });
     click(241, 694);
     frame();
     assert.ok(labels.includes("选择开局卡（持有 1）"));
