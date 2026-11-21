@@ -4,7 +4,7 @@ import { ENDLESS, MARKER, OBJECT, VIEW, WEATHER } from "../../minigame/src/core/
 import { EndlessGenerator } from "../../minigame/src/core/endlessGen.ts";
 import { isPlatform, objectBox } from "../../minigame/src/core/objects.ts";
 import { seededRandom } from "../../minigame/src/core/seededRandom.ts";
-import type { Shade, WeatherMode } from "../../minigame/src/core/weather.ts";
+import type { WeatherMode } from "../../minigame/src/core/weather.ts";
 import type { SideLevel } from "../../minigame/src/platform/side1.ts";
 import { applyOverlay, designLevelStars } from "./design_extra_stars.ts";
 import { auditLevel } from "./star_reach.ts";
@@ -21,25 +21,34 @@ const RECIPES: readonly {
 const FILE = new URL("../../minigame/subpkg_side1/levels.json", import.meta.url);
 const CLOUD = objectBox(OBJECT.platform);
 const STAR_SPACING = 12;
-const SHADE: readonly Shade[] = [
-  { x: 0, y: 1420, width: VIEW, height: 140 },
-  { x: 0, y: 810, width: VIEW, height: 140 },
-  { x: 0, y: 350, width: VIEW, height: 140 },
-];
-
-function inShade([x, y]: readonly number[], shade: readonly Shade[]) {
-  const centerX = x + CLOUD.width / 2, centerY = y + CLOUD.height / 2;
-  return shade.some(area => centerX >= area.x && centerX <= area.x + area.width
-    && centerY >= area.y && centerY <= area.y + area.height);
-}
-
 function selectThinClouds(rows: number[][], route: number[][], aboveY: number, seed: number) {
+  for (const row of route) if (row[2] === OBJECT.vanish) row[2] = OBJECT.platform;
   const clouds = rows.filter(row => isPlatform(row[2]) && row[3] >= 0 && row[1] <= aboveY);
   const candidates = clouds.filter(row => row[2] === OBJECT.platform || row[2] === OBJECT.vanish)
-    .filter(row => !route.includes(row) || inShade(row, SHADE));
+    .filter(row => !route.includes(row));
   const random = seededRandom(seed);
   const ordered = candidates.map(row => ({ row, sort: random() })).sort((a, b) => a.sort - b.sort);
   for (const { row } of ordered.slice(0, Math.round(clouds.length / 2))) row[2] = OBJECT.thinCloud;
+}
+
+function bridgeSaturatedRain(rows: number[][], route: number[][], aboveY: number, goal: number) {
+  const wet = (row: number[]) => row[2] === OBJECT.platform && row[3] >= 0 && row[1] <= aboveY;
+  const bridge = (lower: number[], upper: number[]) => {
+    if (!wet(lower) || wet(upper)) return;
+    const gap = lower[1] + WEATHER.rain.maxDepth - upper[1];
+    if (gap <= ENDLESS.seamRise) return;
+    // Resilient footholds bridge from the fully sunk route to springs, flags and rings.
+    for (let offset = 40; offset < gap - 24; offset += 40) {
+      const x = Math.round(upper[0] + (lower[0] - upper[0]) * offset / gap);
+      rows.push([Math.max(0, Math.min(VIEW - CLOUD.width, x)), upper[1] + offset, OBJECT.vanish, 0]);
+    }
+  };
+  for (let i = 1; i < route.length; i++) bridge(route[i - 1], route[i]);
+  bridge(route.at(-1)!, [route.at(-1)![0], goal, OBJECT.platform, MARKER.goal]);
+  for (const ring of rows.filter(row => row[2] === OBJECT.boost)) {
+    const lower = route.find(row => row[1] === ring[1] + 22);
+    if (lower) bridge(lower, ring);
+  }
 }
 
 function placeCheckpoint(rows: number[][], route: number[][], y: number, marker: number) {
@@ -103,11 +112,12 @@ function buildStage(recipe: typeof RECIPES[number], index: number): SideLevel {
     const beforeGoal = route.at(-1)!;
     beforeGoal[2] = OBJECT.spring;
     beforeGoal[3] = 0;
+    bridgeSaturatedRain(rows, route, aboveY, goal);
   }
   const level: SideLevel = {
     id: 101 + index, stage: index + 1, kind: boss ? "boss" : "climb",
     rows: rows.sort((a, b) => b[1] - a[1]),
-    ...(mode && { weather: { mode, aboveY, ...(mode === "sun" && { shade: SHADE }) } }),
+    ...(mode && { weather: { mode, aboveY } }),
   };
   // Fill the boss approach by itself so automatic ascent cannot invalidate its 100-star minimum.
   return applyOverlay(level, designLevelStars(boss ? bossApproach(level) : level, STAR_SPACING));
@@ -119,7 +129,7 @@ function verifyStage(level: SideLevel) {
   if (!authored.goalReachable || !counted.goalReachable || counted.reachable < 100) {
     throw new Error(`Stage ${level.id}: goal ${authored.goalReachable}, reachable stars ${counted.reachable}`);
   }
-  const { mode, aboveY, shade = [] } = level.weather ?? {};
+  const { mode, aboveY } = level.weather ?? {};
   const eligible = (row: number[]) => row[3] >= 0 && row[1] <= (aboveY ?? Infinity);
   let route = counted;
   if (mode === "rain") {
@@ -129,7 +139,7 @@ function verifyStage(level: SideLevel) {
     const clouds = level.rows.filter(row => isPlatform(row[2]) && eligible(row));
     const ratio = clouds.filter(row => row[2] === OBJECT.thinCloud).length / clouds.length;
     if (ratio < 0.4 || ratio > 0.6) throw new Error(`Stage ${level.id}: thin-cloud proportion ${ratio}`);
-    route = auditLevel({ ...level, rows: level.rows.filter(row => row[2] !== OBJECT.thinCloud || inShade(row, shade)) });
+    route = auditLevel({ ...level, rows: level.rows.filter(row => row[2] !== OBJECT.thinCloud) });
   } else if (mode === "windLightning") {
     const distance = WEATHER.wind.speed * WEATHER.wind.duration;
     route = auditLevel({ ...level, rows: level.rows.map(row => {

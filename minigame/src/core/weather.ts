@@ -3,15 +3,8 @@ import { objectBox } from "./objects.ts";
 import type { StageObject } from "./types.ts";
 
 export type WeatherMode = "rain" | "sun" | "wind" | "lightning" | "windLightning";
-export interface Shade {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
 export interface WeatherOptions {
   readonly mode: WeatherMode;
-  readonly shade?: readonly Shade[];
   // The opening screen can be excluded without changing its platform types.
   readonly aboveY?: number;
 }
@@ -26,6 +19,7 @@ export class Weather {
   readonly rainClouds = new Map<StageObject, RainCloud>();
   readonly melting = new Map<StageObject, number>();
   readonly strikes = new Map<StageObject, number>();
+  splash: { x: number; y: number; tick: number } | null = null;
   private lastCloud: StageObject | null = null;
   private readonly windOrigins = new Map<StageObject, number>();
 
@@ -38,11 +32,9 @@ export class Weather {
     return !cloud.consumed && cloud.param >= 0 && cloud.y <= (this.options.aboveY ?? Infinity);
   }
 
-  private shaded(cloud: StageObject) {
+  private visible(cloud: StageObject, camera: number) {
     const { width, height } = objectBox(cloud.type);
-    const x = cloud.x + width / 2, y = cloud.y + height / 2;
-    return this.options.shade?.some(area => x >= area.x && x <= area.x + area.width
-      && y >= area.y && y <= area.y + area.height) ?? false;
+    return cloud.x < VIEW && cloud.x + width > 0 && cloud.y < camera + VIEW && cloud.y + height > camera;
   }
 
   land(cloud: StageObject) {
@@ -55,9 +47,10 @@ export class Weather {
       } else {
         this.lastCloud = null;
       }
-    } else if (this.options.mode === "sun" && cloud.type === OBJECT.thinCloud && this.eligible(cloud)
-      && !this.melting.has(cloud) && !this.shaded(cloud)) {
-      this.melting.set(cloud, WEATHER.sun.meltTicks);
+      if (this.lastCloud) this.splash = { x: cloud.x + objectBox(cloud.type).width / 2, y: cloud.y, tick: this.tick };
+    } else if (this.options.mode === "sun" && cloud.type === OBJECT.thinCloud && this.eligible(cloud)) {
+      const { meltTicks } = WEATHER.sun;
+      this.melting.set(cloud, Math.min(this.melting.get(cloud) ?? meltTicks, meltTicks));
     }
   }
 
@@ -65,7 +58,7 @@ export class Weather {
     this.tick++;
     const { mode } = this.options;
     if (mode === "rain") this.stepRain();
-    if (mode === "sun") this.stepSun();
+    if (mode === "sun") this.stepSun(objects, camera);
     if (mode === "wind" || mode === "windLightning") this.stepWind(objects);
     if (mode === "lightning" || mode === "windLightning") this.stepLightning(objects, camera, random);
   }
@@ -86,6 +79,7 @@ export class Weather {
     this.strikes.clear();
     this.melting.clear();
     this.gust = this.lastCloud = null;
+    this.splash = null;
   }
 
   private stepRain() {
@@ -104,17 +98,17 @@ export class Weather {
     }
   }
 
-  private stepSun() {
+  private stepSun(objects: readonly StageObject[], camera: number) {
+    const { exposureTicks, meltTicks } = WEATHER.sun;
     for (const [cloud, remaining] of this.melting) {
-      if (cloud.consumed) {
+      if (cloud.consumed || remaining === 1) {
+        cloud.consumed = true;
         this.melting.delete(cloud);
-      } else if (!this.shaded(cloud)) {
-        if (remaining === 1) {
-          cloud.consumed = true;
-          this.melting.delete(cloud);
-        } else {
-          this.melting.set(cloud, remaining - 1);
-        }
+      } else this.melting.set(cloud, remaining - 1);
+    }
+    for (const cloud of objects) {
+      if (cloud.type === OBJECT.thinCloud && this.eligible(cloud) && !this.melting.has(cloud) && this.visible(cloud, camera)) {
+        this.melting.set(cloud, exposureTicks + meltTicks);
       }
     }
   }
@@ -157,10 +151,8 @@ export class Weather {
       }
     }
     if (this.tick % interval !== 0) return;
-    const { width, height } = objectBox(OBJECT.platform);
     const visible = objects.filter(cloud => cloud.type === OBJECT.platform && this.eligible(cloud)
-      && !this.strikes.has(cloud) && cloud.x < VIEW && cloud.x + width > 0
-      && cloud.y < camera + VIEW && cloud.y + height > camera);
+      && !this.strikes.has(cloud) && this.visible(cloud, camera));
     if (visible.length > 0) this.strikes.set(visible[Math.floor(random() * visible.length)], this.tick + warningTicks);
   }
 }

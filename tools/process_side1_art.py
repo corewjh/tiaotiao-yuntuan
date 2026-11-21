@@ -1,12 +1,22 @@
 """Pack the two M3.1 ImageGen sources from art/source into the weather subpackage."""
 import json
 from pathlib import Path
+import sys
 
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "art/source"
 PACKAGE = ROOT / "minigame/subpkg_side1"
+
+def pack_thin():
+    source = Image.open(SOURCE / "side1_playtest_thin.png").convert("RGBA")
+    visible = source.getchannel("A").point(lambda alpha: 255 if alpha > 18 else 0)
+    cloud = source.crop(visible.getbbox()).resize((144, 32), Image.Resampling.LANCZOS)
+    cloud.putalpha(cloud.getchannel("A").point(lambda alpha: round(alpha * 0.85)))
+    frame = Image.new("RGBA", (144, 56))
+    frame.alpha_composite(cloud)
+    frame.save(PACKAGE / "plat_thin.png", optimize=True)
 
 
 def main():
@@ -47,4 +57,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["thin"]:
+        pack_thin()
+    else:
+        main()

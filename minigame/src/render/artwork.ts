@@ -93,7 +93,10 @@ export class Artwork {
         throw new Error("外传 Boss 图集不完整");
       }
       const [sky] = await Promise.all([
-        image(`${SIDE1_ROOT}/bg_weather_sky.jpg`, timeout), this.loadAtlases(SIDE1_ROOT, [atlas], timeout),
+        image(`${SIDE1_ROOT}/bg_weather_sky.jpg`, timeout),
+        this.loadAtlases(SIDE1_ROOT, [atlas, { image: "plat_thin.png", frames: {
+          plat_thin: { rect: { x: 0, y: 0, w: 144, h: 56 }, anchor: { x: 72, y: 0 } },
+        } }], timeout),
       ]);
       this.backgrounds.set("weather", sky);
     }).catch((error: unknown) => {
@@ -129,7 +132,7 @@ export class Artwork {
   }
 
   sprite(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, width?: number, height?: number,
-         effect: boolean | "gray" | Tint = false) {
+         effect: boolean | "gray" | "wet" | Tint = false) {
     const { frame, image: img } = this.frames.get(key)!;
     const { rect, anchor } = frame;
     const w = width ?? rect.w;
@@ -142,7 +145,7 @@ export class Artwork {
       return;
     }
     const variants = color ? this.colors : effect === "gray" ? this.grays : this.highlights;
-    const variantKey = color ? `${key}:${color.join(",")}` : key;
+    const variantKey = color ? `${key}:${color.join(",")}` : effect === "wet" ? `${key}:wet` : key;
     let variant = variants.get(variantKey);
     if (!variant) {
       variant = platform.createCanvas();
@@ -166,7 +169,7 @@ export class Artwork {
         tint.putImageData(pixels, 0, 0);
       } else {
         tint.globalCompositeOperation = "source-atop";
-        tint.fillStyle = "rgba(255,255,255,0.48)";
+        tint.fillStyle = effect === "wet" ? "#3a3f4f" : "rgba(255,255,255,0.48)";
         tint.fillRect(0, 0, rect.w, rect.h);
       }
       variants.set(variantKey, variant);

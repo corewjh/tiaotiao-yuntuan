@@ -55,8 +55,8 @@ export const OBJECT_BOX_PIXELS: Readonly<Record<number, readonly [number, number
 };
 // [本作] TODO(verify): GAME_RULES §15 / DEV_SPEC M3.1. Distances and fixed logic ticks.
 export const WEATHER = {
-  rain: { sink: 0.6, recover: 0.3, maxDepth: 60 },
-  sun: { meltTicks: 17 },
+  rain: { sink: 1.2, recover: 0.3, maxDepth: 90 },
+  sun: { exposureTicks: 51, meltTicks: 17 },
   wind: { interval: 120, duration: 40, warningTicks: 25, speed: 1.2 },
   lightning: { interval: 150, warningTicks: 20, springTicks: 150 },
   bossRain: { minWait: 32, maxWait: 80, warningTicks: 16 },

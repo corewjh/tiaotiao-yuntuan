@@ -10,28 +10,51 @@ const SX = W / VIEW, SY = H / VIEW;
 export function drawWeather(ctx: CanvasRenderingContext2D, weather: Weather, camera: number, alpha: number) {
   if (camera >= (weather.options.aboveY ?? Infinity)) return;
   const tick = weather.tick + alpha;
-  const { mode, shade } = weather.options;
+  const { mode } = weather.options;
   ctx.save();
   if (mode === "rain") {
-    ctx.strokeStyle = "rgba(46,87,145,0.26)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let i = 0; i < 48; i++) {
-      const x = (i * 107 + 21) % W;
-      const y = (i * 127 + tick * (13 + i % 4)) % H;
-      ctx.moveTo(x, y);
-      ctx.lineTo(x - 6, y + 25);
+    ctx.fillStyle = "rgba(23,30,62,0.24)";
+    ctx.fillRect(0, 0, W, H);
+    for (let layer = 0; layer < 2; layer++) {
+      ctx.strokeStyle = layer ? "#d2efff88" : "#769bc999";
+      ctx.lineWidth = layer ? 4 : 2;
+      ctx.beginPath();
+      for (let i = 0; i < (layer ? 56 : 100); i++) {
+        const x = (i * 107 + layer * 61 + 21 - tick * layer + W * 10000) % W;
+        const y = (i * 127 + tick * (14 + 15 * layer + i % 4)) % H;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - 8 - layer * 7, y + 29 + layer * 23);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
+    const splash = weather.splash;
+    if (splash && tick - splash.tick < 7) {
+      const t = tick - splash.tick;
+      ctx.fillStyle = "#e5f7ff";
+      ctx.globalAlpha *= 1 - t / 7;
+      for (let i = -3; i <= 3; i++) {
+        ctx.beginPath();
+        ctx.arc(splash.x * SX + i * (8 + 3 * t), (splash.y - camera) * SY - t * (9 - t),
+          3 + Math.abs(i) % 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha /= 1 - t / 7;
+    }
   } else if (mode === "sun") {
     const light = ctx.createRadialGradient(W, 0, 18, W, 0, W);
     light.addColorStop(0, "#fff2a492");
     light.addColorStop(1, "#fff2a400");
     ctx.fillStyle = light;
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "rgba(46,60,105,0.21)";
-    for (const area of shade ?? []) {
-      ctx.fillRect(area.x * SX, (area.y - camera) * SY, area.width * SX, area.height * SY);
+    ctx.strokeStyle = "#fff6ce55";
+    ctx.lineWidth = 5;
+    for (let i = 0; i < 5; i++) {
+      const y = H * 0.4 + i * 118;
+      const ripple = Math.sin(tick / 12 + i) * 12;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(W * 0.3, y - ripple, W * 0.7, y + ripple, W, y);
+      ctx.stroke();
     }
   }
   const gust = weather.gust;
@@ -66,21 +89,13 @@ export function drawWeather(ctx: CanvasRenderingContext2D, weather: Weather, cam
 export function drawWeatherCloud(ctx: CanvasRenderingContext2D, art: Artwork, obj: StageObject,
                                  weather: Weather | null, x: number, y: number) {
   if (obj.type === OBJECT.thinCloud) {
-    const remaining = weather?.melting.get(obj) ?? WEATHER.sun.meltTicks;
-    const progress = 1 - remaining / WEATHER.sun.meltTicks;
+    const remaining = weather?.melting.get(obj) ?? Infinity;
     ctx.save();
-    ctx.translate(x, y);
-    ctx.beginPath();
-    ctx.moveTo(-69, 30);
-    ctx.bezierCurveTo(-86, 9, -52, -3, -32, 12);
-    ctx.bezierCurveTo(-28, -9, 20, -9, 33, 9);
-    ctx.bezierCurveTo(56, 1, 83, 13, 69, 32);
-    ctx.bezierCurveTo(56, 51, -58, 51, -69, 30);
-    ctx.fillStyle = "#f6eeff";
-    ctx.strokeStyle = `rgb(${Math.round(109 + progress * 133)},${Math.round(109 - progress * 51)},132)`;
-    ctx.lineWidth = 4 + 3 * progress;
-    ctx.fill();
-    ctx.stroke();
+    if (remaining <= WEATHER.sun.meltTicks) {
+      ctx.shadowColor = `rgba(255,64,47,${1 - remaining / 25})`;
+      ctx.shadowBlur = 12;
+    }
+    art.sprite(ctx, "plat_thin", x, y);
     ctx.restore();
     return true;
   }
@@ -92,9 +107,12 @@ export function drawWeatherCloud(ctx: CanvasRenderingContext2D, art: Artwork, ob
     return true;
   }
   if (rain > 0) {
-    const wet = Math.ceil(rain / WEATHER.rain.maxDepth * 12) / 12;
-    art.sprite(ctx, "plat_normal", x, y, undefined, undefined,
-      [255 - Math.round(143 * wet), 255 - Math.round(113 * wet), 255 - Math.round(71 * wet)]);
+    const frame = obj.param > 0 ? "plat_move" : "plat_normal";
+    art.sprite(ctx, frame, x, y);
+    ctx.save();
+    ctx.globalAlpha *= rain / WEATHER.rain.maxDepth;
+    art.sprite(ctx, frame, x, y, undefined, undefined, "wet");
+    ctx.restore();
     return true;
   }
   return false;

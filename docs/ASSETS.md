@@ -144,6 +144,9 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 | `atlas_boss_thunder_cloud.png` | 612 × 156 透明图集，待机、蓄力、受击各一帧 | 88,649 |
 | `atlas_boss_thunder_cloud.json` | 三帧矩形与锚点 | 683 |
 | `bgm_weather.mp3` | 原创 64 秒循环，立体声 44.1 kHz、128 kbps | 1,024,878 |
+| `plat_thin.png` | 144 × 56，薄云及透明云絮 | 8,161 |
+
+试玩版薄云由内置 ImageGen 参考 `art/style/icon_1024.png` 生成。提示词见 `m31Weather.playtestThinCloud`。红边由 Canvas 在进入消融倒计时时绘制。
 
 ## 5. 生成与后处理流程（Codex 执行）
 1. 在 `art/prompts.json` 里为每个素材写一条提示词（风格前缀 + 具体描述 + 尺寸），提示词入库，方便重生成。

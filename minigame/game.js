@@ -88,8 +88,8 @@
     [OBJECT.thinCloud]: CLOUD_BOX_PIXELS
   };
   var WEATHER = {
-    rain: { sink: 0.6, recover: 0.3, maxDepth: 60 },
-    sun: { meltTicks: 17 },
+    rain: { sink: 1.2, recover: 0.3, maxDepth: 90 },
+    sun: { exposureTicks: 51, meltTicks: 17 },
     wind: { interval: 120, duration: 40, warningTicks: 25, speed: 1.2 },
     lightning: { interval: 150, warningTicks: 20, springTicks: 150 },
     bossRain: { minWait: 32, maxWait: 80, warningTicks: 16 }
@@ -1920,6 +1920,7 @@
       this.rainClouds = /* @__PURE__ */ new Map();
       this.melting = /* @__PURE__ */ new Map();
       this.strikes = /* @__PURE__ */ new Map();
+      this.splash = null;
       this.lastCloud = null;
       this.windOrigins = /* @__PURE__ */ new Map();
       this.options = options;
@@ -1928,13 +1929,12 @@
       var _a6;
       return !cloud.consumed && cloud.param >= 0 && cloud.y <= ((_a6 = this.options.aboveY) != null ? _a6 : Infinity);
     }
-    shaded(cloud) {
-      var _a6, _b6;
+    visible(cloud, camera) {
       const { width, height } = objectBox(cloud.type);
-      const x = cloud.x + width / 2, y = cloud.y + height / 2;
-      return (_b6 = (_a6 = this.options.shade) == null ? void 0 : _a6.some((area) => x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height)) != null ? _b6 : false;
+      return cloud.x < VIEW && cloud.x + width > 0 && cloud.y < camera + VIEW && cloud.y + height > camera;
     }
     land(cloud) {
+      var _a6;
       if (this.options.mode === "rain") {
         if (this.rainClouds.has(cloud)) {
           this.lastCloud = cloud;
@@ -1944,15 +1944,17 @@
         } else {
           this.lastCloud = null;
         }
-      } else if (this.options.mode === "sun" && cloud.type === OBJECT.thinCloud && this.eligible(cloud) && !this.melting.has(cloud) && !this.shaded(cloud)) {
-        this.melting.set(cloud, WEATHER.sun.meltTicks);
+        if (this.lastCloud) this.splash = { x: cloud.x + objectBox(cloud.type).width / 2, y: cloud.y, tick: this.tick };
+      } else if (this.options.mode === "sun" && cloud.type === OBJECT.thinCloud && this.eligible(cloud)) {
+        const { meltTicks } = WEATHER.sun;
+        this.melting.set(cloud, Math.min((_a6 = this.melting.get(cloud)) != null ? _a6 : meltTicks, meltTicks));
       }
     }
     step(objects, camera, random) {
       this.tick++;
       const { mode } = this.options;
       if (mode === "rain") this.stepRain();
-      if (mode === "sun") this.stepSun();
+      if (mode === "sun") this.stepSun(objects, camera);
       if (mode === "wind" || mode === "windLightning") this.stepWind(objects);
       if (mode === "lightning" || mode === "windLightning") this.stepLightning(objects, camera, random);
     }
@@ -1973,6 +1975,7 @@
       this.strikes.clear();
       this.melting.clear();
       this.gust = this.lastCloud = null;
+      this.splash = null;
     }
     stepRain() {
       const { sink, recover, maxDepth } = WEATHER.rain;
@@ -1988,17 +1991,17 @@
         if (rain.depth === 0) this.rainClouds.delete(cloud);
       }
     }
-    stepSun() {
+    stepSun(objects, camera) {
+      const { exposureTicks, meltTicks } = WEATHER.sun;
       for (const [cloud, remaining] of this.melting) {
-        if (cloud.consumed) {
+        if (cloud.consumed || remaining === 1) {
+          cloud.consumed = true;
           this.melting.delete(cloud);
-        } else if (!this.shaded(cloud)) {
-          if (remaining === 1) {
-            cloud.consumed = true;
-            this.melting.delete(cloud);
-          } else {
-            this.melting.set(cloud, remaining - 1);
-          }
+        } else this.melting.set(cloud, remaining - 1);
+      }
+      for (const cloud of objects) {
+        if (cloud.type === OBJECT.thinCloud && this.eligible(cloud) && !this.melting.has(cloud) && this.visible(cloud, camera)) {
+          this.melting.set(cloud, exposureTicks + meltTicks);
         }
       }
     }
@@ -2039,8 +2042,7 @@
         }
       }
       if (this.tick % interval !== 0) return;
-      const { width, height } = objectBox(OBJECT.platform);
-      const visible2 = objects.filter((cloud) => cloud.type === OBJECT.platform && this.eligible(cloud) && !this.strikes.has(cloud) && cloud.x < VIEW && cloud.x + width > 0 && cloud.y < camera + VIEW && cloud.y + height > camera);
+      const visible2 = objects.filter((cloud) => cloud.type === OBJECT.platform && this.eligible(cloud) && !this.strikes.has(cloud) && this.visible(cloud, camera));
       if (visible2.length > 0) this.strikes.set(visible2[Math.floor(random() * visible2.length)], this.tick + warningTicks);
     }
   };
@@ -6858,7 +6860,9 @@
         }
         const [sky] = await Promise.all([
           image(`${SIDE1_ROOT}/bg_weather_sky.jpg`, timeout),
-          this.loadAtlases(SIDE1_ROOT, [atlas], timeout)
+          this.loadAtlases(SIDE1_ROOT, [atlas, { image: "plat_thin.png", frames: {
+            plat_thin: { rect: { x: 0, y: 0, w: 144, h: 56 }, anchor: { x: 72, y: 0 } }
+          } }], timeout)
         ]);
         this.backgrounds.set("weather", sky);
       }).catch((error) => {
@@ -6902,7 +6906,7 @@
         return;
       }
       const variants = color ? this.colors : effect === "gray" ? this.grays : this.highlights;
-      const variantKey = color ? `${key}:${color.join(",")}` : key;
+      const variantKey = color ? `${key}:${color.join(",")}` : effect === "wet" ? `${key}:wet` : key;
       let variant = variants.get(variantKey);
       if (!variant) {
         variant = platform.createCanvas();
@@ -6925,7 +6929,7 @@
           tint.putImageData(pixels, 0, 0);
         } else {
           tint.globalCompositeOperation = "source-atop";
-          tint.fillStyle = "rgba(255,255,255,0.48)";
+          tint.fillStyle = effect === "wet" ? "#3a3f4f" : "rgba(255,255,255,0.48)";
           tint.fillRect(0, 0, rect.w, rect.h);
         }
         variants.set(variantKey, variant);
@@ -7514,28 +7518,56 @@
     var _a6;
     if (camera >= ((_a6 = weather.options.aboveY) != null ? _a6 : Infinity)) return;
     const tick = weather.tick + alpha;
-    const { mode, shade } = weather.options;
+    const { mode } = weather.options;
     ctx2.save();
     if (mode === "rain") {
-      ctx2.strokeStyle = "rgba(46,87,145,0.26)";
-      ctx2.lineWidth = 2;
-      ctx2.beginPath();
-      for (let i = 0; i < 48; i++) {
-        const x = (i * 107 + 21) % DESIGN_WIDTH;
-        const y = (i * 127 + tick * (13 + i % 4)) % DESIGN_HEIGHT;
-        ctx2.moveTo(x, y);
-        ctx2.lineTo(x - 6, y + 25);
+      ctx2.fillStyle = "rgba(23,30,62,0.24)";
+      ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+      for (let layer = 0; layer < 2; layer++) {
+        ctx2.strokeStyle = layer ? "#d2efff88" : "#769bc999";
+        ctx2.lineWidth = layer ? 4 : 2;
+        ctx2.beginPath();
+        for (let i = 0; i < (layer ? 56 : 100); i++) {
+          const x = (i * 107 + layer * 61 + 21 - tick * layer + DESIGN_WIDTH * 1e4) % DESIGN_WIDTH;
+          const y = (i * 127 + tick * (14 + 15 * layer + i % 4)) % DESIGN_HEIGHT;
+          ctx2.moveTo(x, y);
+          ctx2.lineTo(x - 8 - layer * 7, y + 29 + layer * 23);
+        }
+        ctx2.stroke();
       }
-      ctx2.stroke();
+      const splash = weather.splash;
+      if (splash && tick - splash.tick < 7) {
+        const t = tick - splash.tick;
+        ctx2.fillStyle = "#e5f7ff";
+        ctx2.globalAlpha *= 1 - t / 7;
+        for (let i = -3; i <= 3; i++) {
+          ctx2.beginPath();
+          ctx2.arc(
+            splash.x * SX + i * (8 + 3 * t),
+            (splash.y - camera) * SY - t * (9 - t),
+            3 + Math.abs(i) % 2,
+            0,
+            Math.PI * 2
+          );
+          ctx2.fill();
+        }
+        ctx2.globalAlpha /= 1 - t / 7;
+      }
     } else if (mode === "sun") {
       const light = ctx2.createRadialGradient(DESIGN_WIDTH, 0, 18, DESIGN_WIDTH, 0, DESIGN_WIDTH);
       light.addColorStop(0, "#fff2a492");
       light.addColorStop(1, "#fff2a400");
       ctx2.fillStyle = light;
       ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
-      ctx2.fillStyle = "rgba(46,60,105,0.21)";
-      for (const area of shade != null ? shade : []) {
-        ctx2.fillRect(area.x * SX, (area.y - camera) * SY, area.width * SX, area.height * SY);
+      ctx2.strokeStyle = "#fff6ce55";
+      ctx2.lineWidth = 5;
+      for (let i = 0; i < 5; i++) {
+        const y = DESIGN_HEIGHT * 0.4 + i * 118;
+        const ripple = Math.sin(tick / 12 + i) * 12;
+        ctx2.beginPath();
+        ctx2.moveTo(0, y);
+        ctx2.bezierCurveTo(DESIGN_WIDTH * 0.3, y - ripple, DESIGN_WIDTH * 0.7, y + ripple, DESIGN_WIDTH, y);
+        ctx2.stroke();
       }
     }
     const gust = weather.gust;
@@ -7569,21 +7601,13 @@
   function drawWeatherCloud(ctx2, art2, obj, weather, x, y) {
     var _a6, _b6, _c;
     if (obj.type === OBJECT.thinCloud) {
-      const remaining = (_a6 = weather == null ? void 0 : weather.melting.get(obj)) != null ? _a6 : WEATHER.sun.meltTicks;
-      const progress2 = 1 - remaining / WEATHER.sun.meltTicks;
+      const remaining = (_a6 = weather == null ? void 0 : weather.melting.get(obj)) != null ? _a6 : Infinity;
       ctx2.save();
-      ctx2.translate(x, y);
-      ctx2.beginPath();
-      ctx2.moveTo(-69, 30);
-      ctx2.bezierCurveTo(-86, 9, -52, -3, -32, 12);
-      ctx2.bezierCurveTo(-28, -9, 20, -9, 33, 9);
-      ctx2.bezierCurveTo(56, 1, 83, 13, 69, 32);
-      ctx2.bezierCurveTo(56, 51, -58, 51, -69, 30);
-      ctx2.fillStyle = "#f6eeff";
-      ctx2.strokeStyle = `rgb(${Math.round(109 + progress2 * 133)},${Math.round(109 - progress2 * 51)},132)`;
-      ctx2.lineWidth = 4 + 3 * progress2;
-      ctx2.fill();
-      ctx2.stroke();
+      if (remaining <= WEATHER.sun.meltTicks) {
+        ctx2.shadowColor = `rgba(255,64,47,${1 - remaining / 25})`;
+        ctx2.shadowBlur = 12;
+      }
+      art2.sprite(ctx2, "plat_thin", x, y);
       ctx2.restore();
       return true;
     }
@@ -7595,16 +7619,12 @@
       return true;
     }
     if (rain > 0) {
-      const wet = Math.ceil(rain / WEATHER.rain.maxDepth * 12) / 12;
-      art2.sprite(
-        ctx2,
-        "plat_normal",
-        x,
-        y,
-        void 0,
-        void 0,
-        [255 - Math.round(143 * wet), 255 - Math.round(113 * wet), 255 - Math.round(71 * wet)]
-      );
+      const frame2 = obj.param > 0 ? "plat_move" : "plat_normal";
+      art2.sprite(ctx2, frame2, x, y);
+      ctx2.save();
+      ctx2.globalAlpha *= rain / WEATHER.rain.maxDepth;
+      art2.sprite(ctx2, frame2, x, y, void 0, void 0, "wet");
+      ctx2.restore();
       return true;
     }
     return false;

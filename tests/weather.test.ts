@@ -35,27 +35,27 @@ function loseLife(world: World) {
   assert.equal(world.lives, lives - 1);
 }
 
-test("weather: rain starts on contact without changing the bounce and caps at exactly 60 units", () => {
+test("weather: rain starts on contact without changing the bounce and caps at exactly 90 units", () => {
   const world = weatherWorld({ mode: "rain" });
   const [, cloud, thin] = world.objects;
   touch(world, cloud);
   assert.equal(world.player.vy, JUMP.rise);
   stepWorld(world, NO_INPUT);
-  assert.equal(cloud.y, 150.6);
+  assert.equal(cloud.y, 151.2);
   assert.equal(world.player.vy, JUMP.rise);
-  advance(world.weather!, 98, world.objects);
-  assert.equal(cloud.y, 209.4);
+  advance(world.weather!, 73, world.objects);
+  assert.equal(cloud.y, 238.8);
   touch(world, cloud);
   advance(world.weather!, 1, world.objects);
-  assert.equal(cloud.y, 210);
+  assert.equal(cloud.y, 240);
   advance(world.weather!, 10, world.objects);
-  assert.equal(cloud.y, 210);
+  assert.equal(cloud.y, 240);
 
   touch(world, thin);
   advance(world.weather!, 1, world.objects);
-  assert.equal(cloud.y, 209.7);
+  assert.equal(cloud.y, 239.7);
   assert.equal(thin.y, 150);
-  advance(world.weather!, 199, world.objects);
+  advance(world.weather!, 299, world.objects);
   assert.equal(cloud.y, 150);
   assert.equal(world.weather!.rainClouds.size, 0);
 });
@@ -73,44 +73,51 @@ test("weather: switching rain clouds transfers the sinking effect and leaves the
   advance(weather, 2);
   weather.land(second);
   advance(weather, 1);
-  assert.equal(first.y, 100.9);
-  assert.equal(second.y, 80.6);
+  assert.equal(first.y, 102.1);
+  assert.equal(second.y, 81.2);
   weather.land(first);
   advance(weather, 1);
-  assert.equal(first.y, 101.5);
-  assert.equal(second.y, 80.3);
+  assert.equal(first.y, 103.3);
+  assert.equal(second.y, 80.9);
   weather.land(marker);
   advance(weather, 1);
   assert.equal(marker.y, 60);
-  assert.equal(first.y, 101.2);
-  assert.equal(second.y, 80);
+  assert.equal(first.y, 103);
+  assert.equal(second.y, 80.6);
 });
 
-test("weather: thin clouds vanish on tick 17, resist rearming and stay solid under shade", () => {
-  const world = weatherWorld({ mode: "sun", shade: [{ x: 80, y: 130, width: 32, height: 28 }] });
+test("weather: thin clouds start melting after 51 visible ticks or earlier contact", () => {
+  const world = weatherWorld({ mode: "sun" });
   const weather = world.weather!;
   const thin = world.objects[2];
-  const sheltered = createObject(88, 150, OBJECT.thinCloud, 0);
-  world.objects.push(sheltered);
-  touch(world, thin);
-  assert.equal(world.player.vy, JUMP.rise);
+  advance(weather, 20, world.objects);
+  assert.equal(weather.melting.has(thin), false);
+  advance(weather, 1, world.objects, 100);
+  assert.equal(weather.melting.get(thin), 68);
+  advance(weather, 50, world.objects, 100);
+  assert.equal(weather.melting.get(thin), 18);
+  advance(weather, 1, world.objects, 100);
   assert.equal(weather.melting.get(thin), 17);
-  advance(weather, 8);
-  touch(world, thin);
-  touch(world, sheltered);
-  advance(weather, 8);
-  assert.equal(weather.melting.get(thin), 1);
+  advance(weather, 16, world.objects, 100);
   assert.equal(thin.consumed, false);
-  advance(weather, 1);
+  assert.equal(weather.melting.get(thin), 1);
+  touch(world, thin);
+  assert.equal(weather.melting.get(thin), 1);
+  advance(weather, 1, world.objects, 100);
   assert.equal(thin.consumed, true);
   assert.equal(weather.melting.has(thin), false);
   touch(world, thin);
   assert.equal(world.player.state, "fall");
-  touch(world, sheltered);
+  const stepped = createObject(88, 150, OBJECT.thinCloud, 0);
+  world.objects.push(stepped);
+  advance(weather, 1, world.objects, 100);
+  assert.equal(weather.melting.get(stepped), 68);
+  touch(world, stepped);
   assert.equal(world.player.vy, JUMP.rise);
-  advance(weather, 60);
-  assert.equal(sheltered.consumed, false);
-  assert.equal(weather.melting.has(sheltered), false);
+  assert.equal(weather.melting.get(stepped), 17);
+  advance(weather, 17, world.objects, 100);
+  assert.equal(stepped.consumed, true);
+  assert.equal(world.objects[1].consumed, false);
 });
 
 test("weather: gusts warn for 25 ticks, push for 40, and wrap clouds in both directions", () => {
