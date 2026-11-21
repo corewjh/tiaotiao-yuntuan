@@ -2,10 +2,12 @@ import type { EndlessSettlement } from "../core/endlessRun.ts";
 import type { EndlessBest } from "../core/endlessProgress.ts";
 import type { PerkLayer } from "../core/perks.ts";
 import type { WalletReceipt } from "../core/starWallet.ts";
+import type { CharacterId } from "../core/types.ts";
 import { DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
 import { drawPerkLayerIcon, text } from "../render/renderer.ts";
 import { walletReceiptText } from "./walletReceipt.ts";
+import { drawPortraitFrame } from "../render/appearance.ts";
 
 const CENTER = DESIGN_WIDTH / 2;
 const BUTTONS = [
@@ -19,9 +21,10 @@ export function endlessResultActionAt(x: number, y: number) {
 
 export function drawEndlessResult(ctx: CanvasRenderingContext2D, art: Artwork,
                                   result: EndlessSettlement, newRecord: boolean, best?: EndlessBest | null,
-                                  build: readonly PerkLayer[] = [], walletReceipt?: WalletReceipt) {
+                                  build: readonly PerkLayer[] = [], walletReceipt?: WalletReceipt, character?: CharacterId) {
   art.panel(ctx, 68, 255, 632, 525);
   text(ctx, "无尽结算", CENTER, 323, 46);
+  if (art.appearance?.frame && character !== undefined) drawPortraitFrame(ctx, art, art.appearance.frame, character, 608, 323, 82);
   // M2.8f G18: without a new record, show the standing best as the next target.
   text(ctx, newRecord ? "新纪录" : best ? `本局未刷新纪录 · 最佳 ${best.score} 分 / ${best.height} 米` : "本局未刷新纪录",
     CENTER, 379, 27, newRecord ? "#a75225" : "#495678");

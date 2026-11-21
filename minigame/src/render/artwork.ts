@@ -8,6 +8,7 @@ import perks from "../../assets/atlas_perks.json" with { type: "json" };
 import parallax from "../../assets/atlas_parallax.json" with { type: "json" };
 import parallaxM2 from "../../assets/atlas_parallax_m2.json" with { type: "json" };
 import { BOSS_ORDER } from "../core/boss/animation.ts";
+import type { Appearance, Tint } from "../core/shop.ts";
 import { platform } from "../platform/wx.ts";
 
 interface Frame {
@@ -40,10 +41,12 @@ function image(path: string): Promise<HTMLImageElement> {
 }
 
 export class Artwork {
+  appearance: Appearance = {};
   private frames = new Map<string, { image: HTMLImageElement; frame: Frame }>();
   private backgrounds = new Map<Background, HTMLImageElement>();
   private highlights = new Map<string, HTMLCanvasElement>();
   private grays = new Map<string, HTMLCanvasElement>();
+  private colors = new Map<string, HTMLCanvasElement>();
   private bossLoad: Promise<void> | undefined;
 
   async load() {
@@ -93,31 +96,50 @@ export class Artwork {
     return this.frames.has(key);
   }
 
+  private spriteTint(key: string) {
+    if (key === "plat_normal") return this.appearance.cloud?.tint;
+    const palette = this.appearance.palette;
+    if (!palette || key === "player_inv") return undefined;
+    const character = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
+    if (character === null) return undefined;
+    const id = character === 0 ? character : Number(character[1] ?? character[2]);
+    return palette.character === undefined || palette.character === id ? palette.tint : undefined;
+  }
+
   sprite(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, width?: number, height?: number,
-         effect: boolean | "gray" = false) {
+         effect: boolean | "gray" | Tint = false) {
     const { frame, image: img } = this.frames.get(key)!;
     const { rect, anchor } = frame;
     const w = width ?? rect.w;
     const h = height ?? rect.h * w / rect.w;
     const left = x - anchor.x * w / rect.w;
     const top = y - anchor.y * h / rect.h;
-    if (!effect) {
+    const color = typeof effect === "object" ? effect : effect ? undefined : this.spriteTint(key);
+    if (!effect && !color) {
       ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h, left, top, w, h);
       return;
     }
-    const variants = effect === "gray" ? this.grays : this.highlights;
-    let variant = variants.get(key);
+    const variants = color ? this.colors : effect === "gray" ? this.grays : this.highlights;
+    const variantKey = color ? `${key}:${color.join(",")}` : key;
+    let variant = variants.get(variantKey);
     if (!variant) {
       variant = platform.createCanvas();
       variant.width = rect.w;
       variant.height = rect.h;
       const tint = variant.getContext("2d")!;
       tint.drawImage(img, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h);
-      if (effect === "gray") {
+      if (effect === "gray" || color) {
         const pixels = tint.getImageData(0, 0, rect.w, rect.h);
         for (let i = 0; i < pixels.data.length; i += 4) {
-          const gray = 0.2126 * pixels.data[i] + 0.7152 * pixels.data[i + 1] + 0.0722 * pixels.data[i + 2];
-          pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = gray;
+          const rgba = pixels.data;
+          const light = 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2];
+          if (color) {
+            // Preserve deep navy outlines and bright highlights while recoloring the lit body and its shadow.
+            const weight = Math.min(0.82, Math.max(0, (light - 76) / 104)) * (1 - 0.45 * (light / 255) ** 6);
+            for (let channel = 0; channel < 3; channel++) {
+              rgba[i + channel] = rgba[i + channel] * (1 - weight) + color[channel] * light / 240 * weight;
+            }
+          } else rgba[i] = rgba[i + 1] = rgba[i + 2] = light;
         }
         tint.putImageData(pixels, 0, 0);
       } else {
@@ -125,7 +147,7 @@ export class Artwork {
         tint.fillStyle = "rgba(255,255,255,0.48)";
         tint.fillRect(0, 0, rect.w, rect.h);
       }
-      variants.set(key, variant);
+      variants.set(variantKey, variant);
     }
     ctx.drawImage(variant, left, top, w, h);
   }

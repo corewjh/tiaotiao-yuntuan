@@ -17,6 +17,7 @@ import type { Artwork, Tone } from "./artwork.ts";
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
 import { drawBoss, drawBossHealth } from "./boss.ts";
 import { drawArenaSky } from "./arenaSky.ts";
+import { drawJumpTrail } from "./appearance.ts";
 import { clipOutsideCardColumn } from "./levelUp.ts";
 
 const SX = DESIGN_WIDTH / VIEW;
@@ -436,6 +437,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
   const currentY = p.landed ? p.y - landingOffset : p.y;
   const y = (tween(previousY, currentY, alpha) - camera) * SY;
+  const trail = art.appearance?.trail;
+  if (trail && !hidePlayer && !p.landed && p.state !== "standing" && p.state !== "dead" && p.state !== "hurt") {
+    drawJumpTrail(ctx, trail, x, y - 18, (p.x - p.px) * SX, (p.y - p.py) * SY, world.tick + alpha);
+  }
   if (!hidePlayer && p.landed) art.sprite(ctx, "fx_dust", x, y);
   if (!hidePlayer && p.state === "double" && p.age < 3) art.sprite(ctx, `fx_star_${p.age}`, x + 26, y + 12);
   if (!hidePlayer && p.blink % 2 === 0) {

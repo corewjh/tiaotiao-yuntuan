@@ -2,7 +2,7 @@ import { CROWN_COLLECTION_COUNT, EXTRA_LIFE_MEDALS, MAX_CROWNS, MEDAL_POINTS } f
 import { FINAL_LEVEL_ID } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
 import { isScoreRolling, shownCrowns, visibleNewFriend } from "../core/score.ts";
-import type { Difficulty, Settlement } from "../core/types.ts";
+import type { CharacterId, Difficulty, Settlement } from "../core/types.ts";
 import type { WalletReceipt } from "../core/starWallet.ts";
 import type { ControlScheme } from "../input/controller.ts";
 import { DEFAULT_DRAG_SENSITIVITY } from "../input/drag.ts";
@@ -22,6 +22,7 @@ import { soundSettingsActionAt } from "./soundSettings.ts";
 import type { SoundAction } from "./soundSettings.ts";
 import { PAUSE_TOUCH_SCALE } from "./endlessHud.ts";
 import { walletReceiptText } from "./walletReceipt.ts";
+import { drawPortraitFrame } from "../render/appearance.ts";
 
 export { PAUSE_BUBBLE, PAUSE_TOUCH_SCALE } from "./endlessHud.ts";
 
@@ -313,7 +314,7 @@ export function drawControlPanel(ctx: CanvasRenderingContext2D, art: Artwork, sc
 export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Scene, titleTime: number,
                          clear: ClearMenu | null, scheme: ControlScheme, autoDoubleJump: boolean,
                          difficulty: Difficulty = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false,
-                         view: FxViewport = DEFAULT_FX_VIEW, entrance: number = ENTRANCE.done) {
+                         view: FxViewport = DEFAULT_FX_VIEW, entrance: number = ENTRANCE.done, character?: CharacterId) {
   const gameOverPop = scene === "gameover" ? panelPop(entrance) : null;
   if (gameOverPop && !gameOverPop.done) {
     ctx.save(); ctx.globalAlpha *= gameOverPop.alpha;
@@ -364,6 +365,9 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
       : text(ctx, label, 522, y, size);
     art.sprite(ctx, "txt_process_score", 221, at(362, 396));
     number(String(settlement.processScore), at(362, 396), 33);
+    if (art.appearance?.frame && character !== undefined) {
+      drawPortraitFrame(ctx, art, art.appearance.frame, character, 626, at(365, 398), 78);
+    }
     if (clear.crownMilestoneNotice && (clear.fx ? resultCrownsReady(clear.fx, settlement) : !rolling)) {
       text(ctx, clear.crownMilestoneNotice, CENTER, at(393, 429), 22, "#8d511e");
     }
@@ -406,6 +410,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     art.panel(ctx, 68, 332, 632, 330);
     art.sprite(ctx, "txt_gameover", CENTER, 438);
     art.sprite(ctx, "txt_try_again", CENTER, 504);
+    if (art.appearance?.frame && character !== undefined) drawPortraitFrame(ctx, art, art.appearance.frame, character, 596, 438, 82);
   }
   const buttonFx = scene === "clear" ? clear?.fx : undefined;
   const ready = buttonFx && clear ? !isScoreRolling(clear.settlement) && resultCrownsReady(buttonFx, clear.settlement) : true;
