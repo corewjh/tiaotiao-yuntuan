@@ -64,7 +64,8 @@
     firstEnemy: 10,
     lastEnemy: 16,
     finishFlag: 17,
-    thinCloud: 19
+    thinCloud: 19,
+    flipCloud: 20
   };
   var MARKER = { start: -1, checkpoint: -2, upperCheckpoint: -3, autoRise: -4, goal: -5 };
   var CLOUD_BOX_PIXELS = [46, 18];
@@ -85,7 +86,8 @@
     15: [32, 37],
     16: [31, 47],
     17: [56, 68],
-    [OBJECT.thinCloud]: CLOUD_BOX_PIXELS
+    [OBJECT.thinCloud]: CLOUD_BOX_PIXELS,
+    [OBJECT.flipCloud]: CLOUD_BOX_PIXELS
   };
   var WEATHER = {
     rain: { sink: 1.2, recover: 0.3, maxDepth: 90 },
@@ -100,6 +102,7 @@
   var PATROL_SPEED = 1;
   var PATROL_ABOVE_PX = 65;
   var VANISH_TICKS = 49;
+  var FLIP = { switchTicks: 6, vanishTicks: VANISH_TICKS };
   var VANISH_VISIBLE_TICKS = 3;
   var SPRING_PRESSED_TICKS = 3;
   var RING_BREAK_TICKS = 3;
@@ -816,7 +819,7 @@
   }
 
   // minigame/src/core/objects.ts
-  var isPlatform = (type) => type >= OBJECT.platform && type <= OBJECT.spring || type === OBJECT.thinCloud;
+  var isPlatform = (type) => type >= OBJECT.platform && type <= OBJECT.spring || type === OBJECT.thinCloud || type === OBJECT.flipCloud;
   var isEnemy = (type) => type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy;
   function objectBox(type) {
     const [width, height] = OBJECT_BOX_PIXELS[type];
@@ -858,6 +861,10 @@
     obj.px = obj.x;
     obj.py = obj.y;
     if (obj.consumed) return;
+    if (obj.flipVanish !== void 0 && --obj.flipVanish === 0) {
+      obj.consumed = true;
+      return;
+    }
     if (obj.breaks > 0 && --obj.breaks === 0) obj.consumed = true;
     if (obj.vanish > 0) obj.vanish--;
     if (obj.sink > 0) obj.sink--;
@@ -945,11 +952,14 @@
     return player.extraJumps === 1 && player.character === CHARACTER.white && player.invincible > 0;
   }
   function canDoubleJump(player, modifiers = DEFAULT_RUN_MODIFIERS) {
-    return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt" && player.state !== "dead" && player.vy > JUMP.double && (player.extraJumps === 0 || canUseInvincibleJump(player) || modifiers.airJumpCharges > 0);
+    var _a6, _b6;
+    return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt" && player.state !== "dead" && player.vy * ((_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1) > JUMP.double && (player.extraJumps === 0 || canUseInvincibleJump(player) || modifiers.airJumpCharges > 0);
   }
   function startBounce(player, kind, modifiers = DEFAULT_RUN_MODIFIERS) {
+    var _a6, _b6;
     player.state = kind;
-    player.vy = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0 ? PINK_INVINCIBLE_JUMP : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
+    const speed = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0 ? PINK_INVINCIBLE_JUMP : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
+    player.vy = speed * ((_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1);
     player.age = 0;
     player.extraJumps = 0;
     player.jumpBuffer = null;
@@ -982,12 +992,13 @@
     return player;
   }
   function knockFromBoss(player, alwaysLeft) {
+    var _a6, _b6;
     const direction = alwaysLeft || player.vx > 0 ? -1 : 1;
     player.bossKnock = { E: 8, direction, firstFrame: true };
     player.vx = player.coast = direction * 6;
     player.state = "double";
     player.jumpBuffer = null;
-    player.vy = JUMP.double;
+    player.vy = JUMP.double * ((_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1);
     player.age = player.heldGravity = 0;
   }
   function moveHorizontally(player, input, tick, jump, scale) {
@@ -1018,7 +1029,7 @@
     player.coast = Math.sign(player.vx) * Math.max(0, Math.abs(player.vx) - decay);
   }
   function stepPlayer(player, input, tick, modifiers = DEFAULT_RUN_MODIFIERS) {
-    var _a6, _b6, _c;
+    var _a6, _b6, _c, _d, _e;
     player.px = player.x;
     player.py = player.y;
     player.previouslyLanded = player.landed;
@@ -1027,10 +1038,12 @@
     const blocked = player.state === "standing" || player.state === "hurt" || player.state === "dead" || player.state === "autoRise";
     if (blocked) player.jumpBuffer = null;
     if (player.state === "standing") return false;
+    const gravityDirection = player.state === "dead" ? 1 : (_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1;
+    const fallSpeed = Math.min(FALL_CAP, player.vy * gravityDirection + GRAVITY) * gravityDirection;
     const fresh = input.pressJump !== null;
-    const requested = fresh ? input.pressJump : (_b6 = (_a6 = player.jumpBuffer) == null ? void 0 : _a6.direction) != null ? _b6 : null;
-    const opensThisTick = !fresh && player.jumpBuffer !== null && player.heldGravity === 0 && canDoubleJump({ ...player, vy: Math.min(FALL_CAP, player.vy + GRAVITY) }, modifiers);
-    const jump = !blocked && !((_c = player.bossKnock) == null ? void 0 : _c.firstFrame) && (canDoubleJump(player, modifiers) || opensThisTick) ? requested : null;
+    const requested = fresh ? input.pressJump : (_d = (_c = player.jumpBuffer) == null ? void 0 : _c.direction) != null ? _d : null;
+    const opensThisTick = !fresh && player.jumpBuffer !== null && player.heldGravity === 0 && canDoubleJump({ ...player, vy: fallSpeed }, modifiers);
+    const jump = !blocked && !((_e = player.bossKnock) == null ? void 0 : _e.firstFrame) && (canDoubleJump(player, modifiers) || opensThisTick) ? requested : null;
     if (jump !== null) player.jumpBuffer = null;
     else if (!blocked && fresh) player.jumpBuffer = { direction: input.pressJump, ticks: DOUBLE_JUMP_BUFFER_TICKS };
     else if (player.jumpBuffer && --player.jumpBuffer.ticks === 0) player.jumpBuffer = null;
@@ -1041,8 +1054,8 @@
     }
     if (jump !== null) {
       const invincibleJump = canUseInvincibleJump(player);
-      player.y += JUMP.double;
-      player.vy = invincibleJump ? JUMP.triple : JUMP.double;
+      player.y += JUMP.double * gravityDirection;
+      player.vy = (invincibleJump ? JUMP.triple : JUMP.double) * gravityDirection;
       if (player.extraJumps === 0 || invincibleJump) player.extraJumps++;
       else modifiers.consumeAirJump();
       player.heldGravity = 0;
@@ -1051,16 +1064,19 @@
       return true;
     }
     if (player.state === "hurt" || player.state === "dead") {
-      player.vy = Math.min(FALL_CAP, player.vy + GRAVITY);
+      player.vy = fallSpeed;
       player.y += player.vy;
     } else {
-      if (player.vy >= 0 && player.state !== "fall") {
+      if (player.vy * gravityDirection >= 0 && player.state !== "fall") {
         player.state = "fall";
+        player.age = 0;
+      } else if (player.flip && player.state === "fall" && player.vy * gravityDirection < 0) {
+        player.state = "rise";
         player.age = 0;
       }
       player.y += player.vy;
       if (player.heldGravity > 0) player.heldGravity--;
-      else player.vy = Math.min(FALL_CAP, player.vy + GRAVITY);
+      else player.vy = fallSpeed;
     }
     return false;
   }
@@ -1081,7 +1097,7 @@
     world2.sounds.push("death");
   }
   function hurt(world2, contact) {
-    var _a6;
+    var _a6, _b6, _c;
     const p = world2.player;
     if (((_a6 = world2.endless) == null ? void 0 : _a6.perks) && p.invincible > 0 || p.blink > 0 || p.state === "dead") return;
     if (world2.modifiers.consumeShield()) {
@@ -1098,7 +1114,7 @@
     }
     p.state = "hurt";
     p.jumpBuffer = null;
-    p.vy = HURT_SPEED;
+    p.vy = HURT_SPEED * ((_c = (_b6 = p.flip) == null ? void 0 : _b6.direction) != null ? _c : 1);
     p.blink = BLINK_TICKS;
     p.age = 0;
     world2.sounds.push("hurt");
@@ -1107,11 +1123,13 @@
     world2.sounds.push("medal_scatter");
   }
   function land(world2, obj) {
-    var _a6, _b6, _c, _d, _e, _f;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     const p = world2.player;
+    const direction = (_b6 = (_a6 = p.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1;
+    const surface = direction === 1 ? obj.y : obj.y + objectBox(obj.type).height;
     if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
       if (!world2.endless) {
-        (_c = (_a6 = world2.checkpointSnapshots)[_b6 = obj.param]) != null ? _c : _a6[_b6] = {
+        (_e = (_c = world2.checkpointSnapshots)[_d = obj.param]) != null ? _e : _c[_d] = {
           medals: world2.medals,
           score: world2.score,
           seconds: world2.seconds,
@@ -1132,20 +1150,25 @@
       world2.sounds.push("clear");
     }
     if (obj.type === OBJECT.vanish) {
-      obj.vanish = VANISH_TICKS;
-      world2.sounds.push("vanish");
+      if (direction === 1) {
+        obj.vanish = VANISH_TICKS;
+        world2.sounds.push("vanish");
+      } else if (obj.flipVanish === void 0) {
+        obj.flipVanish = FLIP.vanishTicks;
+      }
     }
     if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
-    (_d = world2.weather) == null ? void 0 : _d.land(obj);
-    if (world2.result === "finishing" || ((_f = (_e = world2.arena) == null ? void 0 : _e.boss) == null ? void 0 : _f.hp) === 0) {
-      p.y = obj.y + FINISH_LAND_OFFSET;
+    (_f = world2.weather) == null ? void 0 : _f.land(obj);
+    if (world2.result === "finishing" || ((_h = (_g = world2.arena) == null ? void 0 : _g.boss) == null ? void 0 : _h.hp) === 0) {
+      p.y = surface + direction * FINISH_LAND_OFFSET;
       p.vx = p.vy = p.coast = 0;
       p.age = 0;
       p.state = "standing";
       p.jumpBuffer = null;
       return;
     }
-    p.y = obj.y + PLATFORM_OFFSET + LAND_BASE;
+    p.y = surface + direction * (PLATFORM_OFFSET + LAND_BASE);
+    if (obj.type === OBJECT.flipCloud) (_i = p.flip) == null ? void 0 : _i.queue(world2.tick);
     if (obj.type === OBJECT.spring) {
       startBounce(p, "spring", world2.modifiers);
       world2.sounds.push("spring");
@@ -1162,42 +1185,46 @@
     world2.sounds.push("enemy_hit");
   }
   function collide(world2, objects = world2.objects, boxScale = 1) {
-    var _a6;
+    var _a6, _b6, _c;
     const p = world2.player;
+    const direction = (_b6 = (_a6 = p.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1;
     for (const obj of objects) {
       if (p.state === "dead") break;
       if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag || obj.type === OBJECT.checkpointFlag) continue;
-      const { width, height, left, top } = objectBounds(obj, boxScale);
+      const { width, height, left, top: objectTop } = objectBounds(obj, boxScale);
+      const y = p.y * direction;
+      const top = direction === 1 ? objectTop : -objectTop - height;
+      const objY = direction === 1 ? obj.y : -obj.y - height;
       const box = playerBox(p);
       const damage = playerDamageBox(p);
       const quarter = box.width >> 2;
       const half = box.width >> 1;
       const inside5 = (margin) => p.x > left - margin && p.x < left + width + margin;
-      const inLandingWindow = p.y > top && p.y < top + LAND_WINDOW;
-      const head = p.y - box.height;
+      const inLandingWindow = y > top && y < top + LAND_WINDOW;
+      const head = y - box.height;
       const overlapsFromBelow = head > top - UNDERSIDE_BUFFER && head < top + height;
       const falling = p.state === "fall";
       const autoRising = p.state === "autoRise";
-      const rising = !p.landed && !falling && !autoRising && p.state !== "standing" && p.state !== "hurt" && p.y < p.py;
+      const rising = !p.landed && !falling && !autoRising && p.state !== "standing" && p.state !== "hurt" && y < p.py * direction;
       const invincible = p.invincible > 0;
       if (isPlatform(obj.type)) {
         if (autoRising) continue;
         if ((falling || p.state === "hurt") && inLandingWindow && inside5(quarter)) {
           land(world2, obj);
-        } else if (obj.type === OBJECT.spike && rising && p.blink === 0 && !invincible && inside5(-damage.insetX) && overlapsFromBelow && p.y - damage.height > top - UNDERSIDE_BUFFER && p.y - damage.height < top + height) {
-          hurt(world2, { y: obj.y - LAND_BASE, spike: true });
+        } else if (obj.type === OBJECT.spike && rising && p.blink === 0 && !invincible && inside5(-damage.insetX) && overlapsFromBelow && y - damage.height > top - UNDERSIDE_BUFFER && y - damage.height < top + height) {
+          hurt(world2, { y: (objY - LAND_BASE) * direction, spike: true });
         }
         continue;
       }
       if (obj.type === OBJECT.medal) {
         const reach = world2.modifiers.medalReach;
-        const fallingPickup = falling && p.y > top - reach && p.y < top + LAND_WINDOW + reach;
+        const fallingPickup = falling && y > top - reach && y < top + LAND_WINDOW + reach;
         if (inside5(half + reach) && (fallingPickup || (rising || autoRising) && overlapsFromBelow)) {
           obj.consumed = true;
           addMedal(world2);
         }
       } else if (obj.type === OBJECT.orb) {
-        if ((rising || autoRising || falling) && inside5(half) && head < obj.y + height && p.y > obj.y) {
+        if ((rising || autoRising || falling) && inside5(half) && head < objY + height && y > objY) {
           obj.consumed = true;
           p.invincible = world2.modifiers.invincibleTicks;
           world2.sounds.push("inv_get");
@@ -1208,12 +1235,12 @@
             obj.used = true;
             world2.score += pointsForRing(Math.abs(p.x - (obj.x + Math.floor(width / 2))), world2.modifiers.ringReach);
           }
-          p.y = obj.y - LAND_BASE;
+          p.y = (objY - LAND_BASE) * direction;
           startBounce(p, "boost");
           world2.sounds.push("boost");
         }
       } else if (obj.type === OBJECT.ring) {
-        if (!obj.used && inside5(0) && p.y > obj.y - RING_VERTICAL_PADDING && p.y < obj.y + height + RING_VERTICAL_PADDING) {
+        if (!obj.used && inside5(0) && y > objY - RING_VERTICAL_PADDING && y < objY + height + RING_VERTICAL_PADDING) {
           obj.used = true;
           obj.breaks = RING_BREAK_TICKS;
           world2.score += pointsForRing(Math.abs(p.x - (obj.x + Math.floor(width / 2))), world2.modifiers.ringReach);
@@ -1222,9 +1249,9 @@
       } else if (isEnemy(obj.type) && p.blink === 0 && inside5(quarter)) {
         if (rising && overlapsFromBelow || falling && inLandingWindow && invincible) {
           knockEnemy(world2, obj);
-          if (((_a6 = world2.arena) == null ? void 0 : _a6.phase) !== "fight") addEnemyScore(world2);
+          if (((_c = world2.arena) == null ? void 0 : _c.phase) !== "fight") addEnemyScore(world2);
         } else if (falling && inLandingWindow && inside5(quarter * PLAYER_DAMAGE_SCALE)) {
-          hurt(world2, { y: top + LAND_BASE });
+          hurt(world2, { y: (top + LAND_BASE) * direction });
         }
       }
     }
@@ -2970,7 +2997,12 @@
         world2.arena.boss.hp = Math.min(world2.session.bossHp, world2.arena.boss.maxHp);
       }
     }
+    const flip = world2.player.flip;
     world2.player = playerAtMarker(world2.objects, world2.checkpoint, world2.character);
+    if (flip) {
+      flip.reset();
+      world2.player.flip = flip;
+    }
     world2.camera = Math.max(world2.cameraTop, world2.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
     world2.previousCamera = world2.camera;
     const snapshot = world2.checkpoint === MARKER.start ? null : (_d = world2.checkpointSnapshots[world2.checkpoint]) != null ? _d : world2.lastCheckpointSnapshot;
@@ -2987,7 +3019,7 @@
     world2.result = "playing";
   }
   function stepWorld(world2, input) {
-    var _a6, _b6, _c, _d, _e;
+    var _a6, _b6, _c, _d, _e, _f, _g;
     world2.sounds.length = 0;
     if (isWorldFrozen(world2)) return;
     if (world2.settlement) {
@@ -3095,7 +3127,7 @@
               world2.arenaCloud.y = p.y - PLATFORM_OFFSET - LAND_BASE;
             }
           }
-        } else if (p.y > world2.camera + VIEW + DEATH_MARGIN) {
+        } else if (p.y > world2.camera + VIEW + (((_d = p.flip) == null ? void 0 : _d.direction) === -1 ? 0 : DEATH_MARGIN)) {
           if ((arena == null ? void 0 : arena.phase) === "fight" && (p.state === "fall" || p.state === "hurt") || world2.modifiers.consumeCatcher()) {
             rescueFromFall(world2);
           } else enterDeath(world2);
@@ -3104,7 +3136,7 @@
       if (arena && world2.player.state !== "dead") {
         if (entering) {
           if (arena.frames === ENTRY_FRAME) {
-            (_d = arena.boss) != null ? _d : arena.boss = new arena.create(world2.difficulty);
+            (_e = arena.boss) != null ? _e : arena.boss = new arena.create(world2.difficulty);
             if (world2.session.bossHp !== null) arena.boss.hp = Math.min(world2.session.bossHp, arena.boss.maxHp);
             arena.phase = "fight";
             arena.frames = 0;
@@ -3119,10 +3151,11 @@
           arena.frames++;
           arena.boss.step(world2, true);
         } else {
-          (_e = arena.boss) == null ? void 0 : _e.step(world2, false);
+          (_f = arena.boss) == null ? void 0 : _f.step(world2, false);
         }
       }
     }
+    if (p.state !== "dead") (_g = p.flip) == null ? void 0 : _g.advance(world2.tick);
     advanceCurseShots(world2);
     if (finishing && ++world2.finishFrames === FINISH_FRAMES) {
       world2.result = "clear";

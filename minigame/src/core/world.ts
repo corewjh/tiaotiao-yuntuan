@@ -8,6 +8,7 @@ import { advanceEffects } from "./effects.ts";
 import { ENDLESS_START_ROWS } from "./endless.ts";
 import { EndlessRun } from "./endlessRun.ts";
 import type { EndlessRunOptions, EndlessSettlement } from "./endlessRun.ts";
+import { GravityFlip } from "./flip.ts";
 import { advanceObject, createObjects, isPlatform, objectBox } from "./objects.ts";
 import { spawnPlayer, startBounce, stepPlayer } from "./player.ts";
 import { createRunModifiers, DEFAULT_RUN_MODIFIERS } from "./runModifiers.ts";
@@ -68,6 +69,14 @@ export function createEndlessWorld(seed: number, character: CharacterId = CHARAC
   return world;
 }
 
+export function createFlipWorld(rows: LevelRows, options: {
+  random?: () => number; boss?: BossId; character?: CharacterId; session?: LevelSession;
+} = {}): World {
+  const world = createWorld(rows, options.random, options.boss, options.character, options.session);
+  world.player.flip = new GravityFlip();
+  return world;
+}
+
 export function isWorldFrozen(world: Readonly<World>) {
   return world.paused || (world.endless?.perks?.offers.length ?? 0) > 0;
 }
@@ -106,7 +115,12 @@ function loseLife(world: World) {
       world.arena.boss.hp = Math.min(world.session.bossHp, world.arena.boss.maxHp);
     }
   }
+  const flip = world.player.flip;
   world.player = playerAtMarker(world.objects, world.checkpoint, world.character);
+  if (flip) {
+    flip.reset();
+    world.player.flip = flip;
+  }
   world.camera = Math.max(world.cameraTop, world.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
   world.previousCamera = world.camera;
   // [本作] TODO(verify): GAME_RULES §7 / M2.8d. A forced Boss -3 without a saved
@@ -237,7 +251,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
             world.arenaCloud!.y = p.y - PLATFORM_OFFSET - LAND_BASE;
           }
         }
-      } else if (p.y > world.camera + VIEW + DEATH_MARGIN) {
+      } else if (p.y > world.camera + VIEW + (p.flip?.direction === -1 ? 0 : DEATH_MARGIN)) {
         if ((arena?.phase === "fight" && (p.state === "fall" || p.state === "hurt")) || world.modifiers.consumeCatcher()) {
           rescueFromFall(world);
         } else enterDeath(world);
@@ -266,6 +280,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
     }
   }
 
+  if (p.state !== "dead") p.flip?.advance(world.tick);
   advanceCurseShots(world);
   if (finishing && ++world.finishFrames === FINISH_FRAMES) {
     world.result = "clear";

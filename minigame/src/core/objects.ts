@@ -4,7 +4,8 @@ import {
 } from "./constants.ts";
 import type { LevelRows, StageObject } from "./types.ts";
 
-export const isPlatform = (type: number) => (type >= OBJECT.platform && type <= OBJECT.spring) || type === OBJECT.thinCloud;
+export const isPlatform = (type: number) => (type >= OBJECT.platform && type <= OBJECT.spring)
+  || type === OBJECT.thinCloud || type === OBJECT.flipCloud;
 export const isEnemy = (type: number) => type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy;
 export function objectBox(type: number) {
   const [width, height] = OBJECT_BOX_PIXELS[type];
@@ -37,6 +38,10 @@ export function advanceObject(obj: StageObject, camera: number, bottomMargin = 0
   obj.px = obj.x;
   obj.py = obj.y;
   if (obj.consumed) return;
+  if (obj.flipVanish !== undefined && --obj.flipVanish === 0) {
+    obj.consumed = true;
+    return;
+  }
   if (obj.breaks > 0 && --obj.breaks === 0) obj.consumed = true;
   if (obj.vanish > 0) obj.vanish--;
   if (obj.sink > 0) obj.sink--;

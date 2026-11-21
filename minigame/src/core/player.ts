@@ -27,15 +27,16 @@ function canUseInvincibleJump(player: Readonly<Player>) {
 
 export function canDoubleJump(player: Readonly<Player>, modifiers = DEFAULT_RUN_MODIFIERS): boolean {
   return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt"
-    && player.state !== "dead" && player.vy > JUMP.double
+    && player.state !== "dead" && player.vy * (player.flip?.direction ?? 1) > JUMP.double
     && (player.extraJumps === 0 || canUseInvincibleJump(player) || modifiers.airJumpCharges > 0);
 }
 
 export function startBounce(player: Player, kind: "rise" | "spring" | "boost", modifiers = DEFAULT_RUN_MODIFIERS) {
   player.state = kind;
   // q.java:158–163 applies the high jump to ordinary takeoffs only.
-  player.vy = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0
+  const speed = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0
     ? PINK_INVINCIBLE_JUMP : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
+  player.vy = speed * (player.flip?.direction ?? 1);
   player.age = 0;
   player.extraJumps = 0;
   player.jumpBuffer = null;
@@ -61,7 +62,7 @@ export function knockFromBoss(player: Player, alwaysLeft: boolean) {
   player.vx = player.coast = direction * 6;
   player.state = "double";
   player.jumpBuffer = null;
-  player.vy = JUMP.double;
+  player.vy = JUMP.double * (player.flip?.direction ?? 1);
   player.age = player.heldGravity = 0;
 }
 
@@ -108,12 +109,15 @@ export function stepPlayer(player: Player, input: Readonly<InputSnapshot>, tick:
     || player.state === "dead" || player.state === "autoRise";
   if (blocked) player.jumpBuffer = null;
   if (player.state === "standing") return false;
+  // The death hop still exits at the physical bottom so a lost life can rebuild the level.
+  const gravityDirection = player.state === "dead" ? 1 : player.flip?.direction ?? 1;
+  const fallSpeed = Math.min(FALL_CAP, player.vy * gravityDirection + GRAVITY) * gravityDirection;
   const fresh = input.pressJump !== null;
   const requested = fresh ? input.pressJump : player.jumpBuffer?.direction ?? null;
   // A queued press may use a window opened by this tick's gravity. Replace the vertical
   // update with the usual -5 trigger step, preserving the ordinary jump trajectory.
   const opensThisTick = !fresh && player.jumpBuffer !== null && player.heldGravity === 0
-    && canDoubleJump({ ...player, vy: Math.min(FALL_CAP, player.vy + GRAVITY) }, modifiers);
+    && canDoubleJump({ ...player, vy: fallSpeed }, modifiers);
   const jump = !blocked && !player.bossKnock?.firstFrame && (canDoubleJump(player, modifiers) || opensThisTick)
     ? requested : null;
   if (jump !== null) player.jumpBuffer = null;
@@ -126,8 +130,8 @@ export function stepPlayer(player: Player, input: Readonly<InputSnapshot>, tick:
   }
   if (jump !== null) {
     const invincibleJump = canUseInvincibleJump(player);
-    player.y += JUMP.double;
-    player.vy = invincibleJump ? JUMP.triple : JUMP.double;
+    player.y += JUMP.double * gravityDirection;
+    player.vy = (invincibleJump ? JUMP.triple : JUMP.double) * gravityDirection;
     if (player.extraJumps === 0 || invincibleJump) player.extraJumps++;
     else modifiers.consumeAirJump();
     player.heldGravity = 0;
@@ -137,16 +141,19 @@ export function stepPlayer(player: Player, input: Readonly<InputSnapshot>, tick:
   }
 
   if (player.state === "hurt" || player.state === "dead") {
-    player.vy = Math.min(FALL_CAP, player.vy + GRAVITY);
+    player.vy = fallSpeed;
     player.y += player.vy;
   } else {
-    if (player.vy >= 0 && player.state !== "fall") {
+    if (player.vy * gravityDirection >= 0 && player.state !== "fall") {
       player.state = "fall";
+      player.age = 0;
+    } else if (player.flip && player.state === "fall" && player.vy * gravityDirection < 0) {
+      player.state = "rise";
       player.age = 0;
     }
     player.y += player.vy;
     if (player.heldGravity > 0) player.heldGravity--;
-    else player.vy = Math.min(FALL_CAP, player.vy + GRAVITY);
+    else player.vy = fallSpeed;
   }
   return false;
 }

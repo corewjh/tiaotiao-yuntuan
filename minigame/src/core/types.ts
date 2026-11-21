@@ -4,6 +4,7 @@ import type { Boss } from "./boss/boss.ts";
 import type { LevelSession } from "./session.ts";
 import type { EndlessRun } from "./endlessRun.ts";
 import type { RunModifiers } from "./runModifiers.ts";
+import type { GravityFlip } from "./flip.ts";
 import type { Weather } from "./weather.ts";
 
 export type JumpDirection = "L" | "M" | "R";
@@ -40,6 +41,7 @@ export interface Player {
   facing: -1 | 1;
   landed: boolean;
   previouslyLanded: boolean;
+  flip?: GravityFlip;
   bossKnock?: { E: number; direction: -1 | 1; firstFrame: boolean };
 }
 
@@ -55,6 +57,7 @@ export interface StageObject {
   direction: -1 | 1;
   age: number;
   vanish: number;
+  flipVanish?: number;
   sink: number;
   pressed: number;
   breaks: number;
