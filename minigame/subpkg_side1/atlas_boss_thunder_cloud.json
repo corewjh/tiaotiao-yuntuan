@@ -1,0 +1,105 @@
+{
+  "image": "atlas_boss_thunder_cloud.png",
+  "size": [
+    828,
+    420
+  ],
+  "frames": {
+    "boss_thunder_cloud_idle": {
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 276,
+        "h": 240
+      },
+      "anchor": {
+        "x": 162,
+        "y": 187
+      }
+    },
+    "boss_thunder_cloud_attack": {
+      "rect": {
+        "x": 276,
+        "y": 0,
+        "w": 276,
+        "h": 240
+      },
+      "anchor": {
+        "x": 162,
+        "y": 187
+      }
+    },
+    "boss_thunder_cloud_hurt": {
+      "rect": {
+        "x": 552,
+        "y": 0,
+        "w": 276,
+        "h": 240
+      },
+      "anchor": {
+        "x": 162,
+        "y": 187
+      }
+    },
+    "boss_shot_raindrop_0": {
+      "rect": {
+        "x": 418,
+        "y": 291,
+        "w": 112,
+        "h": 112
+      },
+      "anchor": {
+        "x": 56,
+        "y": 56
+      }
+    },
+    "boss_shot_whirlwind_0": {
+      "rect": {
+        "x": 532,
+        "y": 291,
+        "w": 112,
+        "h": 112
+      },
+      "anchor": {
+        "x": 56,
+        "y": 56
+      }
+    },
+    "ui_boss_hp_track": {
+      "rect": {
+        "x": 0,
+        "y": 242,
+        "w": 410,
+        "h": 125
+      },
+      "anchor": {
+        "x": 205,
+        "y": 62.5
+      }
+    },
+    "ui_boss_hp_fill": {
+      "rect": {
+        "x": 418,
+        "y": 242,
+        "w": 356,
+        "h": 44
+      },
+      "anchor": {
+        "x": 0,
+        "y": 22
+      }
+    },
+    "ui_boss_hp_icon": {
+      "rect": {
+        "x": 0,
+        "y": 370,
+        "w": 61,
+        "h": 45
+      },
+      "anchor": {
+        "x": 30.5,
+        "y": 22.5
+      }
+    }
+  }
+}

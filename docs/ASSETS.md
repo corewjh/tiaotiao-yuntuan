@@ -132,6 +132,24 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 - 朋友圈 `art/share_timeline_400x400.jpg` / `minigame/assets/share_timeline.jpg`：400×400（1:1），≤96KB；使用同一插画中央裁切和新版 logo，供 imageUrl / imagePreviewUrl。
 - M2.8f 起字标由 `tools/fonts/render_logo.py` 用站酷快乐体（OFL，字体放在 `tools/fonts/`，不进包）重新排字，旧的 `art/ui_logo.svg` 与换色脚本已删除；小云点缀沿用 `art/m2.8/logo_cloud.png`。分享图的 logo 由同一脚本合成。分享插画由内置 image_gen 生成，精确叠入原字标，提示词见 `art/prompts.json`，构图源见 `art/m2.8/share_background.png`。
 
+### 4.10 外传 1「天气」（M3.1）
+
+外传背景、薄云、雷雨云和投射物由内置 ImageGen 参考 `art/style/icon_1024.png` 生成。雷雨云与两种弹另参考项目内阿闷及主线 Boss 弹，提示词见 `art/prompts.json` 的 `m31Weather`。打包用 `tools/process_side1_art.py` 的 `thin`、`boss`、`skies` 命令。雨、烈日、风雷各有一张背景，Boss 共用风雷背景。雨丝、阳光、热浪、风线、闪电与云变色由 Canvas 绘制。
+
+以下运行时文件全部位于 `minigame/subpkg_side1/`。
+
+| 文件 | 规格 | 大小（字节） |
+|---|---|---:|
+| `bg_weather_sky.jpg` | 768 × 1024 蓝灰雨云天空 | 48,969 |
+| `bg_weather_sun.jpg` | 768 × 1024 暖金烈日天空 | 29,853 |
+| `bg_weather_storm.jpg` | 768 × 1024 紫灰风雷天空，风雷和 Boss 关共用 | 44,416 |
+| `atlas_boss_thunder_cloud.png` | 828 × 420，雷雨云三个动作、雨滴弹、小旋风及复用的主线血条 | 234,775 |
+| `atlas_boss_thunder_cloud.json` | 八帧矩形与锚点 | 1,629 |
+| `bgm_weather.mp3` | 原创 64 秒循环，立体声 44.1 kHz、128 kbps | 1,024,878 |
+| `plat_thin.png` | 144 × 56，薄云及透明云絮 | 8,161 |
+
+试玩版薄云由内置 ImageGen 参考 `art/style/icon_1024.png` 生成。提示词见 `m31Weather.playtestThinCloud`。红边由 Canvas 在进入消融倒计时时绘制。
+
 ## 5. 生成与后处理流程（Codex 执行）
 1. 在 `art/prompts.json` 里为每个素材写一条提示词（风格前缀 + 具体描述 + 尺寸），提示词入库，方便重生成。
 2. 批量生成到 `art/source/<文件名>.png`。同一角色/同一类物件尽量在一次对话或用同一参考图生成，保证一致性。

@@ -5,6 +5,7 @@ import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
 import { grantCrownMilestones } from "./core/crownMilestones.ts";
 import { canPlayEndless, newEndlessBest, nextEndlessSeed } from "./core/endlessProgress.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
+import { buySide1, canEnterSide1, isSideLevel, nextSideLevel, recordSideClear, SIDE1_IDS } from "./core/sideProgress.ts";
 import type { UpgradePerkId } from "./core/perks.ts";
 import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
 import { buyCharacter, buyCosmetic, buyShopItem, cosmeticPrice, equippedAppearance, findCosmetic,
@@ -18,14 +19,17 @@ import { createEndlessWorld, createWorld, isWorldFrozen } from "./core/world.ts"
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
+import { loadSideLevels } from "./platform/side1.ts";
+import type { SideLevel } from "./platform/side1.ts";
 import { loadStoryImage, playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
 import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadDragSensitivity, loadEndlessBest, loadProgress,
   loadShopEquip, loadShopItems, loadShopOwned, loadStarWallet, loadStorySeen, saveAutoDoubleJump, saveCharacters,
   saveControlScheme, saveDifficulty, saveDragSensitivity, saveEndlessBest, saveProgress, saveShopEquip, saveShopItems,
   saveShopOwned, saveShopPurchase, saveStarWallet } from "./platform/storage.ts";
+import { loadSideProgress, loadSideUnlocked, saveSideProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import type { KeyEvent } from "./platform/wx.ts";
-import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
+import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH, weatherSky } from "./render/artwork.ts";
 import { drawJoystick, drawSky, drawWorld, HUD_RIGHT, text } from "./render/renderer.ts";
 import { drawEndlessEntry, drawStartingPerks, endlessEntryActionAt, startingPerkActionAt } from "./scenes/endlessEntry.ts";
 import { layoutEndlessHud, PAUSE_TOUCH_SCALE } from "./scenes/endlessHud.ts";
@@ -59,6 +63,7 @@ import { ENTRANCE, pageSlide, panelPop, resultTapBlocked, selectEntrance } from 
 import { clearFxGradients } from "./render/celebration.ts";
 import { drawShop, shopActionAt } from "./scenes/shop.ts";
 import type { ShopView } from "./scenes/shop.ts";
+import { drawSideMenu, sideActionAt } from "./scenes/side1.ts";
 
 configureSharing();
 const canvas = platform.createCanvas();
@@ -71,6 +76,11 @@ const audio = createAudio();
 const devKeyboard = useDevKeyboard();
 const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
 const progress = loadProgress();
+const sideProgress = loadSideProgress();
+let sideUnlocked = loadSideUnlocked();
+let sideMenuOpen = false;
+let sideNotice: string | null = null;
+let sideLevel: SideLevel | null = null;
 let shopOwned = loadShopOwned();
 if (grantCrownMilestones(progress, shopOwned).length) saveShopOwned(shopOwned);
 let shopEquip = loadShopEquip(shopOwned);
@@ -191,13 +201,21 @@ function endlessHudFor(stage: Readonly<World> | null) {
   return layoutEndlessHud(stage?.endless?.perks?.build.length ?? 0, screen.pause, screen.capsuleBounds);
 }
 
-function showStory(id: StoryId, image: HTMLImageElement) {
+function showStory(id: StoryId | null, image: HTMLImageElement, line?: string) {
   return new Promise<void>(complete => {
     scene = "story";
-    story = { playback: beginStory(id, Date.now()), image, complete };
+    story = { playback: beginStory(id, Date.now(), line), image, complete };
     previousTime = undefined;
     accumulator = 0;
   });
+}
+
+function showSideBossLine(index: 0 | 1, resume: Scene) {
+  const line = sideLevel?.bossLines?.[index];
+  if (!line) return false;
+  controls.reset();
+  void showStory(null, art.sideStoryImage(), line).then(() => { scene = resume; });
+  return true;
 }
 
 function clickStory(skip: boolean, pressedAt = Date.now()) {
@@ -221,8 +239,11 @@ async function replayStory(id: StoryId) {
 }
 
 async function startLevel(id: number, entry: "enter" | "retry") {
+  if (isSideLevel(id)) return startSideLevel(id);
   const selected = LEVELS.find(entry => entry.id === id);
   if (!selected || (!progress[id].unlocked && !selection.unlockAll)) return;
+  sideLevel = null;
+  sideMenuOpen = false;
   world = null;
   powerHint = null;
   retryLevel = null;
@@ -260,6 +281,38 @@ async function startLevel(id: number, entry: "enter" | "retry") {
   if (visible) audio.play("jump");
 }
 
+async function startSideLevel(id: number) {
+  if (!canEnterSide1(progress, sideUnlocked) || !sideProgress[id].unlocked) return;
+  const token = ++loadToken;
+  sideMenuOpen = true;
+  world = sideLevel = null;
+  powerHint = null;
+  retryLevel = null;
+  controls.reset();
+  scene = "loading";
+  levelSession = new LevelSession(difficulty);
+  try {
+    const selected = (await loadSideLevels(LOAD_ABORT_MS))?.find(entry => entry.id === id);
+    if (token !== loadToken) return;
+    if (!selected) throw new Error("外传关卡加载失败");
+    await art.loadSide1(LOAD_ABORT_MS);
+    if (token !== loadToken) return;
+    sideLevel = selected;
+    world = createWorld(selected.rows, undefined, selected.kind === "boss" ? "thunder_cloud" : null,
+      selection.devCharacter ?? characters.character, levelSession, selected.weather);
+    world.paused = !visible;
+    scene = "playing";
+    accumulator = 0;
+    void audio.setMusic("weather");
+    if (visible) audio.play("jump");
+  } catch (error) {
+    if (token !== loadToken) return;
+    console.warn("外传加载失败", error);
+    retryLevel = id;
+    scene = "error";
+  }
+}
+
 function canAbortLoad() {
   return scene === "loading" && levelSession !== null && sceneAge >= LOAD_ABORT_MS;
 }
@@ -290,18 +343,25 @@ function finishLevel() {
   walletCapsule = endless ? depositStars(endless.medals) : undefined;
   crownMilestoneNotice = undefined;
   if (world.result === "clear" && world.settlement) {
-    const firstClear = !progress[level.id].cleared;
+    const firstClear = sideLevel ? !sideProgress[sideLevel.id].cleared : !progress[level.id].cleared;
     resultFx = createResultFx(world.character);
-    recordClear(progress, level.id, world.settlement);
-    saveProgress(progress);
-    walletCapsule = depositStars(world.settlement.medals, firstClear);
-    const milestones = grantCrownMilestones(progress, shopOwned);
-    if (milestones.length) {
-      saveShopOwned(shopOwned);
-      crownMilestoneNotice = milestones.map(reward => `累计 ${reward.crowns} 顶王冠 · 获得${reward.label}`).join("、");
+    if (sideLevel) {
+      recordSideClear(sideProgress, sideLevel.id, world.settlement);
+      saveSideProgress(sideProgress);
+    } else {
+      recordClear(progress, level.id, world.settlement);
+      saveProgress(progress);
     }
-    world.settlement.newFriend = unlockCharacter(characters, level.id);
-    if (world.settlement.newFriend !== undefined) saveCharacters(characters);
+    walletCapsule = depositStars(world.settlement.medals, firstClear);
+    if (!sideLevel) {
+      const milestones = grantCrownMilestones(progress, shopOwned);
+      if (milestones.length) {
+        saveShopOwned(shopOwned);
+        crownMilestoneNotice = milestones.map(reward => `累计 ${reward.crowns} 顶王冠 · 获得${reward.label}`).join("、");
+      }
+      world.settlement.newFriend = unlockCharacter(characters, level.id);
+      if (world.settlement.newFriend !== undefined) saveCharacters(characters);
+    }
   }
   scene = endless ? "endlessResult" : world.result;
   powerHint = null; // M2.8f G19: never carry a frozen banner or glow onto a result page.
@@ -363,8 +423,10 @@ function startEndless() {
 
 function clearMenu() {
   const settlement = world?.settlement;
-  return settlement ? { settlement, continuation: clearContinuation(level.id, progress),
-    friendLine: FRIEND_LINES[level.id], fx: resultFx ?? undefined, wallet: walletCapsule, crownMilestoneNotice } : null;
+  if (!settlement) return null;
+  const continuation = sideLevel ? nextSideLevel(sideProgress, sideLevel.id) ?? "select" : clearContinuation(level.id, progress);
+  return { settlement, continuation, friendLine: sideLevel ? undefined : FRIEND_LINES[level.id],
+    fx: resultFx ?? undefined, wallet: walletCapsule, crownMilestoneNotice };
 }
 
 function resumeWorldPage() {
@@ -378,7 +440,7 @@ function resumeWorldPage() {
 async function openLevelSelect(showFinalRequirements: boolean) {
   loadToken++;
   retryLevel = null;
-  const ending = scene === "clear" ? storyAfterClear(level.id, storySeen) : undefined;
+  const ending = scene === "clear" && !sideLevel ? storyAfterClear(level.id, storySeen) : undefined;
   if (ending) {
     scene = "story";
     await playUnseenStories([ending], storySeen, showStory);
@@ -392,6 +454,8 @@ async function openLevelSelect(showFinalRequirements: boolean) {
   characterIntro.open = null;
   endlessEntryOpen = false;
   shopView = null;
+  sideLevel = null;
+  sideNotice = null;
   world = null;
   levelSession = null;
   void audio.setMusic("title");
@@ -491,6 +555,8 @@ function choose(action: Action) {
     titleTime = 0;
     world = null;
     levelSession = null;
+    sideLevel = null;
+    sideMenuOpen = false;
     void preloadStoryPackage();
     void audio.setMusic("title");
   } else if (action === "retry" && world?.endless) {
@@ -499,7 +565,7 @@ function choose(action: Action) {
   } else if (action === "retry" && mainLoadFailed) {
     loadMainAssets();
   } else {
-    const id = action === "retry" ? retryLevel ?? level.id : action;
+    const id = action === "retry" ? retryLevel ?? sideLevel?.id ?? level.id : action;
     void startLevel(id, action === "retry" ? "retry" : "enter");
   }
 }
@@ -534,6 +600,9 @@ function chooseStage(action: SelectAction) {
     openEndlessEntry();
   } else if (action === "shop") {
     shopView = { tab: "cosmetics", page: 0 };
+  } else if (action === "side1") {
+    sideMenuOpen = true;
+    sideNotice = null;
   } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
     selection.showFinalRequirements = true;
   } else if (typeof action === "number" && !progress[action].unlocked && !selection.unlockAll) {
@@ -547,6 +616,29 @@ function chooseStage(action: SelectAction) {
 
 function purchaseWallet() {
   return walletOnDay(starWallet, localWalletDay());
+}
+
+function touchSide1(x: number, y: number) {
+  const unlocked = canEnterSide1(progress, sideUnlocked);
+  const action = sideActionAt(x, y, unlocked);
+  if (action === undefined) return;
+  sideNotice = null;
+  if (action === "back") {
+    sideMenuOpen = false;
+  } else if (action === "buy") {
+    const purchase = buySide1(purchaseWallet(), unlocked);
+    if (!purchase) sideNotice = "星星余额不足";
+    else if (!saveShopPurchase(starWallet, purchase)) sideNotice = "解锁保存失败，请重试";
+    else {
+      starWallet = purchase.wallet;
+      sideUnlocked = true;
+    }
+  } else if (!sideProgress[action].unlocked) {
+    sideNotice = `通关外传第 ${action - SIDE1_IDS[0]} 关解锁`;
+  } else {
+    void startSideLevel(action);
+  }
+  audio.play(action === "back" ? "ui_back" : "ui_tap");
 }
 
 function purchaseCharacter(id: CharacterId) {
@@ -652,6 +744,10 @@ platform.onTouchStart(({ changedTouches }) => {
       return;
     }
     if (active === "select") {
+      if (sideMenuOpen) {
+        touchSide1(x / screen.scale, y / screen.scale);
+        return;
+      }
       if (shopView) {
         touchShop(shopView, x / screen.scale, y / screen.scale);
         return;
@@ -688,7 +784,8 @@ platform.onTouchStart(({ changedTouches }) => {
       return;
     }
     const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
-      retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless, soundPanel, canLeaveLoad());
+      retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless, soundPanel, canLeaveLoad(),
+      isSideLevel(retryLevel ?? 0));
     if (active === "clear") skipWalletCapsule(walletCapsule);
     if (action) {
       choose(action);
@@ -784,7 +881,7 @@ function render(alpha: number) {
     context.fillRect(0, 0, windowWidth, windowHeight);
   } else if (stage) {
     const stageAlpha = scene === "playing" && active !== "perkChoice" ? alpha : 1;
-    drawSky(context, art, stage, tone, stageAlpha, windowWidth, windowHeight, y);
+    drawSky(context, art, stage, tone, stageAlpha, windowWidth, windowHeight, y, sideLevel?.stage);
     context.save();
     context.beginPath();
     context.rect(x, y, width, height);
@@ -799,7 +896,8 @@ function render(alpha: number) {
       drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
     }
   } else {
-    art.cover(context, active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
+    art.cover(context, active === "clear" && sideLevel ? weatherSky(sideLevel.stage) :
+      active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
   }
   if (stage && powerHint && overlays.glow) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
   if (active === "paused" || active === "clear" || active === "gameover" || active === "endlessResult" || active === "perkChoice") {
@@ -832,12 +930,15 @@ function render(alpha: number) {
   if (stage && powerHint && overlays.banner) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2,
     Math.max(76, screen.hudRightY + HUD_RIGHT.half)),
     { x: -x / scale, width: windowWidth / scale });
-  if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null || mainLoadFailed, canLeaveLoad());
+  if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null || mainLoadFailed, canLeaveLoad(),
+    isSideLevel(retryLevel ?? 0));
   else if (active === "select") {
     drawLevelSelect(context, art, selection, progress, characters, devBuild, {
       entrance: selectEntrance(entranceTime()), slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : undefined });
     const open = characterIntro.open;
-    if (shopView) {
+    if (sideMenuOpen) {
+      drawSideMenu(context, art, canEnterSide1(progress, sideUnlocked), starWallet.balance, sideProgress, sideNotice);
+    } else if (shopView) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
       drawShop(context, art, shopView, { balance: starWallet.balance, owned: shopOwned, equip: shopEquip, items: shopItems });
@@ -914,7 +1015,8 @@ function frame(now: number) {
       const previousEndlessWorld = world.endless?.world;
       stepPlay(world, controls, victory !== null);
       const fighting = world.arena?.phase === "fight";
-      if (fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
+      if (!sideLevel && fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
+      if (!wasFighting && fighting && world.session.bossHp === null && showSideBossLine(0, "playing")) break;
       if (world.endless && world.endless.world !== previousEndlessWorld) {
         void audio.setMusic(musicForWorld(world.endless.world));
       }
@@ -948,6 +1050,7 @@ function frame(now: number) {
     victory = null;
     victoryStill = null;
     if (resultFx) resultFx.cloudEntrance = true;
+    showSideBossLine(1, "clear");
   }
   if (scene === "clear" && world?.settlement && resultFx && !victory) {
     for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);

@@ -4,6 +4,7 @@
   "subpackages": [
     {"name": "bgm", "root": "subpkg_bgm"},
     {"name": "boss", "root": "subpkg_boss"},
-    {"name": "story", "root": "subpkg_story"}
+    {"name": "story", "root": "subpkg_story"},
+    {"name": "side1", "root": "subpkg_side1"}
   ]
 }

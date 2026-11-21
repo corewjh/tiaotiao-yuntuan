@@ -14,11 +14,13 @@ import type { Joystick } from "../input/joystick.ts";
 import { hudRectsOverlap, layoutEndlessHud, PERK_HUD_CELL } from "../scenes/endlessHud.ts";
 import type { EndlessHudLayout, HudRect } from "../scenes/endlessHud.ts";
 import type { Artwork, Tone } from "./artwork.ts";
-import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
+import { DESIGN_HEIGHT, DESIGN_WIDTH, weatherSky } from "./artwork.ts";
 import { drawBoss, drawBossHealth } from "./boss.ts";
 import { drawArenaSky } from "./arenaSky.ts";
 import { drawJumpTrail } from "./appearance.ts";
 import { clipOutsideCardColumn } from "./levelUp.ts";
+import { drawWeather, drawWeatherCloud } from "./weather.ts";
+import type { Weather } from "../core/weather.ts";
 
 const SX = DESIGN_WIDTH / VIEW;
 const SY = DESIGN_HEIGHT / VIEW;
@@ -63,7 +65,8 @@ function playerSprite(p: Readonly<Player>, tick: number) {
 }
 
 function drawObject(ctx: CanvasRenderingContext2D, art: Artwork, obj: StageObject,
-                    camera: number, alpha: number, ordinaryTakeoff: boolean, tick: number, spritePrefix?: string) {
+                    camera: number, alpha: number, ordinaryTakeoff: boolean, tick: number, spritePrefix?: string,
+                    weather: Weather | null = null) {
   if (obj.consumed || (obj.vanish && VANISH_TICKS - obj.vanish >= VANISH_VISIBLE_TICKS)) return;
   if (obj.type === OBJECT.checkpointFlag) {
     // c.java:238–265 and flag.dat use 3 looping, 4 single-play, then 3 looping frames.
@@ -77,9 +80,11 @@ function drawObject(ctx: CanvasRenderingContext2D, art: Artwork, obj: StageObjec
   const x = (tween(obj.px, obj.x, alpha) + width / 2) * SX;
   const y = (tween(obj.py, obj.y, alpha) - camera) * SY;
   if (y < -160 || y > DESIGN_HEIGHT + 160) return;
+  const platformY = y + (ordinaryTakeoff && obj.sink > 0 ? PLATFORM_OFFSET * SY : 0);
+  if ((weather || obj.type === OBJECT.thinCloud) && drawWeatherCloud(ctx, art, obj, weather, x, platformY)) return;
   const frame = spritePrefix ? `${spritePrefix}_${obj.hit ? "hit" : Math.floor(obj.age / 2) % 2}` : objectSprite(obj);
   if (isPlatform(obj.type) || obj.type === OBJECT.finishFlag) {
-    art.sprite(ctx, frame, x, y + (ordinaryTakeoff && obj.sink > 0 ? PLATFORM_OFFSET * SY : 0));
+    art.sprite(ctx, frame, x, platformY, undefined, undefined, !!weather?.springFlicker(obj) && weather.tick % 4 < 2);
     return;
   }
   const cy = y + height * SY / 2;
@@ -388,9 +393,14 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
 }
 
 export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, tone: Tone,
-                        alpha: number, width: number, height: number, originY: number) {
+                        alpha: number, width: number, height: number, originY: number, sideStage?: number) {
   const scale = width / DESIGN_WIDTH;
   const tile = DESIGN_HEIGHT * scale;
+  if (sideStage !== undefined) {
+    art.cover(ctx, weatherSky(sideStage), width, height);
+    drawArenaSky(ctx, world.arena, world.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
+    return;
+  }
   const camera = tween(world.previousCamera, world.camera, alpha) * SY * scale;
   const sky = -wrap(camera * 0.18 - originY, tile);
   const clouds = -wrap(camera * 0.43 - originY, tile);
@@ -414,13 +424,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     ? endless.hud ?? layoutEndlessHud(world.endless.perks?.build.length ?? 0) : undefined;
 
   const p = world.player;
+  const lightningFlash = world.weather && drawWeather(ctx, world.weather, camera, alpha);
   if (world.arenaCloud) {
     ctx.save();
     ctx.globalAlpha = world.arenaCloud.ticks / ARENA_CLOUD_TICKS;
     art.sprite(ctx, "plat_normal", world.arenaCloud.x * SX, (world.arenaCloud.y - camera) * SY);
     ctx.restore();
   }
-  for (const obj of world.objects) drawObject(ctx, art, obj, camera, alpha, p.state === "rise", world.tick);
+  for (const obj of world.objects) drawObject(ctx, art, obj, camera, alpha, p.state === "rise", world.tick, undefined, world.weather);
   const boss = world.arena?.boss;
   if (boss) {
     drawBoss(ctx, art, boss, camera, alpha);
@@ -457,6 +468,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     top: y - PLAYER_SPRITE_BOUNDS.height, bottom: y,
   } : null;
   drawCloudSea(ctx, world, camera, alpha, endless.cloudFlash ?? 0, endless.hudBottom ?? 76, endlessHud?.cards ?? null);
+  if (lightningFlash) {
+    ctx.fillStyle = "#fffae38c";
+    ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+  }
   hud(ctx, art, world, camera, hudRightY, endlessHud, bounds);
   drawEndlessWarnings(ctx, world);
   if (boss && world.arena?.phase === "fight" && !boss.exited) drawBossHealth(ctx, art, boss);

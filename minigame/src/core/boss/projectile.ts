@@ -45,10 +45,13 @@ export abstract class Projectile {
   protected abstract update(world: World): boolean;
 }
 
-// j.java:21–54,65–86.
+// j.java:21–54,65–86. M3.1 also uses this speed and contact radius.
+export const LIGHTNING_SPEED = 4;
+export const LIGHTNING_RADIUS = 20;
+
 export class Lightning extends Projectile {
   readonly kind = "lightning";
-  protected readonly radius = 20;
+  protected readonly radius = LIGHTNING_RADIUS;
   get frame() {
     return Math.floor(Math.max(0, this.age - 1) / LIGHTNING_ANIMATION.ticks_per_frame) % LIGHTNING_ANIMATION.frames;
   }
@@ -57,7 +60,7 @@ export class Lightning extends Projectile {
     super(x, y, difficulty);
     const targetX = corner < 2 ? 148 : -20;
     const directionY = corner === 0 || corner === 3 ? 1 : -1;
-    this.motion.aim(targetX, y + directionY * Math.abs(targetX - x), 4 * DIFFICULTY[this.difficulty].projectileSpeed);
+    this.motion.aim(targetX, y + directionY * Math.abs(targetX - x), LIGHTNING_SPEED * DIFFICULTY[this.difficulty].projectileSpeed);
   }
 
   protected update() {

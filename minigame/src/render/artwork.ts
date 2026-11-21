@@ -10,6 +10,7 @@ import parallaxM2 from "../../assets/atlas_parallax_m2.json" with { type: "json"
 import { BOSS_ORDER } from "../core/boss/animation.ts";
 import type { Appearance, Tint } from "../core/shop.ts";
 import { platform } from "../platform/wx.ts";
+import { SIDE1_ROOT } from "../platform/side1.ts";
 
 interface Frame {
   rect: { x: number; y: number; w: number; h: number };
@@ -23,7 +24,8 @@ export type Tone = typeof TONES[number];
 export const DESIGN_WIDTH = 768;
 export const DESIGN_HEIGHT = 1024;
 const ATLASES: Atlas[] = [main, enemies, parallax, parallaxM2, ui, characters, fx, perks];
-type Background = Tone | "title";
+const WEATHER_SKIES = ["weather", "weatherSun", "weatherStorm"] as const;
+type Background = Tone | "title" | typeof WEATHER_SKIES[number];
 const BACKGROUNDS: Background[] = [...TONES, "title"];
 const BOSS_PACKAGE = "subpkg_boss";
 
@@ -31,11 +33,15 @@ export function backgroundTone(name: string): Tone {
   return TONES.find(tone => tone === name) ?? "morning";
 }
 
-function image(path: string): Promise<HTMLImageElement> {
+export function weatherSky(stage: number) { return WEATHER_SKIES[Math.min(stage, 3) - 1]; }
+
+function image(path: string, timeout = 0): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const sprite = platform.createImage();
-    sprite.onload = () => resolve(sprite);
-    sprite.onerror = () => reject(new Error(`素材加载失败 ${path}`));
+    const fail = () => reject(new Error(`素材加载失败 ${path}`));
+    const timer = timeout ? setTimeout(fail, timeout) : undefined;
+    sprite.onload = () => { clearTimeout(timer); resolve(sprite); };
+    sprite.onerror = () => { clearTimeout(timer); fail(); };
     sprite.src = path;
   });
 }
@@ -48,6 +54,7 @@ export class Artwork {
   private grays = new Map<string, HTMLCanvasElement>();
   private colors = new Map<string, HTMLCanvasElement>();
   private bossLoad: Promise<void> | undefined;
+  private sideLoad: Promise<void> | undefined;
 
   async load() {
     const backgroundJobs = BACKGROUNDS.map(async name => {
@@ -57,8 +64,8 @@ export class Artwork {
     await Promise.all([this.loadAtlases("assets", ATLASES), ...backgroundJobs]);
   }
 
-  private async loadAtlases(directory: string, atlases: readonly Atlas[]) {
-    const images = await Promise.all(atlases.map(atlas => image(`${directory}/${atlas.image}`)));
+  private async loadAtlases(directory: string, atlases: readonly Atlas[], timeout?: number) {
+    const images = await Promise.all(atlases.map(atlas => image(`${directory}/${atlas.image}`, timeout)));
     for (const [index, atlas] of atlases.entries()) {
       for (const [name, frame] of Object.entries(atlas.frames)) this.frames.set(name, { image: images[index], frame });
     }
@@ -81,9 +88,32 @@ export class Artwork {
     return this.bossLoad;
   }
 
+  loadSide1(timeout: number) {
+    this.sideLoad ??= Promise.resolve().then(async () => {
+      const fs = platform.getFileSystemManager();
+      const atlas: Atlas = JSON.parse(fs.readFileSync(`${SIDE1_ROOT}/atlas_boss_thunder_cloud.json`, "utf8"));
+      if (!["idle", "attack", "hurt"].every(pose => atlas.frames?.[`boss_thunder_cloud_${pose}`]?.rect)) {
+        throw new Error("外传 Boss 图集不完整");
+      }
+      await Promise.all([
+        ...["bg_weather_sky.jpg", "bg_weather_sun.jpg", "bg_weather_storm.jpg"].map(async (file, index) =>
+          this.backgrounds.set(WEATHER_SKIES[index], await image(`${SIDE1_ROOT}/${file}`, timeout))),
+        this.loadAtlases(SIDE1_ROOT, [atlas, { image: "plat_thin.png", frames: {
+          plat_thin: { rect: { x: 0, y: 0, w: 144, h: 56 }, anchor: { x: 72, y: 0 } },
+        } }], timeout),
+      ]);
+    }).catch((error: unknown) => {
+      this.sideLoad = undefined;
+      throw error;
+    });
+    return this.sideLoad;
+  }
+
   background(ctx: CanvasRenderingContext2D, name: Background, x: number, y: number, w: number, h: number) {
     ctx.drawImage(this.backgrounds.get(name)!, x, y, w, h);
   }
+
+  sideStoryImage() { return this.backgrounds.get("weatherStorm")!; }
 
   cover(ctx: CanvasRenderingContext2D, name: Background, width: number, height: number) {
     const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
@@ -107,7 +137,7 @@ export class Artwork {
   }
 
   sprite(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, width?: number, height?: number,
-         effect: boolean | "gray" | Tint = false) {
+         effect: boolean | "gray" | "wet" | Tint = false) {
     const { frame, image: img } = this.frames.get(key)!;
     const { rect, anchor } = frame;
     const w = width ?? rect.w;
@@ -120,7 +150,7 @@ export class Artwork {
       return;
     }
     const variants = color ? this.colors : effect === "gray" ? this.grays : this.highlights;
-    const variantKey = color ? `${key}:${color.join(",")}` : key;
+    const variantKey = color ? `${key}:${color.join(",")}` : effect === "wet" ? `${key}:wet` : key;
     let variant = variants.get(variantKey);
     if (!variant) {
       variant = platform.createCanvas();
@@ -144,7 +174,7 @@ export class Artwork {
         tint.putImageData(pixels, 0, 0);
       } else {
         tint.globalCompositeOperation = "source-atop";
-        tint.fillStyle = "rgba(255,255,255,0.48)";
+        tint.fillStyle = effect === "wet" ? "#3a3f4f" : "rgba(255,255,255,0.48)";
         tint.fillRect(0, 0, rect.w, rect.h);
       }
       variants.set(variantKey, variant);

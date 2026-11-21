@@ -80,6 +80,7 @@ function land(world: World, obj: StageObject) {
     world.sounds.push("vanish");
   }
   if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
+  world.weather?.land(obj);
   if (world.result === "finishing" || world.arena?.boss?.hp === 0) {
     p.y = obj.y + FINISH_LAND_OFFSET;
     p.vx = p.vy = p.coast = 0;

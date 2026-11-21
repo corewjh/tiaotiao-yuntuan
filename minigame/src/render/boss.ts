@@ -1,4 +1,5 @@
 import type { Boss } from "../core/boss/boss.ts";
+import { ThunderCloud } from "../core/boss/thunderCloud.ts";
 import { BOSS_DESIGN_SCALE, IMPACT_ANIMATION } from "../core/boss/animation.ts";
 import { VIEW } from "../core/constants.ts";
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
@@ -11,7 +12,8 @@ function bodyFrame(boss: Boss) {
     case "dandelion": return `idle_${frame}`;
     case "lotus_bell": return action === "wake" ? "awake" : action === "sleep" ? "sleep" : "attack";
     case "conch": return action === "intro" ? "body_idle" : "body_attack";
-    case "gloom_cloud": return action;
+    case "gloom_cloud":
+    case "thunder_cloud": return action;
     case "bubble_whale": return action === "rest" ? "rest" : `move_${frame - 1}`;
     case "hourglass_camel": return `idle_${frame}`;
     default: return `move_${frame % 2}`;
@@ -69,6 +71,7 @@ export function drawBoss(ctx: CanvasRenderingContext2D, art: Artwork, boss: Boss
   if (!boss.exited) {
     const bx = x(boss.px, boss.x);
     const by = y(boss.py, boss.y);
+    if (boss instanceof ThunderCloud && boss.rainWarning) art.sprite(ctx, "boss_shot_raindrop_0", bx, by + 18, 34);
     art.sprite(ctx, `boss_${boss.id}_${bodyFrame(boss)}`, bx, by, undefined, undefined, boss.flashing);
     drawAppendages(ctx, art, boss, bx, by);
   }

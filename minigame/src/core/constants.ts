@@ -44,14 +44,23 @@ export const UNDERSIDE_BUFFER = 10;
 // GAME_RULES §5, §6, §9 and PROTOTYPE_DIFFS B5. ac.java:107; c.java:73–76.
 export const OBJECT = {
   platform: 0, vanish: 1, spike: 2, spring: 3, boost: 4, ring: 5, checkpointFlag: 6, medal: 7, orb: 9,
-  firstEnemy: 10, lastEnemy: 16, finishFlag: 17,
+  firstEnemy: 10, lastEnemy: 16, finishFlag: 17, thinCloud: 19,
 } as const;
 export const MARKER = { start: -1, checkpoint: -2, upperCheckpoint: -3, autoRise: -4, goal: -5 } as const;
+const CLOUD_BOX_PIXELS = [46, 18] as const;
 export const OBJECT_BOX_PIXELS: Readonly<Record<number, readonly [number, number]>> = {
-  0: [46,18], 1: [46,18], 2: [46,18], 3: [46,18], 4: [67,20], 5: [70,20],
+  0: CLOUD_BOX_PIXELS, 1: [46,18], 2: [46,18], 3: CLOUD_BOX_PIXELS, 4: [67,20], 5: [70,20],
   7: [21,21], 9: [22,22], 10: [41,38], 11: [41,35], 12: [28,26], 13: [59,37],
-  14: [26,52], 15: [32,37], 16: [31,47], 17: [56,68],
+  14: [26,52], 15: [32,37], 16: [31,47], 17: [56,68], [OBJECT.thinCloud]: CLOUD_BOX_PIXELS,
 };
+// [本作] TODO(verify): GAME_RULES §15 / DEV_SPEC M3.1. Distances and fixed logic ticks.
+export const WEATHER = {
+  rain: { sink: 1.2, recover: 0.3, maxDepth: 90 },
+  sun: { exposureTicks: 51, meltTicks: 17 },
+  wind: { interval: 120, duration: 40, warningTicks: 25, speed: 1.2 },
+  lightning: { interval: 150, warningTicks: 20, springTicks: 68, flickerTicks: 20 },
+  bossRain: { minWait: 32, maxWait: 80, warningTicks: 16 },
+} as const;
 export const PATROL_SPEED = 1; // B6, c.java:79–99, including the turn after crossing an endpoint.
 export const PATROL_ABOVE_PX = 65; // B6, c.java:63–71.
 export const VANISH_TICKS = 49;

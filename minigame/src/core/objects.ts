@@ -4,7 +4,7 @@ import {
 } from "./constants.ts";
 import type { LevelRows, StageObject } from "./types.ts";
 
-export const isPlatform = (type: number) => type >= OBJECT.platform && type <= OBJECT.spring;
+export const isPlatform = (type: number) => (type >= OBJECT.platform && type <= OBJECT.spring) || type === OBJECT.thinCloud;
 export const isEnemy = (type: number) => type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy;
 export function objectBox(type: number) {
   const [width, height] = OBJECT_BOX_PIXELS[type];
@@ -33,7 +33,7 @@ export function createObjects(rows: LevelRows): StageObject[] {
     .map(([x, y, type, param]) => createObject(x, y, type, param));
 }
 
-export function advanceObject(obj: StageObject, camera: number, bottomMargin = 0) {
+export function advanceObject(obj: StageObject, camera: number, bottomMargin = 0, restingY = obj.y) {
   obj.px = obj.x;
   obj.py = obj.y;
   if (obj.consumed) return;
@@ -42,7 +42,7 @@ export function advanceObject(obj: StageObject, camera: number, bottomMargin = 0
   if (obj.sink > 0) obj.sink--;
   if (obj.pressed > 0) obj.pressed--;
   // x.java:4143–4158 discards gameplay objects below the upward-only camera.
-  const screenY = Math.floor(obj.y * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
+  const screenY = Math.floor(restingY * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
   if (screenY > ORIGINAL_HEIGHT + bottomMargin * ORIGINAL_HEIGHT / VIEW) {
     obj.consumed = true;
     return;
@@ -58,7 +58,10 @@ export function advanceObject(obj: StageObject, camera: number, bottomMargin = 0
   if (screenY < -OBJECT_BOX_PIXELS[obj.type][1] - PATROL_ABOVE_PX) return;
   obj.age++;
   if (obj.param <= 0 || (!isPlatform(obj.type) && !isEnemy(obj.type))) return;
-  obj.x += obj.direction * PATROL_SPEED;
-  if (obj.x > Math.max(obj.param, obj.startX)) obj.direction = -1;
-  else if (obj.x < Math.min(obj.param, obj.startX)) obj.direction = 1;
+  const step = obj.direction * PATROL_SPEED;
+  const patrolX = (obj.patrolX ?? obj.x) + step;
+  if (obj.patrolX !== undefined) obj.patrolX = patrolX;
+  obj.x += step;
+  if (patrolX > Math.max(obj.param, obj.startX)) obj.direction = -1;
+  else if (patrolX < Math.min(obj.param, obj.startX)) obj.direction = 1;
 }

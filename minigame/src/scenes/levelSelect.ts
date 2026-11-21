@@ -12,7 +12,7 @@ import type { Artwork } from "../render/artwork.ts";
 import type { SelectEntrance } from "./entrance.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 
-export type SelectAction = number | "previous" | "next" | "title" | "unlockAll" | "closeRequirements" | "endless" | "shop"
+export type SelectAction = number | "previous" | "next" | "title" | "unlockAll" | "closeRequirements" | "endless" | "shop" | "side1"
   | { character: CharacterId };
 export interface Selection {
   page: number;
@@ -40,6 +40,7 @@ const PREVIOUS = { x: 44, y: 281, w: 88, h: 88 };
 const NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
 const BACK = { x: 252, y: 798, w: 264, h: 82 };
 const SHOP = { x: 532, y: 798, w: 174, h: 82 };
+const SIDE1 = { ...SHOP, x: 62 };
 const UNLOCK = { ...BACK, y: 894, h: 54 };
 const CLOSE = { ...BACK, y: 725 };
 const INK = "#171c44";
@@ -71,6 +72,7 @@ export function selectActionAt(selection: Selection, devBuild: boolean, x: numbe
   if (selection.page < WORLDS.length - 1 && inside(NEXT, x, y)) return "next";
   if (inside(BACK, x, y)) return "title";
   if (inside(SHOP, x, y)) return "shop";
+  if (inside(SIDE1, x, y)) return "side1";
   if (devBuild && inside(UNLOCK, x, y)) return "unlockAll";
   return WORLDS[selection.page].levels.find((_, index) => inside(levelBox(index), x, y))?.id;
 }
@@ -181,6 +183,7 @@ export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, sel
   }
   drawButton(ctx, art, BACK, "回首页");
   drawButton(ctx, art, SHOP, "商店");
+  drawButton(ctx, art, SIDE1, "外传");
   if (devBuild) {
     drawButton(ctx, art, UNLOCK, `全部解锁 ${unlockAll ? "开" : "关"}`, unlockAll);
   }
