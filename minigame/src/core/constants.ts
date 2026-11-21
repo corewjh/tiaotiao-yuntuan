@@ -58,7 +58,7 @@ export const WEATHER = {
   rain: { sink: 1.2, recover: 0.3, maxDepth: 90 },
   sun: { exposureTicks: 51, meltTicks: 17 },
   wind: { interval: 120, duration: 40, warningTicks: 25, speed: 1.2 },
-  lightning: { interval: 150, warningTicks: 20, springTicks: 150 },
+  lightning: { interval: 150, warningTicks: 20, springTicks: 68, flickerTicks: 20 },
   bossRain: { minWait: 32, maxWait: 80, warningTicks: 16 },
 } as const;
 export const PATROL_SPEED = 1; // B6, c.java:79–99, including the turn after crossing an endpoint.

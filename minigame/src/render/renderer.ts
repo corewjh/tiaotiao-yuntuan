@@ -84,7 +84,7 @@ function drawObject(ctx: CanvasRenderingContext2D, art: Artwork, obj: StageObjec
   if ((weather || obj.type === OBJECT.thinCloud) && drawWeatherCloud(ctx, art, obj, weather, x, platformY)) return;
   const frame = spritePrefix ? `${spritePrefix}_${obj.hit ? "hit" : Math.floor(obj.age / 2) % 2}` : objectSprite(obj);
   if (isPlatform(obj.type) || obj.type === OBJECT.finishFlag) {
-    art.sprite(ctx, frame, x, platformY);
+    art.sprite(ctx, frame, x, platformY, undefined, undefined, !!weather?.springFlicker(obj) && weather.tick % 4 < 2);
     return;
   }
   const cy = y + height * SY / 2;
@@ -425,7 +425,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     ? endless.hud ?? layoutEndlessHud(world.endless.perks?.build.length ?? 0) : undefined;
 
   const p = world.player;
-  if (world.weather) drawWeather(ctx, world.weather, camera, alpha);
+  const lightningFlash = world.weather && drawWeather(ctx, world.weather, camera, alpha);
   if (world.arenaCloud) {
     ctx.save();
     ctx.globalAlpha = world.arenaCloud.ticks / ARENA_CLOUD_TICKS;
@@ -469,6 +469,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     top: y - PLAYER_SPRITE_BOUNDS.height, bottom: y,
   } : null;
   drawCloudSea(ctx, world, camera, alpha, endless.cloudFlash ?? 0, endless.hudBottom ?? 76, endlessHud?.cards ?? null);
+  if (lightningFlash) {
+    ctx.fillStyle = "#fffae38c";
+    ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+  }
   hud(ctx, art, world, camera, hudRightY, endlessHud, bounds);
   drawEndlessWarnings(ctx, world);
   if (boss && world.arena?.phase === "fight" && !boss.exited) drawBossHealth(ctx, art, boss);

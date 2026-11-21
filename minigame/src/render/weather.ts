@@ -59,31 +59,54 @@ export function drawWeather(ctx: CanvasRenderingContext2D, weather: Weather, cam
   }
   const gust = weather.gust;
   if (gust) {
-    ctx.strokeStyle = gust.warning ? "rgba(59,106,149,0.62)" : "rgba(255,255,255,0.82)";
-    ctx.lineWidth = gust.warning ? 3 : 4;
+    const fade = gust.warning ? 1 - (WEATHER.wind.interval - tick % WEATHER.wind.interval) / WEATHER.wind.warningTicks : 1;
+    const span = gust.warning ? 70 + fade * 220 : W + 100;
+    const { direction } = gust;
+    ctx.save();
+    ctx.globalAlpha *= fade;
+    ctx.strokeStyle = "#e4f4ffe5";
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    for (let i = 0; i < 18; i++) {
-      const drift = (i * 131 + tick * 14) % (gust.warning ? 100 : W);
-      const x = gust.direction > 0 ? drift : W - drift;
-      const y = 140 + (i * 149) % (H - 190);
+    for (let i = 0; i < 34; i++) {
+      const drift = (i * 131 + tick * 18) % span;
+      const x = direction > 0 ? drift : W - drift;
+      const y = 115 + (i * 149) % (H - 150);
       ctx.moveTo(x, y);
-      ctx.quadraticCurveTo(x + gust.direction * 34, y - 12, x + gust.direction * 64, y);
+      ctx.quadraticCurveTo(x + direction * 54, y - 20, x + direction * (96 + i % 4 * 22), y);
+      if (i % 4 === 0) {
+        ctx.moveTo(x + 9, y + 15);
+        ctx.ellipse(x, y + 15, 9, 4, direction * 0.25, 0, Math.PI * 2);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  let flash = false;
+  for (const [cloud, strikeAt] of weather.strikes) {
+    if (weather.tick < strikeAt) continue;
+    const x = (cloud.x + objectBox(cloud.type).width / 2) * SX, y = (cloud.y - camera) * SY;
+    const struck = weather.tick === strikeAt;
+    ctx.strokeStyle = "#ffeb87";
+    ctx.lineWidth = struck ? 10 : 3;
+    ctx.beginPath();
+    if (struck) {
+      flash = true;
+      ctx.moveTo(x - 32, 0);
+      ctx.lineTo(x + 26, y * 0.35);
+      ctx.lineTo(x - 18, y * 0.65);
+      ctx.lineTo(x, y);
+    } else for (let i = 0; i < 5; i++) {
+      const sx = x - 82 + (i * 47 + tick * 11) % 164;
+      const sy = y - 15 + i % 2 * 59;
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + 7, sy - 11);
+      ctx.lineTo(sx + 12, sy - 7);
+      ctx.lineTo(sx + 17, sy - 14);
     }
     ctx.stroke();
   }
-  for (const [cloud, strikeAt] of weather.strikes) {
-    if (weather.tick !== strikeAt) continue;
-    const x = (cloud.x + objectBox(cloud.type).width / 2) * SX, y = (cloud.y - camera) * SY;
-    ctx.strokeStyle = "#ffeb87";
-    ctx.lineWidth = 11;
-    ctx.beginPath();
-    ctx.moveTo(x - 32, 0);
-    ctx.lineTo(x + 26, y * 0.35);
-    ctx.lineTo(x - 18, y * 0.65);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-  }
   ctx.restore();
+  return flash;
 }
 
 export function drawWeatherCloud(ctx: CanvasRenderingContext2D, art: Artwork, obj: StageObject,

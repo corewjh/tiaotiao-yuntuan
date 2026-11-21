@@ -4,6 +4,7 @@ import { ENDLESS, MARKER, OBJECT, VIEW, WEATHER } from "../../minigame/src/core/
 import { EndlessGenerator } from "../../minigame/src/core/endlessGen.ts";
 import { isPlatform, objectBox } from "../../minigame/src/core/objects.ts";
 import { seededRandom } from "../../minigame/src/core/seededRandom.ts";
+import { isWindCloud } from "../../minigame/src/core/weather.ts";
 import type { WeatherMode } from "../../minigame/src/core/weather.ts";
 import type { SideLevel } from "../../minigame/src/platform/side1.ts";
 import { applyOverlay, designLevelStars } from "./design_extra_stars.ts";
@@ -143,7 +144,7 @@ function verifyStage(level: SideLevel) {
   } else if (mode === "windLightning") {
     const distance = WEATHER.wind.speed * WEATHER.wind.duration;
     route = auditLevel({ ...level, rows: level.rows.map(row => {
-      if (row[2] !== OBJECT.platform || !eligible(row)) return row;
+      if (!isWindCloud(row[2]) || !eligible(row)) return row;
       const x = row[0] + distance;
       return [x > VIEW ? x - VIEW - CLOUD.width : x, row[1], row[2], row[3]];
     }) });

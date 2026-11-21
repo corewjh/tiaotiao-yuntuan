@@ -91,7 +91,7 @@
     rain: { sink: 1.2, recover: 0.3, maxDepth: 90 },
     sun: { exposureTicks: 51, meltTicks: 17 },
     wind: { interval: 120, duration: 40, warningTicks: 25, speed: 1.2 },
-    lightning: { interval: 150, warningTicks: 20, springTicks: 150 },
+    lightning: { interval: 150, warningTicks: 20, springTicks: 68, flickerTicks: 20 },
     bossRain: { minWait: 32, maxWait: 80, warningTicks: 16 }
   };
   var PATROL_SPEED = 1;
@@ -1913,6 +1913,9 @@
   };
 
   // minigame/src/core/weather.ts
+  function isWindCloud(type) {
+    return type === OBJECT.platform || type === OBJECT.vanish || type === OBJECT.spring || type === OBJECT.thinCloud;
+  }
   var Weather = class {
     constructor(options) {
       this.tick = 0;
@@ -1932,6 +1935,11 @@
     visible(cloud, camera) {
       const { width, height } = objectBox(cloud.type);
       return cloud.x < VIEW && cloud.x + width > 0 && cloud.y < camera + VIEW && cloud.y + height > camera;
+    }
+    springFlicker(cloud) {
+      var _a6;
+      const elapsed = this.tick - ((_a6 = this.strikes.get(cloud)) != null ? _a6 : Infinity);
+      return elapsed >= WEATHER.lightning.springTicks - WEATHER.lightning.flickerTicks && elapsed < WEATHER.lightning.springTicks;
     }
     land(cloud) {
       var _a6;
@@ -2016,7 +2024,7 @@
       this.gust = active || warning ? { direction, warning } : null;
       if (!active) return;
       for (const cloud of objects) {
-        if (!this.eligible(cloud) || cloud.type !== OBJECT.platform && cloud.type !== OBJECT.thinCloud) continue;
+        if (!isWindCloud(cloud.type) || !this.eligible(cloud)) continue;
         if (!this.windOrigins.has(cloud)) this.windOrigins.set(cloud, cloud.x);
         if (cloud.param > 0) (_a6 = cloud.patrolX) != null ? _a6 : cloud.patrolX = cloud.x;
         cloud.x += direction * speed;
@@ -7572,31 +7580,54 @@
     }
     const gust = weather.gust;
     if (gust) {
-      ctx2.strokeStyle = gust.warning ? "rgba(59,106,149,0.62)" : "rgba(255,255,255,0.82)";
-      ctx2.lineWidth = gust.warning ? 3 : 4;
+      const fade = gust.warning ? 1 - (WEATHER.wind.interval - tick % WEATHER.wind.interval) / WEATHER.wind.warningTicks : 1;
+      const span = gust.warning ? 70 + fade * 220 : DESIGN_WIDTH + 100;
+      const { direction } = gust;
+      ctx2.save();
+      ctx2.globalAlpha *= fade;
+      ctx2.strokeStyle = "#e4f4ffe5";
+      ctx2.lineWidth = 3;
       ctx2.beginPath();
-      for (let i = 0; i < 18; i++) {
-        const drift = (i * 131 + tick * 14) % (gust.warning ? 100 : DESIGN_WIDTH);
-        const x = gust.direction > 0 ? drift : DESIGN_WIDTH - drift;
-        const y = 140 + i * 149 % (DESIGN_HEIGHT - 190);
+      for (let i = 0; i < 34; i++) {
+        const drift = (i * 131 + tick * 18) % span;
+        const x = direction > 0 ? drift : DESIGN_WIDTH - drift;
+        const y = 115 + i * 149 % (DESIGN_HEIGHT - 150);
         ctx2.moveTo(x, y);
-        ctx2.quadraticCurveTo(x + gust.direction * 34, y - 12, x + gust.direction * 64, y);
+        ctx2.quadraticCurveTo(x + direction * 54, y - 20, x + direction * (96 + i % 4 * 22), y);
+        if (i % 4 === 0) {
+          ctx2.moveTo(x + 9, y + 15);
+          ctx2.ellipse(x, y + 15, 9, 4, direction * 0.25, 0, Math.PI * 2);
+        }
+      }
+      ctx2.stroke();
+      ctx2.restore();
+    }
+    let flash = false;
+    for (const [cloud, strikeAt] of weather.strikes) {
+      if (weather.tick < strikeAt) continue;
+      const x = (cloud.x + objectBox(cloud.type).width / 2) * SX, y = (cloud.y - camera) * SY;
+      const struck = weather.tick === strikeAt;
+      ctx2.strokeStyle = "#ffeb87";
+      ctx2.lineWidth = struck ? 10 : 3;
+      ctx2.beginPath();
+      if (struck) {
+        flash = true;
+        ctx2.moveTo(x - 32, 0);
+        ctx2.lineTo(x + 26, y * 0.35);
+        ctx2.lineTo(x - 18, y * 0.65);
+        ctx2.lineTo(x, y);
+      } else for (let i = 0; i < 5; i++) {
+        const sx = x - 82 + (i * 47 + tick * 11) % 164;
+        const sy = y - 15 + i % 2 * 59;
+        ctx2.moveTo(sx, sy);
+        ctx2.lineTo(sx + 7, sy - 11);
+        ctx2.lineTo(sx + 12, sy - 7);
+        ctx2.lineTo(sx + 17, sy - 14);
       }
       ctx2.stroke();
     }
-    for (const [cloud, strikeAt] of weather.strikes) {
-      if (weather.tick !== strikeAt) continue;
-      const x = (cloud.x + objectBox(cloud.type).width / 2) * SX, y = (cloud.y - camera) * SY;
-      ctx2.strokeStyle = "#ffeb87";
-      ctx2.lineWidth = 11;
-      ctx2.beginPath();
-      ctx2.moveTo(x - 32, 0);
-      ctx2.lineTo(x + 26, y * 0.35);
-      ctx2.lineTo(x - 18, y * 0.65);
-      ctx2.lineTo(x, y);
-      ctx2.stroke();
-    }
     ctx2.restore();
+    return flash;
   }
   function drawWeatherCloud(ctx2, art2, obj, weather, x, y) {
     var _a6, _b6, _c;
@@ -7701,7 +7732,7 @@
     if ((weather || obj.type === OBJECT.thinCloud) && drawWeatherCloud(ctx2, art2, obj, weather, x, platformY)) return;
     const frame2 = spritePrefix ? `${spritePrefix}_${obj.hit ? "hit" : Math.floor(obj.age / 2) % 2}` : objectSprite(obj);
     if (isPlatform(obj.type) || obj.type === OBJECT.finishFlag) {
-      art2.sprite(ctx2, frame2, x, platformY);
+      art2.sprite(ctx2, frame2, x, platformY, void 0, void 0, !!(weather == null ? void 0 : weather.springFlicker(obj)) && weather.tick % 4 < 2);
       return;
     }
     const cy = y + height * SY2 / 2;
@@ -8022,7 +8053,7 @@
     const camera = tween(world2.previousCamera, world2.camera, alpha);
     const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = endless.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
     const p = world2.player;
-    if (world2.weather) drawWeather(ctx2, world2.weather, camera, alpha);
+    const lightningFlash = world2.weather && drawWeather(ctx2, world2.weather, camera, alpha);
     if (world2.arenaCloud) {
       ctx2.save();
       ctx2.globalAlpha = world2.arenaCloud.ticks / ARENA_CLOUD_TICKS;
@@ -8072,6 +8103,10 @@
       bottom: y
     } : null;
     drawCloudSea(ctx2, world2, camera, alpha, (_g = endless.cloudFlash) != null ? _g : 0, (_h = endless.hudBottom) != null ? _h : 76, (_i = endlessHud == null ? void 0 : endlessHud.cards) != null ? _i : null);
+    if (lightningFlash) {
+      ctx2.fillStyle = "#fffae38c";
+      ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+    }
     hud(ctx2, art2, world2, camera, hudRightY, endlessHud, bounds);
     drawEndlessWarnings(ctx2, world2);
     if (boss && ((_j = world2.arena) == null ? void 0 : _j.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);

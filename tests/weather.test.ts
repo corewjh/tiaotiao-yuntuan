@@ -125,7 +125,10 @@ test("weather: gusts warn for 25 ticks, push for 40, and wrap clouds in both dir
   const normal = createObject(10, 80, OBJECT.platform, 0);
   const thin = createObject(VIEW - 1, 80, OBJECT.thinCloud, 0);
   const spring = createObject(110, 80, OBJECT.spring, 0);
-  const objects = [normal, thin, spring];
+  const vanish = createObject(50, 80, OBJECT.vanish, 0);
+  const fixed = [OBJECT.medal, OBJECT.ring, OBJECT.boost, OBJECT.firstEnemy]
+    .map(type => createObject(64, 80, type, 0));
+  const objects = [normal, thin, spring, vanish, ...fixed];
   const width = objectBox(thin.type).width;
   advance(weather, 94, objects);
   assert.equal(weather.gust, null);
@@ -136,6 +139,8 @@ test("weather: gusts warn for 25 ticks, push for 40, and wrap clouds in both dir
   advance(weather, 1, objects);
   assert.deepEqual(weather.gust, { direction: 1, warning: false });
   assert.equal(normal.x, 11.2);
+  assert.equal(spring.x, 111.2);
+  assert.equal(vanish.x, 51.2);
   assert.ok(Math.abs(thin.x - (-width + 0.2)) < 1e-9);
   assert.equal(thin.px, thin.x);
   advance(weather, 39, objects);
@@ -150,7 +155,9 @@ test("weather: gusts warn for 25 ticks, push for 40, and wrap clouds in both dir
   advance(weather, 25, objects);
   assert.deepEqual(weather.gust, { direction: -1, warning: false });
   assert.ok(Math.abs(left.x - (VIEW - 0.7)) < 1e-9);
-  assert.equal(spring.x, 110);
+  assert.ok(Math.abs(spring.x - 4.8) < 1e-9);
+  assert.ok(Math.abs(vanish.x - 96.8) < 1e-9);
+  assert.ok(fixed.every(obj => obj.x === 64));
 });
 
 test("weather: wind adds no player movement and preserves existing cloud patrol reversals", () => {
@@ -175,7 +182,7 @@ test("weather: wind adds no player movement and preserves existing cloud patrol 
   }
 });
 
-test("weather: thunder chooses a visible ordinary cloud, warns for 20 ticks and grants a 150-tick spring", () => {
+test("weather: thunder chooses a visible cloud and grants a 68-tick spring with 20 ticks of flicker", () => {
   const world = weatherWorld({ mode: "lightning" });
   const weather = world.weather!;
   const [, normal, thin] = world.objects;
@@ -201,14 +208,20 @@ test("weather: thunder chooses a visible ordinary cloud, warns for 20 ticks and 
   assert.equal(world.sounds.includes("hurt"), false);
   assert.equal(world.sounds.includes("spring"), true);
   assert.equal(thin.type, OBJECT.thinCloud);
-  advance(weather, 149, objects, 100);
-  assert.equal(second.type, OBJECT.spring);
-  assert.equal(weather.strikes.get(normal), 320);
+  advance(weather, 47, objects, 100);
+  assert.equal(weather.springFlicker(second), false);
   advance(weather, 1, objects, 100);
-  assert.equal(normal.type, OBJECT.spring);
+  assert.equal(weather.springFlicker(second), true);
+  advance(weather, 19, objects, 100);
+  assert.equal(second.type, OBJECT.spring);
+  assert.equal(weather.springFlicker(second), true);
+  advance(weather, 1, objects, 100);
   assert.equal(second.type, OBJECT.platform);
+  assert.equal(weather.springFlicker(second), false);
   touch(world, second);
   assert.equal(world.player.vy, JUMP.rise);
+  advance(weather, 62, objects, 100);
+  assert.equal(weather.strikes.get(normal), 320);
 });
 
 test("weather: losing a life restores an unburned layout, dry clouds and the first rightward gust", () => {
@@ -229,7 +242,7 @@ test("weather: losing a life restores an unburned layout, dry clouds and the fir
   assert.equal(sun.weather!.melting.size, 0);
 
   const storm = weatherWorld({ mode: "windLightning" });
-  advance(storm.weather!, 240, storm.objects, storm.camera);
+  advance(storm.weather!, 480, storm.objects, storm.camera);
   assert.deepEqual(storm.weather!.gust, { direction: -1, warning: false });
   assert.equal(storm.objects[1].type, OBJECT.spring);
   assert.notEqual(storm.objects[1].x, 24);

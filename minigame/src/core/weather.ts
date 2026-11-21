@@ -12,6 +12,10 @@ export interface WeatherOptions {
 interface RainCloud { readonly baseY: number; depth: number }
 interface Gust { readonly direction: -1 | 1; readonly warning: boolean }
 
+export function isWindCloud(type: number) {
+  return type === OBJECT.platform || type === OBJECT.vanish || type === OBJECT.spring || type === OBJECT.thinCloud;
+}
+
 export class Weather {
   readonly options: WeatherOptions;
   tick = 0;
@@ -35,6 +39,12 @@ export class Weather {
   private visible(cloud: StageObject, camera: number) {
     const { width, height } = objectBox(cloud.type);
     return cloud.x < VIEW && cloud.x + width > 0 && cloud.y < camera + VIEW && cloud.y + height > camera;
+  }
+
+  springFlicker(cloud: StageObject) {
+    const elapsed = this.tick - (this.strikes.get(cloud) ?? Infinity);
+    return elapsed >= WEATHER.lightning.springTicks - WEATHER.lightning.flickerTicks
+      && elapsed < WEATHER.lightning.springTicks;
   }
 
   land(cloud: StageObject) {
@@ -123,7 +133,7 @@ export class Weather {
     this.gust = active || warning ? { direction, warning } : null;
     if (!active) return;
     for (const cloud of objects) {
-      if (!this.eligible(cloud) || (cloud.type !== OBJECT.platform && cloud.type !== OBJECT.thinCloud)) continue;
+      if (!isWindCloud(cloud.type) || !this.eligible(cloud)) continue;
       if (!this.windOrigins.has(cloud)) this.windOrigins.set(cloud, cloud.x);
       // Keep a moving cloud's patrol phase independent of its wind displacement.
       if (cloud.param > 0) cloud.patrolX ??= cloud.x;
