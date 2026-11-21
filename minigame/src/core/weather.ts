@@ -27,6 +27,7 @@ export class Weather {
   readonly melting = new Map<StageObject, number>();
   readonly strikes = new Map<StageObject, number>();
   private lastCloud: StageObject | null = null;
+  private readonly windOrigins = new Map<StageObject, number>();
 
   constructor(options: WeatherOptions) {
     this.options = options;
@@ -67,6 +68,24 @@ export class Weather {
     if (mode === "sun") this.stepSun();
     if (mode === "wind" || mode === "windLightning") this.stepWind(objects);
     if (mode === "lightning" || mode === "windLightning") this.stepLightning(objects, camera, random);
+  }
+
+  stop() {
+    for (const [cloud, rain] of this.rainClouds) cloud.py = cloud.y = rain.baseY;
+    for (const [cloud, originalX] of this.windOrigins) {
+      cloud.px = cloud.x = cloud.patrolX ?? originalX;
+      delete cloud.patrolX;
+    }
+    for (const cloud of this.strikes.keys()) {
+      if (cloud.type !== OBJECT.spring) continue;
+      cloud.type = OBJECT.platform;
+      cloud.pressed = 0;
+    }
+    this.rainClouds.clear();
+    this.windOrigins.clear();
+    this.strikes.clear();
+    this.melting.clear();
+    this.gust = this.lastCloud = null;
   }
 
   private stepRain() {
@@ -111,6 +130,7 @@ export class Weather {
     if (!active) return;
     for (const cloud of objects) {
       if (!this.eligible(cloud) || (cloud.type !== OBJECT.platform && cloud.type !== OBJECT.thinCloud)) continue;
+      if (!this.windOrigins.has(cloud)) this.windOrigins.set(cloud, cloud.x);
       // Keep a moving cloud's patrol phase independent of its wind displacement.
       if (cloud.param > 0) cloud.patrolX ??= cloud.x;
       cloud.x += direction * speed;

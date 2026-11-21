@@ -1,7 +1,7 @@
 import data from "../../../../data/boss_anim.json" with { type: "json" };
 import { ORIGINAL_HEIGHT, ORIGINAL_WIDTH, VIEW } from "../constants.ts";
 
-export type BossId = keyof typeof data.bosses;
+export type BossId = keyof typeof data.bosses | "thunder_cloud";
 export const BOSS_ORDER: readonly BossId[] = ["dandelion", "lantern_owl", "lotus_bell", "conch",
   "gloom_cloud", "bubble_whale", "hourglass_camel", "storm_king"];
 
@@ -39,7 +39,7 @@ export class BossAnimation {
   }
 
   static body(id: BossId, action: string) {
-    return new BossAnimation(data.bosses[id], action);
+    return new BossAnimation(data.bosses[id === "thunder_cloud" ? "gloom_cloud" : id], action);
   }
 
   static lotusVine(action: string) {

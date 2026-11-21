@@ -95,7 +95,9 @@ function loseLife(world: World) {
   // x.java:3778–3792 re-enters case 13. It reloads the layout and visits
   // the last marked -1/-2/-3 platform (2163–2193), then restarts the clock (2222).
   world.objects = createObjects(world.rows);
-  if (world.weather) world.weather = new Weather(world.weather.options);
+  if (world.weather) {
+    world.weather = world.arena?.boss?.id === "thunder_cloud" ? null : new Weather(world.weather.options);
+  }
   world.difficulty = world.session.difficulty;
   if (world.arena) {
     if (world.arena.phase === "fight") world.checkpoint = MARKER.upperCheckpoint;
@@ -161,7 +163,8 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   const magnet = attractsMedals(p);
   for (const obj of world.objects) {
     // c.java:271: keep stars in the magnet's bottom margin until this tick's pull.
-    advanceObject(obj, world.camera, magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0);
+    advanceObject(obj, world.camera, magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0,
+      world.weather?.rainClouds.get(obj)?.baseY);
   }
   world.weather?.step(world.objects, world.camera, world.random);
   if (entering && ++arena.frames > 1) world.camera = Math.max(world.cameraTop, world.camera - ENTRY_CAMERA_STEP);

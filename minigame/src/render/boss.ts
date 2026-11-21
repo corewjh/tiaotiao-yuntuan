@@ -11,7 +11,8 @@ function bodyFrame(boss: Boss) {
     case "dandelion": return `idle_${frame}`;
     case "lotus_bell": return action === "wake" ? "awake" : action === "sleep" ? "sleep" : "attack";
     case "conch": return action === "intro" ? "body_idle" : "body_attack";
-    case "gloom_cloud": return action;
+    case "gloom_cloud":
+    case "thunder_cloud": return action;
     case "bubble_whale": return action === "rest" ? "rest" : `move_${frame - 1}`;
     case "hourglass_camel": return `idle_${frame}`;
     default: return `move_${frame % 2}`;

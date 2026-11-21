@@ -33,7 +33,7 @@ export function createObjects(rows: LevelRows): StageObject[] {
     .map(([x, y, type, param]) => createObject(x, y, type, param));
 }
 
-export function advanceObject(obj: StageObject, camera: number, bottomMargin = 0) {
+export function advanceObject(obj: StageObject, camera: number, bottomMargin = 0, restingY = obj.y) {
   obj.px = obj.x;
   obj.py = obj.y;
   if (obj.consumed) return;
@@ -42,7 +42,7 @@ export function advanceObject(obj: StageObject, camera: number, bottomMargin = 0
   if (obj.sink > 0) obj.sink--;
   if (obj.pressed > 0) obj.pressed--;
   // x.java:4143–4158 discards gameplay objects below the upward-only camera.
-  const screenY = Math.floor(obj.y * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
+  const screenY = Math.floor(restingY * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
   if (screenY > ORIGINAL_HEIGHT + bottomMargin * ORIGINAL_HEIGHT / VIEW) {
     obj.consumed = true;
     return;
