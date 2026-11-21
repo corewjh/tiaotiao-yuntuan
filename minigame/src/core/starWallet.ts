@@ -1,5 +1,7 @@
-// DEV_SPEC M2.11 §1 [本作] TODO(verify)
-export const WALLET_DAILY_CAP = 600;
+// DEV_SPEC M2.12 [本作] TODO(verify)
+export const WALLET_DAILY_CAP = 400;
+export const WALLET_AD_BONUS = 150;
+export const WALLET_DAILY_AD_LIMIT = 2;
 
 export interface StarWallet {
   readonly balance: number;
@@ -38,7 +40,7 @@ export function restoreStarWallet(saved: unknown, day = localWalletDay()): StarW
   if (saved && typeof saved === "object" && !Array.isArray(saved)) {
     const { balance, day: savedDay, bankedToday, adBonusToday } = saved as Partial<StarWallet>;
     if (isStarCount(balance) && isWalletDay(savedDay) && isStarCount(bankedToday) && isStarCount(adBonusToday)) {
-      // M2.9 will add 200 per rewarded ad, at most twice per day.
+      // M2.9 will enable the reserved rewarded-ad allowance.
       return walletOnDay({ balance, day: savedDay, bankedToday, adBonusToday: 0 }, day);
     }
   }

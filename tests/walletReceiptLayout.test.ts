@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fastForwardSettlement, scoreOnClear } from "../minigame/src/core/score.ts";
-import { bankStars, WALLET_DAILY_CAP } from "../minigame/src/core/starWallet.ts";
+import { bankStars, WALLET_AD_BONUS, WALLET_DAILY_CAP } from "../minigame/src/core/starWallet.ts";
 import type { Artwork } from "../minigame/src/render/artwork.ts";
 import { hudRectsOverlap } from "../minigame/src/scenes/endlessHud.ts";
 import { CELEBRATION, resultLayout } from "../minigame/src/scenes/resultCelebration.ts";
@@ -90,8 +90,8 @@ test("the shared wallet capsule sits below both result panels, clear of their bu
 });
 
 test("a normal deposit waits for the star count, then flies seven stars and rolls both numbers", () => {
-  const wallet = capsuleAfter(450, 60, false, 200);
-  const cap = WALLET_DAILY_CAP + 200;
+  const wallet = capsuleAfter(450, 60, false, WALLET_AD_BONUS);
+  const cap = WALLET_DAILY_CAP + WALLET_AD_BONUS;
   advanceWalletCapsule(wallet, 300, false);
   assert.deepEqual(walletCapsuleView(wallet), {
     left: "+0", right: `今日 450/${cap}`, progress: 450 / cap, full: false, lift: 0, flying: false,
@@ -135,15 +135,16 @@ test("reaching the daily cap turns the rail gold and bounces once; a zero deposi
 });
 
 test("a first clear flies stars and rolls the bonus without changing the daily counter or rail", () => {
-  const wallet = capsuleAfter(450, 50, true);
   const cap = WALLET_DAILY_CAP;
+  const banked = cap * 0.75;
+  const wallet = capsuleAfter(banked, 50, true);
   advanceWalletCapsule(wallet, 0, true);
   advanceWalletCapsule(wallet, WALLET_CAPSULE.transfer / 2, true);
   assert.deepEqual(walletCapsuleView(wallet), {
-    left: "+25 首通奖励", right: `今日 450/${cap}`, progress: 450 / cap, full: false, lift: 0, flying: true,
+    left: "+25 首通奖励", right: `今日 ${banked}/${cap}`, progress: banked / cap, full: false, lift: 0, flying: true,
   });
   advanceWalletCapsule(wallet, WALLET_CAPSULE.transfer / 2, true);
   assert.deepEqual(walletCapsuleView(wallet), {
-    left: "+50 首通奖励", right: `今日 450/${cap}`, progress: 450 / cap, full: false, lift: 0, flying: false,
+    left: "+50 首通奖励", right: `今日 ${banked}/${cap}`, progress: banked / cap, full: false, lift: 0, flying: false,
   });
 });

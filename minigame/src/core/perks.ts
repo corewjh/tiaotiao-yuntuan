@@ -74,7 +74,7 @@ export class PerkRun {
 
     do {
       this.offerHeight += this.offerGap;
-      this.offerGap += PERKS.offerGapIncrease;
+      this.offerGap = Math.min(this.offerGap + PERKS.offerGapIncrease, PERKS.maxOfferGap);
     } while (height >= this.offerHeight);
     this.pending = this.draw();
   }

@@ -187,6 +187,7 @@ export const ENDLESS_CLOUD = {
 export const PERKS = {
   firstOfferHeight: 1000, // TODO(verify): world units
   offerGapIncrease: 500, // TODO(verify): world units
+  maxOfferGap: 2500, // TODO(verify): DEV_SPEC M2.12, world units
   maxChoices: 3, // TODO(verify)
   maxOwned: 5, // TODO(verify)
   maxRerolls: 1, // TODO(verify): per run

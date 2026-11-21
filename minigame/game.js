@@ -228,6 +228,8 @@
     // TODO(verify): world units
     offerGapIncrease: 500,
     // TODO(verify): world units
+    maxOfferGap: 2500,
+    // TODO(verify): DEV_SPEC M2.12, world units
     maxChoices: 3,
     // TODO(verify)
     maxOwned: 5,
@@ -607,7 +609,7 @@
   }
 
   // minigame/src/core/shop.ts
-  var PRICES = { palette: 1200, trail: 800, cloud: 1500, frame: 500, starter: 300, reroll: 100, character: 2500 };
+  var PRICES = { palette: 1500, trail: 1e3, cloud: 2200, frame: 800, starter: 300, reroll: 100, character: 2500 };
   var CHARACTER_UNLOCK_PRICE = PRICES.character;
   var [crownFrame, crownTrail, crownCloud, crownPalette] = CROWN_MILESTONES;
   var COSMETICS = [
@@ -697,7 +699,7 @@
   }
 
   // minigame/src/core/starWallet.ts
-  var WALLET_DAILY_CAP = 600;
+  var WALLET_DAILY_CAP = 400;
   function localWalletDay(date = /* @__PURE__ */ new Date()) {
     const year = String(date.getFullYear()).padStart(4, "0");
     const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -1721,7 +1723,7 @@
       if (height < this.offerHeight) return;
       do {
         this.offerHeight += this.offerGap;
-        this.offerGap += PERKS.offerGapIncrease;
+        this.offerGap = Math.min(this.offerGap + PERKS.offerGapIncrease, PERKS.maxOfferGap);
       } while (height >= this.offerHeight);
       this.pending = this.draw();
     }
@@ -9688,7 +9690,7 @@
       case "frenzy":
         return { effect: `\u7ED3\u7B97 \xD7${before} \u2192 \xD7${after}`, cost: `\u53D7\u4F24\u6263\u661F \xD7${PERKS.frenzyMedalLossMultiplier}` };
       case "allIn":
-        return { effect: `${change} \u6B21\u62B5\u4F24`, cost: "\u6E05\u7A7A\u6301\u6709\u661F\u661F" };
+        return { effect: `${change} \u6B21\u62B5\u4F24`, cost: "\u6E05\u7A7A\u672C\u5C40\u6301\u6709\u661F\u661F" };
     }
   }
   function drawPerkChoice(ctx2, art2, perks) {
@@ -9705,6 +9707,7 @@
       const effectSize = id === "spring" || id === "invTime" || id === "airJump" ? 18 : 21;
       text(ctx2, effect, x, 569, effectSize, "#414b74");
       if (cost) text(ctx2, cost, x, 599, 18, "#9a344d");
+      if (id === "allIn") text(ctx2, "\u4E0D\u5F71\u54CD\u94B1\u5305", x, 617, 16, "#414b74");
     });
     if (hasTicket) {
       const enabled = perks.canReroll;

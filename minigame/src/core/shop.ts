@@ -5,8 +5,8 @@ import type { PerkId, UpgradePerkId } from "./perks.ts";
 import type { StarWallet } from "./starWallet.ts";
 import type { CharacterId } from "./types.ts";
 
-// DEV_SPEC M2.11 §3 [本作] TODO(verify): prices in stars.
-const PRICES = { palette: 1200, trail: 800, cloud: 1500, frame: 500, starter: 300, reroll: 100, character: 2500 } as const;
+// DEV_SPEC M2.11 §3 and M2.12 [本作] TODO(verify): prices in stars.
+const PRICES = { palette: 1500, trail: 1000, cloud: 2200, frame: 800, starter: 300, reroll: 100, character: 2500 } as const;
 export const CHARACTER_UNLOCK_PRICE = PRICES.character;
 export type ShopItem = "starter" | "reroll";
 export type ShopItems = Record<ShopItem, number>;
