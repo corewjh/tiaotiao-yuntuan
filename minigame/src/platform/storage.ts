@@ -5,6 +5,7 @@ import type { EndlessBest } from "../core/endlessProgress.ts";
 import { restoreProgress } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
 import { restoreSideProgress } from "../core/sideProgress.ts";
+import type { SideChapter } from "../core/sideProgress.ts";
 import { restoreShopEquip, restoreShopItems } from "../core/shop.ts";
 import type { ShopEquip, ShopItems } from "../core/shop.ts";
 import { restoreStarWallet } from "../core/starWallet.ts";
@@ -32,19 +33,23 @@ const SHOP_EQUIP_KEY = "shopEquip";
 const SHOP_ITEMS_KEY = "shopItems";
 const SIDE_PROGRESS_KEY = "sideProgress.v1";
 const SIDE_UNLOCK_KEY = "sideUnlocked";
+const SIDE2_UNLOCK_KEY = "side2Unlocked";
 
-export function loadSideProgress() {
-  try { return restoreSideProgress(platform.getStorageSync(SIDE_PROGRESS_KEY)); }
-  catch { return restoreSideProgress(); }
+export function loadSideProgress(chapter: SideChapter = 1) {
+  try { return restoreSideProgress(platform.getStorageSync(SIDE_PROGRESS_KEY), chapter); }
+  catch { return restoreSideProgress(undefined, chapter); }
 }
 
 export function saveSideProgress(progress: CampaignProgress) {
-  try { platform.setStorageSync(SIDE_PROGRESS_KEY, progress); }
-  catch (error) { console.warn("保存外传进度失败", error); }
+  try {
+    const saved = platform.getStorageSync(SIDE_PROGRESS_KEY);
+    const previous = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+    platform.setStorageSync(SIDE_PROGRESS_KEY, { ...previous, ...progress });
+  } catch (error) { console.warn("保存外传进度失败", error); }
 }
 
-export function loadSideUnlocked() {
-  try { return platform.getStorageSync(SIDE_UNLOCK_KEY) === true; }
+export function loadSideUnlocked(chapter: SideChapter = 1) {
+  try { return platform.getStorageSync(chapter === 2 ? SIDE2_UNLOCK_KEY : SIDE_UNLOCK_KEY) === true; }
   catch { return false; }
 }
 
@@ -87,7 +92,8 @@ export function saveShopItems(items: ShopItems) {
 }
 
 type ShopPurchase = { wallet: StarWallet } & (
-  { owned: readonly string[] } | { items: ShopItems } | { unlockedCharacters: readonly boolean[] } | { sideUnlocked: true });
+  { owned: readonly string[] } | { items: ShopItems } | { unlockedCharacters: readonly boolean[] }
+  | { sideUnlocked: true } | { side2Unlocked: true });
 
 export function saveShopPurchase(previous: StarWallet, purchase: ShopPurchase) {
   try {
@@ -100,6 +106,7 @@ export function saveShopPurchase(previous: StarWallet, purchase: ShopPurchase) {
     if ("owned" in purchase) platform.setStorageSync(SHOP_OWNED_KEY, purchase.owned);
     else if ("items" in purchase) platform.setStorageSync(SHOP_ITEMS_KEY, purchase.items);
     else if ("sideUnlocked" in purchase) platform.setStorageSync(SIDE_UNLOCK_KEY, true);
+    else if ("side2Unlocked" in purchase) platform.setStorageSync(SIDE2_UNLOCK_KEY, true);
     else platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, purchase.unlockedCharacters);
     return true;
   } catch (error) {

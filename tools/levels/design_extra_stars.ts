@@ -86,7 +86,8 @@ export function stripOverlay(input: { levels: Level[] }): Level[] {
   });
 }
 
-export function designLevelStars(level: StarLevel, spacing: number, audit = auditLevel): Edit {
+export function designLevelStars(level: StarLevel, spacing: number, audit = auditLevel,
+                                 routeCandidates: readonly Row[] = []): Edit {
   const { id } = level;
   const before = audit(level);
   const edit: Edit = { add: [], move: [], columns: [], before: summary(before) };
@@ -160,7 +161,7 @@ export function designLevelStars(level: StarLevel, spacing: number, audit = audi
   }
   let report = audit({ ...level, rows: working });
   if (report.reachable < 100) {
-    const candidates: Row[] = [];
+    const candidates = routeCandidates.filter(row => row[1] > goal + spacing && clearSpot(row, working));
     const platforms = level.rows.map((row, index) => ({ row, index }))
       .filter(item => before.platforms.includes(item.index) && item.row[2] === OBJECT.platform)
       .sort((a, b) => Number(b.row[1] < checkpoint) - Number(a.row[1] < checkpoint) || b.row[1] - a.row[1]);

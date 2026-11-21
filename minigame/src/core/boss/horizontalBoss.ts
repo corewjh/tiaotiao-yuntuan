@@ -10,7 +10,8 @@ export abstract class HorizontalBoss extends Boss {
   private waitAge = 0;
   private nextX = 96;
 
-  constructor(id: "gloom_cloud" | "hourglass_camel" | "thunder_cloud", height: number, difficulty: Difficulty = "normal") {
+  constructor(id: "gloom_cloud" | "hourglass_camel" | "thunder_cloud" | "flip_beast",
+              height: number, difficulty: Difficulty = "normal") {
     super(id, 32, -10, "idle", difficulty);
     this.height = height;
     this.motion.aim(32, height, 1);

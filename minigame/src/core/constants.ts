@@ -44,7 +44,7 @@ export const UNDERSIDE_BUFFER = 10;
 // GAME_RULES §5, §6, §9 and PROTOTYPE_DIFFS B5. ac.java:107; c.java:73–76.
 export const OBJECT = {
   platform: 0, vanish: 1, spike: 2, spring: 3, boost: 4, ring: 5, checkpointFlag: 6, medal: 7, orb: 9,
-  firstEnemy: 10, lastEnemy: 16, finishFlag: 17, thinCloud: 19,
+  firstEnemy: 10, lastEnemy: 16, finishFlag: 17, thinCloud: 19, flipCloud: 20,
 } as const;
 export const MARKER = { start: -1, checkpoint: -2, upperCheckpoint: -3, autoRise: -4, goal: -5 } as const;
 const CLOUD_BOX_PIXELS = [46, 18] as const;
@@ -52,6 +52,7 @@ export const OBJECT_BOX_PIXELS: Readonly<Record<number, readonly [number, number
   0: CLOUD_BOX_PIXELS, 1: [46,18], 2: [46,18], 3: CLOUD_BOX_PIXELS, 4: [67,20], 5: [70,20],
   7: [21,21], 9: [22,22], 10: [41,38], 11: [41,35], 12: [28,26], 13: [59,37],
   14: [26,52], 15: [32,37], 16: [31,47], 17: [56,68], [OBJECT.thinCloud]: CLOUD_BOX_PIXELS,
+  [OBJECT.flipCloud]: CLOUD_BOX_PIXELS,
 };
 // [本作] TODO(verify): GAME_RULES §15 / DEV_SPEC M3.1. Distances and fixed logic ticks.
 export const WEATHER = {
@@ -67,6 +68,20 @@ export const WEATHER = {
 export const PATROL_SPEED = 1; // B6, c.java:79–99, including the turn after crossing an endpoint.
 export const PATROL_ABOVE_PX = 65; // B6, c.java:63–71.
 export const VANISH_TICKS = 49;
+// [本作] TODO(verify): GAME_RULES §16 / DEV_SPEC M3.2. Movement magnitudes reuse the main campaign's constants.
+export const FLIP = {
+  switchTicks: 6,
+  vanishTicks: VANISH_TICKS,
+  boss: {
+    patrolY: 28,
+    flipIntervals: [240, 180, 150],
+    flipWarning: 40,
+    shotInterval: 90,
+    shotSpacing: 15,
+    grace: 30,
+    pulse: { interval: 180, warning: 16, duration: 20, gravityScale: 2 },
+  },
+} as const;
 export const VANISH_VISIBLE_TICKS = 3; // B10, c.java:430–441.
 export const SPRING_PRESSED_TICKS = 3;
 export const RING_BREAK_TICKS = 3;

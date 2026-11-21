@@ -1,5 +1,5 @@
 import {
-  BLINK_TICKS, DEATH_SPEED, ENEMY_HIT_X, ENEMY_HIT_Y, FINISH_LAND_OFFSET, HURT_SPEED,
+  BLINK_TICKS, DEATH_SPEED, ENEMY_HIT_X, ENEMY_HIT_Y, FINISH_LAND_OFFSET, FLIP, HURT_SPEED,
   LAND_BASE, LAND_WINDOW, MARKER, MEDAL_LOSS, OBJECT, PLATFORM_OFFSET, PLATFORM_SINK_FRAMES, PLAYER_DAMAGE_SCALE, RING_BREAK_TICKS,
   RING_VERTICAL_PADDING, SMALL_SCATTER, SPRING_PRESSED_TICKS, UNDERSIDE_BUFFER, VANISH_TICKS,
 } from "./constants.ts";
@@ -41,7 +41,7 @@ export function hurt(world: World, contact?: { y: number; spike?: boolean }) {
   }
   p.state = "hurt";
   p.jumpBuffer = null;
-  p.vy = HURT_SPEED;
+  p.vy = HURT_SPEED * (p.flip?.direction ?? 1);
   p.blink = BLINK_TICKS;
   p.age = 0;
   world.sounds.push("hurt");
@@ -52,6 +52,8 @@ export function hurt(world: World, contact?: { y: number; spike?: boolean }) {
 
 function land(world: World, obj: StageObject) {
   const p = world.player;
+  const direction = p.flip?.direction ?? 1;
+  const surface = direction === 1 ? obj.y : obj.y + objectBox(obj.type).height;
   if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
     // [本作] TODO(verify): M2.8d snapshots the first real landing at each marker.
     // Keeping them by marker also preserves -2/-3 across layout reloads and revisits.
@@ -76,20 +78,25 @@ function land(world: World, obj: StageObject) {
     world.sounds.push("clear");
   }
   if (obj.type === OBJECT.vanish) {
-    obj.vanish = VANISH_TICKS;
-    world.sounds.push("vanish");
+    if (direction === 1) {
+      obj.vanish = VANISH_TICKS;
+      world.sounds.push("vanish");
+    } else if (obj.flipVanish === undefined) {
+      obj.flipVanish = FLIP.vanishTicks;
+    }
   }
   if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
   world.weather?.land(obj);
   if (world.result === "finishing" || world.arena?.boss?.hp === 0) {
-    p.y = obj.y + FINISH_LAND_OFFSET;
+    p.y = surface + direction * FINISH_LAND_OFFSET;
     p.vx = p.vy = p.coast = 0;
     p.age = 0;
     p.state = "standing";
     p.jumpBuffer = null;
     return;
   }
-  p.y = obj.y + PLATFORM_OFFSET + LAND_BASE;
+  p.y = surface + direction * (PLATFORM_OFFSET + LAND_BASE);
+  if (obj.type === OBJECT.flipCloud) p.flip?.queue(world.tick);
   if (obj.type === OBJECT.spring) {
     startBounce(p, "spring", world.modifiers);
     world.sounds.push("spring");
@@ -110,22 +117,29 @@ export function knockEnemy(world: World, obj: StageObject) {
 
 export function collide(world: World, objects: readonly StageObject[] = world.objects, boxScale = 1) {
   const p = world.player;
+  const direction = p.flip?.direction ?? 1;
   for (const obj of objects) {
     if (p.state === "dead") break;
     if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag
       || obj.type === OBJECT.checkpointFlag) continue;
-    const { width, height, left, top } = objectBounds(obj, boxScale);
+    const { width, height, left, top: objectTop } = objectBounds(obj, boxScale);
+    // The player's position is the edge facing gravity. Reflect the collision geometry
+    // around y=0 so the same landing and hit windows work on the cloud's other side.
+    const y = p.y * direction;
+    const top = direction === 1 ? objectTop : -objectTop - height;
+    const objY = direction === 1 ? obj.y : -obj.y - height;
     const box = playerBox(p);
     const damage = playerDamageBox(p);
     const quarter = box.width >> 2;
     const half = box.width >> 1;
     const inside = (margin: number) => p.x > left - margin && p.x < left + width + margin;
-    const inLandingWindow = p.y > top && p.y < top + LAND_WINDOW;
-    const head = p.y - box.height;
+    const inLandingWindow = y > top && y < top + LAND_WINDOW;
+    const head = y - box.height;
     const overlapsFromBelow = head > top - UNDERSIDE_BUFFER && head < top + height;
     const falling = p.state === "fall";
     const autoRising = p.state === "autoRise";
-    const rising = !p.landed && !falling && !autoRising && p.state !== "standing" && p.state !== "hurt" && p.y < p.py;
+    const rising = !p.landed && !falling && !autoRising && p.state !== "standing" && p.state !== "hurt"
+      && y < p.py * direction;
     const invincible = p.invincible > 0;
 
     if (isPlatform(obj.type)) {
@@ -135,21 +149,21 @@ export function collide(world: World, objects: readonly StageObject[] = world.ob
         land(world, obj);
       } else if (obj.type === OBJECT.spike && rising && p.blink === 0 && !invincible
         && inside(-damage.insetX) && overlapsFromBelow
-        && p.y - damage.height > top - UNDERSIDE_BUFFER && p.y - damage.height < top + height) {
-        hurt(world, { y: obj.y - LAND_BASE, spike: true });
+        && y - damage.height > top - UNDERSIDE_BUFFER && y - damage.height < top + height) {
+        hurt(world, { y: (objY - LAND_BASE) * direction, spike: true });
       }
       continue;
     }
 
     if (obj.type === OBJECT.medal) {
       const reach = world.modifiers.medalReach;
-      const fallingPickup = falling && p.y > top - reach && p.y < top + LAND_WINDOW + reach;
+      const fallingPickup = falling && y > top - reach && y < top + LAND_WINDOW + reach;
       if (inside(half + reach) && (fallingPickup || ((rising || autoRising) && overlapsFromBelow))) {
         obj.consumed = true;
         addMedal(world);
       }
     } else if (obj.type === OBJECT.orb) {
-      if ((rising || autoRising || falling) && inside(half) && head < obj.y + height && p.y > obj.y) {
+      if ((rising || autoRising || falling) && inside(half) && head < objY + height && y > objY) {
         obj.consumed = true;
         p.invincible = world.modifiers.invincibleTicks;
         world.sounds.push("inv_get");
@@ -160,13 +174,13 @@ export function collide(world: World, objects: readonly StageObject[] = world.ob
           obj.used = true;
           world.score += pointsForRing(Math.abs(p.x - (obj.x + Math.floor(width / 2))), world.modifiers.ringReach);
         }
-        p.y = obj.y - LAND_BASE;
+        p.y = (objY - LAND_BASE) * direction;
         startBounce(p, "boost");
         world.sounds.push("boost");
       }
     } else if (obj.type === OBJECT.ring) {
-      if (!obj.used && inside(0) && p.y > obj.y - RING_VERTICAL_PADDING
-        && p.y < obj.y + height + RING_VERTICAL_PADDING) {
+      if (!obj.used && inside(0) && y > objY - RING_VERTICAL_PADDING
+        && y < objY + height + RING_VERTICAL_PADDING) {
         obj.used = true;
         obj.breaks = RING_BREAK_TICKS;
         world.score += pointsForRing(Math.abs(p.x - (obj.x + Math.floor(width / 2))), world.modifiers.ringReach);
@@ -179,7 +193,7 @@ export function collide(world: World, objects: readonly StageObject[] = world.ob
         if (world.arena?.phase !== "fight") addEnemyScore(world);
       } else if (falling && inLandingWindow && inside(quarter * PLAYER_DAMAGE_SCALE)) {
         // GAME_RULES §6 specifies +2 for enemy contact, distinct from platform landing.
-        hurt(world, { y: top + LAND_BASE });
+        hurt(world, { y: (top + LAND_BASE) * direction });
       }
     }
   }

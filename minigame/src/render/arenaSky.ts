@@ -10,6 +10,7 @@ const FOCUS: Record<BossId, readonly [number, number]> = {
   conch: [240, 160],
   gloom_cloud: [60, 0],
   thunder_cloud: [60, 0],
+  flip_beast: [120, 0],
   bubble_whale: [120, 0],
   hourglass_camel: [60, 0],
   storm_king: [240, 50],

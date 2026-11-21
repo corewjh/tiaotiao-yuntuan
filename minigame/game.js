@@ -64,7 +64,8 @@
     firstEnemy: 10,
     lastEnemy: 16,
     finishFlag: 17,
-    thinCloud: 19
+    thinCloud: 19,
+    flipCloud: 20
   };
   var MARKER = { start: -1, checkpoint: -2, upperCheckpoint: -3, autoRise: -4, goal: -5 };
   var CLOUD_BOX_PIXELS = [46, 18];
@@ -85,7 +86,8 @@
     15: [32, 37],
     16: [31, 47],
     17: [56, 68],
-    [OBJECT.thinCloud]: CLOUD_BOX_PIXELS
+    [OBJECT.thinCloud]: CLOUD_BOX_PIXELS,
+    [OBJECT.flipCloud]: CLOUD_BOX_PIXELS
   };
   var WEATHER = {
     rain: { sink: 1.2, recover: 0.3, maxDepth: 90 },
@@ -100,6 +102,19 @@
   var PATROL_SPEED = 1;
   var PATROL_ABOVE_PX = 65;
   var VANISH_TICKS = 49;
+  var FLIP = {
+    switchTicks: 6,
+    vanishTicks: VANISH_TICKS,
+    boss: {
+      patrolY: 28,
+      flipIntervals: [240, 180, 150],
+      flipWarning: 40,
+      shotInterval: 90,
+      shotSpacing: 15,
+      grace: 30,
+      pulse: { interval: 180, warning: 16, duration: 20, gravityScale: 2 }
+    }
+  };
   var VANISH_VISIBLE_TICKS = 3;
   var SPRING_PRESSED_TICKS = 3;
   var RING_BREAK_TICKS = 3;
@@ -300,6 +315,16 @@
     frames: [{ boxes: [[[-27, -41, 39, 40]]] }, { boxes: [[[-27, -42, 38, 41]]] }, { boxes: [] }],
     groups: { 0: "body" }
   };
+  var flipBody = { boxes: [[[-32, -27, 64, 54]]] };
+  var flipBeast = {
+    actions: {
+      idle: { loop: true, steps: [[0, 1]] },
+      attack: { loop: true, steps: [[1, 1]] },
+      hurt: { loop: true, steps: [[2, 1]] }
+    },
+    frames: [flipBody, flipBody, { boxes: [] }],
+    groups: { 0: "body" }
+  };
   var BossAnimation = class _BossAnimation {
     constructor(animation, firstAction) {
       this.stepIndex = 0;
@@ -309,7 +334,8 @@
       this.action = firstAction;
     }
     static body(id, action) {
-      return new _BossAnimation(id === "thunder_cloud" ? thunderCloud : boss_anim_default.bosses[id], action);
+      const poses = id === "thunder_cloud" ? thunderCloud : id === "flip_beast" ? flipBeast : boss_anim_default.bosses[id];
+      return new _BossAnimation(poses, action);
     }
     static lotusVine(action) {
       return new _BossAnimation(boss_anim_default.bosses.lotus_bell.overlay, action);
@@ -457,20 +483,35 @@
 
   // minigame/src/core/sideProgress.ts
   var SIDE1_IDS = [101, 102, 103, 104];
+  var SIDE2_IDS = [201, 202, 203, 204];
   var SIDE1_UNLOCK_PRICE = 3500;
   var SIDE1_MAINLINE_GATE = 6;
-  var isSideLevel = (id) => SIDE1_IDS.some((level2) => level2 === id);
+  var SIDE2_MAINLINE_GATE = 12;
+  var sideStageIds = (chapter) => chapter === 2 ? SIDE2_IDS : SIDE1_IDS;
+  function sideChapterForLevel(id) {
+    if (SIDE2_IDS.some((level2) => level2 === id)) return 2;
+    return SIDE1_IDS.some((level2) => level2 === id) ? 1 : null;
+  }
+  var isSideLevel = (id) => sideChapterForLevel(id) !== null;
   function canEnterSide1(progress2, savedUnlock) {
     return savedUnlock || progress2[SIDE1_MAINLINE_GATE].cleared;
+  }
+  function canEnterSide2(progress2, savedUnlock) {
+    return savedUnlock || progress2[SIDE2_MAINLINE_GATE].cleared;
   }
   function buySide1(wallet, unlocked) {
     return unlocked || wallet.balance < SIDE1_UNLOCK_PRICE ? null : { wallet: { ...wallet, balance: wallet.balance - SIDE1_UNLOCK_PRICE }, sideUnlocked: true };
   }
-  function restoreSideProgress(saved) {
+  function buySide2(wallet, unlocked) {
+    const purchase = buySide1(wallet, unlocked);
+    return purchase && { wallet: purchase.wallet, side2Unlocked: true };
+  }
+  function restoreSideProgress(saved, chapter = 1) {
     const entries = saved && typeof saved === "object" ? saved : {};
     const progress2 = {};
-    for (const [index, id] of SIDE1_IDS.entries()) {
-      const previous = index > 0 ? progress2[SIDE1_IDS[index - 1]] : null;
+    const ids = sideStageIds(chapter);
+    for (const [index, id] of ids.entries()) {
+      const previous = index > 0 ? progress2[ids[index - 1]] : null;
       const entry = restoreStage(entries[id], previous === null);
       entry.unlocked = previous === null || previous.unlocked && previous.cleared;
       progress2[id] = entry;
@@ -816,7 +857,7 @@
   }
 
   // minigame/src/core/objects.ts
-  var isPlatform = (type) => type >= OBJECT.platform && type <= OBJECT.spring || type === OBJECT.thinCloud;
+  var isPlatform = (type) => type >= OBJECT.platform && type <= OBJECT.spring || type === OBJECT.thinCloud || type === OBJECT.flipCloud;
   var isEnemy = (type) => type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy;
   function objectBox(type) {
     const [width, height] = OBJECT_BOX_PIXELS[type];
@@ -858,6 +899,10 @@
     obj.px = obj.x;
     obj.py = obj.y;
     if (obj.consumed) return;
+    if (obj.flipVanish !== void 0 && --obj.flipVanish === 0) {
+      obj.consumed = true;
+      return;
+    }
     if (obj.breaks > 0 && --obj.breaks === 0) obj.consumed = true;
     if (obj.vanish > 0) obj.vanish--;
     if (obj.sink > 0) obj.sink--;
@@ -945,11 +990,14 @@
     return player.extraJumps === 1 && player.character === CHARACTER.white && player.invincible > 0;
   }
   function canDoubleJump(player, modifiers = DEFAULT_RUN_MODIFIERS) {
-    return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt" && player.state !== "dead" && player.vy > JUMP.double && (player.extraJumps === 0 || canUseInvincibleJump(player) || modifiers.airJumpCharges > 0);
+    var _a6, _b6;
+    return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt" && player.state !== "dead" && player.vy * ((_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1) > JUMP.double && (player.extraJumps === 0 || canUseInvincibleJump(player) || modifiers.airJumpCharges > 0);
   }
   function startBounce(player, kind, modifiers = DEFAULT_RUN_MODIFIERS) {
+    var _a6, _b6;
     player.state = kind;
-    player.vy = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0 ? PINK_INVINCIBLE_JUMP : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
+    const speed = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0 ? PINK_INVINCIBLE_JUMP : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
+    player.vy = speed * ((_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1);
     player.age = 0;
     player.extraJumps = 0;
     player.jumpBuffer = null;
@@ -982,12 +1030,13 @@
     return player;
   }
   function knockFromBoss(player, alwaysLeft) {
+    var _a6, _b6;
     const direction = alwaysLeft || player.vx > 0 ? -1 : 1;
     player.bossKnock = { E: 8, direction, firstFrame: true };
     player.vx = player.coast = direction * 6;
     player.state = "double";
     player.jumpBuffer = null;
-    player.vy = JUMP.double;
+    player.vy = JUMP.double * ((_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1);
     player.age = player.heldGravity = 0;
   }
   function moveHorizontally(player, input, tick, jump, scale) {
@@ -1018,7 +1067,7 @@
     player.coast = Math.sign(player.vx) * Math.max(0, Math.abs(player.vx) - decay);
   }
   function stepPlayer(player, input, tick, modifiers = DEFAULT_RUN_MODIFIERS) {
-    var _a6, _b6, _c;
+    var _a6, _b6, _c, _d, _e, _f, _g;
     player.px = player.x;
     player.py = player.y;
     player.previouslyLanded = player.landed;
@@ -1027,10 +1076,13 @@
     const blocked = player.state === "standing" || player.state === "hurt" || player.state === "dead" || player.state === "autoRise";
     if (blocked) player.jumpBuffer = null;
     if (player.state === "standing") return false;
+    const gravityDirection = player.state === "dead" ? 1 : (_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1;
+    const gravity = GRAVITY * (player.state === "dead" ? 1 : (_d = (_c = player.flip) == null ? void 0 : _c.gravityScale) != null ? _d : 1);
+    const fallSpeed = Math.min(FALL_CAP, player.vy * gravityDirection + gravity) * gravityDirection;
     const fresh = input.pressJump !== null;
-    const requested = fresh ? input.pressJump : (_b6 = (_a6 = player.jumpBuffer) == null ? void 0 : _a6.direction) != null ? _b6 : null;
-    const opensThisTick = !fresh && player.jumpBuffer !== null && player.heldGravity === 0 && canDoubleJump({ ...player, vy: Math.min(FALL_CAP, player.vy + GRAVITY) }, modifiers);
-    const jump = !blocked && !((_c = player.bossKnock) == null ? void 0 : _c.firstFrame) && (canDoubleJump(player, modifiers) || opensThisTick) ? requested : null;
+    const requested = fresh ? input.pressJump : (_f = (_e = player.jumpBuffer) == null ? void 0 : _e.direction) != null ? _f : null;
+    const opensThisTick = !fresh && player.jumpBuffer !== null && player.heldGravity === 0 && canDoubleJump({ ...player, vy: fallSpeed }, modifiers);
+    const jump = !blocked && !((_g = player.bossKnock) == null ? void 0 : _g.firstFrame) && (canDoubleJump(player, modifiers) || opensThisTick) ? requested : null;
     if (jump !== null) player.jumpBuffer = null;
     else if (!blocked && fresh) player.jumpBuffer = { direction: input.pressJump, ticks: DOUBLE_JUMP_BUFFER_TICKS };
     else if (player.jumpBuffer && --player.jumpBuffer.ticks === 0) player.jumpBuffer = null;
@@ -1041,8 +1093,8 @@
     }
     if (jump !== null) {
       const invincibleJump = canUseInvincibleJump(player);
-      player.y += JUMP.double;
-      player.vy = invincibleJump ? JUMP.triple : JUMP.double;
+      player.y += JUMP.double * gravityDirection;
+      player.vy = (invincibleJump ? JUMP.triple : JUMP.double) * gravityDirection;
       if (player.extraJumps === 0 || invincibleJump) player.extraJumps++;
       else modifiers.consumeAirJump();
       player.heldGravity = 0;
@@ -1051,16 +1103,19 @@
       return true;
     }
     if (player.state === "hurt" || player.state === "dead") {
-      player.vy = Math.min(FALL_CAP, player.vy + GRAVITY);
+      player.vy = fallSpeed;
       player.y += player.vy;
     } else {
-      if (player.vy >= 0 && player.state !== "fall") {
+      if (player.vy * gravityDirection >= 0 && player.state !== "fall") {
         player.state = "fall";
+        player.age = 0;
+      } else if (player.flip && player.state === "fall" && player.vy * gravityDirection < 0) {
+        player.state = "rise";
         player.age = 0;
       }
       player.y += player.vy;
       if (player.heldGravity > 0) player.heldGravity--;
-      else player.vy = Math.min(FALL_CAP, player.vy + GRAVITY);
+      else player.vy = fallSpeed;
     }
     return false;
   }
@@ -1081,7 +1136,7 @@
     world2.sounds.push("death");
   }
   function hurt(world2, contact) {
-    var _a6;
+    var _a6, _b6, _c;
     const p = world2.player;
     if (((_a6 = world2.endless) == null ? void 0 : _a6.perks) && p.invincible > 0 || p.blink > 0 || p.state === "dead") return;
     if (world2.modifiers.consumeShield()) {
@@ -1098,7 +1153,7 @@
     }
     p.state = "hurt";
     p.jumpBuffer = null;
-    p.vy = HURT_SPEED;
+    p.vy = HURT_SPEED * ((_c = (_b6 = p.flip) == null ? void 0 : _b6.direction) != null ? _c : 1);
     p.blink = BLINK_TICKS;
     p.age = 0;
     world2.sounds.push("hurt");
@@ -1107,11 +1162,13 @@
     world2.sounds.push("medal_scatter");
   }
   function land(world2, obj) {
-    var _a6, _b6, _c, _d, _e, _f;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     const p = world2.player;
+    const direction = (_b6 = (_a6 = p.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1;
+    const surface = direction === 1 ? obj.y : obj.y + objectBox(obj.type).height;
     if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
       if (!world2.endless) {
-        (_c = (_a6 = world2.checkpointSnapshots)[_b6 = obj.param]) != null ? _c : _a6[_b6] = {
+        (_e = (_c = world2.checkpointSnapshots)[_d = obj.param]) != null ? _e : _c[_d] = {
           medals: world2.medals,
           score: world2.score,
           seconds: world2.seconds,
@@ -1132,20 +1189,25 @@
       world2.sounds.push("clear");
     }
     if (obj.type === OBJECT.vanish) {
-      obj.vanish = VANISH_TICKS;
-      world2.sounds.push("vanish");
+      if (direction === 1) {
+        obj.vanish = VANISH_TICKS;
+        world2.sounds.push("vanish");
+      } else if (obj.flipVanish === void 0) {
+        obj.flipVanish = FLIP.vanishTicks;
+      }
     }
     if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
-    (_d = world2.weather) == null ? void 0 : _d.land(obj);
-    if (world2.result === "finishing" || ((_f = (_e = world2.arena) == null ? void 0 : _e.boss) == null ? void 0 : _f.hp) === 0) {
-      p.y = obj.y + FINISH_LAND_OFFSET;
+    (_f = world2.weather) == null ? void 0 : _f.land(obj);
+    if (world2.result === "finishing" || ((_h = (_g = world2.arena) == null ? void 0 : _g.boss) == null ? void 0 : _h.hp) === 0) {
+      p.y = surface + direction * FINISH_LAND_OFFSET;
       p.vx = p.vy = p.coast = 0;
       p.age = 0;
       p.state = "standing";
       p.jumpBuffer = null;
       return;
     }
-    p.y = obj.y + PLATFORM_OFFSET + LAND_BASE;
+    p.y = surface + direction * (PLATFORM_OFFSET + LAND_BASE);
+    if (obj.type === OBJECT.flipCloud) (_i = p.flip) == null ? void 0 : _i.queue(world2.tick);
     if (obj.type === OBJECT.spring) {
       startBounce(p, "spring", world2.modifiers);
       world2.sounds.push("spring");
@@ -1162,42 +1224,46 @@
     world2.sounds.push("enemy_hit");
   }
   function collide(world2, objects = world2.objects, boxScale = 1) {
-    var _a6;
+    var _a6, _b6, _c;
     const p = world2.player;
+    const direction = (_b6 = (_a6 = p.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1;
     for (const obj of objects) {
       if (p.state === "dead") break;
       if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag || obj.type === OBJECT.checkpointFlag) continue;
-      const { width, height, left, top } = objectBounds(obj, boxScale);
+      const { width, height, left, top: objectTop } = objectBounds(obj, boxScale);
+      const y = p.y * direction;
+      const top = direction === 1 ? objectTop : -objectTop - height;
+      const objY = direction === 1 ? obj.y : -obj.y - height;
       const box = playerBox(p);
       const damage = playerDamageBox(p);
       const quarter = box.width >> 2;
       const half = box.width >> 1;
       const inside5 = (margin) => p.x > left - margin && p.x < left + width + margin;
-      const inLandingWindow = p.y > top && p.y < top + LAND_WINDOW;
-      const head = p.y - box.height;
+      const inLandingWindow = y > top && y < top + LAND_WINDOW;
+      const head = y - box.height;
       const overlapsFromBelow = head > top - UNDERSIDE_BUFFER && head < top + height;
       const falling = p.state === "fall";
       const autoRising = p.state === "autoRise";
-      const rising = !p.landed && !falling && !autoRising && p.state !== "standing" && p.state !== "hurt" && p.y < p.py;
+      const rising = !p.landed && !falling && !autoRising && p.state !== "standing" && p.state !== "hurt" && y < p.py * direction;
       const invincible = p.invincible > 0;
       if (isPlatform(obj.type)) {
         if (autoRising) continue;
         if ((falling || p.state === "hurt") && inLandingWindow && inside5(quarter)) {
           land(world2, obj);
-        } else if (obj.type === OBJECT.spike && rising && p.blink === 0 && !invincible && inside5(-damage.insetX) && overlapsFromBelow && p.y - damage.height > top - UNDERSIDE_BUFFER && p.y - damage.height < top + height) {
-          hurt(world2, { y: obj.y - LAND_BASE, spike: true });
+        } else if (obj.type === OBJECT.spike && rising && p.blink === 0 && !invincible && inside5(-damage.insetX) && overlapsFromBelow && y - damage.height > top - UNDERSIDE_BUFFER && y - damage.height < top + height) {
+          hurt(world2, { y: (objY - LAND_BASE) * direction, spike: true });
         }
         continue;
       }
       if (obj.type === OBJECT.medal) {
         const reach = world2.modifiers.medalReach;
-        const fallingPickup = falling && p.y > top - reach && p.y < top + LAND_WINDOW + reach;
+        const fallingPickup = falling && y > top - reach && y < top + LAND_WINDOW + reach;
         if (inside5(half + reach) && (fallingPickup || (rising || autoRising) && overlapsFromBelow)) {
           obj.consumed = true;
           addMedal(world2);
         }
       } else if (obj.type === OBJECT.orb) {
-        if ((rising || autoRising || falling) && inside5(half) && head < obj.y + height && p.y > obj.y) {
+        if ((rising || autoRising || falling) && inside5(half) && head < objY + height && y > objY) {
           obj.consumed = true;
           p.invincible = world2.modifiers.invincibleTicks;
           world2.sounds.push("inv_get");
@@ -1208,12 +1274,12 @@
             obj.used = true;
             world2.score += pointsForRing(Math.abs(p.x - (obj.x + Math.floor(width / 2))), world2.modifiers.ringReach);
           }
-          p.y = obj.y - LAND_BASE;
+          p.y = (objY - LAND_BASE) * direction;
           startBounce(p, "boost");
           world2.sounds.push("boost");
         }
       } else if (obj.type === OBJECT.ring) {
-        if (!obj.used && inside5(0) && p.y > obj.y - RING_VERTICAL_PADDING && p.y < obj.y + height + RING_VERTICAL_PADDING) {
+        if (!obj.used && inside5(0) && y > objY - RING_VERTICAL_PADDING && y < objY + height + RING_VERTICAL_PADDING) {
           obj.used = true;
           obj.breaks = RING_BREAK_TICKS;
           world2.score += pointsForRing(Math.abs(p.x - (obj.x + Math.floor(width / 2))), world2.modifiers.ringReach);
@@ -1222,9 +1288,9 @@
       } else if (isEnemy(obj.type) && p.blink === 0 && inside5(quarter)) {
         if (rising && overlapsFromBelow || falling && inLandingWindow && invincible) {
           knockEnemy(world2, obj);
-          if (((_a6 = world2.arena) == null ? void 0 : _a6.phase) !== "fight") addEnemyScore(world2);
+          if (((_c = world2.arena) == null ? void 0 : _c.phase) !== "fight") addEnemyScore(world2);
         } else if (falling && inLandingWindow && inside5(quarter * PLAYER_DAMAGE_SCALE)) {
-          hurt(world2, { y: top + LAND_BASE });
+          hurt(world2, { y: (top + LAND_BASE) * direction });
         }
       }
     }
@@ -1918,6 +1984,31 @@
     }
   };
 
+  // minigame/src/core/flip.ts
+  var GravityFlip = class {
+    constructor() {
+      this.direction = 1;
+      this.gravityScale = 1;
+      this.switchAt = null;
+    }
+    queue(tick) {
+      var _a6;
+      (_a6 = this.switchAt) != null ? _a6 : this.switchAt = tick + FLIP.switchTicks;
+    }
+    advance(tick) {
+      if (this.switchAt !== null && tick >= this.switchAt) this.toggle();
+    }
+    toggle() {
+      this.direction = this.direction === 1 ? -1 : 1;
+      this.switchAt = null;
+    }
+    reset() {
+      this.direction = 1;
+      this.gravityScale = 1;
+      this.switchAt = null;
+    }
+  };
+
   // minigame/src/core/session.ts
   var LevelSession = class {
     constructor(difficulty2 = "normal") {
@@ -2146,6 +2237,7 @@
     onHit(_world) {
     }
     overlaps(p, box, damaging = false) {
+      var _a6;
       const y = Math.floor(p.y * BOSS_PIXELS_Y);
       const x = Math.floor(p.x * BOSS_PIXELS_X);
       const heights = PLAYER_BOX_PIXELS[p.state];
@@ -2154,7 +2246,9 @@
       const inset = damaging ? damage.insetX : 0;
       const left = Math.floor(this.x * BOSS_PIXELS_X) + box.x;
       const top = Math.floor(this.y * BOSS_PIXELS_Y) + box.y;
-      return x > left + inset && x < left + box.width - inset && y > top && y - (damaging ? damage.height : height) < top + box.height;
+      const bodyHeight = damaging ? damage.height : height;
+      const inverted = ((_a6 = p.flip) == null ? void 0 : _a6.direction) === -1;
+      return x > left + inset && x < left + box.width - inset && (inverted ? y + bodyHeight > top && y < top + box.height : y > top && y - bodyHeight < top + box.height);
     }
     collide(world2) {
       const p = world2.player;
@@ -2339,8 +2433,9 @@
     }
     // j.java:82–86 and d.java:70–74 use only the player's feet and horizontal center.
     hits(player) {
+      var _a6, _b6;
       const dx = Math.abs(Math.floor(player.x * BOSS_PIXELS_X) - Math.floor(this.x * BOSS_PIXELS_X));
-      const dy = Math.floor(player.y * BOSS_PIXELS_Y) - Math.floor(this.y * BOSS_PIXELS_Y);
+      const dy = (Math.floor(player.y * BOSS_PIXELS_Y) - Math.floor(this.y * BOSS_PIXELS_Y)) * ((_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1);
       const radius = this.radius * DIFFICULTY[this.difficulty].hazardBox;
       const damage = playerDamageBox(player, true);
       return dx < radius - damage.insetX && dy > -radius && dy < radius - damage.removedTop;
@@ -2827,6 +2922,94 @@
     }
   };
 
+  // minigame/src/core/boss/flipBeast.ts
+  var RULE = FLIP.boss;
+  var CloudShot = class extends Projectile {
+    constructor(x, y, direction, difficulty2) {
+      super(x, y, difficulty2);
+      this.kind = "flip_cloud";
+      this.frame = 0;
+      this.radius = LIGHTNING_RADIUS;
+      const target = direction === 1 ? VIEW + LIGHTNING_RADIUS : -LIGHTNING_RADIUS;
+      this.motion.aim(x, target, LIGHTNING_SPEED * DIFFICULTY[difficulty2].projectileSpeed);
+    }
+    update() {
+      return this.motion.step();
+    }
+  };
+  var FlipBeast = class extends HorizontalBoss {
+    constructor(difficulty2 = "normal") {
+      super("flip_beast", RULE.patrolY, difficulty2);
+      this.activePhase = 1;
+      this.phaseTicks = 0;
+      this.grace = 0;
+    }
+    get phaseNumber() {
+      if (this.hp === 0) return 0;
+      if (this.hp * 3 <= this.maxHp) return 3;
+      return this.hp * 3 <= this.maxHp * 2 ? 2 : 1;
+    }
+    get flipInterval() {
+      return this.wait(RULE.flipIntervals[this.activePhase - 1]);
+    }
+    get flipWarning() {
+      return this.activePhase > 0 && this.phaseTicks % this.flipInterval >= this.flipInterval - RULE.flipWarning;
+    }
+    get pulseWarning() {
+      const interval = this.wait(RULE.pulse.interval);
+      return this.activePhase === 3 && this.phaseTicks % interval >= interval - RULE.pulse.warning;
+    }
+    syncPhase(world2) {
+      var _a6;
+      const phase = this.phaseNumber;
+      if (this.activePhase === phase) return;
+      this.activePhase = phase;
+      this.phaseTicks = 0;
+      this.grace = RULE.grace;
+      (_a6 = world2.player.flip) == null ? void 0 : _a6.reset();
+      this.play("idle");
+    }
+    canHitBody(p) {
+      var _a6, _b6;
+      return super.canHitBody(p) && (p.y - p.py) * ((_b6 = (_a6 = p.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1) < 0;
+    }
+    update(world2) {
+      var _a6;
+      this.syncPhase(world2);
+      this.updateProjectiles(world2);
+      super.update(world2);
+      if (this.grace > 0) {
+        this.grace--;
+        return;
+      }
+      const tick = ++this.phaseTicks;
+      const flip = world2.player.flip;
+      if (flip && tick % this.flipInterval === 0) flip.toggle();
+      if (flip && this.activePhase === 3) {
+        const interval2 = this.wait(RULE.pulse.interval);
+        flip.gravityScale = tick >= interval2 && tick % interval2 < RULE.pulse.duration ? RULE.pulse.gravityScale : 1;
+      }
+      const interval = this.wait(RULE.shotInterval);
+      const spacing = this.wait(RULE.shotSpacing);
+      const burstTick = tick % interval;
+      const shooting = tick >= interval && burstTick % spacing === 0 && burstTick < spacing * this.activePhase;
+      if (shooting) {
+        this.play("attack");
+        this.projectiles.push(new CloudShot(this.x, this.y, (_a6 = flip == null ? void 0 : flip.direction) != null ? _a6 : 1, this.difficulty));
+      } else if (burstTick % spacing === 1 || tick < interval) {
+        this.play("idle");
+      }
+    }
+    onHit(world2) {
+      this.syncPhase(world2);
+    }
+    updateDefeat(world2, age) {
+      this.syncPhase(world2);
+      this.updateProjectiles(world2);
+      super.updateDefeat(world2, age);
+    }
+  };
+
   // minigame/src/core/boss/arena.ts
   var TYPES = {
     dandelion: Dandelion,
@@ -2837,7 +3020,8 @@
     bubble_whale: BubbleWhale,
     hourglass_camel: HourglassCamel,
     storm_king: StormKing,
-    thunder_cloud: ThunderCloud
+    thunder_cloud: ThunderCloud,
+    flip_beast: FlipBeast
   };
   function createArena(id, difficulty2 = "normal") {
     if (id === null) return null;
@@ -2935,16 +3119,31 @@
     world2.endless.sync(world2);
     return world2;
   }
+  function createFlipWorld(rows, options = {}) {
+    const world2 = createWorld(rows, options.random, options.boss, options.character, options.session);
+    world2.player.flip = new GravityFlip();
+    return world2;
+  }
   function isWorldFrozen(world2) {
     var _a6, _b6, _c;
     return world2.paused || ((_c = (_b6 = (_a6 = world2.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.offers.length) != null ? _c : 0) > 0;
   }
   function rescueFromFall(world2) {
+    var _a6;
     const p = world2.player;
     const y = world2.camera + VIEW - objectBox(OBJECT.platform).height;
     world2.arenaCloud = { x: p.x, y, ticks: ARENA_CLOUD_TICKS };
     p.y = y + PLATFORM_OFFSET + LAND_BASE;
     startBounce(p, "rise");
+    if (((_a6 = p.flip) == null ? void 0 : _a6.direction) === -1) p.vy = JUMP.rise;
+    world2.sounds.push("spring");
+  }
+  function rescueFromCeiling(world2) {
+    const p = world2.player;
+    p.y = world2.camera;
+    world2.arenaCloud = { x: p.x, y: world2.camera, ticks: ARENA_CLOUD_TICKS, inverted: true };
+    startBounce(p, "rise");
+    p.vy = -JUMP.rise;
     world2.sounds.push("spring");
   }
   function loseLife(world2) {
@@ -2970,7 +3169,12 @@
         world2.arena.boss.hp = Math.min(world2.session.bossHp, world2.arena.boss.maxHp);
       }
     }
+    const flip = world2.player.flip;
     world2.player = playerAtMarker(world2.objects, world2.checkpoint, world2.character);
+    if (flip) {
+      flip.reset();
+      world2.player.flip = flip;
+    }
     world2.camera = Math.max(world2.cameraTop, world2.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
     world2.previousCamera = world2.camera;
     const snapshot = world2.checkpoint === MARKER.start ? null : (_d = world2.checkpointSnapshots[world2.checkpoint]) != null ? _d : world2.lastCheckpointSnapshot;
@@ -2987,7 +3191,7 @@
     world2.result = "playing";
   }
   function stepWorld(world2, input) {
-    var _a6, _b6, _c, _d, _e;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     world2.sounds.length = 0;
     if (isWorldFrozen(world2)) return;
     if (world2.settlement) {
@@ -3001,6 +3205,7 @@
     const arena = world2.arena;
     const entering = (arena == null ? void 0 : arena.phase) === "entry";
     const fighting = (arena == null ? void 0 : arena.phase) === "fight";
+    const flipArena = fighting && ((_a6 = arena.boss) == null ? void 0 : _a6.id) === "flip_beast";
     world2.tick++;
     world2.previousCamera = world2.camera;
     const p = world2.player;
@@ -3026,10 +3231,10 @@
         obj,
         world2.camera,
         magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0,
-        (_b6 = (_a6 = world2.weather) == null ? void 0 : _a6.rainClouds.get(obj)) == null ? void 0 : _b6.baseY
+        (_c = (_b6 = world2.weather) == null ? void 0 : _b6.rainClouds.get(obj)) == null ? void 0 : _c.baseY
       );
     }
-    (_c = world2.weather) == null ? void 0 : _c.step(world2.objects, world2.camera, world2.random, p.y);
+    (_d = world2.weather) == null ? void 0 : _d.step(world2.objects, world2.camera, world2.random, p.y);
     if (entering && ++arena.frames > 1) world2.camera = Math.max(world2.cameraTop, world2.camera - ENTRY_CAMERA_STEP);
     if (!world2.endless && !finishing && !entering && world2.tick % TICKS_PER_SECOND === 0 && world2.seconds > 0) {
       world2.seconds--;
@@ -3095,8 +3300,10 @@
               world2.arenaCloud.y = p.y - PLATFORM_OFFSET - LAND_BASE;
             }
           }
-        } else if (p.y > world2.camera + VIEW + DEATH_MARGIN) {
-          if ((arena == null ? void 0 : arena.phase) === "fight" && (p.state === "fall" || p.state === "hurt") || world2.modifiers.consumeCatcher()) {
+        } else if (flipArena && ((_e = p.flip) == null ? void 0 : _e.direction) === -1 && p.y <= world2.camera) {
+          rescueFromCeiling(world2);
+        } else if (p.y > world2.camera + VIEW + (((_f = p.flip) == null ? void 0 : _f.direction) === -1 && !flipArena ? 0 : DEATH_MARGIN)) {
+          if (fighting && (p.state === "fall" || p.state === "hurt" || flipArena) || world2.modifiers.consumeCatcher()) {
             rescueFromFall(world2);
           } else enterDeath(world2);
         }
@@ -3104,10 +3311,14 @@
       if (arena && world2.player.state !== "dead") {
         if (entering) {
           if (arena.frames === ENTRY_FRAME) {
-            (_d = arena.boss) != null ? _d : arena.boss = new arena.create(world2.difficulty);
+            (_g = arena.boss) != null ? _g : arena.boss = new arena.create(world2.difficulty);
             if (world2.session.bossHp !== null) arena.boss.hp = Math.min(world2.session.bossHp, arena.boss.maxHp);
             arena.phase = "fight";
             arena.frames = 0;
+            if (arena.boss.id === "flip_beast") {
+              world2.camera = world2.previousCamera = world2.cameraTop;
+              for (const obj of world2.objects) if (obj.param === MARKER.goal) obj.consumed = true;
+            }
           }
         } else if (fighting && arena.boss) {
           if (arena.boss.exited && ++arena.exitFrames === BOSS_EXIT_FRAMES) {
@@ -3119,10 +3330,11 @@
           arena.frames++;
           arena.boss.step(world2, true);
         } else {
-          (_e = arena.boss) == null ? void 0 : _e.step(world2, false);
+          (_h = arena.boss) == null ? void 0 : _h.step(world2, false);
         }
       }
     }
+    if (p.state !== "dead") (_i = p.flip) == null ? void 0 : _i.advance(world2.tick);
     advanceCurseShots(world2);
     if (finishing && ++world2.finishFrames === FINISH_FRAMES) {
       world2.result = "clear";
@@ -3588,11 +3800,12 @@
           if (bgm.src) bgm.stop();
         }
         if (!musicEnabled || !foreground) return;
-        if (next !== "morning" && next !== "weather") {
+        if (next !== "morning" && next !== "weather" && next !== "flip") {
           if (!await loadBgmPackage()) return;
         }
         if (track !== next || !musicEnabled || !foreground) return;
-        const src = `${next === "morning" ? "audio" : next === "weather" ? "subpkg_side1" : "subpkg_bgm"}/bgm_${next}.mp3`;
+        const directory = next === "morning" ? "audio" : next === "weather" ? "subpkg_side1" : next === "flip" ? "subpkg_side2" : "subpkg_bgm";
+        const src = `${directory}/bgm_${next}.mp3`;
         const changed = bgm.src !== src;
         if (changed) bgm.src = src;
         if (changed || bgm.paused) bgm.play();
@@ -3665,16 +3878,20 @@
 
   // minigame/src/platform/side1.ts
   var SIDE1_ROOT = "subpkg_side1";
-  function readLevels() {
-    const raw = platform.getFileSystemManager().readFileSync(`${SIDE1_ROOT}/levels.json`, "utf8");
+  var SIDE2_ROOT = "subpkg_side2";
+  function readLevels(chapter) {
+    const ids = sideStageIds(chapter);
+    const root = chapter === 2 ? SIDE2_ROOT : SIDE1_ROOT;
+    const raw = platform.getFileSystemManager().readFileSync(`${root}/levels.json`, "utf8");
     const data = JSON.parse(raw);
-    if (data.version !== 1 || !Array.isArray(data.levels) || data.levels.length !== SIDE1_IDS.length) return null;
-    const valid = data.levels.every((level2, i) => (level2 == null ? void 0 : level2.id) === SIDE1_IDS[i] && level2.stage === i + 1 && level2.kind === (i === SIDE1_IDS.length - 1 ? "boss" : "climb") && Array.isArray(level2.rows) && level2.rows.every((row) => Array.isArray(row) && row.length === 4 && row.every(Number.isFinite) && (row[2] === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[row[2]] !== void 0)) && level2.rows.some((row) => row[2] === OBJECT.platform && row[3] === MARKER.start) && level2.rows.some((row) => row[2] === OBJECT.platform && row[3] === MARKER.goal));
+    if (data.version !== 1 || !Array.isArray(data.levels) || data.levels.length !== ids.length) return null;
+    const valid = data.levels.every((level2, i) => (level2 == null ? void 0 : level2.id) === ids[i] && level2.stage === i + 1 && level2.kind === (i === ids.length - 1 ? "boss" : "climb") && Array.isArray(level2.rows) && level2.rows.every((row) => Array.isArray(row) && row.length === 4 && row.every(Number.isFinite) && (row[2] === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[row[2]] !== void 0)) && level2.rows.some((row) => row[2] === OBJECT.platform && row[3] === MARKER.start) && level2.rows.some((row) => row[2] === OBJECT.platform && row[3] === MARKER.goal));
     return valid ? data.levels : null;
   }
-  var packageLoad;
-  function loadSideLevels(timeoutMs = 15e3) {
-    packageLoad != null ? packageLoad : packageLoad = new Promise((resolve) => {
+  var packageLoads = {};
+  function loadSideLevels(timeoutMs = 15e3, chapter = 1) {
+    var _a6;
+    return (_a6 = packageLoads[chapter]) != null ? _a6 : packageLoads[chapter] = new Promise((resolve) => {
       let settled = false;
       const finish = (levels) => {
         if (settled) return;
@@ -3685,12 +3902,12 @@
       const timer = setTimeout(() => finish(null), timeoutMs);
       try {
         loadObservedSubpackage({
-          name: "side1",
+          name: `side${chapter}`,
           fail: () => finish(null),
           success: () => {
             if (settled) return;
             try {
-              finish(readLevels());
+              finish(readLevels(chapter));
             } catch {
               finish(null);
             }
@@ -3700,10 +3917,9 @@
         finish(null);
       }
     }).then((levels) => {
-      if (!levels) packageLoad = void 0;
+      if (!levels) delete packageLoads[chapter];
       return levels;
     });
-    return packageLoad;
   }
 
   // minigame/src/platform/storage.ts
@@ -3722,23 +3938,26 @@
   var SHOP_ITEMS_KEY = "shopItems";
   var SIDE_PROGRESS_KEY = "sideProgress.v1";
   var SIDE_UNLOCK_KEY = "sideUnlocked";
-  function loadSideProgress() {
+  var SIDE2_UNLOCK_KEY = "side2Unlocked";
+  function loadSideProgress(chapter = 1) {
     try {
-      return restoreSideProgress(platform.getStorageSync(SIDE_PROGRESS_KEY));
+      return restoreSideProgress(platform.getStorageSync(SIDE_PROGRESS_KEY), chapter);
     } catch {
-      return restoreSideProgress();
+      return restoreSideProgress(void 0, chapter);
     }
   }
   function saveSideProgress(progress2) {
     try {
-      platform.setStorageSync(SIDE_PROGRESS_KEY, progress2);
+      const saved = platform.getStorageSync(SIDE_PROGRESS_KEY);
+      const previous = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+      platform.setStorageSync(SIDE_PROGRESS_KEY, { ...previous, ...progress2 });
     } catch (error) {
       console.warn("\u4FDD\u5B58\u5916\u4F20\u8FDB\u5EA6\u5931\u8D25", error);
     }
   }
-  function loadSideUnlocked() {
+  function loadSideUnlocked(chapter = 1) {
     try {
-      return platform.getStorageSync(SIDE_UNLOCK_KEY) === true;
+      return platform.getStorageSync(chapter === 2 ? SIDE2_UNLOCK_KEY : SIDE_UNLOCK_KEY) === true;
     } catch {
       return false;
     }
@@ -3788,6 +4007,7 @@
       if ("owned" in purchase) platform.setStorageSync(SHOP_OWNED_KEY, purchase.owned);
       else if ("items" in purchase) platform.setStorageSync(SHOP_ITEMS_KEY, purchase.items);
       else if ("sideUnlocked" in purchase) platform.setStorageSync(SIDE_UNLOCK_KEY, true);
+      else if ("side2Unlocked" in purchase) platform.setStorageSync(SIDE2_UNLOCK_KEY, true);
       else platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, purchase.unlockedCharacters);
       return true;
     } catch (error) {
@@ -3954,16 +4174,16 @@
 
   // minigame/src/platform/story.ts
   var STORY_LOAD_TIMEOUT_MS = 3e3;
-  var packageLoad2;
+  var packageLoad;
   function preloadStoryPackage() {
-    packageLoad2 != null ? packageLoad2 : packageLoad2 = new Promise((resolve) => {
+    packageLoad != null ? packageLoad : packageLoad = new Promise((resolve) => {
       if (!platform.loadSubpackage) return resolve(false);
       loadObservedSubpackage({ name: "story", success: () => resolve(true), fail: () => resolve(false) });
     }).catch(() => false).then((loaded) => {
-      if (!loaded) packageLoad2 = void 0;
+      if (!loaded) packageLoad = void 0;
       return loaded;
     });
-    return packageLoad2;
+    return packageLoad;
   }
   async function loadStoryImage(id) {
     let timeout;
@@ -6956,11 +7176,41 @@
       });
       return this.sideLoad;
     }
+    loadSide2(timeout) {
+      var _a6;
+      (_a6 = this.flipLoad) != null ? _a6 : this.flipLoad = Promise.resolve().then(async () => {
+        const fs = platform.getFileSystemManager();
+        const atlas = JSON.parse(fs.readFileSync(`${SIDE2_ROOT}/atlas_boss_flip_beast.json`, "utf8"));
+        if (![
+          "boss_flip_beast_idle",
+          "boss_flip_beast_attack",
+          "boss_flip_beast_hurt",
+          "boss_shot_flip_cloud_0",
+          "plat_flip",
+          "ui_side2_boss_hp_track",
+          "ui_side2_boss_hp_icon",
+          "ui_side2_boss_hp_fill"
+        ].every((frame2) => {
+          var _a7, _b6;
+          return (_b6 = (_a7 = atlas.frames) == null ? void 0 : _a7[frame2]) == null ? void 0 : _b6.rect;
+        })) throw new Error("\u91CD\u529B\u7FFB\u8F6C\u56FE\u96C6\u4E0D\u5B8C\u6574");
+        await Promise.all([
+          this.loadAtlases(SIDE2_ROOT, [atlas], timeout),
+          image(`${SIDE2_ROOT}/bg_flip_sky.jpg`, timeout).then((background) => {
+            this.backgrounds.set("flip", background);
+          })
+        ]);
+      }).catch((error) => {
+        this.flipLoad = void 0;
+        throw error;
+      });
+      return this.flipLoad;
+    }
     background(ctx2, name, x, y, w, h) {
       ctx2.drawImage(this.backgrounds.get(name), x, y, w, h);
     }
-    sideStoryImage() {
-      return this.backgrounds.get("weatherStorm");
+    sideStoryImage(chapter = 1) {
+      return this.backgrounds.get(chapter === 2 ? "flip" : "weatherStorm");
     }
     cover(ctx2, name, width, height) {
       const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
@@ -7088,6 +7338,7 @@
       case "conch":
         return action === "intro" ? "body_idle" : "body_attack";
       case "gloom_cloud":
+      case "flip_beast":
       case "thunder_cloud":
         return action;
       case "bubble_whale":
@@ -7197,15 +7448,16 @@
     const x = DESIGN_WIDTH / 2;
     const y = 140;
     const scale = 0.76;
-    art2.sprite(ctx2, "ui_boss_hp_track", x, y, 410 * scale, 125 * scale, boss.flashing);
-    art2.sprite(ctx2, "ui_boss_hp_icon", x - 195 * scale, y, 61 * scale, 45 * scale, boss.flashing);
+    const prefix = boss.id === "flip_beast" ? "ui_side2_boss_hp" : "ui_boss_hp";
+    art2.sprite(ctx2, `${prefix}_track`, x, y, 410 * scale, 125 * scale, boss.flashing);
+    art2.sprite(ctx2, `${prefix}_icon`, x - 195 * scale, y, 61 * scale, 45 * scale, boss.flashing);
     if (boss.hp === 0) return;
     const start = x - 178 * scale;
     ctx2.save();
     ctx2.beginPath();
     ctx2.rect(start, y - 22 * scale, 356 * scale * boss.hp / boss.maxHp, 44 * scale);
     ctx2.clip();
-    art2.sprite(ctx2, "ui_boss_hp_fill", start, y, 356 * scale, 44 * scale, boss.flashing);
+    art2.sprite(ctx2, `${prefix}_fill`, start, y, 356 * scale, 44 * scale, boss.flashing);
     ctx2.restore();
   }
 
@@ -7217,6 +7469,7 @@
     conch: [240, 160],
     gloom_cloud: [60, 0],
     thunder_cloud: [60, 0],
+    flip_beast: [120, 0],
     bubble_whale: [120, 0],
     hourglass_camel: [60, 0],
     storm_king: [240, 50]
@@ -7758,6 +8011,8 @@
         return "plat_spike";
       case OBJECT.spring:
         return `plat_spring_${obj.pressed > 0 ? SPRING_PRESSED_TICKS - obj.pressed : 0}`;
+      case OBJECT.flipCloud:
+        return "plat_flip";
       case OBJECT.boost:
         return "ring_boost";
       case OBJECT.ring:
@@ -7793,7 +8048,7 @@
         return `${name}_rise_${p.age % 3}`;
     }
   }
-  function drawObject(ctx2, art2, obj, camera, alpha, ordinaryTakeoff, tick, spritePrefix, weather = null) {
+  function drawObject(ctx2, art2, obj, camera, alpha, ordinaryTakeoff, tick, spritePrefix, weather = null, inverted = false) {
     if (obj.consumed || obj.vanish && VANISH_TICKS - obj.vanish >= VANISH_VISIBLE_TICKS) return;
     if (obj.type === OBJECT.checkpointFlag) {
       const raising = obj.flagRaisedAt === null ? null : tick - obj.flagRaisedAt;
@@ -7809,7 +8064,11 @@
     if ((weather || obj.type === OBJECT.thinCloud) && drawWeatherCloud(ctx2, art2, obj, weather, x, platformY)) return;
     const frame2 = spritePrefix ? `${spritePrefix}_${obj.hit ? "hit" : Math.floor(obj.age / 2) % 2}` : objectSprite(obj);
     if (isPlatform(obj.type) || obj.type === OBJECT.finishFlag) {
-      art2.sprite(ctx2, frame2, x, platformY, void 0, void 0, !!(weather == null ? void 0 : weather.springFlicker(obj)) && weather.tick % 4 < 2);
+      if (inverted && isPlatform(obj.type)) {
+        drawInvertedCloud(ctx2, art2, frame2, x, 2 * y - platformY + height * SY2);
+      } else {
+        art2.sprite(ctx2, frame2, x, platformY, void 0, void 0, !!(weather == null ? void 0 : weather.springFlicker(obj)) && weather.tick % 4 < 2);
+      }
       return;
     }
     const cy = y + height * SY2 / 2;
@@ -7824,6 +8083,13 @@
     art2.sprite(ctx2, frame2, 0, 0);
     ctx2.restore();
     if (obj.hit && obj.hit.age < 2) art2.sprite(ctx2, "fx_spark", x, cy);
+  }
+  function drawInvertedCloud(ctx2, art2, frame2, x, y) {
+    ctx2.save();
+    ctx2.translate(x, y);
+    ctx2.scale(1, -1);
+    art2.sprite(ctx2, frame2, 0, 0);
+    ctx2.restore();
   }
   function effects(ctx2, art2, world2, alpha) {
     const sx = DESIGN_WIDTH / ORIGINAL_WIDTH;
@@ -8111,6 +8377,22 @@
   function drawSky(ctx2, art2, world2, tone, alpha, width, height, originY, sideStage) {
     const scale = width / DESIGN_WIDTH;
     const tile = DESIGN_HEIGHT * scale;
+    if (world2.player.flip) {
+      const inverted = world2.player.flip.direction === -1;
+      ctx2.save();
+      if (inverted) {
+        ctx2.translate(0, height);
+        ctx2.scale(1, -1);
+      }
+      art2.cover(ctx2, "flip", width, height);
+      ctx2.restore();
+      if (inverted) {
+        ctx2.fillStyle = "rgba(68, 75, 160, .16)";
+        ctx2.fillRect(0, 0, width, height);
+      }
+      drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
+      return;
+    }
     if (sideStage !== void 0) {
       art2.cover(ctx2, weatherSky(sideStage), width, height);
       drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
@@ -8124,20 +8406,32 @@
     for (let y = clouds; y < height; y += tile) art2.sprite(ctx2, `bg_${tone}_clouds`, 0, y, width, tile);
     drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
   }
-  function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y, endless = {}) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j;
+  function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y, options = {}) {
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
     const camera = tween(world2.previousCamera, world2.camera, alpha);
-    const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = endless.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
+    const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = options.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
     const p = world2.player;
+    const direction = (_f = (_e = p.flip) == null ? void 0 : _e.direction) != null ? _f : 1;
     const lightningFlash = world2.weather && drawWeather(ctx2, art2, world2.weather, camera, alpha);
     if (world2.arenaCloud) {
       ctx2.save();
       ctx2.globalAlpha = world2.arenaCloud.ticks / ARENA_CLOUD_TICKS;
-      art2.sprite(ctx2, "plat_normal", world2.arenaCloud.x * SX2, (world2.arenaCloud.y - camera) * SY2);
+      const cloudX = world2.arenaCloud.x * SX2, cloudY = (world2.arenaCloud.y - camera) * SY2;
+      if (world2.arenaCloud.inverted) drawInvertedCloud(ctx2, art2, "plat_normal", cloudX, cloudY + objectBox(OBJECT.platform).height * SY2);
+      else art2.sprite(ctx2, "plat_normal", cloudX, cloudY);
       ctx2.restore();
     }
-    for (const obj of world2.objects) drawObject(ctx2, art2, obj, camera, alpha, p.state === "rise", world2.tick, void 0, world2.weather);
-    const boss = (_e = world2.arena) == null ? void 0 : _e.boss;
+    for (const obj of world2.objects) {
+      drawObject(ctx2, art2, obj, camera, alpha, p.state === "rise", world2.tick, void 0, world2.weather, direction === -1);
+    }
+    if (options.flipHint) {
+      const x2 = options.flipHint.x * SX2, y2 = (options.flipHint.y - camera) * SY2;
+      if (y2 > 112 && y2 < DESIGN_HEIGHT - 44) {
+        art2.panel(ctx2, x2 - 165, y2 - 22, 330, 44, "ui_btn_secondary");
+        text(ctx2, "\u8E29\u4E0A\u53BB\uFF0C\u4E16\u754C\u5C31\u5012\u8FC7\u6765", x2, y2, 24);
+      }
+    }
+    const boss = (_g = world2.arena) == null ? void 0 : _g.boss;
     if (boss) {
       drawBoss(ctx2, art2, boss, camera, alpha);
       for (const minion of boss.minions) {
@@ -8153,20 +8447,20 @@
       );
     }
     const x = tween(p.px, p.x, alpha) * SX2;
-    const landingOffset = p.state === "rise" ? LAND_BASE : PLATFORM_OFFSET + LAND_BASE;
+    const landingOffset = (p.state === "rise" ? LAND_BASE : PLATFORM_OFFSET + LAND_BASE) * direction;
     const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
     const currentY = p.landed ? p.y - landingOffset : p.y;
     const y = (tween(previousY, currentY, alpha) - camera) * SY2;
-    const trail = (_f = art2.appearance) == null ? void 0 : _f.trail;
+    const trail = (_h = art2.appearance) == null ? void 0 : _h.trail;
     if (trail && !hidePlayer && !p.landed && p.state !== "standing" && p.state !== "dead" && p.state !== "hurt") {
-      drawJumpTrail(ctx2, trail, x, y - 18, (p.x - p.px) * SX2, (p.y - p.py) * SY2, world2.tick + alpha);
+      drawJumpTrail(ctx2, trail, x, y - 18 * direction, (p.x - p.px) * SX2, (p.y - p.py) * SY2, world2.tick + alpha);
     }
     if (!hidePlayer && p.landed) art2.sprite(ctx2, "fx_dust", x, y);
-    if (!hidePlayer && p.state === "double" && p.age < 3) art2.sprite(ctx2, `fx_star_${p.age}`, x + 26, y + 12);
+    if (!hidePlayer && p.state === "double" && p.age < 3) art2.sprite(ctx2, `fx_star_${p.age}`, x + 26, y + 12 * direction);
     if (!hidePlayer && p.blink % 2 === 0) {
       ctx2.save();
       ctx2.translate(x, y);
-      ctx2.scale(p.facing, 1);
+      ctx2.scale(p.facing, direction);
       art2.sprite(ctx2, playerSprite(p, world2.tick), 0, 0);
       if (p.invincible > 0 && p.state !== "dead") art2.sprite(ctx2, "player_inv", 0, 0);
       ctx2.restore();
@@ -8178,14 +8472,19 @@
       top: y - PLAYER_SPRITE_BOUNDS.height,
       bottom: y
     } : null;
-    drawCloudSea(ctx2, world2, camera, alpha, (_g = endless.cloudFlash) != null ? _g : 0, (_h = endless.hudBottom) != null ? _h : 76, (_i = endlessHud == null ? void 0 : endlessHud.cards) != null ? _i : null);
+    drawCloudSea(ctx2, world2, camera, alpha, (_i = options.cloudFlash) != null ? _i : 0, (_j = options.hudBottom) != null ? _j : 76, (_k = endlessHud == null ? void 0 : endlessHud.cards) != null ? _k : null);
     if (lightningFlash) {
       ctx2.fillStyle = "#fffae38c";
       ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
     }
     hud(ctx2, art2, world2, camera, hudRightY, endlessHud, bounds);
     drawEndlessWarnings(ctx2, world2);
-    if (boss && ((_j = world2.arena) == null ? void 0 : _j.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
+    if (boss instanceof FlipBeast && ((_l = world2.arena) == null ? void 0 : _l.phase) === "fight" && !boss.exited) {
+      if (boss.flipWarning) text(ctx2, "\u91CD\u529B\u5373\u5C06\u7FFB\u8F6C", DESIGN_WIDTH / 2, 804, 35);
+      if (boss.pulseWarning) text(ctx2, "\u91CD\u529B\u8109\u51B2\u5373\u5C06\u5230\u6765", DESIGN_WIDTH / 2, 852, 30);
+      else if (((_n = (_m = p.flip) == null ? void 0 : _m.gravityScale) != null ? _n : 1) > 1) text(ctx2, "\u91CD\u529B \xD72", DESIGN_WIDTH / 2, 852, 30);
+    }
+    if (boss && ((_o = world2.arena) == null ? void 0 : _o.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
     return {
       x,
       y,
@@ -8437,6 +8736,7 @@
   var BACK = { x: 252, y: 798, w: 264, h: 82 };
   var SHOP = { x: 532, y: 798, w: 174, h: 82 };
   var SIDE1 = { ...SHOP, x: 62 };
+  var SIDE2 = { ...SIDE1, y: 894, h: 54 };
   var UNLOCK = { ...BACK, y: 894, h: 54 };
   var CLOSE = { ...BACK, y: 725 };
   var INK4 = "#171c44";
@@ -8457,6 +8757,7 @@
     var _a6;
     if (selection2.showFinalRequirements) return inside2(CLOSE, x, y) ? "closeRequirements" : void 0;
     if (endlessUnlocked && inside2(ENDLESS_BUTTON, x, y)) return "endless";
+    if (inside2(SIDE2, x, y)) return "side2";
     const character = CHARACTER_IDS.find((id) => inside2(characterBox(id), x, y));
     if (character !== void 0) return { character };
     if (selection2.page > 0 && inside2(PREVIOUS, x, y)) return "previous";
@@ -8572,6 +8873,7 @@
     drawButton(ctx2, art2, BACK, "\u56DE\u9996\u9875");
     drawButton(ctx2, art2, SHOP, "\u5546\u5E97");
     drawButton(ctx2, art2, SIDE1, "\u5916\u4F20");
+    drawButton(ctx2, art2, SIDE2, "\u5916\u4F20 2");
     if (devBuild2) {
       drawButton(ctx2, art2, UNLOCK, `\u5168\u90E8\u89E3\u9501 ${unlockAll ? "\u5F00" : "\u5173"}`, unlockAll);
     }
@@ -10251,39 +10553,42 @@
   }
 
   // minigame/src/scenes/side1.ts
-  var LABELS = ["\u96E8", "\u70C8\u65E5", "\u98CE\u4E0E\u96F7", "\u96F7\u96E8\u4E91"];
+  var LABELS = {
+    1: ["\u96E8", "\u70C8\u65E5", "\u98CE\u4E0E\u96F7", "\u96F7\u96E8\u4E91"],
+    2: ["\u7FFB\u8F6C\u4E91", "\u5F39\u7C27\u4E0E\u6D88\u5931\u4E91", "\u523A\u4E91\u8FF7\u5F84", "\u7FFB\u4E91\u517D"]
+  };
   var BACK4 = { x: 250, y: 778, w: 268, h: 74 };
   var BUY = { x: 164, y: 506, w: 440, h: 90 };
   var rowBox2 = (index) => ({ x: 98, y: 284 + 116 * index, w: 572, h: 98 });
   function inside4(x, y, box) {
     return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
   }
-  function sideActionAt(x, y, unlocked) {
+  function sideActionAt(x, y, unlocked, chapter = 1) {
     if (inside4(x, y, BACK4)) return "back";
     if (!unlocked) return inside4(x, y, BUY) ? "buy" : void 0;
-    return SIDE1_IDS.find((_, i) => inside4(x, y, rowBox2(i)));
+    return sideStageIds(chapter).find((_, i) => inside4(x, y, rowBox2(i)));
   }
-  function drawSideMenu(ctx2, art2, unlocked, balance, progress2, notice) {
+  function drawSideMenu(ctx2, art2, unlocked, balance, progress2, notice, chapter = 1) {
     ctx2.fillStyle = "rgba(23,28,68,0.50)";
     ctx2.fillRect(-1e3, -1e3, 2768, 3024);
     art2.panel(ctx2, 56, 176, 656, 706);
-    text(ctx2, "\u5916\u4F20 \xB7 \u5929\u6C14", 384, 231, 43);
+    text(ctx2, chapter === 2 ? "\u5916\u4F20 2 \xB7 \u91CD\u529B\u7FFB\u8F6C" : "\u5916\u4F20 \xB7 \u5929\u6C14", 384, 231, 43);
     art2.panel(ctx2, BACK4.x, BACK4.y, BACK4.w, BACK4.h, "ui_btn_secondary");
     text(ctx2, "\u8FD4\u56DE\u9009\u5173", 384, 815, 30);
     if (!unlocked) {
       art2.sprite(ctx2, "ui_lock", 384, 362, 82);
-      text(ctx2, "\u901A\u5173 2-3 \u89E3\u9501", 384, 455, 32);
+      text(ctx2, chapter === 2 ? "\u901A\u5173 4-3 \u89E3\u9501" : "\u901A\u5173 2-3 \u89E3\u9501", 384, 455, 32);
       art2.panel(ctx2, BUY.x, BUY.y, BUY.w, BUY.h, balance >= SIDE1_UNLOCK_PRICE ? "ui_btn_primary" : "ui_btn_secondary");
       text(ctx2, `${SIDE1_UNLOCK_PRICE} \u661F\u661F\u7ACB\u5373\u89E3\u9501`, 384, 551, 32);
       art2.sprite(ctx2, "medal_0", 308, 636, 38);
       text(ctx2, String(balance), 397, 636, 30);
     } else {
-      for (const [index, id] of SIDE1_IDS.entries()) {
+      for (const [index, id] of sideStageIds(chapter).entries()) {
         const entry = progress2[id];
         const box = rowBox2(index);
         art2.panel(ctx2, box.x, box.y, box.w, box.h, entry.unlocked ? "ui_btn_primary" : "ui_btn_secondary");
         if (!entry.unlocked) art2.sprite(ctx2, "ui_lock", 133, box.y + 49, 30);
-        text(ctx2, `${index + 1} \xB7 ${LABELS[index]}`, 243, box.y + 49, 30);
+        text(ctx2, `${index + 1} \xB7 ${LABELS[chapter][index]}`, chapter === 2 ? 250 : 243, box.y + 49, chapter === 2 ? 27 : 30);
         drawCrowns(ctx2, art2, entry.bestCrowns, 435, box.y + 49, 30);
         text(ctx2, entry.cleared ? String(entry.bestScore) : "\u2014", 585, box.y + 49, 27);
       }
@@ -10304,9 +10609,9 @@
   var _a, _b;
   var devBuild = ((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion) === "develop" || devKeyboard;
   var progress = loadProgress();
-  var sideProgress = loadSideProgress();
-  var sideUnlocked = loadSideUnlocked();
-  var sideMenuOpen = false;
+  var sideProgress = { 1: loadSideProgress(), 2: loadSideProgress(2) };
+  var sideUnlocked = { 1: loadSideUnlocked(), 2: loadSideUnlocked(2) };
+  var sideMenu = null;
   var sideNotice = null;
   var sideLevel = null;
   var shopOwned = loadShopOwned();
@@ -10459,9 +10764,9 @@
   function showSideBossLine(index, resume) {
     var _a6;
     const line = (_a6 = sideLevel == null ? void 0 : sideLevel.bossLines) == null ? void 0 : _a6[index];
-    if (!line) return false;
+    if (!line || !sideLevel) return false;
     controls.reset();
-    void showStory(null, art.sideStoryImage(), line).then(() => {
+    void showStory(null, art.sideStoryImage(sideLevel.chapter), line).then(() => {
       scene = resume;
     });
     return true;
@@ -10486,11 +10791,12 @@
   }
   async function startLevel(id, entry) {
     var _a6;
-    if (isSideLevel(id)) return startSideLevel(id);
+    const chapter = sideChapterForLevel(id);
+    if (chapter) return startSideLevel(id, chapter);
     const selected = LEVELS.find((entry2) => entry2.id === id);
     if (!selected || !progress[id].unlocked && !selection.unlockAll) return;
     sideLevel = null;
-    sideMenuOpen = false;
+    sideMenu = null;
     world = null;
     powerHint = null;
     retryLevel = null;
@@ -10532,11 +10838,14 @@
     accumulator = 0;
     if (visible) audio.play("jump");
   }
-  async function startSideLevel(id) {
+  function sideAccess(chapter) {
+    return (chapter === 2 ? canEnterSide2 : canEnterSide1)(progress, sideUnlocked[chapter]);
+  }
+  async function startSideLevel(id, chapter) {
     var _a6, _b6;
-    if (!canEnterSide1(progress, sideUnlocked) || !sideProgress[id].unlocked) return;
+    if (!sideAccess(chapter) || !sideProgress[chapter][id].unlocked) return;
     const token = ++loadToken;
-    sideMenuOpen = true;
+    sideMenu = chapter;
     world = sideLevel = null;
     powerHint = null;
     retryLevel = null;
@@ -10544,24 +10853,30 @@
     scene = "loading";
     levelSession = new LevelSession(difficulty);
     try {
-      const selected = (_a6 = await loadSideLevels(LOAD_ABORT_MS)) == null ? void 0 : _a6.find((entry) => entry.id === id);
+      const selected = (_a6 = await loadSideLevels(LOAD_ABORT_MS, chapter)) == null ? void 0 : _a6.find((entry) => entry.id === id);
       if (token !== loadToken) return;
       if (!selected) throw new Error("\u5916\u4F20\u5173\u5361\u52A0\u8F7D\u5931\u8D25");
-      await art.loadSide1(LOAD_ABORT_MS);
+      if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
+      else await art.loadSide1(LOAD_ABORT_MS);
       if (token !== loadToken) return;
-      sideLevel = selected;
-      world = createWorld(
+      sideLevel = { ...selected, chapter };
+      const character = (_b6 = selection.devCharacter) != null ? _b6 : characters.character;
+      world = chapter === 2 ? createFlipWorld(selected.rows, {
+        boss: selected.kind === "boss" ? "flip_beast" : void 0,
+        character,
+        session: levelSession
+      }) : createWorld(
         selected.rows,
         void 0,
         selected.kind === "boss" ? "thunder_cloud" : null,
-        (_b6 = selection.devCharacter) != null ? _b6 : characters.character,
+        character,
         levelSession,
         selected.weather
       );
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;
-      void audio.setMusic("weather");
+      void audio.setMusic(chapter === 2 ? "flip" : "weather");
       if (visible) audio.play("jump");
     } catch (error) {
       if (token !== loadToken) return;
@@ -10598,11 +10913,12 @@
     walletCapsule = endless ? depositStars(endless.medals) : void 0;
     crownMilestoneNotice = void 0;
     if (world.result === "clear" && world.settlement) {
-      const firstClear = sideLevel ? !sideProgress[sideLevel.id].cleared : !progress[level.id].cleared;
+      const firstClear = sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared;
       resultFx = createResultFx(world.character);
       if (sideLevel) {
-        recordSideClear(sideProgress, sideLevel.id, world.settlement);
-        saveSideProgress(sideProgress);
+        const chapterProgress = sideProgress[sideLevel.chapter];
+        recordSideClear(chapterProgress, sideLevel.id, world.settlement);
+        saveSideProgress(chapterProgress);
       } else {
         recordClear(progress, level.id, world.settlement);
         saveProgress(progress);
@@ -10676,7 +10992,7 @@
     var _a6;
     const settlement = world == null ? void 0 : world.settlement;
     if (!settlement) return null;
-    const continuation = sideLevel ? (_a6 = nextSideLevel(sideProgress, sideLevel.id)) != null ? _a6 : "select" : clearContinuation(level.id, progress);
+    const continuation = sideLevel ? (_a6 = nextSideLevel(sideProgress[sideLevel.chapter], sideLevel.id)) != null ? _a6 : "select" : clearContinuation(level.id, progress);
     return {
       settlement,
       continuation,
@@ -10715,8 +11031,6 @@
     world = null;
     levelSession = null;
     void audio.setMusic("title");
-    if (LEVELS.some((entry) => entry.kind === "boss" && progress[entry.id].unlocked)) void art.loadBoss().catch(() => {
-    });
   }
   function pauseGame() {
     if (scene !== "playing" || !world) return;
@@ -10810,7 +11124,7 @@
       world = null;
       levelSession = null;
       sideLevel = null;
-      sideMenuOpen = false;
+      sideMenu = null;
       void preloadStoryPackage();
       void audio.setMusic("title");
     } else if (action === "retry" && (world == null ? void 0 : world.endless)) {
@@ -10844,6 +11158,8 @@
     } else if (action === "previous" || action === "next") {
       selection.page += action === "next" ? 1 : -1;
       pageFlip = { time: 0, direction: action === "next" ? 1 : -1 };
+      if (LEVELS.some((entry) => entry.kind === "boss" && progress[entry.id].unlocked)) void art.loadBoss().catch(() => {
+      });
     } else if (action === "unlockAll") {
       selection.unlockAll = !selection.unlockAll;
       if (!selection.unlockAll) selection.devCharacter = null;
@@ -10853,8 +11169,8 @@
       openEndlessEntry();
     } else if (action === "shop") {
       shopView = { tab: "cosmetics", page: 0 };
-    } else if (action === "side1") {
-      sideMenuOpen = true;
+    } else if (action === "side1" || action === "side2") {
+      sideMenu = action === "side2" ? 2 : 1;
       sideNotice = null;
     } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
       selection.showFinalRequirements = true;
@@ -10869,25 +11185,25 @@
   function purchaseWallet() {
     return walletOnDay(starWallet, localWalletDay());
   }
-  function touchSide1(x, y) {
-    const unlocked = canEnterSide1(progress, sideUnlocked);
-    const action = sideActionAt(x, y, unlocked);
+  function touchSide(x, y, chapter) {
+    const unlocked = sideAccess(chapter);
+    const action = sideActionAt(x, y, unlocked, chapter);
     if (action === void 0) return;
     sideNotice = null;
     if (action === "back") {
-      sideMenuOpen = false;
+      sideMenu = null;
     } else if (action === "buy") {
-      const purchase = buySide1(purchaseWallet(), unlocked);
+      const purchase = (chapter === 2 ? buySide2 : buySide1)(purchaseWallet(), unlocked);
       if (!purchase) sideNotice = "\u661F\u661F\u4F59\u989D\u4E0D\u8DB3";
       else if (!saveShopPurchase(starWallet, purchase)) sideNotice = "\u89E3\u9501\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5";
       else {
         starWallet = purchase.wallet;
-        sideUnlocked = true;
+        sideUnlocked[chapter] = true;
       }
-    } else if (!sideProgress[action].unlocked) {
-      sideNotice = `\u901A\u5173\u5916\u4F20\u7B2C ${action - SIDE1_IDS[0]} \u5173\u89E3\u9501`;
+    } else if (!sideProgress[chapter][action].unlocked) {
+      sideNotice = `\u901A\u5173\u5916\u4F20\u7B2C ${action - sideStageIds(chapter)[0]} \u5173\u89E3\u9501`;
     } else {
-      void startSideLevel(action);
+      void startSideLevel(action, chapter);
     }
     audio.play(action === "back" ? "ui_back" : "ui_tap");
   }
@@ -11007,8 +11323,8 @@
         return;
       }
       if (active === "select") {
-        if (sideMenuOpen) {
-          touchSide1(x / screen.scale, y / screen.scale);
+        if (sideMenu) {
+          touchSide(x / screen.scale, y / screen.scale, sideMenu);
           return;
         }
         if (shopView) {
@@ -11173,7 +11489,7 @@
         victory ? 1 : stageAlpha,
         !!victory,
         screen.hudRightY,
-        { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom }
+        { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom, flipHint: sideLevel == null ? void 0 : sideLevel.hint }
       );
       if (overlays.pauseBubble) drawBubble(context, art, pause, "ui_icon_pause");
       context.restore();
@@ -11181,7 +11497,7 @@
         drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
       }
     } else {
-      art.cover(context, active === "clear" && sideLevel ? weatherSky(sideLevel.stage) : active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
+      art.cover(context, active === "clear" && sideLevel ? sideLevel.chapter === 2 ? "flip" : weatherSky(sideLevel.stage) : active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
     }
     if (stage && powerHint && overlays.glow) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
     if (active === "paused" || active === "clear" || active === "gameover" || active === "endlessResult" || active === "perkChoice") {
@@ -11242,8 +11558,8 @@
         slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : void 0
       });
       const open = characterIntro.open;
-      if (sideMenuOpen) {
-        drawSideMenu(context, art, canEnterSide1(progress, sideUnlocked), starWallet.balance, sideProgress, sideNotice);
+      if (sideMenu) {
+        drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgress[sideMenu], sideNotice, sideMenu);
       } else if (shopView) {
         context.fillStyle = "rgba(23,28,68,0.38)";
         context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);

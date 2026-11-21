@@ -27,7 +27,7 @@ export abstract class Projectile {
   // j.java:82–86 and d.java:70–74 use only the player's feet and horizontal center.
   hits(player: Player) {
     const dx = Math.abs(Math.floor(player.x * BOSS_PIXELS_X) - Math.floor(this.x * BOSS_PIXELS_X));
-    const dy = Math.floor(player.y * BOSS_PIXELS_Y) - Math.floor(this.y * BOSS_PIXELS_Y);
+    const dy = (Math.floor(player.y * BOSS_PIXELS_Y) - Math.floor(this.y * BOSS_PIXELS_Y)) * (player.flip?.direction ?? 1);
     const radius = this.radius * DIFFICULTY[this.difficulty].hazardBox;
     const damage = playerDamageBox(player, true);
     // Source contact is a feet-centered square. Shrinking from the feet removes the
