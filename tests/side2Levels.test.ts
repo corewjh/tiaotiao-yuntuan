@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
 import { objectBox } from "../minigame/src/core/objects.ts";
-import { auditClimb, buildClimb } from "../tools/levels/design_side2.ts";
+import { auditClimb, buildClimb, sharedStageRows } from "../tools/levels/design_side2.ts";
 import type { FlipStage } from "../tools/levels/design_side2.ts";
 
 const { levels } = JSON.parse(readFileSync(new URL("../minigame/subpkg_side2/levels.json", import.meta.url), "utf8")) as
@@ -49,3 +49,24 @@ for (const level of climbs) {
     assert.equal(report.unreachable.length, 0);
   });
 }
+
+test("Side 2 stages share at most 15% of rows and have distinct flip-cloud height sets", () => {
+  const flipHeights = (level: FlipStage) => level.rows.filter(row => row[2] === OBJECT.flipCloud)
+    .map(row => row[1]).sort((a, b) => b - a);
+  for (const [index, level] of levels.entries()) {
+    const heights = flipHeights(level);
+    assert.equal(heights.length, 4);
+    const start = level.rows.find(row => row[3] === MARKER.start)![1];
+    const goal = level.rows.find(row => row[3] === MARKER.goal)![1];
+    const bounds = [start, ...heights, goal];
+    for (let i = 1; i < bounds.length; i++) assert.ok(bounds[i - 1] - bounds[i] >= 1.5 * VIEW);
+
+    for (const other of levels.slice(index + 1)) {
+      assert.notDeepEqual(heights, flipHeights(other), `${level.id}/${other.id} have identical flip heights`);
+      for (const alignStarts of [false, true]) {
+        const { shared, eligible } = sharedStageRows(level, other, alignStarts);
+        assert.ok(shared <= 0.15 * eligible, `${level.id}/${other.id} share ${shared}/${eligible} rows${alignStarts ? " after aligning starts" : ""}`);
+      }
+    }
+  }
+});
