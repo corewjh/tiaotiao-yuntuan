@@ -353,6 +353,20 @@
     return entry.character;
   }
 
+  // minigame/src/core/crownMilestones.ts
+  var CROWN_MILESTONES = [
+    { crowns: 10, id: "crown-frame", label: "\u738B\u51A0\u5934\u50CF\u6846" },
+    { crowns: 30, id: "crown-trail", label: "\u738B\u51A0\u62D6\u5C3E" },
+    { crowns: 50, id: "crown-cloud", label: "\u738B\u51A0\u8E0F\u677F\u4E91" },
+    { crowns: 72, id: "crown-palette", label: "\u738B\u51A0\u914D\u8272" }
+  ];
+  function grantCrownMilestones(progress2, owned) {
+    const total = Object.values(progress2).reduce((sum, entry) => sum + entry.bestCrowns, 0);
+    const grants = CROWN_MILESTONES.filter((reward) => total >= reward.crowns && !owned.includes(reward.id));
+    owned.push(...grants.map((reward) => reward.id));
+    return grants;
+  }
+
   // minigame/src/core/endlessProgress.ts
   function canPlayEndless(progress2) {
     var _a6;
@@ -533,6 +547,138 @@
     score.shownTimeBonus = score.timeBonus;
     score.shownMedals = score.medals;
     return "score_roll";
+  }
+
+  // minigame/src/core/shop.ts
+  var PRICES = { palette: 1200, trail: 800, cloud: 1500, frame: 500, starter: 300, reroll: 100, character: 2500 };
+  var CHARACTER_UNLOCK_PRICE = PRICES.character;
+  var [crownFrame, crownTrail, crownCloud, crownPalette] = CROWN_MILESTONES;
+  var COSMETICS = [
+    { id: "palette-white", kind: "palette", character: CHARACTER.white, name: "\u5C0F\u767D\u56E2 \xB7 \u6674\u7A7A\u84DD", tint: [148, 222, 255] },
+    { id: "palette-pink", kind: "palette", character: CHARACTER.pink, name: "\u7C89\u7C89\u56E2 \xB7 \u8461\u8404\u7D2B", tint: [180, 159, 250] },
+    { id: "palette-lazy", kind: "palette", character: CHARACTER.lazy, name: "\u61D2\u61D2\u56E2 \xB7 \u8584\u8377\u7EFF", tint: [136, 233, 187] },
+    { id: "palette-egg", kind: "palette", character: CHARACTER.egg, name: "\u86CB\u86CB\u56E2 \xB7 \u6843\u5B50\u7C89", tint: [255, 165, 183] },
+    { id: "trail-rainbow", kind: "trail", name: "\u5F69\u8679\u62D6\u5C3E", shape: "dots", colors: ["#ff9eb0", "#ffde8c", "#9deacb", "#92c8ff", "#c9b5ff"] },
+    { id: "trail-stars", kind: "trail", name: "\u661F\u5C51\u62D6\u5C3E", shape: "stars", colors: ["#fff8ca", "#ffe493", "#e1d6ff"] },
+    { id: "trail-rain", kind: "trail", name: "\u96E8\u6EF4\u62D6\u5C3E", shape: "rain", colors: ["#a3e8f9", "#a5c6ff", "#effaff"] },
+    { id: "cloud-candy", kind: "cloud", name: "\u68C9\u82B1\u7CD6\u8E0F\u677F\u4E91", tint: [255, 173, 218] },
+    { id: "cloud-sunset", kind: "cloud", name: "\u665A\u971E\u8E0F\u677F\u4E91", tint: [255, 187, 124] },
+    { id: "frame-sky", kind: "frame", name: "\u6674\u7A7A\u5934\u50CF\u6846", border: "#9bdaff", accent: "#ecfbff" },
+    { id: "frame-peach", kind: "frame", name: "\u871C\u6843\u5934\u50CF\u6846", border: "#ffacb6", accent: "#fff3cb" },
+    { id: crownFrame.id, kind: "frame", name: crownFrame.label, crowns: crownFrame.crowns, border: "#ffcd65", accent: "#fff9d4" },
+    { id: crownTrail.id, kind: "trail", name: crownTrail.label, crowns: crownTrail.crowns, shape: "stars", colors: ["#ffd06b", "#fff9c4", "#f7a769"] },
+    { id: crownCloud.id, kind: "cloud", name: crownCloud.label, crowns: crownCloud.crowns, tint: [191, 169, 250] },
+    { id: crownPalette.id, kind: "palette", name: crownPalette.label, crowns: crownPalette.crowns, tint: [255, 213, 117] }
+  ];
+  var SHOP_ITEMS = {
+    starter: { name: "\u5F00\u5C40\u5361", price: PRICES.starter, detail: "\u5F00\u5C40\u524D\u9009\u4E00\u5F20\u5361\uFF0C\u76F4\u63A5\u83B7\u5F97\u4E00\u5C42" },
+    reroll: { name: "\u91CD\u9009\u5238", price: PRICES.reroll, detail: "\u4E09\u9009\u4E00\u65F6\u6362\u4E00\u6279\u5361" }
+  };
+  var STARTING_PERKS = Object.keys(PERKS.cards).filter((id) => PERKS.cards[id].category !== "fallback");
+  var findCosmetic = (id) => COSMETICS.find((entry) => entry.id === id);
+  var cosmeticPrice = (entry) => entry.crowns === void 0 ? PRICES[entry.kind] : null;
+  function restoreShopEquip(saved, owned) {
+    if (!saved || typeof saved !== "object") return {};
+    const values = saved;
+    return Object.fromEntries(COSMETICS.filter((entry) => values[entry.kind] === entry.id && owned.includes(entry.id)).map((entry) => [entry.kind, entry.id]));
+  }
+  function itemCount(count) {
+    return typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : 0;
+  }
+  function restoreShopItems(saved) {
+    const values = saved && typeof saved === "object" ? saved : {};
+    return { starter: itemCount(values.starter), reroll: itemCount(values.reroll) };
+  }
+  function equippedAppearance(equip) {
+    const appearance = {};
+    for (const entry of COSMETICS) {
+      if (equip[entry.kind] !== entry.id) continue;
+      switch (entry.kind) {
+        case "palette":
+          appearance.palette = entry;
+          break;
+        case "trail":
+          appearance.trail = entry;
+          break;
+        case "cloud":
+          appearance.cloud = entry;
+          break;
+        case "frame":
+          appearance.frame = entry;
+          break;
+      }
+    }
+    return appearance;
+  }
+  function toggleCosmetic(equip, owned, id) {
+    const entry = findCosmetic(id);
+    if (!entry || !owned.includes(id)) return null;
+    const next = { ...equip };
+    if (next[entry.kind] === id) delete next[entry.kind];
+    else next[entry.kind] = id;
+    return next;
+  }
+  function buyCosmetic(wallet, owned, id) {
+    const item = findCosmetic(id);
+    const price = item ? cosmeticPrice(item) : null;
+    if (price === null || owned.includes(id) || wallet.balance < price) return null;
+    return { wallet: { ...wallet, balance: wallet.balance - price }, owned: [...owned, id] };
+  }
+  function buyShopItem(wallet, items, id) {
+    const { price } = SHOP_ITEMS[id];
+    if (wallet.balance < price || items[id] >= Number.MAX_SAFE_INTEGER) return null;
+    return { wallet: { ...wallet, balance: wallet.balance - price }, items: { ...items, [id]: items[id] + 1 } };
+  }
+  function spendShopItem(items, id) {
+    return items[id] > 0 ? { ...items, [id]: items[id] - 1 } : null;
+  }
+  function buyCharacter(wallet, progress2, id) {
+    if (progress2.unlockedCharacters[id] !== false || wallet.balance < CHARACTER_UNLOCK_PRICE) return null;
+    const unlockedCharacters = [...progress2.unlockedCharacters];
+    unlockedCharacters[id] = true;
+    return { wallet: { ...wallet, balance: wallet.balance - CHARACTER_UNLOCK_PRICE }, unlockedCharacters };
+  }
+
+  // minigame/src/core/starWallet.ts
+  var WALLET_DAILY_CAP = 600;
+  function localWalletDay(date = /* @__PURE__ */ new Date()) {
+    const year = String(date.getFullYear()).padStart(4, "0");
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+  function isWalletDay(value) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = /* @__PURE__ */ new Date(`${value}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value);
+  }
+  function isStarCount(value) {
+    return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  }
+  function walletOnDay(wallet, day) {
+    return wallet.day === day ? wallet : { balance: wallet.balance, day, bankedToday: 0, adBonusToday: 0 };
+  }
+  function restoreStarWallet(saved, day = localWalletDay()) {
+    if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+      const { balance, day: savedDay, bankedToday, adBonusToday } = saved;
+      if (isStarCount(balance) && isWalletDay(savedDay) && isStarCount(bankedToday) && isStarCount(adBonusToday)) {
+        return walletOnDay({ balance, day: savedDay, bankedToday, adBonusToday: 0 }, day);
+      }
+    }
+    return { balance: 0, day, bankedToday: 0, adBonusToday: 0 };
+  }
+  function bankStars(saved, medals, day, firstClear = false) {
+    const current = walletOnDay(saved, day);
+    const cap = WALLET_DAILY_CAP + current.adBonusToday;
+    const allowance = firstClear ? medals : Math.max(0, cap - current.bankedToday);
+    const credited = Math.min(medals, allowance, Number.MAX_SAFE_INTEGER - current.balance);
+    const wallet = credited === 0 ? current : {
+      ...current,
+      balance: current.balance + credited,
+      bankedToday: current.bankedToday + (firstClear ? 0 : credited)
+    };
+    const receipt = { credited, full: !firstClear && wallet.bankedToday >= cap };
+    return { wallet, receipt };
   }
 
   // minigame/src/core/story.ts
@@ -962,7 +1108,7 @@
       const damage = playerDamageBox(p);
       const quarter = box.width >> 2;
       const half = box.width >> 1;
-      const inside2 = (margin) => p.x > left - margin && p.x < left + width + margin;
+      const inside4 = (margin) => p.x > left - margin && p.x < left + width + margin;
       const inLandingWindow = p.y > top && p.y < top + LAND_WINDOW;
       const head = p.y - box.height;
       const overlapsFromBelow = head > top - UNDERSIDE_BUFFER && head < top + height;
@@ -972,9 +1118,9 @@
       const invincible = p.invincible > 0;
       if (isPlatform(obj.type)) {
         if (autoRising) continue;
-        if ((falling || p.state === "hurt") && inLandingWindow && inside2(quarter)) {
+        if ((falling || p.state === "hurt") && inLandingWindow && inside4(quarter)) {
           land(world2, obj);
-        } else if (obj.type === OBJECT.spike && rising && p.blink === 0 && !invincible && inside2(-damage.insetX) && overlapsFromBelow && p.y - damage.height > top - UNDERSIDE_BUFFER && p.y - damage.height < top + height) {
+        } else if (obj.type === OBJECT.spike && rising && p.blink === 0 && !invincible && inside4(-damage.insetX) && overlapsFromBelow && p.y - damage.height > top - UNDERSIDE_BUFFER && p.y - damage.height < top + height) {
           hurt(world2, { y: obj.y - LAND_BASE, spike: true });
         }
         continue;
@@ -982,19 +1128,19 @@
       if (obj.type === OBJECT.medal) {
         const reach = world2.modifiers.medalReach;
         const fallingPickup = falling && p.y > top - reach && p.y < top + LAND_WINDOW + reach;
-        if (inside2(half + reach) && (fallingPickup || (rising || autoRising) && overlapsFromBelow)) {
+        if (inside4(half + reach) && (fallingPickup || (rising || autoRising) && overlapsFromBelow)) {
           obj.consumed = true;
           addMedal(world2);
         }
       } else if (obj.type === OBJECT.orb) {
-        if ((rising || autoRising || falling) && inside2(half) && head < obj.y + height && p.y > obj.y) {
+        if ((rising || autoRising || falling) && inside4(half) && head < obj.y + height && p.y > obj.y) {
           obj.consumed = true;
           p.invincible = world2.modifiers.invincibleTicks;
           world2.sounds.push("inv_get");
         }
       } else if (obj.type === OBJECT.boost) {
-        if (rising && inside2(quarter) && overlapsFromBelow) {
-          if (!obj.used && inside2(0)) {
+        if (rising && inside4(quarter) && overlapsFromBelow) {
+          if (!obj.used && inside4(0)) {
             obj.used = true;
             world2.score += pointsForRing(Math.abs(p.x - (obj.x + Math.floor(width / 2))), world2.modifiers.ringReach);
           }
@@ -1003,17 +1149,17 @@
           world2.sounds.push("boost");
         }
       } else if (obj.type === OBJECT.ring) {
-        if (!obj.used && inside2(0) && p.y > obj.y - RING_VERTICAL_PADDING && p.y < obj.y + height + RING_VERTICAL_PADDING) {
+        if (!obj.used && inside4(0) && p.y > obj.y - RING_VERTICAL_PADDING && p.y < obj.y + height + RING_VERTICAL_PADDING) {
           obj.used = true;
           obj.breaks = RING_BREAK_TICKS;
           world2.score += pointsForRing(Math.abs(p.x - (obj.x + Math.floor(width / 2))), world2.modifiers.ringReach);
           world2.sounds.push("ring_score");
         }
-      } else if (isEnemy(obj.type) && p.blink === 0 && inside2(quarter)) {
+      } else if (isEnemy(obj.type) && p.blink === 0 && inside4(quarter)) {
         if (rising && overlapsFromBelow || falling && inLandingWindow && invincible) {
           knockEnemy(world2, obj);
           if (((_a6 = world2.arena) == null ? void 0 : _a6.phase) !== "fight") addEnemyScore(world2);
-        } else if (falling && inLandingWindow && inside2(quarter * PLAYER_DAMAGE_SCALE)) {
+        } else if (falling && inLandingWindow && inside4(quarter * PLAYER_DAMAGE_SCALE)) {
           hurt(world2, { y: top + LAND_BASE });
         }
       }
@@ -3173,6 +3319,93 @@
   var UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
   var STORY_SEEN_KEY = "storySeen";
   var ENDLESS_BEST_KEY = "endlessBest";
+  var STAR_WALLET_KEY = "starWallet";
+  var SHOP_OWNED_KEY = "shopOwned";
+  var SHOP_EQUIP_KEY = "shopEquip";
+  var SHOP_ITEMS_KEY = "shopItems";
+  function loadShopEquip(owned) {
+    try {
+      return restoreShopEquip(platform.getStorageSync(SHOP_EQUIP_KEY), owned);
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u5546\u5E97\u88C5\u5907\u5B58\u6863\u5931\u8D25", error);
+      return {};
+    }
+  }
+  function loadShopItems() {
+    try {
+      return restoreShopItems(platform.getStorageSync(SHOP_ITEMS_KEY));
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u5546\u5E97\u9053\u5177\u5B58\u6863\u5931\u8D25", error);
+      return restoreShopItems(void 0);
+    }
+  }
+  function saveShopEquip(equip) {
+    try {
+      platform.setStorageSync(SHOP_EQUIP_KEY, equip);
+      return true;
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u5546\u5E97\u88C5\u5907\u5931\u8D25", error);
+      return false;
+    }
+  }
+  function saveShopItems(items) {
+    try {
+      platform.setStorageSync(SHOP_ITEMS_KEY, items);
+      return true;
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u5546\u5E97\u9053\u5177\u5931\u8D25", error);
+      return false;
+    }
+  }
+  function saveShopPurchase(previous, purchase) {
+    try {
+      platform.setStorageSync(STAR_WALLET_KEY, purchase.wallet);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u5546\u5E97\u6263\u6B3E\u5931\u8D25", error);
+      return false;
+    }
+    try {
+      if ("owned" in purchase) platform.setStorageSync(SHOP_OWNED_KEY, purchase.owned);
+      else if ("items" in purchase) platform.setStorageSync(SHOP_ITEMS_KEY, purchase.items);
+      else platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, purchase.unlockedCharacters);
+      return true;
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u5546\u5E97\u5546\u54C1\u5931\u8D25", error);
+      saveStarWallet(previous);
+      return false;
+    }
+  }
+  function loadShopOwned() {
+    try {
+      const saved = platform.getStorageSync(SHOP_OWNED_KEY);
+      return Array.isArray(saved) ? [...new Set(saved.filter((id) => typeof id === "string" && id !== ""))] : [];
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u5546\u5E97\u5916\u89C2\u5B58\u6863\u5931\u8D25", error);
+      return [];
+    }
+  }
+  function saveShopOwned(owned) {
+    try {
+      platform.setStorageSync(SHOP_OWNED_KEY, owned);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u5546\u5E97\u5916\u89C2\u5B58\u6863\u5931\u8D25", error);
+    }
+  }
+  function loadStarWallet() {
+    try {
+      return restoreStarWallet(platform.getStorageSync(STAR_WALLET_KEY));
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u661F\u661F\u94B1\u5305\u5931\u8D25", error);
+      return restoreStarWallet(void 0);
+    }
+  }
+  function saveStarWallet(wallet) {
+    try {
+      platform.setStorageSync(STAR_WALLET_KEY, wallet);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u661F\u661F\u94B1\u5305\u5931\u8D25", error);
+    }
+  }
   function loadEndlessBest() {
     try {
       return restoreEndlessBest(platform.getStorageSync(ENDLESS_BEST_KEY));
@@ -6227,10 +6460,12 @@
   }
   var Artwork = class {
     constructor() {
+      this.appearance = {};
       this.frames = /* @__PURE__ */ new Map();
       this.backgrounds = /* @__PURE__ */ new Map();
       this.highlights = /* @__PURE__ */ new Map();
       this.grays = /* @__PURE__ */ new Map();
+      this.colors = /* @__PURE__ */ new Map();
     }
     async load() {
       const backgroundJobs = BACKGROUNDS.map(async (name) => {
@@ -6273,6 +6508,16 @@
     hasSprite(key) {
       return this.frames.has(key);
     }
+    spriteTint(key) {
+      var _a6, _b6;
+      if (key === "plat_normal") return (_a6 = this.appearance.cloud) == null ? void 0 : _a6.tint;
+      const palette = this.appearance.palette;
+      if (!palette || key === "player_inv") return void 0;
+      const character = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
+      if (character === null) return void 0;
+      const id = character === 0 ? character : Number((_b6 = character[1]) != null ? _b6 : character[2]);
+      return palette.character === void 0 || palette.character === id ? palette.tint : void 0;
+    }
     sprite(ctx2, key, x, y, width, height, effect = false) {
       const { frame: frame2, image: img } = this.frames.get(key);
       const { rect, anchor } = frame2;
@@ -6280,23 +6525,31 @@
       const h = height != null ? height : rect.h * w / rect.w;
       const left = x - anchor.x * w / rect.w;
       const top = y - anchor.y * h / rect.h;
-      if (!effect) {
+      const color = typeof effect === "object" ? effect : effect ? void 0 : this.spriteTint(key);
+      if (!effect && !color) {
         ctx2.drawImage(img, rect.x, rect.y, rect.w, rect.h, left, top, w, h);
         return;
       }
-      const variants = effect === "gray" ? this.grays : this.highlights;
-      let variant = variants.get(key);
+      const variants = color ? this.colors : effect === "gray" ? this.grays : this.highlights;
+      const variantKey = color ? `${key}:${color.join(",")}` : key;
+      let variant = variants.get(variantKey);
       if (!variant) {
         variant = platform.createCanvas();
         variant.width = rect.w;
         variant.height = rect.h;
         const tint = variant.getContext("2d");
         tint.drawImage(img, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h);
-        if (effect === "gray") {
+        if (effect === "gray" || color) {
           const pixels = tint.getImageData(0, 0, rect.w, rect.h);
           for (let i = 0; i < pixels.data.length; i += 4) {
-            const gray = 0.2126 * pixels.data[i] + 0.7152 * pixels.data[i + 1] + 0.0722 * pixels.data[i + 2];
-            pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = gray;
+            const rgba = pixels.data;
+            const light = 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2];
+            if (color) {
+              const weight = Math.min(0.82, Math.max(0, (light - 76) / 104)) * (1 - 0.45 * (light / 255) ** 6);
+              for (let channel = 0; channel < 3; channel++) {
+                rgba[i + channel] = rgba[i + channel] * (1 - weight) + color[channel] * light / 240 * weight;
+              }
+            } else rgba[i] = rgba[i + 1] = rgba[i + 2] = light;
           }
           tint.putImageData(pixels, 0, 0);
         } else {
@@ -6304,7 +6557,7 @@
           tint.fillStyle = "rgba(255,255,255,0.48)";
           tint.fillRect(0, 0, rect.w, rect.h);
         }
-        variants.set(key, variant);
+        variants.set(variantKey, variant);
       }
       ctx2.drawImage(variant, left, top, w, h);
     }
@@ -6515,6 +6768,67 @@
         ray(width, b * height, width, c * height);
       }
     }
+    ctx2.restore();
+  }
+
+  // minigame/src/render/appearance.ts
+  var INK = "#171c44";
+  function sparkle(ctx2, x, y, radius) {
+    ctx2.moveTo(x, y - radius);
+    ctx2.lineTo(x + radius * 0.28, y - radius * 0.28);
+    ctx2.lineTo(x + radius, y);
+    ctx2.lineTo(x + radius * 0.28, y + radius * 0.28);
+    ctx2.lineTo(x, y + radius);
+    ctx2.lineTo(x - radius * 0.28, y + radius * 0.28);
+    ctx2.lineTo(x - radius, y);
+    ctx2.lineTo(x - radius * 0.28, y - radius * 0.28);
+    ctx2.closePath();
+  }
+  function drawJumpTrail(ctx2, trail, x, y, dx, dy, age) {
+    if (Math.hypot(dx, dy) < 2) return;
+    ctx2.save();
+    const opacity = ctx2.globalAlpha;
+    const distance = Math.min(3.5, 110 / Math.hypot(dx, dy));
+    for (let i = 0; i < 9; i++) {
+      const phase = ((age / 4 + i / 9) % 1 + 1) % 1;
+      const cx = x - dx * phase * distance + Math.sin(i * 3 + age / 6) * (4 + phase * 12);
+      const cy = y - dy * phase * distance;
+      const radius = 3 + (1 - phase) * 7;
+      ctx2.globalAlpha = opacity * (1 - phase) * 0.86;
+      ctx2.fillStyle = trail.colors[i % trail.colors.length];
+      ctx2.strokeStyle = INK;
+      ctx2.lineWidth = 1.4;
+      ctx2.beginPath();
+      if (trail.shape === "stars") sparkle(ctx2, cx, cy, radius);
+      else if (trail.shape === "rain") {
+        ctx2.moveTo(cx, cy - radius);
+        ctx2.quadraticCurveTo(cx + radius * 1.5, cy + radius, cx, cy + radius);
+        ctx2.quadraticCurveTo(cx - radius * 1.5, cy + radius, cx, cy - radius);
+      } else ctx2.arc(cx, cy, radius * 0.72, 0, Math.PI * 2);
+      ctx2.fill();
+      ctx2.stroke();
+    }
+    ctx2.restore();
+  }
+  function drawPortraitFrame(ctx2, art2, frame2, character, x, y, size) {
+    ctx2.save();
+    ctx2.lineWidth = size * 0.04;
+    ctx2.strokeStyle = INK;
+    ctx2.fillStyle = frame2.border;
+    ctx2.beginPath();
+    ctx2.arc(x, y, size / 2, 0, Math.PI * 2);
+    ctx2.fill();
+    ctx2.stroke();
+    ctx2.fillStyle = "#fffaf1";
+    ctx2.beginPath();
+    ctx2.arc(x, y, size * 0.39, 0, Math.PI * 2);
+    ctx2.fill();
+    art2.sprite(ctx2, `ui_char_${character}`, x, y, size * 0.73);
+    ctx2.fillStyle = frame2.accent;
+    ctx2.beginPath();
+    sparkle(ctx2, x + size * 0.35, y - size * 0.35, size * 0.15);
+    ctx2.fill();
+    ctx2.stroke();
     ctx2.restore();
   }
 
@@ -6777,7 +7091,7 @@
   // minigame/src/render/renderer.ts
   var SX = DESIGN_WIDTH / VIEW;
   var SY = DESIGN_HEIGHT / VIEW;
-  var INK = "#171c44";
+  var INK2 = "#171c44";
   var ENDLESS_HUD_COLOR = "#2B3566";
   var ENDLESS_HUD_OUTLINE = "#FFFFFF";
   var PLAYER_SPRITE_BOUNDS = { halfWidth: 48, height: 112 };
@@ -6873,7 +7187,7 @@
       text(ctx2, `+${label.points}`, x, y, 23);
     }
   }
-  function text(ctx2, label, x, y, size, color = INK) {
+  function text(ctx2, label, x, y, size, color = INK2) {
     ctx2.fillStyle = color;
     ctx2.font = `bold ${size}px sans-serif`;
     ctx2.textAlign = "center";
@@ -6914,7 +7228,7 @@
     drawPerkIcon(ctx2, art2, card.id, x, y, width, depleted);
     const slots = perkDefinition(card.id).maxLayers;
     ctx2.save();
-    ctx2.fillStyle = outlined ? ENDLESS_HUD_COLOR : INK;
+    ctx2.fillStyle = outlined ? ENDLESS_HUD_COLOR : INK2;
     ctx2.strokeStyle = "#596384";
     ctx2.lineWidth = 1.5;
     const spacing = outlined ? 12 : 11;
@@ -6948,14 +7262,14 @@
   }
   function campaignHud(ctx2, art2, world2, camera, rightY) {
     const metrics = [
-      { icon: "ui_icon_medal", value: String(world2.medals), x: 150, y: 45, color: INK },
-      { icon: "ui_icon_life", value: String(world2.lives), x: 280, y: 45, color: INK },
+      { icon: "ui_icon_medal", value: String(world2.medals), x: 150, y: 45, color: INK2 },
+      { icon: "ui_icon_life", value: String(world2.lives), x: 280, y: 45, color: INK2 },
       {
         icon: "ui_icon_time",
         value: `${Math.floor(world2.seconds / 60)}:${String(world2.seconds % 60).padStart(2, "0")}`,
         x: 650,
         y: rightY,
-        color: world2.seconds < WARNING_SECONDS ? "#a22949" : INK
+        color: world2.seconds < WARNING_SECONDS ? "#a22949" : INK2
       }
     ];
     rightPill(ctx2, rightY);
@@ -6985,7 +7299,7 @@
     ctx2.arc(markerX, markerY, 24, 0, Math.PI * 2);
     ctx2.fillStyle = "#FFFFFF";
     ctx2.fill();
-    ctx2.strokeStyle = INK;
+    ctx2.strokeStyle = INK2;
     ctx2.lineWidth = 2;
     ctx2.stroke();
     art2.sprite(ctx2, `ui_char_${world2.character}`, markerX, markerY, 44);
@@ -7036,7 +7350,7 @@
       );
       if (count !== void 0) {
         if (column) endlessHudText(ctx2, `\u4F59 ${count}`, x, top + PERK_HUD_CELL.countY, 17);
-        else text(ctx2, `\u4F59 ${count}`, x, 152, 18, count === 0 ? "#596384" : INK);
+        else text(ctx2, `\u4F59 ${count}`, x, 152, 18, count === 0 ? "#596384" : INK2);
       }
     });
     ctx2.restore();
@@ -7089,7 +7403,7 @@
     ctx2.closePath();
     ctx2.fillStyle = "#f79058";
     ctx2.fill();
-    ctx2.strokeStyle = INK;
+    ctx2.strokeStyle = INK2;
     ctx2.lineWidth = 3;
     ctx2.stroke();
   }
@@ -7154,7 +7468,7 @@
     drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
   }
   function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y, endless = {}) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j;
     const camera = tween(world2.previousCamera, world2.camera, alpha);
     const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = endless.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
     const p = world2.player;
@@ -7185,6 +7499,10 @@
     const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
     const currentY = p.landed ? p.y - landingOffset : p.y;
     const y = (tween(previousY, currentY, alpha) - camera) * SY;
+    const trail = (_f = art2.appearance) == null ? void 0 : _f.trail;
+    if (trail && !hidePlayer && !p.landed && p.state !== "standing" && p.state !== "dead" && p.state !== "hurt") {
+      drawJumpTrail(ctx2, trail, x, y - 18, (p.x - p.px) * SX, (p.y - p.py) * SY, world2.tick + alpha);
+    }
     if (!hidePlayer && p.landed) art2.sprite(ctx2, "fx_dust", x, y);
     if (!hidePlayer && p.state === "double" && p.age < 3) art2.sprite(ctx2, `fx_star_${p.age}`, x + 26, y + 12);
     if (!hidePlayer && p.blink % 2 === 0) {
@@ -7202,10 +7520,10 @@
       top: y - PLAYER_SPRITE_BOUNDS.height,
       bottom: y
     } : null;
-    drawCloudSea(ctx2, world2, camera, alpha, (_f = endless.cloudFlash) != null ? _f : 0, (_g = endless.hudBottom) != null ? _g : 76, (_h = endlessHud == null ? void 0 : endlessHud.cards) != null ? _h : null);
+    drawCloudSea(ctx2, world2, camera, alpha, (_g = endless.cloudFlash) != null ? _g : 0, (_h = endless.hudBottom) != null ? _h : 76, (_i = endlessHud == null ? void 0 : endlessHud.cards) != null ? _i : null);
     hud(ctx2, art2, world2, camera, hudRightY, endlessHud, bounds);
     drawEndlessWarnings(ctx2, world2);
-    if (boss && ((_i = world2.arena) == null ? void 0 : _i.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
+    if (boss && ((_j = world2.arena) == null ? void 0 : _j.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
     return {
       x,
       y,
@@ -7240,15 +7558,22 @@
 
   // minigame/src/scenes/endlessEntry.ts
   var CENTER = DESIGN_WIDTH / 2;
+  var STARTER = { x: 149, y: 552, w: 470, h: 62 };
+  var PICK_BACK = { x: 78, y: 172, w: 126, h: 56 };
+  var PICK_NONE = { x: 244, y: 798, w: 280, h: 64 };
   var BUTTONS = [
     { x: 116, y: 654, w: 250, h: 84, action: "back", label: "\u8FD4\u56DE", frame: "ui_btn_secondary" },
     { x: 402, y: 654, w: 250, h: 84, action: "start", label: "\u5F00\u59CB", frame: "ui_btn_primary" }
   ];
-  function endlessEntryActionAt(x, y) {
-    var _a6;
-    return (_a6 = BUTTONS.find((box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)) == null ? void 0 : _a6.action;
+  function inside(box, x, y) {
+    return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
   }
-  function drawEndlessEntry(ctx2, art2, character, best) {
+  function endlessEntryActionAt(x, y, starterCount = 0) {
+    var _a6;
+    if (starterCount > 0 && inside(STARTER, x, y)) return "starter";
+    return (_a6 = BUTTONS.find((box) => inside(box, x, y))) == null ? void 0 : _a6.action;
+  }
+  function drawEndlessEntry(ctx2, art2, character, best, items) {
     art2.panel(ctx2, 68, 229, 632, 552);
     text(ctx2, "\u65E0\u5C3D\u6A21\u5F0F", CENTER, 285, 46);
     art2.sprite(ctx2, `ui_char_${character}`, 304, 365, 88);
@@ -7259,14 +7584,142 @@
       text(ctx2, "\u6700\u9AD8\u9AD8\u5EA6", 238, 508, 28);
       text(ctx2, `${best.height} \u7C73`, 505, 508, 34);
     } else text(ctx2, "\u6682\u65E0\u7EAA\u5F55", CENTER, 483, 30, "#596384");
+    if (items == null ? void 0 : items.count) {
+      art2.panel(ctx2, STARTER.x, STARTER.y, STARTER.w, STARTER.h, "ui_btn_secondary");
+      if (items.selected) drawPerkIcon(ctx2, art2, items.selected, 193, 583, 46);
+      const label = items.selected ? `\u5F00\u5C40\u5361 \xB7 ${perkDefinition(items.selected).name}` : `\u9009\u62E9\u5F00\u5C40\u5361\uFF08\u6301\u6709 ${items.count}\uFF09`;
+      text(ctx2, label, CENTER, 583, 27);
+      if (items.saveError) text(ctx2, "\u5F00\u5C40\u5361\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5", CENTER, 632, 20, "#993d45");
+    }
     for (const box of BUTTONS) {
       art2.panel(ctx2, box.x, box.y, box.w, box.h, box.frame);
       text(ctx2, box.label, box.x + box.w / 2, box.y + box.h / 2, 32);
     }
   }
+  function perkBox(index) {
+    return { x: 78 + index % 4 * 154, y: 249 + Math.floor(index / 4) * 178, w: 150, h: 162 };
+  }
+  function startingPerkActionAt(x, y) {
+    if (inside(PICK_BACK, x, y)) return "back";
+    if (inside(PICK_NONE, x, y)) return "none";
+    return STARTING_PERKS.find((_, index) => inside(perkBox(index), x, y));
+  }
+  function drawStartingPerks(ctx2, art2, selected) {
+    art2.panel(ctx2, 55, 150, 658, 739);
+    art2.panel(ctx2, PICK_BACK.x, PICK_BACK.y, PICK_BACK.w, PICK_BACK.h, "ui_btn_secondary");
+    text(ctx2, "\u8FD4\u56DE", 141, 200, 25);
+    text(ctx2, "\u9009\u62E9\u4E00\u5F20\u5F00\u5C40\u5361", CENTER, 200, 35);
+    STARTING_PERKS.forEach((id, index) => {
+      const box = perkBox(index), x = box.x + box.w / 2;
+      art2.panel(ctx2, box.x, box.y, box.w, box.h, selected === id ? "ui_btn_primary" : "ui_btn_secondary");
+      drawPerkIcon(ctx2, art2, id, x, box.y + 62, 82);
+      text(ctx2, perkDefinition(id).name, x, box.y + 126, 22);
+    });
+    art2.panel(ctx2, PICK_NONE.x, PICK_NONE.y, PICK_NONE.w, PICK_NONE.h, "ui_btn_secondary");
+    text(ctx2, "\u4E0D\u4F7F\u7528\u5F00\u5C40\u5361", CENTER, 830, 28);
+  }
+
+  // minigame/src/scenes/walletCapsule.ts
+  var WALLET_CAPSULE = { gap: 12, w: 480, h: 66, transfer: 800, bounce: 150, stars: 7 };
+  var INK3 = "#171c44";
+  var TRACK_COLOR = "#deedf8";
+  var FILL_COLOR = "#73c9f0";
+  var FULL_COLOR = "#ffca55";
+  function createWalletCapsule(wallet, receipt, firstClear = false) {
+    const cap = WALLET_DAILY_CAP + wallet.adBonusToday;
+    const duration = receipt.credited === 0 ? 0 : WALLET_CAPSULE.transfer + (!firstClear && wallet.bankedToday >= cap ? WALLET_CAPSULE.bounce : 0);
+    return {
+      credited: receipt.credited,
+      bankedToday: wallet.bankedToday,
+      cap,
+      firstClear,
+      duration,
+      age: duration ? null : 0
+    };
+  }
+  function advanceWalletCapsule(capsule, elapsed, starsReady) {
+    if (!starsReady || capsule.age === capsule.duration) return;
+    capsule.age = capsule.age === null ? 0 : Math.min(capsule.duration, capsule.age + elapsed);
+  }
+  function skipWalletCapsule(capsule) {
+    if (capsule) capsule.age = capsule.duration;
+  }
+  function walletCapsuleView(capsule) {
+    var _a6;
+    const age = (_a6 = capsule.age) != null ? _a6 : 0;
+    const credited = Math.floor(capsule.credited * clamp01(age / WALLET_CAPSULE.transfer));
+    const banked = capsule.bankedToday - (capsule.firstClear ? 0 : capsule.credited - credited);
+    const full = banked >= capsule.cap;
+    const bouncing = capsule.duration > WALLET_CAPSULE.transfer && age > WALLET_CAPSULE.transfer && age < capsule.duration;
+    const lift = bouncing ? 5 * Math.sin(Math.PI * (age - WALLET_CAPSULE.transfer) / WALLET_CAPSULE.bounce) : 0;
+    return {
+      left: `+${credited}${capsule.firstClear ? " \u9996\u901A\u5956\u52B1" : ""}`,
+      right: `${full ? "\u4ECA\u65E5\u5DF2\u6EE1" : "\u4ECA\u65E5"} ${banked}/${capsule.cap}`,
+      progress: clamp01(banked / capsule.cap),
+      full,
+      lift,
+      flying: capsule.credited > 0 && capsule.age !== null && age < WALLET_CAPSULE.transfer
+    };
+  }
+  function walletCapsuleBox(panel) {
+    const { w, h, gap } = WALLET_CAPSULE;
+    return { x: panel.x + (panel.w - w) / 2, y: panel.y + panel.h + gap, w, h };
+  }
+  function drawFlyingStars(ctx2, art2, age, start, end) {
+    const stagger = 36;
+    const flight = WALLET_CAPSULE.transfer - (WALLET_CAPSULE.stars - 1) * stagger;
+    for (let i = 0; i < WALLET_CAPSULE.stars; i++) {
+      const phase = (age - i * stagger) / flight;
+      if (phase < 0 || phase >= 1) continue;
+      const spread = Math.sin(Math.PI * phase);
+      const x = start.x + (end.x - start.x) * phase + (i - 3) * 13 * spread;
+      const y = start.y + (end.y - start.y) * phase ** 1.45 - 33 * spread;
+      art2.sprite(ctx2, "fx_star_0", x, y, (17 + i % 3 * 4) * (1 - 0.46 * phase));
+    }
+  }
+  function drawWalletCapsule(ctx2, art2, capsule, panel, starNumber) {
+    var _a6;
+    const { left, right, progress: progress2, full, lift, flying } = walletCapsuleView(capsule);
+    const { x, y: top, w, h } = walletCapsuleBox(panel);
+    const y = top - lift;
+    const icon = { x: x + 31, y: y + 27 };
+    if (flying) drawFlyingStars(ctx2, art2, (_a6 = capsule.age) != null ? _a6 : 0, starNumber, icon);
+    ctx2.save();
+    ctx2.fillStyle = "#fff";
+    ctx2.strokeStyle = INK3;
+    ctx2.lineWidth = 4;
+    const r = h / 2;
+    if (typeof ctx2.arc === "function") {
+      ctx2.beginPath();
+      ctx2.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5);
+      ctx2.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
+      ctx2.closePath();
+      ctx2.fill();
+      ctx2.stroke();
+    } else {
+      ctx2.fillRect(x, y, w, h);
+      ctx2.strokeRect(x, y, w, h);
+    }
+    art2.sprite(ctx2, "ui_icon_medal", icon.x, icon.y, 31);
+    ctx2.fillStyle = INK3;
+    ctx2.font = "bold 24px sans-serif";
+    ctx2.textBaseline = "middle";
+    ctx2.textAlign = "left";
+    ctx2.fillText(left, x + 54, icon.y, 201);
+    ctx2.textAlign = "right";
+    ctx2.fillText(right, x + w - 25, icon.y, 201);
+    ctx2.fillStyle = TRACK_COLOR;
+    ctx2.fillRect(x + 30, y + 48, w - 60, 6);
+    ctx2.fillStyle = full ? FULL_COLOR : FILL_COLOR;
+    ctx2.fillRect(x + 30, y + 48, (w - 60) * progress2, 6);
+    ctx2.restore();
+  }
 
   // minigame/src/scenes/endlessResult.ts
   var CENTER2 = DESIGN_WIDTH / 2;
+  var STARS_Y = 536;
+  var VALUE_X = 500;
+  var PANEL = { x: 68, y: 255, w: 632, h: 525 };
   var BUTTONS2 = [
     { x: 116, y: 652, w: 250, h: 84, action: "retry", label: "\u518D\u6765\u4E00\u5C40", frame: "ui_btn_primary" },
     { x: 402, y: 652, w: 250, h: 84, action: "select", label: "\u56DE\u9009\u5173", frame: "ui_btn_secondary" }
@@ -7275,9 +7728,11 @@
     var _a6;
     return (_a6 = BUTTONS2.find((box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)) == null ? void 0 : _a6.action;
   }
-  function drawEndlessResult(ctx2, art2, result, newRecord, best, build = []) {
-    art2.panel(ctx2, 68, 255, 632, 525);
+  function drawEndlessResult(ctx2, art2, result, newRecord, best, build = [], wallet, character) {
+    var _a6;
+    art2.panel(ctx2, PANEL.x, PANEL.y, PANEL.w, PANEL.h);
     text(ctx2, "\u65E0\u5C3D\u7ED3\u7B97", CENTER2, 323, 46);
+    if (((_a6 = art2.appearance) == null ? void 0 : _a6.frame) && character !== void 0) drawPortraitFrame(ctx2, art2, art2.appearance.frame, character, 608, 323, 82);
     text(
       ctx2,
       newRecord ? "\u65B0\u7EAA\u5F55" : best ? `\u672C\u5C40\u672A\u5237\u65B0\u7EAA\u5F55 \xB7 \u6700\u4F73 ${best.score} \u5206 / ${best.height} \u7C73` : "\u672C\u5C40\u672A\u5237\u65B0\u7EAA\u5F55",
@@ -7289,16 +7744,17 @@
     const stats = [
       { label: "\u5206\u6570", value: String(result.score), y: 437, size: 42 },
       { label: "\u9AD8\u5EA6", value: `${result.height} \u7C73`, y: 488, size: 32 },
-      { label: "\u661F\u661F", value: String(result.medals), y: 536, size: 32 }
+      { label: "\u661F\u661F", value: String(result.medals), y: STARS_Y, size: 32 }
     ];
     for (const { label, value, y, size } of stats) {
       text(ctx2, label, 222, y, 31);
-      text(ctx2, value, 500, y, size);
+      text(ctx2, value, VALUE_X, y, size);
     }
     text(ctx2, "\u672C\u5C40\u6784\u7B51", 222, 595, 26);
     if (build.length) {
       build.forEach((card, index) => drawPerkLayerIcon(ctx2, art2, card, 320 + index * 66, 589, 54));
     } else text(ctx2, "\u65E0\u5361\u724C", 500, 595, 25, "#596384");
+    if (wallet) drawWalletCapsule(ctx2, art2, wallet, PANEL, { x: VALUE_X, y: STARS_Y });
     for (const box of BUTTONS2) {
       art2.panel(ctx2, box.x, box.y, box.w, box.h, box.frame);
       text(ctx2, box.label, box.x + box.w / 2, box.y + box.h / 2, 32);
@@ -7317,9 +7773,10 @@
   var PREVIOUS = { x: 44, y: 281, w: 88, h: 88 };
   var NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
   var BACK = { x: 252, y: 798, w: 264, h: 82 };
+  var SHOP = { x: 532, y: 798, w: 174, h: 82 };
   var UNLOCK = { ...BACK, y: 894, h: 54 };
   var CLOSE = { ...BACK, y: 725 };
-  var INK2 = "#171c44";
+  var INK4 = "#171c44";
   var MUTED = "#495678";
   function levelBox(index) {
     return { x: 62, y: 418 + index * 120, w: 644, h: 106 };
@@ -7327,7 +7784,7 @@
   function characterBox(id) {
     return { x: 62 + id * 164, y: 87, w: 152, h: 106 };
   }
-  function inside(box, x, y) {
+  function inside2(box, x, y) {
     return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
   }
   function stageLabel(level2) {
@@ -7335,15 +7792,16 @@
   }
   function selectActionAt(selection2, devBuild2, x, y, endlessUnlocked = false) {
     var _a6;
-    if (selection2.showFinalRequirements) return inside(CLOSE, x, y) ? "closeRequirements" : void 0;
-    if (endlessUnlocked && inside(ENDLESS_BUTTON, x, y)) return "endless";
-    const character = CHARACTER_IDS.find((id) => inside(characterBox(id), x, y));
+    if (selection2.showFinalRequirements) return inside2(CLOSE, x, y) ? "closeRequirements" : void 0;
+    if (endlessUnlocked && inside2(ENDLESS_BUTTON, x, y)) return "endless";
+    const character = CHARACTER_IDS.find((id) => inside2(characterBox(id), x, y));
     if (character !== void 0) return { character };
-    if (selection2.page > 0 && inside(PREVIOUS, x, y)) return "previous";
-    if (selection2.page < WORLDS.length - 1 && inside(NEXT, x, y)) return "next";
-    if (inside(BACK, x, y)) return "title";
-    if (devBuild2 && inside(UNLOCK, x, y)) return "unlockAll";
-    return (_a6 = WORLDS[selection2.page].levels.find((_, index) => inside(levelBox(index), x, y))) == null ? void 0 : _a6.id;
+    if (selection2.page > 0 && inside2(PREVIOUS, x, y)) return "previous";
+    if (selection2.page < WORLDS.length - 1 && inside2(NEXT, x, y)) return "next";
+    if (inside2(BACK, x, y)) return "title";
+    if (inside2(SHOP, x, y)) return "shop";
+    if (devBuild2 && inside2(UNLOCK, x, y)) return "unlockAll";
+    return (_a6 = WORLDS[selection2.page].levels.find((_, index) => inside2(levelBox(index), x, y))) == null ? void 0 : _a6.id;
   }
   function drawButton(ctx2, art2, box, label, primary = false) {
     art2.panel(ctx2, box.x, box.y, box.w, box.h, primary ? "ui_btn_primary" : "ui_btn_secondary");
@@ -7366,7 +7824,7 @@
     text(ctx2, `${page + 1} / ${WORLDS.length}`, x + w - 62, y + h - 32, 26, "#ffffff");
     ctx2.restore();
     ctx2.lineWidth = 4;
-    ctx2.strokeStyle = INK2;
+    ctx2.strokeStyle = INK4;
     ctx2.strokeRect(x, y, w, h);
   }
   function drawLevelCard(ctx2, art2, level2, index, progress2, unlockAll) {
@@ -7383,7 +7841,7 @@
       text(ctx2, stageLabel(level2), 214, y + (level2.kind === "boss" ? 40 : h / 2), 42);
       if (level2.kind === "boss") text(ctx2, "Boss", 214, y + 77, 26);
     }
-    text(ctx2, entry.cleared ? "\u5DF2\u8FC7\u5173" : "\u672A\u8FC7\u5173", 394, y + 33, 30, entry.cleared ? INK2 : MUTED);
+    text(ctx2, entry.cleared ? "\u5DF2\u8FC7\u5173" : "\u672A\u8FC7\u5173", 394, y + 33, 30, entry.cleared ? INK4 : MUTED);
     drawCrowns(ctx2, art2, entry.bestCrowns, 394, y + 73, 36);
     text(ctx2, "\u6700\u9AD8\u5206", 580, y + 33, 26, MUTED);
     text(ctx2, entry.cleared ? String(entry.bestScore) : "\u2014", 580, y + 72, 30);
@@ -7448,6 +7906,7 @@
       shift((_e = slide == null ? void 0 : slide.dx) != null ? _e : 0, (_f = card == null ? void 0 : card.dy) != null ? _f : 0, ((_g = card == null ? void 0 : card.alpha) != null ? _g : 1) * ((_h = slide == null ? void 0 : slide.alpha) != null ? _h : 1), () => drawLevelCard(ctx2, art2, level2, index, progress2, unlockAll));
     }
     drawButton(ctx2, art2, BACK, "\u56DE\u9996\u9875");
+    drawButton(ctx2, art2, SHOP, "\u5546\u5E97");
     if (devBuild2) {
       drawButton(ctx2, art2, UNLOCK, `\u5168\u90E8\u89E3\u9501 ${unlockAll ? "\u5F00" : "\u5173"}`, unlockAll);
     }
@@ -7573,15 +8032,18 @@
     repeatStart: 4900,
     repeat: 3500
   };
-  function resultLayout(panelHeight, crownY, view) {
+  function resultLayout(panelHeight, crownY, view, gapBelow = 0) {
     const bottom = 207 + panelHeight;
-    const below = view.y + view.height - bottom >= CELEBRATION.clearance;
+    const roomBelow = view.y + view.height - bottom;
+    const below = roomBelow >= CELEBRATION.clearance;
+    const scale = below ? Math.min(1, (roomBelow - gapBelow) / CELEBRATION.clearance) : 1;
     return {
       panel: { x: 61, y: 207, w: 646, h: panelHeight },
       crownY,
       character: {
         x: below ? 384 : 624,
-        y: below ? bottom + CELEBRATION.footOffset : crownY + 18,
+        y: below ? bottom + gapBelow + CELEBRATION.footOffset * scale : crownY + 18,
+        scale,
         position: below ? "below" : "crown"
       },
       valueX: below ? 522 : 430,
@@ -7981,7 +8443,9 @@
     ctx2.restore();
   }
   function drawResultCharacter(ctx2, art2, fx, layout) {
-    drawCheer(ctx2, art2, fx.character, resultCheerPose(fx.time + CHEER_LEAD), layout.character.x, layout.character.y, CELEBRATION.characterWidth);
+    const { x, y, scale } = layout.character;
+    const pose = resultCheerPose(fx.time + CHEER_LEAD);
+    drawCheer(ctx2, art2, fx.character, { ...pose, lift: pose.lift * scale }, x, y, CELEBRATION.characterWidth * scale);
   }
   var ROLL_COLOR = "#b8600f";
   function drawResultNumber(ctx2, label, y, size, layout, scale = 1, color) {
@@ -8149,8 +8613,8 @@
   };
   var ENDLESS_EXIT_SHIFT = 95;
   var ENDLESS_PAUSE_BUTTONS = {
-    drag: [{ ...RESUME, y: 277 }, ...PAUSE_EXITS.map((button) => ({ ...button, y: button.y - ENDLESS_EXIT_SHIFT }))],
-    wheel: [RESUME, ...PAUSE_EXITS.map((button) => ({ ...button, y: button.y - ENDLESS_EXIT_SHIFT }))]
+    drag: [{ ...RESUME, y: 277 }, ...PAUSE_EXITS.map((button2) => ({ ...button2, y: button2.y - ENDLESS_EXIT_SHIFT }))],
+    wheel: [RESUME, ...PAUSE_EXITS.map((button2) => ({ ...button2, y: button2.y - ENDLESS_EXIT_SHIFT }))]
   };
   var MENU_BUTTONS = {
     title: [START],
@@ -8181,8 +8645,8 @@
   function inBubble(x, y, bubble) {
     return Math.hypot(x - bubble.x, y - bubble.y) <= bubble.size / 2;
   }
-  function inButton(x, y, button, height = BUTTON_HEIGHT) {
-    return Math.abs(x - button.x) <= button.w / 2 && Math.abs(y - button.y) <= height / 2;
+  function inButton(x, y, button2, height = BUTTON_HEIGHT) {
+    return Math.abs(x - button2.x) <= button2.w / 2 && Math.abs(y - button2.y) <= height / 2;
   }
   function sensitivityAt(x, y, rowY) {
     var _a6;
@@ -8200,7 +8664,7 @@
         if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
         const sensitivity = scheme === "drag" ? sensitivityAt(x, y, TITLE_SENSITIVITY_Y) : void 0;
         if (sensitivity) return sensitivity;
-        const option = (_a6 = CONTROL_OPTIONS.find((button) => inButton(x, y, button))) == null ? void 0 : _a6.action;
+        const option = (_a6 = CONTROL_OPTIONS.find((button2) => inButton(x, y, button2))) == null ? void 0 : _a6.action;
         if (option) return option;
         const panel = controlPanelBox(scheme);
         return x >= panel.x && x <= panel.x + panel.w && y >= panel.y && y <= panel.y + panel.h ? void 0 : "closeControls";
@@ -8221,7 +8685,7 @@
       if (inButton(x, y, PAUSE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
       if (!endless && inButton(x, y, PAUSE_DIFFICULTY, PAUSE_CONTROL_HEIGHT)) return "toggleDifficulty";
     }
-    return (_d = menuButtons(scene2, clear, scheme, endless).find((button) => inButton(x, y, button))) == null ? void 0 : _d.action;
+    return (_d = menuButtons(scene2, clear, scheme, endless).find((button2) => inButton(x, y, button2))) == null ? void 0 : _d.action;
   }
   function drawBubble(ctx2, art2, bubble, icon) {
     art2.sprite(ctx2, "ui_bubble", bubble.x, bubble.y, bubble.size);
@@ -8332,16 +8796,16 @@
     art2.panel(ctx2, box.x, box.y, box.w, box.h, "ui_pause_panel");
     text(ctx2, "\u70B9\u9762\u677F\u5916\u5173\u95ED", CENTER4, box.y + box.h + 34, 24, "#ffffff");
     art2.sprite(ctx2, "txt_controls", CENTER4, 345);
-    for (const button of CONTROL_OPTIONS) {
-      const frame2 = button.action === scheme ? "ui_btn_primary" : "ui_btn_secondary";
-      art2.panel(ctx2, button.x - button.w / 2, button.y - BUTTON_HEIGHT / 2, button.w, BUTTON_HEIGHT, frame2);
-      art2.sprite(ctx2, `txt_${button.label}`, button.x, button.y);
+    for (const button2 of CONTROL_OPTIONS) {
+      const frame2 = button2.action === scheme ? "ui_btn_primary" : "ui_btn_secondary";
+      art2.panel(ctx2, button2.x - button2.w / 2, button2.y - BUTTON_HEIGHT / 2, button2.w, BUTTON_HEIGHT, frame2);
+      art2.sprite(ctx2, `txt_${button2.label}`, button2.x, button2.y);
     }
     drawAutoJumpSetting(ctx2, art2, TITLE_AUTO_JUMP, autoDoubleJump);
     if (scheme === "drag") drawSensitivitySetting(ctx2, art2, TITLE_SENSITIVITY_Y, sensitivity);
   }
-  function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false, view = DEFAULT_FX_VIEW, entrance = ENTRANCE.done) {
-    var _a6;
+  function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false, view = DEFAULT_FX_VIEW, entrance = ENTRANCE.done, character) {
+    var _a6, _b6, _c, _d;
     const gameOverPop = scene2 === "gameover" ? panelPop(entrance) : null;
     if (gameOverPop && !gameOverPop.done) {
       ctx2.save();
@@ -8357,7 +8821,8 @@
         clear.settlement.newFriend === void 0 ? void 0 : clear.friendLine
       ),
       typeof clear.continuation === "number" ? 616 : 667,
-      view
+      view,
+      clear.wallet ? WALLET_CAPSULE.h + WALLET_CAPSULE.gap + 10 : 0
     ) : null;
     if (layout && (clear == null ? void 0 : clear.fx)) {
       drawResultBackdrop(ctx2, clear.fx, view, layout);
@@ -8393,15 +8858,23 @@
       const at = (compact, original) => threeButtons ? compact : original;
       const newFriend = clear.fx ? resultCrownsReady(clear.fx, settlement) ? settlement.newFriend : void 0 : visibleNewFriend(settlement);
       const friendLine = newFriend === void 0 ? void 0 : clear.friendLine;
-      art2.panel(ctx2, 61, 207, 646, (_a6 = layout == null ? void 0 : layout.panel.h) != null ? _a6 : clearPanelHeight(threeButtons, newFriend, friendLine));
+      const panel = (_a6 = layout == null ? void 0 : layout.panel) != null ? _a6 : { x: 61, y: 207, w: 646, h: clearPanelHeight(threeButtons, newFriend, friendLine) };
+      art2.panel(ctx2, panel.x, panel.y, panel.w, panel.h);
       if (clear.fx) drawResultTitle(ctx2, art2, clear.fx, at(276, 297), view);
       else art2.sprite(ctx2, "txt_clear", CENTER4, at(276, 297));
       const fx = clear.fx, rolling = isScoreRolling(settlement);
       const number = (label, y, size, active = false) => layout ? drawResultNumber(ctx2, label, y, size, layout, active && fx ? rollPulse(fx.time) : 1, active ? ROLL_COLOR : void 0) : text(ctx2, label, 522, y, size);
       art2.sprite(ctx2, "txt_process_score", 221, at(362, 396));
       number(String(settlement.processScore), at(362, 396), 33);
-      art2.sprite(ctx2, "txt_medal_bonus", 221, at(424, 462));
-      number(`${settlement.shownMedals} \xD7 ${MEDAL_POINTS}`, at(424, 462), 33, settlement.shownMedals < settlement.medals);
+      if (((_b6 = art2.appearance) == null ? void 0 : _b6.frame) && character !== void 0) {
+        drawPortraitFrame(ctx2, art2, art2.appearance.frame, character, 626, at(365, 398), 78);
+      }
+      if (clear.crownMilestoneNotice && (clear.fx ? resultCrownsReady(clear.fx, settlement) : !rolling)) {
+        text(ctx2, clear.crownMilestoneNotice, CENTER4, at(393, 429), 22, "#8d511e");
+      }
+      const medalsY = at(424, 462);
+      art2.sprite(ctx2, "txt_medal_bonus", 221, medalsY);
+      number(`${settlement.shownMedals} \xD7 ${MEDAL_POINTS}`, medalsY, 33, settlement.shownMedals < settlement.medals);
       art2.sprite(ctx2, "txt_time_bonus", 221, at(486, 528));
       number(String(settlement.shownTimeBonus), at(486, 528), 33, settlement.shownTimeBonus > settlement.timeBonus);
       if (!rolling) {
@@ -8441,10 +8914,12 @@
         if (friendLine) text(ctx2, friendLine, CENTER4, at(978, 942), 28);
         if (k < 1) ctx2.restore();
       }
+      if (clear.wallet) drawWalletCapsule(ctx2, art2, clear.wallet, panel, { x: (_c = layout == null ? void 0 : layout.valueX) != null ? _c : 522, y: medalsY });
     } else if (scene2 === "gameover") {
       art2.panel(ctx2, 68, 332, 632, 330);
       art2.sprite(ctx2, "txt_gameover", CENTER4, 438);
       art2.sprite(ctx2, "txt_try_again", CENTER4, 504);
+      if (((_d = art2.appearance) == null ? void 0 : _d.frame) && character !== void 0) drawPortraitFrame(ctx2, art2, art2.appearance.frame, character, 596, 438, 82);
     }
     const buttonFx = scene2 === "clear" ? clear == null ? void 0 : clear.fx : void 0;
     const ready = buttonFx && clear ? !isScoreRolling(clear.settlement) && resultCrownsReady(buttonFx, clear.settlement) : true;
@@ -8723,12 +9198,17 @@
   // minigame/src/scenes/characterIntro.ts
   var CHARACTER_INTRO_KEY = "charIntroSeen";
   var CHARACTER_INTRO_BOX = { x: 80, y: 240, w: 608, h: 548 };
+  var CHARACTER_BUY_BOX = { x: 210, y: 575, w: 348, h: 57 };
   var CHARACTER_POWERS = [
     { name: "\u5C0F\u767D\u56E2", short: "\u4E09\u6BB5\u8DF3", lines: ["\u65E0\u654C\u65F6\u53EF\u4EE5\u4E09\u6BB5\u8DF3"] },
     { name: "\u7C89\u7C89\u56E2", short: "\u8D85\u9AD8\u8DF3", lines: ["\u65E0\u654C\u65F6\u4ECE\u4E91\u4E0A\u8D77\u8DF3\u66F4\u9AD8"] },
     { name: "\u61D2\u61D2\u56E2", short: "\u5438\u661F\u661F", lines: ["\u65E0\u654C\u65F6\u81EA\u52A8\u5438\u6765\u5C4F\u5E55\u91CC\u7684\u661F\u661F"] },
     { name: "\u86CB\u86CB\u56E2", short: "\u8FFD\u8E2A\u5149\u5F39", lines: ["\u65E0\u654C\u65F6\u81EA\u52A8\u653E\u5149\u5F39\uFF0C", "\u51FB\u98DE\u5C4F\u5E55\u91CC\u7684\u654C\u4EBA"] }
   ];
+  function characterPurchaseAt(intro, x, y) {
+    const box = CHARACTER_BUY_BOX;
+    return intro.open !== null && x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h ? intro.open : null;
+  }
   function restoreCharIntroSeen(value) {
     return CHARACTER_IDS.map((id) => Array.isArray(value) && value[id] === true);
   }
@@ -8743,6 +9223,7 @@
   }
   function characterIntroTap(intro, id, active, unlocked) {
     const switchCharacter = unlocked && id !== active;
+    intro.purchaseNotice = void 0;
     intro.open = !switchCharacter || !intro.seen[id] ? id : null;
     if (unlocked && intro.open !== null && !intro.seen[id]) {
       intro.seen[id] = true;
@@ -8762,7 +9243,8 @@
   }
 
   // minigame/src/render/characterIntro.ts
-  function drawCharacterIntro(ctx2, art2, intro, unlocked) {
+  function drawCharacterIntro(ctx2, art2, intro, unlocked, walletBalance) {
+    var _a6;
     const id = intro.open;
     if (id === null) return;
     const box = CHARACTER_INTRO_BOX;
@@ -8779,8 +9261,22 @@
       art2.sprite(ctx2, "ui_char_locked", 384, 335, 112);
       text(ctx2, "\uFF1F\uFF1F\uFF1F", 384, 428, 40);
       art2.sprite(ctx2, `txt_char_unlock_${id}`, 384, 665, 248);
+      if (walletBalance !== void 0) {
+        const button2 = CHARACTER_BUY_BOX;
+        art2.sprite(ctx2, "ui_icon_medal", 330, 532, 37);
+        text(ctx2, String(walletBalance), 406, 532, 25);
+        art2.panel(
+          ctx2,
+          button2.x,
+          button2.y,
+          button2.w,
+          button2.h,
+          walletBalance >= CHARACTER_UNLOCK_PRICE ? "ui_btn_primary" : "ui_btn_secondary"
+        );
+        text(ctx2, `\u7528\u661F\u661F\u89E3\u9501 \xB7 ${CHARACTER_UNLOCK_PRICE}`, 384, button2.y + button2.h / 2, 25);
+      }
     }
-    text(ctx2, "\u70B9\u5361\u7247\u5916\u5173\u95ED", 384, 740, 25, "#52608e");
+    text(ctx2, (_a6 = intro.purchaseNotice) != null ? _a6 : "\u70B9\u5361\u7247\u5916\u5173\u95ED", 384, 740, 25, intro.purchaseNotice ? "#993d45" : "#52608e");
     ctx2.restore();
   }
 
@@ -8986,6 +9482,107 @@
     return { pauseBubble: live, joystick: live, glow: live, banner: live && !paused };
   }
 
+  // minigame/src/scenes/shop.ts
+  var PAGE_SIZE = 6;
+  var PAGES = Math.ceil(COSMETICS.length / PAGE_SIZE);
+  var BACK3 = { x: 78, y: 125, w: 125, h: 56 };
+  var TABS = [
+    { id: "cosmetics", label: "\u5916\u89C2", x: 96, y: 197, w: 278, h: 56 },
+    { id: "items", label: "\u65E0\u5C3D\u9053\u5177", x: 394, y: 197, w: 278, h: 56 }
+  ];
+  var ITEM_IDS = ["starter", "reroll"];
+  var PREVIOUS2 = { x: 228, y: 838, w: 84, h: 55 };
+  var NEXT2 = { ...PREVIOUS2, x: 456 };
+  var MUTED2 = "#495678";
+  function inside3(box, x, y) {
+    return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+  }
+  function productBox(index) {
+    return { x: 84 + index % 2 * 310, y: 273 + Math.floor(index / 2) * 184, w: 290, h: 170 };
+  }
+  function productAction(box) {
+    return { x: box.x + 32, y: box.y + 115, w: box.w - 64, h: 46 };
+  }
+  function cosmeticPage(view) {
+    return COSMETICS.slice(view.page * PAGE_SIZE, (view.page + 1) * PAGE_SIZE);
+  }
+  function shopActionAt(view, x, y) {
+    if (inside3(BACK3, x, y)) return { type: "close" };
+    const tab = TABS.find((entry) => inside3(entry, x, y));
+    if (tab) return { type: "tab", tab: tab.id };
+    if (view.tab === "items") {
+      const id = ITEM_IDS.find((_, index) => inside3(productAction(productBox(index)), x, y));
+      return id ? { type: "item", id } : void 0;
+    }
+    if (view.page > 0 && inside3(PREVIOUS2, x, y)) return { type: "page", page: view.page - 1 };
+    if (view.page < PAGES - 1 && inside3(NEXT2, x, y)) return { type: "page", page: view.page + 1 };
+    const item = cosmeticPage(view).find((_, index) => inside3(productAction(productBox(index)), x, y));
+    return item ? { type: "cosmetic", id: item.id } : void 0;
+  }
+  function button(ctx2, art2, box, label, active = false, size = 24) {
+    art2.panel(ctx2, box.x, box.y, box.w, box.h, active ? "ui_btn_primary" : "ui_btn_secondary");
+    text(ctx2, label, box.x + box.w / 2, box.y + box.h / 2, size);
+  }
+  function preview(ctx2, art2, item, x, y) {
+    var _a6;
+    switch (item.kind) {
+      case "palette":
+        art2.sprite(ctx2, `ui_char_${(_a6 = item.character) != null ? _a6 : 0}`, x, y, 64, void 0, item.tint);
+        break;
+      case "cloud":
+        art2.sprite(ctx2, "plat_normal", x, y - 12, 106, void 0, item.tint);
+        break;
+      case "trail":
+        drawJumpTrail(ctx2, item, x - 26, y - 21, -24, -14, 5);
+        break;
+      case "frame":
+        drawPortraitFrame(ctx2, art2, item, 0, x, y, 56);
+        break;
+    }
+  }
+  function drawShop(ctx2, art2, view, inventory) {
+    art2.panel(ctx2, 54, 99, 660, 833);
+    button(ctx2, art2, BACK3, "\u8FD4\u56DE");
+    text(ctx2, "\u5546\u5E97", 384, 153, 43);
+    art2.sprite(ctx2, "ui_icon_medal", 523, 151, 42);
+    ctx2.save();
+    ctx2.fillStyle = "#171c44";
+    ctx2.font = "bold 28px sans-serif";
+    ctx2.textAlign = "left";
+    ctx2.textBaseline = "middle";
+    ctx2.fillText(String(inventory.balance), 552, 153, 135);
+    ctx2.restore();
+    for (const tab of TABS) button(ctx2, art2, tab, tab.label, view.tab === tab.id, 29);
+    if (view.tab === "cosmetics") {
+      cosmeticPage(view).forEach((item, index) => {
+        const box = productBox(index), x = box.x + box.w / 2;
+        const owned = inventory.owned.includes(item.id), equipped = inventory.equip[item.kind] === item.id;
+        art2.panel(ctx2, box.x, box.y, box.w, box.h);
+        preview(ctx2, art2, item, x, box.y + 45);
+        text(ctx2, item.name, x, box.y + 95, 25);
+        const price = cosmeticPrice(item), action = productAction(box);
+        if (owned) button(ctx2, art2, action, equipped ? "\u88C5\u5907\u4E2D \xB7 \u5378\u4E0B" : "\u5DF2\u62E5\u6709 \xB7 \u88C5\u5907", equipped);
+        else if (price === null) text(ctx2, `\u7D2F\u8BA1 ${item.crowns} \u9876\u738B\u51A0\u89E3\u9501`, x, action.y + action.h / 2, 22, MUTED2);
+        else button(ctx2, art2, action, `${price} \u661F\u661F \xB7 \u8D2D\u4E70`, inventory.balance >= price);
+      });
+      if (view.page > 0) button(ctx2, art2, PREVIOUS2, "\u2039", false, 34);
+      if (view.page < PAGES - 1) button(ctx2, art2, NEXT2, "\u203A", false, 34);
+      text(ctx2, `${view.page + 1} / ${PAGES}`, 384, 864, 26, MUTED2);
+    } else {
+      ITEM_IDS.forEach((id, index) => {
+        const item = SHOP_ITEMS[id], box = productBox(index), x = box.x + box.w / 2;
+        art2.panel(ctx2, box.x, box.y, box.w, box.h);
+        art2.sprite(ctx2, id === "starter" ? "perk_shield" : "perk_fbStars", x - 66, box.y + 43, 65);
+        text(ctx2, item.name, x + 24, box.y + 33, 28);
+        text(ctx2, `\u6301\u6709 ${inventory.items[id]}`, x + 24, box.y + 66, 21, MUTED2);
+        text(ctx2, item.detail, x, box.y + 91, 19, MUTED2);
+        button(ctx2, art2, productAction(box), `${item.price} \u661F\u661F \xB7 \u8D2D\u4E70`, inventory.balance >= item.price);
+      });
+      text(ctx2, "\u4E24\u79CD\u9053\u5177\u5404\u9650\u6BCF\u5C40\u4F7F\u7528\u4E00\u6B21", 384, 483, 26, MUTED2);
+    }
+    if (view.notice) text(ctx2, view.notice, 384, 904, 23, "#993d45");
+  }
+
   // minigame/src/index.ts
   configureSharing();
   var canvas = platform.createCanvas();
@@ -8999,6 +9596,12 @@
   var _a, _b;
   var devBuild = ((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion) === "develop" || devKeyboard;
   var progress = loadProgress();
+  var shopOwned = loadShopOwned();
+  if (grantCrownMilestones(progress, shopOwned).length) saveShopOwned(shopOwned);
+  var shopEquip = loadShopEquip(shopOwned);
+  var shopItems = loadShopItems();
+  art.appearance = equippedAppearance(shopEquip);
+  var starWallet = loadStarWallet();
   var characters = loadCharacters(progress);
   var characterIntro = loadCharacterIntro();
   var storySeen = loadStorySeen();
@@ -9023,6 +9626,10 @@
   var controlPanel = false;
   var soundPanel = false;
   var endlessEntryOpen = false;
+  var pickingStartingPerk = false;
+  var startingPerk;
+  var startingPerkSaveError = false;
+  var shopView = null;
   var titleTime = 0;
   var accumulator = 0;
   var previousTime;
@@ -9033,6 +9640,8 @@
   var victoryStill = null;
   var stillCanvas = null;
   var resultFx = null;
+  var walletCapsule;
+  var crownMilestoneNotice;
   var powerHint = null;
   var levelUp = createLevelUp();
   var entranceScene = null;
@@ -9210,17 +9819,35 @@
     if (scene === "playing" && ((_b6 = (_a6 = world == null ? void 0 : world.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.offers.length)) return "perkChoice";
     return scene === "playing" && (world == null ? void 0 : world.paused) ? "paused" : scene;
   }
+  function depositStars(medals, firstClear = false) {
+    const deposit = bankStars(starWallet, medals, localWalletDay(), firstClear);
+    if (deposit.wallet !== starWallet) {
+      starWallet = deposit.wallet;
+      saveStarWallet(starWallet);
+    }
+    return createWalletCapsule(deposit.wallet, deposit.receipt, firstClear);
+  }
   function finishLevel() {
     var _a6;
     if (scene !== "playing" || !world || world.result !== "clear" && world.result !== "gameover") return;
+    const endless = (_a6 = world.endless) == null ? void 0 : _a6.result;
+    walletCapsule = endless ? depositStars(endless.medals) : void 0;
+    crownMilestoneNotice = void 0;
     if (world.result === "clear" && world.settlement) {
+      const firstClear = !progress[level.id].cleared;
       resultFx = createResultFx(world.character);
       recordClear(progress, level.id, world.settlement);
       saveProgress(progress);
+      walletCapsule = depositStars(world.settlement.medals, firstClear);
+      const milestones = grantCrownMilestones(progress, shopOwned);
+      if (milestones.length) {
+        saveShopOwned(shopOwned);
+        crownMilestoneNotice = milestones.map((reward) => `\u7D2F\u8BA1 ${reward.crowns} \u9876\u738B\u51A0 \xB7 \u83B7\u5F97${reward.label}`).join("\u3001");
+      }
       world.settlement.newFriend = unlockCharacter(characters, level.id);
       if (world.settlement.newFriend !== void 0) saveCharacters(characters);
     }
-    scene = ((_a6 = world.endless) == null ? void 0 : _a6.result) ? "endlessResult" : world.result;
+    scene = endless ? "endlessResult" : world.result;
     powerHint = null;
     controls.reset();
     accumulator = 0;
@@ -9229,8 +9856,26 @@
     var _a6;
     return (world == null ? void 0 : world.endless) ? world.character : (_a6 = selection.devCharacter) != null ? _a6 : characters.character;
   }
+  function openEndlessEntry() {
+    endlessEntryOpen = true;
+    pickingStartingPerk = false;
+    startingPerk = void 0;
+    startingPerkSaveError = false;
+  }
+  function spendEndlessItem(id) {
+    const next = spendShopItem(shopItems, id);
+    if (!next || !saveShopItems(next)) return false;
+    shopItems = next;
+    return true;
+  }
   function startEndless() {
     if (!canPlayEndless(progress)) return;
+    if (startingPerk && !spendEndlessItem("starter")) {
+      startingPerkSaveError = true;
+      return;
+    }
+    const selectedPerk = startingPerk;
+    startingPerk = void 0;
     endlessEntryOpen = false;
     powerHint = null;
     levelUp = createLevelUp();
@@ -9247,7 +9892,7 @@
         newEndlessRecord = true;
         saveEndlessBest(best);
       }
-    }, { perks: true, runtimeLayout: true });
+    }, { perks: true, runtimeLayout: true, startingPerk: selectedPerk, rerollTickets: shopItems.reroll > 0 ? 1 : 0 });
     world = run;
     run.paused = !visible;
     scene = "playing";
@@ -9262,7 +9907,9 @@
       settlement,
       continuation: clearContinuation(level.id, progress),
       friendLine: FRIEND_LINES[level.id],
-      fx: resultFx != null ? resultFx : void 0
+      fx: resultFx != null ? resultFx : void 0,
+      wallet: walletCapsule,
+      crownMilestoneNotice
     } : null;
   }
   function resumeWorldPage() {
@@ -9288,6 +9935,7 @@
     selection.lockedCharacterHint = null;
     characterIntro.open = null;
     endlessEntryOpen = false;
+    shopView = null;
     world = null;
     levelSession = null;
     void audio.setMusic("title");
@@ -9387,7 +10035,8 @@
       void preloadStoryPackage();
       void audio.setMusic("title");
     } else if (action === "retry" && (world == null ? void 0 : world.endless)) {
-      startEndless();
+      if (shopItems.starter > 0) openEndlessEntry();
+      else startEndless();
     } else if (action === "retry" && mainLoadFailed) {
       loadMainAssets();
     } else {
@@ -9422,7 +10071,9 @@
     } else if (action === "closeRequirements") {
       selection.showFinalRequirements = false;
     } else if (action === "endless") {
-      endlessEntryOpen = true;
+      openEndlessEntry();
+    } else if (action === "shop") {
+      shopView = { tab: "cosmetics", page: 0 };
     } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
       selection.showFinalRequirements = true;
     } else if (typeof action === "number" && !progress[action].unlocked && !selection.unlockAll) {
@@ -9432,6 +10083,91 @@
       return;
     }
     audio.play("ui_tap");
+  }
+  function purchaseWallet() {
+    return walletOnDay(starWallet, localWalletDay());
+  }
+  function purchaseCharacter(id) {
+    const purchase = buyCharacter(purchaseWallet(), characters, id);
+    if (!purchase) characterIntro.purchaseNotice = "\u661F\u661F\u4F59\u989D\u4E0D\u8DB3";
+    else if (!saveShopPurchase(starWallet, purchase)) characterIntro.purchaseNotice = "\u8D2D\u4E70\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5";
+    else {
+      starWallet = purchase.wallet;
+      characters.unlockedCharacters = purchase.unlockedCharacters;
+      characterIntro.purchaseNotice = void 0;
+    }
+    audio.play("ui_tap");
+  }
+  function touchShop(view, x, y) {
+    const action = shopActionAt(view, x, y);
+    if (!action) return;
+    view.notice = void 0;
+    switch (action.type) {
+      case "close":
+        shopView = null;
+        break;
+      case "tab":
+        view.tab = action.tab;
+        view.page = 0;
+        break;
+      case "page":
+        view.page = action.page;
+        break;
+      case "item": {
+        const purchase = buyShopItem(purchaseWallet(), shopItems, action.id);
+        if (!purchase) view.notice = starWallet.balance < SHOP_ITEMS[action.id].price ? "\u661F\u661F\u4F59\u989D\u4E0D\u8DB3" : "\u9053\u5177\u5DF2\u6EE1";
+        else if (!saveShopPurchase(starWallet, purchase)) view.notice = "\u8D2D\u4E70\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5";
+        else {
+          starWallet = purchase.wallet;
+          shopItems = purchase.items;
+        }
+        break;
+      }
+      case "cosmetic": {
+        if (shopOwned.includes(action.id)) {
+          const next = toggleCosmetic(shopEquip, shopOwned, action.id);
+          if (next && saveShopEquip(next)) {
+            shopEquip = next;
+            art.appearance = equippedAppearance(shopEquip);
+          } else view.notice = "\u88C5\u5907\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5";
+        } else {
+          const entry = findCosmetic(action.id);
+          if (!entry || cosmeticPrice(entry) === null) return;
+          const purchase = buyCosmetic(purchaseWallet(), shopOwned, action.id);
+          if (!purchase) view.notice = "\u661F\u661F\u4F59\u989D\u4E0D\u8DB3";
+          else if (!saveShopPurchase(starWallet, purchase)) view.notice = "\u8D2D\u4E70\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5";
+          else {
+            starWallet = purchase.wallet;
+            shopOwned = purchase.owned;
+          }
+        }
+        break;
+      }
+    }
+    audio.play(action.type === "close" ? "ui_back" : "ui_tap");
+  }
+  function touchEndlessEntry(x, y) {
+    if (pickingStartingPerk) {
+      const picked = startingPerkActionAt(x, y);
+      if (!picked) return;
+      if (picked !== "back") startingPerk = picked === "none" ? void 0 : picked;
+      pickingStartingPerk = false;
+      startingPerkSaveError = false;
+      audio.play(picked === "back" ? "ui_back" : "ui_tap");
+      return;
+    }
+    const action = endlessEntryActionAt(x, y, shopItems.starter);
+    if (action === "back") {
+      endlessEntryOpen = false;
+      startingPerk = void 0;
+      audio.play("ui_back");
+    } else if (action === "starter") {
+      pickingStartingPerk = true;
+      audio.play("ui_tap");
+    } else if (action === "start") {
+      audio.play("ui_tap");
+      startEndless();
+    }
   }
   platform.onTouchStart(({ changedTouches }) => {
     var _a6;
@@ -9453,6 +10189,10 @@
     for (const touch of changedTouches) {
       const x = touch.clientX - screen.x;
       const y = touch.clientY - screen.y;
+      if (endlessEntryOpen) {
+        touchEndlessEntry(x / screen.scale, y / screen.scale);
+        return;
+      }
       if (active === "storyList") {
         const action2 = storyListActionAt(storySeen, x / screen.scale, y / screen.scale);
         if (action2 === "back") choose("title");
@@ -9463,15 +10203,13 @@
         return;
       }
       if (active === "select") {
-        if (endlessEntryOpen) {
-          const action3 = endlessEntryActionAt(x / screen.scale, y / screen.scale);
-          if (action3 === "back") {
-            endlessEntryOpen = false;
-            audio.play("ui_back");
-          } else if (action3 === "start") {
-            audio.play("ui_tap");
-            startEndless();
-          }
+        if (shopView) {
+          touchShop(shopView, x / screen.scale, y / screen.scale);
+          return;
+        }
+        const characterToBuy = characterPurchaseAt(characterIntro, x / screen.scale, y / screen.scale);
+        if (characterToBuy !== null && !selection.unlockAll && !characters.unlockedCharacters[characterToBuy]) {
+          purchaseCharacter(characterToBuy);
           return;
         }
         if (closeCharacterIntroOutside(characterIntro, x / screen.scale, y / screen.scale)) return;
@@ -9484,6 +10222,7 @@
       }
       if (active === "endlessResult") {
         const action2 = endlessResultActionAt(x / screen.scale, y / screen.scale);
+        skipWalletCapsule(walletCapsule);
         if (action2) choose(action2);
         return;
       }
@@ -9491,7 +10230,7 @@
         const perks = world.endless.perks;
         const choice = perkChoiceAt(perks, x / screen.scale, y / screen.scale);
         if (choice === "reroll") {
-          if (perks.reroll()) audio.play("ui_tap");
+          if (spendEndlessItem("reroll") && perks.reroll()) audio.play("ui_tap");
         } else if (choice && world.endless.choosePerk(world, choice)) {
           accumulator = 0;
           previousTime = void 0;
@@ -9512,6 +10251,7 @@
         soundPanel,
         canLeaveLoad()
       );
+      if (active === "clear") skipWalletCapsule(walletCapsule);
       if (action) {
         choose(action);
         return;
@@ -9686,15 +10426,16 @@
         slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : void 0
       });
       const open = characterIntro.open;
-      if (endlessEntryOpen) {
+      if (shopView) {
         context.fillStyle = "rgba(23,28,68,0.38)";
         context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-        drawEndlessEntry(context, art, endlessCharacter(), endlessBest);
+        drawShop(context, art, shopView, { balance: starWallet.balance, owned: shopOwned, equip: shopEquip, items: shopItems });
       } else if (open !== null) drawCharacterIntro(
         context,
         art,
         characterIntro,
-        selection.unlockAll || characters.unlockedCharacters[open]
+        selection.unlockAll || characters.unlockedCharacters[open],
+        starWallet.balance
       );
     } else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
     else if (active === "perkChoice" && ((_e = world == null ? void 0 : world.endless) == null ? void 0 : _e.perks)) drawPerkChoice(context, art, world.endless.perks);
@@ -9707,7 +10448,16 @@
         context.scale(pop.scale, pop.scale);
         context.translate(-DESIGN_WIDTH / 2, -517);
       }
-      drawEndlessResult(context, art, world.endless.result, newEndlessRecord, void 0, (_g = world.endless.perks) == null ? void 0 : _g.build);
+      drawEndlessResult(
+        context,
+        art,
+        world.endless.result,
+        newEndlessRecord,
+        void 0,
+        (_g = world.endless.perks) == null ? void 0 : _g.build,
+        walletCapsule,
+        world.character
+      );
       if (!pop.done) context.restore();
     } else drawMenu(
       context,
@@ -9721,8 +10471,21 @@
       controls.dragSensitivity,
       !!(world == null ? void 0 : world.endless),
       { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale },
-      entranceTime()
+      entranceTime(),
+      world == null ? void 0 : world.character
     );
+    if (endlessEntryOpen) {
+      context.fillStyle = "rgba(23,28,68,0.38)";
+      context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
+      if (pickingStartingPerk) drawStartingPerks(context, art, startingPerk);
+      else drawEndlessEntry(
+        context,
+        art,
+        endlessCharacter(),
+        endlessBest,
+        { count: shopItems.starter, selected: startingPerk, saveError: startingPerkSaveError }
+      );
+    }
     if (active === "title") {
       drawBubble(context, art, music, soundBubbleIcon(audio.musicEnabled, audio.sfxEnabled));
       art.sprite(context, "ui_bubble", control.x, control.y, control.size);
@@ -9816,6 +10579,11 @@
       }
     }
     const shown = activeScene();
+    if (walletCapsule && (shown === "clear" || shown === "endlessResult")) {
+      const settlement = world == null ? void 0 : world.settlement;
+      const starsReady = shown === "endlessResult" || !!settlement && settlement.shownMedals === settlement.medals && !(world == null ? void 0 : world.paused);
+      advanceWalletCapsule(walletCapsule, elapsed, starsReady);
+    }
     if (shown !== entranceScene) {
       entranceScene = shown;
       sceneAge = 0;

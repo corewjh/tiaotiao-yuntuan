@@ -111,7 +111,9 @@ export function drawResultShine(ctx: CanvasRenderingContext2D, time: number, tit
 }
 
 export function drawResultCharacter(ctx: CanvasRenderingContext2D, art: Artwork, fx: Readonly<ResultFx>, layout: ResultLayout) {
-  drawCheer(ctx, art, fx.character, resultCheerPose(fx.time + CHEER_LEAD), layout.character.x, layout.character.y, CELEBRATION.characterWidth);
+  const { x, y, scale } = layout.character;
+  const pose = resultCheerPose(fx.time + CHEER_LEAD);
+  drawCheer(ctx, art, fx.character, { ...pose, lift: pose.lift * scale }, x, y, CELEBRATION.characterWidth * scale);
 }
 
 export const ROLL_COLOR = "#b8600f";

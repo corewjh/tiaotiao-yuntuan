@@ -3,7 +3,9 @@ import test from "node:test";
 import { CHARACTER, TICK_MS } from "../minigame/src/core/constants.ts";
 import { restoreCharacters } from "../minigame/src/core/characterProgress.ts";
 import { canPlayEndless, newEndlessBest, nextEndlessSeed } from "../minigame/src/core/endlessProgress.ts";
+import { EndlessRun } from "../minigame/src/core/endlessRun.ts";
 import { recordClear, restoreProgress } from "../minigame/src/core/progress.ts";
+import type { World } from "../minigame/src/core/types.ts";
 import type { KeyEvent, TouchEvent } from "../minigame/src/platform/wx.ts";
 import type { Artwork } from "../minigame/src/render/artwork.ts";
 
@@ -68,6 +70,14 @@ test("an identical random draw still gives the next run a different seed", () =>
 
 test("the app starts an unlocked run with the selected character and retries its result with a new seed", async t => {
   t.mock.method(Math, "random", () => 0.5);
+  const settleRun = EndlessRun.prototype.finish;
+  const depositedMedals = 42;
+  const seeds: number[] = [];
+  t.mock.method(EndlessRun.prototype, "finish", function (this: EndlessRun, world: Readonly<World>) {
+    // Keep the wallet animation running through the cooldown on both results.
+    settleRun.call(this, { ...world, medals: depositedMedals });
+    seeds.push(this.seed);
+  });
   storage.clear();
   storage.set("musicEnabled", false);
   storage.set("campaignProgress.v1", { 3: { cleared: true, bestScore: 500 } });
@@ -131,17 +141,41 @@ test("the app starts an unlocked run with the selected character and retries its
     assert.ok(loadEndlessBest());
     assert.deepEqual(storage.get("campaignProgress.v1"), savedCampaign);
 
+    await t.test("retry is ignored during the 400 ms endless result cooldown", () => {
+      assert.ok(labels.includes("+0"));
+      click(241, 694);
+      frame();
+      assert.ok(labels.includes("无尽结算") && labels.includes("再来一局"));
+      assert.ok(!labels.includes(`+${depositedMedals}`));
+    });
+
     // M2.8f G4: result pages ignore taps for 400 ms, so wait 7 frames (420 ms) before each result tap.
     const settle = () => { for (let i = 0; i < 7; i++) frame(); };
+    const assertWalletRolling = () => {
+      const amount = labels.find(label => /^\+\d+$/.test(label));
+      assert.ok(amount);
+      const shownMedals = Number(amount.slice(1));
+      assert.ok(shownMedals > 0 && shownMedals < depositedMedals);
+    };
     settle();
-    click(241, 694);
-    frame();
-    assert.ok(rendered.includes("assets/atlas_chars.png"));
+    await t.test("one retry tap starts a new run after the cooldown while the wallet is still animating", () => {
+      assertWalletRolling();
+      click(241, 694);
+      frame();
+      assert.ok(rendered.includes("assets/atlas_chars.png"));
+      assert.ok(!labels.includes("无尽结算"));
+    });
     finish();
+    assert.equal(seeds.length, 2);
+    assert.notEqual(seeds[1], seeds[0]);
     settle();
-    click(527, 694);
-    frame();
-    assert.ok(labels.includes("无尽"));
+    await t.test("one back tap exits while the wallet animation is playing", () => {
+      assertWalletRolling();
+      click(527, 694);
+      frame();
+      assert.ok(labels.includes("无尽"));
+      assert.ok(!labels.includes("无尽结算"));
+    });
     assert.deepEqual(storage.get("campaignProgress.v1"), savedCampaign);
   } finally {
     Reflect.deleteProperty(globalThis, "wx");

@@ -4,19 +4,30 @@ import { Controller } from "../minigame/src/input/controller.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { Player } from "../minigame/src/core/types.ts";
 import { STORY_IDS } from "../minigame/src/core/story.ts";
-import { TICK_MS } from "../minigame/src/core/constants.ts";
+import { FALL_CAP, TICK_MS } from "../minigame/src/core/constants.ts";
+import { localWalletDay, WALLET_DAILY_CAP } from "../minigame/src/core/starWallet.ts";
 import type { TouchEvent } from "../minigame/src/platform/wx.ts";
 import { VICTORY } from "../minigame/src/scenes/victory.ts";
 import { canvasMock } from "./helpers/canvas.ts";
 
 test("Back to Select first skips rolling, then keeps the saved clear/unlock on the current world page", async t => {
   // Inject a completed climb into the test player; no gameplay parameters or production hooks change.
+  let target = "clear";
+  let collectOnNextFrame = true;
   t.mock.method(Controller.prototype, "take", (player: Player) => {
-    player.y = -100000; player.vy = 0; player.state = "fall";
+    if (collectOnNextFrame) {
+      collectOnNextFrame = false;
+      player.x = 84; player.y = 2272; player.vy = 0; player.state = "fall";
+    } else if (target === "clear") {
+      player.y = -100000; player.vy = 0; player.state = "fall";
+    } else {
+      player.y = 100000; player.vy = FALL_CAP; player.state = "dead";
+    }
     return NO_INPUT;
   });
+  const capped = { balance: 300, day: localWalletDay(), bankedToday: WALLET_DAILY_CAP, adBonusToday: 0 };
   const storage = new Map<string, unknown>([["musicEnabled", false], ["storySeen", [...STORY_IDS]],
-    ["campaignProgress.v1", { 7: { unlocked: true } }]]);
+    ["campaignProgress.v1", { 7: { unlocked: true } }], ["starWallet", capped]]);
   let tap!: (event: TouchEvent) => void;
   let render!: (now: number) => void;
   let now = 0;
@@ -52,12 +63,15 @@ test("Back to Select first skips rolling, then keeps the saved clear/unlock on t
     assert.equal(saved()[7].cleared, true);
     assert.equal(saved()[8].unlocked, true);
     assert.ok(saved()[7].bestScore! > 0);
+    const firstClearWallet = { ...capped, balance: 301 };
+    assert.deepEqual(storage.get("starWallet"), firstClearWallet);
     // M2.8c: persistence can finish before the natural cloud curtain hands off to results.
     for (let i = 0; i < Math.ceil(VICTORY.cloudDuration / TICK_MS); i++) frame();
     const persisted = structuredClone(saved());
     click(538, 832); // still rolling: skip only
     frame();
     assert.equal(labels.some(line => line.startsWith("3-1")), false);
+    assert.ok(labels.includes("+1 首通奖励"));
     click(538, 832);
     await new Promise<void>(resolve => setImmediate(resolve));
     frame();
@@ -66,6 +80,22 @@ test("Back to Select first skips rolling, then keeps the saved clear/unlock on t
     assert.equal(labels.some(line => line.startsWith("1-1")), false);
     assert.deepEqual(saved(), persisted);
     assert.deepEqual(storage.get("storySeen"), [...STORY_IDS]);
+
+    target = "fail";
+    collectOnNextFrame = true;
+    click(384, 470);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    for (let i = 0; i < 16; i++) frame();
+    assert.deepEqual(storage.get("starWallet"), firstClearWallet);
+    assert.ok(!labels.some(line => line.startsWith("今日 ") || line.startsWith("今日已满 ")));
+    // Retry the cleared stage and keep its highest score and unlock, even with no remaining allowance.
+    target = "clear";
+    collectOnNextFrame = true;
+    click(230, 584);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    for (let i = 0; i < 100; i++) frame();
+    assert.ok(labels.includes(`今日已满 ${WALLET_DAILY_CAP}/${WALLET_DAILY_CAP}`), labels.join(","));
+    assert.deepEqual(storage.get("starWallet"), firstClearWallet);
   } finally {
     Reflect.deleteProperty(globalThis, "wx");
     Reflect.deleteProperty(globalThis, "requestAnimationFrame");

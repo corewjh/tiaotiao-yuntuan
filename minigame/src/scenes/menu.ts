@@ -2,7 +2,7 @@ import { CROWN_COLLECTION_COUNT, EXTRA_LIFE_MEDALS, MAX_CROWNS, MEDAL_POINTS } f
 import { FINAL_LEVEL_ID } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
 import { isScoreRolling, shownCrowns, visibleNewFriend } from "../core/score.ts";
-import type { Difficulty, Settlement } from "../core/types.ts";
+import type { CharacterId, Difficulty, Settlement } from "../core/types.ts";
 import type { ControlScheme } from "../input/controller.ts";
 import { DEFAULT_DRAG_SENSITIVITY } from "../input/drag.ts";
 import type { DragSensitivity } from "../input/drag.ts";
@@ -20,6 +20,9 @@ import type { FxViewport } from "../render/celebration.ts";
 import { soundSettingsActionAt } from "./soundSettings.ts";
 import type { SoundAction } from "./soundSettings.ts";
 import { PAUSE_TOUCH_SCALE } from "./endlessHud.ts";
+import { drawWalletCapsule, WALLET_CAPSULE } from "./walletCapsule.ts";
+import type { WalletCapsule } from "./walletCapsule.ts";
+import { drawPortraitFrame } from "../render/appearance.ts";
 
 export { PAUSE_BUBBLE, PAUSE_TOUCH_SCALE } from "./endlessHud.ts";
 
@@ -31,6 +34,8 @@ export interface ClearMenu {
   continuation: ClearContinuation;
   friendLine?: string;
   fx?: ResultFx;
+  wallet?: WalletCapsule;
+  crownMilestoneNotice?: string;
 }
 export type Action = "start" | "retry" | "title" | "music" | "pause" | "resume" | "skipSettlement"
   | "controls" | "closeControls" | "toggleControls" | "toggleAutoJump" | "toggleDifficulty"
@@ -309,7 +314,7 @@ export function drawControlPanel(ctx: CanvasRenderingContext2D, art: Artwork, sc
 export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Scene, titleTime: number,
                          clear: ClearMenu | null, scheme: ControlScheme, autoDoubleJump: boolean,
                          difficulty: Difficulty = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false,
-                         view: FxViewport = DEFAULT_FX_VIEW, entrance: number = ENTRANCE.done) {
+                         view: FxViewport = DEFAULT_FX_VIEW, entrance: number = ENTRANCE.done, character?: CharacterId) {
   const gameOverPop = scene === "gameover" ? panelPop(entrance) : null;
   if (gameOverPop && !gameOverPop.done) {
     ctx.save(); ctx.globalAlpha *= gameOverPop.alpha;
@@ -318,7 +323,8 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
   const layout = scene === "clear" && clear?.fx ? resultLayout(
     clearPanelHeight(typeof clear.continuation === "number", clear.settlement.newFriend,
       clear.settlement.newFriend === undefined ? undefined : clear.friendLine),
-    typeof clear.continuation === "number" ? 616 : 667, view) : null;
+    typeof clear.continuation === "number" ? 616 : 667, view,
+    clear.wallet ? WALLET_CAPSULE.h + WALLET_CAPSULE.gap + 10 : 0) : null;
   if (layout && clear?.fx) {
     drawResultBackdrop(ctx, clear.fx, view, layout);
     const entrance = resultEntrance(clear.fx), centerY = layout.panel.y + layout.panel.h / 2;
@@ -351,7 +357,8 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     const newFriend = clear.fx ? (resultCrownsReady(clear.fx, settlement) ? settlement.newFriend : undefined)
       : visibleNewFriend(settlement);
     const friendLine = newFriend === undefined ? undefined : clear.friendLine;
-    art.panel(ctx, 61, 207, 646, layout?.panel.h ?? clearPanelHeight(threeButtons, newFriend, friendLine));
+    const panel = layout?.panel ?? { x: 61, y: 207, w: 646, h: clearPanelHeight(threeButtons, newFriend, friendLine) };
+    art.panel(ctx, panel.x, panel.y, panel.w, panel.h);
     if (clear.fx) drawResultTitle(ctx, art, clear.fx, at(276, 297), view);
     else art.sprite(ctx, "txt_clear", CENTER, at(276, 297));
     const fx = clear.fx, rolling = isScoreRolling(settlement);
@@ -360,8 +367,15 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
       : text(ctx, label, 522, y, size);
     art.sprite(ctx, "txt_process_score", 221, at(362, 396));
     number(String(settlement.processScore), at(362, 396), 33);
-    art.sprite(ctx, "txt_medal_bonus", 221, at(424, 462));
-    number(`${settlement.shownMedals} × ${MEDAL_POINTS}`, at(424, 462), 33, settlement.shownMedals < settlement.medals);
+    if (art.appearance?.frame && character !== undefined) {
+      drawPortraitFrame(ctx, art, art.appearance.frame, character, 626, at(365, 398), 78);
+    }
+    if (clear.crownMilestoneNotice && (clear.fx ? resultCrownsReady(clear.fx, settlement) : !rolling)) {
+      text(ctx, clear.crownMilestoneNotice, CENTER, at(393, 429), 22, "#8d511e");
+    }
+    const medalsY = at(424, 462);
+    art.sprite(ctx, "txt_medal_bonus", 221, medalsY);
+    number(`${settlement.shownMedals} × ${MEDAL_POINTS}`, medalsY, 33, settlement.shownMedals < settlement.medals);
     art.sprite(ctx, "txt_time_bonus", 221, at(486, 528));
     number(String(settlement.shownTimeBonus), at(486, 528), 33, settlement.shownTimeBonus > settlement.timeBonus);
     if (!rolling) {
@@ -392,10 +406,12 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
       if (friendLine) text(ctx, friendLine, CENTER, at(978, 942), 28);
       if (k < 1) ctx.restore();
     }
+    if (clear.wallet) drawWalletCapsule(ctx, art, clear.wallet, panel, { x: layout?.valueX ?? 522, y: medalsY });
   } else if (scene === "gameover") {
     art.panel(ctx, 68, 332, 632, 330);
     art.sprite(ctx, "txt_gameover", CENTER, 438);
     art.sprite(ctx, "txt_try_again", CENTER, 504);
+    if (art.appearance?.frame && character !== undefined) drawPortraitFrame(ctx, art, art.appearance.frame, character, 596, 438, 82);
   }
   const buttonFx = scene === "clear" ? clear?.fx : undefined;
   const ready = buttonFx && clear ? !isScoreRolling(clear.settlement) && resultCrownsReady(buttonFx, clear.settlement) : true;

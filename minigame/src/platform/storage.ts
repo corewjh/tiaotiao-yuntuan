@@ -4,6 +4,10 @@ import { restoreEndlessBest } from "../core/endlessProgress.ts";
 import type { EndlessBest } from "../core/endlessProgress.ts";
 import { restoreProgress } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
+import { restoreShopEquip, restoreShopItems } from "../core/shop.ts";
+import type { ShopEquip, ShopItems } from "../core/shop.ts";
+import { restoreStarWallet } from "../core/starWallet.ts";
+import type { StarWallet } from "../core/starWallet.ts";
 import { restoreStorySeen } from "../core/story.ts";
 import type { StoryId } from "../core/story.ts";
 import type { Difficulty } from "../core/types.ts";
@@ -21,6 +25,105 @@ const CHARACTER_KEY = "character";
 const UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
 const STORY_SEEN_KEY = "storySeen";
 const ENDLESS_BEST_KEY = "endlessBest";
+const STAR_WALLET_KEY = "starWallet";
+const SHOP_OWNED_KEY = "shopOwned";
+const SHOP_EQUIP_KEY = "shopEquip";
+const SHOP_ITEMS_KEY = "shopItems";
+
+export function loadShopEquip(owned: readonly string[]) {
+  try {
+    return restoreShopEquip(platform.getStorageSync(SHOP_EQUIP_KEY), owned);
+  } catch (error) {
+    console.warn("读取商店装备存档失败", error);
+    return {};
+  }
+}
+
+export function loadShopItems() {
+  try {
+    return restoreShopItems(platform.getStorageSync(SHOP_ITEMS_KEY));
+  } catch (error) {
+    console.warn("读取商店道具存档失败", error);
+    return restoreShopItems(undefined);
+  }
+}
+
+export function saveShopEquip(equip: ShopEquip) {
+  try {
+    platform.setStorageSync(SHOP_EQUIP_KEY, equip);
+    return true;
+  } catch (error) {
+    console.warn("保存商店装备失败", error);
+    return false;
+  }
+}
+
+export function saveShopItems(items: ShopItems) {
+  try {
+    platform.setStorageSync(SHOP_ITEMS_KEY, items);
+    return true;
+  } catch (error) {
+    console.warn("保存商店道具失败", error);
+    return false;
+  }
+}
+
+type ShopPurchase = { wallet: StarWallet } & (
+  { owned: readonly string[] } | { items: ShopItems } | { unlockedCharacters: readonly boolean[] });
+
+export function saveShopPurchase(previous: StarWallet, purchase: ShopPurchase) {
+  try {
+    platform.setStorageSync(STAR_WALLET_KEY, purchase.wallet);
+  } catch (error) {
+    console.warn("保存商店扣款失败", error);
+    return false;
+  }
+  try {
+    if ("owned" in purchase) platform.setStorageSync(SHOP_OWNED_KEY, purchase.owned);
+    else if ("items" in purchase) platform.setStorageSync(SHOP_ITEMS_KEY, purchase.items);
+    else platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, purchase.unlockedCharacters);
+    return true;
+  } catch (error) {
+    console.warn("保存商店商品失败", error);
+    saveStarWallet(previous);
+    return false;
+  }
+}
+
+export function loadShopOwned(): string[] {
+  try {
+    const saved = platform.getStorageSync(SHOP_OWNED_KEY);
+    return Array.isArray(saved) ? [...new Set(saved.filter((id): id is string => typeof id === "string" && id !== ""))] : [];
+  } catch (error) {
+    console.warn("读取商店外观存档失败", error);
+    return [];
+  }
+}
+
+export function saveShopOwned(owned: readonly string[]) {
+  try {
+    platform.setStorageSync(SHOP_OWNED_KEY, owned);
+  } catch (error) {
+    console.warn("保存商店外观存档失败", error);
+  }
+}
+
+export function loadStarWallet() {
+  try {
+    return restoreStarWallet(platform.getStorageSync(STAR_WALLET_KEY));
+  } catch (error) {
+    console.warn("读取星星钱包失败", error);
+    return restoreStarWallet(undefined);
+  }
+}
+
+export function saveStarWallet(wallet: StarWallet) {
+  try {
+    platform.setStorageSync(STAR_WALLET_KEY, wallet);
+  } catch (error) {
+    console.warn("保存星星钱包失败", error);
+  }
+}
 
 export function loadEndlessBest() {
   try {

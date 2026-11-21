@@ -10,16 +10,18 @@ export const CELEBRATION = { particles: 40, rainLoop: 14, rainOpening: 3000, loo
   panelEntrance: 220, cloudExit: 300, fireworkLife: 900, repeatStart: 4900, repeat: 3500 } as const;
 export interface ResultLayout {
   panel: { x: number; y: number; w: number; h: number };
-  character: { x: number; y: number; position: "below" | "crown" };
+  character: { x: number; y: number; scale: number; position: "below" | "crown" };
   valueX: number;
   valueWidth: number;
   crownY: number;
 }
-export function resultLayout(panelHeight: number, crownY: number, view: FxViewport): ResultLayout {
+export function resultLayout(panelHeight: number, crownY: number, view: FxViewport, gapBelow = 0): ResultLayout {
   const bottom = 207 + panelHeight;
-  const below = view.y + view.height - bottom >= CELEBRATION.clearance;
+  const roomBelow = view.y + view.height - bottom;
+  const below = roomBelow >= CELEBRATION.clearance;
+  const scale = below ? Math.min(1, (roomBelow - gapBelow) / CELEBRATION.clearance) : 1;
   return { panel: { x: 61, y: 207, w: 646, h: panelHeight }, crownY,
-    character: { x: below ? 384 : 624, y: below ? bottom + CELEBRATION.footOffset : crownY + 18,
+    character: { x: below ? 384 : 624, y: below ? bottom + gapBelow + CELEBRATION.footOffset * scale : crownY + 18, scale,
       position: below ? "below" : "crown" }, valueX: below ? 522 : 430, valueWidth: below ? 232 : 180 };
 }
 export function resultEntrance(fx: Pick<ResultFx, "time" | "cloudEntrance">) {
