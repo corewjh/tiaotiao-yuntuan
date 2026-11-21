@@ -5,7 +5,9 @@ import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
 import { grantCrownMilestones } from "./core/crownMilestones.ts";
 import { canPlayEndless, newEndlessBest, nextEndlessSeed } from "./core/endlessProgress.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
-import { buySide1, canEnterSide1, isSideLevel, nextSideLevel, recordSideClear, SIDE1_IDS } from "./core/sideProgress.ts";
+import { buySide1, buySide2, canEnterSide1, canEnterSide2, isSideLevel, nextSideLevel, recordSideClear,
+  sideChapterForLevel, sideStageIds } from "./core/sideProgress.ts";
+import type { SideChapter } from "./core/sideProgress.ts";
 import type { UpgradePerkId } from "./core/perks.ts";
 import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
 import { buyCharacter, buyCosmetic, buyShopItem, cosmeticPrice, equippedAppearance, findCosmetic,
@@ -15,7 +17,7 @@ import { bankStars, localWalletDay, walletOnDay } from "./core/starWallet.ts";
 import { FRIEND_LINES, advanceStory, beginStory, storiesBeforeLevel, storyAfterClear } from "./core/story.ts";
 import type { StoryId, StoryPlayback } from "./core/story.ts";
 import type { CharacterId, Difficulty, World } from "./core/types.ts";
-import { createEndlessWorld, createWorld, isWorldFrozen } from "./core/world.ts";
+import { createEndlessWorld, createFlipWorld, createWorld, isWorldFrozen } from "./core/world.ts";
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
@@ -76,11 +78,11 @@ const audio = createAudio();
 const devKeyboard = useDevKeyboard();
 const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
 const progress = loadProgress();
-const sideProgress = loadSideProgress();
-let sideUnlocked = loadSideUnlocked();
-let sideMenuOpen = false;
+const sideProgress = { 1: loadSideProgress(), 2: loadSideProgress(2) };
+const sideUnlocked = { 1: loadSideUnlocked(), 2: loadSideUnlocked(2) };
+let sideMenu: SideChapter | null = null;
 let sideNotice: string | null = null;
-let sideLevel: SideLevel | null = null;
+let sideLevel: (SideLevel & { chapter: SideChapter }) | null = null;
 let shopOwned = loadShopOwned();
 if (grantCrownMilestones(progress, shopOwned).length) saveShopOwned(shopOwned);
 let shopEquip = loadShopEquip(shopOwned);
@@ -212,9 +214,9 @@ function showStory(id: StoryId | null, image: HTMLImageElement, line?: string) {
 
 function showSideBossLine(index: 0 | 1, resume: Scene) {
   const line = sideLevel?.bossLines?.[index];
-  if (!line) return false;
+  if (!line || !sideLevel) return false;
   controls.reset();
-  void showStory(null, art.sideStoryImage(), line).then(() => { scene = resume; });
+  void showStory(null, art.sideStoryImage(sideLevel.chapter), line).then(() => { scene = resume; });
   return true;
 }
 
@@ -239,11 +241,12 @@ async function replayStory(id: StoryId) {
 }
 
 async function startLevel(id: number, entry: "enter" | "retry") {
-  if (isSideLevel(id)) return startSideLevel(id);
+  const chapter = sideChapterForLevel(id);
+  if (chapter) return startSideLevel(id, chapter);
   const selected = LEVELS.find(entry => entry.id === id);
   if (!selected || (!progress[id].unlocked && !selection.unlockAll)) return;
   sideLevel = null;
-  sideMenuOpen = false;
+  sideMenu = null;
   world = null;
   powerHint = null;
   retryLevel = null;
@@ -281,10 +284,14 @@ async function startLevel(id: number, entry: "enter" | "retry") {
   if (visible) audio.play("jump");
 }
 
-async function startSideLevel(id: number) {
-  if (!canEnterSide1(progress, sideUnlocked) || !sideProgress[id].unlocked) return;
+function sideAccess(chapter: SideChapter) {
+  return (chapter === 2 ? canEnterSide2 : canEnterSide1)(progress, sideUnlocked[chapter]);
+}
+
+async function startSideLevel(id: number, chapter: SideChapter) {
+  if (!sideAccess(chapter) || !sideProgress[chapter][id].unlocked) return;
   const token = ++loadToken;
-  sideMenuOpen = true;
+  sideMenu = chapter;
   world = sideLevel = null;
   powerHint = null;
   retryLevel = null;
@@ -292,18 +299,22 @@ async function startSideLevel(id: number) {
   scene = "loading";
   levelSession = new LevelSession(difficulty);
   try {
-    const selected = (await loadSideLevels(LOAD_ABORT_MS))?.find(entry => entry.id === id);
+    const selected = (await loadSideLevels(LOAD_ABORT_MS, chapter))?.find(entry => entry.id === id);
     if (token !== loadToken) return;
     if (!selected) throw new Error("外传关卡加载失败");
-    await art.loadSide1(LOAD_ABORT_MS);
+    if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
+    else await art.loadSide1(LOAD_ABORT_MS);
     if (token !== loadToken) return;
-    sideLevel = selected;
-    world = createWorld(selected.rows, undefined, selected.kind === "boss" ? "thunder_cloud" : null,
-      selection.devCharacter ?? characters.character, levelSession, selected.weather);
+    sideLevel = { ...selected, chapter };
+    const character = selection.devCharacter ?? characters.character;
+    world = chapter === 2 ? createFlipWorld(selected.rows, {
+      boss: selected.kind === "boss" ? "flip_beast" : undefined, character, session: levelSession,
+    }) : createWorld(selected.rows, undefined, selected.kind === "boss" ? "thunder_cloud" : null,
+      character, levelSession, selected.weather);
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
-    void audio.setMusic("weather");
+    void audio.setMusic(chapter === 2 ? "flip" : "weather");
     if (visible) audio.play("jump");
   } catch (error) {
     if (token !== loadToken) return;
@@ -343,11 +354,12 @@ function finishLevel() {
   walletCapsule = endless ? depositStars(endless.medals) : undefined;
   crownMilestoneNotice = undefined;
   if (world.result === "clear" && world.settlement) {
-    const firstClear = sideLevel ? !sideProgress[sideLevel.id].cleared : !progress[level.id].cleared;
+    const firstClear = sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared;
     resultFx = createResultFx(world.character);
     if (sideLevel) {
-      recordSideClear(sideProgress, sideLevel.id, world.settlement);
-      saveSideProgress(sideProgress);
+      const chapterProgress = sideProgress[sideLevel.chapter];
+      recordSideClear(chapterProgress, sideLevel.id, world.settlement);
+      saveSideProgress(chapterProgress);
     } else {
       recordClear(progress, level.id, world.settlement);
       saveProgress(progress);
@@ -424,7 +436,8 @@ function startEndless() {
 function clearMenu() {
   const settlement = world?.settlement;
   if (!settlement) return null;
-  const continuation = sideLevel ? nextSideLevel(sideProgress, sideLevel.id) ?? "select" : clearContinuation(level.id, progress);
+  const continuation = sideLevel ? nextSideLevel(sideProgress[sideLevel.chapter], sideLevel.id) ?? "select"
+    : clearContinuation(level.id, progress);
   return { settlement, continuation, friendLine: sideLevel ? undefined : FRIEND_LINES[level.id],
     fx: resultFx ?? undefined, wallet: walletCapsule, crownMilestoneNotice };
 }
@@ -459,9 +472,6 @@ async function openLevelSelect(showFinalRequirements: boolean) {
   world = null;
   levelSession = null;
   void audio.setMusic("title");
-  // Warm up the portrait atlases in the background once any Boss stage (X-3) is unlocked (M2.8f G17).
-  // Entering a Boss stage still awaits its assets.
-  if (LEVELS.some(entry => entry.kind === "boss" && progress[entry.id].unlocked)) void art.loadBoss().catch(() => {});
 }
 
 function pauseGame() {
@@ -556,7 +566,7 @@ function choose(action: Action) {
     world = null;
     levelSession = null;
     sideLevel = null;
-    sideMenuOpen = false;
+    sideMenu = null;
     void preloadStoryPackage();
     void audio.setMusic("title");
   } else if (action === "retry" && world?.endless) {
@@ -591,6 +601,8 @@ function chooseStage(action: SelectAction) {
   } else if (action === "previous" || action === "next") {
     selection.page += action === "next" ? 1 : -1;
     pageFlip = { time: 0, direction: action === "next" ? 1 : -1 };
+    // Only warm the campaign portraits after navigating the campaign, so opening a side chapter stays isolated.
+    if (LEVELS.some(entry => entry.kind === "boss" && progress[entry.id].unlocked)) void art.loadBoss().catch(() => {});
   } else if (action === "unlockAll") {
     selection.unlockAll = !selection.unlockAll;
     if (!selection.unlockAll) selection.devCharacter = null;
@@ -600,8 +612,8 @@ function chooseStage(action: SelectAction) {
     openEndlessEntry();
   } else if (action === "shop") {
     shopView = { tab: "cosmetics", page: 0 };
-  } else if (action === "side1") {
-    sideMenuOpen = true;
+  } else if (action === "side1" || action === "side2") {
+    sideMenu = action === "side2" ? 2 : 1;
     sideNotice = null;
   } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
     selection.showFinalRequirements = true;
@@ -618,25 +630,25 @@ function purchaseWallet() {
   return walletOnDay(starWallet, localWalletDay());
 }
 
-function touchSide1(x: number, y: number) {
-  const unlocked = canEnterSide1(progress, sideUnlocked);
-  const action = sideActionAt(x, y, unlocked);
+function touchSide(x: number, y: number, chapter: SideChapter) {
+  const unlocked = sideAccess(chapter);
+  const action = sideActionAt(x, y, unlocked, chapter);
   if (action === undefined) return;
   sideNotice = null;
   if (action === "back") {
-    sideMenuOpen = false;
+    sideMenu = null;
   } else if (action === "buy") {
-    const purchase = buySide1(purchaseWallet(), unlocked);
+    const purchase = (chapter === 2 ? buySide2 : buySide1)(purchaseWallet(), unlocked);
     if (!purchase) sideNotice = "星星余额不足";
     else if (!saveShopPurchase(starWallet, purchase)) sideNotice = "解锁保存失败，请重试";
     else {
       starWallet = purchase.wallet;
-      sideUnlocked = true;
+      sideUnlocked[chapter] = true;
     }
-  } else if (!sideProgress[action].unlocked) {
-    sideNotice = `通关外传第 ${action - SIDE1_IDS[0]} 关解锁`;
+  } else if (!sideProgress[chapter][action].unlocked) {
+    sideNotice = `通关外传第 ${action - sideStageIds(chapter)[0]} 关解锁`;
   } else {
-    void startSideLevel(action);
+    void startSideLevel(action, chapter);
   }
   audio.play(action === "back" ? "ui_back" : "ui_tap");
 }
@@ -744,8 +756,8 @@ platform.onTouchStart(({ changedTouches }) => {
       return;
     }
     if (active === "select") {
-      if (sideMenuOpen) {
-        touchSide1(x / screen.scale, y / screen.scale);
+      if (sideMenu) {
+        touchSide(x / screen.scale, y / screen.scale, sideMenu);
         return;
       }
       if (shopView) {
@@ -889,14 +901,14 @@ function render(alpha: number) {
     context.translate(x, y);
     context.scale(scale, scale);
     victoryPlayer = drawWorld(context, art, stage, victory ? 1 : stageAlpha, !!victory, screen.hudRightY,
-      { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom });
+      { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom, flipHint: sideLevel?.hint });
     if (overlays.pauseBubble) drawBubble(context, art, pause, "ui_icon_pause");
     context.restore();
     if (overlays.joystick && controls.scheme === "wheel") {
       drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
     }
   } else {
-    art.cover(context, active === "clear" && sideLevel ? weatherSky(sideLevel.stage) :
+    art.cover(context, active === "clear" && sideLevel ? sideLevel.chapter === 2 ? "flip" : weatherSky(sideLevel.stage) :
       active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
   }
   if (stage && powerHint && overlays.glow) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
@@ -936,8 +948,8 @@ function render(alpha: number) {
     drawLevelSelect(context, art, selection, progress, characters, devBuild, {
       entrance: selectEntrance(entranceTime()), slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : undefined });
     const open = characterIntro.open;
-    if (sideMenuOpen) {
-      drawSideMenu(context, art, canEnterSide1(progress, sideUnlocked), starWallet.balance, sideProgress, sideNotice);
+    if (sideMenu) {
+      drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgress[sideMenu], sideNotice, sideMenu);
     } else if (shopView) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);

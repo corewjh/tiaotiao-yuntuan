@@ -4832,5 +4832,21 @@
         ]
       }
     }
+  },
+  "m32Flip": {
+    "reference": "art/style/icon_1024.png",
+    "processing": "tools/process_side2_art.py",
+    "background": {
+      "source": "art/source/side2_flip_sky.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline for foreground, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark. Use the reference only as style guidance for the sky palette and softly dimensional cloud shapes. Paint a full-bleed portrait 3:4 mobile platform game background for the gravity flip world. A pale blue-to-lilac luminous sky and distant broad banks of scalloped white and lavender cloud seas along both ends, with a gentle open gradient across the central 70 percent for readability. Top and bottom edges transition back to the same very pale periwinkle so it can vertically repeat and be flipped. Subdued contrast, no border, no UI, no characters, no icons or readable markings."
+    },
+    "cloud": {
+      "source": "art/source/side2_flip_cloud.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline for foreground, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark. True transparent background. Use the reference for the rounded cloud shapes, thick navy softened outline, warm highlights, and small pastel palette. A single landscape cloud stepping platform sprite, about 3:1 wide to tall, silhouette a small flattened pill-shaped white and lavender cloud with a clean horizontal top edge and puffy sides; centered clearly on the front face is ONE broad upright upward arrow in pastel turquoise with a thin dark outline, designed to read clearly when the image is flipped upside down. Show only the single cloud platform and intact arrow, no nearby decoration or cast shadow. Fill most of the frame width, leave padding, straight-on game view."
+    },
+    "boss": {
+      "source": "art/source/side2_flip_beast.png",
+      "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline for foreground, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark. Use the attached project icon ONLY as paint style for dark navy contours, pink blush, round forms and pastel colors. Create a sprite atlas on a true transparent square canvas in a strictly separated 2-by-2 arrangement, one sprite centered in each equal quadrant with ample invisible padding and ZERO overlap across middle lines. Top-left: idle pose of a new original round pastel-indigo and apricot baby sky beast, cute floppy short ears and dot eyes, hugging a long folded fluffy white cloud blanket. Top-right: exact same beast in attack pose, mouth puffed, it flicks one edge of the same cloud blanket into an arc. Bottom-left: exact same beast looking startled, squeezed eyes, still holding its cloud blanket, a distinct hurt pose. Bottom-right: a single compact white cloud projectile with lavender underside and tiny pale apricot accent, fills about half that quadrant. Preserve original character proportions and viewpoints in all three poses, no letters, no sparks outside the sprite silhouettes, no separator lines, true transparent background, game art."
+    }
   }
 }

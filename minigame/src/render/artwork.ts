@@ -10,7 +10,8 @@ import parallaxM2 from "../../assets/atlas_parallax_m2.json" with { type: "json"
 import { BOSS_ORDER } from "../core/boss/animation.ts";
 import type { Appearance, Tint } from "../core/shop.ts";
 import { platform } from "../platform/wx.ts";
-import { SIDE1_ROOT } from "../platform/side1.ts";
+import type { SideChapter } from "../core/sideProgress.ts";
+import { SIDE1_ROOT, SIDE2_ROOT } from "../platform/side1.ts";
 
 interface Frame {
   rect: { x: number; y: number; w: number; h: number };
@@ -25,7 +26,7 @@ export const DESIGN_WIDTH = 768;
 export const DESIGN_HEIGHT = 1024;
 const ATLASES: Atlas[] = [main, enemies, parallax, parallaxM2, ui, characters, fx, perks];
 const WEATHER_SKIES = ["weather", "weatherSun", "weatherStorm"] as const;
-type Background = Tone | "title" | typeof WEATHER_SKIES[number];
+type Background = Tone | "title" | "flip" | typeof WEATHER_SKIES[number];
 const BACKGROUNDS: Background[] = [...TONES, "title"];
 const BOSS_PACKAGE = "subpkg_boss";
 
@@ -56,6 +57,7 @@ export class Artwork {
   private colors = new Map<string, HTMLCanvasElement>();
   private bossLoad: Promise<void> | undefined;
   private sideLoad: Promise<void> | undefined;
+  private flipLoad: Promise<void> | undefined;
 
   async load() {
     const backgroundJobs = BACKGROUNDS.map(async name => {
@@ -112,11 +114,29 @@ export class Artwork {
     return this.sideLoad;
   }
 
+  loadSide2(timeout: number) {
+    this.flipLoad ??= Promise.resolve().then(async () => {
+      const fs = platform.getFileSystemManager();
+      const atlas: Atlas = JSON.parse(fs.readFileSync(`${SIDE2_ROOT}/atlas_boss_flip_beast.json`, "utf8"));
+      if (!["boss_flip_beast_idle", "boss_flip_beast_attack", "boss_flip_beast_hurt", "boss_shot_flip_cloud_0",
+        "plat_flip", "ui_side2_boss_hp_track", "ui_side2_boss_hp_icon", "ui_side2_boss_hp_fill"]
+        .every(frame => atlas.frames?.[frame]?.rect)) throw new Error("重力翻转图集不完整");
+      await Promise.all([
+        this.loadAtlases(SIDE2_ROOT, [atlas], timeout),
+        image(`${SIDE2_ROOT}/bg_flip_sky.jpg`, timeout).then(background => { this.backgrounds.set("flip", background); }),
+      ]);
+    }).catch((error: unknown) => {
+      this.flipLoad = undefined;
+      throw error;
+    });
+    return this.flipLoad;
+  }
+
   background(ctx: CanvasRenderingContext2D, name: Background, x: number, y: number, w: number, h: number) {
     ctx.drawImage(this.backgrounds.get(name)!, x, y, w, h);
   }
 
-  sideStoryImage() { return this.backgrounds.get("weatherStorm")!; }
+  sideStoryImage(chapter: SideChapter = 1) { return this.backgrounds.get(chapter === 2 ? "flip" : "weatherStorm")!; }
 
   cover(ctx: CanvasRenderingContext2D, name: Background, width: number, height: number) {
     const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);

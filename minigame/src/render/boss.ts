@@ -13,6 +13,7 @@ function bodyFrame(boss: Boss) {
     case "lotus_bell": return action === "wake" ? "awake" : action === "sleep" ? "sleep" : "attack";
     case "conch": return action === "intro" ? "body_idle" : "body_attack";
     case "gloom_cloud":
+    case "flip_beast":
     case "thunder_cloud": return action;
     case "bubble_whale": return action === "rest" ? "rest" : `move_${frame - 1}`;
     case "hourglass_camel": return `idle_${frame}`;
@@ -112,14 +113,15 @@ export function drawBossHealth(ctx: CanvasRenderingContext2D, art: Artwork, boss
   const x = DESIGN_WIDTH / 2;
   const y = 140;
   const scale = 0.76;
-  art.sprite(ctx, "ui_boss_hp_track", x, y, 410 * scale, 125 * scale, boss.flashing);
-  art.sprite(ctx, "ui_boss_hp_icon", x - 195 * scale, y, 61 * scale, 45 * scale, boss.flashing);
+  const prefix = boss.id === "flip_beast" ? "ui_side2_boss_hp" : "ui_boss_hp";
+  art.sprite(ctx, `${prefix}_track`, x, y, 410 * scale, 125 * scale, boss.flashing);
+  art.sprite(ctx, `${prefix}_icon`, x - 195 * scale, y, 61 * scale, 45 * scale, boss.flashing);
   if (boss.hp === 0) return;
   const start = x - 178 * scale;
   ctx.save();
   ctx.beginPath();
   ctx.rect(start, y - 22 * scale, 356 * scale * boss.hp / boss.maxHp, 44 * scale);
   ctx.clip();
-  art.sprite(ctx, "ui_boss_hp_fill", start, y, 356 * scale, 44 * scale, boss.flashing);
+  art.sprite(ctx, `${prefix}_fill`, start, y, 356 * scale, 44 * scale, boss.flashing);
   ctx.restore();
 }
