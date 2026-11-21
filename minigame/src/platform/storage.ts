@@ -4,6 +4,8 @@ import { restoreEndlessBest } from "../core/endlessProgress.ts";
 import type { EndlessBest } from "../core/endlessProgress.ts";
 import { restoreProgress } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
+import { restoreStarWallet } from "../core/starWallet.ts";
+import type { StarWallet } from "../core/starWallet.ts";
 import { restoreStorySeen } from "../core/story.ts";
 import type { StoryId } from "../core/story.ts";
 import type { Difficulty } from "../core/types.ts";
@@ -21,6 +23,24 @@ const CHARACTER_KEY = "character";
 const UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
 const STORY_SEEN_KEY = "storySeen";
 const ENDLESS_BEST_KEY = "endlessBest";
+const STAR_WALLET_KEY = "starWallet";
+
+export function loadStarWallet() {
+  try {
+    return restoreStarWallet(platform.getStorageSync(STAR_WALLET_KEY));
+  } catch (error) {
+    console.warn("读取星星钱包失败", error);
+    return restoreStarWallet(undefined);
+  }
+}
+
+export function saveStarWallet(wallet: StarWallet) {
+  try {
+    platform.setStorageSync(STAR_WALLET_KEY, wallet);
+  } catch (error) {
+    console.warn("保存星星钱包失败", error);
+  }
+}
 
 export function loadEndlessBest() {
   try {

@@ -535,6 +535,48 @@
     return "score_roll";
   }
 
+  // minigame/src/core/starWallet.ts
+  var WALLET_DAILY_CAP = 300;
+  function localWalletDay(date = /* @__PURE__ */ new Date()) {
+    const year = String(date.getFullYear()).padStart(4, "0");
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+  function isWalletDay(value) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = /* @__PURE__ */ new Date(`${value}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value);
+  }
+  function isStarCount(value) {
+    return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  }
+  function walletOnDay(wallet, day) {
+    return wallet.day === day ? wallet : { balance: wallet.balance, day, bankedToday: 0, adBonusToday: 0 };
+  }
+  function restoreStarWallet(saved, day = localWalletDay()) {
+    if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+      const { balance, day: savedDay, bankedToday, adBonusToday } = saved;
+      if (isStarCount(balance) && isWalletDay(savedDay) && isStarCount(bankedToday) && isStarCount(adBonusToday)) {
+        return walletOnDay({ balance, day: savedDay, bankedToday, adBonusToday: 0 }, day);
+      }
+    }
+    return { balance: 0, day, bankedToday: 0, adBonusToday: 0 };
+  }
+  function bankStars(saved, medals, day, firstClear = false) {
+    const current = walletOnDay(saved, day);
+    const cap = WALLET_DAILY_CAP + current.adBonusToday;
+    const allowance = firstClear ? medals : Math.max(0, cap - current.bankedToday);
+    const credited = Math.min(medals, allowance, Number.MAX_SAFE_INTEGER - current.balance);
+    const wallet = credited === 0 ? current : {
+      ...current,
+      balance: current.balance + credited,
+      bankedToday: current.bankedToday + (firstClear ? 0 : credited)
+    };
+    const receipt = { credited, full: !firstClear && wallet.bankedToday >= cap };
+    return { wallet, receipt };
+  }
+
   // minigame/src/core/story.ts
   var WORLD_STORIES = ["w1", "w2", "w3", "w4", "w5", "w6", "w7", "w8"];
   var STORY_IDS = ["intro", ...WORLD_STORIES, "end"];
@@ -3173,6 +3215,22 @@
   var UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
   var STORY_SEEN_KEY = "storySeen";
   var ENDLESS_BEST_KEY = "endlessBest";
+  var STAR_WALLET_KEY = "starWallet";
+  function loadStarWallet() {
+    try {
+      return restoreStarWallet(platform.getStorageSync(STAR_WALLET_KEY));
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u661F\u661F\u94B1\u5305\u5931\u8D25", error);
+      return restoreStarWallet(void 0);
+    }
+  }
+  function saveStarWallet(wallet) {
+    try {
+      platform.setStorageSync(STAR_WALLET_KEY, wallet);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u661F\u661F\u94B1\u5305\u5931\u8D25", error);
+    }
+  }
   function loadEndlessBest() {
     try {
       return restoreEndlessBest(platform.getStorageSync(ENDLESS_BEST_KEY));
@@ -7265,6 +7323,12 @@
     }
   }
 
+  // minigame/src/scenes/walletReceipt.ts
+  function walletReceiptText(receipt) {
+    if (!receipt.full) return `+${receipt.credited} \u5B58\u5165\u94B1\u5305`;
+    return receipt.credited ? `+${receipt.credited} \u5B58\u5165\u94B1\u5305 \xB7 \u4ECA\u65E5\u5DF2\u6EE1` : "\u4ECA\u65E5\u5DF2\u6EE1";
+  }
+
   // minigame/src/scenes/endlessResult.ts
   var CENTER2 = DESIGN_WIDTH / 2;
   var BUTTONS2 = [
@@ -7275,7 +7339,7 @@
     var _a6;
     return (_a6 = BUTTONS2.find((box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)) == null ? void 0 : _a6.action;
   }
-  function drawEndlessResult(ctx2, art2, result, newRecord, best, build = []) {
+  function drawEndlessResult(ctx2, art2, result, newRecord, best, build = [], walletReceipt2) {
     art2.panel(ctx2, 68, 255, 632, 525);
     text(ctx2, "\u65E0\u5C3D\u7ED3\u7B97", CENTER2, 323, 46);
     text(
@@ -7289,12 +7353,13 @@
     const stats = [
       { label: "\u5206\u6570", value: String(result.score), y: 437, size: 42 },
       { label: "\u9AD8\u5EA6", value: `${result.height} \u7C73`, y: 488, size: 32 },
-      { label: "\u661F\u661F", value: String(result.medals), y: 536, size: 32 }
+      { label: "\u661F\u661F", value: String(result.medals), y: walletReceipt2 ? 532 : 536, size: 32 }
     ];
     for (const { label, value, y, size } of stats) {
       text(ctx2, label, 222, y, 31);
       text(ctx2, value, 500, y, size);
     }
+    if (walletReceipt2) text(ctx2, walletReceiptText(walletReceipt2), 500, 561, 21, "#495678");
     text(ctx2, "\u672C\u5C40\u6784\u7B51", 222, 595, 26);
     if (build.length) {
       build.forEach((card, index) => drawPerkLayerIcon(ctx2, art2, card, 320 + index * 66, 589, 54));
@@ -8341,7 +8406,7 @@
     if (scheme === "drag") drawSensitivitySetting(ctx2, art2, TITLE_SENSITIVITY_Y, sensitivity);
   }
   function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false, view = DEFAULT_FX_VIEW, entrance = ENTRANCE.done) {
-    var _a6;
+    var _a6, _b6;
     const gameOverPop = scene2 === "gameover" ? panelPop(entrance) : null;
     if (gameOverPop && !gameOverPop.done) {
       ctx2.save();
@@ -8402,6 +8467,9 @@
       number(String(settlement.processScore), at(362, 396), 33);
       art2.sprite(ctx2, "txt_medal_bonus", 221, at(424, 462));
       number(`${settlement.shownMedals} \xD7 ${MEDAL_POINTS}`, at(424, 462), 33, settlement.shownMedals < settlement.medals);
+      if (clear.walletReceipt && settlement.shownMedals === settlement.medals) {
+        text(ctx2, walletReceiptText(clear.walletReceipt), (_b6 = layout == null ? void 0 : layout.valueX) != null ? _b6 : 522, at(453, 491), 21, "#495678");
+      }
       art2.sprite(ctx2, "txt_time_bonus", 221, at(486, 528));
       number(String(settlement.shownTimeBonus), at(486, 528), 33, settlement.shownTimeBonus > settlement.timeBonus);
       if (!rolling) {
@@ -8999,6 +9067,7 @@
   var _a, _b;
   var devBuild = ((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion) === "develop" || devKeyboard;
   var progress = loadProgress();
+  var starWallet = loadStarWallet();
   var characters = loadCharacters(progress);
   var characterIntro = loadCharacterIntro();
   var storySeen = loadStorySeen();
@@ -9033,6 +9102,7 @@
   var victoryStill = null;
   var stillCanvas = null;
   var resultFx = null;
+  var walletReceipt;
   var powerHint = null;
   var levelUp = createLevelUp();
   var entranceScene = null;
@@ -9210,17 +9280,29 @@
     if (scene === "playing" && ((_b6 = (_a6 = world == null ? void 0 : world.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.offers.length)) return "perkChoice";
     return scene === "playing" && (world == null ? void 0 : world.paused) ? "paused" : scene;
   }
+  function depositStars(medals, firstClear = false) {
+    const deposit = bankStars(starWallet, medals, localWalletDay(), firstClear);
+    if (deposit.wallet !== starWallet) {
+      starWallet = deposit.wallet;
+      saveStarWallet(starWallet);
+    }
+    return deposit.receipt;
+  }
   function finishLevel() {
     var _a6;
     if (scene !== "playing" || !world || world.result !== "clear" && world.result !== "gameover") return;
+    const endless = (_a6 = world.endless) == null ? void 0 : _a6.result;
+    walletReceipt = endless ? depositStars(endless.medals) : void 0;
     if (world.result === "clear" && world.settlement) {
+      const firstClear = !progress[level.id].cleared;
       resultFx = createResultFx(world.character);
       recordClear(progress, level.id, world.settlement);
       saveProgress(progress);
+      walletReceipt = depositStars(world.settlement.medals, firstClear);
       world.settlement.newFriend = unlockCharacter(characters, level.id);
       if (world.settlement.newFriend !== void 0) saveCharacters(characters);
     }
-    scene = ((_a6 = world.endless) == null ? void 0 : _a6.result) ? "endlessResult" : world.result;
+    scene = endless ? "endlessResult" : world.result;
     powerHint = null;
     controls.reset();
     accumulator = 0;
@@ -9262,7 +9344,8 @@
       settlement,
       continuation: clearContinuation(level.id, progress),
       friendLine: FRIEND_LINES[level.id],
-      fx: resultFx != null ? resultFx : void 0
+      fx: resultFx != null ? resultFx : void 0,
+      walletReceipt
     } : null;
   }
   function resumeWorldPage() {
@@ -9707,7 +9790,7 @@
         context.scale(pop.scale, pop.scale);
         context.translate(-DESIGN_WIDTH / 2, -517);
       }
-      drawEndlessResult(context, art, world.endless.result, newEndlessRecord, void 0, (_g = world.endless.perks) == null ? void 0 : _g.build);
+      drawEndlessResult(context, art, world.endless.result, newEndlessRecord, void 0, (_g = world.endless.perks) == null ? void 0 : _g.build, walletReceipt);
       if (!pop.done) context.restore();
     } else drawMenu(
       context,

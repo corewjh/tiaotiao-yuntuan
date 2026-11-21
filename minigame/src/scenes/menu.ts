@@ -3,6 +3,7 @@ import { FINAL_LEVEL_ID } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
 import { isScoreRolling, shownCrowns, visibleNewFriend } from "../core/score.ts";
 import type { Difficulty, Settlement } from "../core/types.ts";
+import type { WalletReceipt } from "../core/starWallet.ts";
 import type { ControlScheme } from "../input/controller.ts";
 import { DEFAULT_DRAG_SENSITIVITY } from "../input/drag.ts";
 import type { DragSensitivity } from "../input/drag.ts";
@@ -20,6 +21,7 @@ import type { FxViewport } from "../render/celebration.ts";
 import { soundSettingsActionAt } from "./soundSettings.ts";
 import type { SoundAction } from "./soundSettings.ts";
 import { PAUSE_TOUCH_SCALE } from "./endlessHud.ts";
+import { walletReceiptText } from "./walletReceipt.ts";
 
 export { PAUSE_BUBBLE, PAUSE_TOUCH_SCALE } from "./endlessHud.ts";
 
@@ -31,6 +33,7 @@ export interface ClearMenu {
   continuation: ClearContinuation;
   friendLine?: string;
   fx?: ResultFx;
+  walletReceipt?: WalletReceipt;
 }
 export type Action = "start" | "retry" | "title" | "music" | "pause" | "resume" | "skipSettlement"
   | "controls" | "closeControls" | "toggleControls" | "toggleAutoJump" | "toggleDifficulty"
@@ -362,6 +365,9 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     number(String(settlement.processScore), at(362, 396), 33);
     art.sprite(ctx, "txt_medal_bonus", 221, at(424, 462));
     number(`${settlement.shownMedals} × ${MEDAL_POINTS}`, at(424, 462), 33, settlement.shownMedals < settlement.medals);
+    if (clear.walletReceipt && settlement.shownMedals === settlement.medals) {
+      text(ctx, walletReceiptText(clear.walletReceipt), layout?.valueX ?? 522, at(453, 491), 21, "#495678");
+    }
     art.sprite(ctx, "txt_time_bonus", 221, at(486, 528));
     number(String(settlement.shownTimeBonus), at(486, 528), 33, settlement.shownTimeBonus > settlement.timeBonus);
     if (!rolling) {

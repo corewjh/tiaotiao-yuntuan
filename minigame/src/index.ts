@@ -5,6 +5,8 @@ import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
 import { canPlayEndless, newEndlessBest, nextEndlessSeed } from "./core/endlessProgress.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
 import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
+import { bankStars, localWalletDay } from "./core/starWallet.ts";
+import type { WalletReceipt } from "./core/starWallet.ts";
 import { FRIEND_LINES, advanceStory, beginStory, storiesBeforeLevel, storyAfterClear } from "./core/story.ts";
 import type { StoryId, StoryPlayback } from "./core/story.ts";
 import type { Difficulty, World } from "./core/types.ts";
@@ -14,8 +16,8 @@ import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
 import { loadStoryImage, playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
 import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadDragSensitivity, loadEndlessBest, loadProgress,
-  loadStorySeen, saveAutoDoubleJump, saveCharacters, saveControlScheme, saveDifficulty, saveDragSensitivity,
-  saveEndlessBest, saveProgress } from "./platform/storage.ts";
+  loadStarWallet, loadStorySeen, saveAutoDoubleJump, saveCharacters, saveControlScheme, saveDifficulty, saveDragSensitivity,
+  saveEndlessBest, saveProgress, saveStarWallet } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import type { KeyEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
@@ -60,6 +62,7 @@ const audio = createAudio();
 const devKeyboard = useDevKeyboard();
 const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
 const progress = loadProgress();
+let starWallet = loadStarWallet();
 const characters = loadCharacters(progress);
 const characterIntro = loadCharacterIntro();
 const storySeen = loadStorySeen();
@@ -89,6 +92,7 @@ let victory: Victory | null = null;
 let victoryStill: { canvas: HTMLCanvasElement; player: ReturnType<typeof drawWorld> } | null = null;
 let stillCanvas: HTMLCanvasElement | null = null;
 let resultFx: ResultFx | null = null;
+let walletReceipt: WalletReceipt | undefined;
 let powerHint: PowerHint | null = null;
 let levelUp = createLevelUp();
 // M2.8f F18/G4: render-time age of the visible scene; a tap jumps the entrance (never the cooldown).
@@ -252,16 +256,29 @@ function activeScene(): Scene {
   return scene === "playing" && world?.paused ? "paused" : scene;
 }
 
+function depositStars(medals: number, firstClear = false) {
+  const deposit = bankStars(starWallet, medals, localWalletDay(), firstClear);
+  if (deposit.wallet !== starWallet) {
+    starWallet = deposit.wallet;
+    saveStarWallet(starWallet);
+  }
+  return deposit.receipt;
+}
+
 function finishLevel() {
   if (scene !== "playing" || !world || (world.result !== "clear" && world.result !== "gameover")) return;
+  const endless = world.endless?.result;
+  walletReceipt = endless ? depositStars(endless.medals) : undefined;
   if (world.result === "clear" && world.settlement) {
+    const firstClear = !progress[level.id].cleared;
     resultFx = createResultFx(world.character);
     recordClear(progress, level.id, world.settlement);
     saveProgress(progress);
+    walletReceipt = depositStars(world.settlement.medals, firstClear);
     world.settlement.newFriend = unlockCharacter(characters, level.id);
     if (world.settlement.newFriend !== undefined) saveCharacters(characters);
   }
-  scene = world.endless?.result ? "endlessResult" : world.result;
+  scene = endless ? "endlessResult" : world.result;
   powerHint = null; // M2.8f G19: never carry a frozen banner or glow onto a result page.
   controls.reset();
   accumulator = 0;
@@ -302,7 +319,7 @@ function startEndless() {
 function clearMenu() {
   const settlement = world?.settlement;
   return settlement ? { settlement, continuation: clearContinuation(level.id, progress),
-    friendLine: FRIEND_LINES[level.id], fx: resultFx ?? undefined } : null;
+    friendLine: FRIEND_LINES[level.id], fx: resultFx ?? undefined, walletReceipt } : null;
 }
 
 function resumeWorldPage() {
@@ -708,7 +725,7 @@ function render(alpha: number) {
       context.save(); context.globalAlpha *= pop.alpha;
       context.translate(DESIGN_WIDTH / 2, 517); context.scale(pop.scale, pop.scale); context.translate(-DESIGN_WIDTH / 2, -517);
     }
-    drawEndlessResult(context, art, world.endless.result, newEndlessRecord, undefined, world.endless.perks?.build);
+    drawEndlessResult(context, art, world.endless.result, newEndlessRecord, undefined, world.endless.perks?.build, walletReceipt);
     if (!pop.done) context.restore();
   }
   else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,
