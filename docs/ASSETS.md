@@ -145,7 +145,7 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 | `bg_weather_storm.jpg` | 768 × 1024 紫灰风雷天空，风雷和 Boss 关共用 | 44,416 |
 | `atlas_boss_thunder_cloud.png` | 828 × 420，雷雨云三个动作、雨滴弹、小旋风及复用的主线血条 | 234,775 |
 | `atlas_boss_thunder_cloud.json` | 八帧矩形与锚点 | 1,629 |
-| `bgm_weather.mp3` | 原创 64 秒循环，立体声 44.1 kHz、128 kbps | 1,024,878 |
+| `bgm_weather.mp3` | Muse 原创合成 76.2 秒循环，立体声 44.1 kHz、128 kbps（2026-11-21 替换） | 1,220,066 |
 | `plat_thin.png` | 144 × 56，薄云及透明云絮 | 8,161 |
 
 试玩版薄云由内置 ImageGen 参考 `art/style/icon_1024.png` 生成。提示词见 `m31Weather.playtestThinCloud`。红边由 Canvas 在进入消融倒计时时绘制。
@@ -186,6 +186,6 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 | `bg_flip_sky.jpg` | 768 × 1024，天空云海 | 29,645 B |
 | `atlas_boss_flip_beast.png` | 720 × 410，翻云兽三个动作、云弹、翻转云和复用的血条 | 250,090 B |
 | `atlas_boss_flip_beast.json` | 八个矩形和锚点 | 786 B |
-| `bgm_flip.mp3` | 复用 `subpkg_bgm/bgm_night.mp3` | 1,281,088 B |
+| `bgm_flip.mp3` | Muse 原创合成 72.8 秒循环，立体声 44.1 kHz、128 kbps（2026-11-21 替换） | 1,164,896 B |
 
 `plat_flip` 以 144 × 48 的帧收录于图集。云弹帧为 128 × 108，三个 Boss 姿态分别为 236 × 224。血条像素和锚点复制自 `atlas_boss_shared`，运行时由外传 2 分包读取。

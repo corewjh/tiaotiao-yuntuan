@@ -51,8 +51,10 @@ test("Side 2 has its own generated atlas, sky, and matching music copy", () => {
     }
   }
   assert.equal(readFileSync(new URL("subpkg_side2/bg_flip_sky.jpg", root)).readUInt16BE(0), 0xffd8);
-  assert.deepEqual(readFileSync(new URL("subpkg_side2/bgm_flip.mp3", root)),
-    readFileSync(new URL("subpkg_bgm/bgm_night.mp3", root)));
+  // 2026-11-21: bgm_flip is its own track now, no longer a copy of bgm_night.
+  const flipBgm = readFileSync(new URL("subpkg_side2/bgm_flip.mp3", root));
+  assert.ok(flipBgm.length > 0 && flipBgm.length <= 1.5 * 1024 * 1024);
+  assert.ok(!flipBgm.equals(readFileSync(new URL("subpkg_bgm/bgm_night.mp3", root))));
 });
 
 test("the app retries Side 2 independently and preserves Side 1, campaign, and crown inventory on a first clear", async t => {
