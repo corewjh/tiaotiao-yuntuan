@@ -91,7 +91,7 @@
     rain: { sink: 1.2, recover: 0.3, maxDepth: 90 },
     sun: { exposureTicks: 51, meltTicks: 17 },
     wind: { interval: 120, duration: 40, warningTicks: 25, speed: 1.2 },
-    lightning: { interval: 150, warningTicks: 20, springTicks: 68, flickerTicks: 20 },
+    lightning: { interval: 75, warningTicks: 20, springTicks: 68, flickerTicks: 20 },
     bossRain: { minWait: 32, maxWait: 80, warningTicks: 16 }
   };
   var PATROL_SPEED = 1;
@@ -1933,6 +1933,7 @@
       this.melting = /* @__PURE__ */ new Map();
       this.strikes = /* @__PURE__ */ new Map();
       this.splash = null;
+      this.lightningTicks = 0;
       this.lastCloud = null;
       this.windOrigins = /* @__PURE__ */ new Map();
       this.options = options;
@@ -1967,13 +1968,13 @@
         this.melting.set(cloud, Math.min((_a6 = this.melting.get(cloud)) != null ? _a6 : meltTicks, meltTicks));
       }
     }
-    step(objects, camera, random) {
+    step(objects, camera, random, playerY = camera + VIEW) {
       this.tick++;
       const { mode } = this.options;
       if (mode === "rain") this.stepRain();
       if (mode === "sun") this.stepSun(objects, camera);
       if (mode === "wind" || mode === "windLightning") this.stepWind(objects);
-      if (mode === "lightning" || mode === "windLightning") this.stepLightning(objects, camera, random);
+      if (mode === "lightning" || mode === "windLightning") this.stepLightning(objects, camera, random, playerY);
     }
     stop() {
       var _a6;
@@ -2044,7 +2045,8 @@
         }
       }
     }
-    stepLightning(objects, camera, random) {
+    stepLightning(objects, camera, random, playerY) {
+      var _a6, _b6;
       const { interval, warningTicks, springTicks } = WEATHER.lightning;
       for (const [cloud, strikeAt] of this.strikes) {
         if (cloud.consumed || this.tick === strikeAt + springTicks) {
@@ -2058,9 +2060,22 @@
           cloud.sink = 0;
         }
       }
-      if (this.tick % interval !== 0) return;
-      const visible2 = objects.filter((cloud) => cloud.type === OBJECT.platform && this.eligible(cloud) && !this.strikes.has(cloud) && this.visible(cloud, camera));
-      if (visible2.length > 0) this.strikes.set(visible2[Math.floor(random() * visible2.length)], this.tick + warningTicks);
+      if (this.lightningTicks === 0 && playerY >= ((_a6 = this.options.lightningAboveY) != null ? _a6 : Infinity)) return;
+      if (++this.lightningTicks % interval !== 0 || playerY >= ((_b6 = this.options.lightningAboveY) != null ? _b6 : Infinity)) return;
+      const above = [], remaining = [];
+      for (const cloud of objects) {
+        if (cloud.type !== OBJECT.platform || !this.eligible(cloud) || this.strikes.has(cloud) || !this.visible(cloud, camera)) continue;
+        const pool = cloud.y >= playerY - VIEW && cloud.y < playerY ? above : remaining;
+        pool.push(cloud);
+      }
+      for (let i = 0; i < 2; i++) {
+        const pool = above.length ? above : remaining;
+        if (!pool.length) break;
+        const index = Math.floor(random() * pool.length);
+        this.strikes.set(pool[index], this.tick + warningTicks);
+        pool[index] = pool[pool.length - 1];
+        pool.pop();
+      }
     }
   };
 
@@ -2968,7 +2983,7 @@
         (_b6 = (_a6 = world2.weather) == null ? void 0 : _a6.rainClouds.get(obj)) == null ? void 0 : _b6.baseY
       );
     }
-    (_c = world2.weather) == null ? void 0 : _c.step(world2.objects, world2.camera, world2.random);
+    (_c = world2.weather) == null ? void 0 : _c.step(world2.objects, world2.camera, world2.random, p.y);
     if (entering && ++arena.frames > 1) world2.camera = Math.max(world2.cameraTop, world2.camera - ENTRY_CAMERA_STEP);
     if (!world2.endless && !finishing && !entering && world2.tick % TICKS_PER_SECOND === 0 && world2.seconds > 0) {
       world2.seconds--;

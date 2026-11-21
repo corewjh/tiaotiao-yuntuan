@@ -88,7 +88,7 @@ test("Thunder Cloud switches at one-third thresholds, clears prior weather, and 
   assert.equal(world.weather!.gust, null);
   assert.equal(cloud.x, 28);
   assert.equal(whirlwind.x, windX + 4);
-  advance(world, boss, 150);
+  advance(world, boss, 75);
   assert.equal(boss.projectiles.length, 0);
   assert.equal(world.weather!.strikes.size, 1);
   advance(world, boss, 20);

@@ -6,6 +6,7 @@ export type WeatherMode = "rain" | "sun" | "wind" | "lightning" | "windLightning
 export interface WeatherOptions {
   readonly mode: WeatherMode;
   // The opening screen can be excluded without changing its platform types.
+  readonly lightningAboveY?: number;
   readonly aboveY?: number;
 }
 
@@ -24,6 +25,7 @@ export class Weather {
   readonly melting = new Map<StageObject, number>();
   readonly strikes = new Map<StageObject, number>();
   splash: { x: number; y: number; tick: number } | null = null;
+  private lightningTicks = 0;
   private lastCloud: StageObject | null = null;
   private readonly windOrigins = new Map<StageObject, number>();
 
@@ -64,13 +66,13 @@ export class Weather {
     }
   }
 
-  step(objects: readonly StageObject[], camera: number, random: () => number) {
+  step(objects: readonly StageObject[], camera: number, random: () => number, playerY = camera + VIEW) {
     this.tick++;
     const { mode } = this.options;
     if (mode === "rain") this.stepRain();
     if (mode === "sun") this.stepSun(objects, camera);
     if (mode === "wind" || mode === "windLightning") this.stepWind(objects);
-    if (mode === "lightning" || mode === "windLightning") this.stepLightning(objects, camera, random);
+    if (mode === "lightning" || mode === "windLightning") this.stepLightning(objects, camera, random, playerY);
   }
 
   stop() {
@@ -146,7 +148,7 @@ export class Weather {
     }
   }
 
-  private stepLightning(objects: readonly StageObject[], camera: number, random: () => number) {
+  private stepLightning(objects: readonly StageObject[], camera: number, random: () => number, playerY: number) {
     const { interval, warningTicks, springTicks } = WEATHER.lightning;
     for (const [cloud, strikeAt] of this.strikes) {
       if (cloud.consumed || this.tick === strikeAt + springTicks) {
@@ -160,9 +162,22 @@ export class Weather {
         cloud.sink = 0;
       }
     }
-    if (this.tick % interval !== 0) return;
-    const visible = objects.filter(cloud => cloud.type === OBJECT.platform && this.eligible(cloud)
-      && !this.strikes.has(cloud) && this.visible(cloud, camera));
-    if (visible.length > 0) this.strikes.set(visible[Math.floor(random() * visible.length)], this.tick + warningTicks);
+    if (this.lightningTicks === 0 && playerY >= (this.options.lightningAboveY ?? Infinity)) return;
+    if (++this.lightningTicks % interval !== 0 || playerY >= (this.options.lightningAboveY ?? Infinity)) return;
+    const above: StageObject[] = [], remaining: StageObject[] = [];
+    for (const cloud of objects) {
+      if (cloud.type !== OBJECT.platform || !this.eligible(cloud) || this.strikes.has(cloud)
+          || !this.visible(cloud, camera)) continue;
+      const pool = cloud.y >= playerY - VIEW && cloud.y < playerY ? above : remaining;
+      pool.push(cloud);
+    }
+    for (let i = 0; i < 2; i++) {
+      const pool = above.length ? above : remaining;
+      if (!pool.length) break;
+      const index = Math.floor(random() * pool.length);
+      this.strikes.set(pool[index], this.tick + warningTicks);
+      pool[index] = pool[pool.length - 1];
+      pool.pop();
+    }
   }
 }

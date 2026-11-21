@@ -166,7 +166,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
     advanceObject(obj, world.camera, magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0,
       world.weather?.rainClouds.get(obj)?.baseY);
   }
-  world.weather?.step(world.objects, world.camera, world.random);
+  world.weather?.step(world.objects, world.camera, world.random, p.y);
   if (entering && ++arena.frames > 1) world.camera = Math.max(world.cameraTop, world.camera - ENTRY_CAMERA_STEP);
 
   if (!world.endless && !finishing && !entering && world.tick % TICKS_PER_SECOND === 0 && world.seconds > 0) {
