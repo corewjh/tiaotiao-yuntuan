@@ -59,7 +59,7 @@ export function drawWeather(ctx: CanvasRenderingContext2D, weather: Weather, cam
   }
   const gust = weather.gust;
   if (gust) {
-    const fade = gust.warning ? 1 - (WEATHER.wind.interval - tick % WEATHER.wind.interval) / WEATHER.wind.warningTicks : 1;
+    const fade = gust.warning ? 1 - (WEATHER.wind.interval - weather.tick % WEATHER.wind.interval - alpha) / WEATHER.wind.warningTicks : 1;
     const span = gust.warning ? 70 + fade * 220 : W + 100;
     const { direction } = gust;
     ctx.save();

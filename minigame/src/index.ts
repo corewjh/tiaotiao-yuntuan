@@ -29,7 +29,7 @@ import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, 
 import { loadSideProgress, loadSideUnlocked, saveSideProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import type { KeyEvent } from "./platform/wx.ts";
-import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
+import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH, weatherSky } from "./render/artwork.ts";
 import { drawJoystick, drawSky, drawWorld, HUD_RIGHT, text } from "./render/renderer.ts";
 import { drawEndlessEntry, drawStartingPerks, endlessEntryActionAt, startingPerkActionAt } from "./scenes/endlessEntry.ts";
 import { layoutEndlessHud, PAUSE_TOUCH_SCALE } from "./scenes/endlessHud.ts";
@@ -896,7 +896,7 @@ function render(alpha: number) {
       drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
     }
   } else {
-    art.cover(context, active === "clear" && sideLevel ? "weather" :
+    art.cover(context, active === "clear" && sideLevel ? weatherSky(sideLevel.stage) :
       active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
   }
   if (stage && powerHint && overlays.glow) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);

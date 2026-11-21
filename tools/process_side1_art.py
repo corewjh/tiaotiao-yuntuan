@@ -69,6 +69,17 @@ def pack_boss():
     (PACKAGE / f"{filename}.json").write_text(json.dumps(metadata, indent=2) + "\n")
 
 
+def pack_skies():
+    for source, output in (
+        ("rainSky", "bg_weather_sky.jpg"),
+        ("sunSky", "bg_weather_sun.jpg"),
+        ("stormSky", "bg_weather_storm.jpg"),
+    ):
+        art = Image.open(SOURCE / f"side1_playtest_{source}.png").convert("RGB")
+        sky = ImageOps.fit(art, (768, 1024), Image.Resampling.LANCZOS)
+        sky.save(PACKAGE / output, quality=88, optimize=True, progressive=False)
+
+
 if __name__ == "__main__":
-    commands = {"thin": pack_thin, "boss": pack_boss}
+    commands = {"thin": pack_thin, "boss": pack_boss, "skies": pack_skies}
     commands[sys.argv[1]]()

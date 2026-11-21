@@ -14,7 +14,7 @@ import type { Joystick } from "../input/joystick.ts";
 import { hudRectsOverlap, layoutEndlessHud, PERK_HUD_CELL } from "../scenes/endlessHud.ts";
 import type { EndlessHudLayout, HudRect } from "../scenes/endlessHud.ts";
 import type { Artwork, Tone } from "./artwork.ts";
-import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
+import { DESIGN_HEIGHT, DESIGN_WIDTH, weatherSky } from "./artwork.ts";
 import { drawBoss, drawBossHealth } from "./boss.ts";
 import { drawArenaSky } from "./arenaSky.ts";
 import { drawJumpTrail } from "./appearance.ts";
@@ -397,9 +397,7 @@ export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Read
   const scale = width / DESIGN_WIDTH;
   const tile = DESIGN_HEIGHT * scale;
   if (sideStage !== undefined) {
-    art.cover(ctx, "weather", width, height);
-    ctx.fillStyle = ["#4254902e", "#fff0a34a", "#75e3dc29", "#4a35633b"][sideStage - 1];
-    ctx.fillRect(0, 0, width, height);
+    art.cover(ctx, weatherSky(sideStage), width, height);
     drawArenaSky(ctx, world.arena, world.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
     return;
   }

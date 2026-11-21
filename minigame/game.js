@@ -6804,11 +6804,15 @@
   var DESIGN_WIDTH = 768;
   var DESIGN_HEIGHT = 1024;
   var ATLASES = [atlas_main_default, atlas_enemies_default, atlas_parallax_default, atlas_parallax_m2_default, atlas_ui_default, atlas_chars_default, atlas_fx_default, atlas_perks_default];
+  var WEATHER_SKIES = ["weather", "weatherSun", "weatherStorm"];
   var BACKGROUNDS = [...TONES, "title"];
   var BOSS_PACKAGE = "subpkg_boss";
   function backgroundTone(name) {
     var _a6;
     return (_a6 = TONES.find((tone) => tone === name)) != null ? _a6 : "morning";
+  }
+  function weatherSky(stage) {
+    return WEATHER_SKIES[Math.min(stage, 3) - 1];
   }
   function image(path, timeout = 0) {
     return new Promise((resolve, reject) => {
@@ -6875,13 +6879,12 @@
         })) {
           throw new Error("\u5916\u4F20 Boss \u56FE\u96C6\u4E0D\u5B8C\u6574");
         }
-        const [sky] = await Promise.all([
-          image(`${SIDE1_ROOT}/bg_weather_sky.jpg`, timeout),
+        await Promise.all([
+          ...["bg_weather_sky.jpg", "bg_weather_sun.jpg", "bg_weather_storm.jpg"].map(async (file, index) => this.backgrounds.set(WEATHER_SKIES[index], await image(`${SIDE1_ROOT}/${file}`, timeout))),
           this.loadAtlases(SIDE1_ROOT, [atlas, { image: "plat_thin.png", frames: {
             plat_thin: { rect: { x: 0, y: 0, w: 144, h: 56 }, anchor: { x: 72, y: 0 } }
           } }], timeout)
         ]);
-        this.backgrounds.set("weather", sky);
       }).catch((error) => {
         this.sideLoad = void 0;
         throw error;
@@ -6892,7 +6895,7 @@
       ctx2.drawImage(this.backgrounds.get(name), x, y, w, h);
     }
     sideStoryImage() {
-      return this.backgrounds.get("weather");
+      return this.backgrounds.get("weatherStorm");
     }
     cover(ctx2, name, width, height) {
       const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
@@ -7547,7 +7550,7 @@
     }
     const gust = weather.gust;
     if (gust) {
-      const fade = gust.warning ? 1 - (WEATHER.wind.interval - tick % WEATHER.wind.interval) / WEATHER.wind.warningTicks : 1;
+      const fade = gust.warning ? 1 - (WEATHER.wind.interval - weather.tick % WEATHER.wind.interval - alpha) / WEATHER.wind.warningTicks : 1;
       const span = gust.warning ? 70 + fade * 220 : DESIGN_WIDTH + 100;
       const { direction } = gust;
       ctx2.save();
@@ -8002,9 +8005,7 @@
     const scale = width / DESIGN_WIDTH;
     const tile = DESIGN_HEIGHT * scale;
     if (sideStage !== void 0) {
-      art2.cover(ctx2, "weather", width, height);
-      ctx2.fillStyle = ["#4254902e", "#fff0a34a", "#75e3dc29", "#4a35633b"][sideStage - 1];
-      ctx2.fillRect(0, 0, width, height);
+      art2.cover(ctx2, weatherSky(sideStage), width, height);
       drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
       return;
     }
@@ -11072,7 +11073,7 @@
         drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
       }
     } else {
-      art.cover(context, active === "clear" && sideLevel ? "weather" : active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
+      art.cover(context, active === "clear" && sideLevel ? weatherSky(sideLevel.stage) : active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
     }
     if (stage && powerHint && overlays.glow) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
     if (active === "paused" || active === "clear" || active === "gameover" || active === "endlessResult" || active === "perkChoice") {

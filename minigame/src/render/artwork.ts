@@ -24,13 +24,16 @@ export type Tone = typeof TONES[number];
 export const DESIGN_WIDTH = 768;
 export const DESIGN_HEIGHT = 1024;
 const ATLASES: Atlas[] = [main, enemies, parallax, parallaxM2, ui, characters, fx, perks];
-type Background = Tone | "title" | "weather";
+const WEATHER_SKIES = ["weather", "weatherSun", "weatherStorm"] as const;
+type Background = Tone | "title" | typeof WEATHER_SKIES[number];
 const BACKGROUNDS: Background[] = [...TONES, "title"];
 const BOSS_PACKAGE = "subpkg_boss";
 
 export function backgroundTone(name: string): Tone {
   return TONES.find(tone => tone === name) ?? "morning";
 }
+
+export function weatherSky(stage: number) { return WEATHER_SKIES[Math.min(stage, 3) - 1]; }
 
 function image(path: string, timeout = 0): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -92,13 +95,13 @@ export class Artwork {
       if (!["idle", "attack", "hurt"].every(pose => atlas.frames?.[`boss_thunder_cloud_${pose}`]?.rect)) {
         throw new Error("外传 Boss 图集不完整");
       }
-      const [sky] = await Promise.all([
-        image(`${SIDE1_ROOT}/bg_weather_sky.jpg`, timeout),
+      await Promise.all([
+        ...["bg_weather_sky.jpg", "bg_weather_sun.jpg", "bg_weather_storm.jpg"].map(async (file, index) =>
+          this.backgrounds.set(WEATHER_SKIES[index], await image(`${SIDE1_ROOT}/${file}`, timeout))),
         this.loadAtlases(SIDE1_ROOT, [atlas, { image: "plat_thin.png", frames: {
           plat_thin: { rect: { x: 0, y: 0, w: 144, h: 56 }, anchor: { x: 72, y: 0 } },
         } }], timeout),
       ]);
-      this.backgrounds.set("weather", sky);
     }).catch((error: unknown) => {
       this.sideLoad = undefined;
       throw error;
@@ -110,7 +113,7 @@ export class Artwork {
     ctx.drawImage(this.backgrounds.get(name)!, x, y, w, h);
   }
 
-  sideStoryImage() { return this.backgrounds.get("weather")!; }
+  sideStoryImage() { return this.backgrounds.get("weatherStorm")!; }
 
   cover(ctx: CanvasRenderingContext2D, name: Background, width: number, height: number) {
     const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
