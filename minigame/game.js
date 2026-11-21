@@ -697,7 +697,7 @@
   }
 
   // minigame/src/core/starWallet.ts
-  var WALLET_DAILY_CAP = 600;
+  var WALLET_DAILY_CAP = 400;
   function localWalletDay(date = /* @__PURE__ */ new Date()) {
     const year = String(date.getFullYear()).padStart(4, "0");
     const month = String(date.getMonth() + 1).padStart(2, "0");

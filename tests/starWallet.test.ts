@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bankStars, localWalletDay, restoreStarWallet, WALLET_DAILY_CAP } from "../minigame/src/core/starWallet.ts";
+import { bankStars, localWalletDay, restoreStarWallet, WALLET_AD_BONUS, WALLET_DAILY_AD_LIMIT,
+  WALLET_DAILY_CAP } from "../minigame/src/core/starWallet.ts";
 
 const day = "2026-11-21";
 const tomorrow = "2026-11-22";
 const empty = restoreStarWallet(undefined, day);
-const reservedAdBonus = 200;
+const reservedAdBonus = WALLET_AD_BONUS;
 
 test("the wallet uses local calendar dates and resets both daily counters at midnight", () => {
   assert.equal(localWalletDay(new Date(2026, 0, 2, 23, 59)), "2026-01-02");
@@ -26,6 +27,24 @@ test("campaign replays and endless settlements share the daily cap, including a 
   const denied = bankStars(partial.wallet, 90, day);
   assert.equal(denied.wallet, partial.wallet);
   assert.deepEqual(denied.receipt, { credited: 0, full: true });
+});
+
+test("the base daily cap is 400 and the reserved two ads raise it to 700", () => {
+  const base = bankStars(empty, 500, day);
+  assert.deepEqual(base.wallet, { ...empty, balance: 400, bankedToday: 400 });
+  assert.deepEqual(base.receipt, { credited: 400, full: true });
+
+  assert.equal(WALLET_AD_BONUS, 150);
+  assert.equal(WALLET_DAILY_AD_LIMIT, 2);
+  const withBonus = { ...base.wallet, adBonusToday: WALLET_AD_BONUS * WALLET_DAILY_AD_LIMIT };
+  const boosted = bankStars(withBonus, 500, day);
+  assert.deepEqual(boosted.wallet, { ...withBonus, balance: 700, bankedToday: 700 });
+  assert.deepEqual(boosted.receipt, { credited: 300, full: true });
+
+  const previouslyFull = { ...empty, balance: 650, bankedToday: 600 };
+  const legacy = bankStars(restoreStarWallet(previouslyFull, day), 50, day);
+  assert.deepEqual(legacy.wallet, previouslyFull);
+  assert.deepEqual(legacy.receipt, { credited: 0, full: true });
 });
 
 test("first clears still bank every star after the daily cap and consume no allowance", () => {
