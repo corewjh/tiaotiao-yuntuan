@@ -34,6 +34,7 @@ export interface ClearMenu {
   friendLine?: string;
   fx?: ResultFx;
   walletReceipt?: WalletReceipt;
+  crownMilestoneNotice?: string;
 }
 export type Action = "start" | "retry" | "title" | "music" | "pause" | "resume" | "skipSettlement"
   | "controls" | "closeControls" | "toggleControls" | "toggleAutoJump" | "toggleDifficulty"
@@ -363,6 +364,9 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
       : text(ctx, label, 522, y, size);
     art.sprite(ctx, "txt_process_score", 221, at(362, 396));
     number(String(settlement.processScore), at(362, 396), 33);
+    if (clear.crownMilestoneNotice && (clear.fx ? resultCrownsReady(clear.fx, settlement) : !rolling)) {
+      text(ctx, clear.crownMilestoneNotice, CENTER, at(393, 429), 22, "#8d511e");
+    }
     art.sprite(ctx, "txt_medal_bonus", 221, at(424, 462));
     number(`${settlement.shownMedals} × ${MEDAL_POINTS}`, at(424, 462), 33, settlement.shownMedals < settlement.medals);
     if (clear.walletReceipt && settlement.shownMedals === settlement.medals) {

@@ -24,6 +24,25 @@ const UNLOCKED_CHARACTERS_KEY = "unlockedCharacters";
 const STORY_SEEN_KEY = "storySeen";
 const ENDLESS_BEST_KEY = "endlessBest";
 const STAR_WALLET_KEY = "starWallet";
+const SHOP_OWNED_KEY = "shopOwned";
+
+export function loadShopOwned(): string[] {
+  try {
+    const saved = platform.getStorageSync(SHOP_OWNED_KEY);
+    return Array.isArray(saved) ? [...new Set(saved.filter((id): id is string => typeof id === "string" && id !== ""))] : [];
+  } catch (error) {
+    console.warn("读取商店外观存档失败", error);
+    return [];
+  }
+}
+
+export function saveShopOwned(owned: readonly string[]) {
+  try {
+    platform.setStorageSync(SHOP_OWNED_KEY, owned);
+  } catch (error) {
+    console.warn("保存商店外观存档失败", error);
+  }
+}
 
 export function loadStarWallet() {
   try {

@@ -353,6 +353,20 @@
     return entry.character;
   }
 
+  // minigame/src/core/crownMilestones.ts
+  var CROWN_MILESTONES = [
+    { crowns: 10, id: "crown-frame", label: "\u738B\u51A0\u5934\u50CF\u6846" },
+    { crowns: 30, id: "crown-trail", label: "\u738B\u51A0\u62D6\u5C3E" },
+    { crowns: 50, id: "crown-cloud", label: "\u738B\u51A0\u8E0F\u677F\u4E91" },
+    { crowns: 72, id: "crown-palette", label: "\u738B\u51A0\u914D\u8272" }
+  ];
+  function grantCrownMilestones(progress2, owned) {
+    const total = Object.values(progress2).reduce((sum, entry) => sum + entry.bestCrowns, 0);
+    const grants = CROWN_MILESTONES.filter((reward) => total >= reward.crowns && !owned.includes(reward.id));
+    owned.push(...grants.map((reward) => reward.id));
+    return grants;
+  }
+
   // minigame/src/core/endlessProgress.ts
   function canPlayEndless(progress2) {
     var _a6;
@@ -3216,6 +3230,23 @@
   var STORY_SEEN_KEY = "storySeen";
   var ENDLESS_BEST_KEY = "endlessBest";
   var STAR_WALLET_KEY = "starWallet";
+  var SHOP_OWNED_KEY = "shopOwned";
+  function loadShopOwned() {
+    try {
+      const saved = platform.getStorageSync(SHOP_OWNED_KEY);
+      return Array.isArray(saved) ? [...new Set(saved.filter((id) => typeof id === "string" && id !== ""))] : [];
+    } catch (error) {
+      console.warn("\u8BFB\u53D6\u5546\u5E97\u5916\u89C2\u5B58\u6863\u5931\u8D25", error);
+      return [];
+    }
+  }
+  function saveShopOwned(owned) {
+    try {
+      platform.setStorageSync(SHOP_OWNED_KEY, owned);
+    } catch (error) {
+      console.warn("\u4FDD\u5B58\u5546\u5E97\u5916\u89C2\u5B58\u6863\u5931\u8D25", error);
+    }
+  }
   function loadStarWallet() {
     try {
       return restoreStarWallet(platform.getStorageSync(STAR_WALLET_KEY));
@@ -8465,6 +8496,9 @@
       const number = (label, y, size, active = false) => layout ? drawResultNumber(ctx2, label, y, size, layout, active && fx ? rollPulse(fx.time) : 1, active ? ROLL_COLOR : void 0) : text(ctx2, label, 522, y, size);
       art2.sprite(ctx2, "txt_process_score", 221, at(362, 396));
       number(String(settlement.processScore), at(362, 396), 33);
+      if (clear.crownMilestoneNotice && (clear.fx ? resultCrownsReady(clear.fx, settlement) : !rolling)) {
+        text(ctx2, clear.crownMilestoneNotice, CENTER4, at(393, 429), 22, "#8d511e");
+      }
       art2.sprite(ctx2, "txt_medal_bonus", 221, at(424, 462));
       number(`${settlement.shownMedals} \xD7 ${MEDAL_POINTS}`, at(424, 462), 33, settlement.shownMedals < settlement.medals);
       if (clear.walletReceipt && settlement.shownMedals === settlement.medals) {
@@ -9067,6 +9101,8 @@
   var _a, _b;
   var devBuild = ((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion) === "develop" || devKeyboard;
   var progress = loadProgress();
+  var shopOwned = loadShopOwned();
+  if (grantCrownMilestones(progress, shopOwned).length) saveShopOwned(shopOwned);
   var starWallet = loadStarWallet();
   var characters = loadCharacters(progress);
   var characterIntro = loadCharacterIntro();
@@ -9103,6 +9139,7 @@
   var stillCanvas = null;
   var resultFx = null;
   var walletReceipt;
+  var crownMilestoneNotice;
   var powerHint = null;
   var levelUp = createLevelUp();
   var entranceScene = null;
@@ -9293,12 +9330,18 @@
     if (scene !== "playing" || !world || world.result !== "clear" && world.result !== "gameover") return;
     const endless = (_a6 = world.endless) == null ? void 0 : _a6.result;
     walletReceipt = endless ? depositStars(endless.medals) : void 0;
+    crownMilestoneNotice = void 0;
     if (world.result === "clear" && world.settlement) {
       const firstClear = !progress[level.id].cleared;
       resultFx = createResultFx(world.character);
       recordClear(progress, level.id, world.settlement);
       saveProgress(progress);
       walletReceipt = depositStars(world.settlement.medals, firstClear);
+      const milestones = grantCrownMilestones(progress, shopOwned);
+      if (milestones.length) {
+        saveShopOwned(shopOwned);
+        crownMilestoneNotice = milestones.map((reward) => `\u7D2F\u8BA1 ${reward.crowns} \u9876\u738B\u51A0 \xB7 \u83B7\u5F97${reward.label}`).join("\u3001");
+      }
       world.settlement.newFriend = unlockCharacter(characters, level.id);
       if (world.settlement.newFriend !== void 0) saveCharacters(characters);
     }
@@ -9345,7 +9388,8 @@
       continuation: clearContinuation(level.id, progress),
       friendLine: FRIEND_LINES[level.id],
       fx: resultFx != null ? resultFx : void 0,
-      walletReceipt
+      walletReceipt,
+      crownMilestoneNotice
     } : null;
   }
   function resumeWorldPage() {

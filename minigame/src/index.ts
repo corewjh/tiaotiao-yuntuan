@@ -2,6 +2,7 @@ import { LEVELS } from "./core/levels.ts";
 import { BOSS_ORDER } from "./core/boss/animation.ts";
 import { selectCharacter, unlockCharacter } from "./core/characterProgress.ts";
 import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
+import { grantCrownMilestones } from "./core/crownMilestones.ts";
 import { canPlayEndless, newEndlessBest, nextEndlessSeed } from "./core/endlessProgress.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
 import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
@@ -16,8 +17,8 @@ import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
 import { loadStoryImage, playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
 import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadDragSensitivity, loadEndlessBest, loadProgress,
-  loadStarWallet, loadStorySeen, saveAutoDoubleJump, saveCharacters, saveControlScheme, saveDifficulty, saveDragSensitivity,
-  saveEndlessBest, saveProgress, saveStarWallet } from "./platform/storage.ts";
+  loadShopOwned, loadStarWallet, loadStorySeen, saveAutoDoubleJump, saveCharacters, saveControlScheme, saveDifficulty,
+  saveDragSensitivity, saveEndlessBest, saveProgress, saveShopOwned, saveStarWallet } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import type { KeyEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
@@ -62,6 +63,8 @@ const audio = createAudio();
 const devKeyboard = useDevKeyboard();
 const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
 const progress = loadProgress();
+const shopOwned = loadShopOwned();
+if (grantCrownMilestones(progress, shopOwned).length) saveShopOwned(shopOwned);
 let starWallet = loadStarWallet();
 const characters = loadCharacters(progress);
 const characterIntro = loadCharacterIntro();
@@ -93,6 +96,7 @@ let victoryStill: { canvas: HTMLCanvasElement; player: ReturnType<typeof drawWor
 let stillCanvas: HTMLCanvasElement | null = null;
 let resultFx: ResultFx | null = null;
 let walletReceipt: WalletReceipt | undefined;
+let crownMilestoneNotice: string | undefined;
 let powerHint: PowerHint | null = null;
 let levelUp = createLevelUp();
 // M2.8f F18/G4: render-time age of the visible scene; a tap jumps the entrance (never the cooldown).
@@ -269,12 +273,18 @@ function finishLevel() {
   if (scene !== "playing" || !world || (world.result !== "clear" && world.result !== "gameover")) return;
   const endless = world.endless?.result;
   walletReceipt = endless ? depositStars(endless.medals) : undefined;
+  crownMilestoneNotice = undefined;
   if (world.result === "clear" && world.settlement) {
     const firstClear = !progress[level.id].cleared;
     resultFx = createResultFx(world.character);
     recordClear(progress, level.id, world.settlement);
     saveProgress(progress);
     walletReceipt = depositStars(world.settlement.medals, firstClear);
+    const milestones = grantCrownMilestones(progress, shopOwned);
+    if (milestones.length) {
+      saveShopOwned(shopOwned);
+      crownMilestoneNotice = milestones.map(reward => `累计 ${reward.crowns} 顶王冠 · 获得${reward.label}`).join("、");
+    }
     world.settlement.newFriend = unlockCharacter(characters, level.id);
     if (world.settlement.newFriend !== undefined) saveCharacters(characters);
   }
@@ -319,7 +329,7 @@ function startEndless() {
 function clearMenu() {
   const settlement = world?.settlement;
   return settlement ? { settlement, continuation: clearContinuation(level.id, progress),
-    friendLine: FRIEND_LINES[level.id], fx: resultFx ?? undefined, walletReceipt } : null;
+    friendLine: FRIEND_LINES[level.id], fx: resultFx ?? undefined, walletReceipt, crownMilestoneNotice } : null;
 }
 
 function resumeWorldPage() {
