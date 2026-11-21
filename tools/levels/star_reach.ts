@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 import { CAMERA_LINE, CHARACTER, CHECKPOINT_CAMERA_LINE, COAST_DECAY, COAST_INTERVAL, DEATH_MARGIN, GRAVITY, JUMP,
   LAND_BASE, LAND_WINDOW, MARKER, OBJECT, ORIGINAL_HEIGHT, PLATFORM_OFFSET, RUN, UNDERSIDE_BUFFER, VIEW, WALK }
   from "../../minigame/src/core/constants.ts";
-import { objectBox } from "../../minigame/src/core/objects.ts";
+import { isPlatform, objectBox } from "../../minigame/src/core/objects.ts";
 import { playerBox, playerDamageBox, spawnPlayer, startBounce, stepPlayer } from "../../minigame/src/core/player.ts";
 import { NO_INPUT } from "../../minigame/src/core/types.ts";
 import type { LevelRows } from "../../minigame/src/core/types.ts";
@@ -28,7 +28,7 @@ interface Geom { row: number; x: number; y: number; type: number; param: number;
 interface Source { row: number; phase: number; spawn: boolean; incoming: bigint[]; done: bigint[]; queued: boolean }
 export interface ReachLevel { id: number; rows: LevelRows }
 export interface StarReach { row: number; x: number; y: number; modes: Mode[] }
-export interface ReachReport { id: number; total: number; reachable: number; unreachable: number[][]; stars: StarReach[]; platforms: number[]; boosts: number[]; sources: number }
+export interface ReachReport { id: number; total: number; reachable: number; unreachable: number[][]; stars: StarReach[]; platforms: number[]; boosts: number[]; sources: number; goalReachable: boolean }
 const WIDTH = VIEW + 1, SPEEDS = RUN * 2 + 1;
 const ALL = (1n << BigInt(WIDTH)) - 1n, EDGES = 1n | (1n << BigInt(VIEW)), INNER = ALL ^ EDGES;
 const empty = () => Array<bigint>(SPEEDS).fill(0n);
@@ -107,9 +107,9 @@ export function auditLevel(level: ReachLevel, options: AuditOptions = {}): Reach
   const follow = (camera: number, feet: number) => Math.max(cameraTop, Math.min(camera, feet - VIEW * CAMERA_LINE));
   const gone = (objectY: number, camera: number) => cameraModel && discarded(objectY, camera);
   const geometry: Geom[] = level.rows.map(([x, y, type, param], row) => ({ row, x, y, type, param }))
-    .filter(obj => obj.type <= OBJECT.boost || obj.type === OBJECT.medal)
+    .filter(obj => isPlatform(obj.type) || obj.type === OBJECT.boost || obj.type === OBJECT.medal)
     .map(obj => ({ ...obj, ...objectBox(obj.type), masks: new Map() }));
-  const terrain = geometry.filter(obj => obj.type <= OBJECT.boost), stars = geometry.filter(obj => obj.type === OBJECT.medal);
+  const terrain = geometry.filter(obj => obj.type !== OBJECT.medal), stars = geometry.filter(obj => obj.type === OBJECT.medal);
   const terrainY = new Map<number, Geom[]>(), starY = new Map<number, Geom[]>();
   for (const obj of terrain) terrainY.set(obj.y, [...terrainY.get(obj.y) ?? [], obj]);
   for (const obj of stars) starY.set(obj.y, [...starY.get(obj.y) ?? [], obj]);
@@ -119,6 +119,7 @@ export function auditLevel(level: ReachLevel, options: AuditOptions = {}): Reach
   const goal = Math.min(...terrain.filter(obj => obj.param === MARKER.goal).map(obj => obj.y));
   const nodes = new Map<string, Source>(), queue: Source[] = [], modes = new Map<number, Set<Mode>>();
   const landed = new Set<number>(), boosted = new Set<number>();
+  let goalReachable = false;
   function add(obj: Geom, phase: number, states: readonly bigint[], spawn = false) {
     if (!union(states) || obj.param === MARKER.goal) return;
     const key = `${obj.row}:${phase}:${spawn}`, source = nodes.get(key)
@@ -178,7 +179,7 @@ export function auditLevel(level: ReachLevel, options: AuditOptions = {}): Reach
         for (const target of candidates) {
           if (gone(target.y, camera)) continue;
           let hitMask = 0n, destination = false;
-          if (f.state === "fall" && target.type <= OBJECT.spring) {
+          if (f.state === "fall" && isPlatform(target.type)) {
             hitMask = mask(target, quarter); destination = true;
           } else if (f.rising && target.type === OBJECT.boost && head > target.y - UNDERSIDE_BUFFER && head < target.y + target.height) {
             hitMask = mask(target, quarter); destination = true;
@@ -195,6 +196,7 @@ export function auditLevel(level: ReachLevel, options: AuditOptions = {}): Reach
           states = states.map(bits => bits & ~hitMask);
         }
         const bits = union(states);
+        if (bits && y < goal) goalReachable = true;
         if (bits && (f.rising || f.state === "fall")) collect(bits, y, f.height, f.width >> 1,
           f.rising, kind === "rise" ? f.doubled ? "double" : "ordinary" : kind, camera);
         camera = follow(camera, y);
@@ -205,7 +207,7 @@ export function auditLevel(level: ReachLevel, options: AuditOptions = {}): Reach
   const entries = stars.map(star => ({ row: star.row, x: star.x, y: star.y, modes: [...modes.get(star.row) ?? []].sort() }));
   return { id: level.id, total: stars.length, reachable: entries.filter(star => star.modes.length).length,
     unreachable: entries.filter(star => !star.modes.length).map(star => [star.x, star.y]), stars: entries,
-    platforms: [...landed].sort((a, b) => a - b), boosts: [...boosted].sort((a, b) => a - b), sources: nodes.size };
+    platforms: [...landed].sort((a, b) => a - b), boosts: [...boosted].sort((a, b) => a - b), sources: nodes.size, goalReachable };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
