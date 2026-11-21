@@ -4,6 +4,7 @@ import type { Boss } from "./boss/boss.ts";
 import type { LevelSession } from "./session.ts";
 import type { EndlessRun } from "./endlessRun.ts";
 import type { RunModifiers } from "./runModifiers.ts";
+import type { Weather } from "./weather.ts";
 
 export type JumpDirection = "L" | "M" | "R";
 export type Difficulty = keyof typeof DIFFICULTY;
@@ -46,6 +47,7 @@ export interface StageObject {
   type: number;
   param: number;
   startX: number;
+  patrolX?: number;
   x: number;
   y: number;
   px: number;
@@ -103,6 +105,7 @@ export interface Settlement {
 
 export interface World {
   endless: EndlessRun | null;
+  weather: Weather | null;
   modifiers: RunModifiers;
   difficulty: Difficulty;
   readonly session: LevelSession;

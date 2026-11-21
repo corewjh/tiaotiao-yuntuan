@@ -63,14 +63,16 @@
     orb: 9,
     firstEnemy: 10,
     lastEnemy: 16,
-    finishFlag: 17
+    finishFlag: 17,
+    thinCloud: 19
   };
   var MARKER = { start: -1, checkpoint: -2, upperCheckpoint: -3, autoRise: -4, goal: -5 };
+  var CLOUD_BOX_PIXELS = [46, 18];
   var OBJECT_BOX_PIXELS = {
-    0: [46, 18],
+    0: CLOUD_BOX_PIXELS,
     1: [46, 18],
     2: [46, 18],
-    3: [46, 18],
+    3: CLOUD_BOX_PIXELS,
     4: [67, 20],
     5: [70, 20],
     7: [21, 21],
@@ -82,7 +84,14 @@
     14: [26, 52],
     15: [32, 37],
     16: [31, 47],
-    17: [56, 68]
+    17: [56, 68],
+    [OBJECT.thinCloud]: CLOUD_BOX_PIXELS
+  };
+  var WEATHER = {
+    rain: { sink: 0.6, recover: 0.3, maxDepth: 60 },
+    sun: { meltTicks: 17 },
+    wind: { interval: 120, duration: 40, warningTicks: 25, speed: 1.2 },
+    lightning: { interval: 150, warningTicks: 20, springTicks: 150 }
   };
   var PATROL_SPEED = 1;
   var PATROL_ABOVE_PX = 65;
@@ -757,7 +766,7 @@
   }
 
   // minigame/src/core/objects.ts
-  var isPlatform = (type) => type >= OBJECT.platform && type <= OBJECT.spring;
+  var isPlatform = (type) => type >= OBJECT.platform && type <= OBJECT.spring || type === OBJECT.thinCloud;
   var isEnemy = (type) => type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy;
   function objectBox(type) {
     const [width, height] = OBJECT_BOX_PIXELS[type];
@@ -795,6 +804,7 @@
     return rows.filter(([, , type]) => type === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[type] !== void 0).map(([x, y, type, param]) => createObject(x, y, type, param));
   }
   function advanceObject(obj, camera, bottomMargin = 0) {
+    var _a6;
     obj.px = obj.x;
     obj.py = obj.y;
     if (obj.consumed) return;
@@ -818,9 +828,12 @@
     if (screenY2 < -OBJECT_BOX_PIXELS[obj.type][1] - PATROL_ABOVE_PX) return;
     obj.age++;
     if (obj.param <= 0 || !isPlatform(obj.type) && !isEnemy(obj.type)) return;
-    obj.x += obj.direction * PATROL_SPEED;
-    if (obj.x > Math.max(obj.param, obj.startX)) obj.direction = -1;
-    else if (obj.x < Math.min(obj.param, obj.startX)) obj.direction = 1;
+    const step = obj.direction * PATROL_SPEED;
+    const patrolX = ((_a6 = obj.patrolX) != null ? _a6 : obj.x) + step;
+    if (obj.patrolX !== void 0) obj.patrolX = patrolX;
+    obj.x += step;
+    if (patrolX > Math.max(obj.param, obj.startX)) obj.direction = -1;
+    else if (patrolX < Math.min(obj.param, obj.startX)) obj.direction = 1;
   }
 
   // minigame/src/core/runModifiers.ts
@@ -1044,7 +1057,7 @@
     world2.sounds.push("medal_scatter");
   }
   function land(world2, obj) {
-    var _a6, _b6, _c, _d, _e;
+    var _a6, _b6, _c, _d, _e, _f;
     const p = world2.player;
     if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
       if (!world2.endless) {
@@ -1073,7 +1086,8 @@
       world2.sounds.push("vanish");
     }
     if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
-    if (world2.result === "finishing" || ((_e = (_d = world2.arena) == null ? void 0 : _d.boss) == null ? void 0 : _e.hp) === 0) {
+    (_d = world2.weather) == null ? void 0 : _d.land(obj);
+    if (world2.result === "finishing" || ((_f = (_e = world2.arena) == null ? void 0 : _e.boss) == null ? void 0 : _f.hp) === 0) {
       p.y = obj.y + FINISH_LAND_OFFSET;
       p.vx = p.vy = p.coast = 0;
       p.age = 0;
@@ -1862,6 +1876,119 @@
     }
   };
 
+  // minigame/src/core/weather.ts
+  var Weather = class {
+    constructor(options) {
+      this.tick = 0;
+      this.gust = null;
+      this.rainClouds = /* @__PURE__ */ new Map();
+      this.melting = /* @__PURE__ */ new Map();
+      this.strikes = /* @__PURE__ */ new Map();
+      this.lastCloud = null;
+      this.options = options;
+    }
+    eligible(cloud) {
+      var _a6;
+      return !cloud.consumed && cloud.param >= 0 && cloud.y <= ((_a6 = this.options.aboveY) != null ? _a6 : Infinity);
+    }
+    shaded(cloud) {
+      var _a6, _b6;
+      const { width, height } = objectBox(cloud.type);
+      const x = cloud.x + width / 2, y = cloud.y + height / 2;
+      return (_b6 = (_a6 = this.options.shade) == null ? void 0 : _a6.some((area) => x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height)) != null ? _b6 : false;
+    }
+    land(cloud) {
+      if (this.options.mode === "rain") {
+        if (this.rainClouds.has(cloud)) {
+          this.lastCloud = cloud;
+        } else if (cloud.type === OBJECT.platform && this.eligible(cloud)) {
+          this.lastCloud = cloud;
+          this.rainClouds.set(cloud, { baseY: cloud.y, depth: 0 });
+        } else {
+          this.lastCloud = null;
+        }
+      } else if (this.options.mode === "sun" && cloud.type === OBJECT.thinCloud && this.eligible(cloud) && !this.melting.has(cloud) && !this.shaded(cloud)) {
+        this.melting.set(cloud, WEATHER.sun.meltTicks);
+      }
+    }
+    step(objects, camera, random) {
+      this.tick++;
+      const { mode } = this.options;
+      if (mode === "rain") this.stepRain();
+      if (mode === "sun") this.stepSun();
+      if (mode === "wind" || mode === "windLightning") this.stepWind(objects);
+      if (mode === "lightning" || mode === "windLightning") this.stepLightning(objects, camera, random);
+    }
+    stepRain() {
+      const { sink, recover, maxDepth } = WEATHER.rain;
+      for (const [cloud, rain] of this.rainClouds) {
+        if (cloud.consumed) {
+          this.rainClouds.delete(cloud);
+          if (this.lastCloud === cloud) this.lastCloud = null;
+          continue;
+        }
+        const change = cloud === this.lastCloud ? sink : -recover;
+        rain.depth = Math.max(0, Math.min(maxDepth, Math.round((rain.depth + change) * 10) / 10));
+        cloud.y = rain.baseY + rain.depth;
+        if (rain.depth === 0) this.rainClouds.delete(cloud);
+      }
+    }
+    stepSun() {
+      for (const [cloud, remaining] of this.melting) {
+        if (cloud.consumed) {
+          this.melting.delete(cloud);
+        } else if (!this.shaded(cloud)) {
+          if (remaining === 1) {
+            cloud.consumed = true;
+            this.melting.delete(cloud);
+          } else {
+            this.melting.set(cloud, remaining - 1);
+          }
+        }
+      }
+    }
+    stepWind(objects) {
+      var _a6;
+      const { interval, duration, warningTicks, speed } = WEATHER.wind;
+      const cycle = Math.floor(this.tick / interval);
+      const phase = this.tick % interval;
+      const active = cycle > 0 && phase < duration;
+      const warning = phase >= interval - warningTicks;
+      const direction = (cycle + Number(warning)) % 2 === 1 ? 1 : -1;
+      this.gust = active || warning ? { direction, warning } : null;
+      if (!active) return;
+      for (const cloud of objects) {
+        if (!this.eligible(cloud) || cloud.type !== OBJECT.platform && cloud.type !== OBJECT.thinCloud) continue;
+        if (cloud.param > 0) (_a6 = cloud.patrolX) != null ? _a6 : cloud.patrolX = cloud.x;
+        cloud.x += direction * speed;
+        const width = objectBox(cloud.type).width;
+        if (cloud.x > VIEW || cloud.x < -width) {
+          cloud.x += (cloud.x > VIEW ? -1 : 1) * (VIEW + width);
+          cloud.px = cloud.x;
+        }
+      }
+    }
+    stepLightning(objects, camera, random) {
+      const { interval, warningTicks, springTicks } = WEATHER.lightning;
+      for (const [cloud, strikeAt] of this.strikes) {
+        if (cloud.consumed || this.tick === strikeAt + springTicks) {
+          if (cloud.type === OBJECT.spring) {
+            cloud.type = OBJECT.platform;
+            cloud.pressed = 0;
+          }
+          this.strikes.delete(cloud);
+        } else if (this.tick === strikeAt) {
+          cloud.type = OBJECT.spring;
+          cloud.sink = 0;
+        }
+      }
+      if (this.tick % interval !== 0) return;
+      const { width, height } = objectBox(OBJECT.platform);
+      const visible2 = objects.filter((cloud) => cloud.type === OBJECT.platform && this.eligible(cloud) && !this.strikes.has(cloud) && cloud.x < VIEW && cloud.x + width > 0 && cloud.y < camera + VIEW && cloud.y + height > camera);
+      if (visible2.length > 0) this.strikes.set(visible2[Math.floor(random() * visible2.length)], this.tick + warningTicks);
+    }
+  };
+
   // minigame/src/core/boss/boss.ts
   var BOSS_HP = DIFFICULTY.normal.bossHp;
   var HIT_DAMAGE = 10;
@@ -2524,7 +2651,7 @@
     const { width } = objectBox(platform2.type);
     return spawnPlayer(platform2.x + Math.floor(width / 2), platform2.y + LAND_BASE, character);
   }
-  function createWorld(rows, random = Math.random, boss = null, character = CHARACTER.white, session = new LevelSession()) {
+  function createWorld(rows, random = Math.random, boss = null, character = CHARACTER.white, session = new LevelSession(), weather) {
     var _a6, _b6, _c, _d;
     const objects = createObjects(rows);
     const player = playerAtMarker(objects, MARKER.start, character);
@@ -2539,6 +2666,7 @@
     if ((arena == null ? void 0 : arena.boss) && session.bossHp !== null) arena.boss.hp = Math.min(session.bossHp, arena.boss.maxHp);
     return {
       endless: null,
+      weather: weather ? new Weather(weather) : null,
       modifiers: DEFAULT_RUN_MODIFIERS,
       session,
       difficulty: difficulty2,
@@ -2614,6 +2742,7 @@
       return;
     }
     world2.objects = createObjects(world2.rows);
+    if (world2.weather) world2.weather = new Weather(world2.weather.options);
     world2.difficulty = world2.session.difficulty;
     if (world2.arena) {
       if (world2.arena.phase === "fight") world2.checkpoint = MARKER.upperCheckpoint;
@@ -2639,7 +2768,7 @@
     world2.result = "playing";
   }
   function stepWorld(world2, input) {
-    var _a6, _b6;
+    var _a6, _b6, _c;
     world2.sounds.length = 0;
     if (isWorldFrozen(world2)) return;
     if (world2.settlement) {
@@ -2676,6 +2805,7 @@
     for (const obj of world2.objects) {
       advanceObject(obj, world2.camera, magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0);
     }
+    (_a6 = world2.weather) == null ? void 0 : _a6.step(world2.objects, world2.camera, world2.random);
     if (entering && ++arena.frames > 1) world2.camera = Math.max(world2.cameraTop, world2.camera - ENTRY_CAMERA_STEP);
     if (!world2.endless && !finishing && !entering && world2.tick % TICKS_PER_SECOND === 0 && world2.seconds > 0) {
       world2.seconds--;
@@ -2750,7 +2880,7 @@
       if (arena && world2.player.state !== "dead") {
         if (entering) {
           if (arena.frames === ENTRY_FRAME) {
-            (_a6 = arena.boss) != null ? _a6 : arena.boss = new arena.create(world2.difficulty);
+            (_b6 = arena.boss) != null ? _b6 : arena.boss = new arena.create(world2.difficulty);
             if (world2.session.bossHp !== null) arena.boss.hp = Math.min(world2.session.bossHp, arena.boss.maxHp);
             arena.phase = "fight";
             arena.frames = 0;
@@ -2765,7 +2895,7 @@
           arena.frames++;
           arena.boss.step(world2, true);
         } else {
-          (_b6 = arena.boss) == null ? void 0 : _b6.step(world2, false);
+          (_c = arena.boss) == null ? void 0 : _c.step(world2, false);
         }
       }
     }

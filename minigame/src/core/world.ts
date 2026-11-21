@@ -14,6 +14,8 @@ import { createRunModifiers, DEFAULT_RUN_MODIFIERS } from "./runModifiers.ts";
 import { LevelSession } from "./session.ts";
 import { advanceSettlement, scoreOnClear, takeNewFriendSound } from "./score.ts";
 import type { CharacterId, InputSnapshot, LevelRows, World } from "./types.ts";
+import { Weather } from "./weather.ts";
+import type { WeatherOptions } from "./weather.ts";
 import type { BossId } from "./boss/animation.ts";
 import { BOSS_EXIT_FRAMES, createArena, ENTRY_CAMERA_STEP, ENTRY_FRAME, resetArena } from "./boss/arena.ts";
 
@@ -25,7 +27,8 @@ function playerAtMarker(objects: World["objects"], marker: number, character: Ch
 }
 
 export function createWorld(rows: LevelRows, random = Math.random, boss: BossId | null = null,
-                            character: CharacterId = CHARACTER.white, session = new LevelSession()): World {
+                            character: CharacterId = CHARACTER.white, session = new LevelSession(),
+                            weather?: WeatherOptions): World {
   const objects = createObjects(rows);
   const player = playerAtMarker(objects, MARKER.start, character);
   // x.java:2219–2220 and 3166–3172 pick the first -5 marker, including disappearing platforms.
@@ -40,7 +43,8 @@ export function createWorld(rows: LevelRows, random = Math.random, boss: BossId 
   const arena = createArena(boss, difficulty);
   if (arena?.boss && session.bossHp !== null) arena.boss.hp = Math.min(session.bossHp, arena.boss.maxHp);
   return {
-    endless: null, modifiers: DEFAULT_RUN_MODIFIERS, session, difficulty, arenaCloud: null,
+    endless: null, weather: weather ? new Weather(weather) : null,
+    modifiers: DEFAULT_RUN_MODIFIERS, session, difficulty, arenaCloud: null,
     character, rows, objects, player, random, goal, autoRiseLine, autoRiseUsed: false,
     arena, finishOnGoalLanding: boss === null && autoRiseLine !== null,
     camera, previousCamera: camera, cameraTop, mapHeight, tick: 0, paused: false,
@@ -91,6 +95,7 @@ function loseLife(world: World) {
   // x.java:3778–3792 re-enters case 13. It reloads the layout and visits
   // the last marked -1/-2/-3 platform (2163–2193), then restarts the clock (2222).
   world.objects = createObjects(world.rows);
+  if (world.weather) world.weather = new Weather(world.weather.options);
   world.difficulty = world.session.difficulty;
   if (world.arena) {
     if (world.arena.phase === "fight") world.checkpoint = MARKER.upperCheckpoint;
@@ -158,6 +163,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
     // c.java:271: keep stars in the magnet's bottom margin until this tick's pull.
     advanceObject(obj, world.camera, magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0);
   }
+  world.weather?.step(world.objects, world.camera, world.random);
   if (entering && ++arena.frames > 1) world.camera = Math.max(world.cameraTop, world.camera - ENTRY_CAMERA_STEP);
 
   if (!world.endless && !finishing && !entering && world.tick % TICKS_PER_SECOND === 0 && world.seconds > 0) {
