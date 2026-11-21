@@ -607,7 +607,7 @@
   }
 
   // minigame/src/core/shop.ts
-  var PRICES = { palette: 1200, trail: 800, cloud: 1500, frame: 500, starter: 300, reroll: 100, character: 2500 };
+  var PRICES = { palette: 1500, trail: 1e3, cloud: 2200, frame: 800, starter: 300, reroll: 100, character: 2500 };
   var CHARACTER_UNLOCK_PRICE = PRICES.character;
   var [crownFrame, crownTrail, crownCloud, crownPalette] = CROWN_MILESTONES;
   var COSMETICS = [
