@@ -11,6 +11,7 @@ import { BubbleWhale } from "./bubbleWhale.ts";
 import { HourglassCamel } from "./hourglassCamel.ts";
 import { StormKing } from "./stormKing.ts";
 import { ThunderCloud } from "./thunderCloud.ts";
+import { FlipBeast } from "./flipBeast.ts";
 
 const TYPES: Record<BossId, new (difficulty?: Difficulty) => Boss> = {
   dandelion: Dandelion,
@@ -22,6 +23,7 @@ const TYPES: Record<BossId, new (difficulty?: Difficulty) => Boss> = {
   hourglass_camel: HourglassCamel,
   storm_king: StormKing,
   thunder_cloud: ThunderCloud,
+  flip_beast: FlipBeast,
 };
 
 export interface Arena {

@@ -87,8 +87,11 @@ export abstract class Boss {
     const inset = damaging ? damage.insetX : 0;
     const left = Math.floor(this.x * BOSS_PIXELS_X) + box.x;
     const top = Math.floor(this.y * BOSS_PIXELS_Y) + box.y;
-    return x > left + inset && x < left + box.width - inset && y > top
-      && y - (damaging ? damage.height : height) < top + box.height;
+    const bodyHeight = damaging ? damage.height : height;
+    const inverted = p.flip?.direction === -1;
+    return x > left + inset && x < left + box.width - inset
+      && (inverted ? y + bodyHeight > top && y < top + box.height
+        : y > top && y - bodyHeight < top + box.height);
   }
 
   protected collide(world: World): boolean {

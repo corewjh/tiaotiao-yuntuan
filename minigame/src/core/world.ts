@@ -1,6 +1,6 @@
 import {
   ARENA_CLOUD_TICKS, AUTO_RISE_CAMERA_END, CAMERA_LINE, CHARACTER, CHECKPOINT_CAMERA_LINE, DEATH_MARGIN, FALL_CAP, FINISH_FRAMES, INITIAL_LIVES,
-  ENDLESS, INITIAL_SECONDS, LAND_BASE, MAGNET_VIEW, MARKER, OBJECT, PLATFORM_OFFSET, TICKS_PER_SECOND, VIEW, WARNING_SECONDS,
+  ENDLESS, INITIAL_SECONDS, JUMP, LAND_BASE, MAGNET_VIEW, MARKER, OBJECT, PLATFORM_OFFSET, TICKS_PER_SECOND, VIEW, WARNING_SECONDS,
 } from "./constants.ts";
 import { advanceCurseShots, attractMedals, attractsMedals } from "./characterPowers.ts";
 import { collide, enterDeath } from "./collide.ts";
@@ -88,6 +88,16 @@ function rescueFromFall(world: World) {
   world.arenaCloud = { x: p.x, y, ticks: ARENA_CLOUD_TICKS };
   p.y = y + PLATFORM_OFFSET + LAND_BASE;
   startBounce(p, "rise");
+  if (p.flip?.direction === -1) p.vy = JUMP.rise;
+  world.sounds.push("spring");
+}
+
+function rescueFromCeiling(world: World) {
+  const p = world.player;
+  p.y = world.camera;
+  world.arenaCloud = { x: p.x, y: world.camera, ticks: ARENA_CLOUD_TICKS, inverted: true };
+  startBounce(p, "rise");
+  p.vy = -JUMP.rise;
   world.sounds.push("spring");
 }
 
@@ -154,6 +164,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   const arena = world.arena;
   const entering = arena?.phase === "entry";
   const fighting = arena?.phase === "fight";
+  const flipArena = fighting && arena.boss?.id === "flip_beast";
   world.tick++;
   world.previousCamera = world.camera;
   const p = world.player;
@@ -251,8 +262,10 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
             world.arenaCloud!.y = p.y - PLATFORM_OFFSET - LAND_BASE;
           }
         }
-      } else if (p.y > world.camera + VIEW + (p.flip?.direction === -1 ? 0 : DEATH_MARGIN)) {
-        if ((arena?.phase === "fight" && (p.state === "fall" || p.state === "hurt")) || world.modifiers.consumeCatcher()) {
+      } else if (flipArena && p.flip?.direction === -1 && p.y <= world.camera) {
+        rescueFromCeiling(world);
+      } else if (p.y > world.camera + VIEW + (p.flip?.direction === -1 && !flipArena ? 0 : DEATH_MARGIN)) {
+        if ((fighting && (p.state === "fall" || p.state === "hurt" || flipArena)) || world.modifiers.consumeCatcher()) {
           rescueFromFall(world);
         } else enterDeath(world);
       }
@@ -264,6 +277,10 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
           if (world.session.bossHp !== null) arena.boss.hp = Math.min(world.session.bossHp, arena.boss.maxHp);
           arena.phase = "fight";
           arena.frames = 0;
+          if (arena.boss.id === "flip_beast") {
+            world.camera = world.previousCamera = world.cameraTop;
+            for (const obj of world.objects) if (obj.param === MARKER.goal) obj.consumed = true;
+          }
         }
       } else if (fighting && arena.boss) {
         if (arena.boss.exited && ++arena.exitFrames === BOSS_EXIT_FRAMES) {

@@ -112,7 +112,7 @@ export interface World {
   modifiers: RunModifiers;
   difficulty: Difficulty;
   readonly session: LevelSession;
-  arenaCloud: { x: number; y: number; ticks: number } | null;
+  arenaCloud: { x: number; y: number; ticks: number; inverted?: boolean } | null;
   readonly character: CharacterId;
   rows: LevelRows;
   player: Player;

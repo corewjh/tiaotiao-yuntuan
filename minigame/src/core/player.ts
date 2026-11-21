@@ -111,7 +111,8 @@ export function stepPlayer(player: Player, input: Readonly<InputSnapshot>, tick:
   if (player.state === "standing") return false;
   // The death hop still exits at the physical bottom so a lost life can rebuild the level.
   const gravityDirection = player.state === "dead" ? 1 : player.flip?.direction ?? 1;
-  const fallSpeed = Math.min(FALL_CAP, player.vy * gravityDirection + GRAVITY) * gravityDirection;
+  const gravity = GRAVITY * (player.state === "dead" ? 1 : player.flip?.gravityScale ?? 1);
+  const fallSpeed = Math.min(FALL_CAP, player.vy * gravityDirection + gravity) * gravityDirection;
   const fresh = input.pressJump !== null;
   const requested = fresh ? input.pressJump : player.jumpBuffer?.direction ?? null;
   // A queued press may use a window opened by this tick's gravity. Replace the vertical

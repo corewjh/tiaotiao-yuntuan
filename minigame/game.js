@@ -102,7 +102,19 @@
   var PATROL_SPEED = 1;
   var PATROL_ABOVE_PX = 65;
   var VANISH_TICKS = 49;
-  var FLIP = { switchTicks: 6, vanishTicks: VANISH_TICKS };
+  var FLIP = {
+    switchTicks: 6,
+    vanishTicks: VANISH_TICKS,
+    boss: {
+      patrolY: 28,
+      flipIntervals: [240, 180, 150],
+      flipWarning: 40,
+      shotInterval: 90,
+      shotSpacing: 15,
+      grace: 30,
+      pulse: { interval: 180, warning: 16, duration: 20, gravityScale: 2 }
+    }
+  };
   var VANISH_VISIBLE_TICKS = 3;
   var SPRING_PRESSED_TICKS = 3;
   var RING_BREAK_TICKS = 3;
@@ -303,6 +315,16 @@
     frames: [{ boxes: [[[-27, -41, 39, 40]]] }, { boxes: [[[-27, -42, 38, 41]]] }, { boxes: [] }],
     groups: { 0: "body" }
   };
+  var flipBody = { boxes: [[[-32, -27, 64, 54]]] };
+  var flipBeast = {
+    actions: {
+      idle: { loop: true, steps: [[0, 1]] },
+      attack: { loop: true, steps: [[1, 1]] },
+      hurt: { loop: true, steps: [[2, 1]] }
+    },
+    frames: [flipBody, flipBody, { boxes: [] }],
+    groups: { 0: "body" }
+  };
   var BossAnimation = class _BossAnimation {
     constructor(animation, firstAction) {
       this.stepIndex = 0;
@@ -312,7 +334,8 @@
       this.action = firstAction;
     }
     static body(id, action) {
-      return new _BossAnimation(id === "thunder_cloud" ? thunderCloud : boss_anim_default.bosses[id], action);
+      const poses = id === "thunder_cloud" ? thunderCloud : id === "flip_beast" ? flipBeast : boss_anim_default.bosses[id];
+      return new _BossAnimation(poses, action);
     }
     static lotusVine(action) {
       return new _BossAnimation(boss_anim_default.bosses.lotus_bell.overlay, action);
@@ -1029,7 +1052,7 @@
     player.coast = Math.sign(player.vx) * Math.max(0, Math.abs(player.vx) - decay);
   }
   function stepPlayer(player, input, tick, modifiers = DEFAULT_RUN_MODIFIERS) {
-    var _a6, _b6, _c, _d, _e;
+    var _a6, _b6, _c, _d, _e, _f, _g;
     player.px = player.x;
     player.py = player.y;
     player.previouslyLanded = player.landed;
@@ -1039,11 +1062,12 @@
     if (blocked) player.jumpBuffer = null;
     if (player.state === "standing") return false;
     const gravityDirection = player.state === "dead" ? 1 : (_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1;
-    const fallSpeed = Math.min(FALL_CAP, player.vy * gravityDirection + GRAVITY) * gravityDirection;
+    const gravity = GRAVITY * (player.state === "dead" ? 1 : (_d = (_c = player.flip) == null ? void 0 : _c.gravityScale) != null ? _d : 1);
+    const fallSpeed = Math.min(FALL_CAP, player.vy * gravityDirection + gravity) * gravityDirection;
     const fresh = input.pressJump !== null;
-    const requested = fresh ? input.pressJump : (_d = (_c = player.jumpBuffer) == null ? void 0 : _c.direction) != null ? _d : null;
+    const requested = fresh ? input.pressJump : (_f = (_e = player.jumpBuffer) == null ? void 0 : _e.direction) != null ? _f : null;
     const opensThisTick = !fresh && player.jumpBuffer !== null && player.heldGravity === 0 && canDoubleJump({ ...player, vy: fallSpeed }, modifiers);
-    const jump = !blocked && !((_e = player.bossKnock) == null ? void 0 : _e.firstFrame) && (canDoubleJump(player, modifiers) || opensThisTick) ? requested : null;
+    const jump = !blocked && !((_g = player.bossKnock) == null ? void 0 : _g.firstFrame) && (canDoubleJump(player, modifiers) || opensThisTick) ? requested : null;
     if (jump !== null) player.jumpBuffer = null;
     else if (!blocked && fresh) player.jumpBuffer = { direction: input.pressJump, ticks: DOUBLE_JUMP_BUFFER_TICKS };
     else if (player.jumpBuffer && --player.jumpBuffer.ticks === 0) player.jumpBuffer = null;
@@ -2173,6 +2197,7 @@
     onHit(_world) {
     }
     overlaps(p, box, damaging = false) {
+      var _a6;
       const y = Math.floor(p.y * BOSS_PIXELS_Y);
       const x = Math.floor(p.x * BOSS_PIXELS_X);
       const heights = PLAYER_BOX_PIXELS[p.state];
@@ -2181,7 +2206,9 @@
       const inset = damaging ? damage.insetX : 0;
       const left = Math.floor(this.x * BOSS_PIXELS_X) + box.x;
       const top = Math.floor(this.y * BOSS_PIXELS_Y) + box.y;
-      return x > left + inset && x < left + box.width - inset && y > top && y - (damaging ? damage.height : height) < top + box.height;
+      const bodyHeight = damaging ? damage.height : height;
+      const inverted = ((_a6 = p.flip) == null ? void 0 : _a6.direction) === -1;
+      return x > left + inset && x < left + box.width - inset && (inverted ? y + bodyHeight > top && y < top + box.height : y > top && y - bodyHeight < top + box.height);
     }
     collide(world2) {
       const p = world2.player;
@@ -2366,8 +2393,9 @@
     }
     // j.java:82–86 and d.java:70–74 use only the player's feet and horizontal center.
     hits(player) {
+      var _a6, _b6;
       const dx = Math.abs(Math.floor(player.x * BOSS_PIXELS_X) - Math.floor(this.x * BOSS_PIXELS_X));
-      const dy = Math.floor(player.y * BOSS_PIXELS_Y) - Math.floor(this.y * BOSS_PIXELS_Y);
+      const dy = (Math.floor(player.y * BOSS_PIXELS_Y) - Math.floor(this.y * BOSS_PIXELS_Y)) * ((_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1);
       const radius = this.radius * DIFFICULTY[this.difficulty].hazardBox;
       const damage = playerDamageBox(player, true);
       return dx < radius - damage.insetX && dy > -radius && dy < radius - damage.removedTop;
@@ -2854,6 +2882,94 @@
     }
   };
 
+  // minigame/src/core/boss/flipBeast.ts
+  var RULE = FLIP.boss;
+  var CloudShot = class extends Projectile {
+    constructor(x, y, direction, difficulty2) {
+      super(x, y, difficulty2);
+      this.kind = "flip_cloud";
+      this.frame = 0;
+      this.radius = LIGHTNING_RADIUS;
+      const target = direction === 1 ? VIEW + LIGHTNING_RADIUS : -LIGHTNING_RADIUS;
+      this.motion.aim(x, target, LIGHTNING_SPEED * DIFFICULTY[difficulty2].projectileSpeed);
+    }
+    update() {
+      return this.motion.step();
+    }
+  };
+  var FlipBeast = class extends HorizontalBoss {
+    constructor(difficulty2 = "normal") {
+      super("flip_beast", RULE.patrolY, difficulty2);
+      this.activePhase = 1;
+      this.phaseTicks = 0;
+      this.grace = 0;
+    }
+    get phaseNumber() {
+      if (this.hp === 0) return 0;
+      if (this.hp * 3 <= this.maxHp) return 3;
+      return this.hp * 3 <= this.maxHp * 2 ? 2 : 1;
+    }
+    get flipInterval() {
+      return this.wait(RULE.flipIntervals[this.activePhase - 1]);
+    }
+    get flipWarning() {
+      return this.activePhase > 0 && this.phaseTicks % this.flipInterval >= this.flipInterval - RULE.flipWarning;
+    }
+    get pulseWarning() {
+      const interval = this.wait(RULE.pulse.interval);
+      return this.activePhase === 3 && this.phaseTicks % interval >= interval - RULE.pulse.warning;
+    }
+    syncPhase(world2) {
+      var _a6;
+      const phase = this.phaseNumber;
+      if (this.activePhase === phase) return;
+      this.activePhase = phase;
+      this.phaseTicks = 0;
+      this.grace = RULE.grace;
+      (_a6 = world2.player.flip) == null ? void 0 : _a6.reset();
+      this.play("idle");
+    }
+    canHitBody(p) {
+      var _a6, _b6;
+      return super.canHitBody(p) && (p.y - p.py) * ((_b6 = (_a6 = p.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1) < 0;
+    }
+    update(world2) {
+      var _a6;
+      this.syncPhase(world2);
+      this.updateProjectiles(world2);
+      super.update(world2);
+      if (this.grace > 0) {
+        this.grace--;
+        return;
+      }
+      const tick = ++this.phaseTicks;
+      const flip = world2.player.flip;
+      if (flip && tick % this.flipInterval === 0) flip.toggle();
+      if (flip && this.activePhase === 3) {
+        const interval2 = this.wait(RULE.pulse.interval);
+        flip.gravityScale = tick >= interval2 && tick % interval2 < RULE.pulse.duration ? RULE.pulse.gravityScale : 1;
+      }
+      const interval = this.wait(RULE.shotInterval);
+      const spacing = this.wait(RULE.shotSpacing);
+      const burstTick = tick % interval;
+      const shooting = tick >= interval && burstTick % spacing === 0 && burstTick < spacing * this.activePhase;
+      if (shooting) {
+        this.play("attack");
+        this.projectiles.push(new CloudShot(this.x, this.y, (_a6 = flip == null ? void 0 : flip.direction) != null ? _a6 : 1, this.difficulty));
+      } else if (burstTick % spacing === 1 || tick < interval) {
+        this.play("idle");
+      }
+    }
+    onHit(world2) {
+      this.syncPhase(world2);
+    }
+    updateDefeat(world2, age) {
+      this.syncPhase(world2);
+      this.updateProjectiles(world2);
+      super.updateDefeat(world2, age);
+    }
+  };
+
   // minigame/src/core/boss/arena.ts
   var TYPES = {
     dandelion: Dandelion,
@@ -2864,7 +2980,8 @@
     bubble_whale: BubbleWhale,
     hourglass_camel: HourglassCamel,
     storm_king: StormKing,
-    thunder_cloud: ThunderCloud
+    thunder_cloud: ThunderCloud,
+    flip_beast: FlipBeast
   };
   function createArena(id, difficulty2 = "normal") {
     if (id === null) return null;
@@ -2967,11 +3084,21 @@
     return world2.paused || ((_c = (_b6 = (_a6 = world2.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.offers.length) != null ? _c : 0) > 0;
   }
   function rescueFromFall(world2) {
+    var _a6;
     const p = world2.player;
     const y = world2.camera + VIEW - objectBox(OBJECT.platform).height;
     world2.arenaCloud = { x: p.x, y, ticks: ARENA_CLOUD_TICKS };
     p.y = y + PLATFORM_OFFSET + LAND_BASE;
     startBounce(p, "rise");
+    if (((_a6 = p.flip) == null ? void 0 : _a6.direction) === -1) p.vy = JUMP.rise;
+    world2.sounds.push("spring");
+  }
+  function rescueFromCeiling(world2) {
+    const p = world2.player;
+    p.y = world2.camera;
+    world2.arenaCloud = { x: p.x, y: world2.camera, ticks: ARENA_CLOUD_TICKS, inverted: true };
+    startBounce(p, "rise");
+    p.vy = -JUMP.rise;
     world2.sounds.push("spring");
   }
   function loseLife(world2) {
@@ -3019,7 +3146,7 @@
     world2.result = "playing";
   }
   function stepWorld(world2, input) {
-    var _a6, _b6, _c, _d, _e, _f, _g;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     world2.sounds.length = 0;
     if (isWorldFrozen(world2)) return;
     if (world2.settlement) {
@@ -3033,6 +3160,7 @@
     const arena = world2.arena;
     const entering = (arena == null ? void 0 : arena.phase) === "entry";
     const fighting = (arena == null ? void 0 : arena.phase) === "fight";
+    const flipArena = fighting && ((_a6 = arena.boss) == null ? void 0 : _a6.id) === "flip_beast";
     world2.tick++;
     world2.previousCamera = world2.camera;
     const p = world2.player;
@@ -3058,10 +3186,10 @@
         obj,
         world2.camera,
         magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0,
-        (_b6 = (_a6 = world2.weather) == null ? void 0 : _a6.rainClouds.get(obj)) == null ? void 0 : _b6.baseY
+        (_c = (_b6 = world2.weather) == null ? void 0 : _b6.rainClouds.get(obj)) == null ? void 0 : _c.baseY
       );
     }
-    (_c = world2.weather) == null ? void 0 : _c.step(world2.objects, world2.camera, world2.random, p.y);
+    (_d = world2.weather) == null ? void 0 : _d.step(world2.objects, world2.camera, world2.random, p.y);
     if (entering && ++arena.frames > 1) world2.camera = Math.max(world2.cameraTop, world2.camera - ENTRY_CAMERA_STEP);
     if (!world2.endless && !finishing && !entering && world2.tick % TICKS_PER_SECOND === 0 && world2.seconds > 0) {
       world2.seconds--;
@@ -3127,8 +3255,10 @@
               world2.arenaCloud.y = p.y - PLATFORM_OFFSET - LAND_BASE;
             }
           }
-        } else if (p.y > world2.camera + VIEW + (((_d = p.flip) == null ? void 0 : _d.direction) === -1 ? 0 : DEATH_MARGIN)) {
-          if ((arena == null ? void 0 : arena.phase) === "fight" && (p.state === "fall" || p.state === "hurt") || world2.modifiers.consumeCatcher()) {
+        } else if (flipArena && ((_e = p.flip) == null ? void 0 : _e.direction) === -1 && p.y <= world2.camera) {
+          rescueFromCeiling(world2);
+        } else if (p.y > world2.camera + VIEW + (((_f = p.flip) == null ? void 0 : _f.direction) === -1 && !flipArena ? 0 : DEATH_MARGIN)) {
+          if (fighting && (p.state === "fall" || p.state === "hurt" || flipArena) || world2.modifiers.consumeCatcher()) {
             rescueFromFall(world2);
           } else enterDeath(world2);
         }
@@ -3136,10 +3266,14 @@
       if (arena && world2.player.state !== "dead") {
         if (entering) {
           if (arena.frames === ENTRY_FRAME) {
-            (_e = arena.boss) != null ? _e : arena.boss = new arena.create(world2.difficulty);
+            (_g = arena.boss) != null ? _g : arena.boss = new arena.create(world2.difficulty);
             if (world2.session.bossHp !== null) arena.boss.hp = Math.min(world2.session.bossHp, arena.boss.maxHp);
             arena.phase = "fight";
             arena.frames = 0;
+            if (arena.boss.id === "flip_beast") {
+              world2.camera = world2.previousCamera = world2.cameraTop;
+              for (const obj of world2.objects) if (obj.param === MARKER.goal) obj.consumed = true;
+            }
           }
         } else if (fighting && arena.boss) {
           if (arena.boss.exited && ++arena.exitFrames === BOSS_EXIT_FRAMES) {
@@ -3151,11 +3285,11 @@
           arena.frames++;
           arena.boss.step(world2, true);
         } else {
-          (_f = arena.boss) == null ? void 0 : _f.step(world2, false);
+          (_h = arena.boss) == null ? void 0 : _h.step(world2, false);
         }
       }
     }
-    if (p.state !== "dead") (_g = p.flip) == null ? void 0 : _g.advance(world2.tick);
+    if (p.state !== "dead") (_i = p.flip) == null ? void 0 : _i.advance(world2.tick);
     advanceCurseShots(world2);
     if (finishing && ++world2.finishFrames === FINISH_FRAMES) {
       world2.result = "clear";
@@ -7250,6 +7384,7 @@
     conch: [240, 160],
     gloom_cloud: [60, 0],
     thunder_cloud: [60, 0],
+    flip_beast: [120, 0],
     bubble_whale: [120, 0],
     hourglass_camel: [60, 0],
     storm_king: [240, 50]

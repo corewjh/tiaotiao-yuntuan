@@ -29,17 +29,18 @@ const STAR = objectBox(OBJECT.medal);
 const PLAYER_WIDTH = Math.trunc(PLAYER_BOX_PIXELS.fall[0][0] * VIEW / ORIGINAL_WIDTH);
 const STEP = 32;
 const RECOVERY = 2 * STEP;
-const GOAL = VIEW;
 const LEG_HEIGHTS = [224, 224, 224, 320, 224] as const;
-const SPAWN = GOAL + LEG_HEIGHTS.reduce((sum, height) => sum + height, 0);
 const MID = VIEW / 2;
 const STAR_SPACING = 12;
 
 export function buildClimb(stage: number): ClimbPlan {
-  const rows: number[][] = [[MID - CLOUD.width / 2, SPAWN, OBJECT.platform, MARKER.start]];
+  const boss = stage === 4;
+  const goal = boss ? 112 : VIEW;
+  const spawn = goal + LEG_HEIGHTS.reduce((sum, height) => sum + height, 0);
+  const rows: number[][] = [[MID - CLOUD.width / 2, spawn, OBJECT.platform, MARKER.start]];
   const normal: Point[][] = [], inverted: InvertedLeg[] = [];
   const z = stage % 2 === 0 ? -1 : 1;
-  let bottom = SPAWN;
+  let bottom = spawn;
   for (const [index, height] of LEG_HEIGHTS.entries()) {
     const top = bottom - height;
     if (index % 2 === 0) {
@@ -49,10 +50,12 @@ export function buildClimb(stage: number): ClimbPlan {
       for (let y = firstY, step = 0; y >= top; y -= STEP, step++) {
         const x = y === top ? MID : MID + z * (recovering ? (step % 2 ? 23 : 45) : (step % 2 ? 24 : -24));
         const marker = index === 2 && y === bottom - 2 * STEP ? MARKER.checkpoint
-          : y === GOAL ? MARKER.goal : 0;
-        const type = y === top && y !== GOAL ? OBJECT.flipCloud : OBJECT.platform;
+          : boss && y === goal + 2 * STEP ? MARKER.upperCheckpoint : y === goal ? MARKER.goal : 0;
+        const type = y === top && y !== goal ? OBJECT.flipCloud : OBJECT.platform;
         rows.push([x - CLOUD.width / 2, y, type, marker]);
-        if (marker === MARKER.checkpoint) rows.push([x + CLOUD.width / 2 - 3, y + 1, OBJECT.checkpointFlag, 0]);
+        if (marker === MARKER.checkpoint || marker === MARKER.upperCheckpoint) {
+          rows.push([x + CLOUD.width / 2 - 3, y + 1, OBJECT.checkpointFlag, 0]);
+        }
         steps.push({ x, y });
       }
       if (stage >= 2) {
@@ -79,10 +82,12 @@ export function buildClimb(stage: number): ClimbPlan {
     }
     bottom = top;
   }
-  rows.push([52, GOAL, OBJECT.finishFlag, 0]);
+  if (!boss) rows.push([52, goal, OBJECT.finishFlag, 0]);
   rows.sort((a, b) => b[1] - a[1]);
-  return { stage: { id: 200 + stage, stage, kind: "climb", rows,
-    ...(stage === 1 && { hint: { x: MID, y: SPAWN - LEG_HEIGHTS[0] + STEP * 2 } }) }, normal, inverted };
+  return { stage: { id: 200 + stage, stage, kind: boss ? "boss" : "climb", rows,
+    ...(stage === 1 && { hint: { x: MID, y: spawn - LEG_HEIGHTS[0] + STEP * 2 } }),
+    ...(boss && { bossLines: ["翻云兽：来帮我把云毯翻个面！", "翻云兽：云毯翻好了，这一面晒太阳！"] }),
+  }, normal, inverted };
 }
 
 function steer(world: World, x: number) {
@@ -184,7 +189,7 @@ function buildAndFill(plan: ClimbPlan) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const checking = process.argv.includes("--check");
-  const plans = [1, 2, 3].map(buildClimb);
+  const plans = [1, 2, 3, 4].map(buildClimb);
   const levels: FlipStage[] = checking ? JSON.parse(readFileSync(FILE, "utf8")).levels : plans.map(buildAndFill);
   for (const [i, plan] of plans.entries()) {
     const { report, minBottomClearance, flips } = auditClimb(levels[i], plan);

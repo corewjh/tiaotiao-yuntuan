@@ -2,6 +2,7 @@ import { FLIP } from "./constants.ts";
 
 export class GravityFlip {
   direction: 1 | -1 = 1;
+  gravityScale = 1;
   private switchAt: number | null = null;
 
   queue(tick: number) {
@@ -19,6 +20,7 @@ export class GravityFlip {
 
   reset() {
     this.direction = 1;
+    this.gravityScale = 1;
     this.switchAt = null;
   }
 }

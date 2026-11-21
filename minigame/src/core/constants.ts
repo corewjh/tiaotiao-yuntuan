@@ -69,7 +69,19 @@ export const PATROL_SPEED = 1; // B6, c.java:79–99, including the turn after c
 export const PATROL_ABOVE_PX = 65; // B6, c.java:63–71.
 export const VANISH_TICKS = 49;
 // [本作] TODO(verify): GAME_RULES §16 / DEV_SPEC M3.2. Movement magnitudes reuse the main campaign's constants.
-export const FLIP = { switchTicks: 6, vanishTicks: VANISH_TICKS } as const;
+export const FLIP = {
+  switchTicks: 6,
+  vanishTicks: VANISH_TICKS,
+  boss: {
+    patrolY: 28,
+    flipIntervals: [240, 180, 150],
+    flipWarning: 40,
+    shotInterval: 90,
+    shotSpacing: 15,
+    grace: 30,
+    pulse: { interval: 180, warning: 16, duration: 20, gravityScale: 2 },
+  },
+} as const;
 export const VANISH_VISIBLE_TICKS = 3; // B10, c.java:430–441.
 export const SPRING_PRESSED_TICKS = 3;
 export const RING_BREAK_TICKS = 3;
