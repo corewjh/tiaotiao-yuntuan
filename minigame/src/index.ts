@@ -622,8 +622,7 @@ function touchEndlessEntry(x: number, y: number) {
 platform.onTouchStart(({ changedTouches }) => {
   const pressedAt = Date.now();
   const active = activeScene();
-  // Endless result controls are actionable as soon as the result appears.
-  if (active !== "endlessResult" && resultTapBlocked(active, sceneAge)) return;
+  if (resultTapBlocked(active, sceneAge)) return;
   entranceSkipped = true;
   pageFlip = null;
   if (active === "victory" && world) {

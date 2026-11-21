@@ -71,10 +71,11 @@ test("an identical random draw still gives the next run a different seed", () =>
 test("the app starts an unlocked run with the selected character and retries its result with a new seed", async t => {
   t.mock.method(Math, "random", () => 0.5);
   const settleRun = EndlessRun.prototype.finish;
+  const depositedMedals = 42;
   const seeds: number[] = [];
   t.mock.method(EndlessRun.prototype, "finish", function (this: EndlessRun, world: Readonly<World>) {
-    // Use a deposit on both runs so these taps exercise the wallet animation from frame zero.
-    settleRun.call(this, { ...world, medals: 42 });
+    // Keep the wallet animation running through the cooldown on both results.
+    settleRun.call(this, { ...world, medals: depositedMedals });
     seeds.push(this.seed);
   });
   storage.clear();
@@ -140,8 +141,25 @@ test("the app starts an unlocked run with the selected character and retries its
     assert.ok(loadEndlessBest());
     assert.deepEqual(storage.get("campaignProgress.v1"), savedCampaign);
 
-    await t.test("one retry tap starts a new run at the start of the wallet animation", () => {
+    await t.test("retry is ignored during the 400 ms endless result cooldown", () => {
       assert.ok(labels.includes("+0"));
+      click(241, 694);
+      frame();
+      assert.ok(labels.includes("无尽结算") && labels.includes("再来一局"));
+      assert.ok(!labels.includes(`+${depositedMedals}`));
+    });
+
+    // M2.8f G4: result pages ignore taps for 400 ms, so wait 7 frames (420 ms) before each result tap.
+    const settle = () => { for (let i = 0; i < 7; i++) frame(); };
+    const assertWalletRolling = () => {
+      const amount = labels.find(label => /^\+\d+$/.test(label));
+      assert.ok(amount);
+      const shownMedals = Number(amount.slice(1));
+      assert.ok(shownMedals > 0 && shownMedals < depositedMedals);
+    };
+    settle();
+    await t.test("one retry tap starts a new run after the cooldown while the wallet is still animating", () => {
+      assertWalletRolling();
       click(241, 694);
       frame();
       assert.ok(rendered.includes("assets/atlas_chars.png"));
@@ -150,8 +168,9 @@ test("the app starts an unlocked run with the selected character and retries its
     finish();
     assert.equal(seeds.length, 2);
     assert.notEqual(seeds[1], seeds[0]);
+    settle();
     await t.test("one back tap exits while the wallet animation is playing", () => {
-      assert.ok(labels.includes("+0"));
+      assertWalletRolling();
       click(527, 694);
       frame();
       assert.ok(labels.includes("无尽"));

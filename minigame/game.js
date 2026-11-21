@@ -10173,7 +10173,7 @@
     var _a6;
     const pressedAt = Date.now();
     const active = activeScene();
-    if (active !== "endlessResult" && resultTapBlocked(active, sceneAge)) return;
+    if (resultTapBlocked(active, sceneAge)) return;
     entranceSkipped = true;
     pageFlip = null;
     if (active === "victory" && world) {
