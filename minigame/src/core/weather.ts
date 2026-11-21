@@ -6,6 +6,7 @@ export type WeatherMode = "rain" | "sun" | "wind" | "lightning" | "windLightning
 export interface WeatherOptions {
   readonly mode: WeatherMode;
   // The opening screen can be excluded without changing its platform types.
+  readonly rainSinkMax?: number;
   readonly lightningAboveY?: number;
   readonly aboveY?: number;
 }
@@ -95,7 +96,8 @@ export class Weather {
   }
 
   private stepRain() {
-    const { sink, recover, maxDepth } = WEATHER.rain;
+    const { sink, recover } = WEATHER.rain;
+    const maxDepth = this.options.rainSinkMax ?? WEATHER.rain.maxDepth;
     for (const [cloud, rain] of this.rainClouds) {
       if (cloud.consumed) {
         this.rainClouds.delete(cloud);

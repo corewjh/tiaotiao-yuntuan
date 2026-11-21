@@ -32,7 +32,7 @@ test("Thunder Cloud reuses the x32–96 patrol and warns for 16 ticks before a v
     assert.equal(world.weather?.options.mode, "rain");
     while (boss.x === 32) advance(world, boss);
     assert.ok(boss.x > 32 && boss.x <= 96);
-    assert.equal(boss.y, 48);
+    assert.equal(boss.y, 32);
     advance(world, boss, waiting - 2);
     assert.equal(boss.rainWarning, false);
     advance(world, boss);

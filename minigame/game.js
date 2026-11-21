@@ -1999,7 +1999,9 @@
       this.splash = null;
     }
     stepRain() {
-      const { sink, recover, maxDepth } = WEATHER.rain;
+      var _a6;
+      const { sink, recover } = WEATHER.rain;
+      const maxDepth = (_a6 = this.options.rainSinkMax) != null ? _a6 : WEATHER.rain.maxDepth;
       for (const [cloud, rain] of this.rainClouds) {
         if (cloud.consumed) {
           this.rainClouds.delete(cloud);
@@ -2740,7 +2742,7 @@
   };
   var ThunderCloud = class extends HorizontalBoss {
     constructor(difficulty2 = "normal") {
-      super("thunder_cloud", 48, difficulty2);
+      super("thunder_cloud", 32, difficulty2);
       this.activePhase = 0;
       this.rainTimer = null;
       this.boltX = 0;
@@ -2759,7 +2761,7 @@
       const phase = this.phaseNumber;
       if (phase === this.activePhase) return;
       (_a6 = world2.weather) == null ? void 0 : _a6.stop();
-      world2.weather = phase ? new PhaseWeather({ mode: phase === 1 ? "rain" : phase === 2 ? "wind" : "lightning" }) : null;
+      world2.weather = phase ? new PhaseWeather(phase === 1 ? { mode: "rain", rainSinkMax: 20 } : { mode: phase === 2 ? "wind" : "lightning" }) : null;
       this.activePhase = phase;
       this.boltAge = -1;
       this.rainTimer = null;

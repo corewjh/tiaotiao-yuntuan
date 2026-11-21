@@ -40,7 +40,7 @@ export class ThunderCloud extends HorizontalBoss {
   boltX = 0;
   boltAge = -1;
 
-  constructor(difficulty: Difficulty = "normal") { super("thunder_cloud", 48, difficulty); }
+  constructor(difficulty: Difficulty = "normal") { super("thunder_cloud", 32, difficulty); }
 
   get phaseNumber() {
     if (this.hp <= 0) return 0;
@@ -56,7 +56,9 @@ export class ThunderCloud extends HorizontalBoss {
     const phase = this.phaseNumber;
     if (phase === this.activePhase) return;
     world.weather?.stop();
-    world.weather = phase ? new PhaseWeather({ mode: phase === 1 ? "rain" : phase === 2 ? "wind" : "lightning" }) : null;
+    world.weather = phase ? new PhaseWeather(phase === 1
+      ? { mode: "rain", rainSinkMax: 20 }
+      : { mode: phase === 2 ? "wind" : "lightning" }) : null;
     this.activePhase = phase;
     this.boltAge = -1;
     this.rainTimer = null;
