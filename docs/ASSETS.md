@@ -162,3 +162,11 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 - 在真机 3:4 可视区里：踏板、刺、弹簧、敌人、星星一眼可分；角色各状态脚底不跳动。
 - 没有文字（Logo 除外）、水印、现有 IP 形象。
 - 主包体积 ≤ 4 MB。
+
+### M3.1 第二次试玩 · 阵风（ImageGen，subpkg_side1）
+
+- `wind_near.png` · 560 × 130 px · 73,639 B
+- `wind_far.png` · 480 × 114 px · 59,087 B
+- `wind_tuft.png` · 52 × 32 px · 3,123 B
+- `wind_leaf_mint.png` · 46 × 37 px · 2,823 B
+- `wind_leaf_gold.png` · 40 × 28 px · 2,462 B

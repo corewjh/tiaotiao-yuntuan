@@ -6832,6 +6832,7 @@
   }
   var Artwork = class {
     constructor() {
+      this.windImages = [];
       this.appearance = {};
       this.frames = /* @__PURE__ */ new Map();
       this.backgrounds = /* @__PURE__ */ new Map();
@@ -6880,6 +6881,9 @@
           throw new Error("\u5916\u4F20 Boss \u56FE\u96C6\u4E0D\u5B8C\u6574");
         }
         await Promise.all([
+          Promise.all(["wind_far", "wind_near", "wind_tuft", "wind_leaf_mint", "wind_leaf_gold"].map((name) => image(`${SIDE1_ROOT}/${name}.png`, timeout))).then((images) => {
+            this.windImages = images;
+          }),
           ...["bg_weather_sky.jpg", "bg_weather_sun.jpg", "bg_weather_storm.jpg"].map(async (file, index) => this.backgrounds.set(WEATHER_SKIES[index], await image(`${SIDE1_ROOT}/${file}`, timeout))),
           this.loadAtlases(SIDE1_ROOT, [atlas, { image: "plat_thin.png", frames: {
             plat_thin: { rect: { x: 0, y: 0, w: 144, h: 56 }, anchor: { x: 72, y: 0 } }
@@ -7489,10 +7493,51 @@
     ctx2.restore();
   }
 
+  // minigame/src/render/wind.ts
+  function drawWind(ctx2, images, tick, width, height) {
+    const { interval, warningTicks, duration } = WEATHER.wind;
+    const cycle = Math.floor((tick + warningTicks) / interval);
+    const age = tick - cycle * interval;
+    if (cycle < 1 || age >= duration + 20) return;
+    const warning = age < 0;
+    const fade = warning ? 1 + age / warningTicks : Math.min(1, (duration + 20 - age) / 20);
+    if (fade <= 0) return;
+    ctx2.save();
+    const opacity = ctx2.globalAlpha;
+    if (cycle % 2 === 0) {
+      ctx2.translate(width, 0);
+      ctx2.scale(-1, 1);
+    }
+    for (let layer = 0; layer < (warning ? 1 : 2); layer++) {
+      const band = images[layer];
+      const travel = width + band.width;
+      ctx2.globalAlpha = opacity * fade * (layer ? 0.74 : 0.46);
+      for (let i = 0; i < 4; i++) {
+        const offset = (i * 233 + (age + warningTicks) * (layer ? 24 : 12)) % travel;
+        const x = offset * (warning ? fade : 1) - band.width;
+        ctx2.drawImage(band, x, height * (0.08 + 0.23 * i + layer * 0.09));
+      }
+    }
+    if (!warning) {
+      ctx2.globalAlpha = opacity * fade * 0.85;
+      for (let i = 0; i < 8; i++) {
+        const item = images[2 + i % 3];
+        const x = (i * 173 + age * (16 + i % 5)) % (width + 64) - 32;
+        const y = height * (i + 0.6) / 8 + 15 * Math.sin(age / 9 + i);
+        ctx2.save();
+        ctx2.translate(x, y);
+        ctx2.rotate(i + age * (i % 2 ? 0.06 : -0.045));
+        ctx2.drawImage(item, -item.width / 2, -item.height / 2);
+        ctx2.restore();
+      }
+    }
+    ctx2.restore();
+  }
+
   // minigame/src/render/weather.ts
   var SX = DESIGN_WIDTH / VIEW;
   var SY = DESIGN_HEIGHT / VIEW;
-  function drawWeather(ctx2, weather, camera, alpha) {
+  function drawWeather(ctx2, art2, weather, camera, alpha) {
     var _a6;
     if (camera >= ((_a6 = weather.options.aboveY) != null ? _a6 : Infinity)) return;
     const tick = weather.tick + alpha;
@@ -7548,30 +7593,7 @@
         ctx2.stroke();
       }
     }
-    const gust = weather.gust;
-    if (gust) {
-      const fade = gust.warning ? 1 - (WEATHER.wind.interval - weather.tick % WEATHER.wind.interval - alpha) / WEATHER.wind.warningTicks : 1;
-      const span = gust.warning ? 70 + fade * 220 : DESIGN_WIDTH + 100;
-      const { direction } = gust;
-      ctx2.save();
-      ctx2.globalAlpha *= fade;
-      ctx2.strokeStyle = "#e4f4ffe5";
-      ctx2.lineWidth = 3;
-      ctx2.beginPath();
-      for (let i = 0; i < 34; i++) {
-        const drift = (i * 131 + tick * 18) % span;
-        const x = direction > 0 ? drift : DESIGN_WIDTH - drift;
-        const y = 115 + i * 149 % (DESIGN_HEIGHT - 150);
-        ctx2.moveTo(x, y);
-        ctx2.quadraticCurveTo(x + direction * 54, y - 20, x + direction * (96 + i % 4 * 22), y);
-        if (i % 4 === 0) {
-          ctx2.moveTo(x + 9, y + 15);
-          ctx2.ellipse(x, y + 15, 9, 4, direction * 0.25, 0, Math.PI * 2);
-        }
-      }
-      ctx2.stroke();
-      ctx2.restore();
-    }
+    if (mode === "wind" || mode === "windLightning") drawWind(ctx2, art2.windImages, tick, DESIGN_WIDTH, DESIGN_HEIGHT);
     let flash = false;
     for (const [cloud, strikeAt] of weather.strikes) {
       if (weather.tick < strikeAt) continue;
@@ -8022,7 +8044,7 @@
     const camera = tween(world2.previousCamera, world2.camera, alpha);
     const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = endless.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
     const p = world2.player;
-    const lightningFlash = world2.weather && drawWeather(ctx2, world2.weather, camera, alpha);
+    const lightningFlash = world2.weather && drawWeather(ctx2, art2, world2.weather, camera, alpha);
     if (world2.arenaCloud) {
       ctx2.save();
       ctx2.globalAlpha = world2.arenaCloud.ticks / ARENA_CLOUD_TICKS;

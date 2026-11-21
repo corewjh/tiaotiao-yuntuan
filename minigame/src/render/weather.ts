@@ -1,3 +1,4 @@
+import { drawWind } from "./wind.ts";
 import { OBJECT, VIEW, WEATHER } from "../core/constants.ts";
 import { objectBox } from "../core/objects.ts";
 import type { StageObject } from "../core/types.ts";
@@ -7,7 +8,7 @@ import type { Artwork } from "./artwork.ts";
 
 const SX = W / VIEW, SY = H / VIEW;
 
-export function drawWeather(ctx: CanvasRenderingContext2D, weather: Weather, camera: number, alpha: number) {
+export function drawWeather(ctx: CanvasRenderingContext2D, art: Artwork, weather: Weather, camera: number, alpha: number) {
   if (camera >= (weather.options.aboveY ?? Infinity)) return;
   const tick = weather.tick + alpha;
   const { mode } = weather.options;
@@ -57,30 +58,7 @@ export function drawWeather(ctx: CanvasRenderingContext2D, weather: Weather, cam
       ctx.stroke();
     }
   }
-  const gust = weather.gust;
-  if (gust) {
-    const fade = gust.warning ? 1 - (WEATHER.wind.interval - weather.tick % WEATHER.wind.interval - alpha) / WEATHER.wind.warningTicks : 1;
-    const span = gust.warning ? 70 + fade * 220 : W + 100;
-    const { direction } = gust;
-    ctx.save();
-    ctx.globalAlpha *= fade;
-    ctx.strokeStyle = "#e4f4ffe5";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    for (let i = 0; i < 34; i++) {
-      const drift = (i * 131 + tick * 18) % span;
-      const x = direction > 0 ? drift : W - drift;
-      const y = 115 + (i * 149) % (H - 150);
-      ctx.moveTo(x, y);
-      ctx.quadraticCurveTo(x + direction * 54, y - 20, x + direction * (96 + i % 4 * 22), y);
-      if (i % 4 === 0) {
-        ctx.moveTo(x + 9, y + 15);
-        ctx.ellipse(x, y + 15, 9, 4, direction * 0.25, 0, Math.PI * 2);
-      }
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
+  if (mode === "wind" || mode === "windLightning") drawWind(ctx, art.windImages, tick, W, H);
   let flash = false;
   for (const [cloud, strikeAt] of weather.strikes) {
     if (weather.tick < strikeAt) continue;

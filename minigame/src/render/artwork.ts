@@ -47,6 +47,7 @@ function image(path: string, timeout = 0): Promise<HTMLImageElement> {
 }
 
 export class Artwork {
+  windImages: HTMLImageElement[] = [];
   appearance: Appearance = {};
   private frames = new Map<string, { image: HTMLImageElement; frame: Frame }>();
   private backgrounds = new Map<Background, HTMLImageElement>();
@@ -96,6 +97,8 @@ export class Artwork {
         throw new Error("外传 Boss 图集不完整");
       }
       await Promise.all([
+        Promise.all(["wind_far", "wind_near", "wind_tuft", "wind_leaf_mint", "wind_leaf_gold"]
+          .map(name => image(`${SIDE1_ROOT}/${name}.png`, timeout))).then(images => { this.windImages = images; }),
         ...["bg_weather_sky.jpg", "bg_weather_sun.jpg", "bg_weather_storm.jpg"].map(async (file, index) =>
           this.backgrounds.set(WEATHER_SKIES[index], await image(`${SIDE1_ROOT}/${file}`, timeout))),
         this.loadAtlases(SIDE1_ROOT, [atlas, { image: "plat_thin.png", frames: {
