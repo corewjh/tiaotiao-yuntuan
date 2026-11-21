@@ -1,7 +1,7 @@
 import type { Boss } from "../core/boss/boss.ts";
 import { ThunderCloud } from "../core/boss/thunderCloud.ts";
-import { BOSS_DESIGN_SCALE, IMPACT_ANIMATION } from "../core/boss/animation.ts";
-import { VIEW } from "../core/constants.ts";
+import { BOSS_DESIGN_SCALE, IMPACT_ANIMATION, LIGHTNING_ANIMATION } from "../core/boss/animation.ts";
+import { VIEW, WEATHER } from "../core/constants.ts";
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
 import type { Artwork } from "./artwork.ts";
 
@@ -71,6 +71,30 @@ export function drawBoss(ctx: CanvasRenderingContext2D, art: Artwork, boss: Boss
   if (!boss.exited) {
     const bx = x(boss.px, boss.x);
     const by = y(boss.py, boss.y);
+    if (boss instanceof ThunderCloud && boss.boltAge >= 0) {
+      const column = boss.boltX * DESIGN_WIDTH / VIEW;
+      const floor = DESIGN_HEIGHT - 12;
+      const elapsed = boss.boltAge - WEATHER.bossBolt.warningTicks;
+      if (elapsed < 0) {
+        ctx.save();
+        ctx.strokeStyle = "#fff1a6";
+        ctx.lineWidth = 3;
+        ctx.globalAlpha *= 0.55 + 0.4 * Math.sin(boss.boltAge * 0.7) ** 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.moveTo(column, 0);
+        for (let i = 1; i <= 16; i++) ctx.lineTo(column + (i % 2 ? 6 : -6), floor * i / 16);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.ellipse(column, floor, 34, 8, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        const frame = Math.floor(elapsed / LIGHTNING_ANIMATION.ticks_per_frame);
+        art.sprite(ctx, `side_bolt_${frame}`, column, DESIGN_HEIGHT / 2, 110, DESIGN_HEIGHT);
+      }
+    }
     if (boss instanceof ThunderCloud && boss.rainWarning) art.sprite(ctx, "boss_shot_raindrop_0", bx, by + 18, 34);
     art.sprite(ctx, `boss_${boss.id}_${bodyFrame(boss)}`, bx, by, undefined, undefined, boss.flashing);
     drawAppendages(ctx, art, boss, bx, by);

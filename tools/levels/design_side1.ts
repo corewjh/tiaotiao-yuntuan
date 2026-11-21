@@ -93,6 +93,7 @@ function buildStage(recipe: typeof RECIPES[number], index: number): SideLevel {
     rows.push(row);
     route.push(row);
   }
+  let lightningAboveY: number | undefined;
   if (boss) {
     const upper = placeCheckpoint(rows, route, 322, MARKER.upperCheckpoint);
     const ascent = route.find(row => row[1] < upper[1])!;
@@ -100,7 +101,8 @@ function buildStage(recipe: typeof RECIPES[number], index: number): SideLevel {
     ascent[3] = MARKER.autoRise;
     rows.push([18, 78, OBJECT.platform, 0], [86, 78, OBJECT.platform, 0], [52, 43, OBJECT.platform, 0]);
   } else {
-    placeCheckpoint(rows, route, Math.round((start + goal) / 2), MARKER.checkpoint);
+    const checkpoint = placeCheckpoint(rows, route, Math.round((start + goal) / 2), MARKER.checkpoint);
+    if (mode === "windLightning") lightningAboveY = checkpoint[1];
   }
   rows.push(...ENDLESS.spawnXs.map(x => [x, goal, OBJECT.platform, MARKER.goal]));
   if (!boss) rows.push([52, goal, OBJECT.finishFlag, 0]);
@@ -118,7 +120,7 @@ function buildStage(recipe: typeof RECIPES[number], index: number): SideLevel {
   const level: SideLevel = {
     id: 101 + index, stage: index + 1, kind: boss ? "boss" : "climb",
     rows: rows.sort((a, b) => b[1] - a[1]),
-    ...(mode && { weather: { mode, aboveY } }),
+    ...(mode && { weather: { mode, aboveY, lightningAboveY } }),
     ...(boss && { bossLines: ["雷雨云：听说有人欺负我家阿闷？", "雷雨云：原来是阿闷先捣乱……雨停了。"] }),
   };
   // Fill the boss approach by itself so automatic ascent cannot invalidate its 100-star minimum.

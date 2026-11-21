@@ -193,10 +193,10 @@ test("weather: thunder chooses a visible cloud and grants a 68-tick spring with 
     second,
   );
   const objects = world.objects;
-  advance(weather, 149, objects, 100);
+  advance(weather, 74, objects, 100);
   assert.equal(weather.strikes.size, 0);
   advance(weather, 1, objects, 100, () => 0.75);
-  assert.deepEqual([...weather.strikes.keys()], [second]);
+  assert.deepEqual([...weather.strikes.keys()], [second, normal]);
   advance(weather, 19, objects, 100);
   touch(world, second);
   assert.equal(world.player.vy, JUMP.rise);
@@ -221,7 +221,7 @@ test("weather: thunder chooses a visible cloud and grants a 68-tick spring with 
   touch(world, second);
   assert.equal(world.player.vy, JUMP.rise);
   advance(weather, 62, objects, 100);
-  assert.equal(weather.strikes.get(normal), 320);
+  assert.equal(weather.strikes.get(normal), 245);
 });
 
 test("weather: losing a life restores an unburned layout, dry clouds and the first rightward gust", () => {
@@ -242,7 +242,7 @@ test("weather: losing a life restores an unburned layout, dry clouds and the fir
   assert.equal(sun.weather!.melting.size, 0);
 
   const storm = weatherWorld({ mode: "windLightning" });
-  advance(storm.weather!, 480, storm.objects, storm.camera);
+  advance(storm.weather!, 250, storm.objects, storm.camera);
   assert.deepEqual(storm.weather!.gust, { direction: -1, warning: false });
   assert.equal(storm.objects[1].type, OBJECT.spring);
   assert.notEqual(storm.objects[1].x, 24);
@@ -267,4 +267,22 @@ test("weather: pause freezes weather and the campaign default has no weather con
   stepWorld(world, NO_INPUT);
   assert.equal(world.weather!.melting.get(thin), 16);
   assert.equal(createWorld([[52, 228, OBJECT.platform, -1]]).weather, null);
+});
+
+test("storm delays its first pair until 75 ticks beyond the checkpoint and fills from other visible clouds", () => {
+  const weather = new Weather({ mode: "windLightning", lightningAboveY: 100 });
+  const clouds = [102, 99, 100, 45].map(y => createObject(10, y, OBJECT.platform, 0));
+  for (let i = 0; i < 200; i++) weather.step(clouds, 0, fixedRandom, 100);
+  assert.equal(weather.strikes.size, 0);
+  for (let i = 0; i < 74; i++) weather.step(clouds, 0, fixedRandom, 99);
+  assert.equal(weather.strikes.size, 0);
+  weather.step(clouds, 0, fixedRandom, 99);
+  assert.deepEqual([...weather.strikes.keys()], [clouds[3], clouds[0]]);
+});
+
+test("lightning chooses two distinct visible clouds inside the one-screen band before any fallback", () => {
+  const weather = new Weather({ mode: "lightning" });
+  const clouds = [0, 14, 75, 99].map(y => createObject(20, y, OBJECT.platform, 0));
+  for (let i = 0; i < 75; i++) weather.step(clouds, 0, fixedRandom, VIEW + 14);
+  assert.deepEqual([...weather.strikes.keys()], [clouds[1], clouds[3]]);
 });

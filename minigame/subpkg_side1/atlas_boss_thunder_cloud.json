@@ -2,7 +2,7 @@
   "image": "atlas_boss_thunder_cloud.png",
   "size": [
     828,
-    420
+    562
   ],
   "frames": {
     "boss_thunder_cloud_idle": {
@@ -99,6 +99,42 @@
       "anchor": {
         "x": 30.5,
         "y": 22.5
+      }
+    },
+    "side_bolt_0": {
+      "rect": {
+        "x": 2,
+        "y": 422,
+        "w": 138,
+        "h": 138
+      },
+      "anchor": {
+        "x": 69,
+        "y": 69
+      }
+    },
+    "side_bolt_1": {
+      "rect": {
+        "x": 142,
+        "y": 422,
+        "w": 138,
+        "h": 138
+      },
+      "anchor": {
+        "x": 69,
+        "y": 69
+      }
+    },
+    "side_bolt_2": {
+      "rect": {
+        "x": 282,
+        "y": 422,
+        "w": 138,
+        "h": 138
+      },
+      "anchor": {
+        "x": 69,
+        "y": 69
       }
     }
   }

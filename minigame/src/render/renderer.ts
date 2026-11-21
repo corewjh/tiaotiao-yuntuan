@@ -424,7 +424,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     ? endless.hud ?? layoutEndlessHud(world.endless.perks?.build.length ?? 0) : undefined;
 
   const p = world.player;
-  const lightningFlash = world.weather && drawWeather(ctx, world.weather, camera, alpha);
+  const lightningFlash = world.weather && drawWeather(ctx, art, world.weather, camera, alpha);
   if (world.arenaCloud) {
     ctx.save();
     ctx.globalAlpha = world.arenaCloud.ticks / ARENA_CLOUD_TICKS;

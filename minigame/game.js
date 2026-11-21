@@ -91,8 +91,11 @@
     rain: { sink: 1.2, recover: 0.3, maxDepth: 90 },
     sun: { exposureTicks: 51, meltTicks: 17 },
     wind: { interval: 120, duration: 40, warningTicks: 25, speed: 1.2 },
-    lightning: { interval: 150, warningTicks: 20, springTicks: 68, flickerTicks: 20 },
-    bossRain: { minWait: 32, maxWait: 80, warningTicks: 16 }
+    lightning: { interval: 75, warningTicks: 20, springTicks: 68, flickerTicks: 20 },
+    bossRain: { minWait: 24, maxWait: 56, warningTicks: 16, spread: 48 },
+    bossWind: { secondTick: 20, lowerOffset: 60 },
+    bossBolt: { interval: 90, warningTicks: 24, radiusPx: 20 },
+    bossGrace: 30
   };
   var PATROL_SPEED = 1;
   var PATROL_ABOVE_PX = 65;
@@ -1933,6 +1936,7 @@
       this.melting = /* @__PURE__ */ new Map();
       this.strikes = /* @__PURE__ */ new Map();
       this.splash = null;
+      this.lightningTicks = 0;
       this.lastCloud = null;
       this.windOrigins = /* @__PURE__ */ new Map();
       this.options = options;
@@ -1967,13 +1971,13 @@
         this.melting.set(cloud, Math.min((_a6 = this.melting.get(cloud)) != null ? _a6 : meltTicks, meltTicks));
       }
     }
-    step(objects, camera, random) {
+    step(objects, camera, random, playerY = camera + VIEW) {
       this.tick++;
       const { mode } = this.options;
       if (mode === "rain") this.stepRain();
       if (mode === "sun") this.stepSun(objects, camera);
       if (mode === "wind" || mode === "windLightning") this.stepWind(objects);
-      if (mode === "lightning" || mode === "windLightning") this.stepLightning(objects, camera, random);
+      if (mode === "lightning" || mode === "windLightning") this.stepLightning(objects, camera, random, playerY);
     }
     stop() {
       var _a6;
@@ -1995,7 +1999,9 @@
       this.splash = null;
     }
     stepRain() {
-      const { sink, recover, maxDepth } = WEATHER.rain;
+      var _a6;
+      const { sink, recover } = WEATHER.rain;
+      const maxDepth = (_a6 = this.options.rainSinkMax) != null ? _a6 : WEATHER.rain.maxDepth;
       for (const [cloud, rain] of this.rainClouds) {
         if (cloud.consumed) {
           this.rainClouds.delete(cloud);
@@ -2044,7 +2050,8 @@
         }
       }
     }
-    stepLightning(objects, camera, random) {
+    stepLightning(objects, camera, random, playerY) {
+      var _a6, _b6;
       const { interval, warningTicks, springTicks } = WEATHER.lightning;
       for (const [cloud, strikeAt] of this.strikes) {
         if (cloud.consumed || this.tick === strikeAt + springTicks) {
@@ -2058,9 +2065,22 @@
           cloud.sink = 0;
         }
       }
-      if (this.tick % interval !== 0) return;
-      const visible2 = objects.filter((cloud) => cloud.type === OBJECT.platform && this.eligible(cloud) && !this.strikes.has(cloud) && this.visible(cloud, camera));
-      if (visible2.length > 0) this.strikes.set(visible2[Math.floor(random() * visible2.length)], this.tick + warningTicks);
+      if (this.lightningTicks === 0 && playerY >= ((_a6 = this.options.lightningAboveY) != null ? _a6 : Infinity)) return;
+      if (++this.lightningTicks % interval !== 0 || playerY >= ((_b6 = this.options.lightningAboveY) != null ? _b6 : Infinity)) return;
+      const above = [], remaining = [];
+      for (const cloud of objects) {
+        if (cloud.type !== OBJECT.platform || !this.eligible(cloud) || this.strikes.has(cloud) || !this.visible(cloud, camera)) continue;
+        const pool = cloud.y >= playerY - VIEW && cloud.y < playerY ? above : remaining;
+        pool.push(cloud);
+      }
+      for (let i = 0; i < 2; i++) {
+        const pool = above.length ? above : remaining;
+        if (!pool.length) break;
+        const index = Math.floor(random() * pool.length);
+        this.strikes.set(pool[index], this.tick + warningTicks);
+        pool[index] = pool[pool.length - 1];
+        pool.pop();
+      }
     }
   };
 
@@ -2707,11 +2727,26 @@
       return this.motion.step();
     }
   };
+  var PhaseWeather = class extends Weather {
+    constructor() {
+      super(...arguments);
+      this.remaining = WEATHER.bossGrace;
+    }
+    step(objects, camera, random, playerY = camera + VIEW) {
+      if (this.remaining > 0) {
+        this.remaining--;
+        return;
+      }
+      super.step(objects, camera, random, playerY);
+    }
+  };
   var ThunderCloud = class extends HorizontalBoss {
     constructor(difficulty2 = "normal") {
-      super("thunder_cloud", 48, difficulty2);
+      super("thunder_cloud", 32, difficulty2);
       this.activePhase = 0;
       this.rainTimer = null;
+      this.boltX = 0;
+      this.boltAge = -1;
     }
     get phaseNumber() {
       if (this.hp <= 0) return 0;
@@ -2726,16 +2761,17 @@
       const phase = this.phaseNumber;
       if (phase === this.activePhase) return;
       (_a6 = world2.weather) == null ? void 0 : _a6.stop();
-      world2.weather = phase ? new Weather({ mode: phase === 1 ? "rain" : phase === 2 ? "wind" : "lightning" }) : null;
+      world2.weather = phase ? new PhaseWeather(phase === 1 ? { mode: "rain", rainSinkMax: 20 } : { mode: phase === 2 ? "wind" : "lightning" }) : null;
       this.activePhase = phase;
+      this.boltAge = -1;
       this.rainTimer = null;
       this.play("idle");
     }
     onPatrol(world2) {
-      var _a6;
-      if (this.activePhase !== 1) return;
+      var _a6, _b6;
+      if (this.activePhase !== 1 || !((_a6 = world2.weather) == null ? void 0 : _a6.tick)) return;
       const { minWait, maxWait, warningTicks } = WEATHER.bossRain;
-      (_a6 = this.rainTimer) != null ? _a6 : this.rainTimer = randomInt(world2.random, this.wait(minWait), this.wait(maxWait)) + warningTicks;
+      (_b6 = this.rainTimer) != null ? _b6 : this.rainTimer = randomInt(world2.random, this.wait(minWait), this.wait(maxWait)) + warningTicks;
       if (--this.rainTimer === warningTicks) this.play("attack");
     }
     update(world2) {
@@ -2743,18 +2779,41 @@
       this.updateProjectiles(world2);
       super.update(world2);
       if (this.rainTimer === 0) {
-        this.projectiles.push(new WeatherShot(this.x, this.y, 0, this.difficulty));
+        for (const offset of [0, -WEATHER.bossRain.spread, WEATHER.bossRain.spread]) {
+          this.projectiles.push(new WeatherShot(this.x + offset, this.y, 0, this.difficulty));
+        }
         this.rainTimer = null;
         this.play("idle");
       }
       const weather = world2.weather;
+      if (this.activePhase === 3 && weather && weather.tick > 0) {
+        if (weather.tick % this.wait(WEATHER.bossBolt.interval) === 0) {
+          this.boltX = world2.player.x;
+          this.boltAge = 0;
+        } else if (this.boltAge >= 0) {
+          this.boltAge++;
+          if (this.boltAge >= WEATHER.bossBolt.warningTicks + LIGHTNING_ANIMATION.frames * LIGHTNING_ANIMATION.ticks_per_frame) {
+            this.boltAge = -1;
+          }
+        }
+      }
       if (this.activePhase !== 2 || !(weather == null ? void 0 : weather.gust)) return;
       const tick = weather.tick % WEATHER.wind.interval;
       if (tick === WEATHER.wind.interval - WEATHER.wind.warningTicks) this.play("attack");
-      else if (tick === 0 && !weather.gust.warning) {
-        this.projectiles.push(new WeatherShot(this.x, this.y, weather.gust.direction, this.difficulty));
+      else if (!weather.gust.warning && (tick === 0 || tick === WEATHER.bossWind.secondTick)) {
+        const y = this.y + (tick === 0 ? 0 : WEATHER.bossWind.lowerOffset);
+        this.projectiles.push(new WeatherShot(this.x, y, weather.gust.direction, this.difficulty));
         this.play("idle");
       }
+    }
+    collide(world2) {
+      if (super.collide(world2)) return true;
+      const player = world2.player;
+      if (this.boltAge !== WEATHER.bossBolt.warningTicks || !this.canReceiveContact(player)) return false;
+      const distance = Math.abs(player.x - this.boltX) * BOSS_PIXELS_X;
+      if (distance > WEATHER.bossBolt.radiusPx * DIFFICULTY[this.difficulty].hazardBox) return false;
+      hurt(world2);
+      return true;
     }
     onHit(world2) {
       this.syncWeather(world2);
@@ -2968,7 +3027,7 @@
         (_b6 = (_a6 = world2.weather) == null ? void 0 : _a6.rainClouds.get(obj)) == null ? void 0 : _b6.baseY
       );
     }
-    (_c = world2.weather) == null ? void 0 : _c.step(world2.objects, world2.camera, world2.random);
+    (_c = world2.weather) == null ? void 0 : _c.step(world2.objects, world2.camera, world2.random, p.y);
     if (entering && ++arena.frames > 1) world2.camera = Math.max(world2.cameraTop, world2.camera - ENTRY_CAMERA_STEP);
     if (!world2.endless && !finishing && !entering && world2.tick % TICKS_PER_SECOND === 0 && world2.seconds > 0) {
       world2.seconds--;
@@ -6832,6 +6891,7 @@
   }
   var Artwork = class {
     constructor() {
+      this.windImages = [];
       this.appearance = {};
       this.frames = /* @__PURE__ */ new Map();
       this.backgrounds = /* @__PURE__ */ new Map();
@@ -6880,6 +6940,9 @@
           throw new Error("\u5916\u4F20 Boss \u56FE\u96C6\u4E0D\u5B8C\u6574");
         }
         await Promise.all([
+          Promise.all(["wind_far", "wind_near", "wind_tuft", "wind_leaf_mint", "wind_leaf_gold"].map((name) => image(`${SIDE1_ROOT}/${name}.png`, timeout))).then((images) => {
+            this.windImages = images;
+          }),
           ...["bg_weather_sky.jpg", "bg_weather_sun.jpg", "bg_weather_storm.jpg"].map(async (file, index) => this.backgrounds.set(WEATHER_SKIES[index], await image(`${SIDE1_ROOT}/${file}`, timeout))),
           this.loadAtlases(SIDE1_ROOT, [atlas, { image: "plat_thin.png", frames: {
             plat_thin: { rect: { x: 0, y: 0, w: 144, h: 56 }, anchor: { x: 72, y: 0 } }
@@ -7092,6 +7155,30 @@
     if (!boss.exited) {
       const bx = x(boss.px, boss.x);
       const by = y(boss.py, boss.y);
+      if (boss instanceof ThunderCloud && boss.boltAge >= 0) {
+        const column = boss.boltX * DESIGN_WIDTH / VIEW;
+        const floor = DESIGN_HEIGHT - 12;
+        const elapsed = boss.boltAge - WEATHER.bossBolt.warningTicks;
+        if (elapsed < 0) {
+          ctx2.save();
+          ctx2.strokeStyle = "#fff1a6";
+          ctx2.lineWidth = 3;
+          ctx2.globalAlpha *= 0.55 + 0.4 * Math.sin(boss.boltAge * 0.7) ** 2;
+          ctx2.setLineDash([10, 8]);
+          ctx2.beginPath();
+          ctx2.moveTo(column, 0);
+          for (let i = 1; i <= 16; i++) ctx2.lineTo(column + (i % 2 ? 6 : -6), floor * i / 16);
+          ctx2.stroke();
+          ctx2.setLineDash([]);
+          ctx2.beginPath();
+          ctx2.ellipse(column, floor, 34, 8, 0, 0, Math.PI * 2);
+          ctx2.stroke();
+          ctx2.restore();
+        } else {
+          const frame2 = Math.floor(elapsed / LIGHTNING_ANIMATION.ticks_per_frame);
+          art2.sprite(ctx2, `side_bolt_${frame2}`, column, DESIGN_HEIGHT / 2, 110, DESIGN_HEIGHT);
+        }
+      }
       if (boss instanceof ThunderCloud && boss.rainWarning) art2.sprite(ctx2, "boss_shot_raindrop_0", bx, by + 18, 34);
       art2.sprite(ctx2, `boss_${boss.id}_${bodyFrame(boss)}`, bx, by, void 0, void 0, boss.flashing);
       drawAppendages(ctx2, art2, boss, bx, by);
@@ -7489,10 +7576,51 @@
     ctx2.restore();
   }
 
+  // minigame/src/render/wind.ts
+  function drawWind(ctx2, images, tick, width, height) {
+    const { interval, warningTicks, duration } = WEATHER.wind;
+    const cycle = Math.floor((tick + warningTicks) / interval);
+    const age = tick - cycle * interval;
+    if (cycle < 1 || age >= duration + 20) return;
+    const warning = age < 0;
+    const fade = warning ? 1 + age / warningTicks : Math.min(1, (duration + 20 - age) / 20);
+    if (fade <= 0) return;
+    ctx2.save();
+    const opacity = ctx2.globalAlpha;
+    if (cycle % 2 === 0) {
+      ctx2.translate(width, 0);
+      ctx2.scale(-1, 1);
+    }
+    for (let layer = 0; layer < (warning ? 1 : 2); layer++) {
+      const band = images[layer];
+      const travel = width + band.width;
+      ctx2.globalAlpha = opacity * fade * (layer ? 0.74 : 0.46);
+      for (let i = 0; i < 4; i++) {
+        const offset = (i * 233 + (age + warningTicks) * (layer ? 24 : 12)) % travel;
+        const x = offset * (warning ? fade : 1) - band.width;
+        ctx2.drawImage(band, x, height * (0.08 + 0.23 * i + layer * 0.09));
+      }
+    }
+    if (!warning) {
+      ctx2.globalAlpha = opacity * fade * 0.85;
+      for (let i = 0; i < 8; i++) {
+        const item = images[2 + i % 3];
+        const x = (i * 173 + age * (16 + i % 5)) % (width + 64) - 32;
+        const y = height * (i + 0.6) / 8 + 15 * Math.sin(age / 9 + i);
+        ctx2.save();
+        ctx2.translate(x, y);
+        ctx2.rotate(i + age * (i % 2 ? 0.06 : -0.045));
+        ctx2.drawImage(item, -item.width / 2, -item.height / 2);
+        ctx2.restore();
+      }
+    }
+    ctx2.restore();
+  }
+
   // minigame/src/render/weather.ts
   var SX = DESIGN_WIDTH / VIEW;
   var SY = DESIGN_HEIGHT / VIEW;
-  function drawWeather(ctx2, weather, camera, alpha) {
+  function drawWeather(ctx2, art2, weather, camera, alpha) {
     var _a6;
     if (camera >= ((_a6 = weather.options.aboveY) != null ? _a6 : Infinity)) return;
     const tick = weather.tick + alpha;
@@ -7548,30 +7676,7 @@
         ctx2.stroke();
       }
     }
-    const gust = weather.gust;
-    if (gust) {
-      const fade = gust.warning ? 1 - (WEATHER.wind.interval - weather.tick % WEATHER.wind.interval - alpha) / WEATHER.wind.warningTicks : 1;
-      const span = gust.warning ? 70 + fade * 220 : DESIGN_WIDTH + 100;
-      const { direction } = gust;
-      ctx2.save();
-      ctx2.globalAlpha *= fade;
-      ctx2.strokeStyle = "#e4f4ffe5";
-      ctx2.lineWidth = 3;
-      ctx2.beginPath();
-      for (let i = 0; i < 34; i++) {
-        const drift = (i * 131 + tick * 18) % span;
-        const x = direction > 0 ? drift : DESIGN_WIDTH - drift;
-        const y = 115 + i * 149 % (DESIGN_HEIGHT - 150);
-        ctx2.moveTo(x, y);
-        ctx2.quadraticCurveTo(x + direction * 54, y - 20, x + direction * (96 + i % 4 * 22), y);
-        if (i % 4 === 0) {
-          ctx2.moveTo(x + 9, y + 15);
-          ctx2.ellipse(x, y + 15, 9, 4, direction * 0.25, 0, Math.PI * 2);
-        }
-      }
-      ctx2.stroke();
-      ctx2.restore();
-    }
+    if (mode === "wind" || mode === "windLightning") drawWind(ctx2, art2.windImages, tick, DESIGN_WIDTH, DESIGN_HEIGHT);
     let flash = false;
     for (const [cloud, strikeAt] of weather.strikes) {
       if (weather.tick < strikeAt) continue;
@@ -8022,7 +8127,7 @@
     const camera = tween(world2.previousCamera, world2.camera, alpha);
     const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = endless.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
     const p = world2.player;
-    const lightningFlash = world2.weather && drawWeather(ctx2, world2.weather, camera, alpha);
+    const lightningFlash = world2.weather && drawWeather(ctx2, art2, world2.weather, camera, alpha);
     if (world2.arenaCloud) {
       ctx2.save();
       ctx2.globalAlpha = world2.arenaCloud.ticks / ARENA_CLOUD_TICKS;
