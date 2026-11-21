@@ -1,0 +1,42 @@
+import { recordStageClear, restoreStage } from "./progress.ts";
+import type { CampaignProgress } from "./progress.ts";
+import type { StarWallet } from "./starWallet.ts";
+import type { Settlement } from "./types.ts";
+
+export const SIDE1_IDS = [101, 102, 103, 104] as const;
+// [本作] GAME_RULES §15 / DEV_SPEC M3.1. TODO(verify): wallet unlock price.
+export const SIDE1_UNLOCK_PRICE = 3500;
+export const SIDE1_MAINLINE_GATE = 6;
+export const isSideLevel = (id: number) => SIDE1_IDS.some(level => level === id);
+
+export function canEnterSide1(progress: CampaignProgress, savedUnlock: boolean) {
+  // M2.9 can grant access through the same saved unlock.
+  return savedUnlock || progress[SIDE1_MAINLINE_GATE].cleared;
+}
+
+export function buySide1(wallet: StarWallet, unlocked: boolean) {
+  return unlocked || wallet.balance < SIDE1_UNLOCK_PRICE ? null
+    : { wallet: { ...wallet, balance: wallet.balance - SIDE1_UNLOCK_PRICE }, sideUnlocked: true as const };
+}
+
+export function restoreSideProgress(saved?: unknown): CampaignProgress {
+  const entries = saved && typeof saved === "object" ? saved as Record<number, Parameters<typeof restoreStage>[0]> : {};
+  const progress: CampaignProgress = {};
+  for (const [index, id] of SIDE1_IDS.entries()) {
+    const previous = index > 0 ? progress[SIDE1_IDS[index - 1]] : null;
+    const entry = restoreStage(entries[id], previous === null);
+    entry.unlocked = previous === null || previous.unlocked && previous.cleared;
+    progress[id] = entry;
+  }
+  return progress;
+}
+
+export function recordSideClear(progress: CampaignProgress, id: number, result: Pick<Settlement, "crowns" | "total">) {
+  recordStageClear(progress[id], result);
+  const next = nextSideLevel(progress, id);
+  if (next) progress[next].unlocked = true;
+}
+
+export function nextSideLevel(progress: CampaignProgress, id: number) {
+  return progress[id + 1] ? id + 1 : null;
+}

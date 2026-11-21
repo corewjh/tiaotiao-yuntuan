@@ -1,0 +1,45 @@
+{
+  "image": "atlas_boss_thunder_cloud.png",
+  "size": [
+    612,
+    156
+  ],
+  "frames": {
+    "boss_thunder_cloud_idle": {
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 204,
+        "h": 156
+      },
+      "anchor": {
+        "x": 126,
+        "y": 145
+      }
+    },
+    "boss_thunder_cloud_attack": {
+      "rect": {
+        "x": 204,
+        "y": 0,
+        "w": 204,
+        "h": 156
+      },
+      "anchor": {
+        "x": 126,
+        "y": 145
+      }
+    },
+    "boss_thunder_cloud_hurt": {
+      "rect": {
+        "x": 408,
+        "y": 0,
+        "w": 204,
+        "h": 156
+      },
+      "anchor": {
+        "x": 126,
+        "y": 145
+      }
+    }
+  }
+}

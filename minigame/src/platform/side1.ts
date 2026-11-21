@@ -1,10 +1,10 @@
 import { OBJECT_BOX_PIXELS, MARKER, OBJECT } from "../core/constants.ts";
+import { SIDE1_IDS } from "../core/sideProgress.ts";
 import type { WeatherOptions } from "../core/weather.ts";
 import { loadObservedSubpackage } from "./diagnostics.ts";
 import { platform } from "./wx.ts";
 
 export const SIDE1_ROOT = "subpkg_side1";
-export const SIDE1_IDS = [101, 102, 103, 104] as const;
 export interface SideLevel {
   id: number;
   stage: number;

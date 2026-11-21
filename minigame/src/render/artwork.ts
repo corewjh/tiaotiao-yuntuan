@@ -10,6 +10,7 @@ import parallaxM2 from "../../assets/atlas_parallax_m2.json" with { type: "json"
 import { BOSS_ORDER } from "../core/boss/animation.ts";
 import type { Appearance, Tint } from "../core/shop.ts";
 import { platform } from "../platform/wx.ts";
+import { SIDE1_ROOT } from "../platform/side1.ts";
 
 interface Frame {
   rect: { x: number; y: number; w: number; h: number };
@@ -23,7 +24,7 @@ export type Tone = typeof TONES[number];
 export const DESIGN_WIDTH = 768;
 export const DESIGN_HEIGHT = 1024;
 const ATLASES: Atlas[] = [main, enemies, parallax, parallaxM2, ui, characters, fx, perks];
-type Background = Tone | "title";
+type Background = Tone | "title" | "weather";
 const BACKGROUNDS: Background[] = [...TONES, "title"];
 const BOSS_PACKAGE = "subpkg_boss";
 
@@ -31,11 +32,13 @@ export function backgroundTone(name: string): Tone {
   return TONES.find(tone => tone === name) ?? "morning";
 }
 
-function image(path: string): Promise<HTMLImageElement> {
+function image(path: string, timeout = 0): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const sprite = platform.createImage();
-    sprite.onload = () => resolve(sprite);
-    sprite.onerror = () => reject(new Error(`素材加载失败 ${path}`));
+    const fail = () => reject(new Error(`素材加载失败 ${path}`));
+    const timer = timeout ? setTimeout(fail, timeout) : undefined;
+    sprite.onload = () => { clearTimeout(timer); resolve(sprite); };
+    sprite.onerror = () => { clearTimeout(timer); fail(); };
     sprite.src = path;
   });
 }
@@ -48,6 +51,7 @@ export class Artwork {
   private grays = new Map<string, HTMLCanvasElement>();
   private colors = new Map<string, HTMLCanvasElement>();
   private bossLoad: Promise<void> | undefined;
+  private sideLoad: Promise<void> | undefined;
 
   async load() {
     const backgroundJobs = BACKGROUNDS.map(async name => {
@@ -57,8 +61,8 @@ export class Artwork {
     await Promise.all([this.loadAtlases("assets", ATLASES), ...backgroundJobs]);
   }
 
-  private async loadAtlases(directory: string, atlases: readonly Atlas[]) {
-    const images = await Promise.all(atlases.map(atlas => image(`${directory}/${atlas.image}`)));
+  private async loadAtlases(directory: string, atlases: readonly Atlas[], timeout?: number) {
+    const images = await Promise.all(atlases.map(atlas => image(`${directory}/${atlas.image}`, timeout)));
     for (const [index, atlas] of atlases.entries()) {
       for (const [name, frame] of Object.entries(atlas.frames)) this.frames.set(name, { image: images[index], frame });
     }
@@ -79,6 +83,24 @@ export class Artwork {
       throw error;
     });
     return this.bossLoad;
+  }
+
+  loadSide1(timeout: number) {
+    this.sideLoad ??= Promise.resolve().then(async () => {
+      const fs = platform.getFileSystemManager();
+      const atlas: Atlas = JSON.parse(fs.readFileSync(`${SIDE1_ROOT}/atlas_boss_thunder_cloud.json`, "utf8"));
+      if (!["idle", "attack", "hurt"].every(pose => atlas.frames?.[`boss_thunder_cloud_${pose}`]?.rect)) {
+        throw new Error("外传 Boss 图集不完整");
+      }
+      const [sky] = await Promise.all([
+        image(`${SIDE1_ROOT}/bg_weather_sky.jpg`, timeout), this.loadAtlases(SIDE1_ROOT, [atlas], timeout),
+      ]);
+      this.backgrounds.set("weather", sky);
+    }).catch((error: unknown) => {
+      this.sideLoad = undefined;
+      throw error;
+    });
+    return this.sideLoad;
   }
 
   background(ctx: CanvasRenderingContext2D, name: Background, x: number, y: number, w: number, h: number) {

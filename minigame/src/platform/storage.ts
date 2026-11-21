@@ -4,6 +4,7 @@ import { restoreEndlessBest } from "../core/endlessProgress.ts";
 import type { EndlessBest } from "../core/endlessProgress.ts";
 import { restoreProgress } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
+import { restoreSideProgress } from "../core/sideProgress.ts";
 import { restoreShopEquip, restoreShopItems } from "../core/shop.ts";
 import type { ShopEquip, ShopItems } from "../core/shop.ts";
 import { restoreStarWallet } from "../core/starWallet.ts";
@@ -29,6 +30,23 @@ const STAR_WALLET_KEY = "starWallet";
 const SHOP_OWNED_KEY = "shopOwned";
 const SHOP_EQUIP_KEY = "shopEquip";
 const SHOP_ITEMS_KEY = "shopItems";
+const SIDE_PROGRESS_KEY = "sideProgress.v1";
+const SIDE_UNLOCK_KEY = "sideUnlocked";
+
+export function loadSideProgress() {
+  try { return restoreSideProgress(platform.getStorageSync(SIDE_PROGRESS_KEY)); }
+  catch { return restoreSideProgress(); }
+}
+
+export function saveSideProgress(progress: CampaignProgress) {
+  try { platform.setStorageSync(SIDE_PROGRESS_KEY, progress); }
+  catch (error) { console.warn("保存外传进度失败", error); }
+}
+
+export function loadSideUnlocked() {
+  try { return platform.getStorageSync(SIDE_UNLOCK_KEY) === true; }
+  catch { return false; }
+}
 
 export function loadShopEquip(owned: readonly string[]) {
   try {
@@ -69,7 +87,7 @@ export function saveShopItems(items: ShopItems) {
 }
 
 type ShopPurchase = { wallet: StarWallet } & (
-  { owned: readonly string[] } | { items: ShopItems } | { unlockedCharacters: readonly boolean[] });
+  { owned: readonly string[] } | { items: ShopItems } | { unlockedCharacters: readonly boolean[] } | { sideUnlocked: true });
 
 export function saveShopPurchase(previous: StarWallet, purchase: ShopPurchase) {
   try {
@@ -81,6 +99,7 @@ export function saveShopPurchase(previous: StarWallet, purchase: ShopPurchase) {
   try {
     if ("owned" in purchase) platform.setStorageSync(SHOP_OWNED_KEY, purchase.owned);
     else if ("items" in purchase) platform.setStorageSync(SHOP_ITEMS_KEY, purchase.items);
+    else if ("sideUnlocked" in purchase) platform.setStorageSync(SIDE_UNLOCK_KEY, true);
     else platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, purchase.unlockedCharacters);
     return true;
   } catch (error) {

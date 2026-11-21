@@ -147,7 +147,7 @@ function sensitivityAt(x: number, y: number, rowY: number) {
 export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubbles, controlPanel: boolean,
                          canRetryLoad = false, clear: ClearMenu | null = null,
                          scheme: ControlScheme = "drag", endless = false, soundPanel = false,
-                         canLeaveLoad = false): Action | undefined {
+                         canLeaveLoad = false, sideError = false): Action | undefined {
   if (scene === "clear" && clear) {
     const { settlement } = clear;
     if (isScoreRolling(settlement) || (clear.fx ? !resultCrownsReady(clear.fx, settlement)
@@ -173,7 +173,8 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
   }
   // M2.8f G14: the small pause bubble gets a 1.4x touch radius; its drawing is unchanged.
   if (scene === "playing" && inBubble(x, y, { ...bubbles.pause, size: bubbles.pause.size * PAUSE_TOUCH_SCALE })) return "pause";
-  if (scene === "error" && canRetryLoad && inButton(x, y, LOAD_RETRY)) return LOAD_RETRY.action;
+  if (scene === "error" && canRetryLoad && (inButton(x, y, LOAD_RETRY)
+    || sideError && inButton(x, y, { x: CENTER, y: DESIGN_HEIGHT / 2, w: 420 }, 52))) return LOAD_RETRY.action;
   if ((scene === "error" || scene === "loading") && canLeaveLoad && inButton(x, y, LOAD_BACK)) return LOAD_BACK.action;
   if (scene === "paused") {
     if (inButton(x, y, PAUSE_CONTROL[scheme], PAUSE_CONTROL_HEIGHT)) return "toggleControls";
@@ -438,9 +439,9 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
 }
 
 export function drawLoading(ctx: CanvasRenderingContext2D, art: Artwork, scene: "loading" | "error",
-                            canRetryLoad = false, canLeaveLoad = false) {
+                            canRetryLoad = false, canLeaveLoad = false, sideError = false) {
   const frame = scene === "loading" ? "txt_loading" : "txt_load_error";
-  if (scene === "error" && canRetryLoad) text(ctx, "加载失败，请重试", CENTER, DESIGN_HEIGHT / 2, 31);
+  if (scene === "error" && canRetryLoad) text(ctx, sideError ? "加载失败，点此重试" : "加载失败，请重试", CENTER, DESIGN_HEIGHT / 2, 31);
   else if (art.hasSprite(frame)) art.sprite(ctx, frame, CENTER, DESIGN_HEIGHT / 2);
   else if (scene === "error") text(ctx, "加载失败，请重新打开小游戏", CENTER, DESIGN_HEIGHT / 2, 31);
   else text(ctx, "加载中…", CENTER, DESIGN_HEIGHT / 2, 31); // M2.8f G9: atlases not decoded yet

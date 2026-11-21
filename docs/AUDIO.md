@@ -50,6 +50,9 @@
 | `bgm_dusk` | 黄昏关卡 | 温暖、略带冒险感 |
 | `bgm_night` | 星夜关卡 | 梦幻、神秘，但不阴森 |
 | `bgm_boss` | Boss 关 | 紧张、节奏强，保持卡通感 |
+| `bgm_weather` | 外传天气四关与雷雨云精战 | 原创程序合成，雨滴木琴与柔和低音 |
+
+`subpkg_side1/bgm_weather.mp3` 的循环点为 PCM 的 0–64 秒，跨首尾的尾音在合成时折回。实测 −16.0 LUFS、真峰值 −2.9 dBTP。合成源为 `tools/audio/side1.py`。
 
 ## 4. 交付
 先交 `sfx_jump`、`sfx_double_jump`、`sfx_medal`、`sfx_enemy_hit`、`sfx_hurt` 和 `bgm_morning` 给需求方试听，确认风格后再做其余。
