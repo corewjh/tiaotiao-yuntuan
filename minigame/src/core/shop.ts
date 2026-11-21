@@ -6,7 +6,7 @@ import type { StarWallet } from "./starWallet.ts";
 import type { CharacterId } from "./types.ts";
 
 // DEV_SPEC M2.11 §3 [本作] TODO(verify): prices in stars.
-const PRICES = { palette: 500, trail: 300, cloud: 600, frame: 200, starter: 150, reroll: 50, character: 1000 } as const;
+const PRICES = { palette: 1200, trail: 800, cloud: 1500, frame: 500, starter: 300, reroll: 100, character: 2500 } as const;
 export const CHARACTER_UNLOCK_PRICE = PRICES.character;
 export type ShopItem = "starter" | "reroll";
 export type ShopItems = Record<ShopItem, number>;

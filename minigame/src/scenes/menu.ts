@@ -21,7 +21,7 @@ import type { FxViewport } from "../render/celebration.ts";
 import { soundSettingsActionAt } from "./soundSettings.ts";
 import type { SoundAction } from "./soundSettings.ts";
 import { PAUSE_TOUCH_SCALE } from "./endlessHud.ts";
-import { walletReceiptText } from "./walletReceipt.ts";
+import { drawWalletReceipt, WALLET_RECEIPT_WIDTH } from "./walletReceipt.ts";
 import { drawPortraitFrame } from "../render/appearance.ts";
 
 export { PAUSE_BUBBLE, PAUSE_TOUCH_SCALE } from "./endlessHud.ts";
@@ -371,10 +371,15 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     if (clear.crownMilestoneNotice && (clear.fx ? resultCrownsReady(clear.fx, settlement) : !rolling)) {
       text(ctx, clear.crownMilestoneNotice, CENTER, at(393, 429), 22, "#8d511e");
     }
-    art.sprite(ctx, "txt_medal_bonus", 221, at(424, 462));
-    number(`${settlement.shownMedals} × ${MEDAL_POINTS}`, at(424, 462), 33, settlement.shownMedals < settlement.medals);
+    const medalsY = at(424, 462);
+    art.sprite(ctx, "txt_medal_bonus", 221, medalsY);
+    number(`${settlement.shownMedals} × ${MEDAL_POINTS}`, medalsY, 33, settlement.shownMedals < settlement.medals);
     if (clear.walletReceipt && settlement.shownMedals === settlement.medals) {
-      text(ctx, walletReceiptText(clear.walletReceipt), layout?.valueX ?? 522, at(453, 491), 21, "#495678");
+      // The medal and time label sprites end at x = 296.
+      drawWalletReceipt(ctx, clear.walletReceipt, {
+        x: Math.max(306, (layout?.valueX ?? 522) - WALLET_RECEIPT_WIDTH / 2),
+        y: medalsY + 17, w: WALLET_RECEIPT_WIDTH, h: 26,
+      });
     }
     art.sprite(ctx, "txt_time_bonus", 221, at(486, 528));
     number(String(settlement.shownTimeBonus), at(486, 528), 33, settlement.shownTimeBonus > settlement.timeBonus);

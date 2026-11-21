@@ -3,24 +3,29 @@ import test from "node:test";
 import { restoreCharacters, selectCharacter, unlockCharacter } from "../minigame/src/core/characterProgress.ts";
 import { CHARACTER } from "../minigame/src/core/constants.ts";
 import { restoreProgress } from "../minigame/src/core/progress.ts";
-import { buyCharacter, buyCosmetic, buyShopItem, COSMETICS, cosmeticPrice, equippedAppearance,
-  restoreShopEquip, restoreShopItems, STARTING_PERKS, toggleCosmetic } from "../minigame/src/core/shop.ts";
+import { buyCharacter, buyCosmetic, buyShopItem, CHARACTER_UNLOCK_PRICE, COSMETICS, cosmeticPrice, equippedAppearance,
+  findCosmetic, restoreShopEquip, restoreShopItems, SHOP_ITEMS, STARTING_PERKS, toggleCosmetic } from "../minigame/src/core/shop.ts";
 
-const wallet = { balance: 600, day: "2026-11-21", bankedToday: 100, adBonusToday: 0 };
+const trailPrice = cosmeticPrice(findCosmetic("trail-rain")!)!;
+const wallet = { balance: trailPrice + SHOP_ITEMS.starter.price + SHOP_ITEMS.reroll.price,
+  day: "2026-11-21", bankedToday: 100, adBonusToday: 0 };
 
 test("shop prices, inventory and crown exclusivity match the catalog", () => {
-  assert.deepEqual(COSMETICS.filter(entry => entry.crowns === undefined).map(cosmeticPrice),
-    [500, 500, 500, 500, 300, 300, 300, 600, 600, 200, 200]);
+  const expectedPrice = { palette: 1200, trail: 800, cloud: 1500, frame: 500 };
+  const purchasable = COSMETICS.filter(entry => entry.crowns === undefined);
+  assert.equal(purchasable.length, 11);
+  for (const entry of purchasable) assert.equal(cosmeticPrice(entry), expectedPrice[entry.kind]);
+  assert.deepEqual([SHOP_ITEMS.starter.price, SHOP_ITEMS.reroll.price, CHARACTER_UNLOCK_PRICE], [300, 100, 2500]);
   assert.equal(COSMETICS.filter(entry => entry.crowns !== undefined).length, 4);
-  assert.equal(buyCosmetic({ ...wallet, balance: 299 }, [], "trail-rain"), null);
+  assert.equal(buyCosmetic({ ...wallet, balance: trailPrice - 1 }, [], "trail-rain"), null);
   assert.equal(buyCosmetic(wallet, [], "crown-frame"), null);
   const purchase = buyCosmetic(wallet, [], "trail-rain")!;
-  assert.deepEqual(purchase, { wallet: { ...wallet, balance: 300 }, owned: ["trail-rain"] });
+  assert.deepEqual(purchase, { wallet: { ...wallet, balance: wallet.balance - trailPrice }, owned: ["trail-rain"] });
   assert.equal(buyCosmetic(purchase.wallet, purchase.owned, "trail-rain"), null);
   const items = restoreShopItems({ starter: 1.5, reroll: -1 });
   const starter = buyShopItem(wallet, items, "starter")!;
-  assert.deepEqual(starter, { wallet: { ...wallet, balance: 450 }, items: { starter: 1, reroll: 0 } });
-  assert.equal(buyShopItem(starter.wallet, starter.items, "reroll")?.wallet.balance, 400);
+  assert.deepEqual(starter, { wallet: { ...wallet, balance: wallet.balance - SHOP_ITEMS.starter.price }, items: { starter: 1, reroll: 0 } });
+  assert.equal(buyShopItem(starter.wallet, starter.items, "reroll")?.wallet.balance, trailPrice);
   assert.equal(STARTING_PERKS.length, 12);
 });
 
@@ -38,7 +43,8 @@ test("equipment switches only its own slot and ignores invalid or unowned saved 
 test("a star-unlocked character restores and selects like a campaign-unlocked character", () => {
   const empty = restoreProgress();
   const natural = restoreCharacters(restoreProgress({ 12: { cleared: true } }));
-  const purchased = buyCharacter({ ...wallet, balance: 1000 }, restoreCharacters(empty), CHARACTER.lazy)!;
+  const funded = { ...wallet, balance: CHARACTER_UNLOCK_PRICE };
+  const purchased = buyCharacter(funded, restoreCharacters(empty), CHARACTER.lazy)!;
   assert.equal(purchased.wallet.balance, 0);
   const loaded = restoreCharacters(empty, undefined, purchased.unlockedCharacters);
   assert.deepEqual(loaded, natural);
@@ -46,5 +52,5 @@ test("a star-unlocked character restores and selects like a campaign-unlocked ch
   assert.equal(selectCharacter(natural, CHARACTER.lazy), true);
   assert.deepEqual(loaded, natural);
   assert.equal(unlockCharacter(loaded, 12), undefined);
-  assert.equal(buyCharacter({ ...wallet, balance: 1000 }, loaded, CHARACTER.lazy), null);
+  assert.equal(buyCharacter(funded, loaded, CHARACTER.lazy), null);
 });

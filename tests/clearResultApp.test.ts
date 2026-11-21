@@ -5,7 +5,7 @@ import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { Player } from "../minigame/src/core/types.ts";
 import { STORY_IDS } from "../minigame/src/core/story.ts";
 import { FALL_CAP, TICK_MS } from "../minigame/src/core/constants.ts";
-import { localWalletDay } from "../minigame/src/core/starWallet.ts";
+import { localWalletDay, WALLET_DAILY_CAP } from "../minigame/src/core/starWallet.ts";
 import type { TouchEvent } from "../minigame/src/platform/wx.ts";
 import { VICTORY } from "../minigame/src/scenes/victory.ts";
 import { canvasMock } from "./helpers/canvas.ts";
@@ -25,7 +25,7 @@ test("Back to Select first skips rolling, then keeps the saved clear/unlock on t
     }
     return NO_INPUT;
   });
-  const capped = { balance: 300, day: localWalletDay(), bankedToday: 300, adBonusToday: 0 };
+  const capped = { balance: 300, day: localWalletDay(), bankedToday: WALLET_DAILY_CAP, adBonusToday: 0 };
   const storage = new Map<string, unknown>([["musicEnabled", false], ["storySeen", [...STORY_IDS]],
     ["campaignProgress.v1", { 7: { unlocked: true } }], ["starWallet", capped]]);
   let tap!: (event: TouchEvent) => void;

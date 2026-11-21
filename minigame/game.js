@@ -550,7 +550,7 @@
   }
 
   // minigame/src/core/shop.ts
-  var PRICES = { palette: 500, trail: 300, cloud: 600, frame: 200, starter: 150, reroll: 50, character: 1e3 };
+  var PRICES = { palette: 1200, trail: 800, cloud: 1500, frame: 500, starter: 300, reroll: 100, character: 2500 };
   var CHARACTER_UNLOCK_PRICE = PRICES.character;
   var [crownFrame, crownTrail, crownCloud, crownPalette] = CROWN_MILESTONES;
   var COSMETICS = [
@@ -640,7 +640,7 @@
   }
 
   // minigame/src/core/starWallet.ts
-  var WALLET_DAILY_CAP = 300;
+  var WALLET_DAILY_CAP = 600;
   function localWalletDay(date = /* @__PURE__ */ new Date()) {
     const year = String(date.getFullYear()).padStart(4, "0");
     const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -7620,13 +7620,31 @@
   }
 
   // minigame/src/scenes/walletReceipt.ts
+  var WALLET_RECEIPT_WIDTH = 280;
   function walletReceiptText(receipt) {
     if (!receipt.full) return `+${receipt.credited} \u5B58\u5165\u94B1\u5305`;
     return receipt.credited ? `+${receipt.credited} \u5B58\u5165\u94B1\u5305 \xB7 \u4ECA\u65E5\u5DF2\u6EE1` : "\u4ECA\u65E5\u5DF2\u6EE1";
   }
+  function drawWalletReceipt(ctx2, receipt, { x, y, w, h }) {
+    ctx2.save();
+    ctx2.beginPath();
+    ctx2.rect(x, y, w, h);
+    ctx2.clip();
+    ctx2.fillStyle = "#495678";
+    ctx2.font = "bold 21px sans-serif";
+    ctx2.textAlign = "center";
+    ctx2.textBaseline = "middle";
+    ctx2.fillText(walletReceiptText(receipt), x + w / 2, y + h / 2, w);
+    ctx2.restore();
+  }
 
   // minigame/src/scenes/endlessResult.ts
   var CENTER2 = DESIGN_WIDTH / 2;
+  var STARS_Y = 536;
+  var ENDLESS_RESULT_LAYOUT = {
+    wallet: { x: 403, y: STARS_Y - 16, w: WALLET_RECEIPT_WIDTH, h: 32 },
+    build: { x: 320, y: 589, gap: 66, iconSize: 54 }
+  };
   var BUTTONS2 = [
     { x: 116, y: 652, w: 250, h: 84, action: "retry", label: "\u518D\u6765\u4E00\u5C40", frame: "ui_btn_primary" },
     { x: 402, y: 652, w: 250, h: 84, action: "select", label: "\u56DE\u9009\u5173", frame: "ui_btn_secondary" }
@@ -7649,18 +7667,19 @@
       newRecord ? "#a75225" : "#495678"
     );
     const stats = [
-      { label: "\u5206\u6570", value: String(result.score), y: 437, size: 42 },
-      { label: "\u9AD8\u5EA6", value: `${result.height} \u7C73`, y: 488, size: 32 },
-      { label: "\u661F\u661F", value: String(result.medals), y: walletReceipt2 ? 532 : 536, size: 32 }
+      { label: "\u5206\u6570", value: String(result.score), y: 437, size: 42, valueX: 500 },
+      { label: "\u9AD8\u5EA6", value: `${result.height} \u7C73`, y: 488, size: 32, valueX: 500 },
+      { label: "\u661F\u661F", value: String(result.medals), y: STARS_Y, size: 32, valueX: walletReceipt2 ? 344 : 500 }
     ];
-    for (const { label, value, y, size } of stats) {
+    for (const { label, value, y, size, valueX } of stats) {
       text(ctx2, label, 222, y, 31);
-      text(ctx2, value, 500, y, size);
+      text(ctx2, value, valueX, y, size);
     }
-    if (walletReceipt2) text(ctx2, walletReceiptText(walletReceipt2), 500, 561, 21, "#495678");
+    if (walletReceipt2) drawWalletReceipt(ctx2, walletReceipt2, ENDLESS_RESULT_LAYOUT.wallet);
     text(ctx2, "\u672C\u5C40\u6784\u7B51", 222, 595, 26);
     if (build.length) {
-      build.forEach((card, index) => drawPerkLayerIcon(ctx2, art2, card, 320 + index * 66, 589, 54));
+      const { x, y, gap, iconSize } = ENDLESS_RESULT_LAYOUT.build;
+      build.forEach((card, index) => drawPerkLayerIcon(ctx2, art2, card, x + index * gap, y, iconSize));
     } else text(ctx2, "\u65E0\u5361\u724C", 500, 595, 25, "#596384");
     for (const box of BUTTONS2) {
       art2.panel(ctx2, box.x, box.y, box.w, box.h, box.frame);
@@ -8772,10 +8791,16 @@
       if (clear.crownMilestoneNotice && (clear.fx ? resultCrownsReady(clear.fx, settlement) : !rolling)) {
         text(ctx2, clear.crownMilestoneNotice, CENTER4, at(393, 429), 22, "#8d511e");
       }
-      art2.sprite(ctx2, "txt_medal_bonus", 221, at(424, 462));
-      number(`${settlement.shownMedals} \xD7 ${MEDAL_POINTS}`, at(424, 462), 33, settlement.shownMedals < settlement.medals);
+      const medalsY = at(424, 462);
+      art2.sprite(ctx2, "txt_medal_bonus", 221, medalsY);
+      number(`${settlement.shownMedals} \xD7 ${MEDAL_POINTS}`, medalsY, 33, settlement.shownMedals < settlement.medals);
       if (clear.walletReceipt && settlement.shownMedals === settlement.medals) {
-        text(ctx2, walletReceiptText(clear.walletReceipt), (_c = layout == null ? void 0 : layout.valueX) != null ? _c : 522, at(453, 491), 21, "#495678");
+        drawWalletReceipt(ctx2, clear.walletReceipt, {
+          x: Math.max(306, ((_c = layout == null ? void 0 : layout.valueX) != null ? _c : 522) - WALLET_RECEIPT_WIDTH / 2),
+          y: medalsY + 17,
+          w: WALLET_RECEIPT_WIDTH,
+          h: 26
+        });
       }
       art2.sprite(ctx2, "txt_time_bonus", 221, at(486, 528));
       number(String(settlement.shownTimeBonus), at(486, 528), 33, settlement.shownTimeBonus > settlement.timeBonus);

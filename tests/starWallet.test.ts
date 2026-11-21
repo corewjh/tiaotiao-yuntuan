@@ -6,18 +6,20 @@ import { walletReceiptText } from "../minigame/src/scenes/walletReceipt.ts";
 const day = "2026-11-21";
 const tomorrow = "2026-11-22";
 const empty = restoreStarWallet(undefined, day);
+const reservedAdBonus = 200;
 
 test("the wallet uses local calendar dates and resets both daily counters at midnight", () => {
   assert.equal(localWalletDay(new Date(2026, 0, 2, 23, 59)), "2026-01-02");
-  const before = { balance: 450, day, bankedToday: 300, adBonusToday: 150 };
-  const { wallet, receipt } = bankStars(before, 40, tomorrow);
-  assert.deepEqual(wallet, { balance: 490, day: tomorrow, bankedToday: 40, adBonusToday: 0 });
-  assert.deepEqual(receipt, { credited: 40, full: false });
-  assert.deepEqual(restoreStarWallet(before, tomorrow), { ...empty, balance: 450, day: tomorrow });
+  const before = { balance: WALLET_DAILY_CAP + reservedAdBonus, day, bankedToday: WALLET_DAILY_CAP, adBonusToday: reservedAdBonus };
+  const medals = 40;
+  const { wallet, receipt } = bankStars(before, medals, tomorrow);
+  assert.deepEqual(wallet, { balance: before.balance + medals, day: tomorrow, bankedToday: medals, adBonusToday: 0 });
+  assert.deepEqual(receipt, { credited: medals, full: false });
+  assert.deepEqual(restoreStarWallet(before, tomorrow), { ...empty, balance: before.balance, day: tomorrow });
 });
 
 test("campaign replays and endless settlements share the daily cap, including a partial deposit", () => {
-  const first = bankStars(empty, 285, day);
+  const first = bankStars(empty, WALLET_DAILY_CAP - 15, day);
   const partial = bankStars(first.wallet, 40, day);
   assert.equal(partial.wallet.balance, WALLET_DAILY_CAP);
   assert.equal(partial.wallet.bankedToday, WALLET_DAILY_CAP);
@@ -29,9 +31,9 @@ test("campaign replays and endless settlements share the daily cap, including a 
 });
 
 test("first clears still bank every star after the daily cap and consume no allowance", () => {
-  const full = bankStars(empty, 300, day).wallet;
+  const full = bankStars(empty, WALLET_DAILY_CAP, day).wallet;
   const deposit = bankStars(full, 67, day, true);
-  assert.deepEqual(deposit.wallet, { ...full, balance: 367 });
+  assert.deepEqual(deposit.wallet, { ...full, balance: WALLET_DAILY_CAP + 67 });
   assert.deepEqual(deposit.receipt, { credited: 67, full: false });
   assert.equal(walletReceiptText(deposit.receipt), "+67 存入钱包");
 });
@@ -44,5 +46,5 @@ test("missing and malformed wallet records restore to an empty wallet", () => {
   }
   assert.deepEqual(restoreStarWallet({ ...empty, balance: 21, bankedToday: 17 }, day),
     { ...empty, balance: 21, bankedToday: 17 });
-  assert.deepEqual(restoreStarWallet({ ...empty, adBonusToday: 150 }, day), empty);
+  assert.deepEqual(restoreStarWallet({ ...empty, adBonusToday: reservedAdBonus }, day), empty);
 });

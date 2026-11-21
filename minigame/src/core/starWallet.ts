@@ -1,5 +1,5 @@
 // DEV_SPEC M2.11 §1 [本作] TODO(verify)
-export const WALLET_DAILY_CAP = 300;
+export const WALLET_DAILY_CAP = 600;
 
 export interface StarWallet {
   readonly balance: number;
@@ -38,7 +38,7 @@ export function restoreStarWallet(saved: unknown, day = localWalletDay()): StarW
   if (saved && typeof saved === "object" && !Array.isArray(saved)) {
     const { balance, day: savedDay, bankedToday, adBonusToday } = saved as Partial<StarWallet>;
     if (isStarCount(balance) && isWalletDay(savedDay) && isStarCount(bankedToday) && isStarCount(adBonusToday)) {
-      // M2.9 will populate adBonusToday when the rewarded-ad flow is connected.
+      // M2.9 will add 200 per rewarded ad, at most twice per day.
       return walletOnDay({ balance, day: savedDay, bankedToday, adBonusToday: 0 }, day);
     }
   }

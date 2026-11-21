@@ -2,13 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { CHARACTER, FALL_CAP, PERKS, TICK_MS } from "../minigame/src/core/constants.ts";
 import { EndlessRun } from "../minigame/src/core/endlessRun.ts";
+import { CHARACTER_UNLOCK_PRICE, cosmeticPrice, findCosmetic, SHOP_ITEMS } from "../minigame/src/core/shop.ts";
 import { localWalletDay } from "../minigame/src/core/starWallet.ts";
 import type { World } from "../minigame/src/core/types.ts";
 import type { TouchEvent } from "../minigame/src/platform/wx.ts";
 import { canvasMock } from "./helpers/canvas.ts";
 
 test("the app purchases and equips cosmetics, persists character and item purchases, and spends each endless item once", async t => {
-  const wallet = { balance: 2300, day: localWalletDay(), bankedToday: 0, adBonusToday: 0 };
+  const palettePrice = cosmeticPrice(findCosmetic("palette-white")!)!;
+  const remaining = 400;
+  const budget = palettePrice + 2 * SHOP_ITEMS.starter.price + 2 * SHOP_ITEMS.reroll.price + CHARACTER_UNLOCK_PRICE;
+  const wallet = { balance: budget + remaining, day: localWalletDay(), bankedToday: 0, adBonusToday: 0 };
   const storage = new Map<string, unknown>([["musicEnabled", false], ["starWallet", wallet],
     ["campaignProgress.v1", { 3: { cleared: true } }]]);
   let tap!: (event: TouchEvent) => void;
@@ -58,14 +62,14 @@ test("the app purchases and equips cosmetics, persists character and item purcha
     click(384, 640);
     click(620, 840);
     frame();
-    assert.ok(labels.includes("外观") && labels.includes("无尽道具") && labels.includes("2300"));
+    assert.ok(labels.includes("外观") && labels.includes("无尽道具") && labels.includes(String(wallet.balance)));
     failOwnedWrite = true;
     click(225, 410);
     assert.deepEqual(storage.get("starWallet"), wallet);
     assert.equal(storage.get("shopOwned"), undefined);
     failOwnedWrite = false;
     click(225, 410);
-    assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: 1800 });
+    assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: wallet.balance - palettePrice });
     assert.deepEqual(storage.get("shopOwned"), ["palette-white"]);
     click(225, 410);
     assert.deepEqual(storage.get("shopEquip"), { palette: "palette-white" });
@@ -79,10 +83,10 @@ test("the app purchases and equips cosmetics, persists character and item purcha
 
     click(470, 132);
     frame();
-    assert.ok(labels.includes("用星星解锁 · 1000"));
+    assert.ok(labels.includes(`用星星解锁 · ${CHARACTER_UNLOCK_PRICE}`));
     click(384, 602);
     assert.deepEqual(storage.get("unlockedCharacters"), [true, true, true, false]);
-    assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: 400 });
+    assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: remaining });
     click(45, 100);
     click(470, 132);
     assert.equal(storage.get("character"), CHARACTER.lazy);
@@ -106,7 +110,7 @@ test("the app purchases and equips cosmetics, persists character and item purcha
     running.player.vy = FALL_CAP;
     for (let i = 0; i < 14; i++) frame();
     assert.ok(labels.includes("+42 存入钱包"));
-    assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: 442, bankedToday: 42 });
+    assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: remaining + 42, bankedToday: 42 });
     click(241, 694);
     frame();
     assert.ok(labels.includes("选择开局卡（持有 1）"));
