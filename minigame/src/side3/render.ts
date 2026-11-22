@@ -1,8 +1,11 @@
 import { VIEW } from "../core/constants.ts";
 import { objectBox } from "../core/objects.ts";
 import type { World } from "../core/types.ts";
-import { PORTAL } from "./portal.ts";
-import type { PortalController } from "./portal.ts";
+import { FX3, burstAlpha, burstRadius, collapseRing, collapseScale, phaseFlashAlpha, phaseRingAlpha, phaseRingRadius,
+  suctionAlpha, suctionPhase, telegraphGrowth, trailAlpha } from "./fx.ts";
+import type { Side3Fx } from "./fx.ts";
+import { movingPortalX, PORTAL } from "./portal.ts";
+import type { PortalController, PortalPairState } from "./portal.ts";
 import type { RingBeast } from "./ringBeast.ts";
 
 const DESIGN_WIDTH = 768;
@@ -29,13 +32,15 @@ export function drawPortalBehind(
   camera: number,
   alpha: number,
   hint?: { x: number; y: number; text: string },
+  fx?: Side3Fx,
 ) {
   const t = world.tick + alpha;
   const { width, height } = objectBox(0);
   const halfW = width * SX / 2;
   const halfH = height * SY / 2;
 
-  for (const pair of portals.pairs) {
+  if (fx) drawPortalBehindFx(ctx, fx, portals, world, camera, alpha);
+  else for (const pair of portals.pairs) {
     if (pair.entry.consumed || pair.exit.consumed) continue;
     const color = PORTAL.colors[pair.color];
     const ex = tween(pair.entry.px, pair.entry.x, alpha) * SX + halfW;
@@ -144,7 +149,12 @@ export function drawPortalFront(
   world: Readonly<World>,
   camera: number,
   alpha: number,
+  fx?: Side3Fx,
 ) {
+  if (fx) {
+    drawPortalFrontFx(ctx, fx, portals, world, camera, alpha);
+    return;
+  }
   const { width, height } = objectBox(0);
   const halfW = width * SX / 2;
   const halfH = height * SY / 2;
@@ -225,6 +235,233 @@ export function drawPortalFront(
   }
 
   // Teleport full-screen color flash (6 ticks, alpha <= 0.2)
+  if (portals.flash) {
+    const flashAlpha = portalFlashAlpha(portals.flash.remaining);
+    if (flashAlpha > 0) {
+      ctx.save();
+      ctx.globalAlpha *= flashAlpha;
+      ctx.fillStyle = PORTAL.colors[portals.flash.color];
+      ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+      ctx.restore();
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// M3.3b-E: textured portal effects (subpkg_side3/fx3_*.png). Used when the textures loaded; the canvas drawing above
+// stays as the fallback. Everything is a function of world.tick + alpha and the controller / Boss state.
+
+function sprite(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number, size: number, alpha: number,
+                angle = 0, height = size) {
+  if (alpha <= 0 || size <= 0) return;
+  ctx.globalAlpha = alpha;
+  if (angle) {
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.drawImage(image, -size / 2, -height / 2, size, height);
+    ctx.rotate(-angle);
+    ctx.translate(-x, -y);
+  } else ctx.drawImage(image, x - size / 2, y - height / 2, size, height);
+}
+
+/** Age in ticks since this pair last teleported the player (the cooldown starts on that tick), or -1. */
+export function teleportAge(pair: Readonly<PortalPairState>, tick: number, alpha: number) {
+  if (pair.cooldownUntil <= 0) return -1;
+  return tick - (pair.cooldownUntil - PORTAL.cooldownTicks) + alpha;
+}
+
+function drawVortex(ctx: CanvasRenderingContext2D, fx: Side3Fx, color: number, x: number, y: number, t: number,
+                    strength: number, scale: number) {
+  const base = ctx.globalAlpha;
+  sprite(ctx, fx.halo[color], x, y, 104 * scale, base * strength * (0.55 + 0.15 * Math.sin(t * 0.21)));
+  sprite(ctx, fx.swirl[color], x, y, 84 * scale, base * strength * 0.95, t * FX3.swirlSpin);
+  sprite(ctx, fx.swirl[color], x, y, 58 * scale, base * strength * 0.7, -t * FX3.swirlSpin * 0.65 + 1.1);
+  for (let i = 0; i < FX3.suctionMotes; i++) {
+    const phase = suctionPhase(t, i);
+    const radius = FX3.suctionRadius * scale * (1 - phase);
+    const angle = i * 1.2566 + phase * 4 + t * 0.05;
+    sprite(ctx, fx.mote, x + Math.cos(angle) * radius, y + Math.sin(angle) * radius * 0.55,
+      (11 - 5 * phase) * scale, base * strength * suctionAlpha(phase));
+  }
+  sprite(ctx, fx.mote, x, y, 20 * scale, base * strength);
+  ctx.globalAlpha = base;
+}
+
+export function drawPortalBehindFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, portals: Readonly<PortalController>,
+                                   world: Readonly<World>, camera: number, alpha: number) {
+  const t = world.tick + alpha;
+  const { width, height } = objectBox(0);
+  const halfW = width * SX / 2;
+  const halfH = height * SY / 2;
+  ctx.save();
+  const base = ctx.globalAlpha;
+  for (const pair of portals.pairs) {
+    if (pair.entry.consumed || pair.exit.consumed) continue;
+    const color = pair.color;
+    const ex = tween(pair.entry.px, pair.entry.x, alpha) * SX + halfW;
+    const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
+    const ox = tween(pair.exit.px, pair.exit.x, alpha) * SX + halfW;
+    const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
+    const entryVisible = ey >= -80 && ey <= DESIGN_HEIGHT + 80;
+    const exitVisible = oy >= -80 && oy <= DESIGN_HEIGHT + 80;
+    const cooling = world.tick < pair.cooldownUntil;
+    const age = teleportAge(pair, world.tick, alpha);
+    const charging = portals.pending?.pair === pair;
+
+    // 3-3 moving entrance: soft track plus afterimages at the positions it held a few ticks ago.
+    if (pair.moveRange > 0 && entryVisible) {
+      const left = pair.moveOriginX * SX + halfW, right = (pair.moveOriginX + pair.moveRange) * SX + halfW;
+      ctx.globalAlpha = base * 0.2;
+      ctx.drawImage(fx.halo[color], left - 30, ey - 12, right - left + 60, 24);
+      for (let k = 1; k <= FX3.ghostCount; k++) {
+        const gx = movingPortalX(pair.moveOriginX, pair.moveRange, world.tick - k * FX3.ghostStep) * SX + halfW;
+        sprite(ctx, fx.swirl[color], gx, ey - 6, 60, base * 0.26 * (1 - k / (FX3.ghostCount + 1)), t * FX3.swirlSpin - k * 0.4);
+      }
+    }
+
+    // Same-screen link: motes drift from the entrance to its exit.
+    if (entryVisible && oy >= 0 && oy <= DESIGN_HEIGHT) {
+      for (let i = 0; i < FX3.linkMotes; i++) {
+        const p = (t / FX3.linkPeriod + i / FX3.linkMotes) % 1;
+        sprite(ctx, fx.mote, ex + (ox - ex) * p, ey + (oy - ey) * p, 9, base * (cooling ? 0.18 : 0.5) * Math.sin(Math.PI * p));
+      }
+    }
+
+    if (entryVisible) {
+      const strength = cooling ? 0.35 : charging ? 1 : 0.9;
+      const scale = collapseScale(age) * (charging ? 1.15 : 1);
+      ctx.globalAlpha = base;
+      drawVortex(ctx, fx, color, ex, ey - 6, cooling ? t * 0.5 : t, strength, scale);
+      const shrink = collapseRing(age);
+      if (shrink > 0) sprite(ctx, fx.ring[color], ex, ey - 6, 20 + 90 * shrink, base * shrink);
+    }
+
+    if (exitVisible) {
+      // Exit marker: a small bobbing ring badge with a white core and two rising sparkles.
+      const bob = Math.sin(t * 0.18 + pair.id) * 2;
+      sprite(ctx, fx.halo[color], ox, oy - 4, 52, base * 0.5);
+      sprite(ctx, fx.ring[color], ox, oy - 4 + bob, 34 * (1 + 0.06 * Math.sin(t * 0.3)), base * 0.95);
+      sprite(ctx, fx.mote, ox, oy - 4 + bob, 12, base);
+      for (let i = 0; i < 2; i++) {
+        const rise = (t * 0.6 + i * 20) % 40;
+        sprite(ctx, fx.spark, ox + (i ? 22 : -22), oy - 10 - rise, 12, base * 0.8 * (1 - rise / 40));
+      }
+      // Teleport arrival: burst ring, sparks flung outward, short streaks under the launched player.
+      const burst = burstAlpha(age);
+      if (burst > 0) {
+        sprite(ctx, fx.ring[color], ox, oy - 4, burstRadius(age) * 2, base * burst);
+        for (let i = 0; i < FX3.burstSparks; i++) {
+          const angle = i * (Math.PI * 2 / FX3.burstSparks) + 0.3;
+          const r = 14 + age * 7;
+          sprite(ctx, fx.spark, ox + Math.cos(angle) * r, oy - 4 + Math.sin(angle) * r * 0.7, 16, base * burst);
+        }
+      }
+      const trail = trailAlpha(age);
+      for (let i = -1; trail > 0 && i <= 1; i++) {
+        sprite(ctx, fx.streak, ox + i * 12, oy - 34 - age * 9, 14, base * trail * (i ? 0.55 : 0.9), 0, 76);
+      }
+    }
+  }
+
+  // Ring shots (环弹): a coloured glow under each shot and one trailing mote.
+  const boss = world.arena?.boss;
+  if (boss?.id === "ring_beast" && !boss.exited) {
+    const shots = boss.projectiles;
+    const trails = shots.length <= 6;
+    for (let i = 0; i < shots.length && i < FX3.maxShotGlows; i++) {
+      const shot = shots[i];
+      const x = tween(shot.px, shot.x, alpha) * SX, y = (tween(shot.py, shot.y, alpha) - camera) * SY;
+      sprite(ctx, fx.halo[1], x, y, 46, base * 0.6);
+      if (trails) sprite(ctx, fx.mote, x - (shot.x - shot.px) * SX * 1.6, y - (shot.y - shot.py) * SY * 1.6, 12, base * 0.55);
+    }
+  }
+  ctx.restore();
+}
+
+export function drawPortalFrontFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, portals: Readonly<PortalController>,
+                                  world: Readonly<World>, camera: number, alpha: number) {
+  const t = world.tick + alpha;
+  const { width, height } = objectBox(0);
+  const halfW = width * SX / 2;
+  const halfH = height * SY / 2;
+  ctx.save();
+  const base = ctx.globalAlpha;
+
+  // Cross-screen arrow: glowing chevron pair at the top edge above the exit's column.
+  for (const pair of portals.pairs) {
+    if (pair.entry.consumed || pair.exit.consumed) continue;
+    const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
+    const ox = Math.max(36, Math.min(DESIGN_WIDTH - 36, tween(pair.exit.px, pair.exit.x, alpha) * SX + halfW));
+    const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
+    if (ey >= 0 && ey <= DESIGN_HEIGHT && oy < 0) {
+      const y = 34 + Math.sin(t * 0.25) * 4;
+      const climb = (t * 0.08) % 1;
+      sprite(ctx, fx.halo[pair.color], ox, y, 70, base * 0.55);
+      sprite(ctx, fx.arrow[pair.color], ox, y, 40, base);
+      sprite(ctx, fx.arrow[pair.color], ox, y - 10 - climb * 12, 30, base * 0.6 * (1 - climb));
+    }
+  }
+
+  const boss = world.arena?.boss;
+  if (boss?.id === "ring_beast" && !boss.exited) {
+    const ringBoss = boss as RingBeast;
+    const bx = tween(boss.px, boss.x, alpha) * SX;
+    const by = (tween(boss.py, boss.y, alpha) - camera) * SY;
+    // Door shadow (门影): navy shadows grow under the chosen entrance and where the exit will appear, a ghost
+    // vortex fades in, and a ring tightens onto the exit spot.
+    const tele = ringBoss.portalTelegraph;
+    if (tele) {
+      const grow = telegraphGrowth(tele.remaining, tele.total);
+      const ex = tele.entry.x * SX + halfW, ey = (tele.entry.y - camera) * SY + halfH;
+      const ox = tele.exitX * SX + halfW, oy = (tele.exitY - camera) * SY + halfH;
+      for (const [x, y] of [[ex, ey], [ox, oy]] as const) {
+        sprite(ctx, fx.shadow, x, y + 6, 70 + 30 * grow, base * (0.3 + 0.45 * grow), 0, 22 + 10 * grow);
+      }
+      sprite(ctx, fx.swirl[tele.color], ex, ey - 6, 50 + 30 * grow, base * 0.6 * grow, t * FX3.swirlSpin);
+      sprite(ctx, fx.ring[tele.color], ox, oy - 4, 96 - 52 * grow, base * (0.25 + 0.6 * grow));
+    }
+    // Ring shockwave warning (门环冲击): a pink ring breathing around the Boss; the safe gap keeps the canvas arc.
+    const sw = ringBoss.shockwaveTelegraph;
+    if (sw) {
+      const ratio = 1 - sw.remaining / sw.total;
+      const radius = 56 + ratio * 38;
+      sprite(ctx, fx.ring[1], bx, by, radius * 2.5, base * (0.45 + 0.4 * Math.sin(world.tick * 0.8) ** 2));
+      for (const side of [-1, 1]) {
+        const a = sw.gapAngle + side * sw.gapHalfAngle;
+        sprite(ctx, fx.spark, bx + Math.cos(a) * radius, by + Math.sin(a) * radius, 20, base);
+      }
+      ctx.globalAlpha = base;
+      ctx.strokeStyle = PORTAL.colors[0];
+      ctx.lineWidth = 5;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(bx, by, radius, sw.gapAngle - sw.gapHalfAngle, sw.gapAngle + sw.gapHalfAngle);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // Phase change (换阶段): ring and sparks burst from the Boss in the new phase colour during the 30-tick grace.
+    const phase = ringBoss.phaseNumber;
+    const phaseAge = ringBoss.phaseGrace > 0 ? FX3.phaseTicks - ringBoss.phaseGrace + alpha : -1;
+    const burst = phase > 0 ? phaseRingAlpha(phaseAge) : 0;
+    if (burst > 0) {
+      const color = (phase - 1) % 3;
+      sprite(ctx, fx.ring[color], bx, by, phaseRingRadius(phaseAge) * 2, base * burst);
+      for (let i = 0; i < 8; i++) {
+        const angle = i * Math.PI / 4 + phaseAge * 0.04;
+        const r = 30 + phaseAge * 6;
+        sprite(ctx, fx.spark, bx + Math.cos(angle) * r, by + Math.sin(angle) * r, 18, base * burst);
+      }
+      const flash = portals.flash ? 0 : phaseFlashAlpha(phaseAge);
+      if (flash > 0) {
+        ctx.globalAlpha = base * flash;
+        ctx.fillStyle = PORTAL.colors[color];
+        ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+      }
+    }
+  }
+  ctx.restore();
+
+  // Teleport full-screen color flash (6 ticks, alpha <= 0.2), unchanged.
   if (portals.flash) {
     const flashAlpha = portalFlashAlpha(portals.flash.remaining);
     if (flashAlpha > 0) {

@@ -91,6 +91,9 @@ export const SIDE_CHAPTER_DEFS = [
       requiredFrames: ["boss_ring_beast_idle", "boss_ring_beast_attack", "boss_ring_beast_hurt", "boss_ring_beast_defeat",
         "boss_shot_ring_0", "ui_side3_boss_hp_track", "ui_side3_boss_hp_icon", "ui_side3_boss_hp_fill"],
       backgrounds: [["portal", "bg_portal_sky.jpg"]],
+      fxFiles: ["fx3_swirl_0", "fx3_swirl_1", "fx3_swirl_2", "fx3_halo_0", "fx3_halo_1", "fx3_halo_2",
+        "fx3_ring_0", "fx3_ring_1", "fx3_ring_2", "fx3_arrow_0", "fx3_arrow_1", "fx3_arrow_2",
+        "fx3_mote", "fx3_spark", "fx3_streak", "fx3_shadow"],
     },
   },
 ] as const satisfies readonly SideChapterDef[];

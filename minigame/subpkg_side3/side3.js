@@ -26,6 +26,7 @@ __export(index_exports, {
   RingBeast: () => RingBeast,
   attach: () => attach,
   bossClass: () => bossClass,
+  create: () => create2,
   createRingBeastClass: () => createRingBeastClass,
   drawPortalBehind: () => drawPortalBehind,
   drawPortalFront: () => drawPortalFront,
@@ -472,6 +473,90 @@ var PortalController = class {
   }
 };
 
+// minigame/src/side3/fx.ts
+var FX3 = {
+  swirlSpin: 0.14,
+  // rad per tick, outer layer (inner layer turns back at 0.65×)
+  suctionMotes: 5,
+  suctionPeriod: 28,
+  // ticks for a mote to fall from the rim into the core
+  suctionRadius: 46,
+  // px
+  linkMotes: 5,
+  linkPeriod: 36,
+  ghostCount: 4,
+  // moving-entrance afterimages
+  ghostStep: 3,
+  // ticks between afterimages
+  collapseTicks: 10,
+  // entrance shrinks after a teleport
+  burstTicks: 12,
+  // exit ring burst
+  trailTicks: 8,
+  // short streaks under the launched player
+  burstSparks: 6,
+  phaseTicks: 30,
+  // Boss phase-change ring (equals the 30-tick grace)
+  phaseFlashTicks: 6,
+  phaseFlashMax: 0.18,
+  // full-screen, never stacked with the teleport flash
+  maxShotGlows: 16
+};
+function create(images) {
+  const [s0, s1, s2, h0, h1, h2, r0, r1, r2, a0, a1, a2, mote, spark, streak, shadow] = images;
+  return {
+    textures: images.length,
+    swirl: [s0, s1, s2],
+    halo: [h0, h1, h2],
+    ring: [r0, r1, r2],
+    arrow: [a0, a1, a2],
+    mote,
+    spark,
+    streak,
+    shadow
+  };
+}
+var clamp = (v) => Math.max(0, Math.min(1, v));
+var smooth = (v) => {
+  const t = clamp(v);
+  return t * t * (3 - 2 * t);
+};
+function suctionPhase(t, index) {
+  const p = t / FX3.suctionPeriod + index / FX3.suctionMotes;
+  return p - Math.floor(p);
+}
+function suctionAlpha(phase) {
+  return Math.sin(Math.PI * clamp(phase)) * 0.9;
+}
+function collapseScale(age) {
+  if (age < 0 || age >= FX3.collapseTicks) return 1;
+  return 0.35 + 0.65 * smooth(age / FX3.collapseTicks);
+}
+function collapseRing(age) {
+  return age < 0 || age >= FX3.collapseTicks ? 0 : 1 - age / FX3.collapseTicks;
+}
+function burstRadius(age) {
+  return 26 + 120 * (1 - (1 - clamp(age / FX3.burstTicks)) ** 2);
+}
+function burstAlpha(age) {
+  return age < 0 || age >= FX3.burstTicks ? 0 : (1 - age / FX3.burstTicks) ** 1.5;
+}
+function trailAlpha(age) {
+  return age < 0 || age >= FX3.trailTicks ? 0 : 1 - age / FX3.trailTicks;
+}
+function phaseRingRadius(age) {
+  return 40 + 9 * age;
+}
+function phaseRingAlpha(age) {
+  return age < 0 || age >= FX3.phaseTicks ? 0 : (1 - age / FX3.phaseTicks) ** 1.3;
+}
+function phaseFlashAlpha(age) {
+  return age < 0 || age >= FX3.phaseFlashTicks ? 0 : FX3.phaseFlashMax * (1 - age / FX3.phaseFlashTicks);
+}
+function telegraphGrowth(remaining, total) {
+  return smooth(1 - remaining / total);
+}
+
 // minigame/src/side3/render.ts
 var DESIGN_WIDTH = 768;
 var DESIGN_HEIGHT = 1024;
@@ -483,13 +568,14 @@ function portalFlashAlpha(remaining) {
   if (remaining <= 0) return 0;
   return PORTAL.flashMaxAlpha * Math.min(1, remaining / PORTAL.flashTicks);
 }
-function drawPortalBehind(ctx, art, portals, world, camera, alpha, hint) {
+function drawPortalBehind(ctx, art, portals, world, camera, alpha, hint, fx2) {
   var _a;
   const t = world.tick + alpha;
   const { width, height } = objectBox(0);
   const halfW = width * SX / 2;
   const halfH = height * SY / 2;
-  for (const pair of portals.pairs) {
+  if (fx2) drawPortalBehindFx(ctx, fx2, portals, world, camera, alpha);
+  else for (const pair of portals.pairs) {
     if (pair.entry.consumed || pair.exit.consumed) continue;
     const color = PORTAL.colors[pair.color];
     const ex = tween(pair.entry.px, pair.entry.x, alpha) * SX + halfW;
@@ -582,8 +668,12 @@ function drawPortalBehind(ctx, art, portals, world, camera, alpha, hint) {
     }
   }
 }
-function drawPortalFront(ctx, portals, world, camera, alpha) {
+function drawPortalFront(ctx, portals, world, camera, alpha, fx2) {
   var _a;
+  if (fx2) {
+    drawPortalFrontFx(ctx, fx2, portals, world, camera, alpha);
+    return;
+  }
   const { width, height } = objectBox(0);
   const halfW = width * SX / 2;
   const halfH = height * SY / 2;
@@ -657,6 +747,208 @@ function drawPortalFront(ctx, portals, world, camera, alpha) {
       ctx.restore();
     }
   }
+  if (portals.flash) {
+    const flashAlpha = portalFlashAlpha(portals.flash.remaining);
+    if (flashAlpha > 0) {
+      ctx.save();
+      ctx.globalAlpha *= flashAlpha;
+      ctx.fillStyle = PORTAL.colors[portals.flash.color];
+      ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+      ctx.restore();
+    }
+  }
+}
+function sprite(ctx, image, x, y, size, alpha, angle2 = 0, height = size) {
+  if (alpha <= 0 || size <= 0) return;
+  ctx.globalAlpha = alpha;
+  if (angle2) {
+    ctx.translate(x, y);
+    ctx.rotate(angle2);
+    ctx.drawImage(image, -size / 2, -height / 2, size, height);
+    ctx.rotate(-angle2);
+    ctx.translate(-x, -y);
+  } else ctx.drawImage(image, x - size / 2, y - height / 2, size, height);
+}
+function teleportAge(pair, tick, alpha) {
+  if (pair.cooldownUntil <= 0) return -1;
+  return tick - (pair.cooldownUntil - PORTAL.cooldownTicks) + alpha;
+}
+function drawVortex(ctx, fx2, color, x, y, t, strength, scale) {
+  const base = ctx.globalAlpha;
+  sprite(ctx, fx2.halo[color], x, y, 104 * scale, base * strength * (0.55 + 0.15 * Math.sin(t * 0.21)));
+  sprite(ctx, fx2.swirl[color], x, y, 84 * scale, base * strength * 0.95, t * FX3.swirlSpin);
+  sprite(ctx, fx2.swirl[color], x, y, 58 * scale, base * strength * 0.7, -t * FX3.swirlSpin * 0.65 + 1.1);
+  for (let i = 0; i < FX3.suctionMotes; i++) {
+    const phase = suctionPhase(t, i);
+    const radius = FX3.suctionRadius * scale * (1 - phase);
+    const angle2 = i * 1.2566 + phase * 4 + t * 0.05;
+    sprite(
+      ctx,
+      fx2.mote,
+      x + Math.cos(angle2) * radius,
+      y + Math.sin(angle2) * radius * 0.55,
+      (11 - 5 * phase) * scale,
+      base * strength * suctionAlpha(phase)
+    );
+  }
+  sprite(ctx, fx2.mote, x, y, 20 * scale, base * strength);
+  ctx.globalAlpha = base;
+}
+function drawPortalBehindFx(ctx, fx2, portals, world, camera, alpha) {
+  var _a, _b;
+  const t = world.tick + alpha;
+  const { width, height } = objectBox(0);
+  const halfW = width * SX / 2;
+  const halfH = height * SY / 2;
+  ctx.save();
+  const base = ctx.globalAlpha;
+  for (const pair of portals.pairs) {
+    if (pair.entry.consumed || pair.exit.consumed) continue;
+    const color = pair.color;
+    const ex = tween(pair.entry.px, pair.entry.x, alpha) * SX + halfW;
+    const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
+    const ox = tween(pair.exit.px, pair.exit.x, alpha) * SX + halfW;
+    const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
+    const entryVisible = ey >= -80 && ey <= DESIGN_HEIGHT + 80;
+    const exitVisible = oy >= -80 && oy <= DESIGN_HEIGHT + 80;
+    const cooling = world.tick < pair.cooldownUntil;
+    const age = teleportAge(pair, world.tick, alpha);
+    const charging = ((_a = portals.pending) == null ? void 0 : _a.pair) === pair;
+    if (pair.moveRange > 0 && entryVisible) {
+      const left = pair.moveOriginX * SX + halfW, right = (pair.moveOriginX + pair.moveRange) * SX + halfW;
+      ctx.globalAlpha = base * 0.2;
+      ctx.drawImage(fx2.halo[color], left - 30, ey - 12, right - left + 60, 24);
+      for (let k = 1; k <= FX3.ghostCount; k++) {
+        const gx = movingPortalX(pair.moveOriginX, pair.moveRange, world.tick - k * FX3.ghostStep) * SX + halfW;
+        sprite(ctx, fx2.swirl[color], gx, ey - 6, 60, base * 0.26 * (1 - k / (FX3.ghostCount + 1)), t * FX3.swirlSpin - k * 0.4);
+      }
+    }
+    if (entryVisible && oy >= 0 && oy <= DESIGN_HEIGHT) {
+      for (let i = 0; i < FX3.linkMotes; i++) {
+        const p = (t / FX3.linkPeriod + i / FX3.linkMotes) % 1;
+        sprite(ctx, fx2.mote, ex + (ox - ex) * p, ey + (oy - ey) * p, 9, base * (cooling ? 0.18 : 0.5) * Math.sin(Math.PI * p));
+      }
+    }
+    if (entryVisible) {
+      const strength = cooling ? 0.35 : charging ? 1 : 0.9;
+      const scale = collapseScale(age) * (charging ? 1.15 : 1);
+      ctx.globalAlpha = base;
+      drawVortex(ctx, fx2, color, ex, ey - 6, cooling ? t * 0.5 : t, strength, scale);
+      const shrink = collapseRing(age);
+      if (shrink > 0) sprite(ctx, fx2.ring[color], ex, ey - 6, 20 + 90 * shrink, base * shrink);
+    }
+    if (exitVisible) {
+      const bob = Math.sin(t * 0.18 + pair.id) * 2;
+      sprite(ctx, fx2.halo[color], ox, oy - 4, 52, base * 0.5);
+      sprite(ctx, fx2.ring[color], ox, oy - 4 + bob, 34 * (1 + 0.06 * Math.sin(t * 0.3)), base * 0.95);
+      sprite(ctx, fx2.mote, ox, oy - 4 + bob, 12, base);
+      for (let i = 0; i < 2; i++) {
+        const rise = (t * 0.6 + i * 20) % 40;
+        sprite(ctx, fx2.spark, ox + (i ? 22 : -22), oy - 10 - rise, 12, base * 0.8 * (1 - rise / 40));
+      }
+      const burst = burstAlpha(age);
+      if (burst > 0) {
+        sprite(ctx, fx2.ring[color], ox, oy - 4, burstRadius(age) * 2, base * burst);
+        for (let i = 0; i < FX3.burstSparks; i++) {
+          const angle2 = i * (Math.PI * 2 / FX3.burstSparks) + 0.3;
+          const r = 14 + age * 7;
+          sprite(ctx, fx2.spark, ox + Math.cos(angle2) * r, oy - 4 + Math.sin(angle2) * r * 0.7, 16, base * burst);
+        }
+      }
+      const trail = trailAlpha(age);
+      for (let i = -1; trail > 0 && i <= 1; i++) {
+        sprite(ctx, fx2.streak, ox + i * 12, oy - 34 - age * 9, 14, base * trail * (i ? 0.55 : 0.9), 0, 76);
+      }
+    }
+  }
+  const boss = (_b = world.arena) == null ? void 0 : _b.boss;
+  if ((boss == null ? void 0 : boss.id) === "ring_beast" && !boss.exited) {
+    const shots = boss.projectiles;
+    const trails = shots.length <= 6;
+    for (let i = 0; i < shots.length && i < FX3.maxShotGlows; i++) {
+      const shot = shots[i];
+      const x = tween(shot.px, shot.x, alpha) * SX, y = (tween(shot.py, shot.y, alpha) - camera) * SY;
+      sprite(ctx, fx2.halo[1], x, y, 46, base * 0.6);
+      if (trails) sprite(ctx, fx2.mote, x - (shot.x - shot.px) * SX * 1.6, y - (shot.y - shot.py) * SY * 1.6, 12, base * 0.55);
+    }
+  }
+  ctx.restore();
+}
+function drawPortalFrontFx(ctx, fx2, portals, world, camera, alpha) {
+  var _a;
+  const t = world.tick + alpha;
+  const { width, height } = objectBox(0);
+  const halfW = width * SX / 2;
+  const halfH = height * SY / 2;
+  ctx.save();
+  const base = ctx.globalAlpha;
+  for (const pair of portals.pairs) {
+    if (pair.entry.consumed || pair.exit.consumed) continue;
+    const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
+    const ox = Math.max(36, Math.min(DESIGN_WIDTH - 36, tween(pair.exit.px, pair.exit.x, alpha) * SX + halfW));
+    const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
+    if (ey >= 0 && ey <= DESIGN_HEIGHT && oy < 0) {
+      const y = 34 + Math.sin(t * 0.25) * 4;
+      const climb = t * 0.08 % 1;
+      sprite(ctx, fx2.halo[pair.color], ox, y, 70, base * 0.55);
+      sprite(ctx, fx2.arrow[pair.color], ox, y, 40, base);
+      sprite(ctx, fx2.arrow[pair.color], ox, y - 10 - climb * 12, 30, base * 0.6 * (1 - climb));
+    }
+  }
+  const boss = (_a = world.arena) == null ? void 0 : _a.boss;
+  if ((boss == null ? void 0 : boss.id) === "ring_beast" && !boss.exited) {
+    const ringBoss = boss;
+    const bx = tween(boss.px, boss.x, alpha) * SX;
+    const by = (tween(boss.py, boss.y, alpha) - camera) * SY;
+    const tele = ringBoss.portalTelegraph;
+    if (tele) {
+      const grow = telegraphGrowth(tele.remaining, tele.total);
+      const ex = tele.entry.x * SX + halfW, ey = (tele.entry.y - camera) * SY + halfH;
+      const ox = tele.exitX * SX + halfW, oy = (tele.exitY - camera) * SY + halfH;
+      for (const [x, y] of [[ex, ey], [ox, oy]]) {
+        sprite(ctx, fx2.shadow, x, y + 6, 70 + 30 * grow, base * (0.3 + 0.45 * grow), 0, 22 + 10 * grow);
+      }
+      sprite(ctx, fx2.swirl[tele.color], ex, ey - 6, 50 + 30 * grow, base * 0.6 * grow, t * FX3.swirlSpin);
+      sprite(ctx, fx2.ring[tele.color], ox, oy - 4, 96 - 52 * grow, base * (0.25 + 0.6 * grow));
+    }
+    const sw = ringBoss.shockwaveTelegraph;
+    if (sw) {
+      const ratio = 1 - sw.remaining / sw.total;
+      const radius = 56 + ratio * 38;
+      sprite(ctx, fx2.ring[1], bx, by, radius * 2.5, base * (0.45 + 0.4 * Math.sin(world.tick * 0.8) ** 2));
+      for (const side of [-1, 1]) {
+        const a = sw.gapAngle + side * sw.gapHalfAngle;
+        sprite(ctx, fx2.spark, bx + Math.cos(a) * radius, by + Math.sin(a) * radius, 20, base);
+      }
+      ctx.globalAlpha = base;
+      ctx.strokeStyle = PORTAL.colors[0];
+      ctx.lineWidth = 5;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(bx, by, radius, sw.gapAngle - sw.gapHalfAngle, sw.gapAngle + sw.gapHalfAngle);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const phase = ringBoss.phaseNumber;
+    const phaseAge = ringBoss.phaseGrace > 0 ? FX3.phaseTicks - ringBoss.phaseGrace + alpha : -1;
+    const burst = phase > 0 ? phaseRingAlpha(phaseAge) : 0;
+    if (burst > 0) {
+      const color = (phase - 1) % 3;
+      sprite(ctx, fx2.ring[color], bx, by, phaseRingRadius(phaseAge) * 2, base * burst);
+      for (let i = 0; i < 8; i++) {
+        const angle2 = i * Math.PI / 4 + phaseAge * 0.04;
+        const r = 30 + phaseAge * 6;
+        sprite(ctx, fx2.spark, bx + Math.cos(angle2) * r, by + Math.sin(angle2) * r, 18, base * burst);
+      }
+      const flash = portals.flash ? 0 : phaseFlashAlpha(phaseAge);
+      if (flash > 0) {
+        ctx.globalAlpha = base * flash;
+        ctx.fillStyle = PORTAL.colors[color];
+        ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+      }
+    }
+  }
+  ctx.restore();
   if (portals.flash) {
     const flashAlpha = portalFlashAlpha(portals.flash.remaining);
     if (flashAlpha > 0) {
@@ -1291,7 +1583,7 @@ var RingShot = class extends Projectile {
     return this.x < -LIGHTNING_RADIUS || this.x > VIEW + LIGHTNING_RADIUS || this.y < -LIGHTNING_RADIUS || this.y > VIEW + LIGHTNING_RADIUS;
   }
 };
-var clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+var clamp2 = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 function isExitBlockedByProjectiles(exit, projectiles) {
   const cx = exit.x + CLOUD.width / 2;
   const cy = exit.y + CLOUD.height / 2;
@@ -1337,6 +1629,10 @@ var RingBeast = class extends HorizontalBoss {
     this.shockwaveTelegraph = null;
     this.activePortal = null;
     this.entryConfig = entryConfig;
+  }
+  /** Ticks left in the 30-tick phase-change grace (presentation reads it; 0 when none). */
+  get phaseGrace() {
+    return this.grace;
   }
   get phaseNumber() {
     if (this.hp === 0) return 0;
@@ -1396,10 +1692,10 @@ var RingBeast = class extends HorizontalBoss {
   startPortalTelegraph(world) {
     const entry = this.pickEntryCloud(world);
     if (!entry) return;
-    const exitX = clamp(Math.round(this.x - CLOUD.width / 2), 16, Math.floor(VIEW - CLOUD.width - 16));
+    const exitX = clamp2(Math.round(this.x - CLOUD.width / 2), 16, Math.floor(VIEW - CLOUD.width - 16));
     const exitY = RING_BEAST.exitY;
     const moveRange = this.activePhase === 3 ? RING_BEAST.phase3MoveRange : 0;
-    const moveOriginX = moveRange > 0 ? clamp(Math.round(entry.startX - moveRange / 2), 6, Math.floor(VIEW - CLOUD.width - moveRange - 6)) : entry.startX;
+    const moveOriginX = moveRange > 0 ? clamp2(Math.round(entry.startX - moveRange / 2), 6, Math.floor(VIEW - CLOUD.width - moveRange - 6)) : entry.startX;
     const color = (this.activePhase - 1) % 3;
     const total = this.portalTelegraphTicks;
     this.portalTelegraph = { entry, exitX, exitY, moveRange, moveOriginX, color, remaining: total, total };
@@ -1514,6 +1810,11 @@ function createRingBeastClass(entryConfig) {
 
 // minigame/src/side3/index.ts
 var version = 1;
+var fx;
+function create2(images) {
+  fx = create(images);
+  return fx;
+}
 function bossClass(level) {
   if (level.kind !== "boss") return null;
   const data = level.side3;
@@ -1524,7 +1825,7 @@ function attach(world, level) {
   const data = level.side3;
   const portals = new PortalController((_a = data == null ? void 0 : data.pairs) != null ? _a : [], world);
   const hint = level.hint && (data == null ? void 0 : data.hintText) ? { x: level.hint.x, y: level.hint.y, text: data.hintText } : void 0;
-  portals.drawBehind = (ctx, art, w, camera, alpha) => drawPortalBehind(ctx, art, portals, w, camera, alpha, hint);
-  portals.drawFront = (ctx, _art, w, camera, alpha) => drawPortalFront(ctx, portals, w, camera, alpha);
+  portals.drawBehind = (ctx, art, w, camera, alpha) => drawPortalBehind(ctx, art, portals, w, camera, alpha, hint, fx);
+  portals.drawFront = (ctx, _art, w, camera, alpha) => drawPortalFront(ctx, portals, w, camera, alpha, fx);
   world.sideMod = portals;
 }

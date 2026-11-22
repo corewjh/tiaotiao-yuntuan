@@ -537,7 +537,25 @@
           "ui_side3_boss_hp_icon",
           "ui_side3_boss_hp_fill"
         ],
-        backgrounds: [["portal", "bg_portal_sky.jpg"]]
+        backgrounds: [["portal", "bg_portal_sky.jpg"]],
+        fxFiles: [
+          "fx3_swirl_0",
+          "fx3_swirl_1",
+          "fx3_swirl_2",
+          "fx3_halo_0",
+          "fx3_halo_1",
+          "fx3_halo_2",
+          "fx3_ring_0",
+          "fx3_ring_1",
+          "fx3_ring_2",
+          "fx3_arrow_0",
+          "fx3_arrow_1",
+          "fx3_arrow_2",
+          "fx3_mote",
+          "fx3_spark",
+          "fx3_streak",
+          "fx3_shadow"
+        ]
       }
     }
   ];

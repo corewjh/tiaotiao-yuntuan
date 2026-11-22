@@ -132,6 +132,9 @@ export class RingBeast extends HorizontalBoss {
     this.entryConfig = entryConfig;
   }
 
+  /** Ticks left in the 30-tick phase-change grace (presentation reads it; 0 when none). */
+  get phaseGrace() { return this.grace; }
+
   get phaseNumber(): 0 | 1 | 2 | 3 {
     if (this.hp === 0) return 0;
     if (this.hp * 3 <= this.maxHp) return 3;
