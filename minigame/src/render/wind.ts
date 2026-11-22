@@ -10,6 +10,7 @@ export function drawWind(ctx: CanvasRenderingContext2D, images: readonly HTMLIma
   const warning = age < 0;
   const fade = warning ? 1 + age / warningTicks : Math.min(1, (duration + 20 - age) / 20);
   if (fade <= 0) return;
+  const eased = fade * fade * (3 - 2 * fade); // M3.2b: soft fade in/out; positions keep the linear fade
   ctx.save();
   const opacity = ctx.globalAlpha;
   if (cycle % 2 === 0) {
@@ -19,7 +20,7 @@ export function drawWind(ctx: CanvasRenderingContext2D, images: readonly HTMLIma
   for (let layer = 0; layer < (warning ? 1 : 2); layer++) {
     const band = images[layer];
     const travel = width + band.width;
-    ctx.globalAlpha = opacity * fade * (layer ? 0.74 : 0.46);
+    ctx.globalAlpha = opacity * eased * (layer ? 0.74 : 0.46);
     for (let i = 0; i < 4; i++) {
       const offset = (i * 233 + (age + warningTicks) * (layer ? 24 : 12)) % travel;
       const x = offset * (warning ? fade : 1) - band.width;
@@ -27,7 +28,7 @@ export function drawWind(ctx: CanvasRenderingContext2D, images: readonly HTMLIma
     }
   }
   if (!warning) {
-    ctx.globalAlpha = opacity * fade * 0.85;
+    ctx.globalAlpha = opacity * eased * 0.85;
     for (let i = 0; i < 8; i++) {
       const item = images[2 + i % 3];
       const x = (i * 173 + age * (16 + i % 5)) % (width + 64) - 32;

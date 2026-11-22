@@ -345,7 +345,7 @@ function depositStars(medals: number, firstClear = false) {
     starWallet = deposit.wallet;
     saveStarWallet(starWallet);
   }
-  return createWalletCapsule(deposit.wallet, deposit.receipt, firstClear);
+  return createWalletCapsule(deposit.wallet, deposit.receipt, firstClear, medals);
 }
 
 function finishLevel() {

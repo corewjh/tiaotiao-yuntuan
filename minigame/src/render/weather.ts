@@ -12,11 +12,12 @@ export function drawWeather(ctx: CanvasRenderingContext2D, art: Artwork, weather
   if (camera >= (weather.options.aboveY ?? Infinity)) return;
   const tick = weather.tick + alpha;
   const { mode } = weather.options;
+  const fx = art.fx1; // M3.2b: when the side effects loaded they replace the plain rain streaks, splash, sun and bolt drawing
   ctx.save();
   if (mode === "rain") {
     ctx.fillStyle = "rgba(23,30,62,0.24)";
     ctx.fillRect(0, 0, W, H);
-    for (let layer = 0; layer < 2; layer++) {
+    for (let layer = 0; !fx && layer < 2; layer++) {
       ctx.strokeStyle = layer ? "#d2efff88" : "#769bc999";
       ctx.lineWidth = layer ? 4 : 2;
       ctx.beginPath();
@@ -29,7 +30,7 @@ export function drawWeather(ctx: CanvasRenderingContext2D, art: Artwork, weather
       ctx.stroke();
     }
     const splash = weather.splash;
-    if (splash && tick - splash.tick < 7) {
+    if (!fx && splash && tick - splash.tick < 7) {
       const t = tick - splash.tick;
       ctx.fillStyle = "#e5f7ff";
       ctx.globalAlpha *= 1 - t / 7;
@@ -41,7 +42,7 @@ export function drawWeather(ctx: CanvasRenderingContext2D, art: Artwork, weather
       }
       ctx.globalAlpha /= 1 - t / 7;
     }
-  } else if (mode === "sun") {
+  } else if (mode === "sun" && !fx) {
     const light = ctx.createRadialGradient(W, 0, 18, W, 0, W);
     light.addColorStop(0, "#fff2a492");
     light.addColorStop(1, "#fff2a400");
@@ -59,8 +60,9 @@ export function drawWeather(ctx: CanvasRenderingContext2D, art: Artwork, weather
     }
   }
   if (mode === "wind" || mode === "windLightning") drawWind(ctx, art.windImages, tick, W, H);
+  fx?.draw(ctx, weather, camera, tick);
   let flash = false;
-  for (const [cloud, strikeAt] of weather.strikes) {
+  if (!fx) for (const [cloud, strikeAt] of weather.strikes) {
     if (weather.tick < strikeAt) continue;
     const x = (cloud.x + objectBox(cloud.type).width / 2) * SX, y = (cloud.y - camera) * SY;
     const struck = weather.tick === strikeAt;
