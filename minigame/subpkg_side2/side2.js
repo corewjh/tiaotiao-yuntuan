@@ -1444,6 +1444,10 @@ var HOVER_FLASH_MAX = 0.24;
 var BLUE = [72, 168, 255];
 var ORANGE = [255, 148, 48];
 var ARROW_POP_TICKS = 4;
+var GOAL_GHOST_LINE = "rgba(255, 255, 255, 0.85)";
+var GOAL_GHOST_FILL = "rgba(255, 255, 255, 0.07)";
+var FLAG_GHOST_ALPHA = 0.55;
+var EMBER_COUNT = 16;
 function hoverFlashAlpha(age) {
   if (age < 0 || age >= HOVER_FLASH_TICKS) return 0;
   const t = age / HOVER_FLASH_TICKS;
@@ -1472,19 +1476,82 @@ function text(ctx, label, x, y, size) {
   ctx.textBaseline = "middle";
   ctx.fillText(label, x, y);
 }
-function drawGoalOutline(ctx, cx, topY, alpha) {
+function drawGoalOutline(ctx, cx, topY, alpha, t) {
   const w = CLOUD.width * SX2;
   const h = CLOUD.height * SY2;
+  const r = h / 2;
+  const cy = topY + r + Math.sin(t * 0.09 + cx * 0.011) * 3;
+  const left = cx - w / 2 + r;
+  const right = cx + w / 2 - r;
   ctx.save();
   ctx.globalAlpha *= alpha;
-  ctx.strokeStyle = "rgba(220, 232, 255, 0.9)";
-  ctx.fillStyle = "rgba(180, 200, 255, 0.16)";
-  ctx.lineWidth = 3;
-  if (typeof ctx.setLineDash === "function") ctx.setLineDash([10, 7]);
   ctx.beginPath();
-  ctx.rect(cx - w / 2, topY, w, h);
+  ctx.arc(left, cy, r, Math.PI / 2, Math.PI * 1.5);
+  ctx.arc(cx - w * 0.14, cy - r * 0.35, r * 0.85, Math.PI * 1.1, Math.PI * 1.9);
+  ctx.arc(cx + w * 0.16, cy - r * 0.25, r * 0.75, Math.PI * 1.15, Math.PI * 1.95);
+  ctx.arc(right, cy, r, -Math.PI / 2, Math.PI / 2);
+  ctx.closePath();
+  ctx.fillStyle = GOAL_GHOST_FILL;
   ctx.fill();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = GOAL_GHOST_LINE;
+  ctx.lineWidth = 4;
+  if (typeof ctx.setLineDash === "function") ctx.setLineDash([12, 9]);
+  ctx.lineDashOffset = -t * 0.8;
   ctx.stroke();
+  ctx.restore();
+}
+function drawSolidifyRing(ctx, cx, topY, progress) {
+  if (progress <= 0 || progress >= 1) return;
+  const h = CLOUD.height * SY2;
+  const spread = 1 + 0.55 * (1 - (1 - progress) * (1 - progress));
+  ctx.save();
+  ctx.translate(cx, topY + h / 2);
+  ctx.scale(spread, spread * 0.42);
+  ctx.globalAlpha *= 0.85 * (1 - progress);
+  ctx.beginPath();
+  ctx.arc(0, 0, CLOUD.width * SX2 * 0.52, 0, Math.PI * 2);
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 9 * (1 - progress) + 2;
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255, 236, 160, 0.9)";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.restore();
+}
+function drawTopDanger(ctx, bandHeight, goalScreenY, t, nearGoal) {
+  const a = topDangerAlpha(t, nearGoal);
+  const wash = ctx.createLinearGradient(0, 0, 0, bandHeight);
+  wash.addColorStop(0, `rgba(96, 14, 34, ${a})`);
+  wash.addColorStop(0.7, `rgba(150, 30, 48, ${a * 0.7})`);
+  wash.addColorStop(1, `rgba(214, 64, 70, ${a * 0.45})`);
+  ctx.save();
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, W2, bandHeight);
+  if (goalScreenY > 0 && goalScreenY < H2) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * (nearGoal ? 0.9 : 0.25));
+    const edge = ctx.createLinearGradient(0, goalScreenY - 28, 0, goalScreenY + 6);
+    edge.addColorStop(0, "rgba(255, 120, 110, 0)");
+    edge.addColorStop(0.8, `rgba(255, 150, 130, ${0.25 + 0.35 * pulse})`);
+    edge.addColorStop(1, "rgba(255, 190, 170, 0)");
+    ctx.fillStyle = edge;
+    ctx.fillRect(0, goalScreenY - 28, W2, 34);
+  }
+  const speed = nearGoal ? 2.2 : 1;
+  for (let i = 0; i < EMBER_COUNT; i++) {
+    const fall = 1.1 + i % 5 * 0.32;
+    const span = bandHeight + 24;
+    const y = (t * fall * speed + i * 137.7) % span - 12;
+    const x = (i * 211.3 + 41) % W2 + Math.sin(t * 0.05 + i * 1.7) * 14;
+    const life = 1 - Math.max(0, y) / Math.max(1, bandHeight);
+    if (life <= 0) continue;
+    const size = 3 + i % 3 * 1.5;
+    const twinkle = 0.55 + 0.45 * Math.sin(t * 0.4 + i * 2.1);
+    ctx.fillStyle = i % 3 === 0 ? `rgba(255, 226, 150, ${0.85 * life * twinkle})` : `rgba(255, 150, 90, ${0.75 * life * twinkle})`;
+    ctx.fillRect(x - size, y - 1, size * 2, 2);
+    ctx.fillRect(x - 1, y - size, 2, size * 2);
+  }
   ctx.restore();
 }
 function roundArrow(ctx, x, y, dir, scale, rgb) {
@@ -1573,20 +1640,36 @@ function flipHooks(world, fx2, getHover, getGoal) {
       const flip = world.player.flip;
       if (!flip || world.arena) return false;
       const spriteArt = art;
-      if (obj.type === OBJECT.finishFlag && flip.direction === -1) {
-        (_a = spriteArt == null ? void 0 : spriteArt.sprite) == null ? void 0 : _a.call(spriteArt, ctx, "flag_goal", x, y, void 0, void 0, "gray");
-        return true;
+      const goal = getGoal == null ? void 0 : getGoal(world);
+      if (obj.type === OBJECT.finishFlag) {
+        if (flip.direction === -1 || (goal == null ? void 0 : goal.intangible)) {
+          ctx.save();
+          ctx.globalAlpha *= FLAG_GHOST_ALPHA;
+          (_a = spriteArt == null ? void 0 : spriteArt.sprite) == null ? void 0 : _a.call(spriteArt, ctx, "flag_goal", x, y, void 0, void 0, "gray");
+          ctx.restore();
+          return true;
+        }
+        if (goal && goal.goalY !== null && goal.fadeAlpha < 1 && (spriteArt == null ? void 0 : spriteArt.sprite)) {
+          spriteArt.sprite(ctx, "flag_goal", x, y);
+          ctx.save();
+          ctx.globalAlpha *= 1 - goal.fadeAlpha;
+          spriteArt.sprite(ctx, "flag_goal", x, y, void 0, void 0, true);
+          ctx.restore();
+          return true;
+        }
+        return false;
       }
       if (isPlatform(obj.type) && obj.param === MARKER.goal) {
-        const goal = getGoal == null ? void 0 : getGoal(world);
         if (goal && goal.fadeAlpha < 1) {
-          drawGoalOutline(ctx, x, y, 0.7 * (1 - goal.fadeAlpha));
+          const t = world.tick;
+          drawGoalOutline(ctx, x, y, 0.75 * (1 - goal.fadeAlpha), t);
           if (goal.fadeAlpha > 0 && (spriteArt == null ? void 0 : spriteArt.sprite)) {
             ctx.save();
             ctx.globalAlpha *= goal.fadeAlpha;
             spriteArt.sprite(ctx, "plat_goal", x, y);
             ctx.restore();
           }
+          if (!goal.intangible) drawSolidifyRing(ctx, x, y, goal.fadeAlpha + 1 / 12);
           return true;
         }
       }
@@ -1597,12 +1680,13 @@ function flipHooks(world, fx2, getHover, getGoal) {
       (_a = fx2()) == null ? void 0 : _a.behind(ctx, world, camera, alpha);
       const goal = getGoal == null ? void 0 : getGoal(world);
       if (goal && goal.intangible && goal.goalY !== null) {
+        const t = world.tick + alpha;
         for (const obj of world.objects) {
           if (!isPlatform(obj.type) || obj.param !== MARKER.goal) continue;
           const cx = (obj.x + CLOUD.width / 2) * SX2;
           const cy = (obj.y - camera) * SY2;
           if (cy < -120 || cy > H2 + 120) continue;
-          drawGoalOutline(ctx, cx, cy, 0.7);
+          drawGoalOutline(ctx, cx, cy, 0.75, t);
         }
       }
     },
@@ -1633,15 +1717,7 @@ function flipHooks(world, fx2, getHover, getGoal) {
           const goalScreenY = (goal.goalY - camera) * SY2;
           const nearGoal = world.player.y <= goal.goalY + VIEW || camera <= goal.goalY + VIEW;
           const bandHeight = goalScreenY > 24 ? Math.min(H2, goalScreenY) : 24;
-          const dangerAlpha = topDangerAlpha(world.tick + alpha, nearGoal);
-          ctx.save();
-          ctx.fillStyle = `rgba(232, 54, 68, ${dangerAlpha})`;
-          ctx.fillRect(0, 0, W2, bandHeight);
-          if (goalScreenY > 0 && goalScreenY < H2) {
-            ctx.fillStyle = `rgba(255, 196, 196, ${Math.min(1, dangerAlpha + 0.35)})`;
-            ctx.fillRect(0, goalScreenY - 4, W2, 4);
-          }
-          ctx.restore();
+          drawTopDanger(ctx, bandHeight, goalScreenY, world.tick + alpha, nearGoal);
         }
         drawBottomGlow(ctx, world.tick + alpha);
       }
