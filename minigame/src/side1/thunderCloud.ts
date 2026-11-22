@@ -9,6 +9,7 @@ import { registerBossType } from "../core/boss/registry.ts";
 import { HorizontalBoss } from "../core/boss/horizontalBoss.ts";
 import { randomInt } from "../core/boss/motion.ts";
 import { LIGHTNING_RADIUS, LIGHTNING_SPEED, Projectile } from "../core/boss/projectile.ts";
+import { dropBossStars } from "../sideBossStars.ts";
 
 class WeatherShot extends Projectile {
   readonly kind: "raindrop" | "whirlwind";
@@ -133,7 +134,10 @@ export class ThunderCloud extends HorizontalBoss {
     return true;
   }
 
-  protected onHit(world: World) { this.syncWeather(world); }
+  protected onHit(world: World) {
+    dropBossStars(world, this.x, this.y);
+    this.syncWeather(world);
+  }
 
   protected updateDefeat(world: World, age: number) {
     this.syncWeather(world);

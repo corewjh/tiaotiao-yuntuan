@@ -1,5 +1,6 @@
 /** Offline M3.1 build. Run with --check to audit the exported package without rewriting it. */
 import { readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { ENDLESS, MARKER, OBJECT, VIEW, WEATHER } from "../../minigame/src/core/constants.ts";
 import { EndlessGenerator } from "../../minigame/src/core/endlessGen.ts";
 import { isPlatform, objectBox } from "../../minigame/src/core/objects.ts";
@@ -60,7 +61,7 @@ function placeCheckpoint(rows: number[][], route: number[][], y: number, marker:
   return checkpoint;
 }
 
-function bossApproach(level: SideLevel) {
+export function bossApproach(level: SideLevel) {
   const ascent = level.rows.find(row => row[3] === MARKER.autoRise)!;
   const rows = level.rows.filter(row => row[1] >= ascent[1])
     .map(row => row === ascent ? [row[0], row[1], row[2], MARKER.goal] : row);
@@ -158,7 +159,9 @@ function verifyStage(level: SideLevel) {
   process.stdout.write(`Stage ${level.id}: ${counted.reachable}/${counted.total} camera-reachable stars; weather route clear (${route.reachable} stars).\n`);
 }
 
-const checking = process.argv.includes("--check");
-const levels: SideLevel[] = checking ? JSON.parse(readFileSync(FILE, "utf8")).levels : RECIPES.map(buildStage);
-for (const level of levels) verifyStage(level);
-if (!checking) writeFileSync(FILE, JSON.stringify({ version: 1, levels }) + "\n");
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const checking = process.argv.includes("--check");
+  const levels: SideLevel[] = checking ? JSON.parse(readFileSync(FILE, "utf8")).levels : RECIPES.map(buildStage);
+  for (const level of levels) verifyStage(level);
+  if (!checking) writeFileSync(FILE, JSON.stringify({ version: 1, levels }) + "\n");
+}

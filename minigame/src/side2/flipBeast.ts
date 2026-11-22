@@ -6,6 +6,7 @@ import type { AnimationData } from "../core/boss/animation.ts";
 import { registerBossType } from "../core/boss/registry.ts";
 import { HorizontalBoss } from "../core/boss/horizontalBoss.ts";
 import { LIGHTNING_RADIUS, LIGHTNING_SPEED, Projectile } from "../core/boss/projectile.ts";
+import { dropBossStars } from "../sideBossStars.ts";
 
 const RULE = FLIP.boss;
 // DEV_SPEC M3.3c §3: the ceiling double jump reaches 212 original px. Contact requires
@@ -125,7 +126,10 @@ export class FlipBeast extends HorizontalBoss {
     }
   }
 
-  protected onHit(world: World) { this.syncPhase(world); }
+  protected onHit(world: World) {
+    dropBossStars(world, this.x, this.y);
+    this.syncPhase(world);
+  }
 
   protected updateDefeat(world: World, age: number) {
     this.syncPhase(world);

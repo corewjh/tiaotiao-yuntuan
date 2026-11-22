@@ -4,6 +4,7 @@ import type { BossClass } from "../core/boss/arena.ts";
 import type { World } from "../core/types.ts";
 import { create as createFx } from "../fx/side1.ts";
 import type { Side1Hooks } from "../fx/side1.ts";
+import { attachBossStarDrops } from "../sideBossStars.ts";
 import { weatherHooks } from "./render.ts";
 import { ThunderCloud } from "./thunderCloud.ts";
 import { Weather } from "./weather.ts";
@@ -28,5 +29,7 @@ export function bossClass(level: Side1Level): BossClass | null {
 
 export function attach(world: World, level: Side1Level) {
   if (level.weather) world.weather = new Weather(level.weather);
-  world.sideMod = weatherHooks(world, () => fx);
+  const hooks = weatherHooks(world, () => fx);
+  if (level.kind === "boss") attachBossStarDrops(hooks);
+  world.sideMod = hooks;
 }

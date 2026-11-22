@@ -2,6 +2,7 @@
 import type { BossClass } from "../core/boss/arena.ts";
 import type { World } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
+import { attachBossStarDrops } from "../sideBossStars.ts";
 import { PORTAL, PortalController, movingPortalPeriod, movingPortalX } from "./portal.ts";
 import type { PortalColor, PortalPairDef, PortalPairState } from "./portal.ts";
 import { create as createFx } from "./fx.ts";
@@ -44,5 +45,6 @@ export function attach(world: World, level: SideLevel) {
   const hint = level.hint && data?.hintText ? { x: level.hint.x, y: level.hint.y, text: data.hintText } : undefined;
   portals.drawBehind = (ctx, art, w, camera, alpha) => drawPortalBehind(ctx, art, portals, w, camera, alpha, hint, fx);
   portals.drawFront = (ctx, _art, w, camera, alpha) => drawPortalFront(ctx, portals, w, camera, alpha, fx);
+  if (level.kind === "boss") attachBossStarDrops(portals);
   world.sideMod = portals;
 }

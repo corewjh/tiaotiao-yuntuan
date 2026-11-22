@@ -6,6 +6,7 @@ import { GravityFlip } from "../core/flip.ts";
 import type { World } from "../core/types.ts";
 import { create as createFx } from "../fx/side2.ts";
 import type { Side2Hooks } from "../fx/side2.ts";
+import { attachBossStarDrops } from "../sideBossStars.ts";
 import { flipClimbView } from "./climbView.ts";
 import { FlipBeast } from "./flipBeast.ts";
 import { flipHooks } from "./render.ts";
@@ -27,7 +28,9 @@ export function bossClass(level: Side2Level): BossClass | null {
   return level.kind === "boss" ? FlipBeast : null;
 }
 
-export function attach(world: World, _level: Side2Level) {
+export function attach(world: World, level: Side2Level) {
   world.player.flip = new GravityFlip();
-  world.sideMod = { ...flipClimbView, ...flipHooks(world, () => fx) };
+  const hooks = { ...flipClimbView, ...flipHooks(world, () => fx) };
+  if (level.kind === "boss") attachBossStarDrops(hooks);
+  world.sideMod = hooks;
 }
