@@ -87,13 +87,16 @@ for (const [index, stage] of stages.entries()) {
         assert.equal(medals(world).length, initialMedals);
       };
       for (let i = 0; i < 60; i++) tick(true);
+      let guard = 0;
       while (boss.hp > 0) {
+        assert.ok(++guard < 400, "boss defeat loop must terminate");
         const player = world.player;
-        const direction = player.flip ? -1 : 1;
-        if (player.flip) player.flip.direction = -1;
+        const direction = player.flip?.direction ?? 1;
         Object.assign(player, { x: boss.x, y: boss.y, py: boss.y + 4 * direction, state: "rise", landed: false, blink: 0 });
         const hp = boss.hp;
         tick(true);
+        // M3.3g: if a scheduled gravity flip toggled direction on this exact tick, retry the hit on the next tick.
+        if (player.flip && player.flip.direction !== direction && boss.hp === hp) continue;
         assert.equal(boss.hp, hp - 10);
         while (boss.hurtAge !== null) tick(true);
       }

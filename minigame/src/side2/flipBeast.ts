@@ -64,8 +64,14 @@ export class FlipBeast extends HorizontalBoss {
     return this.wait(RULE.flipIntervals[this.activePhase - 1]);
   }
 
+  private get flipShift() {
+    return this.flipInterval - this.wait(RULE.firstFlip);
+  }
+
   get flipWarning() {
-    return this.activePhase > 0 && this.phaseTicks % this.flipInterval >= this.flipInterval - RULE.flipWarning;
+    if (this.activePhase === 0 || this.grace > 0) return false;
+    const flipInterval = this.flipInterval;
+    return (this.phaseTicks + this.flipShift) % flipInterval >= flipInterval - RULE.flipWarning;
   }
 
   get pulseWarning() {
@@ -100,8 +106,9 @@ export class FlipBeast extends HorizontalBoss {
     const tick = ++this.phaseTicks;
     const flip = world.player.flip;
     const flipInterval = this.flipInterval;
-    if (flip && tick % flipInterval === 0) flip.toggle();
-    const invertedAge = tick % (flipInterval * 2) - flipInterval;
+    const shifted = tick + this.flipShift;
+    if (flip && shifted % flipInterval === 0) flip.toggle();
+    const invertedAge = shifted % (flipInterval * 2) - flipInterval;
     if (flip?.direction === -1 && invertedAge >= 0) {
       const progress = Math.min(invertedAge, flipInterval - invertedAge, PATROL_TRANSITION_TICKS) / PATROL_TRANSITION_TICKS;
       const eased = progress * progress * (3 - 2 * progress);

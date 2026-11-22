@@ -117,7 +117,8 @@ var FLIP = {
   vanishTicks: VANISH_TICKS,
   boss: {
     patrolY: 28,
-    flipIntervals: [240, 180, 150],
+    firstFlip: 64,
+    flipIntervals: [180, 180, 150],
     flipWarning: 40,
     shotInterval: 90,
     shotSpacing: 15,

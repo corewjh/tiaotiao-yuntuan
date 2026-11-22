@@ -33,9 +33,13 @@ class PatrolProbe extends FlipBeast {
 function midPatrol() {
   const boss = new PatrolProbe();
   const world = createFlipWorld(stage.rows);
-  for (let tick = 0; boss.x < 64 && tick < 150; tick++) boss.step(world, false);
+  for (let tick = 0; tick < 400; tick++) {
+    boss.step(world, false);
+    if (boss.x === 64 && world.player.flip!.direction === 1 && boss.y === 28) break;
+  }
   assert.equal(boss.x, 64);
   assert.equal(boss.y, 28);
+  assert.equal(world.player.flip!.direction, 1);
   return { boss, world };
 }
 
@@ -79,39 +83,46 @@ test("the patrol body is out of reach of every normal floor double jump and reac
   }
 });
 
-test("the three phases emit 1/2/3 clouds, warn for 40 ticks, and flip on the 240/180/150 schedule", () => {
-  for (const [phase, interval] of [240, 180, 150].entries()) {
+test("the three phases emit 1/2/3 clouds, warn for 40 ticks, first flip at 64, and repeat on the 180/180/150 schedule", () => {
+  const firstFlip = FLIP.boss.firstFlip;
+  assert.equal(firstFlip, 64);
+  assert.deepEqual([...FLIP.boss.flipIntervals], [180, 180, 150]);
+  for (const [phase, interval] of FLIP.boss.flipIntervals.entries()) {
     const boss = new FlipBeast();
     boss.hp = 60 - phase * 20;
     const world = createFlipWorld(stage.rows);
     const grace = phase > 0 ? 30 : 0;
     const shots: number[] = [];
-    for (let frame = 1; frame <= grace + interval; frame++) {
+    const total = firstFlip + interval;
+    for (let frame = 1; frame <= grace + total; frame++) {
       const before = new Set(boss.projectiles);
       boss.step(world, false);
       const age = frame - grace;
       if (boss.projectiles.some(shot => !before.has(shot))) shots.push(age);
-      assert.equal(boss.flipWarning, age >= interval - 40 && age < interval);
-      assert.equal(world.player.flip!.direction, age === interval ? -1 : 1);
+      const warningExpected = age > 0 && ((age + interval - firstFlip) % interval >= interval - 40);
+      assert.equal(boss.flipWarning, warningExpected);
+      const dirExpected = age >= firstFlip && age < firstFlip + interval ? -1 : 1;
+      assert.equal(world.player.flip!.direction, dirExpected);
       assert.equal(world.player.invincible, 0);
     }
     const expected = [90, 180].flatMap(start => Array.from({ length: phase + 1 }, (_, i) => start + i * 15))
-      .filter(tick => tick <= interval);
+      .filter(tick => tick <= total);
     assert.deepEqual(shots, expected);
   }
 });
 
 test("all Flip Beast phases take 30 ticks down and start returning 30 ticks before normal gravity", () => {
   for (const difficulty of Object.keys(DIFFICULTY) as Difficulty[]) {
+    const firstFlip = Math.trunc(FLIP.boss.firstFlip * DIFFICULTY[difficulty].wait);
     for (const [phase, baseInterval] of FLIP.boss.flipIntervals.entries()) {
       const boss = new FlipBeast(difficulty);
       boss.hp = Math.floor(boss.maxHp * (3 - phase) / 3);
       const world = createFlipWorld(stage.rows);
       const grace = phase === 0 ? 0 : 30;
       const interval = Math.trunc(baseInterval * DIFFICULTY[difficulty].wait);
-      for (let frame = 1; frame <= grace + 2 * interval; frame++) {
+      for (let frame = 1; frame <= grace + firstFlip + interval; frame++) {
         boss.step(world, false);
-        const age = frame - grace - interval;
+        const age = frame - grace - firstFlip;
         if (world.player.flip!.direction === 1) {
           assert.ok(boss.y <= 28);
           if (age === interval) assert.equal(boss.y, 28);
@@ -218,15 +229,16 @@ test("phase 3 warns for 16 ticks before doubling gravity for 20 ticks while the 
   }
 });
 
-test("easy mode keeps the shared 40 HP and scales flip and projectile waits", () => {
+test("easy mode keeps the shared 40 HP and scales firstFlip (96), flip intervals (270/270/225), and projectile waits", () => {
   const boss = new FlipBeast("easy");
   const world = createFlipWorld(stage.rows);
   assert.equal(boss.hp, 40);
-  for (let frame = 1; frame <= 360; frame++) {
+  for (let frame = 1; frame <= 366; frame++) {
     boss.step(world, false);
     if (frame === 134) assert.equal(boss.projectiles.length, 0);
     if (frame === 135) assert.equal(boss.projectiles.length, 1);
-    assert.equal(world.player.flip!.direction, frame === 360 ? -1 : 1);
+    assert.equal(boss.flipWarning, (frame >= 56 && frame < 96) || (frame >= 326 && frame < 366));
+    assert.equal(world.player.flip!.direction, frame >= 96 && frame < 366 ? -1 : 1);
   }
 });
 
@@ -328,4 +340,55 @@ test("the approach to stage 204 reaches the arena with 120 stars and stays above
   assert.equal(report.reachable, 120);
   assert.ok(report.goalReachable && minBottomClearance >= 0 && minDeathClearance >= 0);
   assert.ok(stage.rows.some(row => row[3] === MARKER.upperCheckpoint));
+});
+
+test("M3.3g: every phase preserves 40-tick flipWarning across cycles and CloudShots remain dodgeable in both gravities", () => {
+  for (const difficulty of Object.keys(DIFFICULTY) as Difficulty[]) {
+    const firstFlip = Math.trunc(FLIP.boss.firstFlip * DIFFICULTY[difficulty].wait);
+    for (const [phase, baseInterval] of FLIP.boss.flipIntervals.entries()) {
+      const boss = new FlipBeast(difficulty);
+      boss.hp = Math.floor(boss.maxHp * (3 - phase) / 3);
+      const world = createFlipWorld(stage.rows);
+      const grace = phase === 0 ? 0 : FLIP.boss.grace;
+      const interval = Math.trunc(baseInterval * DIFFICULTY[difficulty].wait);
+      const flipTicks: number[] = [];
+      let warnRun = 0;
+      let prevDir = world.player.flip!.direction;
+      for (let frame = 1; frame <= grace + firstFlip + 2 * interval; frame++) {
+        boss.step(world, false);
+        const dir = world.player.flip!.direction;
+        if (dir !== prevDir) {
+          flipTicks.push(frame - grace);
+          assert.equal(warnRun, FLIP.boss.flipWarning, `phase ${phase + 1} ${difficulty} flip at ${frame - grace} must follow 40-tick warning`);
+          warnRun = 0;
+          prevDir = dir;
+        } else if (boss.flipWarning) {
+          assert.ok(frame > grace, "flipWarning must stay false during grace");
+          warnRun++;
+        } else {
+          warnRun = 0;
+        }
+      }
+      assert.deepEqual(flipTicks, [firstFlip, firstFlip + interval, firstFlip + 2 * interval]);
+    }
+  }
+
+  // Dodgeability: a CloudShot fired straight down (normal) or straight up (inverted) gives enough flight ticks
+  // for every character to step horizontally out of the shot's vertical column.
+  for (const difficulty of Object.keys(DIFFICULTY) as Difficulty[]) {
+    const boss = new FlipBeast(difficulty);
+    const world = createFlipWorld(stage.rows);
+    const firstShot = Math.trunc(FLIP.boss.shotInterval * DIFFICULTY[difficulty].wait);
+    for (let frame = 1; frame <= firstShot; frame++) boss.step(world, false);
+    assert.equal(boss.projectiles.length, 1);
+    const [shot] = boss.projectiles;
+    const targetY = world.player.flip!.direction === 1 ? floor : 0;
+    const p = spawnPlayer(shot.x, targetY, CHARACTER.lazy);
+    let flight = 0;
+    while (flight < 60 && !shot.hits(p)) {
+      shot.step(world);
+      flight++;
+    }
+    assert.ok(flight >= 15, `${difficulty} CloudShot must allow horizontal dodge (flight=${flight})`);
+  }
 });

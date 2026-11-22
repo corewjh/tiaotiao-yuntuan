@@ -68,7 +68,7 @@ export const WEATHER = {
 export const PATROL_SPEED = 1; // B6, c.java:79–99, including the turn after crossing an endpoint.
 export const PATROL_ABOVE_PX = 65; // B6, c.java:63–71.
 export const VANISH_TICKS = 49;
-// [本作] TODO(verify): GAME_RULES §16 / DEV_SPEC M3.2, M3.3d. Movement magnitudes reuse the main campaign's constants.
+// [本作] TODO(verify): GAME_RULES §16 / DEV_SPEC M3.2, M3.3d, M3.3g. Movement magnitudes reuse the main campaign's constants.
 export const FLIP = {
   switchTicks: 6,
   hoverTicks: 12,
@@ -76,7 +76,8 @@ export const FLIP = {
   vanishTicks: VANISH_TICKS,
   boss: {
     patrolY: 28,
-    flipIntervals: [240, 180, 150],
+    firstFlip: 64,
+    flipIntervals: [180, 180, 150],
     flipWarning: 40,
     shotInterval: 90,
     shotSpacing: 15,
