@@ -27,3 +27,15 @@
 - 灵敏度自检：临时把 `PORTAL.delayTicks` 3→4，外传 3 的 4 个场景立即报错；改回后全过。
 
 检查：npm test 496 项全过；typecheck、build、size 通过；主包 3,698,707 B（未变）。
+
+## B 章节注册表与改名（已完成）
+
+- 新增 `core/sideChapters.ts`：唯一的章节表 `SIDE_CHAPTER_DEFS`，每行写关卡 id、主线门槛、存档解锁键、分包名与根目录、玩法脚本（`script`，没有 = 仍打在主包）、特效脚本、总览标题 / 章节页标题、未解锁文案、提示牌文案、关卡名、章节页标签位置、BGM、背景图（按关卡顺序，兼作天空图和剧情横幅图）、Boss 图集与必需帧、散图、风贴图、特效贴图。通用函数 `sideChapter`、`sideStageIds`、`sideChapterForLevel`、`canEnterSide`、`buySide`、`sideSky`、`bySideChapter`、`restoreSideProgress`、`recordSideClear`、`nextSideLevel`。
+- 读表的地方：总览 / 章节页（`scenes/side.ts`）、进度与购买（`buySide` 写 `{ [unlockKey]: true }`）、存档（`storage.ts` 的解锁键、购买保存）、开发版全部解锁（`index.ts` 原本就按章节通用）、音频（`audio.ts` 按 `music` 找分包目录）、美术（`Artwork.loadSide(chapter)` 一个函数加载图集、背景、散图、风贴图、特效）、构建（`tools/build-side-fx.mjs` 按表打包 `script` / `fxScript`）。
+- 统一模块形状 `SideModule { version, bossClass(level), attach(world, level) }`，`platform/side.ts` 的 `loadSideModule(chapter)` 一个入口：表里有 `script` 的走 `require("./<root>/<script>")`，失败抛错 → 「加载失败，点此重试」；外传 1、2 暂时是主包内的 `src/side1/index.ts`、`src/side2/index.ts`（形状相同，见 D 块说明）。`index.ts` 的 `startSideLevel` 不再按章节分支：`createWorld(rows, …, mod.bossClass(level))` + `mod.attach(world, level)`。外传 1 的 `attach` 装天气、外传 2 的装 `GravityFlip`，与原 `createWorld(…, weather)` / `createFlipWorld` 等价（回放快照逐帧一致）。
+- 改名：`platform/side1.ts` → `platform/side.ts`，`scenes/side1.ts` → `scenes/side.ts`，`core/sideProgress.ts` → `core/sideChapters.ts`。旧路径保留只做 re-export 的薄文件（主入口不引用，不进主包）；旧测试用到的 `buySide1/2/3`、`canEnterSide1/2/3`、`SIDE1_IDS` 等放进 `core/sideLegacy.ts`，只由薄文件 re-export。`Artwork.loadSide1` 留一行别名给旧测试。
+- 清理：`createWorld` / `Side3Module` 的内联 `import()` 类型改成 `arena.ts` 的 `BossClass`；删 `loadSide1/2/3` 三份重复加载、`SIDE1/2/3_ROOT`、`sideRoot` 三元链、`weatherSky`、`audio.ts` 的三元链、`storage.ts` 的三个解锁键常量。
+- 顺带修一个表现 bug（不涉及手感）：原来 `flipHint: sideLevel?.hint` 对 301 也会画外传 2 的提示牌「踩上去，世界就倒过来」，和外传 3 自己画的「踩漩涡，从同色的云出来」叠在一起。现在提示牌文案来自表里的 `hintText`，外传 3 没有这一项，只画它自己的提示。
+- 新测试 `tests/sideRegistry.test.ts`（6 项）：表的 id 不重叠、分包 / BGM / 背景 / 必需帧都存在；门槛、购买按表；天空图按关卡；主包内模块与 side3.js 形状相同；外传 1/2 的 `attach` 等价于旧建世界方式；章节页标题与标签位置按表。
+
+检查：npm test 502 项全过（含回放 16 项逐帧一致）；typecheck、build 通过；主包 3,698,412 B（−295 B）；三个分包大小不变（side3.js、fx.js 字节不变）。

@@ -5,9 +5,9 @@ import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
 import { grantCrownMilestones } from "./core/crownMilestones.ts";
 import { canPlayEndless, newEndlessBest, nextEndlessSeed } from "./core/endlessProgress.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
-import { buySide, canEnterSide, isSideLevel, nextSideLevel, recordSideClear,
-  sideChapterForLevel, sideStageIds } from "./core/sideProgress.ts";
-import type { SideChapter } from "./core/sideProgress.ts";
+import { buySide, bySideChapter, canEnterSide, isSideLevel, nextSideLevel, recordSideClear, sideChapter,
+  sideChapterForLevel, sideSky, sideStageIds } from "./core/sideChapters.ts";
+import type { SideChapter } from "./core/sideChapters.ts";
 import type { UpgradePerkId } from "./core/perks.ts";
 import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
 import { buyCharacter, buyCosmetic, buyShopItem, cosmeticPrice, equippedAppearance, findCosmetic,
@@ -17,12 +17,12 @@ import { bankStars, localWalletDay, walletOnDay } from "./core/starWallet.ts";
 import { FRIEND_LINES, advanceStory, beginStory, storiesBeforeLevel, storyAfterClear } from "./core/story.ts";
 import type { StoryId, StoryPlayback } from "./core/story.ts";
 import type { CharacterId, Difficulty, World } from "./core/types.ts";
-import { createEndlessWorld, createFlipWorld, createWorld, isWorldFrozen } from "./core/world.ts";
+import { createEndlessWorld, createWorld, isWorldFrozen } from "./core/world.ts";
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
-import { loadSide3Module, loadSideLevels } from "./platform/side1.ts";
-import type { SideLevel } from "./platform/side1.ts";
+import { loadSideLevels, loadSideModule } from "./platform/side.ts";
+import type { SideLevel } from "./platform/side.ts";
 import { loadStoryImage, playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
 import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadDragSensitivity, loadEndlessBest, loadProgress,
   loadShopEquip, loadShopItems, loadShopOwned, loadStarWallet, loadStorySeen, saveAutoDoubleJump, saveCharacters,
@@ -31,7 +31,7 @@ import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, 
 import { loadSideProgress, loadSideUnlocked, saveSideProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import type { KeyEvent } from "./platform/wx.ts";
-import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH, weatherSky } from "./render/artwork.ts";
+import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { drawJoystick, drawSky, drawWorld, HUD_RIGHT, text } from "./render/renderer.ts";
 import { drawEndlessEntry, drawStartingPerks, endlessEntryActionAt, startingPerkActionAt } from "./scenes/endlessEntry.ts";
 import { layoutEndlessHud, PAUSE_TOUCH_SCALE } from "./scenes/endlessHud.ts";
@@ -65,7 +65,7 @@ import { ENTRANCE, pageSlide, panelPop, resultTapBlocked, selectEntrance } from 
 import { clearFxGradients } from "./render/celebration.ts";
 import { drawShop, shopActionAt } from "./scenes/shop.ts";
 import type { ShopView } from "./scenes/shop.ts";
-import { drawSideHub, drawSideMenu, sideActionAt, sideHubActionAt } from "./scenes/side1.ts";
+import { drawSideHub, drawSideMenu, sideActionAt, sideHubActionAt } from "./scenes/side.ts";
 
 configureSharing();
 const canvas = platform.createCanvas();
@@ -78,8 +78,8 @@ const audio = createAudio();
 const devKeyboard = useDevKeyboard();
 const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
 const progress = loadProgress();
-const sideProgress = { 1: loadSideProgress(), 2: loadSideProgress(2), 3: loadSideProgress(3) };
-const sideUnlocked = { 1: loadSideUnlocked(), 2: loadSideUnlocked(2), 3: loadSideUnlocked(3) };
+const sideProgress = bySideChapter(loadSideProgress);
+const sideUnlocked = bySideChapter(loadSideUnlocked);
 let sideHub = false;
 let sideMenu: SideChapter | null = null;
 let sideNotice: string | null = null;
@@ -213,6 +213,12 @@ function showStory(id: StoryId | null, image: HTMLImageElement, line?: string) {
   });
 }
 
+// The main renderer draws the chapter's hint sign; chapters without hintText draw their own (Side 3 module).
+function sideHint() {
+  const hintText = sideLevel && sideChapter(sideLevel.chapter).hintText;
+  return sideLevel?.hint && hintText ? { ...sideLevel.hint, text: hintText } : undefined;
+}
+
 function showSideBossLine(index: 0 | 1, resume: Scene) {
   const line = sideLevel?.bossLines?.[index];
   if (!line || !sideLevel) return false;
@@ -321,24 +327,17 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     const selected = (await loadSideLevels(LOAD_ABORT_MS, chapter))?.find(entry => entry.id === id);
     if (token !== loadToken) return;
     if (!selected) throw new Error("外传关卡加载失败");
-    const side3Mod = chapter === 3 ? loadSide3Module() : null;
-    if (chapter === 3) await art.loadSide3(LOAD_ABORT_MS);
-    else if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
-    else await art.loadSide1(LOAD_ABORT_MS);
+    const sideModule = loadSideModule(chapter);
+    await art.loadSide(chapter, LOAD_ABORT_MS);
     if (token !== loadToken) return;
     sideLevel = { ...selected, chapter };
     const character = selection.devCharacter ?? characters.character;
-    world = chapter === 2 ? createFlipWorld(selected.rows, {
-      boss: selected.kind === "boss" ? "flip_beast" : undefined, character, session: levelSession,
-    }) : createWorld(selected.rows, undefined,
-      chapter === 3 ? (side3Mod?.bossClass?.(selected) ?? null)
-        : chapter === 1 && selected.kind === "boss" ? "thunder_cloud" : null,
-      character, levelSession, selected.weather);
-    side3Mod?.attach?.(world, selected);
+    world = createWorld(selected.rows, undefined, sideModule.bossClass?.(selected) ?? null, character, levelSession);
+    sideModule.attach?.(world, selected);
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
-    void audio.setMusic(chapter === 3 ? "portal" : chapter === 2 ? "flip" : "weather");
+    void audio.setMusic(sideChapter(chapter).music);
     if (visible) audio.play("jump");
   } catch (error) {
     if (token !== loadToken) return;
@@ -937,7 +936,7 @@ function render(alpha: number) {
     context.fillRect(0, 0, windowWidth, windowHeight);
   } else if (stage) {
     const stageAlpha = scene === "playing" && active !== "perkChoice" ? alpha : 1;
-    drawSky(context, art, stage, tone, stageAlpha, windowWidth, windowHeight, y, sideLevel?.stage);
+    drawSky(context, art, stage, tone, stageAlpha, windowWidth, windowHeight, y, sideLevel?.stage, sideLevel?.chapter);
     context.save();
     context.beginPath();
     context.rect(x, y, width, height);
@@ -945,15 +944,14 @@ function render(alpha: number) {
     context.translate(x, y);
     context.scale(scale, scale);
     victoryPlayer = drawWorld(context, art, stage, victory ? 1 : stageAlpha, !!victory, screen.hudRightY,
-      { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom, flipHint: sideLevel?.hint });
+      { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom, hint: sideHint() });
     if (overlays.pauseBubble) drawBubble(context, art, pause, "ui_icon_pause");
     context.restore();
     if (overlays.joystick && controls.scheme === "wheel") {
       drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
     }
   } else {
-    art.cover(context, active === "clear" && sideLevel
-      ? sideLevel.chapter === 3 ? "portal" : sideLevel.chapter === 2 ? "flip" : weatherSky(sideLevel.stage) :
+    art.cover(context, active === "clear" && sideLevel ? sideSky(sideLevel.chapter, sideLevel.stage) :
       active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
   }
   if (stage && powerHint && overlays.glow) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);

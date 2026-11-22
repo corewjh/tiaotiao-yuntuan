@@ -15,7 +15,9 @@ import type { Joystick } from "../input/joystick.ts";
 import { hudRectsOverlap, layoutEndlessHud, PERK_HUD_CELL } from "../scenes/endlessHud.ts";
 import type { EndlessHudLayout, HudRect } from "../scenes/endlessHud.ts";
 import type { Artwork, Tone } from "./artwork.ts";
-import { DESIGN_HEIGHT, DESIGN_WIDTH, weatherSky } from "./artwork.ts";
+import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
+import { sideSky } from "../core/sideChapters.ts";
+import type { SideChapter } from "../core/sideChapters.ts";
 import { drawBoss, drawBossHealth } from "./boss.ts";
 import { drawArenaSky } from "./arenaSky.ts";
 import { drawJumpTrail } from "./appearance.ts";
@@ -401,8 +403,10 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
   }
 }
 
+// Side stages draw one fixed background from the chapter table; gravity-flip worlds mirror it while inverted.
 export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>, tone: Tone,
-                        alpha: number, width: number, height: number, originY: number, sideStage?: number) {
+                        alpha: number, width: number, height: number, originY: number, sideStage?: number,
+                        chapter: SideChapter = 1) {
   const scale = width / DESIGN_WIDTH;
   const tile = DESIGN_HEIGHT * scale;
   if (world.player.flip) {
@@ -412,7 +416,7 @@ export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Read
       ctx.translate(0, height);
       ctx.scale(1, -1);
     }
-    art.cover(ctx, "flip", width, height);
+    art.cover(ctx, sideStage === undefined ? "flip" : sideSky(chapter, sideStage), width, height);
     ctx.restore();
     if (art.fx2) art.fx2.sky(ctx, world, width, height); // M3.2b: 12-tick fade instead of a hard switch
     else if (inverted) {
@@ -423,7 +427,7 @@ export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Read
     return;
   }
   if (sideStage !== undefined) {
-    art.cover(ctx, world.sideMod ? "portal" : weatherSky(sideStage), width, height);
+    art.cover(ctx, sideSky(chapter, sideStage), width, height);
     drawArenaSky(ctx, world.arena, world.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
     return;
   }
@@ -440,7 +444,7 @@ interface WorldRenderOptions {
   readonly hud?: EndlessHudLayout;
   readonly cloudFlash?: number;
   readonly hudBottom?: number;
-  readonly flipHint?: { x: number; y: number };
+  readonly hint?: { x: number; y: number; text: string };
 }
 
 export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>,
@@ -466,11 +470,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   }
   art.fx2?.behind(ctx, world, camera, alpha);
   world.sideMod?.drawBehind?.(ctx, art, world, camera, alpha);
-  if (options.flipHint) {
-    const x = options.flipHint.x * SX, y = (options.flipHint.y - camera) * SY;
+  if (options.hint) {
+    const x = options.hint.x * SX, y = (options.hint.y - camera) * SY;
     if (y > 112 && y < DESIGN_HEIGHT - 44) {
       art.panel(ctx, x - 165, y - 22, 330, 44, "ui_btn_secondary");
-      text(ctx, "踩上去，世界就倒过来", x, y, 24);
+      text(ctx, options.hint.text, x, y, 24);
     }
   }
   const boss = world.arena?.boss;

@@ -496,39 +496,112 @@
     progress2[FINAL_LEVEL_ID].unlocked = missingFinalCrowns(progress2).length === 0;
   }
 
-  // minigame/src/core/sideProgress.ts
-  var SIDE1_IDS = [101, 102, 103, 104];
-  var SIDE2_IDS = [201, 202, 203, 204];
-  var SIDE3_IDS = [301, 302, 303, 304];
-  var SIDE1_UNLOCK_PRICE = 3500;
-  var SIDE1_MAINLINE_GATE = 6;
-  var SIDE2_MAINLINE_GATE = 12;
-  var SIDE3_MAINLINE_GATE = 18;
-  var STAGE_IDS = { 1: SIDE1_IDS, 2: SIDE2_IDS, 3: SIDE3_IDS };
-  var MAINLINE_GATES = { 1: SIDE1_MAINLINE_GATE, 2: SIDE2_MAINLINE_GATE, 3: SIDE3_MAINLINE_GATE };
-  var sideStageIds = (chapter) => STAGE_IDS[chapter];
+  // minigame/src/core/sideChapters.ts
+  var SIDE_UNLOCK_PRICE = 3500;
+  var SIDE_CHAPTER_DEFS = [
+    {
+      chapter: 1,
+      ids: [101, 102, 103, 104],
+      mainlineGate: 6,
+      unlockKey: "sideUnlocked",
+      packageName: "side1",
+      root: "subpkg_side1",
+      fxScript: "fx.js",
+      title: "\u5916\u4F20 1 \xB7 \u5929\u6C14",
+      menuTitle: "\u5916\u4F20 \xB7 \u5929\u6C14",
+      unlockHint: "\u901A\u5173 2-3 \u89E3\u9501",
+      stageNames: ["\u96E8", "\u70C8\u65E5", "\u98CE\u4E0E\u96F7", "\u96F7\u96E8\u4E91"],
+      music: "weather",
+      art: {
+        atlas: "atlas_boss_thunder_cloud",
+        requiredFrames: ["boss_thunder_cloud_idle", "boss_thunder_cloud_attack", "boss_thunder_cloud_hurt"],
+        backgrounds: [["weather", "bg_weather_sky.jpg"], ["weatherSun", "bg_weather_sun.jpg"], ["weatherStorm", "bg_weather_storm.jpg"]],
+        looseSprites: [{ image: "plat_thin.png", name: "plat_thin", frame: { rect: { x: 0, y: 0, w: 144, h: 56 }, anchor: { x: 72, y: 0 } } }],
+        windImages: ["wind_far", "wind_near", "wind_tuft", "wind_leaf_mint", "wind_leaf_gold"],
+        fxFiles: ["fx1_rain_far", "fx1_rain_near", "fx1_splash", "fx1_glow_warm", "fx1_glow_cool", "fx1_spark"]
+      }
+    },
+    {
+      chapter: 2,
+      ids: [201, 202, 203, 204],
+      mainlineGate: 12,
+      unlockKey: "side2Unlocked",
+      packageName: "side2",
+      root: "subpkg_side2",
+      fxScript: "fx.js",
+      title: "\u5916\u4F20 2 \xB7 \u91CD\u529B\u7FFB\u8F6C",
+      unlockHint: "\u901A\u5173 4-3 \u89E3\u9501",
+      hintText: "\u8E29\u4E0A\u53BB\uFF0C\u4E16\u754C\u5C31\u5012\u8FC7\u6765",
+      stageNames: ["\u7FFB\u8F6C\u4E91", "\u5F39\u7C27\u4E0E\u6D88\u5931\u4E91", "\u523A\u4E91\u8FF7\u5F84", "\u7FFB\u4E91\u517D"],
+      stageLabel: { x: 250, size: 27 },
+      music: "flip",
+      art: {
+        atlas: "atlas_boss_flip_beast",
+        requiredFrames: [
+          "boss_flip_beast_idle",
+          "boss_flip_beast_attack",
+          "boss_flip_beast_hurt",
+          "boss_shot_flip_cloud_0",
+          "plat_flip",
+          "ui_side2_boss_hp_track",
+          "ui_side2_boss_hp_icon",
+          "ui_side2_boss_hp_fill"
+        ],
+        backgrounds: [["flip", "bg_flip_sky.jpg"]],
+        fxFiles: ["fx_flip_ring", "fx_flip_mote", "fx_flip_streak", "fx_flip_edge", "fx_flip_chevron", "fx_flip_glow"]
+      }
+    },
+    {
+      chapter: 3,
+      ids: [301, 302, 303, 304],
+      mainlineGate: 18,
+      unlockKey: "side3Unlocked",
+      packageName: "side3",
+      root: "subpkg_side3",
+      script: "side3.js",
+      title: "\u5916\u4F20 3 \xB7 \u4F20\u9001\u95E8",
+      unlockHint: "\u901A\u5173 6-3 \u89E3\u9501",
+      stageNames: ["\u4F20\u9001\u95E8", "\u8DE8\u5C4F\u4F20\u9001", "\u79FB\u52A8\u5165\u53E3", "\u95E8\u73AF\u517D"],
+      music: "portal",
+      art: {
+        atlas: "atlas_boss_ring_beast",
+        requiredFrames: [
+          "boss_ring_beast_idle",
+          "boss_ring_beast_attack",
+          "boss_ring_beast_hurt",
+          "boss_ring_beast_defeat",
+          "boss_shot_ring_0",
+          "ui_side3_boss_hp_track",
+          "ui_side3_boss_hp_icon",
+          "ui_side3_boss_hp_fill"
+        ],
+        backgrounds: [["portal", "bg_portal_sky.jpg"]]
+      }
+    }
+  ];
+  var SIDE_CHAPTER_LIST = SIDE_CHAPTER_DEFS.map((def) => def.chapter);
+  var SIDE_UNLOCK_KEYS = SIDE_CHAPTER_DEFS.map((def) => def.unlockKey);
+  function sideChapter(chapter) {
+    const def = SIDE_CHAPTER_DEFS.find((entry) => entry.chapter === chapter);
+    if (!def) throw new RangeError(`unknown side chapter ${chapter}`);
+    return def;
+  }
+  var sideStageIds = (chapter) => sideChapter(chapter).ids;
   function sideChapterForLevel(id) {
-    if (SIDE3_IDS.some((level2) => level2 === id)) return 3;
-    if (SIDE2_IDS.some((level2) => level2 === id)) return 2;
-    return SIDE1_IDS.some((level2) => level2 === id) ? 1 : null;
+    var _a6, _b6;
+    return (_b6 = (_a6 = SIDE_CHAPTER_DEFS.find((def) => def.ids.some((level2) => level2 === id))) == null ? void 0 : _a6.chapter) != null ? _b6 : null;
   }
   var isSideLevel = (id) => sideChapterForLevel(id) !== null;
+  function sideSky(chapter, stage = Infinity) {
+    const { backgrounds } = sideChapter(chapter).art;
+    return backgrounds[Math.min(stage, backgrounds.length) - 1][0];
+  }
   function canEnterSide(chapter, progress2, savedUnlock) {
-    return savedUnlock || progress2[MAINLINE_GATES[chapter]].cleared;
-  }
-  function buySide1(wallet, unlocked) {
-    return unlocked || wallet.balance < SIDE1_UNLOCK_PRICE ? null : { wallet: { ...wallet, balance: wallet.balance - SIDE1_UNLOCK_PRICE }, sideUnlocked: true };
-  }
-  function buySide2(wallet, unlocked) {
-    const purchase = buySide1(wallet, unlocked);
-    return purchase && { wallet: purchase.wallet, side2Unlocked: true };
-  }
-  function buySide3(wallet, unlocked) {
-    const purchase = buySide1(wallet, unlocked);
-    return purchase && { wallet: purchase.wallet, side3Unlocked: true };
+    return savedUnlock || progress2[sideChapter(chapter).mainlineGate].cleared;
   }
   function buySide(chapter, wallet, unlocked) {
-    return chapter === 3 ? buySide3(wallet, unlocked) : chapter === 2 ? buySide2(wallet, unlocked) : buySide1(wallet, unlocked);
+    if (unlocked || wallet.balance < SIDE_UNLOCK_PRICE) return null;
+    return { wallet: { ...wallet, balance: wallet.balance - SIDE_UNLOCK_PRICE }, [sideChapter(chapter).unlockKey]: true };
   }
   function restoreSideProgress(saved, chapter = 1) {
     const entries = saved && typeof saved === "object" ? saved : {};
@@ -549,6 +622,9 @@
   }
   function nextSideLevel(progress2, id) {
     return progress2[id + 1] ? id + 1 : null;
+  }
+  function bySideChapter(value) {
+    return Object.fromEntries(SIDE_CHAPTER_LIST.map((chapter) => [chapter, value(chapter)]));
   }
 
   // minigame/src/core/effects.ts
@@ -3143,11 +3219,6 @@
     world2.endless.sync(world2);
     return world2;
   }
-  function createFlipWorld(rows, options = {}) {
-    const world2 = createWorld(rows, options.random, options.boss, options.character, options.session);
-    world2.player.flip = new GravityFlip();
-    return world2;
-  }
   function isWorldFrozen(world2) {
     var _a6, _b6, _c;
     return world2.paused || ((_c = (_b6 = (_a6 = world2.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.offers.length) != null ? _c : 0) > 0;
@@ -3762,8 +3833,8 @@
   function useDevKeyboard() {
     var _a6, _b6, _c;
     const device = (_b6 = (_a6 = platform.getDeviceInfo) == null ? void 0 : _a6.call(platform)) != null ? _b6 : platform.getSystemInfoSync();
-    const version = (_c = platform.getAccountInfoSync) == null ? void 0 : _c.call(platform).miniProgram.envVersion;
-    return device.platform === "devtools" && (version === void 0 || version === "develop");
+    const version3 = (_c = platform.getAccountInfoSync) == null ? void 0 : _c.call(platform).miniProgram.envVersion;
+    return device.platform === "devtools" && (version3 === void 0 || version3 === "develop");
   }
 
   // minigame/src/platform/diagnostics.ts
@@ -3829,11 +3900,12 @@
           if (bgm.src) bgm.stop();
         }
         if (!musicEnabled || !foreground) return;
-        if (next !== "morning" && next !== "weather" && next !== "flip" && next !== "portal") {
+        const side = SIDE_CHAPTER_DEFS.find((def) => def.music === next);
+        if (next !== "morning" && !side) {
           if (!await loadBgmPackage()) return;
         }
         if (track !== next || !musicEnabled || !foreground) return;
-        const directory = next === "morning" ? "audio" : next === "weather" ? "subpkg_side1" : next === "flip" ? "subpkg_side2" : next === "portal" ? "subpkg_side3" : "subpkg_bgm";
+        const directory = next === "morning" ? "audio" : side ? side.root : "subpkg_bgm";
         const src = `${directory}/bgm_${next}.mp3`;
         const changed = bgm.src !== src;
         if (changed) bgm.src = src;
@@ -3905,30 +3977,53 @@
     };
   }
 
-  // minigame/src/platform/side1.ts
-  var SIDE1_ROOT = "subpkg_side1";
-  var SIDE2_ROOT = "subpkg_side2";
-  var SIDE3_ROOT = "subpkg_side3";
-  var sideRoot = (chapter) => chapter === 3 ? SIDE3_ROOT : chapter === 2 ? SIDE2_ROOT : SIDE1_ROOT;
-  function loadSide3Module() {
-    const load = typeof __require === "function" ? __require : void 0;
-    const mod = load == null ? void 0 : load(`./${SIDE3_ROOT}/side3.js`);
-    if (!mod || typeof mod.version !== "number") throw new Error("\u5916\u4F20 3 \u6A21\u5757\u52A0\u8F7D\u5931\u8D25");
+  // minigame/src/side1/index.ts
+  var version = 1;
+  function bossClass(level2) {
+    return level2.kind === "boss" ? ThunderCloud : null;
+  }
+  function attach(world2, level2) {
+    if (level2.weather) world2.weather = new Weather(level2.weather);
+  }
+  var side1 = { version, bossClass, attach };
+
+  // minigame/src/side2/index.ts
+  var version2 = 1;
+  function bossClass2(level2) {
+    return level2.kind === "boss" ? FlipBeast : null;
+  }
+  function attach2(world2, _level) {
+    world2.player.flip = new GravityFlip();
+  }
+  var side2 = { version: version2, bossClass: bossClass2, attach: attach2 };
+
+  // minigame/src/platform/side.ts
+  var sideRoot = (chapter) => sideChapter(chapter).root;
+  var BUNDLED = { side1, side2 };
+  function loadSideModule(chapter) {
+    const def = sideChapter(chapter);
+    let mod;
+    if (!def.script) mod = BUNDLED[def.packageName];
+    else {
+      const load = typeof __require === "function" ? __require : void 0;
+      mod = load == null ? void 0 : load(`./${def.root}/${def.script}`);
+    }
+    if (!mod || typeof mod.version !== "number") throw new Error(`\u5916\u4F20 ${chapter} \u6A21\u5757\u52A0\u8F7D\u5931\u8D25`);
     return mod;
   }
   function readLevels(chapter) {
     const ids = sideStageIds(chapter);
-    const root = sideRoot(chapter);
-    const raw = platform.getFileSystemManager().readFileSync(`${root}/levels.json`, "utf8");
+    const raw = platform.getFileSystemManager().readFileSync(`${sideRoot(chapter)}/levels.json`, "utf8");
     const data = JSON.parse(raw);
     if (data.version !== 1 || !Array.isArray(data.levels) || data.levels.length !== ids.length) return null;
     const valid = data.levels.every((level2, i) => (level2 == null ? void 0 : level2.id) === ids[i] && level2.stage === i + 1 && level2.kind === (i === ids.length - 1 ? "boss" : "climb") && Array.isArray(level2.rows) && level2.rows.every((row) => Array.isArray(row) && row.length === 4 && row.every(Number.isFinite) && (row[2] === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[row[2]] !== void 0)) && level2.rows.some((row) => row[2] === OBJECT.platform && row[3] === MARKER.start) && level2.rows.some((row) => row[2] === OBJECT.platform && row[3] === MARKER.goal));
     return valid ? data.levels : null;
   }
-  var packageLoads = {};
+  var packageLoads = /* @__PURE__ */ new Map();
   function loadSideLevels(timeoutMs = 15e3, chapter = 1) {
-    var _a6;
-    return (_a6 = packageLoads[chapter]) != null ? _a6 : packageLoads[chapter] = new Promise((resolve) => {
+    let load = packageLoads.get(chapter);
+    if (load) return load;
+    load = new Promise((resolve) => {
       let settled = false;
       const finish = (levels) => {
         if (settled) return;
@@ -3939,7 +4034,7 @@
       const timer = setTimeout(() => finish(null), timeoutMs);
       try {
         loadObservedSubpackage({
-          name: `side${chapter}`,
+          name: sideChapter(chapter).packageName,
           fail: () => finish(null),
           success: () => {
             if (settled) return;
@@ -3954,9 +4049,11 @@
         finish(null);
       }
     }).then((levels) => {
-      if (!levels) delete packageLoads[chapter];
+      if (!levels) packageLoads.delete(chapter);
       return levels;
     });
+    packageLoads.set(chapter, load);
+    return load;
   }
 
   // minigame/src/platform/storage.ts
@@ -3974,10 +4071,6 @@
   var SHOP_EQUIP_KEY = "shopEquip";
   var SHOP_ITEMS_KEY = "shopItems";
   var SIDE_PROGRESS_KEY = "sideProgress.v1";
-  var SIDE_UNLOCK_KEY = "sideUnlocked";
-  var SIDE2_UNLOCK_KEY = "side2Unlocked";
-  var SIDE3_UNLOCK_KEY = "side3Unlocked";
-  var SIDE_UNLOCK_KEYS = { 1: SIDE_UNLOCK_KEY, 2: SIDE2_UNLOCK_KEY, 3: SIDE3_UNLOCK_KEY };
   function loadSideProgress(chapter = 1) {
     try {
       return restoreSideProgress(platform.getStorageSync(SIDE_PROGRESS_KEY), chapter);
@@ -3996,7 +4089,7 @@
   }
   function loadSideUnlocked(chapter = 1) {
     try {
-      return platform.getStorageSync(SIDE_UNLOCK_KEYS[chapter]) === true;
+      return platform.getStorageSync(sideChapter(chapter).unlockKey) === true;
     } catch {
       return false;
     }
@@ -4043,12 +4136,11 @@
       return false;
     }
     try {
+      const sideKey = SIDE_UNLOCK_KEYS.find((key) => key in purchase);
       if ("owned" in purchase) platform.setStorageSync(SHOP_OWNED_KEY, purchase.owned);
       else if ("items" in purchase) platform.setStorageSync(SHOP_ITEMS_KEY, purchase.items);
-      else if ("sideUnlocked" in purchase) platform.setStorageSync(SIDE_UNLOCK_KEY, true);
-      else if ("side2Unlocked" in purchase) platform.setStorageSync(SIDE2_UNLOCK_KEY, true);
-      else if ("side3Unlocked" in purchase) platform.setStorageSync(SIDE3_UNLOCK_KEY, true);
-      else platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, purchase.unlockedCharacters);
+      else if (sideKey) platform.setStorageSync(sideKey, true);
+      else if ("unlockedCharacters" in purchase) platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, purchase.unlockedCharacters);
       return true;
     } catch (error) {
       console.warn("\u4FDD\u5B58\u5546\u5E97\u5546\u54C1\u5931\u8D25", error);
@@ -7108,24 +7200,16 @@
     }
   };
 
-  // minigame/src/fx/files.ts
-  var FX1_FILES = ["fx1_rain_far", "fx1_rain_near", "fx1_splash", "fx1_glow_warm", "fx1_glow_cool", "fx1_spark"];
-  var FX2_FILES = ["fx_flip_ring", "fx_flip_mote", "fx_flip_streak", "fx_flip_edge", "fx_flip_chevron", "fx_flip_glow"];
-
   // minigame/src/render/artwork.ts
   var TONES = ["morning", "day", "dusk", "night", "cloudtop", "skysea", "desert", "storm"];
   var DESIGN_WIDTH = 768;
   var DESIGN_HEIGHT = 1024;
   var ATLASES = [atlas_main_default, atlas_enemies_default, atlas_parallax_default, atlas_parallax_m2_default, atlas_ui_default, atlas_chars_default, atlas_fx_default, atlas_perks_default];
-  var WEATHER_SKIES = ["weather", "weatherSun", "weatherStorm"];
   var BACKGROUNDS = [...TONES, "title"];
   var BOSS_PACKAGE = "subpkg_boss";
   function backgroundTone(name) {
     var _a6;
     return (_a6 = TONES.find((tone) => tone === name)) != null ? _a6 : "morning";
-  }
-  function weatherSky(stage) {
-    return WEATHER_SKIES[Math.min(stage, 3) - 1];
   }
   function image(path, timeout = 0) {
     return new Promise((resolve, reject) => {
@@ -7146,12 +7230,21 @@
   var Artwork = class {
     constructor() {
       this.windImages = [];
+      // M3.2b: side-package effects; stay undefined when the textures or fx.js fail to load (the game then draws no extra effect).
+      this.sideFx = /* @__PURE__ */ new Map();
       this.appearance = {};
       this.frames = /* @__PURE__ */ new Map();
       this.backgrounds = /* @__PURE__ */ new Map();
       this.highlights = /* @__PURE__ */ new Map();
       this.grays = /* @__PURE__ */ new Map();
       this.colors = /* @__PURE__ */ new Map();
+      this.sideLoads = /* @__PURE__ */ new Map();
+    }
+    get fx1() {
+      return this.sideFx.get(1);
+    }
+    get fx2() {
+      return this.sideFx.get(2);
     }
     async load() {
       const backgroundJobs = BACKGROUNDS.map(async (name) => {
@@ -7182,110 +7275,54 @@
       });
       return this.bossLoad;
     }
-    loadFx(root, files, timeout) {
+    loadFx(root, script, files, timeout) {
       return Promise.all(files.map((name) => image(`${root}/${name}.png`, timeout))).then((images) => {
         var _a6;
         const load = typeof __require === "function" ? __require : void 0;
-        return (_a6 = load == null ? void 0 : load(`./${root}/fx.js`)) == null ? void 0 : _a6.create(images);
+        return (_a6 = load == null ? void 0 : load(`./${root}/${script}`)) == null ? void 0 : _a6.create(images);
       }).catch(() => void 0);
     }
-    loadSide1(timeout) {
-      var _a6;
-      (_a6 = this.sideLoad) != null ? _a6 : this.sideLoad = Promise.resolve().then(async () => {
+    /** Loads a side chapter's atlas, backgrounds and loose sprites from its package (core/sideChapters.ts). */
+    loadSide(chapter, timeout) {
+      let load = this.sideLoads.get(chapter);
+      if (load) return load;
+      const { root, art: art2, fxScript } = sideChapter(chapter);
+      load = Promise.resolve().then(async () => {
+        var _a6, _b6;
         const fs = platform.getFileSystemManager();
-        const atlas = JSON.parse(fs.readFileSync(`${SIDE1_ROOT}/atlas_boss_thunder_cloud.json`, "utf8"));
-        if (!["idle", "attack", "hurt"].every((pose) => {
-          var _a7, _b6;
-          return (_b6 = (_a7 = atlas.frames) == null ? void 0 : _a7[`boss_thunder_cloud_${pose}`]) == null ? void 0 : _b6.rect;
-        })) {
-          throw new Error("\u5916\u4F20 Boss \u56FE\u96C6\u4E0D\u5B8C\u6574");
-        }
+        const atlas = JSON.parse(fs.readFileSync(`${root}/${art2.atlas}.json`, "utf8"));
+        if (!art2.requiredFrames.every((frame2) => {
+          var _a7, _b7;
+          return (_b7 = (_a7 = atlas.frames) == null ? void 0 : _a7[frame2]) == null ? void 0 : _b7.rect;
+        })) throw new Error(`\u5916\u4F20 ${chapter} \u56FE\u96C6\u4E0D\u5B8C\u6574`);
+        const loose = ((_a6 = art2.looseSprites) != null ? _a6 : []).map(({ image: image2, name, frame: frame2 }) => ({ image: image2, frames: { [name]: frame2 } }));
+        const wind = art2.windImages;
         await Promise.all([
-          Promise.all(["wind_far", "wind_near", "wind_tuft", "wind_leaf_mint", "wind_leaf_gold"].map((name) => image(`${SIDE1_ROOT}/${name}.png`, timeout))).then((images) => {
+          wind && Promise.all(wind.map((name) => image(`${root}/${name}.png`, timeout))).then((images) => {
             this.windImages = images;
           }),
-          ...["bg_weather_sky.jpg", "bg_weather_sun.jpg", "bg_weather_storm.jpg"].map(async (file, index) => this.backgrounds.set(WEATHER_SKIES[index], await image(`${SIDE1_ROOT}/${file}`, timeout))),
-          this.loadAtlases(SIDE1_ROOT, [atlas, { image: "plat_thin.png", frames: {
-            plat_thin: { rect: { x: 0, y: 0, w: 144, h: 56 }, anchor: { x: 72, y: 0 } }
-          } }], timeout)
+          ...art2.backgrounds.map(async ([key, file]) => this.backgrounds.set(key, await image(`${root}/${file}`, timeout))),
+          this.loadAtlases(root, [atlas, ...loose], timeout)
         ]);
-        void this.loadFx(SIDE1_ROOT, FX1_FILES, timeout).then((fx) => {
-          this.fx1 = fx;
+        if (fxScript) void this.loadFx(root, fxScript, (_b6 = art2.fxFiles) != null ? _b6 : [], timeout).then((fx) => {
+          this.sideFx.set(chapter, fx);
         });
       }).catch((error) => {
-        this.sideLoad = void 0;
+        this.sideLoads.delete(chapter);
         throw error;
       });
-      return this.sideLoad;
+      this.sideLoads.set(chapter, load);
+      return load;
     }
-    loadSide2(timeout) {
-      var _a6;
-      (_a6 = this.flipLoad) != null ? _a6 : this.flipLoad = Promise.resolve().then(async () => {
-        const fs = platform.getFileSystemManager();
-        const atlas = JSON.parse(fs.readFileSync(`${SIDE2_ROOT}/atlas_boss_flip_beast.json`, "utf8"));
-        if (![
-          "boss_flip_beast_idle",
-          "boss_flip_beast_attack",
-          "boss_flip_beast_hurt",
-          "boss_shot_flip_cloud_0",
-          "plat_flip",
-          "ui_side2_boss_hp_track",
-          "ui_side2_boss_hp_icon",
-          "ui_side2_boss_hp_fill"
-        ].every((frame2) => {
-          var _a7, _b6;
-          return (_b6 = (_a7 = atlas.frames) == null ? void 0 : _a7[frame2]) == null ? void 0 : _b6.rect;
-        })) throw new Error("\u91CD\u529B\u7FFB\u8F6C\u56FE\u96C6\u4E0D\u5B8C\u6574");
-        await Promise.all([
-          this.loadAtlases(SIDE2_ROOT, [atlas], timeout),
-          image(`${SIDE2_ROOT}/bg_flip_sky.jpg`, timeout).then((background) => {
-            this.backgrounds.set("flip", background);
-          })
-        ]);
-        void this.loadFx(SIDE2_ROOT, FX2_FILES, timeout).then((fx) => {
-          this.fx2 = fx;
-        });
-      }).catch((error) => {
-        this.flipLoad = void 0;
-        throw error;
-      });
-      return this.flipLoad;
-    }
-    loadSide3(timeout) {
-      var _a6;
-      (_a6 = this.portalLoad) != null ? _a6 : this.portalLoad = Promise.resolve().then(async () => {
-        const fs = platform.getFileSystemManager();
-        const atlas = JSON.parse(fs.readFileSync(`${SIDE3_ROOT}/atlas_boss_ring_beast.json`, "utf8"));
-        if (![
-          "boss_ring_beast_idle",
-          "boss_ring_beast_attack",
-          "boss_ring_beast_hurt",
-          "boss_ring_beast_defeat",
-          "boss_shot_ring_0",
-          "ui_side3_boss_hp_track",
-          "ui_side3_boss_hp_icon",
-          "ui_side3_boss_hp_fill"
-        ].every((frame2) => {
-          var _a7, _b6;
-          return (_b6 = (_a7 = atlas.frames) == null ? void 0 : _a7[frame2]) == null ? void 0 : _b6.rect;
-        })) throw new Error("\u4F20\u9001\u95E8\u56FE\u96C6\u4E0D\u5B8C\u6574");
-        await Promise.all([
-          this.loadAtlases(SIDE3_ROOT, [atlas], timeout),
-          image(`${SIDE3_ROOT}/bg_portal_sky.jpg`, timeout).then((bg) => {
-            this.backgrounds.set("portal", bg);
-          })
-        ]);
-      }).catch((error) => {
-        this.portalLoad = void 0;
-        throw error;
-      });
-      return this.portalLoad;
+    /** Pre-M3.3b name kept for the old tests. */
+    loadSide1(timeout) {
+      return this.loadSide(1, timeout);
     }
     background(ctx2, name, x, y, w, h) {
       ctx2.drawImage(this.backgrounds.get(name), x, y, w, h);
     }
     sideStoryImage(chapter = 1) {
-      return this.backgrounds.get(chapter === 3 ? "portal" : chapter === 2 ? "flip" : "weatherStorm");
+      return this.backgrounds.get(sideSky(chapter));
     }
     cover(ctx2, name, width, height) {
       const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
@@ -8449,7 +8486,7 @@
       art2.sprite(ctx2, "txt_extra_life", DESIGN_WIDTH / 2, DESIGN_HEIGHT / 10);
     }
   }
-  function drawSky(ctx2, art2, world2, tone, alpha, width, height, originY, sideStage) {
+  function drawSky(ctx2, art2, world2, tone, alpha, width, height, originY, sideStage, chapter = 1) {
     const scale = width / DESIGN_WIDTH;
     const tile = DESIGN_HEIGHT * scale;
     if (world2.player.flip) {
@@ -8459,7 +8496,7 @@
         ctx2.translate(0, height);
         ctx2.scale(1, -1);
       }
-      art2.cover(ctx2, "flip", width, height);
+      art2.cover(ctx2, sideStage === void 0 ? "flip" : sideSky(chapter, sideStage), width, height);
       ctx2.restore();
       if (art2.fx2) art2.fx2.sky(ctx2, world2, width, height);
       else if (inverted) {
@@ -8470,7 +8507,7 @@
       return;
     }
     if (sideStage !== void 0) {
-      art2.cover(ctx2, world2.sideMod ? "portal" : weatherSky(sideStage), width, height);
+      art2.cover(ctx2, sideSky(chapter, sideStage), width, height);
       drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
       return;
     }
@@ -8502,11 +8539,11 @@
     }
     (_g = art2.fx2) == null ? void 0 : _g.behind(ctx2, world2, camera, alpha);
     (_i = (_h = world2.sideMod) == null ? void 0 : _h.drawBehind) == null ? void 0 : _i.call(_h, ctx2, art2, world2, camera, alpha);
-    if (options.flipHint) {
-      const x2 = options.flipHint.x * SX2, y2 = (options.flipHint.y - camera) * SY2;
+    if (options.hint) {
+      const x2 = options.hint.x * SX2, y2 = (options.hint.y - camera) * SY2;
       if (y2 > 112 && y2 < DESIGN_HEIGHT - 44) {
         art2.panel(ctx2, x2 - 165, y2 - 22, 330, 44, "ui_btn_secondary");
-        text(ctx2, "\u8E29\u4E0A\u53BB\uFF0C\u4E16\u754C\u5C31\u5012\u8FC7\u6765", x2, y2, 24);
+        text(ctx2, options.hint.text, x2, y2, 24);
       }
     }
     const boss = (_j = world2.arena) == null ? void 0 : _j.boss;
@@ -10677,17 +10714,9 @@
     if (view.notice) text(ctx2, view.notice, 384, 904, 23, "#993d45");
   }
 
-  // minigame/src/scenes/side1.ts
-  var SIDE_CHAPTERS = [
-    { chapter: 1, title: "\u5916\u4F20 1 \xB7 \u5929\u6C14", unlockHint: "\u901A\u5173 2-3 \u89E3\u9501" },
-    { chapter: 2, title: "\u5916\u4F20 2 \xB7 \u91CD\u529B\u7FFB\u8F6C", unlockHint: "\u901A\u5173 4-3 \u89E3\u9501" },
-    { chapter: 3, title: "\u5916\u4F20 3 \xB7 \u4F20\u9001\u95E8", unlockHint: "\u901A\u5173 6-3 \u89E3\u9501" }
-  ];
-  var LABELS = {
-    1: ["\u96E8", "\u70C8\u65E5", "\u98CE\u4E0E\u96F7", "\u96F7\u96E8\u4E91"],
-    2: ["\u7FFB\u8F6C\u4E91", "\u5F39\u7C27\u4E0E\u6D88\u5931\u4E91", "\u523A\u4E91\u8FF7\u5F84", "\u7FFB\u4E91\u517D"],
-    3: ["\u4F20\u9001\u95E8", "\u8DE8\u5C4F\u4F20\u9001", "\u79FB\u52A8\u5165\u53E3", "\u95E8\u73AF\u517D"]
-  };
+  // minigame/src/scenes/side.ts
+  var SIDE_CHAPTERS = SIDE_CHAPTER_DEFS;
+  var STAGE_LABEL = { x: 243, size: 30 };
   var BACK4 = { x: 250, y: 778, w: 268, h: 74 };
   var BUY = { x: 164, y: 506, w: 440, h: 90 };
   var rowBox2 = (index) => ({ x: 98, y: 284 + 116 * index, w: 572, h: 98 });
@@ -10732,18 +10761,19 @@
     return sideStageIds(chapter).find((_, i) => inside4(x, y, rowBox2(i)));
   }
   function drawSideMenu(ctx2, art2, unlocked, balance, progress2, notice, chapter = 1) {
+    var _a6, _b6;
     ctx2.fillStyle = "rgba(23,28,68,0.50)";
     ctx2.fillRect(-1e3, -1e3, 2768, 3024);
     art2.panel(ctx2, 56, 176, 656, 706);
-    const meta = SIDE_CHAPTERS[chapter - 1];
-    text(ctx2, chapter === 1 ? "\u5916\u4F20 \xB7 \u5929\u6C14" : meta.title, 384, 231, 43);
+    const meta = sideChapter(chapter);
+    text(ctx2, (_a6 = meta.menuTitle) != null ? _a6 : meta.title, 384, 231, 43);
     art2.panel(ctx2, BACK4.x, BACK4.y, BACK4.w, BACK4.h, "ui_btn_secondary");
     text(ctx2, "\u8FD4\u56DE\u5916\u4F20", 384, 815, 30);
     if (!unlocked) {
       art2.sprite(ctx2, "ui_lock", 384, 362, 82);
       text(ctx2, meta.unlockHint, 384, 455, 32);
-      art2.panel(ctx2, BUY.x, BUY.y, BUY.w, BUY.h, balance >= SIDE1_UNLOCK_PRICE ? "ui_btn_primary" : "ui_btn_secondary");
-      text(ctx2, `${SIDE1_UNLOCK_PRICE} \u661F\u661F\u7ACB\u5373\u89E3\u9501`, 384, 551, 32);
+      art2.panel(ctx2, BUY.x, BUY.y, BUY.w, BUY.h, balance >= SIDE_UNLOCK_PRICE ? "ui_btn_primary" : "ui_btn_secondary");
+      text(ctx2, `${SIDE_UNLOCK_PRICE} \u661F\u661F\u7ACB\u5373\u89E3\u9501`, 384, 551, 32);
       art2.sprite(ctx2, "medal_0", 308, 636, 38);
       text(ctx2, String(balance), 397, 636, 30);
     } else {
@@ -10752,7 +10782,8 @@
         const box = rowBox2(index);
         art2.panel(ctx2, box.x, box.y, box.w, box.h, entry.unlocked ? "ui_btn_primary" : "ui_btn_secondary");
         if (!entry.unlocked) art2.sprite(ctx2, "ui_lock", 133, box.y + 49, 30);
-        text(ctx2, `${index + 1} \xB7 ${LABELS[chapter][index]}`, chapter === 2 ? 250 : 243, box.y + 49, chapter === 2 ? 27 : 30);
+        const label = (_b6 = meta.stageLabel) != null ? _b6 : STAGE_LABEL;
+        text(ctx2, `${index + 1} \xB7 ${meta.stageNames[index]}`, label.x, box.y + 49, label.size);
         drawCrowns(ctx2, art2, entry.bestCrowns, 435, box.y + 49, 30);
         text(ctx2, entry.cleared ? String(entry.bestScore) : "\u2014", 585, box.y + 49, 27);
       }
@@ -10773,8 +10804,8 @@
   var _a, _b;
   var devBuild = ((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion) === "develop" || devKeyboard;
   var progress = loadProgress();
-  var sideProgress = { 1: loadSideProgress(), 2: loadSideProgress(2), 3: loadSideProgress(3) };
-  var sideUnlocked = { 1: loadSideUnlocked(), 2: loadSideUnlocked(2), 3: loadSideUnlocked(3) };
+  var sideProgress = bySideChapter(loadSideProgress);
+  var sideUnlocked = bySideChapter(loadSideUnlocked);
   var sideHub = false;
   var sideMenu = null;
   var sideNotice = null;
@@ -10926,6 +10957,10 @@
       accumulator = 0;
     });
   }
+  function sideHint() {
+    const hintText = sideLevel && sideChapter(sideLevel.chapter).hintText;
+    return (sideLevel == null ? void 0 : sideLevel.hint) && hintText ? { ...sideLevel.hint, text: hintText } : void 0;
+  }
   function showSideBossLine(index, resume) {
     var _a6;
     const line = (_a6 = sideLevel == null ? void 0 : sideLevel.bossLines) == null ? void 0 : _a6[index];
@@ -11035,30 +11070,17 @@
       const selected = (_a6 = await loadSideLevels(LOAD_ABORT_MS, chapter)) == null ? void 0 : _a6.find((entry) => entry.id === id);
       if (token !== loadToken) return;
       if (!selected) throw new Error("\u5916\u4F20\u5173\u5361\u52A0\u8F7D\u5931\u8D25");
-      const side3Mod = chapter === 3 ? loadSide3Module() : null;
-      if (chapter === 3) await art.loadSide3(LOAD_ABORT_MS);
-      else if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
-      else await art.loadSide1(LOAD_ABORT_MS);
+      const sideModule = loadSideModule(chapter);
+      await art.loadSide(chapter, LOAD_ABORT_MS);
       if (token !== loadToken) return;
       sideLevel = { ...selected, chapter };
       const character = (_b6 = selection.devCharacter) != null ? _b6 : characters.character;
-      world = chapter === 2 ? createFlipWorld(selected.rows, {
-        boss: selected.kind === "boss" ? "flip_beast" : void 0,
-        character,
-        session: levelSession
-      }) : createWorld(
-        selected.rows,
-        void 0,
-        chapter === 3 ? (_d = (_c = side3Mod == null ? void 0 : side3Mod.bossClass) == null ? void 0 : _c.call(side3Mod, selected)) != null ? _d : null : chapter === 1 && selected.kind === "boss" ? "thunder_cloud" : null,
-        character,
-        levelSession,
-        selected.weather
-      );
-      (_e = side3Mod == null ? void 0 : side3Mod.attach) == null ? void 0 : _e.call(side3Mod, world, selected);
+      world = createWorld(selected.rows, void 0, (_d = (_c = sideModule.bossClass) == null ? void 0 : _c.call(sideModule, selected)) != null ? _d : null, character, levelSession);
+      (_e = sideModule.attach) == null ? void 0 : _e.call(sideModule, world, selected);
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;
-      void audio.setMusic(chapter === 3 ? "portal" : chapter === 2 ? "flip" : "weather");
+      void audio.setMusic(sideChapter(chapter).music);
       if (visible) audio.play("jump");
     } catch (error) {
       if (token !== loadToken) return;
@@ -11676,7 +11698,7 @@
       context.fillRect(0, 0, windowWidth, windowHeight);
     } else if (stage) {
       const stageAlpha = scene === "playing" && active !== "perkChoice" ? alpha : 1;
-      drawSky(context, art, stage, tone, stageAlpha, windowWidth, windowHeight, y, sideLevel == null ? void 0 : sideLevel.stage);
+      drawSky(context, art, stage, tone, stageAlpha, windowWidth, windowHeight, y, sideLevel == null ? void 0 : sideLevel.stage, sideLevel == null ? void 0 : sideLevel.chapter);
       context.save();
       context.beginPath();
       context.rect(x, y, width, height);
@@ -11690,7 +11712,7 @@
         victory ? 1 : stageAlpha,
         !!victory,
         screen.hudRightY,
-        { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom, flipHint: sideLevel == null ? void 0 : sideLevel.hint }
+        { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom, hint: sideHint() }
       );
       if (overlays.pauseBubble) drawBubble(context, art, pause, "ui_icon_pause");
       context.restore();
@@ -11698,7 +11720,7 @@
         drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
       }
     } else {
-      art.cover(context, active === "clear" && sideLevel ? sideLevel.chapter === 3 ? "portal" : sideLevel.chapter === 2 ? "flip" : weatherSky(sideLevel.stage) : active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
+      art.cover(context, active === "clear" && sideLevel ? sideSky(sideLevel.chapter, sideLevel.stage) : active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
     }
     if (stage && powerHint && overlays.glow) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
     if (active === "paused" || active === "clear" || active === "gameover" || active === "endlessResult" || active === "perkChoice") {

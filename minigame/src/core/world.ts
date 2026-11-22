@@ -14,11 +14,12 @@ import { spawnPlayer, startBounce, stepPlayer } from "./player.ts";
 import { createRunModifiers, DEFAULT_RUN_MODIFIERS } from "./runModifiers.ts";
 import { LevelSession } from "./session.ts";
 import { advanceSettlement, scoreOnClear, takeNewFriendSound } from "./score.ts";
-import type { CharacterId, Difficulty, InputSnapshot, LevelRows, World } from "./types.ts";
+import type { CharacterId, InputSnapshot, LevelRows, World } from "./types.ts";
 import { Weather } from "./weather.ts";
 import type { WeatherOptions } from "./weather.ts";
 import type { BossId } from "./boss/animation.ts";
 import { BOSS_EXIT_FRAMES, createArena, ENTRY_CAMERA_STEP, ENTRY_FRAME, resetArena } from "./boss/arena.ts";
+import type { BossClass } from "./boss/arena.ts";
 
 function playerAtMarker(objects: World["objects"], marker: number, character: CharacterId) {
   const platform = objects.find(obj => obj.type === OBJECT.platform && obj.param === marker);
@@ -28,7 +29,7 @@ function playerAtMarker(objects: World["objects"], marker: number, character: Ch
 }
 
 export function createWorld(rows: LevelRows, random = Math.random,
-                            boss: BossId | (new (difficulty?: Difficulty) => import("./boss/boss.ts").Boss) | null = null,
+                            boss: BossId | BossClass | null = null,
                             character: CharacterId = CHARACTER.white, session = new LevelSession(),
                             weather?: WeatherOptions): World {
   const objects = createObjects(rows);

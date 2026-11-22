@@ -10,9 +10,8 @@ import parallaxM2 from "../../assets/atlas_parallax_m2.json" with { type: "json"
 import { BOSS_ORDER } from "../core/boss/animation.ts";
 import type { Appearance, Tint } from "../core/shop.ts";
 import { platform } from "../platform/wx.ts";
-import type { SideChapter } from "../core/sideProgress.ts";
-import { SIDE1_ROOT, SIDE2_ROOT, SIDE3_ROOT } from "../platform/side1.ts";
-import { FX1_FILES, FX2_FILES } from "../fx/files.ts";
+import { sideChapter, sideSky } from "../core/sideChapters.ts";
+import type { SIDE_CHAPTER_DEFS, SideChapter } from "../core/sideChapters.ts";
 import type { Side1Fx, Side2Fx, SideFxModule } from "../fx/types.ts";
 
 interface Frame {
@@ -27,8 +26,7 @@ export type Tone = typeof TONES[number];
 export const DESIGN_WIDTH = 768;
 export const DESIGN_HEIGHT = 1024;
 const ATLASES: Atlas[] = [main, enemies, parallax, parallaxM2, ui, characters, fx, perks];
-const WEATHER_SKIES = ["weather", "weatherSun", "weatherStorm"] as const;
-type Background = Tone | "title" | "flip" | "portal" | typeof WEATHER_SKIES[number];
+export type Background = Tone | "title" | typeof SIDE_CHAPTER_DEFS[number]["art"]["backgrounds"][number][0];
 const BACKGROUNDS: Background[] = [...TONES, "title"];
 const BOSS_PACKAGE = "subpkg_boss";
 
@@ -36,7 +34,6 @@ export function backgroundTone(name: string): Tone {
   return TONES.find(tone => tone === name) ?? "morning";
 }
 
-export function weatherSky(stage: number) { return WEATHER_SKIES[Math.min(stage, 3) - 1]; }
 
 function image(path: string, timeout = 0): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -52,8 +49,9 @@ function image(path: string, timeout = 0): Promise<HTMLImageElement> {
 export class Artwork {
   windImages: HTMLImageElement[] = [];
   // M3.2b: side-package effects; stay undefined when the textures or fx.js fail to load (the game then draws no extra effect).
-  fx1?: Side1Fx;
-  fx2?: Side2Fx;
+  private sideFx = new Map<SideChapter, unknown>();
+  get fx1() { return this.sideFx.get(1) as Side1Fx | undefined; }
+  get fx2() { return this.sideFx.get(2) as Side2Fx | undefined; }
   appearance: Appearance = {};
   private frames = new Map<string, { image: HTMLImageElement; frame: Frame }>();
   private backgrounds = new Map<Background, HTMLImageElement>();
@@ -61,8 +59,7 @@ export class Artwork {
   private grays = new Map<string, HTMLCanvasElement>();
   private colors = new Map<string, HTMLCanvasElement>();
   private bossLoad: Promise<void> | undefined;
-  private sideLoad: Promise<void> | undefined;
-  private flipLoad: Promise<void> | undefined;
+  private sideLoads = new Map<SideChapter, Promise<void>>();
 
   async load() {
     const backgroundJobs = BACKGROUNDS.map(async name => {
@@ -96,82 +93,48 @@ export class Artwork {
     return this.bossLoad;
   }
 
-  private loadFx<T>(root: string, files: readonly string[], timeout: number): Promise<T | undefined> {
+  private loadFx(root: string, script: string, files: readonly string[], timeout: number): Promise<unknown> {
     return Promise.all(files.map(name => image(`${root}/${name}.png`, timeout))).then(images => {
       const load = typeof require === "function" ? require : undefined;
-      return (load?.(`./${root}/fx.js`) as SideFxModule<T> | undefined)?.create(images);
+      return (load?.(`./${root}/${script}`) as SideFxModule<unknown> | undefined)?.create(images);
     }).catch(() => undefined);
   }
 
-  loadSide1(timeout: number) {
-    this.sideLoad ??= Promise.resolve().then(async () => {
+  /** Loads a side chapter's atlas, backgrounds and loose sprites from its package (core/sideChapters.ts). */
+  loadSide(chapter: SideChapter, timeout: number) {
+    let load = this.sideLoads.get(chapter);
+    if (load) return load;
+    const { root, art, fxScript } = sideChapter(chapter);
+    load = Promise.resolve().then(async () => {
       const fs = platform.getFileSystemManager();
-      const atlas: Atlas = JSON.parse(fs.readFileSync(`${SIDE1_ROOT}/atlas_boss_thunder_cloud.json`, "utf8"));
-      if (!["idle", "attack", "hurt"].every(pose => atlas.frames?.[`boss_thunder_cloud_${pose}`]?.rect)) {
-        throw new Error("外传 Boss 图集不完整");
-      }
+      const atlas: Atlas = JSON.parse(fs.readFileSync(`${root}/${art.atlas}.json`, "utf8"));
+      if (!art.requiredFrames.every(frame => atlas.frames?.[frame]?.rect)) throw new Error(`外传 ${chapter} 图集不完整`);
+      const loose = (art.looseSprites ?? []).map(({ image, name, frame }): Atlas => ({ image, frames: { [name]: frame } }));
+      const wind = art.windImages;
       await Promise.all([
-        Promise.all(["wind_far", "wind_near", "wind_tuft", "wind_leaf_mint", "wind_leaf_gold"]
-          .map(name => image(`${SIDE1_ROOT}/${name}.png`, timeout))).then(images => { this.windImages = images; }),
-        ...["bg_weather_sky.jpg", "bg_weather_sun.jpg", "bg_weather_storm.jpg"].map(async (file, index) =>
-          this.backgrounds.set(WEATHER_SKIES[index], await image(`${SIDE1_ROOT}/${file}`, timeout))),
-        this.loadAtlases(SIDE1_ROOT, [atlas, { image: "plat_thin.png", frames: {
-          plat_thin: { rect: { x: 0, y: 0, w: 144, h: 56 }, anchor: { x: 72, y: 0 } },
-        } }], timeout),
+        wind && Promise.all(wind.map(name => image(`${root}/${name}.png`, timeout))).then(images => { this.windImages = images; }),
+        ...art.backgrounds.map(async ([key, file]) => this.backgrounds.set(key as Background, await image(`${root}/${file}`, timeout))),
+        this.loadAtlases(root, [atlas, ...loose], timeout),
       ]);
       // Not awaited: effects never delay or fail the chapter.
-      void this.loadFx<Side1Fx>(SIDE1_ROOT, FX1_FILES, timeout).then(fx => { this.fx1 = fx; });
+      if (fxScript) void this.loadFx(root, fxScript, art.fxFiles ?? [], timeout).then(fx => { this.sideFx.set(chapter, fx); });
     }).catch((error: unknown) => {
-      this.sideLoad = undefined;
+      this.sideLoads.delete(chapter);
       throw error;
     });
-    return this.sideLoad;
+    this.sideLoads.set(chapter, load);
+    return load;
   }
 
-  loadSide2(timeout: number) {
-    this.flipLoad ??= Promise.resolve().then(async () => {
-      const fs = platform.getFileSystemManager();
-      const atlas: Atlas = JSON.parse(fs.readFileSync(`${SIDE2_ROOT}/atlas_boss_flip_beast.json`, "utf8"));
-      if (!["boss_flip_beast_idle", "boss_flip_beast_attack", "boss_flip_beast_hurt", "boss_shot_flip_cloud_0",
-        "plat_flip", "ui_side2_boss_hp_track", "ui_side2_boss_hp_icon", "ui_side2_boss_hp_fill"]
-        .every(frame => atlas.frames?.[frame]?.rect)) throw new Error("重力翻转图集不完整");
-      await Promise.all([
-        this.loadAtlases(SIDE2_ROOT, [atlas], timeout),
-        image(`${SIDE2_ROOT}/bg_flip_sky.jpg`, timeout).then(background => { this.backgrounds.set("flip", background); }),
-      ]);
-      void this.loadFx<Side2Fx>(SIDE2_ROOT, FX2_FILES, timeout).then(fx => { this.fx2 = fx; });
-    }).catch((error: unknown) => {
-      this.flipLoad = undefined;
-      throw error;
-    });
-    return this.flipLoad;
-  }
-
-  private portalLoad?: Promise<void>;
-  loadSide3(timeout: number) {
-    this.portalLoad ??= Promise.resolve().then(async () => {
-      const fs = platform.getFileSystemManager();
-      const atlas: Atlas = JSON.parse(fs.readFileSync(`${SIDE3_ROOT}/atlas_boss_ring_beast.json`, "utf8"));
-      if (!["boss_ring_beast_idle", "boss_ring_beast_attack", "boss_ring_beast_hurt", "boss_ring_beast_defeat",
-        "boss_shot_ring_0", "ui_side3_boss_hp_track", "ui_side3_boss_hp_icon", "ui_side3_boss_hp_fill"]
-        .every(frame => atlas.frames?.[frame]?.rect)) throw new Error("传送门图集不完整");
-      await Promise.all([
-        this.loadAtlases(SIDE3_ROOT, [atlas], timeout),
-        image(`${SIDE3_ROOT}/bg_portal_sky.jpg`, timeout).then(bg => { this.backgrounds.set("portal", bg); }),
-      ]);
-    }).catch((error: unknown) => {
-      this.portalLoad = undefined;
-      throw error;
-    });
-    return this.portalLoad;
-  }
+  /** Pre-M3.3b name kept for the old tests. */
+  loadSide1(timeout: number) { return this.loadSide(1, timeout); }
 
   background(ctx: CanvasRenderingContext2D, name: Background, x: number, y: number, w: number, h: number) {
     ctx.drawImage(this.backgrounds.get(name)!, x, y, w, h);
   }
 
   sideStoryImage(chapter: SideChapter = 1) {
-    return this.backgrounds.get(chapter === 3 ? "portal" : chapter === 2 ? "flip" : "weatherStorm")!;
+    return this.backgrounds.get(sideSky(chapter))!;
   }
 
   cover(ctx: CanvasRenderingContext2D, name: Background, width: number, height: number) {

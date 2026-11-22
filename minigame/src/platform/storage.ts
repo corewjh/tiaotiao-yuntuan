@@ -4,8 +4,8 @@ import { restoreEndlessBest } from "../core/endlessProgress.ts";
 import type { EndlessBest } from "../core/endlessProgress.ts";
 import { restoreProgress } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
-import { restoreSideProgress } from "../core/sideProgress.ts";
-import type { SideChapter } from "../core/sideProgress.ts";
+import { restoreSideProgress, SIDE_UNLOCK_KEYS, sideChapter } from "../core/sideChapters.ts";
+import type { SideChapter, SidePurchase } from "../core/sideChapters.ts";
 import { restoreShopEquip, restoreShopItems } from "../core/shop.ts";
 import type { ShopEquip, ShopItems } from "../core/shop.ts";
 import { restoreStarWallet } from "../core/starWallet.ts";
@@ -32,10 +32,6 @@ const SHOP_OWNED_KEY = "shopOwned";
 const SHOP_EQUIP_KEY = "shopEquip";
 const SHOP_ITEMS_KEY = "shopItems";
 const SIDE_PROGRESS_KEY = "sideProgress.v1";
-const SIDE_UNLOCK_KEY = "sideUnlocked";
-const SIDE2_UNLOCK_KEY = "side2Unlocked";
-const SIDE3_UNLOCK_KEY = "side3Unlocked";
-const SIDE_UNLOCK_KEYS = { 1: SIDE_UNLOCK_KEY, 2: SIDE2_UNLOCK_KEY, 3: SIDE3_UNLOCK_KEY } as const;
 
 export function loadSideProgress(chapter: SideChapter = 1) {
   try { return restoreSideProgress(platform.getStorageSync(SIDE_PROGRESS_KEY), chapter); }
@@ -51,7 +47,7 @@ export function saveSideProgress(progress: CampaignProgress) {
 }
 
 export function loadSideUnlocked(chapter: SideChapter = 1) {
-  try { return platform.getStorageSync(SIDE_UNLOCK_KEYS[chapter]) === true; }
+  try { return platform.getStorageSync(sideChapter(chapter).unlockKey) === true; }
   catch { return false; }
 }
 
@@ -93,9 +89,8 @@ export function saveShopItems(items: ShopItems) {
   }
 }
 
-type ShopPurchase = { wallet: StarWallet } & (
-  { owned: readonly string[] } | { items: ShopItems } | { unlockedCharacters: readonly boolean[] }
-  | { sideUnlocked: true } | { side2Unlocked: true } | { side3Unlocked: true });
+type ShopPurchase = SidePurchase | { wallet: StarWallet } & (
+  { owned: readonly string[] } | { items: ShopItems } | { unlockedCharacters: readonly boolean[] });
 
 export function saveShopPurchase(previous: StarWallet, purchase: ShopPurchase) {
   try {
@@ -105,12 +100,11 @@ export function saveShopPurchase(previous: StarWallet, purchase: ShopPurchase) {
     return false;
   }
   try {
+    const sideKey = SIDE_UNLOCK_KEYS.find(key => key in purchase);
     if ("owned" in purchase) platform.setStorageSync(SHOP_OWNED_KEY, purchase.owned);
     else if ("items" in purchase) platform.setStorageSync(SHOP_ITEMS_KEY, purchase.items);
-    else if ("sideUnlocked" in purchase) platform.setStorageSync(SIDE_UNLOCK_KEY, true);
-    else if ("side2Unlocked" in purchase) platform.setStorageSync(SIDE2_UNLOCK_KEY, true);
-    else if ("side3Unlocked" in purchase) platform.setStorageSync(SIDE3_UNLOCK_KEY, true);
-    else platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, purchase.unlockedCharacters);
+    else if (sideKey) platform.setStorageSync(sideKey, true);
+    else if ("unlockedCharacters" in purchase) platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, purchase.unlockedCharacters);
     return true;
   } catch (error) {
     console.warn("保存商店商品失败", error);

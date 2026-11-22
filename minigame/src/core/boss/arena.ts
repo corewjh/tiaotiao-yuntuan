@@ -13,7 +13,7 @@ import { StormKing } from "./stormKing.ts";
 import { ThunderCloud } from "./thunderCloud.ts";
 import { FlipBeast } from "./flipBeast.ts";
 
-const TYPES: Partial<Record<BossId, new (difficulty?: Difficulty) => Boss>> = {
+const TYPES: Partial<Record<BossId, BossClass>> = {
   dandelion: Dandelion,
   lantern_owl: LanternOwl,
   lotus_bell: LotusBell,
@@ -26,16 +26,18 @@ const TYPES: Partial<Record<BossId, new (difficulty?: Difficulty) => Boss>> = {
   flip_beast: FlipBeast,
 };
 
+export type BossClass = new (difficulty?: Difficulty) => Boss;
+
 export interface Arena {
   phase: "climb" | "entry" | "fight";
   frames: number;
   exitFrames: number;
   boss: Boss | null;
-  create: new (difficulty?: Difficulty) => Boss;
+  create: BossClass;
   presentDuringClimb: boolean;
 }
 
-export function createArena(id: BossId | (new (difficulty?: Difficulty) => Boss) | null, difficulty: Difficulty = "normal"): Arena | null {
+export function createArena(id: BossId | BossClass | null, difficulty: Difficulty = "normal"): Arena | null {
   if (id === null) return null;
   const create = typeof id === "function" ? id : TYPES[id]!;
   const presentDuringClimb = id === "lotus_bell"; // x.java:2199–2200.

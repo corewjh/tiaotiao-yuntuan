@@ -1,7 +1,7 @@
 // M3.3: Side 3 (Portal) gameplay module, bundled into minigame/subpkg_side3/side3.js.
-import type { Boss } from "../core/boss/boss.ts";
-import type { Difficulty, World } from "../core/types.ts";
-import type { SideLevel } from "../platform/side1.ts";
+import type { BossClass } from "../core/boss/arena.ts";
+import type { World } from "../core/types.ts";
+import type { SideLevel } from "../platform/side.ts";
 import { PORTAL, PortalController, movingPortalPeriod, movingPortalX } from "./portal.ts";
 import type { PortalColor, PortalPairDef, PortalPairState } from "./portal.ts";
 import { drawPortalBehind, drawPortalFront, portalFlashAlpha } from "./render.ts";
@@ -22,7 +22,7 @@ interface Side3LevelData {
   bossEntryRows?: BossEntryConfig;
 }
 
-export function bossClass(level: SideLevel): (new (difficulty?: Difficulty) => Boss) | null {
+export function bossClass(level: SideLevel): BossClass | null {
   if (level.kind !== "boss") return null;
   const data = level.side3 as Side3LevelData | undefined;
   return createRingBeastClass(data?.bossEntryRows);
