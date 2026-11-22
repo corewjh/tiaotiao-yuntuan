@@ -423,7 +423,7 @@ export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Read
     return;
   }
   if (sideStage !== undefined) {
-    art.cover(ctx, weatherSky(sideStage), width, height);
+    art.cover(ctx, world.sideMod ? "portal" : weatherSky(sideStage), width, height);
     drawArenaSky(ctx, world.arena, world.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
     return;
   }

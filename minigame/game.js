@@ -3829,11 +3829,11 @@
           if (bgm.src) bgm.stop();
         }
         if (!musicEnabled || !foreground) return;
-        if (next !== "morning" && next !== "weather" && next !== "flip") {
+        if (next !== "morning" && next !== "weather" && next !== "flip" && next !== "portal") {
           if (!await loadBgmPackage()) return;
         }
         if (track !== next || !musicEnabled || !foreground) return;
-        const directory = next === "morning" ? "audio" : next === "weather" ? "subpkg_side1" : next === "flip" ? "subpkg_side2" : "subpkg_bgm";
+        const directory = next === "morning" ? "audio" : next === "weather" ? "subpkg_side1" : next === "flip" ? "subpkg_side2" : next === "portal" ? "subpkg_side3" : "subpkg_bgm";
         const src = `${directory}/bgm_${next}.mp3`;
         const changed = bgm.src !== src;
         if (changed) bgm.src = src;
@@ -7251,11 +7251,41 @@
       });
       return this.flipLoad;
     }
+    loadSide3(timeout) {
+      var _a6;
+      (_a6 = this.portalLoad) != null ? _a6 : this.portalLoad = Promise.resolve().then(async () => {
+        const fs = platform.getFileSystemManager();
+        const atlas = JSON.parse(fs.readFileSync(`${SIDE3_ROOT}/atlas_boss_ring_beast.json`, "utf8"));
+        if (![
+          "boss_ring_beast_idle",
+          "boss_ring_beast_attack",
+          "boss_ring_beast_hurt",
+          "boss_ring_beast_defeat",
+          "boss_shot_ring_0",
+          "ui_side3_boss_hp_track",
+          "ui_side3_boss_hp_icon",
+          "ui_side3_boss_hp_fill"
+        ].every((frame2) => {
+          var _a7, _b6;
+          return (_b6 = (_a7 = atlas.frames) == null ? void 0 : _a7[frame2]) == null ? void 0 : _b6.rect;
+        })) throw new Error("\u4F20\u9001\u95E8\u56FE\u96C6\u4E0D\u5B8C\u6574");
+        await Promise.all([
+          this.loadAtlases(SIDE3_ROOT, [atlas], timeout),
+          image(`${SIDE3_ROOT}/bg_portal_sky.jpg`, timeout).then((bg) => {
+            this.backgrounds.set("portal", bg);
+          })
+        ]);
+      }).catch((error) => {
+        this.portalLoad = void 0;
+        throw error;
+      });
+      return this.portalLoad;
+    }
     background(ctx2, name, x, y, w, h) {
       ctx2.drawImage(this.backgrounds.get(name), x, y, w, h);
     }
     sideStoryImage(chapter = 1) {
-      return this.backgrounds.get(chapter === 2 ? "flip" : "weatherStorm");
+      return this.backgrounds.get(chapter === 3 ? "portal" : chapter === 2 ? "flip" : "weatherStorm");
     }
     cover(ctx2, name, width, height) {
       const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
@@ -8440,7 +8470,7 @@
       return;
     }
     if (sideStage !== void 0) {
-      art2.cover(ctx2, weatherSky(sideStage), width, height);
+      art2.cover(ctx2, world2.sideMod ? "portal" : weatherSky(sideStage), width, height);
       drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
       return;
     }
@@ -11006,8 +11036,9 @@
       if (token !== loadToken) return;
       if (!selected) throw new Error("\u5916\u4F20\u5173\u5361\u52A0\u8F7D\u5931\u8D25");
       const side3Mod = chapter === 3 ? loadSide3Module() : null;
-      if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
-      else if (chapter === 1) await art.loadSide1(LOAD_ABORT_MS);
+      if (chapter === 3) await art.loadSide3(LOAD_ABORT_MS);
+      else if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
+      else await art.loadSide1(LOAD_ABORT_MS);
       if (token !== loadToken) return;
       sideLevel = { ...selected, chapter };
       const character = (_b6 = selection.devCharacter) != null ? _b6 : characters.character;
@@ -11027,7 +11058,7 @@
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;
-      void audio.setMusic(chapter === 2 ? "flip" : chapter === 3 ? "night" : "weather");
+      void audio.setMusic(chapter === 3 ? "portal" : chapter === 2 ? "flip" : "weather");
       if (visible) audio.play("jump");
     } catch (error) {
       if (token !== loadToken) return;
@@ -11667,7 +11698,7 @@
         drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
       }
     } else {
-      art.cover(context, active === "clear" && sideLevel ? sideLevel.chapter === 2 ? "flip" : weatherSky(sideLevel.stage) : active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
+      art.cover(context, active === "clear" && sideLevel ? sideLevel.chapter === 3 ? "portal" : sideLevel.chapter === 2 ? "flip" : weatherSky(sideLevel.stage) : active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
     }
     if (stage && powerHint && overlays.glow) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
     if (active === "paused" || active === "clear" || active === "gameover" || active === "endlessResult" || active === "perkChoice") {

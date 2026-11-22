@@ -46,3 +46,14 @@
   - 换阶段 30 帧不出招、立即清门与预告、不给无敌；简单档血量 40 且等待乘系数。
 - 新增测试（`tests/ringBeast.test.ts`，3 项）：巡航带两条（4 角色 × 3 高度均打不到 + 出口命中）、门预告/生成/替换/过期还原/弹体阻挡、换阶段 30 帧缓冲清门 + 阶段 3 移动门与下半圈缺口冲击 + 简单档血量。
 - `npm test` 478 项通过，0 失败；`npm run typecheck`、`npm run build` 通过；主包 3,697,319 B（+3,409 B），`subpkg_side3` 86,984 B。
+
+## 第 5 块 · 美术、BGM 接入与 ASSETS 更新
+
+- Nano Banana 生图（风格对照 `art/style/icon_1024.png` 与 `subpkg_side2/atlas_boss_flip_beast.png`）：
+  - `art/source/side3_ring_beast.png`：门环兽 2×2 四姿态原图（idle / attack / hurt / defeat）。
+  - `art/source/side3_portal_sky.png`：偏紫青星光云海 3:4 竖版原图。
+- 打包脚本 `tools/process_side3_art.ts`：去底去白边并打包 `minigame/subpkg_side3/atlas_boss_ring_beast.{png,json}`（含 4 姿态、脚本绘制的 `boss_shot_ring_0`、复制进本分包的 `ui_side3_boss_hp_{track,fill,icon}`），导出 `bg_portal_sky.jpg`（768×1024 quality 86），复用 `subpkg_bgm/bgm_dusk.mp3` 为 `subpkg_side3/bgm_portal.mp3`。人工打开成图检查，确认无白边、无裁切错位。
+- 主包接入：`artwork.ts` 新增 `loadSide3` 与 `"portal"` 背景、`audio.ts` 新增 `"portal"` 曲目走 `subpkg_side3/bgm_portal.mp3`、`renderer.ts` / `index.ts` 接入外传 3 天空与结算底图；不加载 `subpkg_boss` / `side1` / `side2`。
+- 文档同步：`art/prompts.json` 新增 `m33Portal` 提示词条目，`docs/ASSETS.md` 新增 §4.13 尺寸与大小清单。
+- 新增测试（`tests/side3App.test.ts`，2 项）：校验 `subpkg_side3` 图集 8 帧/JPEG/BGM 完整性；端到端验证分包下载失败 → `side3.js` 加载失败 → 天空图失败逐级重试、独立加载不触发 `boss`/`side1`/`side2`、首通存档与星星入账及返回「外传 3 · 传送门」。
+- `npm test` 480 项通过，0 失败；`npm run typecheck`、`npm run build` 通过；主包 3,698,707 B（较基线 +4,797 B，≤ 上限 3,699,030 B），`subpkg_side3` 1,589,368 B。

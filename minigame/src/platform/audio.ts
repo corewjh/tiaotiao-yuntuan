@@ -9,7 +9,7 @@ const MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"] as const;
 const MUSIC_KEY = "musicEnabled";
 const SFX_KEY = "sfxEnabled";
 const WORLD_MUSIC = ["morning", "night", "day", "dusk", "morning", "day", "dusk", "night"] as const;
-type Track = "title" | "boss" | "weather" | "flip" | typeof WORLD_MUSIC[number];
+type Track = "title" | "boss" | "weather" | "flip" | "portal" | typeof WORLD_MUSIC[number];
 
 export function musicForWorld(world: number): Track {
   return WORLD_MUSIC[world - 1];
@@ -60,12 +60,12 @@ export function createAudio() {
       }
       if (!musicEnabled || !foreground) return;
       // TODO(verify): Check subpackage BGM playback and silent entry after a download failure on device.
-      if (next !== "morning" && next !== "weather" && next !== "flip") {
+      if (next !== "morning" && next !== "weather" && next !== "flip" && next !== "portal") {
         if (!await loadBgmPackage()) return;
       }
       if (track !== next || !musicEnabled || !foreground) return;
       const directory = next === "morning" ? "audio" : next === "weather" ? "subpkg_side1"
-        : next === "flip" ? "subpkg_side2" : "subpkg_bgm";
+        : next === "flip" ? "subpkg_side2" : next === "portal" ? "subpkg_side3" : "subpkg_bgm";
       const src = `${directory}/bgm_${next}.mp3`;
       const changed = bgm.src !== src;
       if (changed) bgm.src = src;

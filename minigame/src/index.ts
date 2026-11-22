@@ -322,8 +322,9 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     if (token !== loadToken) return;
     if (!selected) throw new Error("外传关卡加载失败");
     const side3Mod = chapter === 3 ? loadSide3Module() : null;
-    if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
-    else if (chapter === 1) await art.loadSide1(LOAD_ABORT_MS);
+    if (chapter === 3) await art.loadSide3(LOAD_ABORT_MS);
+    else if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
+    else await art.loadSide1(LOAD_ABORT_MS);
     if (token !== loadToken) return;
     sideLevel = { ...selected, chapter };
     const character = selection.devCharacter ?? characters.character;
@@ -337,7 +338,7 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
-    void audio.setMusic(chapter === 2 ? "flip" : chapter === 3 ? "night" : "weather");
+    void audio.setMusic(chapter === 3 ? "portal" : chapter === 2 ? "flip" : "weather");
     if (visible) audio.play("jump");
   } catch (error) {
     if (token !== loadToken) return;
@@ -951,7 +952,8 @@ function render(alpha: number) {
       drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
     }
   } else {
-    art.cover(context, active === "clear" && sideLevel ? sideLevel.chapter === 2 ? "flip" : weatherSky(sideLevel.stage) :
+    art.cover(context, active === "clear" && sideLevel
+      ? sideLevel.chapter === 3 ? "portal" : sideLevel.chapter === 2 ? "flip" : weatherSky(sideLevel.stage) :
       active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
   }
   if (stage && powerHint && overlays.glow) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
