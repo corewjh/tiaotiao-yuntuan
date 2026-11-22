@@ -158,7 +158,7 @@ function drawCharacters(ctx: CanvasRenderingContext2D, art: Artwork, selection: 
   }
 }
 
-export interface SelectMotion { entrance?: SelectEntrance; slide?: { dx: number; alpha: number } }
+export interface SelectMotion { entrance?: SelectEntrance; slide?: { dx: number; alpha: number }; endlessOpen?: boolean }
 export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, selection: Selection,
                                 progress: CampaignProgress, characters: CharacterProgress, devBuild: boolean,
                                 motion: SelectMotion = {}) {
@@ -172,7 +172,7 @@ export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, sel
     ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(dx, dy); draw(); ctx.restore();
   };
   shift(0, entrance?.titleY ?? 0, 1, () => art.sprite(ctx, "txt_choose", CENTER, 46));
-  if (canPlayEndless(progress)) drawButton(ctx, art, ENDLESS_BUTTON, "无尽", true);
+  if (motion.endlessOpen ?? canPlayEndless(progress)) drawButton(ctx, art, ENDLESS_BUTTON, "无尽", true);
   drawCharacters(ctx, art, selection, characters, entrance?.portrait ?? 1);
   shift(slide?.dx ?? 0, 0, slide?.alpha ?? 1, () => drawThumbnail(ctx, art, world, page));
   if (page > 0) drawButton(ctx, art, PREVIOUS, "‹");
