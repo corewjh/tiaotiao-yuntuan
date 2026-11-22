@@ -8,9 +8,10 @@ import { playerBox } from "../../minigame/src/core/player.ts";
 import { seededRandom } from "../../minigame/src/core/seededRandom.ts";
 import { NO_INPUT } from "../../minigame/src/core/types.ts";
 import type { InputSnapshot, World } from "../../minigame/src/core/types.ts";
-import { createFlipWorld, stepWorld } from "../../minigame/src/core/world.ts";
+import { stepWorld } from "../../minigame/src/core/world.ts";
 import { applyOverlay, designLevelStars } from "./design_extra_stars.ts";
 import type { ReachLevel, ReachReport, StarReach } from "./star_reach.ts";
+import { createFlipWorld } from "./side2World.ts";
 
 export interface FlipStage {
   id: number;

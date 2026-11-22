@@ -6,7 +6,8 @@ import { advanceObject, createObject, objectBox } from "../minigame/src/core/obj
 import { canDoubleJump, stepPlayer } from "../minigame/src/core/player.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { StageObject, World } from "../minigame/src/core/types.ts";
-import { createFlipWorld, stepWorld } from "../minigame/src/core/world.ts";
+import { stepWorld } from "../minigame/src/core/world.ts";
+import { createFlipWorld } from "../tools/levels/side2World.ts";
 
 const rows = [[52, 700, OBJECT.platform, MARKER.start], [52, 610, OBJECT.platform, MARKER.checkpoint]];
 const jump = { ...NO_INPUT, pressJump: "M" } as const;

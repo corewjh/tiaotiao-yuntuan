@@ -11,10 +11,10 @@ import { LevelSession } from "../../minigame/src/core/session.ts";
 import type { CharacterId, InputSnapshot, JumpDirection, LevelRows, World } from "../../minigame/src/core/types.ts";
 import type { WeatherOptions } from "../../minigame/src/core/weather.ts";
 import type { BossClass } from "../../minigame/src/core/boss/arena.ts";
-import { createEndlessWorld, createFlipWorld, createWorld, stepWorld } from "../../minigame/src/core/world.ts";
-// Side 1 / Side 2 Bosses resolve by id; importing their modules keeps the lookup independent of where they live.
+import { createEndlessWorld, createWorld, stepWorld } from "../../minigame/src/core/world.ts";
+// The legacy Side 1 replay resolves the Boss by id.
 import "../../minigame/src/core/boss/thunderCloud.ts";
-import "../../minigame/src/core/boss/flipBeast.ts";
+import * as side2 from "../../minigame/src/side2/index.ts";
 import * as side3 from "../../minigame/src/side3/index.ts";
 
 export const REPLAY_FRAMES = 1500;
@@ -126,15 +126,10 @@ function weatherLevel(id: number, seed: number, character: CharacterId,
 }
 
 function flipLevel(id: number, seed: number, character: CharacterId, setup: (world: World, level: SideLevelData) => void,
-                   bossHp: number | null = null, mod?: ReplaySideModule) {
+                   bossHp: number | null = null, mod: ReplaySideModule = side2) {
   const level = sideLevel(2, id);
-  const world = withLives(mod
-    ? createWorld(level.rows, seededRandom(seed), mod.bossClass(level as never), character, session(bossHp))
-    : createFlipWorld(level.rows, {
-      random: seededRandom(seed), boss: level.kind === "boss" ? "flip_beast" : undefined, character,
-      session: session(bossHp),
-    }));
-  mod?.attach(world, level as never);
+  const world = withLives(createWorld(level.rows, seededRandom(seed), mod.bossClass(level as never), character, session(bossHp)));
+  mod.attach(world, level as never);
   setup(world, level);
   return world;
 }

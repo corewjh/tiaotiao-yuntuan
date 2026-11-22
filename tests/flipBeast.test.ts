@@ -11,9 +11,10 @@ import { objectBox } from "../minigame/src/core/objects.ts";
 import { spawnPlayer, startBounce, stepPlayer } from "../minigame/src/core/player.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { CharacterId, Player } from "../minigame/src/core/types.ts";
-import { createFlipWorld, stepWorld } from "../minigame/src/core/world.ts";
+import { stepWorld } from "../minigame/src/core/world.ts";
 import { auditClimb, buildClimb } from "../tools/levels/design_side2.ts";
 import type { FlipStage } from "../tools/levels/design_side2.ts";
+import { createFlipWorld } from "../tools/levels/side2World.ts";
 
 const { levels } = JSON.parse(readFileSync(new URL("../minigame/subpkg_side2/levels.json", import.meta.url), "utf8")) as
   { levels: FlipStage[] };

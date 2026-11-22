@@ -4,7 +4,8 @@ import { FLIP, MARKER, OBJECT } from "../minigame/src/core/constants.ts";
 import { createObject } from "../minigame/src/core/objects.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { World } from "../minigame/src/core/types.ts";
-import { createFlipWorld, stepWorld } from "../minigame/src/core/world.ts";
+import { stepWorld } from "../minigame/src/core/world.ts";
+import { createFlipWorld } from "../tools/levels/side2World.ts";
 import { FX2, FX2_MAX_DRAWS, FlipFxState, arrowScale, breath, cloudGlow, create, flashAlpha, flowSign, flowSpeed,
   rippleAlpha, rippleRadius, tintLevel, warnBlink } from "../minigame/src/fx/side2.ts";
 import { canvasMock } from "./helpers/canvas.ts";

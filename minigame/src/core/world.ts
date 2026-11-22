@@ -8,7 +8,6 @@ import { advanceEffects } from "./effects.ts";
 import { ENDLESS_START_ROWS } from "./endless.ts";
 import { EndlessRun } from "./endlessRun.ts";
 import type { EndlessRunOptions, EndlessSettlement } from "./endlessRun.ts";
-import { GravityFlip } from "./flip.ts";
 import { advanceObject, createObjects, isPlatform, objectBox } from "./objects.ts";
 import { spawnPlayer, startBounce, stepPlayer } from "./player.ts";
 import { createRunModifiers, DEFAULT_RUN_MODIFIERS } from "./runModifiers.ts";
@@ -20,7 +19,6 @@ import { createWeather } from "./weatherHook.ts";
 import type { BossId } from "./boss/animation.ts";
 import { BOSS_EXIT_FRAMES, createArena, ENTRY_CAMERA_STEP, ENTRY_FRAME, resetArena } from "./boss/arena.ts";
 import type { BossClass } from "./boss/arena.ts";
-import { flipClimbView } from "../side2/climbView.ts";
 
 function playerAtMarker(objects: World["objects"], marker: number, character: CharacterId) {
   const platform = objects.find(obj => obj.type === OBJECT.platform && obj.param === marker);
@@ -69,15 +67,6 @@ export function createEndlessWorld(seed: number, character: CharacterId = CHARAC
   world.lives = ENDLESS.lives;
   world.seconds = 0;
   world.endless.sync(world);
-  return world;
-}
-
-export function createFlipWorld(rows: LevelRows, options: {
-  random?: () => number; boss?: BossId; character?: CharacterId; session?: LevelSession;
-} = {}): World {
-  const world = createWorld(rows, options.random, options.boss, options.character, options.session);
-  world.player.flip = new GravityFlip();
-  world.sideMod = flipClimbView;
   return world;
 }
 
@@ -254,6 +243,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
       world.sideMod?.stepAfter?.(world);
       const endless = world.endless;
       endless?.sync(world);
+      const mod = world.sideMod;
       if (endless?.advanceCloudSea(world)) {
         if (!world.modifiers.consumeCatcher()) enterDeath(world);
         else {
@@ -273,7 +263,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
         }
       } else if (flipArena && p.flip?.direction === -1 && p.y <= world.camera) {
         rescueFromCeiling(world);
-      } else if (world.sideMod?.isOutOfView?.(world) ?? p.y > world.camera + VIEW + DEATH_MARGIN) {
+      } else if ((mod && mod.isOutOfView && mod.isOutOfView(world)) ?? p.y > world.camera + VIEW + DEATH_MARGIN) {
         if ((fighting && (p.state === "fall" || p.state === "hurt" || flipArena)) || world.modifiers.consumeCatcher()) {
           rescueFromFall(world);
         } else enterDeath(world);
