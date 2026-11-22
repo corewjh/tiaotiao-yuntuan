@@ -189,3 +189,29 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 | `bgm_flip.mp3` | Muse 原创合成 72.8 秒循环，立体声 44.1 kHz、128 kbps（2026-11-21 替换） | 1,164,896 B |
 
 `plat_flip` 以 144 × 48 的帧收录于图集。云弹帧为 128 × 108，三个 Boss 姿态分别为 236 × 224。血条像素和锚点复制自 `atlas_boss_shared`，运行时由外传 2 分包读取。
+
+### 4.12 外传特效贴图（M3.2b，脚本生成）
+
+特效贴图由 `node tools/gen_fx_textures.ts` 离线生成（纯代码渲染，无随机数、不用 ImageGen），色板取自 `art/style/icon_1024.png` 的深藏青与浅靛色，形状柔和圆润。重跑脚本得到逐字节相同的 PNG（`tests/fxSideAssets.test.ts` 校验）。贴图随各自分包的 `fx.js` 加载（由 `tools/build-side-fx.mjs` 从 `minigame/src/fx/` 打包），加载失败时不画特效。
+
+| `minigame/subpkg_side2/` 文件 | 尺寸 | 大小 |
+|---|---|---:|
+| `fx_flip_ring.png`（翻转波纹） | 160 × 160 | 12,687 B |
+| `fx_flip_mote.png`（光点） | 32 × 32 | 597 B |
+| `fx_flip_streak.png`（气流线） | 12 × 96 | 1,184 B |
+| `fx_flip_edge.png`（上下边缘光带） | 8 × 128 | 421 B |
+| `fx_flip_chevron.png`（翻转云箭头） | 96 × 48 | 1,332 B |
+| `fx_flip_glow.png`（翻转云亮光） | 192 × 96 | 5,508 B |
+| 贴图小计 | | 21,729 B |
+
+| `minigame/subpkg_side1/` 文件 | 尺寸 | 大小 |
+|---|---|---:|
+| `fx1_rain_far.png`（远层雨丝） | 8 × 64 | 604 B |
+| `fx1_rain_near.png`（近层雨丝） | 12 × 96 | 1,185 B |
+| `fx1_splash.png`（水花） | 64 × 32 | 1,063 B |
+| `fx1_glow_warm.png`（暖色微光） | 128 × 128 | 5,432 B |
+| `fx1_glow_cool.png`（电光余光） | 128 × 128 | 5,430 B |
+| `fx1_spark.png`（四角火花） | 32 × 32 | 250 B |
+| 贴图小计 | | 13,964 B |
+
+`fx.js` 的大小在各块完成后更新于 `docs/PROGRESS_M3.2b.md`。每个分包增量（贴图加 `fx.js`）≤ 150 KB。

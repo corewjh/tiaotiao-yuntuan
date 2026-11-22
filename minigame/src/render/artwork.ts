@@ -12,6 +12,8 @@ import type { Appearance, Tint } from "../core/shop.ts";
 import { platform } from "../platform/wx.ts";
 import type { SideChapter } from "../core/sideProgress.ts";
 import { SIDE1_ROOT, SIDE2_ROOT } from "../platform/side1.ts";
+import { FX1_FILES, FX2_FILES } from "../fx/files.ts";
+import type { Side1Fx, Side2Fx, SideFxModule } from "../fx/types.ts";
 
 interface Frame {
   rect: { x: number; y: number; w: number; h: number };
@@ -49,6 +51,9 @@ function image(path: string, timeout = 0): Promise<HTMLImageElement> {
 
 export class Artwork {
   windImages: HTMLImageElement[] = [];
+  // M3.2b: side-package effects; stay undefined when the textures or fx.js fail to load (the game then draws no extra effect).
+  fx1?: Side1Fx;
+  fx2?: Side2Fx;
   appearance: Appearance = {};
   private frames = new Map<string, { image: HTMLImageElement; frame: Frame }>();
   private backgrounds = new Map<Background, HTMLImageElement>();
@@ -91,6 +96,13 @@ export class Artwork {
     return this.bossLoad;
   }
 
+  private loadFx<T>(root: string, files: readonly string[], timeout: number): Promise<T | undefined> {
+    return Promise.all(files.map(name => image(`${root}/${name}.png`, timeout))).then(images => {
+      const load = typeof require === "function" ? require : undefined;
+      return (load?.(`./${root}/fx.js`) as SideFxModule<T> | undefined)?.create(images);
+    }).catch(() => undefined);
+  }
+
   loadSide1(timeout: number) {
     this.sideLoad ??= Promise.resolve().then(async () => {
       const fs = platform.getFileSystemManager();
@@ -107,6 +119,8 @@ export class Artwork {
           plat_thin: { rect: { x: 0, y: 0, w: 144, h: 56 }, anchor: { x: 72, y: 0 } },
         } }], timeout),
       ]);
+      // Not awaited: effects never delay or fail the chapter.
+      void this.loadFx<Side1Fx>(SIDE1_ROOT, FX1_FILES, timeout).then(fx => { this.fx1 = fx; });
     }).catch((error: unknown) => {
       this.sideLoad = undefined;
       throw error;
@@ -125,6 +139,7 @@ export class Artwork {
         this.loadAtlases(SIDE2_ROOT, [atlas], timeout),
         image(`${SIDE2_ROOT}/bg_flip_sky.jpg`, timeout).then(background => { this.backgrounds.set("flip", background); }),
       ]);
+      void this.loadFx<Side2Fx>(SIDE2_ROOT, FX2_FILES, timeout).then(fx => { this.fx2 = fx; });
     }).catch((error: unknown) => {
       this.flipLoad = undefined;
       throw error;
