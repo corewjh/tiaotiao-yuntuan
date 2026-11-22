@@ -8399,7 +8399,8 @@
       }
       art2.cover(ctx2, "flip", width, height);
       ctx2.restore();
-      if (inverted) {
+      if (art2.fx2) art2.fx2.sky(ctx2, world2, width, height);
+      else if (inverted) {
         ctx2.fillStyle = "rgba(68, 75, 160, .16)";
         ctx2.fillRect(0, 0, width, height);
       }
@@ -8420,7 +8421,7 @@
     drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
   }
   function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y, options = {}) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q;
     const camera = tween(world2.previousCamera, world2.camera, alpha);
     const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = options.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
     const p = world2.player;
@@ -8437,6 +8438,7 @@
     for (const obj of world2.objects) {
       drawObject(ctx2, art2, obj, camera, alpha, p.state === "rise", world2.tick, void 0, world2.weather, direction === -1);
     }
+    (_g = art2.fx2) == null ? void 0 : _g.behind(ctx2, world2, camera, alpha);
     if (options.flipHint) {
       const x2 = options.flipHint.x * SX2, y2 = (options.flipHint.y - camera) * SY2;
       if (y2 > 112 && y2 < DESIGN_HEIGHT - 44) {
@@ -8444,7 +8446,7 @@
         text(ctx2, "\u8E29\u4E0A\u53BB\uFF0C\u4E16\u754C\u5C31\u5012\u8FC7\u6765", x2, y2, 24);
       }
     }
-    const boss = (_g = world2.arena) == null ? void 0 : _g.boss;
+    const boss = (_h = world2.arena) == null ? void 0 : _h.boss;
     if (boss) {
       drawBoss(ctx2, art2, boss, camera, alpha);
       for (const minion of boss.minions) {
@@ -8464,7 +8466,7 @@
     const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
     const currentY = p.landed ? p.y - landingOffset : p.y;
     const y = (tween(previousY, currentY, alpha) - camera) * SY2;
-    const trail = (_h = art2.appearance) == null ? void 0 : _h.trail;
+    const trail = (_i = art2.appearance) == null ? void 0 : _i.trail;
     if (trail && !hidePlayer && !p.landed && p.state !== "standing" && p.state !== "dead" && p.state !== "hurt") {
       drawJumpTrail(ctx2, trail, x, y - 18 * direction, (p.x - p.px) * SX2, (p.y - p.py) * SY2, world2.tick + alpha);
     }
@@ -8485,19 +8487,20 @@
       top: y - PLAYER_SPRITE_BOUNDS.height,
       bottom: y
     } : null;
-    drawCloudSea(ctx2, world2, camera, alpha, (_i = options.cloudFlash) != null ? _i : 0, (_j = options.hudBottom) != null ? _j : 76, (_k = endlessHud == null ? void 0 : endlessHud.cards) != null ? _k : null);
+    drawCloudSea(ctx2, world2, camera, alpha, (_j = options.cloudFlash) != null ? _j : 0, (_k = options.hudBottom) != null ? _k : 76, (_l = endlessHud == null ? void 0 : endlessHud.cards) != null ? _l : null);
     if (lightningFlash) {
       ctx2.fillStyle = "#fffae38c";
       ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
     }
+    (_m = art2.fx2) == null ? void 0 : _m.front(ctx2, world2, alpha, x, y);
     hud(ctx2, art2, world2, camera, hudRightY, endlessHud, bounds);
     drawEndlessWarnings(ctx2, world2);
-    if (boss instanceof FlipBeast && ((_l = world2.arena) == null ? void 0 : _l.phase) === "fight" && !boss.exited) {
+    if (boss instanceof FlipBeast && ((_n = world2.arena) == null ? void 0 : _n.phase) === "fight" && !boss.exited) {
       if (boss.flipWarning) text(ctx2, "\u91CD\u529B\u5373\u5C06\u7FFB\u8F6C", DESIGN_WIDTH / 2, 804, 35);
       if (boss.pulseWarning) text(ctx2, "\u91CD\u529B\u8109\u51B2\u5373\u5C06\u5230\u6765", DESIGN_WIDTH / 2, 852, 30);
-      else if (((_n = (_m = p.flip) == null ? void 0 : _m.gravityScale) != null ? _n : 1) > 1) text(ctx2, "\u91CD\u529B \xD72", DESIGN_WIDTH / 2, 852, 30);
+      else if (((_p = (_o = p.flip) == null ? void 0 : _o.gravityScale) != null ? _p : 1) > 1) text(ctx2, "\u91CD\u529B \xD72", DESIGN_WIDTH / 2, 852, 30);
     }
-    if (boss && ((_o = world2.arena) == null ? void 0 : _o.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
+    if (boss && ((_q = world2.arena) == null ? void 0 : _q.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
     return {
       x,
       y,

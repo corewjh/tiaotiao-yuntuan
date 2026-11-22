@@ -414,7 +414,8 @@ export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Read
     }
     art.cover(ctx, "flip", width, height);
     ctx.restore();
-    if (inverted) {
+    if (art.fx2) art.fx2.sky(ctx, world, width, height); // M3.2b: 12-tick fade instead of a hard switch
+    else if (inverted) {
       ctx.fillStyle = "rgba(68, 75, 160, .16)";
       ctx.fillRect(0, 0, width, height);
     }
@@ -463,6 +464,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   for (const obj of world.objects) {
     drawObject(ctx, art, obj, camera, alpha, p.state === "rise", world.tick, undefined, world.weather, direction === -1);
   }
+  art.fx2?.behind(ctx, world, camera, alpha);
   if (options.flipHint) {
     const x = options.flipHint.x * SX, y = (options.flipHint.y - camera) * SY;
     if (y > 112 && y < DESIGN_HEIGHT - 44) {
@@ -510,6 +512,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     ctx.fillStyle = "#fffae38c";
     ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
   }
+  art.fx2?.front(ctx, world, alpha, x, y);
   hud(ctx, art, world, camera, hudRightY, endlessHud, bounds);
   drawEndlessWarnings(ctx, world);
   if (boss instanceof FlipBeast && world.arena?.phase === "fight" && !boss.exited) {

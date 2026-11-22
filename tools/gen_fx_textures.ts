@@ -9,9 +9,9 @@ type Rgb = readonly [number, number, number];
 type Shader = (u: number, v: number, w: number, h: number) => number;
 interface Texture { file: string; w: number; h: number; color: Rgb; alpha: Shader }
 
-const NAVY: Rgb = [38, 48, 110];
 const INDIGO: Rgb = [150, 164, 255];
 const PALE: Rgb = [226, 233, 255];
+const DEEP_INDIGO: Rgb = [98, 110, 226];
 const WARM: Rgb = [255, 232, 150];
 const COOL: Rgb = [214, 240, 255];
 
@@ -61,7 +61,7 @@ const TEXTURES = {
     { file: "fx_flip_ring.png", w: 160, h: 160, color: INDIGO, alpha: ring },
     { file: "fx_flip_mote.png", w: 32, h: 32, color: PALE, alpha: glow },
     { file: "fx_flip_streak.png", w: 12, h: 96, color: INDIGO, alpha: streak },
-    { file: "fx_flip_edge.png", w: 8, h: 128, color: NAVY, alpha: edge },
+    { file: "fx_flip_edge.png", w: 8, h: 128, color: DEEP_INDIGO, alpha: edge },
     { file: "fx_flip_chevron.png", w: 96, h: 48, color: PALE, alpha: chevron },
     { file: "fx_flip_glow.png", w: 192, h: 96, color: INDIGO, alpha: ellipse },
   ],
