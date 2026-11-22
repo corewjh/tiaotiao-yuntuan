@@ -2,18 +2,19 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import {
-  COAST_DECAY, COAST_INTERVAL, LAND_BASE, MARKER, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH,
+  CHARACTER, COAST_DECAY, COAST_INTERVAL, LAND_BASE, LAND_WINDOW, MARKER, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH,
   PLATFORM_OFFSET, PLAYER_BOX_PIXELS, VIEW,
 } from "../../minigame/src/core/constants.ts";
-import { isEnemy, objectBox } from "../../minigame/src/core/objects.ts";
+import { isEnemy, isPlatform, objectBox } from "../../minigame/src/core/objects.ts";
 import { playerBox } from "../../minigame/src/core/player.ts";
 import { seededRandom } from "../../minigame/src/core/seededRandom.ts";
 import { NO_INPUT } from "../../minigame/src/core/types.ts";
-import type { World } from "../../minigame/src/core/types.ts";
+import type { CharacterId, World } from "../../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../../minigame/src/core/world.ts";
 import { movingPortalX, PORTAL, PortalController } from "../../minigame/src/side3/portal.ts";
 import type { PortalColor, PortalPairDef } from "../../minigame/src/side3/portal.ts";
 import { applyOverlay, designLevelStars } from "./design_extra_stars.ts";
+import { FLIGHTS } from "./star_reach.ts";
 import type { ReachLevel, ReachReport, StarReach } from "./star_reach.ts";
 
 export interface PortalStageData {
@@ -63,6 +64,16 @@ const PLAYER_HEIGHT = Math.ceil(PLAYER_BOX_PIXELS.fall[0][1] * VIEW / ORIGINAL_H
 const MID = VIEW / 2;
 const STEP = 32;
 const STAR_SPACING = 12;
+const MAX_DOWN_SCREENS = 0.5;
+const MIN_NON_ASCENDING = 0.4;
+const MAX_CROSS_SCREEN = 2;
+const MIN_CLOUDS_BETWEEN_PORTALS = 3;
+
+// The collision window is strict; a landing at cloud y + LAND_WINDOW does not count.
+const maxCloudRise = (kind: "rise" | "spring") => LAND_WINDOW - 1 - LAND_BASE - PLATFORM_OFFSET
+  - Math.min(...FLIGHTS[kind].flat().map(frame => frame.y));
+const ORDINARY_CLOUD_RISE = maxCloudRise("rise");
+const SPRING_CLOUD_RISE = maxCloudRise("spring");
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -81,7 +92,7 @@ function resolvePairs(rows: readonly (readonly number[])[], rawPairs: readonly R
   });
 }
 
-function buildClimbStage(stage: 1 | 2 | 3): ClimbPlan {
+export function buildClimbStage(stage: 1 | 2 | 3): ClimbPlan {
   const random = seededRandom(2026112230 + stage);
   const goalY = VIEW;
   const rows: number[][] = [];
@@ -92,13 +103,17 @@ function buildClimbStage(stage: 1 | 2 | 3): ClimbPlan {
   // 1st screen (above spawnY by VIEW) has NO portals.
   // Then 5 portal segments, each entrance spaced >= 96 units (0.75 screen) apart.
   const pairCount = 5;
+  // M3.3c §4: two same-height/downward pairs per stage, with two cross-screen pairs in 302 and 303.
   const jumpHeights = stage === 1
-    ? [76, 82, 92, 86, 88]       // 3-1: first two in-screen (< 128), all gentle
+    ? [38, 44, 0, -12, 42]
     : stage === 2
-      ? [144, 156, 88, 160, 148] // 3-2: cross-screen portals (1.1-1.25 screens, impossible without portal)
-      : [88, 148, 92, 152, 96];  // 3-3: mix of in-screen & cross-screen with moving entrances
+      ? [144, 0, 44, -12, 148]
+      : [36, 148, 0, -12, 152];
 
-  const legSteps = [7, 6, 7, 6, 7, 6]; // normal steps before each portal + after last portal
+  // Eight 32-unit steps require >= 3 normal clouds even with double jumps. Give 303
+  // another two steps per segment to account for a possible extra bounce off the spike cloud.
+  const interPortalSteps = stage === 3 ? 10 : 8;
+  const legSteps = [7, interPortalSteps, interPortalSteps, interPortalSteps, interPortalSteps, 6];
   const totalRise = legSteps.reduce((s, n) => s + n * STEP, 0) + jumpHeights.reduce((s, h) => s + h, 0);
   const spawnY = goalY + totalRise;
 
@@ -131,7 +146,7 @@ function buildClimbStage(stage: 1 | 2 | 3): ClimbPlan {
       let type: number = OBJECT.platform;
       let param = isGoal ? MARKER.goal : isCheckpoint ? MARKER.checkpoint : 0;
 
-      if (!isGoal && !isCheckpoint && !isPortalEntry && seg > 0) {
+      if (seg === 0) {
         if (stage === 2 && s === 2) type = OBJECT.spring;
         else if (stage === 2 && s === 3) type = OBJECT.vanish;
       }
@@ -139,17 +154,24 @@ function buildClimbStage(stage: 1 | 2 | 3): ClimbPlan {
       if (isPortalEntry) {
         // Place portal entrance cloud (always OBJECT.platform)
         const moveRange = stage === 3 ? PORTAL.moveRange : 0;
-        const entryX = moveRange > 0
-          ? clamp(Math.round(curX - CLOUD.width / 2 - moveRange / 2), 6, Math.floor(VIEW - CLOUD.width - moveRange - 6))
-          : clamp(Math.round(curX - CLOUD.width / 2), 8, Math.floor(VIEW - CLOUD.width - 8));
+        const nonAscending = jumpHeights[seg] <= 0;
+        const leftEntrance = curX < MID;
+        let entryX = clamp(Math.round(curX - CLOUD.width / 2), 8, VIEW - CLOUD.width - 8);
+        if (moveRange > 0) {
+          const leftmost = 6, rightmost = VIEW - CLOUD.width - moveRange - 6;
+          entryX = nonAscending ? (leftEntrance ? leftmost : rightmost)
+            : clamp(Math.round(curX - CLOUD.width / 2 - moveRange / 2), leftmost, rightmost);
+        }
         rows.push([entryX, curY, OBJECT.platform, 0]);
         if (stage === 1 && seg === 0) {
           hint = { x: MID, y: curY + 26 };
         }
 
-        // Place exit cloud above entrance
+        // A low exit stays clear of the full moving entrance path.
         const exitY = curY - jumpHeights[seg];
-        const exitCenter = clamp(curX < MID ? MID + 24 + Math.floor(random() * 14) : MID - 24 - Math.floor(random() * 14), 22, VIEW - 22);
+        const offset = 24 + Math.floor(random() * 14);
+        const exitCenter = nonAscending && moveRange > 0 ? (leftEntrance ? VIEW - 20 : 20)
+          : clamp(MID + (leftEntrance ? offset : -offset), 22, VIEW - 22);
         const exitX = clamp(Math.round(exitCenter - CLOUD.width / 2), 8, Math.floor(VIEW - CLOUD.width - 8));
         rows.push([exitX, exitY, OBJECT.platform, 0]);
 
@@ -171,23 +193,15 @@ function buildClimbStage(stage: 1 | 2 | 3): ClimbPlan {
           moveOriginX: entryX,
         });
 
-        // Add bonus stars along the exit arc (only reachable via portal!)
-        for (let b = 0; b < 3; b++) {
-          const sx = clamp(Math.round(exitX + CLOUD.width / 2 - STAR.width / 2 + (b - 1) * 8), 4, Math.floor(VIEW - STAR.width - 4));
-          const sy = exitY - 14 - b * 10;
-          rows.push([sx, sy, OBJECT.medal, 0]);
-        }
-
         // In 3-3, add a spike cloud on the far side near the entrance gap (never within 1 player height above/below portal!)
         if (stage === 3 && seg >= 1) {
           const spikeCenter = entryX + CLOUD.width / 2 < MID ? VIEW - 18 : 18;
-          const spikeY = curY + 20; // well below entrance (> PLAYER_HEIGHT = 14) and away from exit
+          const spikeY = Math.max(curY, exitY) + CLOUD.height + PLAYER_HEIGHT + 1;
           addCloud(spikeCenter, spikeY, OBJECT.spike, 0);
         }
 
         curX = exitX + CLOUD.width / 2;
         curY = exitY;
-        waypoints.push({ x: curX, y: curY });
       } else {
         const x = addCloud(curX, curY, type, param);
         if (isCheckpoint) rows.push([x + CLOUD.width - 4, curY + 1, OBJECT.checkpointFlag, 0]);
@@ -303,13 +317,18 @@ export function validatePortalConstraints(stage: PortalStage) {
     }
     const startRow = stage.rows.find(r => r[3] === MARKER.start)!;
     const entries = pairs.map(p => ({ pair: p, row: stage.rows[p.entryRow], exit: stage.rows[p.exitRow] }));
+    const nonAscending = entries.filter(({ row, exit }) => exit[1] >= row[1]).length;
+    const crossScreen = entries.filter(({ row, exit }) => row[1] - exit[1] >= VIEW).length;
+    if (nonAscending < Math.ceil(pairs.length * MIN_NON_ASCENDING) || crossScreen > MAX_CROSS_SCREEN) {
+      throw new Error(`Stage ${stage.id}: ${nonAscending}/${pairs.length} non-ascending exits, ${crossScreen} cross-screen pairs`);
+    }
     for (const { pair, row, exit } of entries) {
       if (row[1] > startRow[1] - VIEW) {
         throw new Error(`Stage ${stage.id}: portal ${pair.id} placed within first screen (${row[1]} > ${startRow[1] - VIEW})`);
       }
       const rise = row[1] - exit[1];
-      if (rise <= 0 || rise > PORTAL.maxUpScreens * VIEW) {
-        throw new Error(`Stage ${stage.id}: portal ${pair.id} exit rise ${rise} out of (0, ${PORTAL.maxUpScreens * VIEW}]`);
+      if (rise < -MAX_DOWN_SCREENS * VIEW || rise > PORTAL.maxUpScreens * VIEW) {
+        throw new Error(`Stage ${stage.id}: portal ${pair.id} exit rise ${rise} outside the permitted range`);
       }
       // Check exit safety zone: 45 original px (= 18 units) above exit, +-1 player width around exit
       const exitLeft = exit[0] - PLAYER_WIDTH;
@@ -346,13 +365,24 @@ export function validatePortalConstraints(stage: PortalStage) {
       if (spacing < VIEW * 0.75) {
         throw new Error(`Stage ${stage.id}: adjacent portal entrances too close (${spacing} < ${VIEW * 0.75})`);
       }
+      const previous = sortedEntries[i - 1];
+      const next = sortedEntries[i];
+      const between = stage.rows.filter(([, y]) => y < previous.exit[1] && y > next.row[1]);
+      const specialCloudRise = between.filter(row => isPlatform(row[2]) && row[2] !== OBJECT.platform)
+        .reduce((rise, row) => rise + (row[2] === OBJECT.spring ? SPRING_CLOUD_RISE : ORDINARY_CLOUD_RISE), 0);
+      const skipLimit = MIN_CLOUDS_BETWEEN_PORTALS * ORDINARY_CLOUD_RISE + specialCloudRise;
+      if (between.filter(row => row[2] === OBJECT.platform).length < MIN_CLOUDS_BETWEEN_PORTALS
+        || previous.exit[1] - next.row[1] <= skipLimit) {
+        throw new Error(`Stage ${stage.id}: exit ${previous.pair.id} can skip the ordinary clouds before entry ${next.pair.id}`);
+      }
     }
   }
 }
 
-export function auditClimb(level: ReachLevel & { side3?: PortalStageData }, plan: ClimbPlan, proposals?: Map<string, number[]>) {
+export function auditClimb(level: ReachLevel & { side3?: PortalStageData }, plan: ClimbPlan,
+                           proposals?: Map<string, number[]>, character: CharacterId = CHARACTER.white) {
   const pairs = level.side3?.pairs ?? resolvePairs(level.rows, plan.rawPairs);
-  const world = createWorld(level.rows);
+  const world = createWorld(level.rows, seededRandom(level.id), null, character);
   const portals = new PortalController(pairs, world);
   world.sideMod = portals;
 
@@ -366,6 +396,8 @@ export function auditClimb(level: ReachLevel & { side3?: PortalStageData }, plan
 
   let wpIndex = 0;
   let teleports = 0;
+  let crossScreen = 0;
+  let minExitClearance = Infinity;
   let minBottomClearance = Infinity;
 
   for (let frame = 0; frame < 3500 && world.result === "playing"; frame++) {
@@ -383,8 +415,8 @@ export function auditClimb(level: ReachLevel & { side3?: PortalStageData }, plan
 
     const clearance = world.camera + VIEW - p.y;
     minBottomClearance = Math.min(minBottomClearance, clearance);
-    if (p.state === "dead") {
-      throw new Error(`Stage ${level.id}: route died at tick ${world.tick}, x=${p.x}, y=${p.y}, wp=${wpIndex}`);
+    if (p.state === "dead" || p.state === "hurt" || p.invincible > 0 || clearance < 0) {
+      throw new Error(`Stage ${level.id}, character ${character}, tick ${world.tick}: ${p.state} at (${p.x}, ${p.y}), waypoint ${wpIndex}, bottom clearance ${clearance.toFixed(2)}`);
     }
 
     for (const star of remainingMedals) {
@@ -394,9 +426,15 @@ export function auditClimb(level: ReachLevel & { side3?: PortalStageData }, plan
     }
 
     if (prevTickPending && !portals.pending && portals.flash?.remaining === PORTAL.flashTicks) {
+      const { pair } = prevTickPending;
+      const exitClearance = world.camera + VIEW - pair.exit.y;
+      minExitClearance = Math.min(minExitClearance, exitClearance);
+      if (exitClearance < 0 || wp?.portalId !== pair.id) {
+        throw new Error(`Stage ${level.id}, character ${character}, tick ${world.tick}: unexpected portal ${pair.id} at waypoint ${wpIndex} with exit clearance ${exitClearance.toFixed(2)}`);
+      }
+      if (pair.exit.y < world.camera) crossScreen++;
       teleports++;
-      // Advance past both entry and exit waypoints
-      while (wpIndex < plan.waypoints.length && plan.waypoints[wpIndex].y >= p.y - 8) wpIndex++;
+      wpIndex++;
     } else if (wp && p.landed) {
       const landedY = p.y - LAND_BASE - PLATFORM_OFFSET;
       if (!wp.portalId && landedY <= wp.y + 2) {
@@ -423,10 +461,10 @@ export function auditClimb(level: ReachLevel & { side3?: PortalStageData }, plan
     sources: platforms.length,
     goalReachable: world.result === "finishing",
   };
-  if (!report.goalReachable || teleports < pairs.length) {
-    throw new Error(`Stage ${level.id}: goal=${report.goalReachable}, teleports=${teleports}/${pairs.length}, wp=${wpIndex}/${plan.waypoints.length}`);
+  if (!report.goalReachable || teleports !== pairs.length || crossScreen > MAX_CROSS_SCREEN) {
+    throw new Error(`Stage ${level.id}, character ${character}: goal=${report.goalReachable}, teleports=${teleports}/${pairs.length}, cross-screen=${crossScreen}, waypoint=${wpIndex}/${plan.waypoints.length}, stars=${report.reachable}`);
   }
-  return { report, minBottomClearance, teleports };
+  return { report, minBottomClearance, minExitClearance, teleports, crossScreen };
 }
 
 function buildAndFill(plan: ClimbPlan): PortalStage {
@@ -452,9 +490,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     : [...plans.map(buildAndFill), buildBossStage()];
   for (const [i, plan] of plans.entries()) {
     validatePortalConstraints(levels[i]);
-    const { report, minBottomClearance, teleports } = auditClimb(levels[i], plan);
-    if (report.reachable < 100) throw new Error(`Stage ${report.id}: only ${report.reachable} reachable stars`);
-    process.stdout.write(`Stage ${report.id}: ${report.reachable}/${report.total} reachable stars, ${teleports} teleports, min bottom clearance ${minBottomClearance.toFixed(2)}.\n`);
+    for (const character of Object.values(CHARACTER)) {
+      const { report, minBottomClearance, minExitClearance, teleports, crossScreen } = auditClimb(levels[i], plan, undefined, character);
+      if (report.reachable < 100) throw new Error(`Stage ${report.id}, character ${character}: only ${report.reachable} reachable stars`);
+      process.stdout.write(`Stage ${report.id}, character ${character}: ${report.reachable}/${report.total} reachable stars, ${teleports} teleports (${crossScreen} cross-screen), min bottom clearance ${minBottomClearance.toFixed(2)}, exit ${minExitClearance.toFixed(2)}.\n`);
+    }
   }
   if (!checking) writeFileSync(FILE, JSON.stringify({ version: 1, levels }) + "\n");
 }

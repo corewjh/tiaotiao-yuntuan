@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
+import { CHARACTER, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
 import { isEnemy } from "../minigame/src/core/objects.ts";
 import { createWorld } from "../minigame/src/core/world.ts";
 import { PORTAL, PortalController } from "../minigame/src/side3/portal.ts";
 import { drawPortalBehind, drawPortalFront, portalFlashAlpha } from "../minigame/src/side3/render.ts";
-import { validatePortalConstraints } from "../tools/levels/design_side3.ts";
+import { auditClimb, buildClimbStage, validatePortalConstraints } from "../tools/levels/design_side3.ts";
 import type { PortalStage } from "../tools/levels/design_side3.ts";
 import { canvasMock } from "./helpers/canvas.ts";
 
@@ -57,6 +57,23 @@ test("Side 3 levels.json has 4 valid stages (301-304) satisfying all portal layo
   assert.ok(s3.rows.some(r => isEnemy(r[2])));
   assert.ok(s3.rows.filter(r => r[2] === OBJECT.medal).length >= 100);
 });
+
+for (const stage of [1, 2, 3] as const) {
+  test(`Side 3 stage ${300 + stage} supports all characters and 100 stars with five safe portal trips`, () => {
+    const level = data.levels[stage - 1];
+    const plan = buildClimbStage(stage);
+    const pairs = level.side3!.pairs;
+    assert.equal(pairs.length, 5);
+    assert.equal(pairs.filter(pair => level.rows[pair.exitRow][1] >= level.rows[pair.entryRow][1]).length, 2);
+    for (const character of Object.values(CHARACTER)) {
+      const { report, minBottomClearance, minExitClearance, teleports, crossScreen } = auditClimb(level, plan, undefined, character);
+      assert.ok(report.goalReachable && minBottomClearance >= 0 && minExitClearance >= 0);
+      assert.ok(report.reachable >= 100);
+      assert.equal(teleports, 5);
+      assert.equal(crossScreen, stage === 1 ? 0 : 2);
+    }
+  });
+}
 
 test("Side 3 basic portal visuals are deterministic, cap flash alpha at 0.2, and render hints, links and off-screen arrows", () => {
   assert.equal(portalFlashAlpha(0), 0);
