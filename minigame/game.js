@@ -7858,6 +7858,7 @@
     const warning = age < 0;
     const fade = warning ? 1 + age / warningTicks : Math.min(1, (duration + 20 - age) / 20);
     if (fade <= 0) return;
+    const eased = fade * fade * (3 - 2 * fade);
     ctx2.save();
     const opacity = ctx2.globalAlpha;
     if (cycle % 2 === 0) {
@@ -7867,7 +7868,7 @@
     for (let layer = 0; layer < (warning ? 1 : 2); layer++) {
       const band = images[layer];
       const travel = width + band.width;
-      ctx2.globalAlpha = opacity * fade * (layer ? 0.74 : 0.46);
+      ctx2.globalAlpha = opacity * eased * (layer ? 0.74 : 0.46);
       for (let i = 0; i < 4; i++) {
         const offset = (i * 233 + (age + warningTicks) * (layer ? 24 : 12)) % travel;
         const x = offset * (warning ? fade : 1) - band.width;
@@ -7875,7 +7876,7 @@
       }
     }
     if (!warning) {
-      ctx2.globalAlpha = opacity * fade * 0.85;
+      ctx2.globalAlpha = opacity * eased * 0.85;
       for (let i = 0; i < 8; i++) {
         const item = images[2 + i % 3];
         const x = (i * 173 + age * (16 + i % 5)) % (width + 64) - 32;
@@ -7898,11 +7899,12 @@
     if (camera >= ((_a6 = weather.options.aboveY) != null ? _a6 : Infinity)) return;
     const tick = weather.tick + alpha;
     const { mode } = weather.options;
+    const fx = art2.fx1;
     ctx2.save();
     if (mode === "rain") {
       ctx2.fillStyle = "rgba(23,30,62,0.24)";
       ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
-      for (let layer = 0; layer < 2; layer++) {
+      for (let layer = 0; !fx && layer < 2; layer++) {
         ctx2.strokeStyle = layer ? "#d2efff88" : "#769bc999";
         ctx2.lineWidth = layer ? 4 : 2;
         ctx2.beginPath();
@@ -7915,7 +7917,7 @@
         ctx2.stroke();
       }
       const splash = weather.splash;
-      if (splash && tick - splash.tick < 7) {
+      if (!fx && splash && tick - splash.tick < 7) {
         const t = tick - splash.tick;
         ctx2.fillStyle = "#e5f7ff";
         ctx2.globalAlpha *= 1 - t / 7;
@@ -7932,7 +7934,7 @@
         }
         ctx2.globalAlpha /= 1 - t / 7;
       }
-    } else if (mode === "sun") {
+    } else if (mode === "sun" && !fx) {
       const light = ctx2.createRadialGradient(DESIGN_WIDTH, 0, 18, DESIGN_WIDTH, 0, DESIGN_WIDTH);
       light.addColorStop(0, "#fff2a492");
       light.addColorStop(1, "#fff2a400");
@@ -7950,8 +7952,9 @@
       }
     }
     if (mode === "wind" || mode === "windLightning") drawWind(ctx2, art2.windImages, tick, DESIGN_WIDTH, DESIGN_HEIGHT);
+    fx == null ? void 0 : fx.draw(ctx2, weather, camera, tick);
     let flash = false;
-    for (const [cloud, strikeAt] of weather.strikes) {
+    if (!fx) for (const [cloud, strikeAt] of weather.strikes) {
       if (weather.tick < strikeAt) continue;
       const x = (cloud.x + objectBox(cloud.type).width / 2) * SX, y = (cloud.y - camera) * SY;
       const struck = weather.tick === strikeAt;
@@ -8421,7 +8424,7 @@
     drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
   }
   function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y, options = {}) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s;
     const camera = tween(world2.previousCamera, world2.camera, alpha);
     const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = options.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
     const p = world2.player;
@@ -8449,6 +8452,7 @@
     const boss = (_h = world2.arena) == null ? void 0 : _h.boss;
     if (boss) {
       drawBoss(ctx2, art2, boss, camera, alpha);
+      (_i = art2.fx1) == null ? void 0 : _i.bossDraw(ctx2, world2, camera, alpha);
       for (const minion of boss.minions) {
         if (minion) drawObject(ctx2, art2, minion, camera, alpha, false, world2.tick, `boss_${boss.id}_minion`);
       }
@@ -8466,7 +8470,7 @@
     const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
     const currentY = p.landed ? p.y - landingOffset : p.y;
     const y = (tween(previousY, currentY, alpha) - camera) * SY2;
-    const trail = (_i = art2.appearance) == null ? void 0 : _i.trail;
+    const trail = (_j = art2.appearance) == null ? void 0 : _j.trail;
     if (trail && !hidePlayer && !p.landed && p.state !== "standing" && p.state !== "dead" && p.state !== "hurt") {
       drawJumpTrail(ctx2, trail, x, y - 18 * direction, (p.x - p.px) * SX2, (p.y - p.py) * SY2, world2.tick + alpha);
     }
@@ -8487,20 +8491,21 @@
       top: y - PLAYER_SPRITE_BOUNDS.height,
       bottom: y
     } : null;
-    drawCloudSea(ctx2, world2, camera, alpha, (_j = options.cloudFlash) != null ? _j : 0, (_k = options.hudBottom) != null ? _k : 76, (_l = endlessHud == null ? void 0 : endlessHud.cards) != null ? _l : null);
+    drawCloudSea(ctx2, world2, camera, alpha, (_k = options.cloudFlash) != null ? _k : 0, (_l = options.hudBottom) != null ? _l : 76, (_m = endlessHud == null ? void 0 : endlessHud.cards) != null ? _m : null);
+    if (world2.weather) (_n = art2.fx1) == null ? void 0 : _n.flash(ctx2, world2.weather);
     if (lightningFlash) {
       ctx2.fillStyle = "#fffae38c";
       ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
     }
-    (_m = art2.fx2) == null ? void 0 : _m.front(ctx2, world2, alpha, x, y);
+    (_o = art2.fx2) == null ? void 0 : _o.front(ctx2, world2, alpha, x, y);
     hud(ctx2, art2, world2, camera, hudRightY, endlessHud, bounds);
     drawEndlessWarnings(ctx2, world2);
-    if (boss instanceof FlipBeast && ((_n = world2.arena) == null ? void 0 : _n.phase) === "fight" && !boss.exited) {
+    if (boss instanceof FlipBeast && ((_p = world2.arena) == null ? void 0 : _p.phase) === "fight" && !boss.exited) {
       if (boss.flipWarning) text(ctx2, "\u91CD\u529B\u5373\u5C06\u7FFB\u8F6C", DESIGN_WIDTH / 2, 804, 35);
       if (boss.pulseWarning) text(ctx2, "\u91CD\u529B\u8109\u51B2\u5373\u5C06\u5230\u6765", DESIGN_WIDTH / 2, 852, 30);
-      else if (((_p = (_o = p.flip) == null ? void 0 : _o.gravityScale) != null ? _p : 1) > 1) text(ctx2, "\u91CD\u529B \xD72", DESIGN_WIDTH / 2, 852, 30);
+      else if (((_r = (_q = p.flip) == null ? void 0 : _q.gravityScale) != null ? _r : 1) > 1) text(ctx2, "\u91CD\u529B \xD72", DESIGN_WIDTH / 2, 852, 30);
     }
-    if (boss && ((_q = world2.arena) == null ? void 0 : _q.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
+    if (boss && ((_s = world2.arena) == null ? void 0 : _s.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
     return {
       x,
       y,

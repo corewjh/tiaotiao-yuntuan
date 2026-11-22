@@ -475,6 +475,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   const boss = world.arena?.boss;
   if (boss) {
     drawBoss(ctx, art, boss, camera, alpha);
+    art.fx1?.bossDraw(ctx, world, camera, alpha);
     for (const minion of boss.minions) {
       if (minion) drawObject(ctx, art, minion, camera, alpha, false, world.tick, `boss_${boss.id}_minion`);
     }
@@ -508,6 +509,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     top: y - PLAYER_SPRITE_BOUNDS.height, bottom: y,
   } : null;
   drawCloudSea(ctx, world, camera, alpha, options.cloudFlash ?? 0, options.hudBottom ?? 76, endlessHud?.cards ?? null);
+  if (world.weather) art.fx1?.flash(ctx, world.weather);
   if (lightningFlash) {
     ctx.fillStyle = "#fffae38c";
     ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);

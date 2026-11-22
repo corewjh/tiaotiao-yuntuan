@@ -214,4 +214,4 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 | `fx1_spark.png`（四角火花） | 32 × 32 | 250 B |
 | 贴图小计 | | 13,964 B |
 
-`fx.js` 的大小在各块完成后更新于 `docs/PROGRESS_M3.2b.md`。每个分包增量（贴图加 `fx.js`）≤ 150 KB。
+`fx.js`（`npm run build` 生成）：`subpkg_side1/fx.js` 16,224 B，`subpkg_side2/fx.js` 14,629 B。每个分包增量（贴图加 `fx.js`）：外传 1 共 30,188 B，外传 2 共 36,358 B，均 ≤ 150 KB。

@@ -16,6 +16,7 @@ export const FX2 = {
 // Upper bound for the drawImage calls of one frame (checked by tests; the spec allows 40).
 export const FX2_MAX_DRAWS = FX2.motes + FX2.streaks + FX2.speedLines + 1 + 2 + FX2.maxClouds * 2;
 
+let base = 1; // caller's globalAlpha at hook entry (scene fades multiply into every effect)
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const smooth = (x: number) => { const t = clamp(x); return t * t * (3 - 2 * t); };
 const unit = (i: number, salt: number) => ((Math.imul(i + 1, 2654435761) ^ Math.imul(salt + 7, 40503)) >>> 0) / 4294967296;
@@ -170,7 +171,7 @@ export function create(images: readonly HTMLImageElement[]): Side2Hooks {
     const span = H + 160, length = 96 * lengthScale;
     for (let i = 0; i < count; i++) {
       const top = wrap(unit(i, salt + 1) * span + offset * (0.7 + 0.6 * unit(i, salt)), span) - 80;
-      ctx.globalAlpha = alpha * (0.35 + 0.5 * unit(i, salt + 2));
+      ctx.globalAlpha = base * (alpha * (0.35 + 0.5 * unit(i, salt + 2)));
       ctx.drawImage(streak, unit(i, salt + 3) * (W - 12), sign > 0 ? H - top - length : top, 12, length);
     }
     ctx.restore();
@@ -181,13 +182,15 @@ export function create(images: readonly HTMLImageElement[]): Side2Hooks {
     state,
     sky(ctx, world, width, height) {
       if (!state.update(world)) return;
+      base = ctx.globalAlpha;
       const level = state.tint(world.tick);
       if (level <= 0.001) return;
-      ctx.fillStyle = `rgba(68, 75, 160, ${FX2.tintMax * level})`;
+      ctx.fillStyle = `rgba(68, 75, 160, ${FX2.tintMax * level * base})`;
       ctx.fillRect(0, 0, width, height);
     },
     behind(ctx, world, camera, alpha) {
       if (!state.update(world)) return;
+      base = ctx.globalAlpha;
       const tick = world.tick + alpha;
       const flow = state.flowAlpha(tick);
       ctx.save();
@@ -197,7 +200,7 @@ export function create(images: readonly HTMLImageElement[]): Side2Hooks {
           const rate = 0.5 + 0.8 * unit(i, 11);
           const y = wrap(unit(i, 12) * (H + 60) + offset * rate, H + 60) - 30;
           const size = 10 + 14 * unit(i, 13);
-          ctx.globalAlpha = flow * (0.3 + 0.5 * unit(i, 14)) * (0.7 + 0.3 * Math.sin(tick / 7 + i));
+          ctx.globalAlpha = base * (flow * (0.3 + 0.5 * unit(i, 14)) * (0.7 + 0.3 * Math.sin(tick / 7 + i)));
           ctx.drawImage(mote, unit(i, 15) * W - size / 2, y - size / 2, size, size);
         }
         lines(ctx, FX2.streaks, offset, flow * 0.55, state.sign, 21, 1);
@@ -212,10 +215,10 @@ export function create(images: readonly HTMLImageElement[]): Side2Hooks {
         const pulse = breath(tick, drawn);
         const lit = obj === state.trigger ? cloudGlow(tick - state.triggerTick) : 0;
         ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = Math.min(1, 0.14 + 0.1 * pulse + 0.75 * lit);
+        ctx.globalAlpha = base * (Math.min(1, 0.14 + 0.1 * pulse + 0.75 * lit));
         ctx.drawImage(glow, cx - 96, cy - 48);
         ctx.globalCompositeOperation = "source-over";
-        ctx.globalAlpha = 0.3 + 0.14 * pulse + 0.3 * lit;
+        ctx.globalAlpha = base * (0.3 + 0.14 * pulse + 0.3 * lit);
         const scale = 0.96 + 0.1 * pulse;
         ctx.save();
         ctx.translate(cx, cy);
@@ -228,11 +231,12 @@ export function create(images: readonly HTMLImageElement[]): Side2Hooks {
     },
     front(ctx, world, alpha, px, py) {
       if (!state.update(world)) return;
+      base = ctx.globalAlpha;
       const tick = world.tick + alpha;
       ctx.save();
       if (state.warnAmount > 0.01) {
         const blink = state.warnTick < 0 ? 1 : warnBlink(tick - state.warnTick);
-        ctx.globalAlpha = state.warnAmount * (0.25 + 0.6 * blink);
+        ctx.globalAlpha = base * (state.warnAmount * (0.25 + 0.6 * blink));
         ctx.drawImage(edge, 0, 0, W, 150);
         ctx.save();
         ctx.translate(0, H);
@@ -247,12 +251,12 @@ export function create(images: readonly HTMLImageElement[]): Side2Hooks {
       const age = tick - state.flipTick;
       if (age >= 0 && age < FX2.rippleTicks) {
         const radius = rippleRadius(age);
-        ctx.globalAlpha = rippleAlpha(age);
+        ctx.globalAlpha = base * (rippleAlpha(age));
         ctx.drawImage(ring, px - radius, py - radius, radius * 2, radius * 2);
       }
       const flash = flashAlpha(age);
       if (flash > 0) {
-        ctx.globalAlpha = flash;
+        ctx.globalAlpha = base * (flash);
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, W, H);
       }
