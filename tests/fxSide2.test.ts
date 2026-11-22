@@ -9,7 +9,7 @@ import { stepWorld } from "../minigame/src/core/world.ts";
 import { createFlipWorld } from "../tools/levels/side2World.ts";
 import { FX2, FX2_MAX_DRAWS, FlipFxState, arrowScale, breath, cloudGlow, create, flashAlpha, flowSign, flowSpeed,
   rippleAlpha, rippleRadius, tintLevel, warnBlink } from "../minigame/src/fx/side2.ts";
-import { RED_BAND_HEIGHT, directionFlashColor, hoverFlashAlpha, topDangerAlpha } from "../minigame/src/side2/render.ts";
+import { BOTTOM_GLOW_HEIGHT, directionFlashColor, hoverFlashAlpha, topDangerAlpha } from "../minigame/src/side2/render.ts";
 import { canvasMock } from "./helpers/canvas.ts";
 
 const rows = [[52, 700, OBJECT.platform, MARKER.start], [52, 610, OBJECT.platform, MARKER.checkpoint]];
@@ -240,26 +240,32 @@ test("M3.3d-1: hover draws the direction arrow and blue/orange screen flash; inv
   collide(world, [cloud]);
 
   const fills: { style: string; rect: number[] }[] = [];
+  const stops: string[] = [];
   let polyFills = 0;
+  const gradient = () => ({ addColorStop(_at: number, color: string) { stops.push(color); } });
   const ctx = canvasMock({
     fillRect(x: number, y: number, w: number, h: number) {
       fills.push({ style: String(ctx.fillStyle), rect: [x, y, w, h] });
     },
     fill() { polyFills++; },
-  } as Partial<CanvasRenderingContext2D>);
+    createLinearGradient: gradient,
+    createRadialGradient: gradient,
+  } as unknown as Partial<CanvasRenderingContext2D>);
 
   world.sideMod!.drawFront!(ctx, null, world, world.camera, 0, 384, 500);
-  assert.ok(fills.some(entry => entry.style.startsWith("rgba(255, 148, 48,") && entry.rect[2] === 768 && entry.rect[3] === 1024));
+  assert.ok(fills.some(entry => entry.rect[2] === 768 && entry.rect[3] === 1024));
+  assert.ok(stops.some(color => color.startsWith("rgba(255, 148, 48,")));
   assert.equal(polyFills, 1);
 
-  // Inverted climb draws the 2-unit (16 px) bottom red strip and off-bottom arrow when below the bottom edge.
+  // Inverted climb draws the 6-unit warm bottom glow and off-bottom arrow when below the bottom edge.
   fills.length = 0;
+  stops.length = 0;
   polyFills = 0;
   for (let i = 0; i < FLIP.hoverTicks + FLIP.switchTicks; i++) stepWorld(world, NO_INPUT);
   assert.equal(p.flip!.direction, -1);
   world.sideMod!.drawFront!(ctx, null, world, world.camera, 0, 384, 1040);
-  assert.ok(fills.some(entry => entry.style.startsWith("rgba(232, 54, 68,")
-    && entry.rect[1] === 1024 - RED_BAND_HEIGHT && entry.rect[3] === RED_BAND_HEIGHT));
+  assert.ok(fills.some(entry => entry.rect[1] === 1024 - BOTTOM_GLOW_HEIGHT && entry.rect[3] === BOTTOM_GLOW_HEIGHT));
+  assert.ok(stops.some(color => color.startsWith("rgba(255, 92, 76,")));
   assert.equal(polyFills, 1);
 });
 
@@ -319,4 +325,17 @@ test("M3.3e-2: inverted climb draws dashed goal outlines, gray finish flag, blin
   assert.ok(sprites[0].alpha > 0 && sprites[0].alpha < 1);
   for (let i = 0; i < 5; i++) stepWorld(world, NO_INPUT); // ticks 2..6 -> solid
   assert.equal(world.sideMod!.drawCloud!(ctx, art, goalCloud, 312, 512), false);
+});
+
+test("M3.3f-1: edge flash peaks at most 0.25, the hover arrow pops with an overshoot, and the bottom glow breathes", async () => {
+  const { arrowPop, bottomGlowAlpha } = await import("../minigame/src/side2/render.ts");
+  for (let age = -1; age <= 10; age += 0.25) assert.ok(hoverFlashAlpha(age) >= 0 && hoverFlashAlpha(age) <= 0.25);
+  assert.equal(arrowPop(0), 0.35);
+  assert.equal(arrowPop(4), 1);
+  assert.ok([1, 2, 3, 3.5].some(age => arrowPop(age) > 1), "springy overshoot");
+  const glow = Array.from({ length: 40 }, (_, t) => bottomGlowAlpha(t));
+  assert.ok(Math.max(...glow) - Math.min(...glow) > 0.2);
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../minigame/src/side2/render.ts", import.meta.url), "utf8");
+  assert.ok(!source.includes("shadowBlur") && !source.includes("Math.random"));
 });

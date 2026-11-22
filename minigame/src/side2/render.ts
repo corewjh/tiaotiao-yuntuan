@@ -12,17 +12,37 @@ const SX = W / VIEW;
 const SY = H / VIEW;
 const INK = "#171c44"; // render/renderer.ts text() colour
 const CLOUD = objectBox(OBJECT.platform);
-export const RED_BAND_UNITS = 2;
-export const RED_BAND_HEIGHT = RED_BAND_UNITS * SY;
+// M3.3f §1: the inverted bottom warning is a warm glow fading upward (~6 units), not a solid strip.
+export const BOTTOM_GLOW_UNITS = 6;
+export const BOTTOM_GLOW_HEIGHT = BOTTOM_GLOW_UNITS * SY;
 export const HOVER_FLASH_TICKS = 8;
-export const HOVER_FLASH_MAX = 0.24;
+export const HOVER_FLASH_MAX = 0.24; // ≤ 0.25 at the screen edge, centre stays clear
+const BLUE = [72, 168, 255] as const;
+const ORANGE = [255, 148, 48] as const;
+const ARROW_POP_TICKS = 4;
 
 export function hoverFlashAlpha(age: number) {
-  return age < 0 || age >= HOVER_FLASH_TICKS ? 0 : HOVER_FLASH_MAX * (1 - age / HOVER_FLASH_TICKS);
+  if (age < 0 || age >= HOVER_FLASH_TICKS) return 0;
+  const t = age / HOVER_FLASH_TICKS;
+  return HOVER_FLASH_MAX * (1 - t) * (1 - t);
 }
 
 export function directionFlashColor(targetDirection: 1 | -1, alpha: number) {
-  return targetDirection === 1 ? `rgba(72, 168, 255, ${alpha})` : `rgba(255, 148, 48, ${alpha})`;
+  const [r, g, b] = targetDirection === 1 ? BLUE : ORANGE;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/** Elastic pop of the hover arrow: grows from 0.35 with a small overshoot, settling at 1 after 4 ticks. */
+export function arrowPop(age: number) {
+  if (age <= 0) return 0.35;
+  if (age >= ARROW_POP_TICKS) return 1;
+  const u = age / ARROW_POP_TICKS - 1;
+  return 0.35 + 0.65 * (1 + 2.70158 * u * u * u + 1.70158 * u * u);
+}
+
+/** Breathing alpha (0.32..0.62) of the warm bottom glow while climbing inverted. */
+export function bottomGlowAlpha(t: number) {
+  return 0.32 + 0.3 * (0.5 + 0.5 * Math.sin(t * 0.32));
 }
 
 /** Alpha of the inverted top danger band; blinks once the player enters the screen before the goal line. */
@@ -59,26 +79,84 @@ function drawGoalOutline(ctx: CanvasRenderingContext2D, cx: number, topY: number
   ctx.restore();
 }
 
-function drawDirectionArrow(ctx: CanvasRenderingContext2D, x: number, y: number, targetDirection: 1 | -1, age: number) {
-  const bob = Math.sin(age * 0.7) * 5 * targetDirection;
-  const fill = targetDirection === 1 ? "#48a8ff" : "#ff9430";
+/**
+ * Rounded chunky arrow in the icon style (white rim, navy line, bright body, glossy streak). Local space points
+ * along +y from the tail (y = 0) to the tip (y = 64); `dir` mirrors it vertically. Exactly one fill() call.
+ */
+function roundArrow(ctx: CanvasRenderingContext2D, x: number, y: number, dir: 1 | -1, scale: number,
+                    rgb: readonly [number, number, number]) {
+  const [r, g, b] = rgb;
   ctx.save();
-  ctx.translate(x, y + bob);
-  ctx.scale(1, targetDirection);
+  ctx.translate(x, y);
+  ctx.scale(scale, scale * dir);
+  // Soft coloured halo behind the arrow (gradient rect, no blur filters).
+  const halo = ctx.createRadialGradient(0, 34, 4, 0, 34, 58);
+  halo.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.42)`);
+  halo.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+  ctx.fillStyle = halo;
+  ctx.fillRect(-58, -24, 116, 116);
   ctx.beginPath();
-  ctx.moveTo(0, 28);
-  ctx.lineTo(22, 4);
-  ctx.lineTo(10, 4);
-  ctx.lineTo(10, -24);
-  ctx.lineTo(-10, -24);
-  ctx.lineTo(-10, 4);
-  ctx.lineTo(-22, 4);
+  ctx.moveTo(-9, 0);
+  ctx.lineTo(9, 0);
+  ctx.lineTo(9, 30);
+  ctx.lineTo(24, 30);
+  ctx.lineTo(0, 64);
+  ctx.lineTo(-24, 30);
+  ctx.lineTo(-9, 30);
   ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 4;
-  ctx.fill();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 17;
   ctx.stroke();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 8;
+  ctx.stroke();
+  ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+  ctx.fill();
+  // Glossy highlight along the shaft and the head's left face.
+  ctx.beginPath();
+  ctx.moveTo(-3.5, 5);
+  ctx.lineTo(-3.5, 32);
+  ctx.lineTo(-13, 33);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawDirectionArrow(ctx: CanvasRenderingContext2D, x: number, centerY: number, targetDirection: 1 | -1,
+                            age: number) {
+  const pop = arrowPop(age);
+  // Stretches out of the body toward the new gravity, then keeps a gentle springy bob.
+  const reach = 30 + 22 * Math.min(1, age / ARROW_POP_TICKS) + Math.sin(age * 0.9) * 4;
+  roundArrow(ctx, x, centerY + targetDirection * reach, targetDirection, 0.85 * pop,
+    targetDirection === 1 ? BLUE : ORANGE);
+}
+
+/** Full-screen colour flash that comes in from the edges; the centre stays clear. */
+function drawEdgeFlash(ctx: CanvasRenderingContext2D, targetDirection: 1 | -1, alpha: number) {
+  const gradient = ctx.createRadialGradient(W / 2, H / 2, H * 0.22, W / 2, H / 2, Math.hypot(W, H) / 2);
+  gradient.addColorStop(0, directionFlashColor(targetDirection, 0));
+  gradient.addColorStop(0.55, directionFlashColor(targetDirection, alpha * 0.4));
+  gradient.addColorStop(1, directionFlashColor(targetDirection, alpha));
+  ctx.save();
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+/** Warm red glow rising from the bottom edge and breathing slowly. */
+function drawBottomGlow(ctx: CanvasRenderingContext2D, t: number) {
+  const a = bottomGlowAlpha(t);
+  const gradient = ctx.createLinearGradient(0, H, 0, H - BOTTOM_GLOW_HEIGHT);
+  gradient.addColorStop(0, `rgba(255, 92, 76, ${a})`);
+  gradient.addColorStop(0.18, `rgba(255, 112, 84, ${a * 0.72})`);
+  gradient.addColorStop(0.55, `rgba(255, 150, 104, ${a * 0.26})`);
+  gradient.addColorStop(1, "rgba(255, 170, 120, 0)");
+  ctx.save();
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, H - BOTTOM_GLOW_HEIGHT, W, BOTTOM_GLOW_HEIGHT);
   ctx.restore();
 }
 
@@ -147,12 +225,7 @@ export function flipHooks(world: Readonly<World>, fx: () => Side2Hooks | undefin
         const targetDirection: 1 | -1 = hover ? hover.targetDirection : (flip.direction === 1 ? -1 : 1);
         const age = Math.max(0, world.tick + alpha - (hover ? hover.startedAt : bossWarnStart));
         const flash = hoverFlashAlpha(age);
-        if (flash > 0) {
-          ctx.save();
-          ctx.fillStyle = directionFlashColor(targetDirection, flash);
-          ctx.fillRect(0, 0, W, H);
-          ctx.restore();
-        }
+        if (flash > 0) drawEdgeFlash(ctx, targetDirection, flash);
         drawDirectionArrow(ctx, playerX, playerY - 56 * flip.direction, targetDirection, age);
       }
 
@@ -174,28 +247,14 @@ export function flipHooks(world: Readonly<World>, fx: () => Side2Hooks | undefin
           ctx.restore();
         }
 
-        ctx.save();
-        ctx.fillStyle = "rgba(232, 54, 68, 0.78)";
-        ctx.fillRect(0, H - RED_BAND_HEIGHT, W, RED_BAND_HEIGHT);
-        ctx.fillStyle = "rgba(255, 168, 174, 0.92)";
-        ctx.fillRect(0, H - RED_BAND_HEIGHT, W, 3);
-        ctx.restore();
+        drawBottomGlow(ctx, world.tick + alpha);
       }
 
       if (flip.direction === -1 && world.player.state !== "dead" && playerY > H) {
-        const x = Math.max(13, Math.min(W - 13, playerX));
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(x - 11, H - 22);
-        ctx.lineTo(x + 11, H - 22);
-        ctx.lineTo(x, H - 8);
-        ctx.closePath();
-        ctx.fillStyle = "#ecedff";
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 3;
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
+        // Same rounded arrow, pointing down at the player's column just above the bottom edge.
+        const x = Math.max(20, Math.min(W - 20, playerX));
+        const bob = Math.sin((world.tick + alpha) * 0.9) * 3;
+        roundArrow(ctx, x, H - 54 + bob, 1, 0.6, ORANGE);
       }
     },
     drawHud(ctx) {

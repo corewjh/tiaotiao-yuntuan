@@ -1437,15 +1437,30 @@ var SX2 = W2 / VIEW;
 var SY2 = H2 / VIEW;
 var INK = "#171c44";
 var CLOUD = objectBox(OBJECT.platform);
-var RED_BAND_UNITS = 2;
-var RED_BAND_HEIGHT = RED_BAND_UNITS * SY2;
+var BOTTOM_GLOW_UNITS = 6;
+var BOTTOM_GLOW_HEIGHT = BOTTOM_GLOW_UNITS * SY2;
 var HOVER_FLASH_TICKS = 8;
 var HOVER_FLASH_MAX = 0.24;
+var BLUE = [72, 168, 255];
+var ORANGE = [255, 148, 48];
+var ARROW_POP_TICKS = 4;
 function hoverFlashAlpha(age) {
-  return age < 0 || age >= HOVER_FLASH_TICKS ? 0 : HOVER_FLASH_MAX * (1 - age / HOVER_FLASH_TICKS);
+  if (age < 0 || age >= HOVER_FLASH_TICKS) return 0;
+  const t = age / HOVER_FLASH_TICKS;
+  return HOVER_FLASH_MAX * (1 - t) * (1 - t);
 }
 function directionFlashColor(targetDirection, alpha) {
-  return targetDirection === 1 ? `rgba(72, 168, 255, ${alpha})` : `rgba(255, 148, 48, ${alpha})`;
+  const [r, g, b] = targetDirection === 1 ? BLUE : ORANGE;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+function arrowPop(age) {
+  if (age <= 0) return 0.35;
+  if (age >= ARROW_POP_TICKS) return 1;
+  const u = age / ARROW_POP_TICKS - 1;
+  return 0.35 + 0.65 * (1 + 2.70158 * u * u * u + 1.70158 * u * u);
+}
+function bottomGlowAlpha(t) {
+  return 0.32 + 0.3 * (0.5 + 0.5 * Math.sin(t * 0.32));
 }
 function topDangerAlpha(tick, nearGoal) {
   return nearGoal ? 0.28 + 0.42 * (0.5 + 0.5 * Math.sin(tick * 1.1)) : 0.34;
@@ -1472,26 +1487,76 @@ function drawGoalOutline(ctx, cx, topY, alpha) {
   ctx.stroke();
   ctx.restore();
 }
-function drawDirectionArrow(ctx, x, y, targetDirection, age) {
-  const bob = Math.sin(age * 0.7) * 5 * targetDirection;
-  const fill = targetDirection === 1 ? "#48a8ff" : "#ff9430";
+function roundArrow(ctx, x, y, dir, scale, rgb) {
+  const [r, g, b] = rgb;
   ctx.save();
-  ctx.translate(x, y + bob);
-  ctx.scale(1, targetDirection);
+  ctx.translate(x, y);
+  ctx.scale(scale, scale * dir);
+  const halo = ctx.createRadialGradient(0, 34, 4, 0, 34, 58);
+  halo.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.42)`);
+  halo.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+  ctx.fillStyle = halo;
+  ctx.fillRect(-58, -24, 116, 116);
   ctx.beginPath();
-  ctx.moveTo(0, 28);
-  ctx.lineTo(22, 4);
-  ctx.lineTo(10, 4);
-  ctx.lineTo(10, -24);
-  ctx.lineTo(-10, -24);
-  ctx.lineTo(-10, 4);
-  ctx.lineTo(-22, 4);
+  ctx.moveTo(-9, 0);
+  ctx.lineTo(9, 0);
+  ctx.lineTo(9, 30);
+  ctx.lineTo(24, 30);
+  ctx.lineTo(0, 64);
+  ctx.lineTo(-24, 30);
+  ctx.lineTo(-9, 30);
   ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 4;
-  ctx.fill();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 17;
   ctx.stroke();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 8;
+  ctx.stroke();
+  ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-3.5, 5);
+  ctx.lineTo(-3.5, 32);
+  ctx.lineTo(-13, 33);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.restore();
+}
+function drawDirectionArrow(ctx, x, centerY, targetDirection, age) {
+  const pop = arrowPop(age);
+  const reach = 30 + 22 * Math.min(1, age / ARROW_POP_TICKS) + Math.sin(age * 0.9) * 4;
+  roundArrow(
+    ctx,
+    x,
+    centerY + targetDirection * reach,
+    targetDirection,
+    0.85 * pop,
+    targetDirection === 1 ? BLUE : ORANGE
+  );
+}
+function drawEdgeFlash(ctx, targetDirection, alpha) {
+  const gradient = ctx.createRadialGradient(W2 / 2, H2 / 2, H2 * 0.22, W2 / 2, H2 / 2, Math.hypot(W2, H2) / 2);
+  gradient.addColorStop(0, directionFlashColor(targetDirection, 0));
+  gradient.addColorStop(0.55, directionFlashColor(targetDirection, alpha * 0.4));
+  gradient.addColorStop(1, directionFlashColor(targetDirection, alpha));
+  ctx.save();
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, W2, H2);
+  ctx.restore();
+}
+function drawBottomGlow(ctx, t) {
+  const a = bottomGlowAlpha(t);
+  const gradient = ctx.createLinearGradient(0, H2, 0, H2 - BOTTOM_GLOW_HEIGHT);
+  gradient.addColorStop(0, `rgba(255, 92, 76, ${a})`);
+  gradient.addColorStop(0.18, `rgba(255, 112, 84, ${a * 0.72})`);
+  gradient.addColorStop(0.55, `rgba(255, 150, 104, ${a * 0.26})`);
+  gradient.addColorStop(1, "rgba(255, 170, 120, 0)");
+  ctx.save();
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, H2 - BOTTOM_GLOW_HEIGHT, W2, BOTTOM_GLOW_HEIGHT);
   ctx.restore();
 }
 function flipHooks(world, fx2, getHover, getGoal) {
@@ -1559,12 +1624,7 @@ function flipHooks(world, fx2, getHover, getGoal) {
         const targetDirection = hover ? hover.targetDirection : flip.direction === 1 ? -1 : 1;
         const age = Math.max(0, world.tick + alpha - (hover ? hover.startedAt : bossWarnStart));
         const flash = hoverFlashAlpha(age);
-        if (flash > 0) {
-          ctx.save();
-          ctx.fillStyle = directionFlashColor(targetDirection, flash);
-          ctx.fillRect(0, 0, W2, H2);
-          ctx.restore();
-        }
+        if (flash > 0) drawEdgeFlash(ctx, targetDirection, flash);
         drawDirectionArrow(ctx, playerX, playerY - 56 * flip.direction, targetDirection, age);
       }
       if (flip.direction === -1 && !flipArena) {
@@ -1583,27 +1643,12 @@ function flipHooks(world, fx2, getHover, getGoal) {
           }
           ctx.restore();
         }
-        ctx.save();
-        ctx.fillStyle = "rgba(232, 54, 68, 0.78)";
-        ctx.fillRect(0, H2 - RED_BAND_HEIGHT, W2, RED_BAND_HEIGHT);
-        ctx.fillStyle = "rgba(255, 168, 174, 0.92)";
-        ctx.fillRect(0, H2 - RED_BAND_HEIGHT, W2, 3);
-        ctx.restore();
+        drawBottomGlow(ctx, world.tick + alpha);
       }
       if (flip.direction === -1 && world.player.state !== "dead" && playerY > H2) {
-        const x = Math.max(13, Math.min(W2 - 13, playerX));
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(x - 11, H2 - 22);
-        ctx.lineTo(x + 11, H2 - 22);
-        ctx.lineTo(x, H2 - 8);
-        ctx.closePath();
-        ctx.fillStyle = "#ecedff";
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 3;
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
+        const x = Math.max(20, Math.min(W2 - 20, playerX));
+        const bob = Math.sin((world.tick + alpha) * 0.9) * 3;
+        roundArrow(ctx, x, H2 - 54 + bob, 1, 0.6, ORANGE);
       }
     },
     drawHud(ctx) {
