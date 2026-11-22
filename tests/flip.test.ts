@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { collide, enterDeath } from "../minigame/src/core/collide.ts";
-import { CAMERA_LINE, DEATH_MARGIN, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
+import { CAMERA_LINE, DEATH_MARGIN, FLIP, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
 import { advanceObject, createObject, objectBox } from "../minigame/src/core/objects.ts";
 import { canDoubleJump, stepPlayer } from "../minigame/src/core/player.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
@@ -43,30 +43,43 @@ test("inverse gravity mirrors the ordinary arc, double jump, and fall cap of 7",
   assert.equal(inverse.vy, -7);
 });
 
-test("flip clouds only trigger from the gravity-facing side, six ticks after bouncing, and can be reused", () => {
+test("flip clouds hover in place for 12 ticks, then run the 6-tick switch from tick 13, and can be reused", () => {
   const world = createFlipWorld(rows);
   const p = world.player;
   const cloud = createObject(52, 610, OBJECT.flipCloud, 0);
   const control = createFlipWorld(rows);
   world.camera = world.cameraTop = control.camera = control.cameraTop = 590;
   const plain = createObject(52, 610, OBJECT.platform, 0);
+  const mash = { heldL: true, heldR: false, pressL: true, pressR: false, pressJump: "L" as const };
   for (const direction of [1, -1]) {
     assert.equal(p.flip!.direction, direction);
     approach(world, cloud, false);
     assert.equal(p.landed, false);
-    p.flip!.advance(world.tick + 6);
+    p.flip!.advance(world.tick + FLIP.hoverTicks + FLIP.switchTicks);
     assert.equal(p.flip!.direction, direction);
 
     approach(world, cloud, true);
     approach(control, plain, true);
     assert.equal(p.landed, true);
-    assert.equal(p.vy, -9 * direction);
-    for (let elapsed = 1; elapsed <= 6; elapsed++) {
+    assert.equal(p.vx, 0);
+    assert.equal(p.vy, 0);
+    assert.equal(p.coast, 0);
+    const hoverX = p.x;
+    const hoverY = p.y;
+    for (let elapsed = 1; elapsed <= FLIP.hoverTicks; elapsed++) {
+      stepWorld(world, mash);
+      assert.equal(p.x, hoverX);
+      assert.equal(p.y, hoverY);
+      assert.equal(p.vx, 0);
+      assert.equal(p.vy, 0);
+      assert.equal(p.flip!.direction, direction);
+    }
+    for (let elapsed = 1; elapsed <= FLIP.switchTicks; elapsed++) {
       stepWorld(world, NO_INPUT);
       stepWorld(control, NO_INPUT);
       assert.equal(p.y, control.player.y);
       assert.equal(p.vy, control.player.vy);
-      assert.equal(p.flip!.direction, elapsed < 6 ? direction : -direction);
+      assert.equal(p.flip!.direction, elapsed < FLIP.switchTicks ? direction : -direction);
     }
     control.player.flip!.toggle();
     assert.equal(cloud.consumed, false);
@@ -143,56 +156,69 @@ test("inverted spikes hurt from above, scatter stars, and kill when no stars are
   }
 });
 
-test("the camera stays still during an inverted fall and a bounce below the bottom edge returns safely", () => {
+test("inverted gravity restores the upward-following camera that never descends", () => {
   const world = createFlipWorld(rows);
   const p = world.player;
+  world.cameraTop = 0;
   p.flip!.toggle();
-  p.y = world.camera + 20;
+  p.x = 10;
+  p.y = world.camera + VIEW * CAMERA_LINE;
   p.vy = -7;
   p.state = "fall";
-  stepWorld(world, NO_INPUT);
-  assert.equal(world.camera, world.previousCamera);
-  const camera = world.camera;
-  p.state = "rise";
-  p.y = camera + VIEW - 2;
-  p.vy = 9;
-  stepWorld(world, NO_INPUT);
-  assert.equal(world.camera, camera);
-  assert.notEqual(p.state, "dead");
-  assert.ok(p.y > camera + VIEW);
-  for (let frame = 0; frame < 30 && p.y > camera + VIEW; frame++) {
+  for (let frame = 0; frame < 5; frame++) {
+    const before = world.camera;
     stepWorld(world, NO_INPUT);
-    assert.notEqual(p.state, "dead");
+    assert.equal(world.camera, Math.max(world.cameraTop, Math.min(before, p.y - VIEW * CAMERA_LINE)));
+    assert.ok(world.camera < before);
   }
-  assert.ok(p.y <= camera + VIEW);
+  const highCamera = world.camera;
+  p.vy = 9;
+  p.state = "rise";
+  stepWorld(world, NO_INPUT);
+  assert.equal(world.camera, highCamera);
 });
 
-test("falling past the camera top under inverted gravity is fatal", () => {
+test("bouncing 15 below the inverted bottom edge survives and returns while 25 below is fatal", () => {
+  const safe = createFlipWorld(rows);
+  const sp = safe.player;
+  const camera = safe.camera;
+  sp.flip!.toggle();
+  sp.state = "rise";
+  sp.y = camera + VIEW + 15;
+  sp.vy = 0;
+  sp.heldGravity = 0;
+  stepWorld(safe, NO_INPUT);
+  assert.equal(safe.camera, camera);
+  assert.notEqual(sp.state, "dead");
+  for (let frame = 0; frame < 20 && sp.y > camera + VIEW; frame++) {
+    stepWorld(safe, NO_INPUT);
+    assert.notEqual(sp.state, "dead");
+  }
+  assert.ok(sp.y <= camera + VIEW);
+
+  const fatal = createFlipWorld(rows);
+  const fp = fatal.player;
+  fp.flip!.toggle();
+  fp.state = "rise";
+  fp.y = fatal.camera + VIEW + 25;
+  fp.vy = 0;
+  fp.heldGravity = 0;
+  stepWorld(fatal, NO_INPUT);
+  assert.equal(fp.state, "dead");
+});
+
+test("crossing the top edge under inverted gravity is non-fatal with no wall or cloud", () => {
   const world = createFlipWorld(rows);
   const p = world.player;
+  world.camera = world.cameraTop = 580;
   p.flip!.toggle();
   p.y = world.camera + 2;
   p.vy = -7;
   p.state = "fall";
   stepWorld(world, NO_INPUT);
   assert.ok(p.y < world.camera);
-  assert.equal(p.state, "dead");
-});
-
-test("hitting a cloud underside raises the inverted camera to the mirrored follow line", () => {
-  const world = createFlipWorld(rows);
-  const p = world.player;
-  const cloud = world.objects[1];
-  const camera = world.camera;
-  p.flip!.toggle();
-  p.y = cloud.y + objectBox(cloud.type).height + 4;
-  p.vy = -7;
-  p.state = "fall";
-  stepWorld(world, NO_INPUT);
-  assert.equal(p.landed, true);
-  assert.equal(p.vy, 9);
-  assert.ok(world.camera < camera);
-  assert.equal(world.camera, p.y - VIEW * (1 - CAMERA_LINE));
+  assert.notEqual(p.state, "dead");
+  assert.equal(world.arenaCloud, null);
 });
 
 test("falling through the normal-gravity bottom boundary after a flip is still fatal", () => {

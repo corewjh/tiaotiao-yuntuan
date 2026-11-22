@@ -1,19 +1,62 @@
-import { CAMERA_LINE, VIEW } from "../core/constants.ts";
+import { FLIP, OBJECT, VIEW } from "../core/constants.ts";
+import { startBounce } from "../core/player.ts";
 import type { WorldMod } from "../core/types.ts";
 
-export const flipClimbView: Pick<WorldMod, "stepCamera" | "isOutOfView"> = {
-  stepCamera(world) {
-    const { player } = world;
-    if (player.flip?.direction !== -1) return false;
-    if (player.landed) {
-      // DEV_SPEC M3.3c §2: mirror the follow line and advance only on a cloud-bottom bounce.
-      world.camera = Math.max(world.cameraTop, Math.min(world.camera, player.y - VIEW * (1 - CAMERA_LINE)));
-    }
-    return true;
-  },
-  isOutOfView(world) {
-    if (world.player.flip?.direction !== -1) return undefined;
-    if (world.arena?.phase === "fight" && world.arena.boss?.ceilingRescue) return undefined;
-    return world.player.y < world.camera;
-  },
-};
+export interface FlipHoverState {
+  readonly remaining: number;
+  readonly startedAt: number;
+  readonly targetDirection: 1 | -1;
+}
+
+export interface FlipClimbMod extends Pick<WorldMod, "onLand" | "stepBefore" | "isOutOfView" | "onHurt" | "onReset"> {
+  getHover(): FlipHoverState | null;
+}
+
+export function createFlipClimbMod(): FlipClimbMod {
+  let hover: { remaining: number; startedAt: number; targetDirection: 1 | -1 } | null = null;
+  return {
+    getHover() {
+      return hover;
+    },
+    onLand(world, obj) {
+      const flip = world.player.flip;
+      if (obj.type !== OBJECT.flipCloud || !flip) return;
+      const p = world.player;
+      // DEV_SPEC M3.3d §1: zero velocity and hover in place for FLIP.hoverTicks before the 6-tick switch.
+      flip.cancel();
+      p.vx = p.vy = p.coast = 0;
+      p.heldGravity = 0;
+      p.jumpBuffer = null;
+      p.state = "standing";
+      hover = { remaining: FLIP.hoverTicks, startedAt: world.tick, targetDirection: flip.direction === 1 ? -1 : 1 };
+    },
+    stepBefore(world) {
+      if (!hover) return;
+      const p = world.player;
+      if (p.state === "dead" || world.result !== "playing" || !p.flip) {
+        hover = null;
+        return;
+      }
+      if (hover.remaining > 0) {
+        hover.remaining--;
+        p.vx = p.vy = p.coast = 0;
+        p.heldGravity = 0;
+        p.jumpBuffer = null;
+        p.state = "standing";
+        return;
+      }
+      hover = null;
+      startBounce(p, "rise");
+      p.landed = false;
+      p.flip.queue(world.tick - 1);
+    },
+    isOutOfView(world) {
+      if (world.player.flip?.direction !== -1) return undefined;
+      if (world.arena?.phase === "fight" && world.arena.boss?.ceilingRescue) return undefined;
+      // DEV_SPEC M3.3d §1: inverted gravity dies past bottom + invertedDeathMargin; top edge does not kill.
+      return world.player.y > world.camera + VIEW + FLIP.invertedDeathMargin;
+    },
+    onHurt() { hover = null; },
+    onReset() { hover = null; },
+  };
+}

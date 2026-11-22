@@ -41,11 +41,10 @@ test("Side 2 climbing stages introduce ordinary gaps, spring and vanishing cloud
 });
 
 for (const level of climbs) {
-  test(`Side 2 stage ${level.id} clears four flips with 100 stars and never crosses the inverted top edge`, () => {
-    const { flips, minTopClearance, cameraBounces, report } = auditClimb(level, buildClimb(level.stage));
+  test(`Side 2 stage ${level.id} clears four flips with 100 stars and stays above the inverted death line`, () => {
+    const { flips, minBottomClearance, minDeathClearance, report } = auditClimb(level, buildClimb(level.stage));
     assert.equal(flips, 4);
-    assert.ok(report.goalReachable && minTopClearance >= 0);
-    assert.ok(cameraBounces.every(count => count >= 2));
+    assert.ok(report.goalReachable && minBottomClearance >= 0 && minDeathClearance >= 0);
     assert.equal(report.reachable, 100);
     assert.equal(report.unreachable.length, 0);
   });

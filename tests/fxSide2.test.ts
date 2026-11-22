@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FLIP, MARKER, OBJECT } from "../minigame/src/core/constants.ts";
-import { createObject } from "../minigame/src/core/objects.ts";
+import { FLIP, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
+import { collide } from "../minigame/src/core/collide.ts";
+import { createObject, objectBox } from "../minigame/src/core/objects.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { World } from "../minigame/src/core/types.ts";
 import { stepWorld } from "../minigame/src/core/world.ts";
 import { createFlipWorld } from "../tools/levels/side2World.ts";
 import { FX2, FX2_MAX_DRAWS, FlipFxState, arrowScale, breath, cloudGlow, create, flashAlpha, flowSign, flowSpeed,
   rippleAlpha, rippleRadius, tintLevel, warnBlink } from "../minigame/src/fx/side2.ts";
+import { RED_BAND_HEIGHT, directionFlashColor, hoverFlashAlpha } from "../minigame/src/side2/render.ts";
 import { canvasMock } from "./helpers/canvas.ts";
 
 const rows = [[52, 700, OBJECT.platform, MARKER.start], [52, 610, OBJECT.platform, MARKER.checkpoint]];
@@ -138,8 +140,8 @@ test("M3.2b-2: a revive or gravity reset clears every effect at once", () => {
   // A real death: the player and objects are rebuilt and gravity is reset.
   const oldPlayer = world.player;
   world.arena = null;
-  world.player.y = world.camera + 2;
-  world.player.vy = -7;
+  world.player.y = world.camera + VIEW + FLIP.invertedDeathMargin + 5;
+  world.player.vy = 0;
   world.player.state = "fall";
   for (let i = 0; i < 80 && world.player === oldPlayer; i++) { world.tick++; stepWorld(world, NO_INPUT); }
   assert.notEqual(world.player, oldPlayer);
@@ -220,4 +222,43 @@ test("M3.2b-2: worlds without gravity flip draw nothing", () => {
   hooks.behind(ctx, world, 590, 0);
   hooks.front(ctx, world, 0, 0, 0);
   assert.equal(draws, 0);
+});
+
+test("M3.3d-1: hover draws the direction arrow and blue/orange screen flash; inverted climb draws the 2-unit red band and off-bottom arrow", () => {
+  assert.ok(hoverFlashAlpha(0) > 0 && hoverFlashAlpha(8) === 0);
+  assert.ok(directionFlashColor(1, 0.2).startsWith("rgba(72, 168, 255,"));
+  assert.ok(directionFlashColor(-1, 0.2).startsWith("rgba(255, 148, 48,"));
+
+  const world = flipWorld();
+  const cloud = createObject(52, 610, OBJECT.flipCloud, 0);
+  const p = world.player;
+  p.x = cloud.x + objectBox(cloud.type).width / 2;
+  p.y = cloud.y + 2;
+  p.vy = 4;
+  p.py = p.y - p.vy;
+  p.state = "fall";
+  collide(world, [cloud]);
+
+  const fills: { style: string; rect: number[] }[] = [];
+  let polyFills = 0;
+  const ctx = canvasMock({
+    fillRect(x: number, y: number, w: number, h: number) {
+      fills.push({ style: String(ctx.fillStyle), rect: [x, y, w, h] });
+    },
+    fill() { polyFills++; },
+  } as Partial<CanvasRenderingContext2D>);
+
+  world.sideMod!.drawFront!(ctx, null, world, world.camera, 0, 384, 500);
+  assert.ok(fills.some(entry => entry.style.startsWith("rgba(255, 148, 48,") && entry.rect[2] === 768 && entry.rect[3] === 1024));
+  assert.equal(polyFills, 1);
+
+  // Inverted climb draws the 2-unit (16 px) bottom red strip and off-bottom arrow when below the bottom edge.
+  fills.length = 0;
+  polyFills = 0;
+  for (let i = 0; i < FLIP.hoverTicks + FLIP.switchTicks; i++) stepWorld(world, NO_INPUT);
+  assert.equal(p.flip!.direction, -1);
+  world.sideMod!.drawFront!(ctx, null, world, world.camera, 0, 384, 1040);
+  assert.ok(fills.some(entry => entry.style.startsWith("rgba(232, 54, 68,")
+    && entry.rect[1] === 1024 - RED_BAND_HEIGHT && entry.rect[3] === RED_BAND_HEIGHT));
+  assert.equal(polyFills, 1);
 });

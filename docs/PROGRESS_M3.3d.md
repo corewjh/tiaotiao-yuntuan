@@ -1,0 +1,29 @@
+# M3.3d 外传第二次真机试玩修正
+
+分支 `neon/m3-3d-side-fixes`，基于 `sol/m3-3c-side-tuning`（`65645c0`）与 `e84a4af`，主包基线对齐 `main` 的 `3,673,442 B`（增量上限 ≤ 5 KB，即 ≤ `3,678,562 B`）。
+
+## 包体与测试
+
+| 项目 | main 基线 | M3.3c 起点 | 第 1 块 |
+| --- | ---: | ---: | ---: |
+| 主包 | 3,673,442 B | 3,673,818 B（+376 B） | 3,673,867 B（+425 B） |
+| 外传 1 分包 | 1,897,601 B | 1,899,236 B | 1,899,281 B |
+| 外传 2 分包 | 1,547,877 B | 1,551,445 B | 1,554,958 B |
+| 外传 3 分包 | 1,836,367 B | 1,841,390 B | 1,841,435 B |
+| 测试通过 / 跳过 | 524 / 0 | 548 / 0 | 549 / 0 |
+
+## 1. 外传 2 倒坠镜头、判死余量与翻转悬停（已完成）
+
+- **镜头**：移除 `side2/climbView.ts` 的 `stepCamera` 钩子，恢复 `main 8e4dae8` 的 `stepWorld` 镜头逻辑（倒坠时随角色上升、只升不降）。用 `8e4dae8` 的 `side-201` 快照对拍，1500/1500 帧（含 83 帧倒坠）完全逐帧一致。
+- **判死**：`constants.ts` 新增 `FLIP.invertedDeathMargin = 20`（独立于 `DEATH_MARGIN`）与 `FLIP.hoverTicks = 12`；`side2/climbView.ts` 的 `isOutOfView` 在倒坠攀爬期间判死线改为 `world.camera + VIEW + FLIP.invertedDeathMargin`（坠出顶边不死，不加硬墙或云托）；`core` 不出现任何 `side2` 判断。
+- **翻转悬停**：在 `side2/climbView.ts` 挂接 `onLand` / `stepBefore` / `onHurt` / `onReset`（`GravityFlip` 仅增无副作用的 `cancel()`）：碰到翻转云后速度归零，原地悬停 12 帧（不受重力与输入位移），第 13 帧恢复弹起并进入原有 6 帧切换（第 18 帧切换重力）。按 `e84a4af` 修订，204 Boss 场定时翻转不加悬停，`flipBeast.ts` 时序与全部 Boss 节奏/巡航/可躲性测试原样不动。
+- **表现层提示**：`side2/render.ts` 悬停期间在角色身上画朝向新重力方向的箭头，并全屏闪一下方向色（正常重力蓝 `#48a8ff`，倒坠橙 `#ff9430`，8 帧淡出）；Boss `flipWarning` 期间同步复用了该表现提示且未改任何时序；倒坠攀爬期间底边亮 2 单位（16 设计像素）红带，角色到底边以下且未过死线时保留 M3.3c 底边小箭头。
+- **201–204 路线审计**（`node tools/levels/design_side2.ts --check`）：4 关均通过，每关 100/100 可达星星、4 次翻转，倒坠段最小底边净空 21.52 单位、距死线（底边 + 20）净空 51.52 单位。
+- **重录快照**：仅重录 `side-201`（`node tools/replace-replay-scenes.ts side-201`），其余 14 条及 6 个受保护场景（`main-1`、`main-3-boss`、`main-15-boss`、`endless`、`side-101`、`side-103`）逐帧一致。
+- **授权改动的旧断言**：
+  - `tests/flip.test.ts:46-74`：翻转云测试改为验证 12 帧悬停（位置不变、屏蔽输入）后第 13 帧起走 6 帧切换。
+  - `tests/flip.test.ts:146-196`：M3.3c 倒坠镜头静止/顶边判死/撞云底镜像跟随测试，替换为恢复 `8e4dae8` 跟随镜头、弹出底边 15 不死 / 25 死、越顶边不死。
+  - `tests/flipBeast.test.ts:270-275`：204 进场前爬升审计断言由 `minTopClearance >= 0` + `cameraBounces` 改回 `minBottomClearance >= 0 && minDeathClearance >= 0`（Boss 节奏/巡航测试 0 改动）。
+  - `tests/side2Levels.test.ts:44-51`：201–203 爬升审计断言由 `minTopClearance >= 0` + `cameraBounces` 改回 `minBottomClearance >= 0 && minDeathClearance >= 0`。
+  - `tests/fxSide2.test.ts:141-143`：复活清理特效用例的倒坠死亡触发由越顶边（`camera + 2`）改为越底边死线（`camera + VIEW + FLIP.invertedDeathMargin + 5`）。
+- **验证**：`npm test`（549/549 通过）、`npm run typecheck`、`npm run build`、`npm run size` 全过。

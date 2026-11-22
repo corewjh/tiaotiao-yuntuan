@@ -101,6 +101,8 @@
   var VANISH_TICKS = 49;
   var FLIP = {
     switchTicks: 6,
+    hoverTicks: 12,
+    invertedDeathMargin: 20,
     vanishTicks: VANISH_TICKS,
     boss: {
       patrolY: 28,
