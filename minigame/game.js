@@ -8901,7 +8901,7 @@
     }
   }
   function drawLevelSelect(ctx2, art2, selection2, progress2, characters2, devBuild2, motion = {}) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     const { page, unlockAll, showFinalRequirements } = selection2;
     const world2 = WORLDS[page];
     const entrance = motion.entrance && !motion.entrance.done ? motion.entrance : void 0;
@@ -8918,14 +8918,14 @@
       ctx2.restore();
     };
     shift(0, (_a6 = entrance == null ? void 0 : entrance.titleY) != null ? _a6 : 0, 1, () => art2.sprite(ctx2, "txt_choose", CENTER3, 46));
-    if (canPlayEndless(progress2)) drawButton(ctx2, art2, ENDLESS_BUTTON, "\u65E0\u5C3D", true);
-    drawCharacters(ctx2, art2, selection2, characters2, (_b6 = entrance == null ? void 0 : entrance.portrait) != null ? _b6 : 1);
-    shift((_c = slide == null ? void 0 : slide.dx) != null ? _c : 0, 0, (_d = slide == null ? void 0 : slide.alpha) != null ? _d : 1, () => drawThumbnail(ctx2, art2, world2, page));
+    if ((_b6 = motion.endlessOpen) != null ? _b6 : canPlayEndless(progress2)) drawButton(ctx2, art2, ENDLESS_BUTTON, "\u65E0\u5C3D", true);
+    drawCharacters(ctx2, art2, selection2, characters2, (_c = entrance == null ? void 0 : entrance.portrait) != null ? _c : 1);
+    shift((_d = slide == null ? void 0 : slide.dx) != null ? _d : 0, 0, (_e = slide == null ? void 0 : slide.alpha) != null ? _e : 1, () => drawThumbnail(ctx2, art2, world2, page));
     if (page > 0) drawButton(ctx2, art2, PREVIOUS, "\u2039");
     if (page < WORLDS.length - 1) drawButton(ctx2, art2, NEXT, "\u203A");
     for (const [index, level2] of world2.levels.entries()) {
       const card = entrance == null ? void 0 : entrance.cards[index];
-      shift((_e = slide == null ? void 0 : slide.dx) != null ? _e : 0, (_f = card == null ? void 0 : card.dy) != null ? _f : 0, ((_g = card == null ? void 0 : card.alpha) != null ? _g : 1) * ((_h = slide == null ? void 0 : slide.alpha) != null ? _h : 1), () => drawLevelCard(ctx2, art2, level2, index, progress2, unlockAll));
+      shift((_f = slide == null ? void 0 : slide.dx) != null ? _f : 0, (_g = card == null ? void 0 : card.dy) != null ? _g : 0, ((_h = card == null ? void 0 : card.alpha) != null ? _h : 1) * ((_i = slide == null ? void 0 : slide.alpha) != null ? _i : 1), () => drawLevelCard(ctx2, art2, level2, index, progress2, unlockAll));
     }
     drawButton(ctx2, art2, BACK, "\u56DE\u9996\u9875");
     drawButton(ctx2, art2, SHOP, "\u5546\u5E97");
@@ -10928,12 +10928,25 @@
     accumulator = 0;
     if (visible) audio.play("jump");
   }
+  function endlessOpen() {
+    return selection.unlockAll || canPlayEndless(progress);
+  }
+  function sideStageOpen(chapter, id) {
+    return selection.unlockAll || sideProgress[chapter][id].unlocked;
+  }
+  function sideProgressView(chapter) {
+    if (!selection.unlockAll) return sideProgress[chapter];
+    const view = { ...sideProgress[chapter] };
+    for (const id of sideStageIds(chapter)) view[id] = { ...view[id], unlocked: true };
+    return view;
+  }
   function sideAccess(chapter) {
+    if (selection.unlockAll) return true;
     return (chapter === 2 ? canEnterSide2 : canEnterSide1)(progress, sideUnlocked[chapter]);
   }
   async function startSideLevel(id, chapter) {
     var _a6, _b6;
-    if (!sideAccess(chapter) || !sideProgress[chapter][id].unlocked) return;
+    if (!sideAccess(chapter) || !sideStageOpen(chapter, id)) return;
     const token = ++loadToken;
     sideHub = false;
     sideMenu = chapter;
@@ -11047,7 +11060,7 @@
     return true;
   }
   function startEndless() {
-    if (!canPlayEndless(progress)) return;
+    if (!endlessOpen()) return;
     if (startingPerk && !spendEndlessItem("starter")) {
       startingPerkSaveError = true;
       return;
@@ -11306,7 +11319,7 @@
         starWallet = purchase.wallet;
         sideUnlocked[chapter] = true;
       }
-    } else if (!sideProgress[chapter][action].unlocked) {
+    } else if (!sideStageOpen(chapter, action)) {
       sideNotice = `\u901A\u5173\u5916\u4F20\u7B2C ${action - sideStageIds(chapter)[0]} \u5173\u89E3\u9501`;
     } else {
       void startSideLevel(action, chapter);
@@ -11447,7 +11460,7 @@
           return;
         }
         if (closeCharacterIntroOutside(characterIntro, x / screen.scale, y / screen.scale)) return;
-        const action2 = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, canPlayEndless(progress));
+        const action2 = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, endlessOpen());
         if (action2 !== void 0) {
           chooseStage(action2);
           return;
@@ -11665,13 +11678,14 @@
     else if (active === "select") {
       drawLevelSelect(context, art, selection, progress, characters, devBuild, {
         entrance: selectEntrance(entranceTime()),
-        slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : void 0
+        slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : void 0,
+        endlessOpen: endlessOpen()
       });
       const open = characterIntro.open;
       if (sideMenu) {
-        drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgress[sideMenu], sideNotice, sideMenu);
+        drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu);
       } else if (sideHub) {
-        drawSideHub(context, art, (chapter) => ({ unlocked: sideAccess(chapter), progress: sideProgress[chapter] }));
+        drawSideHub(context, art, (chapter) => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }));
       } else if (shopView) {
         context.fillStyle = "rgba(23,28,68,0.38)";
         context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);

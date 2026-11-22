@@ -286,12 +286,29 @@ async function startLevel(id: number, entry: "enter" | "retry") {
   if (visible) audio.play("jump");
 }
 
+// Dev「全部解锁」also opens the side chapters, their stages and endless (session only, never saved).
+function endlessOpen() {
+  return selection.unlockAll || canPlayEndless(progress);
+}
+
+function sideStageOpen(chapter: SideChapter, id: number) {
+  return selection.unlockAll || sideProgress[chapter][id].unlocked;
+}
+
+function sideProgressView(chapter: SideChapter) {
+  if (!selection.unlockAll) return sideProgress[chapter];
+  const view = { ...sideProgress[chapter] };
+  for (const id of sideStageIds(chapter)) view[id] = { ...view[id], unlocked: true };
+  return view;
+}
+
 function sideAccess(chapter: SideChapter) {
+  if (selection.unlockAll) return true;
   return (chapter === 2 ? canEnterSide2 : canEnterSide1)(progress, sideUnlocked[chapter]);
 }
 
 async function startSideLevel(id: number, chapter: SideChapter) {
-  if (!sideAccess(chapter) || !sideProgress[chapter][id].unlocked) return;
+  if (!sideAccess(chapter) || !sideStageOpen(chapter, id)) return;
   const token = ++loadToken;
   sideHub = false;
   sideMenu = chapter;
@@ -403,7 +420,7 @@ function spendEndlessItem(id: ShopItem) {
 }
 
 function startEndless() {
-  if (!canPlayEndless(progress)) return;
+  if (!endlessOpen()) return;
   if (startingPerk && !spendEndlessItem("starter")) {
     startingPerkSaveError = true;
     return;
@@ -664,7 +681,7 @@ function touchSide(x: number, y: number, chapter: SideChapter) {
       starWallet = purchase.wallet;
       sideUnlocked[chapter] = true;
     }
-  } else if (!sideProgress[chapter][action].unlocked) {
+  } else if (!sideStageOpen(chapter, action)) {
     sideNotice = `通关外传第 ${action - sideStageIds(chapter)[0]} 关解锁`;
   } else {
     void startSideLevel(action, chapter);
@@ -793,7 +810,7 @@ platform.onTouchStart(({ changedTouches }) => {
         return;
       }
       if (closeCharacterIntroOutside(characterIntro, x / screen.scale, y / screen.scale)) return;
-      const action = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, canPlayEndless(progress));
+      const action = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, endlessOpen());
       if (action !== undefined) {
         chooseStage(action);
         return;
@@ -969,12 +986,13 @@ function render(alpha: number) {
     isSideLevel(retryLevel ?? 0));
   else if (active === "select") {
     drawLevelSelect(context, art, selection, progress, characters, devBuild, {
-      entrance: selectEntrance(entranceTime()), slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : undefined });
+      entrance: selectEntrance(entranceTime()), slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : undefined,
+      endlessOpen: endlessOpen() });
     const open = characterIntro.open;
     if (sideMenu) {
-      drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgress[sideMenu], sideNotice, sideMenu);
+      drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu);
     } else if (sideHub) {
-      drawSideHub(context, art, chapter => ({ unlocked: sideAccess(chapter), progress: sideProgress[chapter] }));
+      drawSideHub(context, art, chapter => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }));
     } else if (shopView) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
