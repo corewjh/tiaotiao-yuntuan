@@ -1,18 +1,11 @@
-// M3.2b / M3.3: bundle the side-package modules into CommonJS files loaded with require().
+// M3.2b / M3.3 / M3.3b: bundle each side chapter's module into a CommonJS file loaded with require().
+// Follows the chapter table: minigame/src/<packageName>/index.ts -> minigame/<root>/<script>.
 import { build } from "esbuild";
+import { SIDE_CHAPTER_DEFS } from "../minigame/src/core/sideChapters.ts";
 
-for (const side of [1, 2]) {
+for (const def of SIDE_CHAPTER_DEFS) {
   await build({
-    entryPoints: [`minigame/src/fx/side${side}.ts`],
-    bundle: true, format: "cjs", target: "es2019",
-    outfile: `minigame/subpkg_side${side}/fx.js`,
-    logLevel: "warning",
+    entryPoints: [`minigame/src/${def.packageName}/index.ts`], bundle: true, format: "cjs", target: "es2019",
+    outfile: `minigame/${def.root}/${def.script}`, logLevel: "warning",
   });
 }
-
-await build({
-  entryPoints: ["minigame/src/side3/index.ts"],
-  bundle: true, format: "cjs", target: "es2019",
-  outfile: "minigame/subpkg_side3/side3.js",
-  logLevel: "warning",
-});

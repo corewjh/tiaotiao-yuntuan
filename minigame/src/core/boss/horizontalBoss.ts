@@ -1,4 +1,5 @@
 import type { Difficulty, World } from "../types.ts";
+import type { BossId } from "./animation.ts";
 import { Boss } from "./boss.ts";
 import { Motion } from "./motion.ts";
 
@@ -10,8 +11,7 @@ export abstract class HorizontalBoss extends Boss {
   private waitAge = 0;
   private nextX = 96;
 
-  constructor(id: "gloom_cloud" | "hourglass_camel" | "thunder_cloud" | "flip_beast" | "ring_beast",
-              height: number, difficulty: Difficulty = "normal") {
+  constructor(id: BossId, height: number, difficulty: Difficulty = "normal") {
     super(id, 32, -10, "idle", difficulty);
     this.height = height;
     this.motion.aim(32, height, 1);

@@ -1,4 +1,6 @@
 import { DIFFICULTY, OBJECT, ORIGINAL_WIDTH, PLAYER_BOX_PIXELS, VIEW } from "../core/constants.ts";
+import { registerBossPoses } from "../core/boss/animation.ts";
+import type { AnimationData } from "../core/boss/animation.ts";
 import { HorizontalBoss } from "../core/boss/horizontalBoss.ts";
 import { LIGHTNING_RADIUS, LIGHTNING_SPEED, Projectile } from "../core/boss/projectile.ts";
 import { createObject, objectBox } from "../core/objects.ts";
@@ -94,7 +96,26 @@ export function shockwaveAngles(gapAngle: number): number[] {
   return angles;
 }
 
+// Side 3 body contact spans 23–61 original pixels at the 18-unit patrol height.
+const BODY = { boxes: [[[-30, -22, 60, 38]]] };
+const POSES: AnimationData = {
+  actions: {
+    idle: { loop: true, steps: [[0, 1]] },
+    attack: { loop: true, steps: [[1, 1]] },
+    hurt: { loop: true, steps: [[2, 1]] },
+    defeat: { loop: true, steps: [[3, 1]] },
+  },
+  frames: [BODY, BODY, { boxes: [] }, { boxes: [] }],
+  groups: { 0: "body" },
+};
+registerBossPoses("ring_beast", POSES);
+
 export class RingBeast extends HorizontalBoss {
+  override readonly fightCameraTop = true;
+  override readonly consumesGoal = true;
+  override readonly hudPrefix = "ui_side3_boss_hp";
+  override readonly framesByAction = true;
+  override readonly arenaFocus = [120, 0] as const;
   private activePhase: 0 | 1 | 2 | 3 = 1;
   private phaseTicks = 0;
   private grace = 0;
@@ -110,6 +131,9 @@ export class RingBeast extends HorizontalBoss {
     super("ring_beast", RING_BEAST.patrolY, difficulty);
     this.entryConfig = entryConfig;
   }
+
+  /** Ticks left in the 30-tick phase-change grace (presentation reads it; 0 when none). */
+  get phaseGrace() { return this.grace; }
 
   get phaseNumber(): 0 | 1 | 2 | 3 {
     if (this.hp === 0) return 0;

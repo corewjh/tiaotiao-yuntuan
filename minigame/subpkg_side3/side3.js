@@ -26,6 +26,7 @@ __export(index_exports, {
   RingBeast: () => RingBeast,
   attach: () => attach,
   bossClass: () => bossClass,
+  create: () => create2,
   createRingBeastClass: () => createRingBeastClass,
   drawPortalBehind: () => drawPortalBehind,
   drawPortalFront: () => drawPortalFront,
@@ -472,6 +473,90 @@ var PortalController = class {
   }
 };
 
+// minigame/src/side3/fx.ts
+var FX3 = {
+  swirlSpin: 0.14,
+  // rad per tick, outer layer (inner layer turns back at 0.65×)
+  suctionMotes: 5,
+  suctionPeriod: 28,
+  // ticks for a mote to fall from the rim into the core
+  suctionRadius: 46,
+  // px
+  linkMotes: 5,
+  linkPeriod: 36,
+  ghostCount: 4,
+  // moving-entrance afterimages
+  ghostStep: 3,
+  // ticks between afterimages
+  collapseTicks: 10,
+  // entrance shrinks after a teleport
+  burstTicks: 12,
+  // exit ring burst
+  trailTicks: 8,
+  // short streaks under the launched player
+  burstSparks: 6,
+  phaseTicks: 30,
+  // Boss phase-change ring (equals the 30-tick grace)
+  phaseFlashTicks: 6,
+  phaseFlashMax: 0.18,
+  // full-screen, never stacked with the teleport flash
+  maxShotGlows: 16
+};
+function create(images) {
+  const [s0, s1, s2, h0, h1, h2, r0, r1, r2, a0, a1, a2, mote, spark, streak, shadow] = images;
+  return {
+    textures: images.length,
+    swirl: [s0, s1, s2],
+    halo: [h0, h1, h2],
+    ring: [r0, r1, r2],
+    arrow: [a0, a1, a2],
+    mote,
+    spark,
+    streak,
+    shadow
+  };
+}
+var clamp = (v) => Math.max(0, Math.min(1, v));
+var smooth = (v) => {
+  const t = clamp(v);
+  return t * t * (3 - 2 * t);
+};
+function suctionPhase(t, index) {
+  const p = t / FX3.suctionPeriod + index / FX3.suctionMotes;
+  return p - Math.floor(p);
+}
+function suctionAlpha(phase) {
+  return Math.sin(Math.PI * clamp(phase)) * 0.9;
+}
+function collapseScale(age) {
+  if (age < 0 || age >= FX3.collapseTicks) return 1;
+  return 0.35 + 0.65 * smooth(age / FX3.collapseTicks);
+}
+function collapseRing(age) {
+  return age < 0 || age >= FX3.collapseTicks ? 0 : 1 - age / FX3.collapseTicks;
+}
+function burstRadius(age) {
+  return 26 + 120 * (1 - (1 - clamp(age / FX3.burstTicks)) ** 2);
+}
+function burstAlpha(age) {
+  return age < 0 || age >= FX3.burstTicks ? 0 : (1 - age / FX3.burstTicks) ** 1.5;
+}
+function trailAlpha(age) {
+  return age < 0 || age >= FX3.trailTicks ? 0 : 1 - age / FX3.trailTicks;
+}
+function phaseRingRadius(age) {
+  return 40 + 9 * age;
+}
+function phaseRingAlpha(age) {
+  return age < 0 || age >= FX3.phaseTicks ? 0 : (1 - age / FX3.phaseTicks) ** 1.3;
+}
+function phaseFlashAlpha(age) {
+  return age < 0 || age >= FX3.phaseFlashTicks ? 0 : FX3.phaseFlashMax * (1 - age / FX3.phaseFlashTicks);
+}
+function telegraphGrowth(remaining, total) {
+  return smooth(1 - remaining / total);
+}
+
 // minigame/src/side3/render.ts
 var DESIGN_WIDTH = 768;
 var DESIGN_HEIGHT = 1024;
@@ -483,13 +568,14 @@ function portalFlashAlpha(remaining) {
   if (remaining <= 0) return 0;
   return PORTAL.flashMaxAlpha * Math.min(1, remaining / PORTAL.flashTicks);
 }
-function drawPortalBehind(ctx, art, portals, world, camera, alpha, hint) {
+function drawPortalBehind(ctx, art, portals, world, camera, alpha, hint, fx2) {
   var _a;
   const t = world.tick + alpha;
   const { width, height } = objectBox(0);
   const halfW = width * SX / 2;
   const halfH = height * SY / 2;
-  for (const pair of portals.pairs) {
+  if (fx2) drawPortalBehindFx(ctx, fx2, portals, world, camera, alpha);
+  else for (const pair of portals.pairs) {
     if (pair.entry.consumed || pair.exit.consumed) continue;
     const color = PORTAL.colors[pair.color];
     const ex = tween(pair.entry.px, pair.entry.x, alpha) * SX + halfW;
@@ -582,8 +668,12 @@ function drawPortalBehind(ctx, art, portals, world, camera, alpha, hint) {
     }
   }
 }
-function drawPortalFront(ctx, portals, world, camera, alpha) {
+function drawPortalFront(ctx, portals, world, camera, alpha, fx2) {
   var _a;
+  if (fx2) {
+    drawPortalFrontFx(ctx, fx2, portals, world, camera, alpha);
+    return;
+  }
   const { width, height } = objectBox(0);
   const halfW = width * SX / 2;
   const halfH = height * SY / 2;
@@ -668,6 +758,273 @@ function drawPortalFront(ctx, portals, world, camera, alpha) {
     }
   }
 }
+function sprite(ctx, image, x, y, size, alpha, angle2 = 0, height = size) {
+  if (alpha <= 0 || size <= 0) return;
+  ctx.globalAlpha = alpha;
+  if (angle2) {
+    ctx.translate(x, y);
+    ctx.rotate(angle2);
+    ctx.drawImage(image, -size / 2, -height / 2, size, height);
+    ctx.rotate(-angle2);
+    ctx.translate(-x, -y);
+  } else ctx.drawImage(image, x - size / 2, y - height / 2, size, height);
+}
+function teleportAge(pair, tick, alpha) {
+  if (pair.cooldownUntil <= 0) return -1;
+  return tick - (pair.cooldownUntil - PORTAL.cooldownTicks) + alpha;
+}
+function drawVortex(ctx, fx2, color, x, y, t, strength, scale) {
+  const base = ctx.globalAlpha;
+  sprite(ctx, fx2.halo[color], x, y, 104 * scale, base * strength * (0.55 + 0.15 * Math.sin(t * 0.21)));
+  sprite(ctx, fx2.swirl[color], x, y, 84 * scale, base * strength * 0.95, t * FX3.swirlSpin);
+  sprite(ctx, fx2.swirl[color], x, y, 58 * scale, base * strength * 0.7, -t * FX3.swirlSpin * 0.65 + 1.1);
+  for (let i = 0; i < FX3.suctionMotes; i++) {
+    const phase = suctionPhase(t, i);
+    const radius = FX3.suctionRadius * scale * (1 - phase);
+    const angle2 = i * 1.2566 + phase * 4 + t * 0.05;
+    sprite(
+      ctx,
+      fx2.mote,
+      x + Math.cos(angle2) * radius,
+      y + Math.sin(angle2) * radius * 0.55,
+      (11 - 5 * phase) * scale,
+      base * strength * suctionAlpha(phase)
+    );
+  }
+  sprite(ctx, fx2.mote, x, y, 20 * scale, base * strength);
+  ctx.globalAlpha = base;
+}
+function drawPortalBehindFx(ctx, fx2, portals, world, camera, alpha) {
+  var _a, _b;
+  const t = world.tick + alpha;
+  const { width, height } = objectBox(0);
+  const halfW = width * SX / 2;
+  const halfH = height * SY / 2;
+  ctx.save();
+  const base = ctx.globalAlpha;
+  for (const pair of portals.pairs) {
+    if (pair.entry.consumed || pair.exit.consumed) continue;
+    const color = pair.color;
+    const ex = tween(pair.entry.px, pair.entry.x, alpha) * SX + halfW;
+    const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
+    const ox = tween(pair.exit.px, pair.exit.x, alpha) * SX + halfW;
+    const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
+    const entryVisible = ey >= -80 && ey <= DESIGN_HEIGHT + 80;
+    const exitVisible = oy >= -80 && oy <= DESIGN_HEIGHT + 80;
+    const cooling = world.tick < pair.cooldownUntil;
+    const age = teleportAge(pair, world.tick, alpha);
+    const charging = ((_a = portals.pending) == null ? void 0 : _a.pair) === pair;
+    if (pair.moveRange > 0 && entryVisible) {
+      const left = pair.moveOriginX * SX + halfW, right = (pair.moveOriginX + pair.moveRange) * SX + halfW;
+      ctx.globalAlpha = base * 0.2;
+      ctx.drawImage(fx2.halo[color], left - 30, ey - 12, right - left + 60, 24);
+      for (let k = 1; k <= FX3.ghostCount; k++) {
+        const gx = movingPortalX(pair.moveOriginX, pair.moveRange, world.tick - k * FX3.ghostStep) * SX + halfW;
+        sprite(ctx, fx2.swirl[color], gx, ey - 6, 60, base * 0.26 * (1 - k / (FX3.ghostCount + 1)), t * FX3.swirlSpin - k * 0.4);
+      }
+    }
+    if (entryVisible && oy >= 0 && oy <= DESIGN_HEIGHT) {
+      for (let i = 0; i < FX3.linkMotes; i++) {
+        const p = (t / FX3.linkPeriod + i / FX3.linkMotes) % 1;
+        sprite(ctx, fx2.mote, ex + (ox - ex) * p, ey + (oy - ey) * p, 9, base * (cooling ? 0.18 : 0.5) * Math.sin(Math.PI * p));
+      }
+    }
+    if (entryVisible) {
+      const strength = cooling ? 0.35 : charging ? 1 : 0.9;
+      const scale = collapseScale(age) * (charging ? 1.15 : 1);
+      ctx.globalAlpha = base;
+      drawVortex(ctx, fx2, color, ex, ey - 6, cooling ? t * 0.5 : t, strength, scale);
+      const shrink = collapseRing(age);
+      if (shrink > 0) sprite(ctx, fx2.ring[color], ex, ey - 6, 20 + 90 * shrink, base * shrink);
+    }
+    if (exitVisible) {
+      const bob = Math.sin(t * 0.18 + pair.id) * 2;
+      sprite(ctx, fx2.halo[color], ox, oy - 4, 52, base * 0.5);
+      sprite(ctx, fx2.ring[color], ox, oy - 4 + bob, 34 * (1 + 0.06 * Math.sin(t * 0.3)), base * 0.95);
+      sprite(ctx, fx2.mote, ox, oy - 4 + bob, 12, base);
+      for (let i = 0; i < 2; i++) {
+        const rise = (t * 0.6 + i * 20) % 40;
+        sprite(ctx, fx2.spark, ox + (i ? 22 : -22), oy - 10 - rise, 12, base * 0.8 * (1 - rise / 40));
+      }
+      const burst = burstAlpha(age);
+      if (burst > 0) {
+        sprite(ctx, fx2.ring[color], ox, oy - 4, burstRadius(age) * 2, base * burst);
+        for (let i = 0; i < FX3.burstSparks; i++) {
+          const angle2 = i * (Math.PI * 2 / FX3.burstSparks) + 0.3;
+          const r = 14 + age * 7;
+          sprite(ctx, fx2.spark, ox + Math.cos(angle2) * r, oy - 4 + Math.sin(angle2) * r * 0.7, 16, base * burst);
+        }
+      }
+      const trail = trailAlpha(age);
+      for (let i = -1; trail > 0 && i <= 1; i++) {
+        sprite(ctx, fx2.streak, ox + i * 12, oy - 34 - age * 9, 14, base * trail * (i ? 0.55 : 0.9), 0, 76);
+      }
+    }
+  }
+  const boss = (_b = world.arena) == null ? void 0 : _b.boss;
+  if ((boss == null ? void 0 : boss.id) === "ring_beast" && !boss.exited) {
+    const shots = boss.projectiles;
+    const trails = shots.length <= 6;
+    for (let i = 0; i < shots.length && i < FX3.maxShotGlows; i++) {
+      const shot = shots[i];
+      const x = tween(shot.px, shot.x, alpha) * SX, y = (tween(shot.py, shot.y, alpha) - camera) * SY;
+      sprite(ctx, fx2.halo[1], x, y, 46, base * 0.6);
+      if (trails) sprite(ctx, fx2.mote, x - (shot.x - shot.px) * SX * 1.6, y - (shot.y - shot.py) * SY * 1.6, 12, base * 0.55);
+    }
+  }
+  ctx.restore();
+}
+function drawPortalFrontFx(ctx, fx2, portals, world, camera, alpha) {
+  var _a;
+  const t = world.tick + alpha;
+  const { width, height } = objectBox(0);
+  const halfW = width * SX / 2;
+  const halfH = height * SY / 2;
+  ctx.save();
+  const base = ctx.globalAlpha;
+  for (const pair of portals.pairs) {
+    if (pair.entry.consumed || pair.exit.consumed) continue;
+    const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
+    const ox = Math.max(36, Math.min(DESIGN_WIDTH - 36, tween(pair.exit.px, pair.exit.x, alpha) * SX + halfW));
+    const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
+    if (ey >= 0 && ey <= DESIGN_HEIGHT && oy < 0) {
+      const y = 34 + Math.sin(t * 0.25) * 4;
+      const climb = t * 0.08 % 1;
+      sprite(ctx, fx2.halo[pair.color], ox, y, 70, base * 0.55);
+      sprite(ctx, fx2.arrow[pair.color], ox, y, 40, base);
+      sprite(ctx, fx2.arrow[pair.color], ox, y - 10 - climb * 12, 30, base * 0.6 * (1 - climb));
+    }
+  }
+  const boss = (_a = world.arena) == null ? void 0 : _a.boss;
+  if ((boss == null ? void 0 : boss.id) === "ring_beast" && !boss.exited) {
+    const ringBoss = boss;
+    const bx = tween(boss.px, boss.x, alpha) * SX;
+    const by = (tween(boss.py, boss.y, alpha) - camera) * SY;
+    const tele = ringBoss.portalTelegraph;
+    if (tele) {
+      const grow = telegraphGrowth(tele.remaining, tele.total);
+      const ex = tele.entry.x * SX + halfW, ey = (tele.entry.y - camera) * SY + halfH;
+      const ox = tele.exitX * SX + halfW, oy = (tele.exitY - camera) * SY + halfH;
+      for (const [x, y] of [[ex, ey], [ox, oy]]) {
+        sprite(ctx, fx2.shadow, x, y + 6, 70 + 30 * grow, base * (0.3 + 0.45 * grow), 0, 22 + 10 * grow);
+      }
+      sprite(ctx, fx2.swirl[tele.color], ex, ey - 6, 50 + 30 * grow, base * 0.6 * grow, t * FX3.swirlSpin);
+      sprite(ctx, fx2.ring[tele.color], ox, oy - 4, 96 - 52 * grow, base * (0.25 + 0.6 * grow));
+    }
+    const sw = ringBoss.shockwaveTelegraph;
+    if (sw) {
+      const ratio = 1 - sw.remaining / sw.total;
+      const radius = 56 + ratio * 38;
+      sprite(ctx, fx2.ring[1], bx, by, radius * 2.5, base * (0.45 + 0.4 * Math.sin(world.tick * 0.8) ** 2));
+      for (const side of [-1, 1]) {
+        const a = sw.gapAngle + side * sw.gapHalfAngle;
+        sprite(ctx, fx2.spark, bx + Math.cos(a) * radius, by + Math.sin(a) * radius, 20, base);
+      }
+      ctx.globalAlpha = base;
+      ctx.strokeStyle = PORTAL.colors[0];
+      ctx.lineWidth = 5;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(bx, by, radius, sw.gapAngle - sw.gapHalfAngle, sw.gapAngle + sw.gapHalfAngle);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const phase = ringBoss.phaseNumber;
+    const phaseAge = ringBoss.phaseGrace > 0 ? FX3.phaseTicks - ringBoss.phaseGrace + alpha : -1;
+    const burst = phase > 0 ? phaseRingAlpha(phaseAge) : 0;
+    if (burst > 0) {
+      const color = (phase - 1) % 3;
+      sprite(ctx, fx2.ring[color], bx, by, phaseRingRadius(phaseAge) * 2, base * burst);
+      for (let i = 0; i < 8; i++) {
+        const angle2 = i * Math.PI / 4 + phaseAge * 0.04;
+        const r = 30 + phaseAge * 6;
+        sprite(ctx, fx2.spark, bx + Math.cos(angle2) * r, by + Math.sin(angle2) * r, 18, base * burst);
+      }
+      const flash = portals.flash ? 0 : phaseFlashAlpha(phaseAge);
+      if (flash > 0) {
+        ctx.globalAlpha = base * flash;
+        ctx.fillStyle = PORTAL.colors[color];
+        ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+      }
+    }
+  }
+  ctx.restore();
+  if (portals.flash) {
+    const flashAlpha = portalFlashAlpha(portals.flash.remaining);
+    if (flashAlpha > 0) {
+      ctx.save();
+      ctx.globalAlpha *= flashAlpha;
+      ctx.fillStyle = PORTAL.colors[portals.flash.color];
+      ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+      ctx.restore();
+    }
+  }
+}
+
+// data/boss_anim.json
+var boss_anim_default = { version: 1, units: "\u539F\u7248 240\xD7320 \u5C4F\u5E55\u50CF\u7D20\uFF1B\u539F\u70B9=Boss \u4F4D\u7F6E\uFF1By \u5411\u4E0B\uFF1Bsteps=[\u5E27\u53F7, \u505C\u7559\u6E38\u620F\u5E27\u6570]", scale_to_design: 3.2, bosses: { dandelion: { cls: "s", dat: "boss0", notes: "s.java\uFF1A\u53EA\u6709\u4E0A\u5347\u6001 5/6 \u78B0 body \u624D\u6263\u8840\uFF1Bhurt \u6301\u7EED 20 \u5E27\u540E\u56DE idle\uFF1B\u8840\u91CF\u22640 \u65F6\u4FDD\u6301 hurt \u52A8\u4F5C\u5411\u4E0A\u98D8\u51FA\uFF08y\u22121/\u5E27\uFF09\u3002", frames: [{ bounds: [-35, -54, 70, 54], boxes: [[[-19, -45, 38, 41]]] }, { bounds: [-29, -54, 58, 54], boxes: [[[-19, -47, 38, 43]]] }, { bounds: [-35, -54, 70, 54], boxes: [[[-19, -48, 38, 45]]] }, { bounds: [-29, -54, 58, 54], boxes: [[[-20, -46, 40, 42]]] }, { bounds: [-37, -54, 73, 54], boxes: [] }, { bounds: [-38, -54, 76, 54], boxes: [] }], actions: { idle: { index: 0, loop: true, steps: [[0, 1], [1, 1], [2, 1], [3, 1]] }, hurt: { index: 1, loop: true, steps: [[4, 1], [5, 1]] } }, groups: { "0": "body" } }, lantern_owl: { cls: "r", dat: "boss1", notes: "r.java\uFF1A0=\u5DE1\u822A\u5230\u4E0B\u4E00\u89D2\uFF0C1=\u5728\u89D2\u4E0A\u8FDE\u53D1\u5F39\uFF08\u6BCF 6 \u5E27 1 \u9897\uFF0C\u5171 3\u20136 \u9897\uFF0C\u6301\u7EED 32 \u5E27\uFF09\uFF0C2=\u53D7\u51FB 32 \u5E27\uFF08i.java\uFF09\u540E\u6062\u590D\u539F\u52A8\u4F5C\uFF1B\u6B7B\u4EA1\u4E5F\u7528 2\u3002\u539F\u7248 attack \u5E27\u5F15\u7528\u7684 boss1_1/boss1_2.png \u4E0D\u5B58\u5728\uFF0C\u84C4\u529B\u5149\u6548\u4ECE\u672A\u663E\u793A\uFF0C\u53EF\u9009\u505A\u3002", frames: [{ bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-25, -53, 51, 54], boxes: [] }, { bounds: [-28, -53, 55, 53], boxes: [] }], actions: { move: { index: 0, loop: true, steps: [[0, 2], [1, 2]] }, attack: { index: 1, loop: true, steps: [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2]] }, hurt: { index: 2, loop: true, steps: [[8, 2], [9, 2]] } }, groups: { "0": "body" } }, lotus_bell: { cls: "p", dat: "boss2_0", notes: "p.java\uFF1A\u72B6\u6001 1 \u505C 20 \u5E27\u540E\u8FDB\u72B6\u6001 2\uFF1B\u72B6\u6001 2 \u6309\u5E8F\u5217 [0,3,0,3,1,2,1,2] \u4F9D\u6B21\u653E\uFF1A\u672C\u4F53\u52A8\u4F5C 2+k\u3001\u53E0\u52A0\u5C42\u52A8\u4F5C k\uFF08\u4E0D\u5FAA\u73AF\uFF09\uFF0C\u53E0\u52A0\u5C42\u64AD\u5230\u7B2C 8 \u6B65\u6362\u4E0B\u4E00\u4E2A\u3002\u53EA\u5728\u72B6\u6001 2 \u5224\u672C\u4F53 body\uFF1B\u53E0\u52A0\u5C42\u4E24\u7EC4\u6846\u90FD\u4F24\u73A9\u5BB6\u3002", frames: [{ bounds: [-74, -181, 147, 179], boxes: [[[-44, -176, 84, 41]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -179, 146, 177], boxes: [] }, { bounds: [-73, -179, 146, 177], boxes: [] }], actions: { sleep: { index: 0, loop: true, steps: [[0, 1]] }, wake: { index: 1, loop: true, steps: [[1, 21]] }, attack_a: { index: 2, loop: true, steps: [[10, 2], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 1], [18, 2]] }, attack_b: { index: 3, loop: true, steps: [[28, 2], [29, 1], [30, 1], [31, 1], [32, 1], [33, 1], [34, 1], [35, 1], [36, 2]] }, attack_c: { index: 4, loop: true, steps: [[46, 2], [47, 1], [48, 1], [49, 1], [50, 1], [51, 1], [52, 1], [53, 1], [54, 2]] }, attack_d: { index: 5, loop: true, steps: [[64, 2], [65, 1], [66, 1], [67, 1], [68, 1], [69, 1], [70, 1], [71, 1], [72, 2]] }, hurt: { index: 6, loop: true, steps: [[73, 2], [74, 2]] } }, groups: { "0": "body" }, overlay: { dat: "boss2_1", frames: [{ bounds: null, boxes: [] }, { bounds: [-8, -92, 18, 28], boxes: [[[-8, -92, 18, 28]]] }, { bounds: [-8, -92, 18, 60], boxes: [[[-8, -92, 18, 60]]] }, { bounds: [-8, -92, 18, 92], boxes: [[[-8, -92, 18, 92]]] }, { bounds: [-8, -92, 18, 124], boxes: [[[-8, -92, 18, 124]]] }, { bounds: [-8, -92, 18, 92], boxes: [[[-8, -92, 18, 92]]] }, { bounds: [-8, -92, 18, 60], boxes: [[[-8, -92, 18, 60]]] }, { bounds: [-8, -92, 18, 38], boxes: [] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-7, -92, 34, 35], boxes: [[[-7, -92, 16, 16], [3, -82, 14, 16], [11, -75, 16, 18]]] }, { bounds: [-7, -92, 58, 59], boxes: [[[-7, -92, 14, 15], [1, -83, 16, 15], [11, -74, 16, 17], [19, -66, 16, 17], [29, -57, 15, 18], [35, -49, 16, 16]]] }, { bounds: [-7, -92, 81, 82], boxes: [[[-7, -92, 17, 17], [1, -84, 16, 17], [10, -75, 16, 17], [17, -67, 17, 16], [26, -58, 17, 16], [34, -51, 16, 17], [43, -42, 16, 17], [50, -34, 17, 16], [59, -25, 15, 15]]] }, { bounds: [-7, -92, 94, 95], boxes: [[[-7, -92, 17, 18], [2, -83, 17, 18], [10, -74, 18, 17], [19, -65, 18, 18], [28, -57, 17, 18], [37, -47, 18, 17], [45, -39, 18, 17], [55, -30, 17, 18], [63, -22, 17, 18], [72, -12, 15, 15]]] }, { bounds: [-7, -92, 81, 82], boxes: [[[-7, -92, 17, 17], [1, -84, 16, 17], [10, -75, 16, 17], [17, -67, 17, 16], [26, -58, 17, 16], [34, -51, 16, 17], [43, -42, 16, 17], [50, -34, 17, 16], [59, -25, 15, 15]]] }, { bounds: [-7, -92, 58, 59], boxes: [[[-7, -92, 14, 15], [1, -83, 16, 15], [11, -74, 16, 17], [19, -66, 16, 17], [29, -57, 15, 18], [35, -49, 16, 16]]] }, { bounds: [-7, -92, 34, 35], boxes: [[[-7, -92, 16, 16], [3, -82, 14, 16], [11, -75, 16, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-1, -94, 38, 18], boxes: [[[-1, -94, 38, 18]]] }, { bounds: [-7, -94, 60, 18], boxes: [[[-7, -94, 60, 18]]] }, { bounds: [-7, -94, 92, 18], boxes: [[[-7, -94, 92, 18]]] }, { bounds: [-7, -94, 124, 18], boxes: [[[-7, -94, 124, 18]]] }, { bounds: [-7, -94, 92, 18], boxes: [[[-7, -94, 92, 18]]] }, { bounds: [-7, -94, 60, 18], boxes: [[[-7, -94, 60, 18]]] }, { bounds: [-1, -94, 38, 18], boxes: [[[-1, -94, 38, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-6, -113, 35, 36], boxes: [[[12, -113, 17, 18], [4, -105, 18, 17], [-6, -95, 16, 18]]] }, { bounds: [-6, -136, 58, 59], boxes: [[[35, -136, 17, 17], [27, -128, 18, 17], [18, -119, 18, 17], [10, -111, 18, 17], [1, -102, 19, 16], [-6, -94, 18, 17]]] }, { bounds: [-6, -159, 81, 82], boxes: [[[58, -159, 17, 17], [50, -151, 18, 17], [41, -142, 18, 17], [33, -134, 18, 17], [24, -125, 19, 16], [16, -117, 19, 16], [8, -109, 19, 16], [0, -101, 19, 16], [-6, -93, 16, 16]]] }, { bounds: [-6, -173, 95, 96], boxes: [[[72, -173, 17, 17], [64, -165, 18, 17], [55, -156, 17, 17], [47, -148, 17, 18], [38, -139, 17, 18], [29, -130, 18, 18], [20, -121, 19, 16], [11, -112, 20, 15], [3, -105, 21, 15], [-6, -95, 19, 18]]] }, { bounds: [-6, -159, 81, 82], boxes: [[[58, -159, 17, 17], [50, -151, 18, 17], [41, -142, 18, 17], [33, -134, 18, 17], [24, -125, 19, 16], [16, -117, 19, 16], [8, -109, 19, 16], [0, -101, 19, 16], [-6, -93, 16, 16]]] }, { bounds: [-6, -136, 58, 59], boxes: [[[35, -136, 17, 17], [27, -128, 18, 17], [18, -119, 18, 17], [10, -111, 18, 17], [1, -102, 19, 16], [-6, -94, 18, 17]]] }, { bounds: [-6, -113, 35, 36], boxes: [[[12, -113, 17, 18], [4, -105, 18, 17], [-6, -95, 16, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-8, -121, 18, 38], boxes: [[[-8, -121, 18, 38]]] }, { bounds: [-8, -138, 18, 60], boxes: [[[-8, -138, 18, 60]]] }, { bounds: [-8, -170, 18, 92], boxes: [[[-8, -170, 18, 92]]] }, { bounds: [-8, -202, 18, 124], boxes: [[[-8, -203, 18, 125]]] }, { bounds: [-8, -170, 18, 92], boxes: [[[-8, -170, 18, 92]]] }, { bounds: [-8, -138, 18, 60], boxes: [[[-8, -138, 18, 60]]] }, { bounds: [-8, -121, 18, 38], boxes: [[[-8, -121, 18, 38]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-26, -113, 35, 36], boxes: [[[-26, -113, 16, 18], [-18, -105, 17, 18], [-10, -96, 19, 19]]] }, { bounds: [-49, -136, 58, 59], boxes: [[[-49, -136, 18, 19], [-38, -126, 17, 19], [-28, -116, 18, 20], [-17, -104, 17, 18], [-7, -94, 16, 17]]] }, { bounds: [-72, -159, 81, 82], boxes: [[[-72, -159, 19, 20], [-60, -147, 19, 19], [-48, -135, 18, 20], [-37, -124, 18, 19], [-26, -112, 19, 18], [-13, -101, 15, 18], [-7, -93, 16, 16]]] }, { bounds: [-85, -172, 94, 95], boxes: [[[-85, -172, 17, 18], [-76, -163, 18, 19], [-65, -152, 18, 19], [-55, -141, 19, 18], [-43, -130, 18, 18], [-33, -119, 19, 18], [-21, -108, 18, 19], [-9, -95, 18, 18]]] }, { bounds: [-72, -159, 81, 82], boxes: [[[-72, -159, 19, 20], [-60, -147, 19, 19], [-48, -135, 18, 20], [-37, -124, 18, 19], [-26, -112, 19, 18], [-13, -101, 15, 18], [-7, -93, 16, 16]]] }, { bounds: [-49, -136, 58, 59], boxes: [[[-49, -136, 18, 19], [-38, -126, 17, 19], [-28, -116, 18, 20], [-17, -104, 17, 18], [-7, -94, 16, 17]]] }, { bounds: [-26, -113, 35, 36], boxes: [[[-26, -113, 16, 18], [-18, -105, 17, 18], [-10, -96, 19, 19]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-43, -94, 46, 18], boxes: [[[-43, -94, 46, 18]]] }, { bounds: [-51, -94, 60, 18], boxes: [[[-51, -94, 60, 18]]] }, { bounds: [-82, -94, 91, 18], boxes: [[[-82, -94, 91, 18]]] }, { bounds: [-110, -94, 123, 18], boxes: [[[-110, -94, 123, 18]]] }, { bounds: [-82, -94, 91, 18], boxes: [[[-82, -94, 91, 18]]] }, { bounds: [-51, -94, 60, 18], boxes: [[[-51, -94, 60, 18]]] }, { bounds: [-43, -94, 46, 18], boxes: [[[-43, -94, 46, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-25, -93, 35, 36], boxes: [[[-7, -93, 17, 17], [-15, -85, 18, 17], [-25, -76, 18, 19]]] }, { bounds: [-48, -93, 58, 59], boxes: [[[-8, -93, 18, 18], [-19, -82, 18, 19], [-28, -73, 19, 18], [-38, -63, 20, 17], [-48, -52, 17, 18]]] }, { bounds: [-71, -93, 81, 82], boxes: [[[-9, -93, 19, 18], [-20, -81, 20, 17], [-30, -71, 19, 18], [-41, -61, 20, 18], [-53, -49, 19, 19], [-65, -37, 20, 18], [-71, -29, 17, 18]]] }, { bounds: [-84, -93, 94, 95], boxes: [[[-9, -93, 19, 18], [-20, -82, 19, 19], [-30, -71, 19, 18], [-42, -60, 20, 19], [-52, -49, 19, 18], [-64, -38, 20, 18], [-74, -27, 19, 18], [-84, -17, 17, 19]]] }, { bounds: [-71, -93, 81, 82], boxes: [[[-9, -93, 19, 18], [-20, -81, 20, 17], [-30, -71, 19, 18], [-41, -61, 20, 18], [-53, -49, 19, 19], [-65, -37, 20, 18], [-71, -29, 17, 18]]] }, { bounds: [-48, -93, 58, 59], boxes: [[[-8, -93, 18, 18], [-19, -82, 18, 19], [-28, -73, 19, 18], [-38, -63, 20, 17], [-48, -52, 17, 18]]] }, { bounds: [-25, -93, 35, 36], boxes: [[[-7, -93, 17, 17], [-15, -85, 18, 17], [-25, -76, 18, 19]]] }, { bounds: null, boxes: [] }], actions: { whip_down_right: { index: 0, loop: false, steps: [[9, 2], [10, 1], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 2]] }, whip_up_right: { index: 1, loop: false, steps: [[27, 2], [28, 1], [29, 1], [30, 1], [31, 1], [32, 1], [33, 1], [34, 1], [35, 2]] }, whip_up_left: { index: 2, loop: false, steps: [[45, 2], [46, 1], [47, 1], [48, 1], [49, 1], [50, 1], [51, 1], [52, 1], [53, 2]] }, whip_down_left: { index: 3, loop: false, steps: [[63, 2], [64, 1], [65, 1], [66, 1], [67, 1], [68, 1], [69, 1], [70, 1], [71, 2]] } }, groups: { "0": "hazard", "1": "hazard" } } }, conch: { cls: "o", dat: "boss3", notes: "o.java\uFF1Aintro \u64AD\u5B8C\u8FDB\u653B\u51FB\uFF1B\u653B\u51FB a/b \u4EA4\u66FF\uFF08\u6BCF\u6B21\u53D7\u51FB\u540E\u4E5F\u6362\u8FB9\uFF09\uFF1Bbody \u88AB\u4E0A\u5347\u6001\u649E\u5230\u6263\u8840\u5E76\u5728\u73A9\u5BB6\u4F4D\u7F6E\u653E 4 \u5E27\u649E\u51FB\u7279\u6548\uFF1B\u78B0\u5230 hazard \u7EC4 1/2 \u53D7\u4F24\u3002hurt \u4E5F\u7528\u4E8E\u6B7B\u4EA1\uFF08\u64AD 32 \u5E27\u540E\u8FC7\u5173\uFF09\u3002", frames: [{ bounds: [-106, -116, 288, 126], boxes: [] }, { bounds: [-106, -116, 236, 126], boxes: [] }, { bounds: [-106, -116, 192, 126], boxes: [] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 44, 47]]] }, { bounds: [-106, -116, 153, 148], boxes: [[[-32, -108, 62, 22]], [], [[-74, -16, 57, 47]]] }, { bounds: [-106, -116, 153, 162], boxes: [[[-32, -108, 62, 22]], [], [[-52, -2, 60, 47]]] }, { bounds: [-106, -116, 153, 181], boxes: [[[-32, -108, 62, 22]], [], [[-28, 17, 60, 47]]] }, { bounds: [-106, -116, 153, 204], boxes: [[[-32, -108, 62, 22]], [], [[-15, 39, 50, 38]]] }, { bounds: [-106, -116, 153, 181], boxes: [[[-32, -108, 62, 22]], [[-28, 17, 60, 47]], []] }, { bounds: [-106, -116, 153, 162], boxes: [[[-32, -108, 62, 22]], [[-52, -2, 60, 47]], []] }, { bounds: [-106, -116, 153, 148], boxes: [[[-32, -108, 62, 22]], [[-78, -16, 61, 47]], []] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 43, 47]]] }, { bounds: [-131, -138, 178, 148], boxes: [[[-31, -108, 61, 22]], [], [[-128, -137, 33, 48]]] }, { bounds: [-143, -149, 190, 159], boxes: [[[-31, -108, 61, 22]], [], [[-143, -149, 41, 59]]] }, { bounds: [-151, -156, 198, 166], boxes: [[[-31, -108, 61, 22]], [], [[-151, -156, 40, 59]]] }, { bounds: [-166, -170, 213, 180], boxes: [[[-31, -108, 61, 22]], [], [[-166, -170, 40, 59]]] }, { bounds: [-173, -165, 220, 175], boxes: [[[-31, -108, 61, 22]], [], [[-159, -164, 26, 41]]] }, { bounds: [-166, -170, 213, 180], boxes: [[[-31, -108, 61, 22]], [[-166, -170, 41, 60]], []] }, { bounds: [-151, -156, 198, 166], boxes: [[[-31, -108, 61, 22]], [[-151, -156, 41, 59]], []] }, { bounds: [-143, -149, 190, 159], boxes: [[[-31, -108, 61, 22]], [[-143, -149, 41, 59]], []] }, { bounds: [-131, -138, 178, 148], boxes: [[[-31, -108, 61, 22]], [[-129, -138, 34, 49]], []] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 43, 47]]] }, { bounds: [-106, -116, 152, 126], boxes: [] }, { bounds: [-106, -116, 152, 126], boxes: [] }, { bounds: [-106, -116, 153, 181], boxes: [[[-32, -108, 62, 22]], [[-28, 17, 60, 47]], []] }, { bounds: [-106, -116, 153, 162], boxes: [[[-32, -108, 62, 22]], [[-52, -2, 60, 47]], []] }, { bounds: [-106, -116, 153, 148], boxes: [[[-32, -108, 62, 22]], [[-78, -16, 61, 47]], []] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 43, 47]]] }, { bounds: [-166, -170, 213, 180], boxes: [[[-31, -108, 61, 22]], [[-166, -170, 41, 60]], []] }, { bounds: [-151, -156, 198, 166], boxes: [[[-31, -108, 61, 22]], [[-151, -156, 41, 59]], []] }, { bounds: [-143, -149, 190, 159], boxes: [[[-31, -108, 61, 22]], [[-143, -149, 41, 59]], []] }, { bounds: [-131, -138, 178, 148], boxes: [[[-31, -108, 61, 22]], [[-129, -138, 34, 49]], []] }], actions: { intro: { index: 0, loop: false, steps: [[0, 2], [1, 2], [2, 2], [3, 2]] }, attack_a: { index: 1, loop: false, steps: [[4, 3], [5, 3], [6, 3], [7, 3], [8, 3], [9, 3], [10, 3], [11, 3], [4, 3], [5, 3], [6, 3], [7, 3], [24, 3], [25, 3], [26, 3], [27, 3]] }, attack_b: { index: 2, loop: false, steps: [[12, 3], [13, 3], [14, 3], [15, 3], [16, 3], [17, 3], [18, 3], [19, 3], [20, 3], [12, 3], [13, 3], [14, 3], [15, 3], [16, 3], [28, 3], [29, 3], [30, 3], [31, 3]] }, hurt: { index: 3, loop: true, steps: [[22, 2], [23, 2]] } }, groups: { "0": "body", "1": "hazard", "2": "hazard" } }, gloom_cloud: { cls: "m", dat: "boss4", notes: "m.java\uFF1A\u5728 (32,48)/(96,48) \u95F4\u5F80\u8FD4\uFF0C\u968F\u673A\u505C 32\u201380 \u5E27\u540E attack 16 \u5E27\uFF1B\u53EA\u5728\u72B6\u6001 1/2 \u5224 body\u3002", frames: [{ bounds: [-35, -45, 78, 67], boxes: [[[-27, -41, 39, 40]]] }, { bounds: [-35, -46, 78, 68], boxes: [[[-27, -42, 38, 41]]] }, { bounds: [-35, -44, 78, 66], boxes: [] }, { bounds: [-35, -44, 78, 66], boxes: [] }], actions: { idle: { index: 0, loop: true, steps: [[0, 1]] }, attack: { index: 1, loop: true, steps: [[1, 1]] }, hurt: { index: 2, loop: true, steps: [[2, 2], [3, 2]] } }, groups: { "0": "body" } }, bubble_whale: { cls: "w", dat: "boss5", notes: "w.java\uFF1Arest \u5E27\u6CA1\u6709\u5224\u5B9A\u6846\uFF08\u4F11\u606F\u65F6\u78B0\u4E0D\u5230\u3001\u4E5F\u6253\u4E0D\u5230\uFF09\uFF1B\u83F1\u5F62\u5DE1\u822A\u65F6\u7528 move\uFF08\u6709\u6846\uFF09\uFF0C\u8D77\u70B9\u4E0E\u56DE\u5230\u9876\u90E8\u5404\u653E 3 \u53D1\u5F39\uFF1B\u56DE\u5230\u8D77\u70B9\u540E rest 48 \u5E27\u3002", frames: [{ bounds: [-35, -87, 70, 87], boxes: [] }, { bounds: [-35, -86, 70, 83], boxes: [[[-31, -82, 61, 74]]] }, { bounds: [-35, -87, 70, 87], boxes: [[[-28, -87, 56, 80]]] }, { bounds: [-35, -87, 70, 87], boxes: [] }, { bounds: [-35, -86, 70, 86], boxes: [] }], actions: { rest: { index: 0, loop: true, steps: [[0, 1]] }, move: { index: 1, loop: true, steps: [[1, 3], [2, 3]] }, hurt: { index: 2, loop: true, steps: [[3, 3], [4, 3]] } }, groups: { "0": "body" } }, hourglass_camel: { cls: "v", dat: "boss6", notes: "v.java\uFF1Ay=32 \u5728 x=32/96 \u95F4\u5F80\u8FD4\uFF0C\u6BCF 80 \u5E27\u8865 2 \u4E2A\u7C7B\u578B 16 \u5C0F\u602A\u3002", frames: [{ bounds: [-31, -60, 64, 83], boxes: [[[-14, -60, 29, 60]]] }, { bounds: [-29, -58, 61, 81], boxes: [[[-15, -60, 30, 60]]] }, { bounds: [-31, -57, 64, 80], boxes: [] }, { bounds: [-31, -57, 64, 80], boxes: [] }], actions: { idle: { index: 0, loop: true, steps: [[0, 2], [1, 2]] }, hurt: { index: 1, loop: true, steps: [[2, 2], [3, 2]] } }, groups: { "0": "body" } }, storm_king: { cls: "u", dat: "boss7", notes: "u.java \u7EE7\u627F r\uFF1A\u540C\u5495\u565C\u7684\u65B9\u5F62\u5DE1\u822A\u4E0E\u8FDE\u53D1\u5F39\uFF0C\u53E6\u6BCF 160 \u5E27\u8865 2 \u4E2A\u7C7B\u578B 11 \u5C0F\u602A\u3002body \u7EC4\u6709\u4E24\u4E2A\u6846\uFF08\u5934\uFF0B\u8EAB\uFF09\u3002\u539F\u7248 attack \u5E27\u5F15\u7528\u7684 boss7_1.png \u4E0D\u5B58\u5728\uFF0C\u4ECE\u672A\u663E\u793A\u3002", frames: [{ bounds: [-20, -55, 40, 55], boxes: [[[-13, -50, 27, 31], [-6, -19, 12, 18]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-12, -48, 25, 29], [-6, -19, 12, 18]]] }, { bounds: [-20, -55, 40, 55], boxes: [[[-13, -49, 26, 31], [-6, -18, 12, 18]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-12, -48, 25, 31], [-6, -17, 12, 17]]] }, { bounds: [-20, -55, 40, 55], boxes: [[[-12, -49, 28, 29], [-6, -20, 12, 19]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-13, -48, 28, 30], [-6, -18, 12, 18]]] }, { bounds: [-20, -55, 40, 55], boxes: [[[-13, -50, 26, 32], [-6, -18, 11, 18]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-14, -48, 31, 29], [-6, -19, 12, 18]]] }, { bounds: [-19, -52, 40, 52], boxes: [] }, { bounds: [-19, -52, 40, 52], boxes: [] }], actions: { move: { index: 0, loop: true, steps: [[0, 2], [1, 2]] }, attack: { index: 1, loop: true, steps: [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2]] }, hurt: { index: 2, loop: true, steps: [[8, 2], [9, 2]] } }, groups: { "0": "body" } } }, projectiles: { lightning_ball: { users: ["lantern_owl", "storm_king"], src: "j.java", frames: 3, ticks_per_frame: 1, size_px: [43, 43], hit: "\u4E2D\u5FC3 \xB120 \u50CF\u7D20", motion: "\u4ECE Boss \u4F4D\u7F6E\u5411\u5F53\u524D\u89D2\u5BF9\u5E94\u7684\u5C4F\u5916\u70B9\u76F4\u7EBF\u98DE\u884C\uFF0C\u901F\u5EA6 4/\u5E27\uFF08l.void_a(4096)\uFF09" }, heart_bubble: { users: ["bubble_whale"], src: "d.java", frames: 2, ticks_per_frame: 3, size_px: [35, 30], hit: "\u4E2D\u5FC3 \xB115 \u50CF\u7D20", motion: "\u6BCF\u6B21\u968F\u673A\u9009\u5C4F\u5185\u4E00\u70B9\u6162\u901F\u98D8\u53BB\uFF08\u901F\u5EA6\u7EA6 1.2/\u5E27\uFF09\uFF0C\u5230\u70B9\u518D\u6362\uFF0C\u5B58\u6D3B 64\u201396 \u5E27" }, impact: { users: ["conch"], src: "o.java c()", frames: 4, ticks_per_frame: 1, size_px: [113, 92], hit: "\u65E0\uFF08\u7EAF\u7279\u6548\uFF09", motion: "\u73A9\u5BB6\u649E\u4E2D\u6D77\u87BA\u65F6\u5728\u73A9\u5BB6\u4F4D\u7F6E\u64AD 4 \u5E27" } } };
+
+// minigame/src/core/boss/animation.ts
+var BOSS_DESIGN_SCALE = boss_anim_default.scale_to_design;
+var BOSS_PIXELS_X = ORIGINAL_WIDTH / VIEW;
+var BOSS_PIXELS_Y = ORIGINAL_HEIGHT / VIEW;
+var IMPACT_ANIMATION = boss_anim_default.projectiles.impact;
+var LIGHTNING_ANIMATION = boss_anim_default.projectiles.lightning_ball;
+var BUBBLE_ANIMATION = boss_anim_default.projectiles.heart_bubble;
+var SIDE_POSES = /* @__PURE__ */ new Map();
+function registerBossPoses(id, poses) {
+  SIDE_POSES.set(id, poses);
+}
+var BossAnimation = class _BossAnimation {
+  constructor(animation, firstAction) {
+    this.stepIndex = 0;
+    this.frameAge = 0;
+    this.done = false;
+    this.data = animation;
+    this.action = firstAction;
+  }
+  static body(id, action) {
+    const poses = id in boss_anim_default.bosses ? boss_anim_default.bosses[id] : SIDE_POSES.get(id);
+    if (!poses) throw new Error(`no poses: ${id}`);
+    return new _BossAnimation(poses, action);
+  }
+  static lotusVine(action) {
+    return new _BossAnimation(boss_anim_default.bosses.lotus_bell.overlay, action);
+  }
+  get frame() {
+    return this.data.actions[this.action].steps[this.stepIndex][0];
+  }
+  get duration() {
+    return this.data.actions[this.action].steps.reduce((sum, [, hold]) => sum + hold, 0);
+  }
+  get boxes() {
+    return this.data.frames[this.frame].boxes.flatMap((group, index) => {
+      const kind = this.data.groups[index];
+      if (kind !== "body" && kind !== "hazard") return [];
+      return group.map(([x, y, width, height]) => ({ kind, x, y, width, height }));
+    });
+  }
+  play(action) {
+    this.action = action;
+    this.stepIndex = this.frameAge = 0;
+    this.done = false;
+  }
+  holdLastFrame() {
+    this.stepIndex = this.data.actions[this.action].steps.length - 1;
+    this.frameAge = 0;
+    this.done = true;
+  }
+  // Each step is already in 60 ms ticks, including the source's extra hold tick.
+  tick(waitScale = 1) {
+    if (this.done) return;
+    const { steps, loop } = this.data.actions[this.action];
+    if (++this.frameAge < Math.trunc(steps[this.stepIndex][1] * waitScale)) return;
+    this.frameAge = 0;
+    if (this.stepIndex + 1 < steps.length) this.stepIndex++;
+    else if (loop) this.stepIndex = 0;
+    else this.done = true;
+  }
+};
 
 // minigame/src/core/effects.ts
 var screenX = (x) => Math.floor(x * ORIGINAL_WIDTH / VIEW);
@@ -897,96 +1254,6 @@ function collide(world, objects = world.objects, boxScale = 1) {
     }
   }
 }
-
-// data/boss_anim.json
-var boss_anim_default = { version: 1, units: "\u539F\u7248 240\xD7320 \u5C4F\u5E55\u50CF\u7D20\uFF1B\u539F\u70B9=Boss \u4F4D\u7F6E\uFF1By \u5411\u4E0B\uFF1Bsteps=[\u5E27\u53F7, \u505C\u7559\u6E38\u620F\u5E27\u6570]", scale_to_design: 3.2, bosses: { dandelion: { cls: "s", dat: "boss0", notes: "s.java\uFF1A\u53EA\u6709\u4E0A\u5347\u6001 5/6 \u78B0 body \u624D\u6263\u8840\uFF1Bhurt \u6301\u7EED 20 \u5E27\u540E\u56DE idle\uFF1B\u8840\u91CF\u22640 \u65F6\u4FDD\u6301 hurt \u52A8\u4F5C\u5411\u4E0A\u98D8\u51FA\uFF08y\u22121/\u5E27\uFF09\u3002", frames: [{ bounds: [-35, -54, 70, 54], boxes: [[[-19, -45, 38, 41]]] }, { bounds: [-29, -54, 58, 54], boxes: [[[-19, -47, 38, 43]]] }, { bounds: [-35, -54, 70, 54], boxes: [[[-19, -48, 38, 45]]] }, { bounds: [-29, -54, 58, 54], boxes: [[[-20, -46, 40, 42]]] }, { bounds: [-37, -54, 73, 54], boxes: [] }, { bounds: [-38, -54, 76, 54], boxes: [] }], actions: { idle: { index: 0, loop: true, steps: [[0, 1], [1, 1], [2, 1], [3, 1]] }, hurt: { index: 1, loop: true, steps: [[4, 1], [5, 1]] } }, groups: { "0": "body" } }, lantern_owl: { cls: "r", dat: "boss1", notes: "r.java\uFF1A0=\u5DE1\u822A\u5230\u4E0B\u4E00\u89D2\uFF0C1=\u5728\u89D2\u4E0A\u8FDE\u53D1\u5F39\uFF08\u6BCF 6 \u5E27 1 \u9897\uFF0C\u5171 3\u20136 \u9897\uFF0C\u6301\u7EED 32 \u5E27\uFF09\uFF0C2=\u53D7\u51FB 32 \u5E27\uFF08i.java\uFF09\u540E\u6062\u590D\u539F\u52A8\u4F5C\uFF1B\u6B7B\u4EA1\u4E5F\u7528 2\u3002\u539F\u7248 attack \u5E27\u5F15\u7528\u7684 boss1_1/boss1_2.png \u4E0D\u5B58\u5728\uFF0C\u84C4\u529B\u5149\u6548\u4ECE\u672A\u663E\u793A\uFF0C\u53EF\u9009\u505A\u3002", frames: [{ bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-25, -53, 51, 54], boxes: [] }, { bounds: [-28, -53, 55, 53], boxes: [] }], actions: { move: { index: 0, loop: true, steps: [[0, 2], [1, 2]] }, attack: { index: 1, loop: true, steps: [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2]] }, hurt: { index: 2, loop: true, steps: [[8, 2], [9, 2]] } }, groups: { "0": "body" } }, lotus_bell: { cls: "p", dat: "boss2_0", notes: "p.java\uFF1A\u72B6\u6001 1 \u505C 20 \u5E27\u540E\u8FDB\u72B6\u6001 2\uFF1B\u72B6\u6001 2 \u6309\u5E8F\u5217 [0,3,0,3,1,2,1,2] \u4F9D\u6B21\u653E\uFF1A\u672C\u4F53\u52A8\u4F5C 2+k\u3001\u53E0\u52A0\u5C42\u52A8\u4F5C k\uFF08\u4E0D\u5FAA\u73AF\uFF09\uFF0C\u53E0\u52A0\u5C42\u64AD\u5230\u7B2C 8 \u6B65\u6362\u4E0B\u4E00\u4E2A\u3002\u53EA\u5728\u72B6\u6001 2 \u5224\u672C\u4F53 body\uFF1B\u53E0\u52A0\u5C42\u4E24\u7EC4\u6846\u90FD\u4F24\u73A9\u5BB6\u3002", frames: [{ bounds: [-74, -181, 147, 179], boxes: [[[-44, -176, 84, 41]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -179, 146, 177], boxes: [] }, { bounds: [-73, -179, 146, 177], boxes: [] }], actions: { sleep: { index: 0, loop: true, steps: [[0, 1]] }, wake: { index: 1, loop: true, steps: [[1, 21]] }, attack_a: { index: 2, loop: true, steps: [[10, 2], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 1], [18, 2]] }, attack_b: { index: 3, loop: true, steps: [[28, 2], [29, 1], [30, 1], [31, 1], [32, 1], [33, 1], [34, 1], [35, 1], [36, 2]] }, attack_c: { index: 4, loop: true, steps: [[46, 2], [47, 1], [48, 1], [49, 1], [50, 1], [51, 1], [52, 1], [53, 1], [54, 2]] }, attack_d: { index: 5, loop: true, steps: [[64, 2], [65, 1], [66, 1], [67, 1], [68, 1], [69, 1], [70, 1], [71, 1], [72, 2]] }, hurt: { index: 6, loop: true, steps: [[73, 2], [74, 2]] } }, groups: { "0": "body" }, overlay: { dat: "boss2_1", frames: [{ bounds: null, boxes: [] }, { bounds: [-8, -92, 18, 28], boxes: [[[-8, -92, 18, 28]]] }, { bounds: [-8, -92, 18, 60], boxes: [[[-8, -92, 18, 60]]] }, { bounds: [-8, -92, 18, 92], boxes: [[[-8, -92, 18, 92]]] }, { bounds: [-8, -92, 18, 124], boxes: [[[-8, -92, 18, 124]]] }, { bounds: [-8, -92, 18, 92], boxes: [[[-8, -92, 18, 92]]] }, { bounds: [-8, -92, 18, 60], boxes: [[[-8, -92, 18, 60]]] }, { bounds: [-8, -92, 18, 38], boxes: [] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-7, -92, 34, 35], boxes: [[[-7, -92, 16, 16], [3, -82, 14, 16], [11, -75, 16, 18]]] }, { bounds: [-7, -92, 58, 59], boxes: [[[-7, -92, 14, 15], [1, -83, 16, 15], [11, -74, 16, 17], [19, -66, 16, 17], [29, -57, 15, 18], [35, -49, 16, 16]]] }, { bounds: [-7, -92, 81, 82], boxes: [[[-7, -92, 17, 17], [1, -84, 16, 17], [10, -75, 16, 17], [17, -67, 17, 16], [26, -58, 17, 16], [34, -51, 16, 17], [43, -42, 16, 17], [50, -34, 17, 16], [59, -25, 15, 15]]] }, { bounds: [-7, -92, 94, 95], boxes: [[[-7, -92, 17, 18], [2, -83, 17, 18], [10, -74, 18, 17], [19, -65, 18, 18], [28, -57, 17, 18], [37, -47, 18, 17], [45, -39, 18, 17], [55, -30, 17, 18], [63, -22, 17, 18], [72, -12, 15, 15]]] }, { bounds: [-7, -92, 81, 82], boxes: [[[-7, -92, 17, 17], [1, -84, 16, 17], [10, -75, 16, 17], [17, -67, 17, 16], [26, -58, 17, 16], [34, -51, 16, 17], [43, -42, 16, 17], [50, -34, 17, 16], [59, -25, 15, 15]]] }, { bounds: [-7, -92, 58, 59], boxes: [[[-7, -92, 14, 15], [1, -83, 16, 15], [11, -74, 16, 17], [19, -66, 16, 17], [29, -57, 15, 18], [35, -49, 16, 16]]] }, { bounds: [-7, -92, 34, 35], boxes: [[[-7, -92, 16, 16], [3, -82, 14, 16], [11, -75, 16, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-1, -94, 38, 18], boxes: [[[-1, -94, 38, 18]]] }, { bounds: [-7, -94, 60, 18], boxes: [[[-7, -94, 60, 18]]] }, { bounds: [-7, -94, 92, 18], boxes: [[[-7, -94, 92, 18]]] }, { bounds: [-7, -94, 124, 18], boxes: [[[-7, -94, 124, 18]]] }, { bounds: [-7, -94, 92, 18], boxes: [[[-7, -94, 92, 18]]] }, { bounds: [-7, -94, 60, 18], boxes: [[[-7, -94, 60, 18]]] }, { bounds: [-1, -94, 38, 18], boxes: [[[-1, -94, 38, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-6, -113, 35, 36], boxes: [[[12, -113, 17, 18], [4, -105, 18, 17], [-6, -95, 16, 18]]] }, { bounds: [-6, -136, 58, 59], boxes: [[[35, -136, 17, 17], [27, -128, 18, 17], [18, -119, 18, 17], [10, -111, 18, 17], [1, -102, 19, 16], [-6, -94, 18, 17]]] }, { bounds: [-6, -159, 81, 82], boxes: [[[58, -159, 17, 17], [50, -151, 18, 17], [41, -142, 18, 17], [33, -134, 18, 17], [24, -125, 19, 16], [16, -117, 19, 16], [8, -109, 19, 16], [0, -101, 19, 16], [-6, -93, 16, 16]]] }, { bounds: [-6, -173, 95, 96], boxes: [[[72, -173, 17, 17], [64, -165, 18, 17], [55, -156, 17, 17], [47, -148, 17, 18], [38, -139, 17, 18], [29, -130, 18, 18], [20, -121, 19, 16], [11, -112, 20, 15], [3, -105, 21, 15], [-6, -95, 19, 18]]] }, { bounds: [-6, -159, 81, 82], boxes: [[[58, -159, 17, 17], [50, -151, 18, 17], [41, -142, 18, 17], [33, -134, 18, 17], [24, -125, 19, 16], [16, -117, 19, 16], [8, -109, 19, 16], [0, -101, 19, 16], [-6, -93, 16, 16]]] }, { bounds: [-6, -136, 58, 59], boxes: [[[35, -136, 17, 17], [27, -128, 18, 17], [18, -119, 18, 17], [10, -111, 18, 17], [1, -102, 19, 16], [-6, -94, 18, 17]]] }, { bounds: [-6, -113, 35, 36], boxes: [[[12, -113, 17, 18], [4, -105, 18, 17], [-6, -95, 16, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-8, -121, 18, 38], boxes: [[[-8, -121, 18, 38]]] }, { bounds: [-8, -138, 18, 60], boxes: [[[-8, -138, 18, 60]]] }, { bounds: [-8, -170, 18, 92], boxes: [[[-8, -170, 18, 92]]] }, { bounds: [-8, -202, 18, 124], boxes: [[[-8, -203, 18, 125]]] }, { bounds: [-8, -170, 18, 92], boxes: [[[-8, -170, 18, 92]]] }, { bounds: [-8, -138, 18, 60], boxes: [[[-8, -138, 18, 60]]] }, { bounds: [-8, -121, 18, 38], boxes: [[[-8, -121, 18, 38]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-26, -113, 35, 36], boxes: [[[-26, -113, 16, 18], [-18, -105, 17, 18], [-10, -96, 19, 19]]] }, { bounds: [-49, -136, 58, 59], boxes: [[[-49, -136, 18, 19], [-38, -126, 17, 19], [-28, -116, 18, 20], [-17, -104, 17, 18], [-7, -94, 16, 17]]] }, { bounds: [-72, -159, 81, 82], boxes: [[[-72, -159, 19, 20], [-60, -147, 19, 19], [-48, -135, 18, 20], [-37, -124, 18, 19], [-26, -112, 19, 18], [-13, -101, 15, 18], [-7, -93, 16, 16]]] }, { bounds: [-85, -172, 94, 95], boxes: [[[-85, -172, 17, 18], [-76, -163, 18, 19], [-65, -152, 18, 19], [-55, -141, 19, 18], [-43, -130, 18, 18], [-33, -119, 19, 18], [-21, -108, 18, 19], [-9, -95, 18, 18]]] }, { bounds: [-72, -159, 81, 82], boxes: [[[-72, -159, 19, 20], [-60, -147, 19, 19], [-48, -135, 18, 20], [-37, -124, 18, 19], [-26, -112, 19, 18], [-13, -101, 15, 18], [-7, -93, 16, 16]]] }, { bounds: [-49, -136, 58, 59], boxes: [[[-49, -136, 18, 19], [-38, -126, 17, 19], [-28, -116, 18, 20], [-17, -104, 17, 18], [-7, -94, 16, 17]]] }, { bounds: [-26, -113, 35, 36], boxes: [[[-26, -113, 16, 18], [-18, -105, 17, 18], [-10, -96, 19, 19]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-43, -94, 46, 18], boxes: [[[-43, -94, 46, 18]]] }, { bounds: [-51, -94, 60, 18], boxes: [[[-51, -94, 60, 18]]] }, { bounds: [-82, -94, 91, 18], boxes: [[[-82, -94, 91, 18]]] }, { bounds: [-110, -94, 123, 18], boxes: [[[-110, -94, 123, 18]]] }, { bounds: [-82, -94, 91, 18], boxes: [[[-82, -94, 91, 18]]] }, { bounds: [-51, -94, 60, 18], boxes: [[[-51, -94, 60, 18]]] }, { bounds: [-43, -94, 46, 18], boxes: [[[-43, -94, 46, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-25, -93, 35, 36], boxes: [[[-7, -93, 17, 17], [-15, -85, 18, 17], [-25, -76, 18, 19]]] }, { bounds: [-48, -93, 58, 59], boxes: [[[-8, -93, 18, 18], [-19, -82, 18, 19], [-28, -73, 19, 18], [-38, -63, 20, 17], [-48, -52, 17, 18]]] }, { bounds: [-71, -93, 81, 82], boxes: [[[-9, -93, 19, 18], [-20, -81, 20, 17], [-30, -71, 19, 18], [-41, -61, 20, 18], [-53, -49, 19, 19], [-65, -37, 20, 18], [-71, -29, 17, 18]]] }, { bounds: [-84, -93, 94, 95], boxes: [[[-9, -93, 19, 18], [-20, -82, 19, 19], [-30, -71, 19, 18], [-42, -60, 20, 19], [-52, -49, 19, 18], [-64, -38, 20, 18], [-74, -27, 19, 18], [-84, -17, 17, 19]]] }, { bounds: [-71, -93, 81, 82], boxes: [[[-9, -93, 19, 18], [-20, -81, 20, 17], [-30, -71, 19, 18], [-41, -61, 20, 18], [-53, -49, 19, 19], [-65, -37, 20, 18], [-71, -29, 17, 18]]] }, { bounds: [-48, -93, 58, 59], boxes: [[[-8, -93, 18, 18], [-19, -82, 18, 19], [-28, -73, 19, 18], [-38, -63, 20, 17], [-48, -52, 17, 18]]] }, { bounds: [-25, -93, 35, 36], boxes: [[[-7, -93, 17, 17], [-15, -85, 18, 17], [-25, -76, 18, 19]]] }, { bounds: null, boxes: [] }], actions: { whip_down_right: { index: 0, loop: false, steps: [[9, 2], [10, 1], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 2]] }, whip_up_right: { index: 1, loop: false, steps: [[27, 2], [28, 1], [29, 1], [30, 1], [31, 1], [32, 1], [33, 1], [34, 1], [35, 2]] }, whip_up_left: { index: 2, loop: false, steps: [[45, 2], [46, 1], [47, 1], [48, 1], [49, 1], [50, 1], [51, 1], [52, 1], [53, 2]] }, whip_down_left: { index: 3, loop: false, steps: [[63, 2], [64, 1], [65, 1], [66, 1], [67, 1], [68, 1], [69, 1], [70, 1], [71, 2]] } }, groups: { "0": "hazard", "1": "hazard" } } }, conch: { cls: "o", dat: "boss3", notes: "o.java\uFF1Aintro \u64AD\u5B8C\u8FDB\u653B\u51FB\uFF1B\u653B\u51FB a/b \u4EA4\u66FF\uFF08\u6BCF\u6B21\u53D7\u51FB\u540E\u4E5F\u6362\u8FB9\uFF09\uFF1Bbody \u88AB\u4E0A\u5347\u6001\u649E\u5230\u6263\u8840\u5E76\u5728\u73A9\u5BB6\u4F4D\u7F6E\u653E 4 \u5E27\u649E\u51FB\u7279\u6548\uFF1B\u78B0\u5230 hazard \u7EC4 1/2 \u53D7\u4F24\u3002hurt \u4E5F\u7528\u4E8E\u6B7B\u4EA1\uFF08\u64AD 32 \u5E27\u540E\u8FC7\u5173\uFF09\u3002", frames: [{ bounds: [-106, -116, 288, 126], boxes: [] }, { bounds: [-106, -116, 236, 126], boxes: [] }, { bounds: [-106, -116, 192, 126], boxes: [] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 44, 47]]] }, { bounds: [-106, -116, 153, 148], boxes: [[[-32, -108, 62, 22]], [], [[-74, -16, 57, 47]]] }, { bounds: [-106, -116, 153, 162], boxes: [[[-32, -108, 62, 22]], [], [[-52, -2, 60, 47]]] }, { bounds: [-106, -116, 153, 181], boxes: [[[-32, -108, 62, 22]], [], [[-28, 17, 60, 47]]] }, { bounds: [-106, -116, 153, 204], boxes: [[[-32, -108, 62, 22]], [], [[-15, 39, 50, 38]]] }, { bounds: [-106, -116, 153, 181], boxes: [[[-32, -108, 62, 22]], [[-28, 17, 60, 47]], []] }, { bounds: [-106, -116, 153, 162], boxes: [[[-32, -108, 62, 22]], [[-52, -2, 60, 47]], []] }, { bounds: [-106, -116, 153, 148], boxes: [[[-32, -108, 62, 22]], [[-78, -16, 61, 47]], []] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 43, 47]]] }, { bounds: [-131, -138, 178, 148], boxes: [[[-31, -108, 61, 22]], [], [[-128, -137, 33, 48]]] }, { bounds: [-143, -149, 190, 159], boxes: [[[-31, -108, 61, 22]], [], [[-143, -149, 41, 59]]] }, { bounds: [-151, -156, 198, 166], boxes: [[[-31, -108, 61, 22]], [], [[-151, -156, 40, 59]]] }, { bounds: [-166, -170, 213, 180], boxes: [[[-31, -108, 61, 22]], [], [[-166, -170, 40, 59]]] }, { bounds: [-173, -165, 220, 175], boxes: [[[-31, -108, 61, 22]], [], [[-159, -164, 26, 41]]] }, { bounds: [-166, -170, 213, 180], boxes: [[[-31, -108, 61, 22]], [[-166, -170, 41, 60]], []] }, { bounds: [-151, -156, 198, 166], boxes: [[[-31, -108, 61, 22]], [[-151, -156, 41, 59]], []] }, { bounds: [-143, -149, 190, 159], boxes: [[[-31, -108, 61, 22]], [[-143, -149, 41, 59]], []] }, { bounds: [-131, -138, 178, 148], boxes: [[[-31, -108, 61, 22]], [[-129, -138, 34, 49]], []] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 43, 47]]] }, { bounds: [-106, -116, 152, 126], boxes: [] }, { bounds: [-106, -116, 152, 126], boxes: [] }, { bounds: [-106, -116, 153, 181], boxes: [[[-32, -108, 62, 22]], [[-28, 17, 60, 47]], []] }, { bounds: [-106, -116, 153, 162], boxes: [[[-32, -108, 62, 22]], [[-52, -2, 60, 47]], []] }, { bounds: [-106, -116, 153, 148], boxes: [[[-32, -108, 62, 22]], [[-78, -16, 61, 47]], []] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 43, 47]]] }, { bounds: [-166, -170, 213, 180], boxes: [[[-31, -108, 61, 22]], [[-166, -170, 41, 60]], []] }, { bounds: [-151, -156, 198, 166], boxes: [[[-31, -108, 61, 22]], [[-151, -156, 41, 59]], []] }, { bounds: [-143, -149, 190, 159], boxes: [[[-31, -108, 61, 22]], [[-143, -149, 41, 59]], []] }, { bounds: [-131, -138, 178, 148], boxes: [[[-31, -108, 61, 22]], [[-129, -138, 34, 49]], []] }], actions: { intro: { index: 0, loop: false, steps: [[0, 2], [1, 2], [2, 2], [3, 2]] }, attack_a: { index: 1, loop: false, steps: [[4, 3], [5, 3], [6, 3], [7, 3], [8, 3], [9, 3], [10, 3], [11, 3], [4, 3], [5, 3], [6, 3], [7, 3], [24, 3], [25, 3], [26, 3], [27, 3]] }, attack_b: { index: 2, loop: false, steps: [[12, 3], [13, 3], [14, 3], [15, 3], [16, 3], [17, 3], [18, 3], [19, 3], [20, 3], [12, 3], [13, 3], [14, 3], [15, 3], [16, 3], [28, 3], [29, 3], [30, 3], [31, 3]] }, hurt: { index: 3, loop: true, steps: [[22, 2], [23, 2]] } }, groups: { "0": "body", "1": "hazard", "2": "hazard" } }, gloom_cloud: { cls: "m", dat: "boss4", notes: "m.java\uFF1A\u5728 (32,48)/(96,48) \u95F4\u5F80\u8FD4\uFF0C\u968F\u673A\u505C 32\u201380 \u5E27\u540E attack 16 \u5E27\uFF1B\u53EA\u5728\u72B6\u6001 1/2 \u5224 body\u3002", frames: [{ bounds: [-35, -45, 78, 67], boxes: [[[-27, -41, 39, 40]]] }, { bounds: [-35, -46, 78, 68], boxes: [[[-27, -42, 38, 41]]] }, { bounds: [-35, -44, 78, 66], boxes: [] }, { bounds: [-35, -44, 78, 66], boxes: [] }], actions: { idle: { index: 0, loop: true, steps: [[0, 1]] }, attack: { index: 1, loop: true, steps: [[1, 1]] }, hurt: { index: 2, loop: true, steps: [[2, 2], [3, 2]] } }, groups: { "0": "body" } }, bubble_whale: { cls: "w", dat: "boss5", notes: "w.java\uFF1Arest \u5E27\u6CA1\u6709\u5224\u5B9A\u6846\uFF08\u4F11\u606F\u65F6\u78B0\u4E0D\u5230\u3001\u4E5F\u6253\u4E0D\u5230\uFF09\uFF1B\u83F1\u5F62\u5DE1\u822A\u65F6\u7528 move\uFF08\u6709\u6846\uFF09\uFF0C\u8D77\u70B9\u4E0E\u56DE\u5230\u9876\u90E8\u5404\u653E 3 \u53D1\u5F39\uFF1B\u56DE\u5230\u8D77\u70B9\u540E rest 48 \u5E27\u3002", frames: [{ bounds: [-35, -87, 70, 87], boxes: [] }, { bounds: [-35, -86, 70, 83], boxes: [[[-31, -82, 61, 74]]] }, { bounds: [-35, -87, 70, 87], boxes: [[[-28, -87, 56, 80]]] }, { bounds: [-35, -87, 70, 87], boxes: [] }, { bounds: [-35, -86, 70, 86], boxes: [] }], actions: { rest: { index: 0, loop: true, steps: [[0, 1]] }, move: { index: 1, loop: true, steps: [[1, 3], [2, 3]] }, hurt: { index: 2, loop: true, steps: [[3, 3], [4, 3]] } }, groups: { "0": "body" } }, hourglass_camel: { cls: "v", dat: "boss6", notes: "v.java\uFF1Ay=32 \u5728 x=32/96 \u95F4\u5F80\u8FD4\uFF0C\u6BCF 80 \u5E27\u8865 2 \u4E2A\u7C7B\u578B 16 \u5C0F\u602A\u3002", frames: [{ bounds: [-31, -60, 64, 83], boxes: [[[-14, -60, 29, 60]]] }, { bounds: [-29, -58, 61, 81], boxes: [[[-15, -60, 30, 60]]] }, { bounds: [-31, -57, 64, 80], boxes: [] }, { bounds: [-31, -57, 64, 80], boxes: [] }], actions: { idle: { index: 0, loop: true, steps: [[0, 2], [1, 2]] }, hurt: { index: 1, loop: true, steps: [[2, 2], [3, 2]] } }, groups: { "0": "body" } }, storm_king: { cls: "u", dat: "boss7", notes: "u.java \u7EE7\u627F r\uFF1A\u540C\u5495\u565C\u7684\u65B9\u5F62\u5DE1\u822A\u4E0E\u8FDE\u53D1\u5F39\uFF0C\u53E6\u6BCF 160 \u5E27\u8865 2 \u4E2A\u7C7B\u578B 11 \u5C0F\u602A\u3002body \u7EC4\u6709\u4E24\u4E2A\u6846\uFF08\u5934\uFF0B\u8EAB\uFF09\u3002\u539F\u7248 attack \u5E27\u5F15\u7528\u7684 boss7_1.png \u4E0D\u5B58\u5728\uFF0C\u4ECE\u672A\u663E\u793A\u3002", frames: [{ bounds: [-20, -55, 40, 55], boxes: [[[-13, -50, 27, 31], [-6, -19, 12, 18]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-12, -48, 25, 29], [-6, -19, 12, 18]]] }, { bounds: [-20, -55, 40, 55], boxes: [[[-13, -49, 26, 31], [-6, -18, 12, 18]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-12, -48, 25, 31], [-6, -17, 12, 17]]] }, { bounds: [-20, -55, 40, 55], boxes: [[[-12, -49, 28, 29], [-6, -20, 12, 19]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-13, -48, 28, 30], [-6, -18, 12, 18]]] }, { bounds: [-20, -55, 40, 55], boxes: [[[-13, -50, 26, 32], [-6, -18, 11, 18]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-14, -48, 31, 29], [-6, -19, 12, 18]]] }, { bounds: [-19, -52, 40, 52], boxes: [] }, { bounds: [-19, -52, 40, 52], boxes: [] }], actions: { move: { index: 0, loop: true, steps: [[0, 2], [1, 2]] }, attack: { index: 1, loop: true, steps: [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2]] }, hurt: { index: 2, loop: true, steps: [[8, 2], [9, 2]] } }, groups: { "0": "body" } } }, projectiles: { lightning_ball: { users: ["lantern_owl", "storm_king"], src: "j.java", frames: 3, ticks_per_frame: 1, size_px: [43, 43], hit: "\u4E2D\u5FC3 \xB120 \u50CF\u7D20", motion: "\u4ECE Boss \u4F4D\u7F6E\u5411\u5F53\u524D\u89D2\u5BF9\u5E94\u7684\u5C4F\u5916\u70B9\u76F4\u7EBF\u98DE\u884C\uFF0C\u901F\u5EA6 4/\u5E27\uFF08l.void_a(4096)\uFF09" }, heart_bubble: { users: ["bubble_whale"], src: "d.java", frames: 2, ticks_per_frame: 3, size_px: [35, 30], hit: "\u4E2D\u5FC3 \xB115 \u50CF\u7D20", motion: "\u6BCF\u6B21\u968F\u673A\u9009\u5C4F\u5185\u4E00\u70B9\u6162\u901F\u98D8\u53BB\uFF08\u901F\u5EA6\u7EA6 1.2/\u5E27\uFF09\uFF0C\u5230\u70B9\u518D\u6362\uFF0C\u5B58\u6D3B 64\u201396 \u5E27" }, impact: { users: ["conch"], src: "o.java c()", frames: 4, ticks_per_frame: 1, size_px: [113, 92], hit: "\u65E0\uFF08\u7EAF\u7279\u6548\uFF09", motion: "\u73A9\u5BB6\u649E\u4E2D\u6D77\u87BA\u65F6\u5728\u73A9\u5BB6\u4F4D\u7F6E\u64AD 4 \u5E27" } } };
-
-// minigame/src/core/boss/animation.ts
-var BOSS_DESIGN_SCALE = boss_anim_default.scale_to_design;
-var BOSS_PIXELS_X = ORIGINAL_WIDTH / VIEW;
-var BOSS_PIXELS_Y = ORIGINAL_HEIGHT / VIEW;
-var IMPACT_ANIMATION = boss_anim_default.projectiles.impact;
-var LIGHTNING_ANIMATION = boss_anim_default.projectiles.lightning_ball;
-var BUBBLE_ANIMATION = boss_anim_default.projectiles.heart_bubble;
-var thunderCloud = {
-  actions: {
-    idle: { loop: true, steps: [[0, 1]] },
-    attack: { loop: true, steps: [[1, 1]] },
-    hurt: { loop: true, steps: [[2, 1]] }
-  },
-  frames: [{ boxes: [[[-27, -41, 39, 40]]] }, { boxes: [[[-27, -42, 38, 41]]] }, { boxes: [] }],
-  groups: { 0: "body" }
-};
-var flipBody = { boxes: [[[-32, -27, 64, 54]]] };
-var flipBeast = {
-  actions: {
-    idle: { loop: true, steps: [[0, 1]] },
-    attack: { loop: true, steps: [[1, 1]] },
-    hurt: { loop: true, steps: [[2, 1]] }
-  },
-  frames: [flipBody, flipBody, { boxes: [] }],
-  groups: { 0: "body" }
-};
-var ringBody = { boxes: [[[-30, -22, 60, 38]]] };
-var ringBeast = {
-  actions: {
-    idle: { loop: true, steps: [[0, 1]] },
-    attack: { loop: true, steps: [[1, 1]] },
-    hurt: { loop: true, steps: [[2, 1]] },
-    defeat: { loop: true, steps: [[3, 1]] }
-  },
-  frames: [ringBody, ringBody, { boxes: [] }, { boxes: [] }],
-  groups: { 0: "body" }
-};
-var BossAnimation = class _BossAnimation {
-  constructor(animation, firstAction) {
-    this.stepIndex = 0;
-    this.frameAge = 0;
-    this.done = false;
-    this.data = animation;
-    this.action = firstAction;
-  }
-  static body(id, action) {
-    const poses = id === "thunder_cloud" ? thunderCloud : id === "flip_beast" ? flipBeast : id === "ring_beast" ? ringBeast : boss_anim_default.bosses[id];
-    return new _BossAnimation(poses, action);
-  }
-  static lotusVine(action) {
-    return new _BossAnimation(boss_anim_default.bosses.lotus_bell.overlay, action);
-  }
-  get frame() {
-    return this.data.actions[this.action].steps[this.stepIndex][0];
-  }
-  get duration() {
-    return this.data.actions[this.action].steps.reduce((sum, [, hold]) => sum + hold, 0);
-  }
-  get boxes() {
-    return this.data.frames[this.frame].boxes.flatMap((group, index) => {
-      const kind = this.data.groups[index];
-      if (kind !== "body" && kind !== "hazard") return [];
-      return group.map(([x, y, width, height]) => ({ kind, x, y, width, height }));
-    });
-  }
-  play(action) {
-    this.action = action;
-    this.stepIndex = this.frameAge = 0;
-    this.done = false;
-  }
-  holdLastFrame() {
-    this.stepIndex = this.data.actions[this.action].steps.length - 1;
-    this.frameAge = 0;
-    this.done = true;
-  }
-  // Each step is already in 60 ms ticks, including the source's extra hold tick.
-  tick(waitScale = 1) {
-    if (this.done) return;
-    const { steps, loop } = this.data.actions[this.action];
-    if (++this.frameAge < Math.trunc(steps[this.stepIndex][1] * waitScale)) return;
-    this.frameAge = 0;
-    if (this.stepIndex + 1 < steps.length) this.stepIndex++;
-    else if (loop) this.stepIndex = 0;
-    else this.done = true;
-  }
-};
 
 // minigame/src/core/boss/boss.ts
 var BOSS_HP = DIFFICULTY.normal.bossHp;
@@ -1316,7 +1583,7 @@ var RingShot = class extends Projectile {
     return this.x < -LIGHTNING_RADIUS || this.x > VIEW + LIGHTNING_RADIUS || this.y < -LIGHTNING_RADIUS || this.y > VIEW + LIGHTNING_RADIUS;
   }
 };
-var clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+var clamp2 = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 function isExitBlockedByProjectiles(exit, projectiles) {
   const cx = exit.x + CLOUD.width / 2;
   const cy = exit.y + CLOUD.height / 2;
@@ -1332,9 +1599,26 @@ function shockwaveAngles(gapAngle) {
   }
   return angles;
 }
+var BODY = { boxes: [[[-30, -22, 60, 38]]] };
+var POSES = {
+  actions: {
+    idle: { loop: true, steps: [[0, 1]] },
+    attack: { loop: true, steps: [[1, 1]] },
+    hurt: { loop: true, steps: [[2, 1]] },
+    defeat: { loop: true, steps: [[3, 1]] }
+  },
+  frames: [BODY, BODY, { boxes: [] }, { boxes: [] }],
+  groups: { 0: "body" }
+};
+registerBossPoses("ring_beast", POSES);
 var RingBeast = class extends HorizontalBoss {
   constructor(difficulty = "normal", entryConfig = { phase1: [], phase2: [] }) {
     super("ring_beast", RING_BEAST.patrolY, difficulty);
+    this.fightCameraTop = true;
+    this.consumesGoal = true;
+    this.hudPrefix = "ui_side3_boss_hp";
+    this.framesByAction = true;
+    this.arenaFocus = [120, 0];
     this.activePhase = 1;
     this.phaseTicks = 0;
     this.grace = 0;
@@ -1345,6 +1629,10 @@ var RingBeast = class extends HorizontalBoss {
     this.shockwaveTelegraph = null;
     this.activePortal = null;
     this.entryConfig = entryConfig;
+  }
+  /** Ticks left in the 30-tick phase-change grace (presentation reads it; 0 when none). */
+  get phaseGrace() {
+    return this.grace;
   }
   get phaseNumber() {
     if (this.hp === 0) return 0;
@@ -1404,10 +1692,10 @@ var RingBeast = class extends HorizontalBoss {
   startPortalTelegraph(world) {
     const entry = this.pickEntryCloud(world);
     if (!entry) return;
-    const exitX = clamp(Math.round(this.x - CLOUD.width / 2), 16, Math.floor(VIEW - CLOUD.width - 16));
+    const exitX = clamp2(Math.round(this.x - CLOUD.width / 2), 16, Math.floor(VIEW - CLOUD.width - 16));
     const exitY = RING_BEAST.exitY;
     const moveRange = this.activePhase === 3 ? RING_BEAST.phase3MoveRange : 0;
-    const moveOriginX = moveRange > 0 ? clamp(Math.round(entry.startX - moveRange / 2), 6, Math.floor(VIEW - CLOUD.width - moveRange - 6)) : entry.startX;
+    const moveOriginX = moveRange > 0 ? clamp2(Math.round(entry.startX - moveRange / 2), 6, Math.floor(VIEW - CLOUD.width - moveRange - 6)) : entry.startX;
     const color = (this.activePhase - 1) % 3;
     const total = this.portalTelegraphTicks;
     this.portalTelegraph = { entry, exitX, exitY, moveRange, moveOriginX, color, remaining: total, total };
@@ -1522,6 +1810,11 @@ function createRingBeastClass(entryConfig) {
 
 // minigame/src/side3/index.ts
 var version = 1;
+var fx;
+function create2(images) {
+  fx = create(images);
+  return fx;
+}
 function bossClass(level) {
   if (level.kind !== "boss") return null;
   const data = level.side3;
@@ -1532,7 +1825,7 @@ function attach(world, level) {
   const data = level.side3;
   const portals = new PortalController((_a = data == null ? void 0 : data.pairs) != null ? _a : [], world);
   const hint = level.hint && (data == null ? void 0 : data.hintText) ? { x: level.hint.x, y: level.hint.y, text: data.hintText } : void 0;
-  portals.drawBehind = (ctx, art, w, camera, alpha) => drawPortalBehind(ctx, art, portals, w, camera, alpha, hint);
-  portals.drawFront = (ctx, _art, w, camera, alpha) => drawPortalFront(ctx, portals, w, camera, alpha);
+  portals.drawBehind = (ctx, art, w, camera, alpha) => drawPortalBehind(ctx, art, portals, w, camera, alpha, hint, fx);
+  portals.drawFront = (ctx, _art, w, camera, alpha) => drawPortalFront(ctx, portals, w, camera, alpha, fx);
   world.sideMod = portals;
 }

@@ -192,7 +192,7 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 
 ### 4.12 外传特效贴图（M3.2b，脚本生成）
 
-特效贴图由 `node tools/gen_fx_textures.ts` 离线生成（纯代码渲染，无随机数、不用 ImageGen），色板取自 `art/style/icon_1024.png` 的深藏青与浅靛色，形状柔和圆润。重跑脚本得到逐字节相同的 PNG（`tests/fxSideAssets.test.ts` 校验）。贴图随各自分包的 `fx.js` 加载（由 `tools/build-side-fx.mjs` 从 `minigame/src/fx/` 打包），加载失败时不画特效。
+特效贴图由 `node tools/gen_fx_textures.ts` 离线生成（纯代码渲染，无随机数、不用 ImageGen），色板取自 `art/style/icon_1024.png` 的深藏青与浅靛色，形状柔和圆润。重跑脚本得到逐字节相同的 PNG（`tests/fxSideAssets.test.ts` 校验）。贴图随各自分包的 `fx.js` 加载（由 `tools/build-side-fx.mjs` 从 `minigame/src/fx/` 打包），加载失败时不画特效。M3.3b 起 `fx.js` 并入各分包的 `side1.js` / `side2.js`（模块的 `create(images)`），贴图与加载失败时的处理不变。
 
 | `minigame/subpkg_side2/` 文件 | 尺寸 | 大小 |
 |---|---|---:|
@@ -216,10 +216,12 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 
 `fx.js`（`npm run build` 生成）：`subpkg_side1/fx.js` 16,224 B，`subpkg_side2/fx.js` 14,629 B。每个分包增量（贴图加 `fx.js`）：外传 1 共 30,188 B，外传 2 共 36,358 B，均 ≤ 150 KB。
 
+M3.3b：两个 `fx.js` 删除，代码并入玩法模块 `subpkg_side1/side1.js`（88,114 B，含天气机制、雷雨云、天气绘制与特效）和 `subpkg_side2/side2.js`（72,105 B，含翻云兽、翻转提示与特效），均由 `npm run build` 按章节表生成。
+
 
 ### 4.13 M3.3 外传 3「传送门」分包素材（`subpkg_side3`）
 
-全部放进 `minigame/subpkg_side3/`，不进主包；Boss「门环兽」4 姿态（`art/source/side3_ring_beast.png`）与星光云海背景（`art/source/side3_portal_sky.png`）由 Nano Banana 生成（提示词见 `art/prompts.json` `m33Portal`），由 `tools/process_side3_art.ts` 去底、缩放并打包；环弹 `boss_shot_ring_0` 由脚本离线绘制，血条复用主线 Boss 血条帧复制进本分包，不加载 `subpkg_boss` / `side1` / `side2`。传送门漩涡、出口标记、虚线、跨屏箭头、残影与闪光由 `subpkg_side3/side3.js` Canvas 绘制。
+全部放进 `minigame/subpkg_side3/`，不进主包；Boss「门环兽」4 姿态（`art/source/side3_ring_beast.png`）与星光云海背景（`art/source/side3_portal_sky.png`）由 Nano Banana 生成（提示词见 `art/prompts.json` `m33Portal`），由 `tools/process_side3_art.ts` 去底、缩放并打包；环弹 `boss_shot_ring_0` 由脚本离线绘制，血条复用主线 Boss 血条帧复制进本分包，不加载 `subpkg_boss` / `side1` / `side2`。传送门漩涡、出口标记、虚线、跨屏箭头、残影与闪光由 `subpkg_side3/side3.js` Canvas 绘制（M3.3b 起改用下方 4.14 的贴图，贴图加载失败时仍用 Canvas 画法）。
 
 | 文件 | 尺寸 | 大小 | 说明 |
 |---|---|---|---|
@@ -228,5 +230,21 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 | `bg_portal_sky.jpg` | 768×1024 | 95,963 B | 偏紫青星光云海背景（JPEG quality 86） |
 | `bgm_portal.mp3` | — | 1,281,088 B | Muse 原创合成 80.0 秒循环，立体声 44.1 kHz、128 kbps（2026-11-22 替换临时复用的 bgm_dusk） |
 | `levels.json` | — | 7,791 B | 外传 3 共 4 关数据（301–304） |
-| `side3.js` | — | 79,097 B | 外传 3 玩法、Boss 与表现模块（CommonJS，`npm run build` 生成） |
+| `side3.js` | — | 79,097 B（M3.3b 后 91,013 B） | 外传 3 玩法、Boss 与表现模块（CommonJS，`npm run build` 生成） |
 | `game.js` | — | 96 B | 分包入口 |
+
+### 4.14 M3.3b 外传 3 特效贴图（脚本生成，`subpkg_side3`）
+
+由 `node tools/gen_side3_fx.ts` 离线生成（纯代码着色，无随机数、不用 ImageGen）。色调取 `art/style/icon_1024.png` 与 `bg_portal_sky.jpg`：柔和圆润的粉彩光、白色核心、深藏青阴影；三种门色同 `PORTAL.colors`（0 青 `#3de0d4`、1 粉 `#ff77c8`、2 黄 `#ffd447`）。四边 alpha ≈ 0（`tests/side3Fx.test.ts` 校验无可见边缘，并与脚本逐像素比对）。随 `side3.js` 的 `create(images)` 加载，失败时退回 Canvas 画法。
+
+| 文件 | 尺寸 | 大小 | 用途 |
+|---|---|---:|---|
+| `fx3_swirl_0/1/2.png` | 128 × 128 | 20,181 / 20,007 / 20,268 B | 入口漩涡（两层反向旋转）、门影虚影、移动入口残影 |
+| `fx3_halo_0/1/2.png` | 96 × 96 | 3,398 / 3,392 / 3,414 B | 漩涡光晕、出口光晕、移动轨道、跨屏箭头底光、环弹光晕 |
+| `fx3_ring_0/1/2.png` | 96 × 96 | 4,386 / 4,408 / 4,436 B | 出口徽章、入口收缩环、出口爆开环、门影出口环、冲击预警环、换阶段环 |
+| `fx3_arrow_0/1/2.png` | 48 × 48 | 1,682 / 1,671 / 1,672 B | 跨屏箭头 |
+| `fx3_mote.png` | 24 × 24 | 493 B | 吸入光点、连线光点、漩涡核心、环弹尾随点 |
+| `fx3_spark.png` | 32 × 32 | 224 B | 出口上升星星、爆开星星、冲击缺口标记、换阶段星星 |
+| `fx3_streak.png` | 16 × 64 | 1,116 B | 传送后的短拖尾 |
+| `fx3_shadow.png` | 128 × 48 | 2,229 B | 门环兽门影预告 |
+| 合计 | | 92,977 B | 分包增量（贴图 + side3.js 增长 11,916 B）104,893 B ≤ 150 KB |

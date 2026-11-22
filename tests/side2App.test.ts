@@ -70,6 +70,13 @@ test("the app retries Side 2 independently and preserves Side 1, campaign, and c
     return NO_INPUT;
   });
 
+  const side2Module = { exports: {} as Record<string, unknown> };
+  new Function("module", "exports", readFileSync(new URL("subpkg_side2/side2.js", root), "utf8"))(side2Module, side2Module.exports);
+  const originalRequire = (globalThis as Record<string, unknown>).require;
+  Object.defineProperty(globalThis, "require", { configurable: true, value: (spec: string) => {
+    if (spec === "./subpkg_side2/side2.js") return side2Module.exports;
+    throw new Error(`unexpected require ${spec}`);
+  } });
   const campaign = { 6: { cleared: true }, 11: { cleared: true } };
   const side1 = { cleared: true, bestCrowns: 3, bestScore: 9876 };
   const storage = new Map<string, unknown>([["starWallet", wallet], ["campaignProgress.v1", campaign],
@@ -174,5 +181,7 @@ test("the app retries Side 2 independently and preserves Side 1, campaign, and c
   } finally {
     Reflect.deleteProperty(globalThis, "wx");
     Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+    if (originalRequire === undefined) Reflect.deleteProperty(globalThis, "require");
+    else Object.defineProperty(globalThis, "require", { configurable: true, value: originalRequire });
   }
 });

@@ -46,6 +46,13 @@ test("the app retries a weather download and image failure, then saves progress 
     return NO_INPUT;
   });
 
+  const side1Module = { exports: {} as Record<string, unknown> };
+  new Function("module", "exports", readFileSync(new URL("subpkg_side1/side1.js", root), "utf8"))(side1Module, side1Module.exports);
+  const originalRequire = (globalThis as Record<string, unknown>).require;
+  Object.defineProperty(globalThis, "require", { configurable: true, value: (spec: string) => {
+    if (spec === "./subpkg_side1/side1.js") return side1Module.exports;
+    throw new Error(`unexpected require ${spec}`);
+  } });
   const campaign = { 3: { cleared: true } };
   const storage = new Map<string, unknown>([["starWallet", wallet], ["campaignProgress.v1", campaign]]);
   const reads: string[] = [], playing: string[] = [], labels: string[] = [];
@@ -154,5 +161,7 @@ test("the app retries a weather download and image failure, then saves progress 
   } finally {
     Reflect.deleteProperty(globalThis, "wx");
     Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+    if (originalRequire === undefined) Reflect.deleteProperty(globalThis, "require");
+    else Object.defineProperty(globalThis, "require", { configurable: true, value: originalRequire });
   }
 });

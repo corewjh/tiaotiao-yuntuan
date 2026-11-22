@@ -1,4 +1,4 @@
-import type { BossId } from "./animation.ts";
+import type { BossId, MainBossId } from "./animation.ts";
 import { BOSS_PIXELS_Y } from "./animation.ts";
 import type { Boss } from "./boss.ts";
 import type { Difficulty } from "../types.ts";
@@ -10,10 +10,13 @@ import { GloomCloud } from "./gloomCloud.ts";
 import { BubbleWhale } from "./bubbleWhale.ts";
 import { HourglassCamel } from "./hourglassCamel.ts";
 import { StormKing } from "./stormKing.ts";
-import { ThunderCloud } from "./thunderCloud.ts";
-import { FlipBeast } from "./flipBeast.ts";
+import { SIDE_BOSS_TYPES } from "./registry.ts";
+import type { BossClass } from "./registry.ts";
 
-const TYPES: Partial<Record<BossId, new (difficulty?: Difficulty) => Boss>> = {
+export type { BossClass };
+export { registerBossType } from "./registry.ts";
+
+const TYPES: Record<MainBossId, BossClass> = {
   dandelion: Dandelion,
   lantern_owl: LanternOwl,
   lotus_bell: LotusBell,
@@ -22,8 +25,6 @@ const TYPES: Partial<Record<BossId, new (difficulty?: Difficulty) => Boss>> = {
   bubble_whale: BubbleWhale,
   hourglass_camel: HourglassCamel,
   storm_king: StormKing,
-  thunder_cloud: ThunderCloud,
-  flip_beast: FlipBeast,
 };
 
 export interface Arena {
@@ -31,13 +32,14 @@ export interface Arena {
   frames: number;
   exitFrames: number;
   boss: Boss | null;
-  create: new (difficulty?: Difficulty) => Boss;
+  create: BossClass;
   presentDuringClimb: boolean;
 }
 
-export function createArena(id: BossId | (new (difficulty?: Difficulty) => Boss) | null, difficulty: Difficulty = "normal"): Arena | null {
+export function createArena(id: BossId | BossClass | null, difficulty: Difficulty = "normal"): Arena | null {
   if (id === null) return null;
-  const create = typeof id === "function" ? id : TYPES[id]!;
+  const create = typeof id === "function" ? id : id in TYPES ? TYPES[id as MainBossId] : SIDE_BOSS_TYPES.get(id);
+  if (!create) throw new Error(`no Boss: ${id}`);
   const presentDuringClimb = id === "lotus_bell"; // x.java:2199–2200.
   return { phase: "climb", frames: 0, exitFrames: 0, boss: presentDuringClimb ? new create(difficulty) : null,
     create, presentDuringClimb };

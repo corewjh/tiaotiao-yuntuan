@@ -12,7 +12,25 @@ export const BOSS_HP = DIFFICULTY.normal.bossHp;
 const HIT_DAMAGE = 10;
 const DEFEAT_POINTS = 10_000;
 
-export abstract class Boss {
+// M3.3b: traits each Boss declares instead of core checking Boss names. All optional; absent = off.
+export interface BossTraits {
+  /** The fight starts with the camera snapped to the arena top (one-screen side arenas). */
+  readonly fightCameraTop?: boolean;
+  /** The fight start consumes the goal-marker clouds so they cannot end the fight early. */
+  readonly consumesGoal?: boolean;
+  /** Gravity-flip arena: inverted players bounce off the ceiling and every fall during the fight is caught. */
+  readonly ceilingRescue?: boolean;
+  /** The Boss drives the weather itself, so a lost life clears the level weather instead of restoring it. */
+  readonly ownsWeather?: boolean;
+  /** Health-bar sprite prefix (`<prefix>_track/_icon/_fill`); absent = campaign `ui_boss_hp`. */
+  readonly hudPrefix?: string;
+  /** Body sprite is `boss_<id>_<action>`. */
+  readonly framesByAction?: boolean;
+  /** Arena intro-ray focus in source pixels; absent = campaign table. */
+  readonly arenaFocus?: readonly [number, number];
+}
+
+export abstract class Boss implements BossTraits {
   readonly id: BossId;
   readonly animation: BossAnimation;
   x: number;
@@ -32,6 +50,14 @@ export abstract class Boss {
   protected deferDefeat = false;
   protected hurtTicks = 32;
   readonly minionCollisionScale: number = 1;
+  // Absent traits are off; `declare` keeps the defaults out of every Boss constructor.
+  declare readonly fightCameraTop?: boolean;
+  declare readonly consumesGoal?: boolean;
+  declare readonly ceilingRescue?: boolean;
+  declare readonly ownsWeather?: boolean;
+  declare readonly hudPrefix?: string;
+  declare readonly framesByAction?: boolean;
+  declare readonly arenaFocus?: readonly [number, number];
   private activeAction: string;
 
   constructor(id: BossId, x: number, y: number, action: string, difficulty: Difficulty = "normal") {

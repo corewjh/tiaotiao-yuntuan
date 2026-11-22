@@ -1,21 +1,18 @@
 import type { Boss } from "../core/boss/boss.ts";
-import { ThunderCloud } from "../core/boss/thunderCloud.ts";
-import { BOSS_DESIGN_SCALE, IMPACT_ANIMATION, LIGHTNING_ANIMATION } from "../core/boss/animation.ts";
-import { VIEW, WEATHER } from "../core/constants.ts";
+import { BOSS_DESIGN_SCALE, IMPACT_ANIMATION } from "../core/boss/animation.ts";
+import { VIEW } from "../core/constants.ts";
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
 import type { Artwork } from "./artwork.ts";
 
 function bodyFrame(boss: Boss) {
   const { frame, action } = boss.animation;
   if (action === "hurt") return "hurt";
+  if (boss.framesByAction) return action;
   switch (boss.id) {
     case "dandelion": return `idle_${frame}`;
     case "lotus_bell": return action === "wake" ? "awake" : action === "sleep" ? "sleep" : "attack";
     case "conch": return action === "intro" ? "body_idle" : "body_attack";
-    case "gloom_cloud":
-    case "flip_beast":
-    case "ring_beast":
-    case "thunder_cloud": return action;
+    case "gloom_cloud": return action;
     case "bubble_whale": return action === "rest" ? "rest" : `move_${frame - 1}`;
     case "hourglass_camel": return `idle_${frame}`;
     default: return `move_${frame % 2}`;
@@ -73,31 +70,6 @@ export function drawBoss(ctx: CanvasRenderingContext2D, art: Artwork, boss: Boss
   if (!boss.exited) {
     const bx = x(boss.px, boss.x);
     const by = y(boss.py, boss.y);
-    if (boss instanceof ThunderCloud && boss.boltAge >= 0) {
-      const column = boss.boltX * DESIGN_WIDTH / VIEW;
-      const floor = DESIGN_HEIGHT - 12;
-      const elapsed = boss.boltAge - WEATHER.bossBolt.warningTicks;
-      if (elapsed < 0) {
-        ctx.save();
-        ctx.strokeStyle = "#fff1a6";
-        ctx.lineWidth = 3;
-        ctx.globalAlpha *= 0.55 + 0.4 * Math.sin(boss.boltAge * 0.7) ** 2;
-        ctx.setLineDash([10, 8]);
-        ctx.beginPath();
-        ctx.moveTo(column, 0);
-        for (let i = 1; i <= 16; i++) ctx.lineTo(column + (i % 2 ? 6 : -6), floor * i / 16);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.beginPath();
-        ctx.ellipse(column, floor, 34, 8, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      } else {
-        const frame = Math.floor(elapsed / LIGHTNING_ANIMATION.ticks_per_frame);
-        art.sprite(ctx, `side_bolt_${frame}`, column, DESIGN_HEIGHT / 2, 110, DESIGN_HEIGHT);
-      }
-    }
-    if (boss instanceof ThunderCloud && boss.rainWarning) art.sprite(ctx, "boss_shot_raindrop_0", bx, by + 18, 34);
     art.sprite(ctx, `boss_${boss.id}_${bodyFrame(boss)}`, bx, by, undefined, undefined, boss.flashing);
     drawAppendages(ctx, art, boss, bx, by);
   }
@@ -114,8 +86,7 @@ export function drawBossHealth(ctx: CanvasRenderingContext2D, art: Artwork, boss
   const x = DESIGN_WIDTH / 2;
   const y = 140;
   const scale = 0.76;
-  const prefix = boss.id === "flip_beast" ? "ui_side2_boss_hp"
-    : boss.id === "ring_beast" ? "ui_side3_boss_hp" : "ui_boss_hp";
+  const prefix = boss.hudPrefix ?? "ui_boss_hp";
   art.sprite(ctx, `${prefix}_track`, x, y, 410 * scale, 125 * scale, boss.flashing);
   art.sprite(ctx, `${prefix}_icon`, x - 195 * scale, y, 61 * scale, 45 * scale, boss.flashing);
   if (boss.hp === 0) return;

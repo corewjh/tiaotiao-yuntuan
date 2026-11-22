@@ -14,11 +14,12 @@ import { spawnPlayer, startBounce, stepPlayer } from "./player.ts";
 import { createRunModifiers, DEFAULT_RUN_MODIFIERS } from "./runModifiers.ts";
 import { LevelSession } from "./session.ts";
 import { advanceSettlement, scoreOnClear, takeNewFriendSound } from "./score.ts";
-import type { CharacterId, Difficulty, InputSnapshot, LevelRows, World } from "./types.ts";
-import { Weather } from "./weather.ts";
+import type { CharacterId, InputSnapshot, LevelRows, World } from "./types.ts";
 import type { WeatherOptions } from "./weather.ts";
+import { createWeather } from "./weatherHook.ts";
 import type { BossId } from "./boss/animation.ts";
 import { BOSS_EXIT_FRAMES, createArena, ENTRY_CAMERA_STEP, ENTRY_FRAME, resetArena } from "./boss/arena.ts";
+import type { BossClass } from "./boss/arena.ts";
 
 function playerAtMarker(objects: World["objects"], marker: number, character: CharacterId) {
   const platform = objects.find(obj => obj.type === OBJECT.platform && obj.param === marker);
@@ -28,7 +29,7 @@ function playerAtMarker(objects: World["objects"], marker: number, character: Ch
 }
 
 export function createWorld(rows: LevelRows, random = Math.random,
-                            boss: BossId | (new (difficulty?: Difficulty) => import("./boss/boss.ts").Boss) | null = null,
+                            boss: BossId | BossClass | null = null,
                             character: CharacterId = CHARACTER.white, session = new LevelSession(),
                             weather?: WeatherOptions): World {
   const objects = createObjects(rows);
@@ -45,7 +46,7 @@ export function createWorld(rows: LevelRows, random = Math.random,
   const arena = createArena(boss, difficulty);
   if (arena?.boss && session.bossHp !== null) arena.boss.hp = Math.min(session.bossHp, arena.boss.maxHp);
   return {
-    endless: null, weather: weather ? new Weather(weather) : null,
+    endless: null, weather: weather ? createWeather(weather) : null,
     modifiers: DEFAULT_RUN_MODIFIERS, session, difficulty, arenaCloud: null,
     character, rows, objects, player, random, goal, autoRiseLine, autoRiseUsed: false,
     arena, finishOnGoalLanding: boss === null && autoRiseLine !== null,
@@ -116,7 +117,7 @@ function loseLife(world: World) {
   // the last marked -1/-2/-3 platform (2163–2193), then restarts the clock (2222).
   world.objects = createObjects(world.rows);
   if (world.weather) {
-    world.weather = world.arena?.boss?.id === "thunder_cloud" ? null : new Weather(world.weather.options);
+    world.weather = world.arena?.boss?.ownsWeather ? null : world.weather.restart();
   }
   world.difficulty = world.session.difficulty;
   if (world.arena) {
@@ -166,7 +167,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   const arena = world.arena;
   const entering = arena?.phase === "entry";
   const fighting = arena?.phase === "fight";
-  const flipArena = fighting && arena.boss?.id === "flip_beast";
+  const flipArena = fighting && !!arena.boss?.ceilingRescue;
   world.tick++;
   world.previousCamera = world.camera;
   const p = world.player;
@@ -283,10 +284,8 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
           if (world.session.bossHp !== null) arena.boss.hp = Math.min(world.session.bossHp, arena.boss.maxHp);
           arena.phase = "fight";
           arena.frames = 0;
-          if (arena.boss.id === "flip_beast" || arena.boss.id === "ring_beast") {
-            world.camera = world.previousCamera = world.cameraTop;
-            for (const obj of world.objects) if (obj.param === MARKER.goal) obj.consumed = true;
-          }
+          if (arena.boss.fightCameraTop) world.camera = world.previousCamera = world.cameraTop;
+          if (arena.boss.consumesGoal) for (const obj of world.objects) if (obj.param === MARKER.goal) obj.consumed = true;
         }
       } else if (fighting && arena.boss) {
         if (arena.boss.exited && ++arena.exitFrames === BOSS_EXIT_FRAMES) {

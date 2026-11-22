@@ -113,8 +113,24 @@ export interface WorldMod {
   stepCamera?(world: World): boolean;
   stepAfter?(world: World): void;
   onReset?(world: World): void;
+  // Presentation hooks, called by render/renderer.ts in this order (M3.3b: lets side packages own their drawing).
+  /** Side-stage sky overlay drawn after the background; return true when it replaced the default tint. */
+  drawSky?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>, width: number, height: number): boolean;
+  /** Behind everything in the world layer (weather). */
+  drawBackdrop?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>, camera: number, alpha: number): void;
+  /** Draws a cloud in place of the default sprite; return true when drawn. */
+  drawCloud?(ctx: CanvasRenderingContext2D, art: unknown, obj: StageObject, x: number, y: number): boolean;
+  /** The default cloud sprite is drawn highlighted this frame. */
+  cloudHighlight?(obj: StageObject): boolean;
   drawBehind?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>, camera: number, alpha: number): void;
-  drawFront?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>, camera: number, alpha: number): void;
+  drawBeforeBoss?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>, camera: number, alpha: number): void;
+  drawAfterBoss?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>, camera: number, alpha: number): void;
+  /** Full-screen overlay after the world and cloud sea (flashes). */
+  drawOverlay?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>): void;
+  drawFront?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>, camera: number, alpha: number,
+             playerX: number, playerY: number): void;
+  /** After the HUD, before the Boss health bar (warnings). */
+  drawHud?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>): void;
 }
 
 export interface World {
