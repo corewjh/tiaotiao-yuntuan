@@ -1,11 +1,14 @@
-// M3.3c block 2: node tools/replace-replay-scenes.ts side-201
+// M3.3c §0: node tools/replace-replay-scenes.ts <key> [<key> ...]
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { REPLAY_FIELDS, REPLAY_FIXTURE, REPLAY_FRAMES, runScenario, SCENARIOS, scenarioSeed } from "../tests/helpers/replay.ts";
 import type { ReplayRow } from "../tests/helpers/replay.ts";
 
-const allowed = new Set(["side-201"]);
+const allowed = new Set([
+  "side-104-boss", "side-104-boss-late", "side-201", "side-204-boss", "side-204-boss-late",
+  "side-301", "side-303", "side-304-boss", "side-304-boss-late",
+]);
 const keys = process.argv.slice(2);
 if (!keys.length || new Set(keys).size !== keys.length || keys.some(key => !allowed.has(key))) {
   throw new Error("Specify distinct authorized replay keys: " + [...allowed].join(", "));

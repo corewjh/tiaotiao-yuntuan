@@ -4,7 +4,7 @@ import test from "node:test";
 import { BOSS_PIXELS_Y } from "../minigame/src/core/boss/animation.ts";
 import { ENTRY_FRAME } from "../minigame/src/core/boss/arena.ts";
 import { FlipBeast } from "../minigame/src/core/boss/flipBeast.ts";
-import { CHARACTER, DEATH_MARGIN, LAND_BASE, MARKER, OBJECT, PLATFORM_OFFSET,
+import { CHARACTER, DEATH_MARGIN, DIFFICULTY, FLIP, LAND_BASE, MARKER, OBJECT, PLATFORM_OFFSET,
   PLAYER_BOX_PIXELS, VIEW } from "../minigame/src/core/constants.ts";
 import { GravityFlip } from "../minigame/src/core/flip.ts";
 import { objectBox } from "../minigame/src/core/objects.ts";
@@ -15,6 +15,7 @@ import { stepWorld } from "../minigame/src/core/world.ts";
 import { auditClimb, buildClimb } from "../tools/levels/design_side2.ts";
 import type { FlipStage } from "../tools/levels/design_side2.ts";
 import { createFlipWorld } from "../tools/levels/side2World.ts";
+import type { Difficulty } from "../minigame/src/core/types.ts";
 
 const { levels } = JSON.parse(readFileSync(new URL("../minigame/subpkg_side2/levels.json", import.meta.url), "utf8")) as
   { levels: FlipStage[] };
@@ -98,6 +99,73 @@ test("the three phases emit 1/2/3 clouds, warn for 40 ticks, and flip on the 240
       .filter(tick => tick <= interval);
     assert.deepEqual(shots, expected);
   }
+});
+
+test("all Flip Beast phases take 30 ticks down and start returning 30 ticks before normal gravity", () => {
+  for (const difficulty of Object.keys(DIFFICULTY) as Difficulty[]) {
+    for (const [phase, baseInterval] of FLIP.boss.flipIntervals.entries()) {
+      const boss = new FlipBeast(difficulty);
+      boss.hp = Math.floor(boss.maxHp * (3 - phase) / 3);
+      const world = createFlipWorld(stage.rows);
+      const grace = phase === 0 ? 0 : 30;
+      const interval = Math.trunc(baseInterval * DIFFICULTY[difficulty].wait);
+      for (let frame = 1; frame <= grace + 2 * interval; frame++) {
+        boss.step(world, false);
+        const age = frame - grace - interval;
+        if (world.player.flip!.direction === 1) {
+          assert.ok(boss.y <= 28);
+          if (age === interval) assert.equal(boss.y, 28);
+        } else if (age === 0) {
+          assert.equal(boss.y, 28);
+        } else if (age < 30) {
+          assert.ok(boss.y > boss.py && boss.y < 92.8);
+        } else if (age <= interval - 30) {
+          assert.equal(boss.y, 92.8);
+        } else {
+          assert.ok(boss.y < boss.py && boss.y > 28);
+        }
+      }
+      assert.equal(world.player.flip!.direction, 1);
+    }
+  }
+});
+
+test("the lowered patrol needs an inverted double jump and all four characters can reach it", () => {
+  const { boss, world } = midPatrol();
+  while (world.player.flip!.direction === 1) boss.step(world, false);
+  for (let frame = 0; frame < 30; frame++) boss.step(world, false);
+  assert.equal(boss.y, 92.8);
+  for (const pose of ["idle", "attack"]) {
+    boss.animation.play(pose);
+    const [box] = boss.animation.boxes;
+    assert.equal(Math.floor(boss.y * BOSS_PIXELS_Y) + box.y, 205);
+    for (const character of Object.values(CHARACTER)) {
+      const ordinaryInverted = flight(boss, character, -1, 0);
+      assert.equal(ordinaryInverted.hit, false);
+      assert.equal(ordinaryInverted.head, 164);
+      const doubled = Array.from({ length: 45 }, (_, jumpAt) => flight(boss, character, -1, jumpAt));
+      assert.equal(Math.max(...doubled.map(({ head }) => head)), 212);
+      assert.ok(doubled.some(({ hit }) => hit));
+    }
+  }
+});
+
+test("a hit during descent can end the phase and immediately restore the normal patrol height", () => {
+  const { boss, world } = midPatrol();
+  while (world.player.flip!.direction === 1) boss.step(world, false);
+  for (let frame = 0; frame < 15; frame++) boss.step(world, false);
+  assert.ok(boss.y > 28 && boss.y < 92.8);
+  boss.hp = 50;
+  const p = world.player;
+  p.x = boss.x;
+  p.y = boss.y - 3;
+  p.py = p.y - 4;
+  p.vy = 4;
+  p.state = "rise";
+  boss.step(world, true);
+  assert.equal(boss.hp, 40);
+  assert.equal(p.flip!.direction, 1);
+  assert.equal(boss.y, 28);
 });
 
 test("an actual inverted hit resets gravity and gives no invulnerability when health crosses a stage boundary", () => {

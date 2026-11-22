@@ -1216,6 +1216,8 @@ var LIGHTNING_RADIUS = 20;
 
 // minigame/src/side2/flipBeast.ts
 var RULE = FLIP.boss;
+var INVERTED_PATROL_Y = (238 - 6) / BOSS_PIXELS_Y;
+var PATROL_TRANSITION_TICKS = 30;
 var CloudShot = class extends Projectile {
   constructor(x, y, direction, difficulty) {
     super(x, y, difficulty);
@@ -1269,13 +1271,14 @@ var FlipBeast = class extends HorizontalBoss {
     return this.activePhase === 3 && this.phaseTicks % interval >= interval - RULE.pulse.warning;
   }
   syncPhase(world) {
-    var _a;
+    var _a, _b;
     const phase = this.phaseNumber;
     if (this.activePhase === phase) return;
     this.activePhase = phase;
     this.phaseTicks = 0;
     this.grace = RULE.grace;
-    (_a = world.player.flip) == null ? void 0 : _a.reset();
+    if (((_a = world.player.flip) == null ? void 0 : _a.direction) === -1) this.y = RULE.patrolY;
+    (_b = world.player.flip) == null ? void 0 : _b.reset();
     this.play("idle");
   }
   canHitBody(p) {
@@ -1293,7 +1296,14 @@ var FlipBeast = class extends HorizontalBoss {
     }
     const tick = ++this.phaseTicks;
     const flip = world.player.flip;
-    if (flip && tick % this.flipInterval === 0) flip.toggle();
+    const flipInterval = this.flipInterval;
+    if (flip && tick % flipInterval === 0) flip.toggle();
+    const invertedAge = tick % (flipInterval * 2) - flipInterval;
+    if ((flip == null ? void 0 : flip.direction) === -1 && invertedAge >= 0) {
+      const progress = Math.min(invertedAge, flipInterval - invertedAge, PATROL_TRANSITION_TICKS) / PATROL_TRANSITION_TICKS;
+      const eased = progress * progress * (3 - 2 * progress);
+      this.y = RULE.patrolY + (INVERTED_PATROL_Y - RULE.patrolY) * eased;
+    }
     if (flip && this.activePhase === 3) {
       const interval2 = this.wait(RULE.pulse.interval);
       flip.gravityScale = tick >= interval2 && tick % interval2 < RULE.pulse.duration ? RULE.pulse.gravityScale : 1;
