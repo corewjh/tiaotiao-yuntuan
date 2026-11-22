@@ -39,3 +39,17 @@
 - 新测试 `tests/sideRegistry.test.ts`（6 项）：表的 id 不重叠、分包 / BGM / 背景 / 必需帧都存在；门槛、购买按表；天空图按关卡；主包内模块与 side3.js 形状相同；外传 1/2 的 `attach` 等价于旧建世界方式；章节页标题与标签位置按表。
 
 检查：npm test 502 项全过（含回放 16 项逐帧一致）；typecheck、build 通过；主包 3,698,412 B（−295 B）；三个分包大小不变（side3.js、fx.js 字节不变）。
+
+## C 去掉 core 里的 Boss 名特判（已完成）
+
+- `Boss` 新增可选特性（`BossTraits`，缺省即关闭；用 `declare` 声明，主包不为每个 Boss 多生成赋值）：
+  - `fightCameraTop` 战斗开始时镜头归顶（翻云兽、门环兽）；`consumesGoal` 战斗开始时消耗终点标记云（翻云兽、门环兽）；
+  - `ceilingRescue` 重力翻转战场：倒坠顶边弹回、战斗中掉出底边一律接住（翻云兽）；
+  - `ownsWeather` Boss 自己管天气，掉命时清掉关卡天气而不是重建（雷雨云）；
+  - 表现：`hudPrefix` 血条贴图前缀、`framesByAction` 本体帧名 = 动作名、`arenaFocus` 入场光束焦点。
+- `world.ts` 三处 `boss.id === "thunder_cloud" / "flip_beast" / "ring_beast"` 改读上面的特性；`horizontalBoss.ts` 的 id 联合类型改为 `BossId`；`render/boss.ts` 的帧名 / 血条前缀、`render/arenaSky.ts` 的焦点表不再列外传 Boss。
+- 帧表：`animation.ts` 删掉三张外传帧表，改由 Boss 自己的模块声明并 `registerBossPoses(id, poses)`（雷雨云在 `thunderCloud.ts`、翻云兽在 `flipBeast.ts`、门环兽在 `side3/ringBeast.ts`，随 side3.js 进分包）。`BossId` = 主线 id ∪ 任意字符串。
+- `arena.ts`：`Partial` 表 + `TYPES[id]!` 改为主线 8 个 Boss 的完整表 + `registerBossType(id, class)`（外传 Boss 自己注册，旧测试按字符串 id 建世界照常可用）；找不到时抛错，不再用非空断言。
+- 新测试 `tests/bossTraits.test.ts`（3 项）：core 与渲染文件不再出现外传 Boss 名；三只外传 Boss 的特性与帧表；一只测试用的「外传 4 Boss」只靠声明特性 + 注册就得到镜头归顶和消耗终点，不改 core。
+
+检查：npm test 505 项全过（回放 15 场景逐帧一致）；typecheck、build 通过；主包 3,698,589 B（−118 B，相对基线）；subpkg_side3 1,731,195 B（−279 B，side3.js 不再带 Boss 帧表以外的冗余）。

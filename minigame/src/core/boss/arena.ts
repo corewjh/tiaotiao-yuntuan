@@ -1,4 +1,4 @@
-import type { BossId } from "./animation.ts";
+import type { BossId, MainBossId } from "./animation.ts";
 import { BOSS_PIXELS_Y } from "./animation.ts";
 import type { Boss } from "./boss.ts";
 import type { Difficulty } from "../types.ts";
@@ -10,10 +10,10 @@ import { GloomCloud } from "./gloomCloud.ts";
 import { BubbleWhale } from "./bubbleWhale.ts";
 import { HourglassCamel } from "./hourglassCamel.ts";
 import { StormKing } from "./stormKing.ts";
-import { ThunderCloud } from "./thunderCloud.ts";
-import { FlipBeast } from "./flipBeast.ts";
 
-const TYPES: Partial<Record<BossId, BossClass>> = {
+export type BossClass = new (difficulty?: Difficulty) => Boss;
+
+const TYPES: Record<MainBossId, BossClass> = {
   dandelion: Dandelion,
   lantern_owl: LanternOwl,
   lotus_bell: LotusBell,
@@ -22,11 +22,12 @@ const TYPES: Partial<Record<BossId, BossClass>> = {
   bubble_whale: BubbleWhale,
   hourglass_camel: HourglassCamel,
   storm_king: StormKing,
-  thunder_cloud: ThunderCloud,
-  flip_beast: FlipBeast,
 };
-
-export type BossClass = new (difficulty?: Difficulty) => Boss;
+// M3.3b: side Bosses register their class under their own id (old string-id callers and tests).
+const SIDE_TYPES = new Map<string, BossClass>();
+export function registerBossType(id: string, create: BossClass) {
+  SIDE_TYPES.set(id, create);
+}
 
 export interface Arena {
   phase: "climb" | "entry" | "fight";
@@ -39,7 +40,8 @@ export interface Arena {
 
 export function createArena(id: BossId | BossClass | null, difficulty: Difficulty = "normal"): Arena | null {
   if (id === null) return null;
-  const create = typeof id === "function" ? id : TYPES[id]!;
+  const create = typeof id === "function" ? id : id in TYPES ? TYPES[id as MainBossId] : SIDE_TYPES.get(id);
+  if (!create) throw new Error(`no Boss: ${id}`);
   const presentDuringClimb = id === "lotus_bell"; // x.java:2199–2200.
   return { phase: "climb", frames: 0, exitFrames: 0, boss: presentDuringClimb ? new create(difficulty) : null,
     create, presentDuringClimb };

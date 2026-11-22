@@ -117,7 +117,7 @@ function loseLife(world: World) {
   // the last marked -1/-2/-3 platform (2163–2193), then restarts the clock (2222).
   world.objects = createObjects(world.rows);
   if (world.weather) {
-    world.weather = world.arena?.boss?.id === "thunder_cloud" ? null : new Weather(world.weather.options);
+    world.weather = world.arena?.boss?.ownsWeather ? null : new Weather(world.weather.options);
   }
   world.difficulty = world.session.difficulty;
   if (world.arena) {
@@ -167,7 +167,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   const arena = world.arena;
   const entering = arena?.phase === "entry";
   const fighting = arena?.phase === "fight";
-  const flipArena = fighting && arena.boss?.id === "flip_beast";
+  const flipArena = fighting && !!arena.boss?.ceilingRescue;
   world.tick++;
   world.previousCamera = world.camera;
   const p = world.player;
@@ -284,10 +284,8 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
           if (world.session.bossHp !== null) arena.boss.hp = Math.min(world.session.bossHp, arena.boss.maxHp);
           arena.phase = "fight";
           arena.frames = 0;
-          if (arena.boss.id === "flip_beast" || arena.boss.id === "ring_beast") {
-            world.camera = world.previousCamera = world.cameraTop;
-            for (const obj of world.objects) if (obj.param === MARKER.goal) obj.consumed = true;
-          }
+          if (arena.boss.fightCameraTop) world.camera = world.previousCamera = world.cameraTop;
+          if (arena.boss.consumesGoal) for (const obj of world.objects) if (obj.param === MARKER.goal) obj.consumed = true;
         }
       } else if (fighting && arena.boss) {
         if (arena.boss.exited && ++arena.exitFrames === BOSS_EXIT_FRAMES) {

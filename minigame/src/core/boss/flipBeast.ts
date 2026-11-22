@@ -1,5 +1,8 @@
 import { DIFFICULTY, FLIP, VIEW } from "../constants.ts";
 import type { Difficulty, Player, World } from "../types.ts";
+import { registerBossPoses } from "./animation.ts";
+import type { AnimationData } from "./animation.ts";
+import { registerBossType } from "./arena.ts";
 import { HorizontalBoss } from "./horizontalBoss.ts";
 import { LIGHTNING_RADIUS, LIGHTNING_SPEED, Projectile } from "./projectile.ts";
 
@@ -19,7 +22,26 @@ class CloudShot extends Projectile {
   protected update() { return this.motion.step(); }
 }
 
+// Side 2 body contact spans 43–97 original pixels at the 28-unit patrol height.
+const BODY = { boxes: [[[-32, -27, 64, 54]]] };
+const POSES: AnimationData = {
+  actions: {
+    idle: { loop: true, steps: [[0, 1]] },
+    attack: { loop: true, steps: [[1, 1]] },
+    hurt: { loop: true, steps: [[2, 1]] },
+  },
+  frames: [BODY, BODY, { boxes: [] }],
+  groups: { 0: "body" },
+};
+registerBossPoses("flip_beast", POSES);
+
 export class FlipBeast extends HorizontalBoss {
+  override readonly fightCameraTop = true;
+  override readonly consumesGoal = true;
+  override readonly ceilingRescue = true;
+  override readonly hudPrefix = "ui_side2_boss_hp";
+  override readonly framesByAction = true;
+  override readonly arenaFocus = [120, 0] as const;
   private activePhase: 0 | 1 | 2 | 3 = 1;
   private phaseTicks = 0;
   private grace: number = 0;
@@ -97,3 +119,5 @@ export class FlipBeast extends HorizontalBoss {
     super.updateDefeat(world, age);
   }
 }
+
+registerBossType("flip_beast", FlipBeast);

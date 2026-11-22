@@ -1,8 +1,10 @@
 import data from "../../../../data/boss_anim.json" with { type: "json" };
 import { ORIGINAL_HEIGHT, ORIGINAL_WIDTH, VIEW } from "../constants.ts";
 
-export type BossId = keyof typeof data.bosses | "thunder_cloud" | "flip_beast" | "ring_beast";
-export const BOSS_ORDER: readonly BossId[] = ["dandelion", "lantern_owl", "lotus_bell", "conch",
+export type MainBossId = keyof typeof data.bosses;
+/** Campaign Bosses use the ids in boss_anim.json; side Bosses bring their own id and poses (registerBossPoses). */
+export type BossId = MainBossId | (string & {});
+export const BOSS_ORDER: readonly MainBossId[] = ["dandelion", "lantern_owl", "lotus_bell", "conch",
   "gloom_cloud", "bubble_whale", "hourglass_camel", "storm_king"];
 
 export const BOSS_DESIGN_SCALE = data.scale_to_design;
@@ -13,44 +15,16 @@ export const LIGHTNING_ANIMATION = data.projectiles.lightning_ball;
 export const BUBBLE_ANIMATION = data.projectiles.heart_bubble;
 
 type BoxKind = "body" | "hazard";
-interface AnimationData {
+export interface AnimationData {
   actions: Record<string, { loop: boolean; steps: readonly (readonly number[])[] }>;
   frames: readonly { boxes: readonly (readonly (readonly number[])[])[] }[];
   groups: Record<string, string>;
 }
-// Independent side-boss poses. Keep the approved contact rectangles while replacing the animation data.
-const thunderCloud: AnimationData = {
-  actions: {
-    idle: { loop: true, steps: [[0, 1]] },
-    attack: { loop: true, steps: [[1, 1]] },
-    hurt: { loop: true, steps: [[2, 1]] },
-  },
-  frames: [{ boxes: [[[-27, -41, 39, 40]]] }, { boxes: [[[-27, -42, 38, 41]]] }, { boxes: [] }],
-  groups: { 0: "body" },
-};
-// Side 2 body contact spans 43–97 original pixels at the 28-unit patrol height.
-const flipBody = { boxes: [[[-32, -27, 64, 54]]] };
-const flipBeast: AnimationData = {
-  actions: {
-    idle: { loop: true, steps: [[0, 1]] },
-    attack: { loop: true, steps: [[1, 1]] },
-    hurt: { loop: true, steps: [[2, 1]] },
-  },
-  frames: [flipBody, flipBody, { boxes: [] }],
-  groups: { 0: "body" },
-};
-// Side 3 body contact spans 23–61 original pixels at the 18-unit patrol height.
-const ringBody = { boxes: [[[-30, -22, 60, 38]]] };
-const ringBeast: AnimationData = {
-  actions: {
-    idle: { loop: true, steps: [[0, 1]] },
-    attack: { loop: true, steps: [[1, 1]] },
-    hurt: { loop: true, steps: [[2, 1]] },
-    defeat: { loop: true, steps: [[3, 1]] },
-  },
-  frames: [ringBody, ringBody, { boxes: [] }, { boxes: [] }],
-  groups: { 0: "body" },
-};
+// M3.3b: side Bosses declare their own pose tables next to their class and register them here.
+const SIDE_POSES = new Map<string, AnimationData>();
+export function registerBossPoses(id: string, poses: AnimationData) {
+  SIDE_POSES.set(id, poses);
+}
 export interface BossBox {
   kind: BoxKind;
   x: number;
@@ -72,9 +46,8 @@ export class BossAnimation {
   }
 
   static body(id: BossId, action: string) {
-    const poses = id === "thunder_cloud" ? thunderCloud
-      : id === "flip_beast" ? flipBeast
-      : id === "ring_beast" ? ringBeast : data.bosses[id];
+    const poses = id in data.bosses ? data.bosses[id as MainBossId] : SIDE_POSES.get(id);
+    if (!poses) throw new Error(`no poses: ${id}`);
     return new BossAnimation(poses, action);
   }
 

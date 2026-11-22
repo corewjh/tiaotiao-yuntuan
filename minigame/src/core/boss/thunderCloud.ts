@@ -2,7 +2,9 @@ import { DIFFICULTY, VIEW, WEATHER } from "../constants.ts";
 import type { Difficulty, World } from "../types.ts";
 import { Weather } from "../weather.ts";
 import { hurt } from "../collide.ts";
-import { BOSS_PIXELS_X, LIGHTNING_ANIMATION } from "./animation.ts";
+import { BOSS_PIXELS_X, LIGHTNING_ANIMATION, registerBossPoses } from "./animation.ts";
+import type { AnimationData } from "./animation.ts";
+import { registerBossType } from "./arena.ts";
 import { HorizontalBoss } from "./horizontalBoss.ts";
 import { randomInt } from "./motion.ts";
 import { LIGHTNING_RADIUS, LIGHTNING_SPEED, Projectile } from "./projectile.ts";
@@ -33,7 +35,22 @@ class PhaseWeather extends Weather {
   }
 }
 
+// Independent side-boss poses. Keep the approved contact rectangles while replacing the animation data.
+const POSES: AnimationData = {
+  actions: {
+    idle: { loop: true, steps: [[0, 1]] },
+    attack: { loop: true, steps: [[1, 1]] },
+    hurt: { loop: true, steps: [[2, 1]] },
+  },
+  frames: [{ boxes: [[[-27, -41, 39, 40]]] }, { boxes: [[[-27, -42, 38, 41]]] }, { boxes: [] }],
+  groups: { 0: "body" },
+};
+registerBossPoses("thunder_cloud", POSES);
+
 export class ThunderCloud extends HorizontalBoss {
+  override readonly ownsWeather = true;
+  override readonly framesByAction = true;
+  override readonly arenaFocus = [60, 0] as const;
   private activePhase = 0;
   private rainTimer: number | null = null;
 
@@ -123,3 +140,5 @@ export class ThunderCloud extends HorizontalBoss {
     super.updateDefeat(world, age);
   }
 }
+
+registerBossType("thunder_cloud", ThunderCloud);

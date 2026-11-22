@@ -1,17 +1,14 @@
 import type { Arena } from "../core/boss/arena.ts";
-import type { BossId } from "../core/boss/animation.ts";
+import type { MainBossId } from "../core/boss/animation.ts";
 import { ORIGINAL_HEIGHT, ORIGINAL_WIDTH } from "../core/constants.ts";
 
 // x.java:1302–1362. Focal points are in source pixels; two worlds draw in front of the clouds.
-const FOCUS: Record<BossId, readonly [number, number]> = {
+const FOCUS: Record<MainBossId, readonly [number, number]> = {
   dandelion: [120, 0],
   lantern_owl: [240, 50],
   lotus_bell: [120, 160],
   conch: [240, 160],
   gloom_cloud: [60, 0],
-  thunder_cloud: [60, 0],
-  flip_beast: [120, 0],
-  ring_beast: [120, 0],
   bubble_whale: [120, 0],
   hourglass_camel: [60, 0],
   storm_king: [240, 50],
@@ -35,7 +32,7 @@ export function drawArenaSky(ctx: CanvasRenderingContext2D, arena: Arena | null,
   ctx.fillStyle = red ? DEFEAT_HIGHLIGHTS[flash] : INTRO_HIGHLIGHTS[flash];
   ctx.fillRect(0, 0, width, height);
   if (!red) {
-    const [sourceX, sourceY] = FOCUS[boss.id];
+    const [sourceX, sourceY] = boss.arenaFocus ?? FOCUS[boss.id as MainBossId];
     const x = sourceX * width / ORIGINAL_WIDTH;
     const y = originY + sourceY * designScale;
     ctx.fillStyle = INTRO_HIGHLIGHTS[1 - flash];

@@ -126,7 +126,6 @@ export class Artwork {
     return load;
   }
 
-  /** Pre-M3.3b name kept for the old tests. */
   loadSide1(timeout: number) { return this.loadSide(1, timeout); }
 
   background(ctx: CanvasRenderingContext2D, name: Background, x: number, y: number, w: number, h: number) {

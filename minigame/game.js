@@ -310,36 +310,10 @@
   var IMPACT_ANIMATION = boss_anim_default.projectiles.impact;
   var LIGHTNING_ANIMATION = boss_anim_default.projectiles.lightning_ball;
   var BUBBLE_ANIMATION = boss_anim_default.projectiles.heart_bubble;
-  var thunderCloud = {
-    actions: {
-      idle: { loop: true, steps: [[0, 1]] },
-      attack: { loop: true, steps: [[1, 1]] },
-      hurt: { loop: true, steps: [[2, 1]] }
-    },
-    frames: [{ boxes: [[[-27, -41, 39, 40]]] }, { boxes: [[[-27, -42, 38, 41]]] }, { boxes: [] }],
-    groups: { 0: "body" }
-  };
-  var flipBody = { boxes: [[[-32, -27, 64, 54]]] };
-  var flipBeast = {
-    actions: {
-      idle: { loop: true, steps: [[0, 1]] },
-      attack: { loop: true, steps: [[1, 1]] },
-      hurt: { loop: true, steps: [[2, 1]] }
-    },
-    frames: [flipBody, flipBody, { boxes: [] }],
-    groups: { 0: "body" }
-  };
-  var ringBody = { boxes: [[[-30, -22, 60, 38]]] };
-  var ringBeast = {
-    actions: {
-      idle: { loop: true, steps: [[0, 1]] },
-      attack: { loop: true, steps: [[1, 1]] },
-      hurt: { loop: true, steps: [[2, 1]] },
-      defeat: { loop: true, steps: [[3, 1]] }
-    },
-    frames: [ringBody, ringBody, { boxes: [] }, { boxes: [] }],
-    groups: { 0: "body" }
-  };
+  var SIDE_POSES = /* @__PURE__ */ new Map();
+  function registerBossPoses(id, poses) {
+    SIDE_POSES.set(id, poses);
+  }
   var BossAnimation = class _BossAnimation {
     constructor(animation, firstAction) {
       this.stepIndex = 0;
@@ -349,7 +323,8 @@
       this.action = firstAction;
     }
     static body(id, action) {
-      const poses = id === "thunder_cloud" ? thunderCloud : id === "flip_beast" ? flipBeast : id === "ring_beast" ? ringBeast : boss_anim_default.bosses[id];
+      const poses = id in boss_anim_default.bosses ? boss_anim_default.bosses[id] : SIDE_POSES.get(id);
+      if (!poses) throw new Error(`no poses: ${id}`);
       return new _BossAnimation(poses, action);
     }
     static lotusVine(action) {
@@ -583,7 +558,7 @@
   var SIDE_UNLOCK_KEYS = SIDE_CHAPTER_DEFS.map((def) => def.unlockKey);
   function sideChapter(chapter) {
     const def = SIDE_CHAPTER_DEFS.find((entry) => entry.chapter === chapter);
-    if (!def) throw new RangeError(`unknown side chapter ${chapter}`);
+    if (!def) throw new RangeError(`no side ${chapter}`);
     return def;
   }
   var sideStageIds = (chapter) => sideChapter(chapter).ids;
@@ -2905,211 +2880,6 @@
     }
   };
 
-  // minigame/src/core/boss/thunderCloud.ts
-  var WeatherShot = class extends Projectile {
-    constructor(x, y, direction, difficulty2) {
-      super(x, y, difficulty2);
-      this.frame = 0;
-      this.radius = LIGHTNING_RADIUS;
-      this.kind = direction === 0 ? "raindrop" : "whirlwind";
-      const edge = VIEW + LIGHTNING_RADIUS;
-      const speed = LIGHTNING_SPEED * DIFFICULTY[difficulty2].projectileSpeed;
-      this.motion.aim(
-        direction === 0 ? x : direction < 0 ? -LIGHTNING_RADIUS : edge,
-        direction === 0 ? edge : y,
-        speed
-      );
-    }
-    update() {
-      return this.motion.step();
-    }
-  };
-  var PhaseWeather = class extends Weather {
-    constructor() {
-      super(...arguments);
-      this.remaining = WEATHER.bossGrace;
-    }
-    step(objects, camera, random, playerY = camera + VIEW) {
-      if (this.remaining > 0) {
-        this.remaining--;
-        return;
-      }
-      super.step(objects, camera, random, playerY);
-    }
-  };
-  var ThunderCloud = class extends HorizontalBoss {
-    constructor(difficulty2 = "normal") {
-      super("thunder_cloud", 32, difficulty2);
-      this.activePhase = 0;
-      this.rainTimer = null;
-      this.boltX = 0;
-      this.boltAge = -1;
-    }
-    get phaseNumber() {
-      if (this.hp <= 0) return 0;
-      if (this.hp * 3 <= this.maxHp) return 3;
-      return this.hp * 3 <= this.maxHp * 2 ? 2 : 1;
-    }
-    get rainWarning() {
-      return this.rainTimer !== null && this.rainTimer <= WEATHER.bossRain.warningTicks;
-    }
-    syncWeather(world2) {
-      var _a6;
-      const phase = this.phaseNumber;
-      if (phase === this.activePhase) return;
-      (_a6 = world2.weather) == null ? void 0 : _a6.stop();
-      world2.weather = phase ? new PhaseWeather(phase === 1 ? { mode: "rain", rainSinkMax: 20 } : { mode: phase === 2 ? "wind" : "lightning" }) : null;
-      this.activePhase = phase;
-      this.boltAge = -1;
-      this.rainTimer = null;
-      this.play("idle");
-    }
-    onPatrol(world2) {
-      var _a6, _b6;
-      if (this.activePhase !== 1 || !((_a6 = world2.weather) == null ? void 0 : _a6.tick)) return;
-      const { minWait, maxWait, warningTicks } = WEATHER.bossRain;
-      (_b6 = this.rainTimer) != null ? _b6 : this.rainTimer = randomInt(world2.random, this.wait(minWait), this.wait(maxWait)) + warningTicks;
-      if (--this.rainTimer === warningTicks) this.play("attack");
-    }
-    update(world2) {
-      this.syncWeather(world2);
-      this.updateProjectiles(world2);
-      super.update(world2);
-      if (this.rainTimer === 0) {
-        for (const offset of [0, -WEATHER.bossRain.spread, WEATHER.bossRain.spread]) {
-          this.projectiles.push(new WeatherShot(this.x + offset, this.y, 0, this.difficulty));
-        }
-        this.rainTimer = null;
-        this.play("idle");
-      }
-      const weather = world2.weather;
-      if (this.activePhase === 3 && weather && weather.tick > 0) {
-        if (weather.tick % this.wait(WEATHER.bossBolt.interval) === 0) {
-          this.boltX = world2.player.x;
-          this.boltAge = 0;
-        } else if (this.boltAge >= 0) {
-          this.boltAge++;
-          if (this.boltAge >= WEATHER.bossBolt.warningTicks + LIGHTNING_ANIMATION.frames * LIGHTNING_ANIMATION.ticks_per_frame) {
-            this.boltAge = -1;
-          }
-        }
-      }
-      if (this.activePhase !== 2 || !(weather == null ? void 0 : weather.gust)) return;
-      const tick = weather.tick % WEATHER.wind.interval;
-      if (tick === WEATHER.wind.interval - WEATHER.wind.warningTicks) this.play("attack");
-      else if (!weather.gust.warning && (tick === 0 || tick === WEATHER.bossWind.secondTick)) {
-        const y = this.y + (tick === 0 ? 0 : WEATHER.bossWind.lowerOffset);
-        this.projectiles.push(new WeatherShot(this.x, y, weather.gust.direction, this.difficulty));
-        this.play("idle");
-      }
-    }
-    collide(world2) {
-      if (super.collide(world2)) return true;
-      const player = world2.player;
-      if (this.boltAge !== WEATHER.bossBolt.warningTicks || !this.canReceiveContact(player)) return false;
-      const distance = Math.abs(player.x - this.boltX) * BOSS_PIXELS_X;
-      if (distance > WEATHER.bossBolt.radiusPx * DIFFICULTY[this.difficulty].hazardBox) return false;
-      hurt(world2);
-      return true;
-    }
-    onHit(world2) {
-      this.syncWeather(world2);
-    }
-    updateDefeat(world2, age) {
-      this.syncWeather(world2);
-      this.updateProjectiles(world2);
-      super.updateDefeat(world2, age);
-    }
-  };
-
-  // minigame/src/core/boss/flipBeast.ts
-  var RULE = FLIP.boss;
-  var CloudShot = class extends Projectile {
-    constructor(x, y, direction, difficulty2) {
-      super(x, y, difficulty2);
-      this.kind = "flip_cloud";
-      this.frame = 0;
-      this.radius = LIGHTNING_RADIUS;
-      const target = direction === 1 ? VIEW + LIGHTNING_RADIUS : -LIGHTNING_RADIUS;
-      this.motion.aim(x, target, LIGHTNING_SPEED * DIFFICULTY[difficulty2].projectileSpeed);
-    }
-    update() {
-      return this.motion.step();
-    }
-  };
-  var FlipBeast = class extends HorizontalBoss {
-    constructor(difficulty2 = "normal") {
-      super("flip_beast", RULE.patrolY, difficulty2);
-      this.activePhase = 1;
-      this.phaseTicks = 0;
-      this.grace = 0;
-    }
-    get phaseNumber() {
-      if (this.hp === 0) return 0;
-      if (this.hp * 3 <= this.maxHp) return 3;
-      return this.hp * 3 <= this.maxHp * 2 ? 2 : 1;
-    }
-    get flipInterval() {
-      return this.wait(RULE.flipIntervals[this.activePhase - 1]);
-    }
-    get flipWarning() {
-      return this.activePhase > 0 && this.phaseTicks % this.flipInterval >= this.flipInterval - RULE.flipWarning;
-    }
-    get pulseWarning() {
-      const interval = this.wait(RULE.pulse.interval);
-      return this.activePhase === 3 && this.phaseTicks % interval >= interval - RULE.pulse.warning;
-    }
-    syncPhase(world2) {
-      var _a6;
-      const phase = this.phaseNumber;
-      if (this.activePhase === phase) return;
-      this.activePhase = phase;
-      this.phaseTicks = 0;
-      this.grace = RULE.grace;
-      (_a6 = world2.player.flip) == null ? void 0 : _a6.reset();
-      this.play("idle");
-    }
-    canHitBody(p) {
-      var _a6, _b6;
-      return super.canHitBody(p) && (p.y - p.py) * ((_b6 = (_a6 = p.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1) < 0;
-    }
-    update(world2) {
-      var _a6;
-      this.syncPhase(world2);
-      this.updateProjectiles(world2);
-      super.update(world2);
-      if (this.grace > 0) {
-        this.grace--;
-        return;
-      }
-      const tick = ++this.phaseTicks;
-      const flip = world2.player.flip;
-      if (flip && tick % this.flipInterval === 0) flip.toggle();
-      if (flip && this.activePhase === 3) {
-        const interval2 = this.wait(RULE.pulse.interval);
-        flip.gravityScale = tick >= interval2 && tick % interval2 < RULE.pulse.duration ? RULE.pulse.gravityScale : 1;
-      }
-      const interval = this.wait(RULE.shotInterval);
-      const spacing = this.wait(RULE.shotSpacing);
-      const burstTick = tick % interval;
-      const shooting = tick >= interval && burstTick % spacing === 0 && burstTick < spacing * this.activePhase;
-      if (shooting) {
-        this.play("attack");
-        this.projectiles.push(new CloudShot(this.x, this.y, (_a6 = flip == null ? void 0 : flip.direction) != null ? _a6 : 1, this.difficulty));
-      } else if (burstTick % spacing === 1 || tick < interval) {
-        this.play("idle");
-      }
-    }
-    onHit(world2) {
-      this.syncPhase(world2);
-    }
-    updateDefeat(world2, age) {
-      this.syncPhase(world2);
-      this.updateProjectiles(world2);
-      super.updateDefeat(world2, age);
-    }
-  };
-
   // minigame/src/core/boss/arena.ts
   var TYPES = {
     dandelion: Dandelion,
@@ -3119,13 +2889,16 @@
     gloom_cloud: GloomCloud,
     bubble_whale: BubbleWhale,
     hourglass_camel: HourglassCamel,
-    storm_king: StormKing,
-    thunder_cloud: ThunderCloud,
-    flip_beast: FlipBeast
+    storm_king: StormKing
   };
+  var SIDE_TYPES = /* @__PURE__ */ new Map();
+  function registerBossType(id, create) {
+    SIDE_TYPES.set(id, create);
+  }
   function createArena(id, difficulty2 = "normal") {
     if (id === null) return null;
-    const create = typeof id === "function" ? id : TYPES[id];
+    const create = typeof id === "function" ? id : id in TYPES ? TYPES[id] : SIDE_TYPES.get(id);
+    if (!create) throw new Error(`no Boss: ${id}`);
     const presentDuringClimb = id === "lotus_bell";
     return {
       phase: "climb",
@@ -3254,7 +3027,7 @@
     }
     world2.objects = createObjects(world2.rows);
     if (world2.weather) {
-      world2.weather = ((_c = (_b6 = world2.arena) == null ? void 0 : _b6.boss) == null ? void 0 : _c.id) === "thunder_cloud" ? null : new Weather(world2.weather.options);
+      world2.weather = ((_c = (_b6 = world2.arena) == null ? void 0 : _b6.boss) == null ? void 0 : _c.ownsWeather) ? null : new Weather(world2.weather.options);
     }
     world2.difficulty = world2.session.difficulty;
     if (world2.arena) {
@@ -3301,7 +3074,7 @@
     const arena = world2.arena;
     const entering = (arena == null ? void 0 : arena.phase) === "entry";
     const fighting = (arena == null ? void 0 : arena.phase) === "fight";
-    const flipArena = fighting && ((_a6 = arena.boss) == null ? void 0 : _a6.id) === "flip_beast";
+    const flipArena = fighting && !!((_a6 = arena.boss) == null ? void 0 : _a6.ceilingRescue);
     world2.tick++;
     world2.previousCamera = world2.camera;
     const p = world2.player;
@@ -3415,8 +3188,8 @@
             if (world2.session.bossHp !== null) arena.boss.hp = Math.min(world2.session.bossHp, arena.boss.maxHp);
             arena.phase = "fight";
             arena.frames = 0;
-            if (arena.boss.id === "flip_beast" || arena.boss.id === "ring_beast") {
-              world2.camera = world2.previousCamera = world2.cameraTop;
+            if (arena.boss.fightCameraTop) world2.camera = world2.previousCamera = world2.cameraTop;
+            if (arena.boss.consumesGoal) {
               for (const obj of world2.objects) if (obj.param === MARKER.goal) obj.consumed = true;
             }
           }
@@ -3977,6 +3750,137 @@
     };
   }
 
+  // minigame/src/core/boss/thunderCloud.ts
+  var WeatherShot = class extends Projectile {
+    constructor(x, y, direction, difficulty2) {
+      super(x, y, difficulty2);
+      this.frame = 0;
+      this.radius = LIGHTNING_RADIUS;
+      this.kind = direction === 0 ? "raindrop" : "whirlwind";
+      const edge = VIEW + LIGHTNING_RADIUS;
+      const speed = LIGHTNING_SPEED * DIFFICULTY[difficulty2].projectileSpeed;
+      this.motion.aim(
+        direction === 0 ? x : direction < 0 ? -LIGHTNING_RADIUS : edge,
+        direction === 0 ? edge : y,
+        speed
+      );
+    }
+    update() {
+      return this.motion.step();
+    }
+  };
+  var PhaseWeather = class extends Weather {
+    constructor() {
+      super(...arguments);
+      this.remaining = WEATHER.bossGrace;
+    }
+    step(objects, camera, random, playerY = camera + VIEW) {
+      if (this.remaining > 0) {
+        this.remaining--;
+        return;
+      }
+      super.step(objects, camera, random, playerY);
+    }
+  };
+  var POSES = {
+    actions: {
+      idle: { loop: true, steps: [[0, 1]] },
+      attack: { loop: true, steps: [[1, 1]] },
+      hurt: { loop: true, steps: [[2, 1]] }
+    },
+    frames: [{ boxes: [[[-27, -41, 39, 40]]] }, { boxes: [[[-27, -42, 38, 41]]] }, { boxes: [] }],
+    groups: { 0: "body" }
+  };
+  registerBossPoses("thunder_cloud", POSES);
+  var ThunderCloud = class extends HorizontalBoss {
+    constructor(difficulty2 = "normal") {
+      super("thunder_cloud", 32, difficulty2);
+      this.ownsWeather = true;
+      this.framesByAction = true;
+      this.arenaFocus = [60, 0];
+      this.activePhase = 0;
+      this.rainTimer = null;
+      this.boltX = 0;
+      this.boltAge = -1;
+    }
+    get phaseNumber() {
+      if (this.hp <= 0) return 0;
+      if (this.hp * 3 <= this.maxHp) return 3;
+      return this.hp * 3 <= this.maxHp * 2 ? 2 : 1;
+    }
+    get rainWarning() {
+      return this.rainTimer !== null && this.rainTimer <= WEATHER.bossRain.warningTicks;
+    }
+    syncWeather(world2) {
+      var _a6;
+      const phase = this.phaseNumber;
+      if (phase === this.activePhase) return;
+      (_a6 = world2.weather) == null ? void 0 : _a6.stop();
+      world2.weather = phase ? new PhaseWeather(phase === 1 ? { mode: "rain", rainSinkMax: 20 } : { mode: phase === 2 ? "wind" : "lightning" }) : null;
+      this.activePhase = phase;
+      this.boltAge = -1;
+      this.rainTimer = null;
+      this.play("idle");
+    }
+    onPatrol(world2) {
+      var _a6, _b6;
+      if (this.activePhase !== 1 || !((_a6 = world2.weather) == null ? void 0 : _a6.tick)) return;
+      const { minWait, maxWait, warningTicks } = WEATHER.bossRain;
+      (_b6 = this.rainTimer) != null ? _b6 : this.rainTimer = randomInt(world2.random, this.wait(minWait), this.wait(maxWait)) + warningTicks;
+      if (--this.rainTimer === warningTicks) this.play("attack");
+    }
+    update(world2) {
+      this.syncWeather(world2);
+      this.updateProjectiles(world2);
+      super.update(world2);
+      if (this.rainTimer === 0) {
+        for (const offset of [0, -WEATHER.bossRain.spread, WEATHER.bossRain.spread]) {
+          this.projectiles.push(new WeatherShot(this.x + offset, this.y, 0, this.difficulty));
+        }
+        this.rainTimer = null;
+        this.play("idle");
+      }
+      const weather = world2.weather;
+      if (this.activePhase === 3 && weather && weather.tick > 0) {
+        if (weather.tick % this.wait(WEATHER.bossBolt.interval) === 0) {
+          this.boltX = world2.player.x;
+          this.boltAge = 0;
+        } else if (this.boltAge >= 0) {
+          this.boltAge++;
+          if (this.boltAge >= WEATHER.bossBolt.warningTicks + LIGHTNING_ANIMATION.frames * LIGHTNING_ANIMATION.ticks_per_frame) {
+            this.boltAge = -1;
+          }
+        }
+      }
+      if (this.activePhase !== 2 || !(weather == null ? void 0 : weather.gust)) return;
+      const tick = weather.tick % WEATHER.wind.interval;
+      if (tick === WEATHER.wind.interval - WEATHER.wind.warningTicks) this.play("attack");
+      else if (!weather.gust.warning && (tick === 0 || tick === WEATHER.bossWind.secondTick)) {
+        const y = this.y + (tick === 0 ? 0 : WEATHER.bossWind.lowerOffset);
+        this.projectiles.push(new WeatherShot(this.x, y, weather.gust.direction, this.difficulty));
+        this.play("idle");
+      }
+    }
+    collide(world2) {
+      if (super.collide(world2)) return true;
+      const player = world2.player;
+      if (this.boltAge !== WEATHER.bossBolt.warningTicks || !this.canReceiveContact(player)) return false;
+      const distance = Math.abs(player.x - this.boltX) * BOSS_PIXELS_X;
+      if (distance > WEATHER.bossBolt.radiusPx * DIFFICULTY[this.difficulty].hazardBox) return false;
+      hurt(world2);
+      return true;
+    }
+    onHit(world2) {
+      this.syncWeather(world2);
+    }
+    updateDefeat(world2, age) {
+      this.syncWeather(world2);
+      this.updateProjectiles(world2);
+      super.updateDefeat(world2, age);
+    }
+  };
+  registerBossType("thunder_cloud", ThunderCloud);
+
   // minigame/src/side1/index.ts
   var version = 1;
   function bossClass(level2) {
@@ -3986,6 +3890,112 @@
     if (level2.weather) world2.weather = new Weather(level2.weather);
   }
   var side1 = { version, bossClass, attach };
+
+  // minigame/src/core/boss/flipBeast.ts
+  var RULE = FLIP.boss;
+  var CloudShot = class extends Projectile {
+    constructor(x, y, direction, difficulty2) {
+      super(x, y, difficulty2);
+      this.kind = "flip_cloud";
+      this.frame = 0;
+      this.radius = LIGHTNING_RADIUS;
+      const target = direction === 1 ? VIEW + LIGHTNING_RADIUS : -LIGHTNING_RADIUS;
+      this.motion.aim(x, target, LIGHTNING_SPEED * DIFFICULTY[difficulty2].projectileSpeed);
+    }
+    update() {
+      return this.motion.step();
+    }
+  };
+  var BODY = { boxes: [[[-32, -27, 64, 54]]] };
+  var POSES2 = {
+    actions: {
+      idle: { loop: true, steps: [[0, 1]] },
+      attack: { loop: true, steps: [[1, 1]] },
+      hurt: { loop: true, steps: [[2, 1]] }
+    },
+    frames: [BODY, BODY, { boxes: [] }],
+    groups: { 0: "body" }
+  };
+  registerBossPoses("flip_beast", POSES2);
+  var FlipBeast = class extends HorizontalBoss {
+    constructor(difficulty2 = "normal") {
+      super("flip_beast", RULE.patrolY, difficulty2);
+      this.fightCameraTop = true;
+      this.consumesGoal = true;
+      this.ceilingRescue = true;
+      this.hudPrefix = "ui_side2_boss_hp";
+      this.framesByAction = true;
+      this.arenaFocus = [120, 0];
+      this.activePhase = 1;
+      this.phaseTicks = 0;
+      this.grace = 0;
+    }
+    get phaseNumber() {
+      if (this.hp === 0) return 0;
+      if (this.hp * 3 <= this.maxHp) return 3;
+      return this.hp * 3 <= this.maxHp * 2 ? 2 : 1;
+    }
+    get flipInterval() {
+      return this.wait(RULE.flipIntervals[this.activePhase - 1]);
+    }
+    get flipWarning() {
+      return this.activePhase > 0 && this.phaseTicks % this.flipInterval >= this.flipInterval - RULE.flipWarning;
+    }
+    get pulseWarning() {
+      const interval = this.wait(RULE.pulse.interval);
+      return this.activePhase === 3 && this.phaseTicks % interval >= interval - RULE.pulse.warning;
+    }
+    syncPhase(world2) {
+      var _a6;
+      const phase = this.phaseNumber;
+      if (this.activePhase === phase) return;
+      this.activePhase = phase;
+      this.phaseTicks = 0;
+      this.grace = RULE.grace;
+      (_a6 = world2.player.flip) == null ? void 0 : _a6.reset();
+      this.play("idle");
+    }
+    canHitBody(p) {
+      var _a6, _b6;
+      return super.canHitBody(p) && (p.y - p.py) * ((_b6 = (_a6 = p.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1) < 0;
+    }
+    update(world2) {
+      var _a6;
+      this.syncPhase(world2);
+      this.updateProjectiles(world2);
+      super.update(world2);
+      if (this.grace > 0) {
+        this.grace--;
+        return;
+      }
+      const tick = ++this.phaseTicks;
+      const flip = world2.player.flip;
+      if (flip && tick % this.flipInterval === 0) flip.toggle();
+      if (flip && this.activePhase === 3) {
+        const interval2 = this.wait(RULE.pulse.interval);
+        flip.gravityScale = tick >= interval2 && tick % interval2 < RULE.pulse.duration ? RULE.pulse.gravityScale : 1;
+      }
+      const interval = this.wait(RULE.shotInterval);
+      const spacing = this.wait(RULE.shotSpacing);
+      const burstTick = tick % interval;
+      const shooting = tick >= interval && burstTick % spacing === 0 && burstTick < spacing * this.activePhase;
+      if (shooting) {
+        this.play("attack");
+        this.projectiles.push(new CloudShot(this.x, this.y, (_a6 = flip == null ? void 0 : flip.direction) != null ? _a6 : 1, this.difficulty));
+      } else if (burstTick % spacing === 1 || tick < interval) {
+        this.play("idle");
+      }
+    }
+    onHit(world2) {
+      this.syncPhase(world2);
+    }
+    updateDefeat(world2, age) {
+      this.syncPhase(world2);
+      this.updateProjectiles(world2);
+      super.updateDefeat(world2, age);
+    }
+  };
+  registerBossType("flip_beast", FlipBeast);
 
   // minigame/src/side2/index.ts
   var version2 = 1;
@@ -7314,7 +7324,6 @@
       this.sideLoads.set(chapter, load);
       return load;
     }
-    /** Pre-M3.3b name kept for the old tests. */
     loadSide1(timeout) {
       return this.loadSide(1, timeout);
     }
@@ -7442,6 +7451,7 @@
   function bodyFrame(boss) {
     const { frame: frame2, action } = boss.animation;
     if (action === "hurt") return "hurt";
+    if (boss.framesByAction) return action;
     switch (boss.id) {
       case "dandelion":
         return `idle_${frame2}`;
@@ -7450,9 +7460,6 @@
       case "conch":
         return action === "intro" ? "body_idle" : "body_attack";
       case "gloom_cloud":
-      case "flip_beast":
-      case "ring_beast":
-      case "thunder_cloud":
         return action;
       case "bubble_whale":
         return action === "rest" ? "rest" : `move_${frame2 - 1}`;
@@ -7558,10 +7565,11 @@
     }
   }
   function drawBossHealth(ctx2, art2, boss) {
+    var _a6;
     const x = DESIGN_WIDTH / 2;
     const y = 140;
     const scale = 0.76;
-    const prefix = boss.id === "flip_beast" ? "ui_side2_boss_hp" : boss.id === "ring_beast" ? "ui_side3_boss_hp" : "ui_boss_hp";
+    const prefix = (_a6 = boss.hudPrefix) != null ? _a6 : "ui_boss_hp";
     art2.sprite(ctx2, `${prefix}_track`, x, y, 410 * scale, 125 * scale, boss.flashing);
     art2.sprite(ctx2, `${prefix}_icon`, x - 195 * scale, y, 61 * scale, 45 * scale, boss.flashing);
     if (boss.hp === 0) return;
@@ -7581,9 +7589,6 @@
     lotus_bell: [120, 160],
     conch: [240, 160],
     gloom_cloud: [60, 0],
-    thunder_cloud: [60, 0],
-    flip_beast: [120, 0],
-    ring_beast: [120, 0],
     bubble_whale: [120, 0],
     hourglass_camel: [60, 0],
     storm_king: [240, 50]
@@ -7591,6 +7596,7 @@
   var INTRO_HIGHLIGHTS = ["#fff2d4", "#f9bfdb"];
   var DEFEAT_HIGHLIGHTS = ["#392747", "#c54567"];
   function drawArenaSky(ctx2, arena, tick, width, height, originY, designScale, overClouds) {
+    var _a6;
     const boss = arena == null ? void 0 : arena.boss;
     if (!boss || arena.phase !== "fight") return;
     const front = boss.id === "dandelion" || boss.id === "hourglass_camel";
@@ -7603,7 +7609,7 @@
     ctx2.fillStyle = red ? DEFEAT_HIGHLIGHTS[flash] : INTRO_HIGHLIGHTS[flash];
     ctx2.fillRect(0, 0, width, height);
     if (!red) {
-      const [sourceX, sourceY] = FOCUS[boss.id];
+      const [sourceX, sourceY] = (_a6 = boss.arenaFocus) != null ? _a6 : FOCUS[boss.id];
       const x = sourceX * width / ORIGINAL_WIDTH;
       const y = originY + sourceY * designScale;
       ctx2.fillStyle = INTRO_HIGHLIGHTS[1 - flash];

@@ -108,7 +108,7 @@ export const SIDE_UNLOCK_KEYS: readonly SideUnlockKey[] = SIDE_CHAPTER_DEFS.map(
 
 export function sideChapter(chapter: SideChapter): SideChapterDef & Def {
   const def = SIDE_CHAPTER_DEFS.find(entry => entry.chapter === chapter);
-  if (!def) throw new RangeError(`unknown side chapter ${chapter}`);
+  if (!def) throw new RangeError(`no side ${chapter}`);
   return def;
 }
 
