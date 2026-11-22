@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { CHARACTER, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
+import { CHARACTER, ENDLESS, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
 import { isEnemy } from "../minigame/src/core/objects.ts";
 import { createWorld } from "../minigame/src/core/world.ts";
 import { PORTAL, PortalController } from "../minigame/src/side3/portal.ts";
@@ -74,6 +74,20 @@ for (const stage of [1, 2, 3] as const) {
     }
   });
 }
+
+test("Side 3 climbing stages (301-303) finish on a 5-cloud goal row with the finish flag at x=52 on the same y", () => {
+  for (const level of data.levels.filter(stage => stage.kind === "climb")) {
+    const topY = Math.min(...level.rows.map(row => row[1]));
+    const goalClouds = level.rows.filter(row => row[2] === OBJECT.platform && row[3] === MARKER.goal);
+    assert.equal(goalClouds.length, 5);
+    assert.ok(goalClouds.every(row => row[1] === topY));
+    assert.deepEqual(goalClouds.map(row => row[0]).sort((a, b) => a - b), [...ENDLESS.spawnXs]);
+    const flags = level.rows.filter(row => row[2] === OBJECT.finishFlag);
+    assert.equal(flags.length, 1);
+    assert.equal(flags[0][0], 52);
+    assert.equal(flags[0][1], topY);
+  }
+});
 
 test("Side 3 basic portal visuals are deterministic, cap flash alpha at 0.2, and render hints, links and off-screen arrows", () => {
   assert.equal(portalFlashAlpha(0), 0);

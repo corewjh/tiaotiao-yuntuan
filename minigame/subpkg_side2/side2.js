@@ -594,6 +594,13 @@ function createFlipClimbMod() {
       p.landed = false;
       p.flip.queue(world.tick - 1);
     },
+    stepAfter(world) {
+      var _a;
+      if (world.result === "finishing" && ((_a = world.player.flip) == null ? void 0 : _a.direction) === -1) {
+        hover = null;
+        world.player.flip.reset();
+      }
+    },
     isOutOfView(world) {
       var _a, _b, _c;
       if (((_a = world.player.flip) == null ? void 0 : _a.direction) !== -1) return void 0;

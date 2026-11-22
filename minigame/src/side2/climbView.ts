@@ -8,7 +8,7 @@ export interface FlipHoverState {
   readonly targetDirection: 1 | -1;
 }
 
-export interface FlipClimbMod extends Pick<WorldMod, "onLand" | "stepBefore" | "isOutOfView" | "onHurt" | "onReset"> {
+export interface FlipClimbMod extends Pick<WorldMod, "onLand" | "stepBefore" | "stepAfter" | "isOutOfView" | "onHurt" | "onReset"> {
   getHover(): FlipHoverState | null;
 }
 
@@ -49,6 +49,12 @@ export function createFlipClimbMod(): FlipClimbMod {
       startBounce(p, "rise");
       p.landed = false;
       p.flip.queue(world.tick - 1);
+    },
+    stepAfter(world) {
+      if (world.result === "finishing" && world.player.flip?.direction === -1) {
+        hover = null;
+        world.player.flip.reset();
+      }
     },
     isOutOfView(world) {
       if (world.player.flip?.direction !== -1) return undefined;

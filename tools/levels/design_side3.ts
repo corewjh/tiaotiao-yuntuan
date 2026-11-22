@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import {
-  CHARACTER, COAST_DECAY, COAST_INTERVAL, LAND_BASE, LAND_WINDOW, MARKER, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH,
+  CHARACTER, COAST_DECAY, COAST_INTERVAL, ENDLESS, LAND_BASE, LAND_WINDOW, MARKER, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH,
   PLATFORM_OFFSET, PLAYER_BOX_PIXELS, VIEW,
 } from "../../minigame/src/core/constants.ts";
 import { isEnemy, isPlatform, objectBox } from "../../minigame/src/core/objects.ts";
@@ -202,14 +202,17 @@ export function buildClimbStage(stage: 1 | 2 | 3): ClimbPlan {
 
         curX = exitX + CLOUD.width / 2;
         curY = exitY;
+      } else if (isGoal) {
+        for (const gx of ENDLESS.spawnXs) rows.push([gx, curY, OBJECT.platform, MARKER.goal]);
+        rows.push([52, curY, OBJECT.finishFlag, 0]);
+        waypoints.push({ x: MID, y: curY });
       } else {
         const x = addCloud(curX, curY, type, param);
         if (isCheckpoint) rows.push([x + CLOUD.width - 4, curY + 1, OBJECT.checkpointFlag, 0]);
-        if (isGoal) rows.push([x + Math.floor(CLOUD.width / 2), curY - 12, OBJECT.finishFlag, 0]);
         waypoints.push({ x: x + CLOUD.width / 2, y: curY });
 
         // In 3-3, place an enemy off to the side on non-portal rows, far from any portal exit safety zone
-        if (stage === 3 && !isGoal && !isCheckpoint && seg >= 1 && s === 2) {
+        if (stage === 3 && !isCheckpoint && seg >= 1 && s === 2) {
           const enemyX = curX < MID ? VIEW - 22 : 10;
           rows.push([enemyX, curY - 12, OBJECT.firstEnemy, 0]);
         }

@@ -1,7 +1,7 @@
 /** Offline M3.2 generator. --check audits the exported stages using the production fixed-step world. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { CHARACTER, COAST_DECAY, COAST_INTERVAL, FLIP, LAND_BASE, MARKER, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
+import { CHARACTER, COAST_DECAY, COAST_INTERVAL, ENDLESS, FLIP, LAND_BASE, MARKER, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
   PLAYER_BOX_PIXELS, VIEW } from "../../minigame/src/core/constants.ts";
 import { objectBox } from "../../minigame/src/core/objects.ts";
 import { playerBox } from "../../minigame/src/core/player.ts";
@@ -122,7 +122,11 @@ export function buildClimb(stage: number): ClimbPlan {
         const marker = point === checkpoint ? MARKER.checkpoint : point === upperCheckpoint ? MARKER.upperCheckpoint
           : y === goal ? MARKER.goal : 0;
         const type = y === top && y !== goal ? OBJECT.flipCloud : OBJECT.platform;
-        rows.push([x - CLOUD.width / 2, y, type, marker]);
+        if (marker === MARKER.goal && !boss) {
+          for (const gx of ENDLESS.spawnXs) rows.push([gx, y, OBJECT.platform, MARKER.goal]);
+        } else {
+          rows.push([x - CLOUD.width / 2, y, type, marker]);
+        }
         if (marker === MARKER.checkpoint || marker === MARKER.upperCheckpoint) {
           rows.push([x + CLOUD.width / 2 - 3, y + 1, OBJECT.checkpointFlag, 0]);
         }

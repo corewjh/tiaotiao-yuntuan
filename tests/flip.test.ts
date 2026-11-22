@@ -253,3 +253,26 @@ test("checkpoint and spawn respawns restore normal gravity and cancel queued fli
     assert.equal(world.player.vy, -9);
   }
 });
+
+test("crossing the goal line while inverted restores normal gravity before landing on the goal row", () => {
+  const finishRows = [
+    [52, 300, OBJECT.platform, MARKER.start],
+    [4, 128, OBJECT.platform, MARKER.goal],
+    [28, 128, OBJECT.platform, MARKER.goal],
+    [52, 128, OBJECT.platform, MARKER.goal],
+    [76, 128, OBJECT.platform, MARKER.goal],
+    [100, 128, OBJECT.platform, MARKER.goal],
+  ];
+  const world = createFlipWorld(finishRows);
+  const p = world.player;
+  p.flip!.toggle();
+  p.x = 64;
+  p.y = 130;
+  p.vy = -7;
+  p.state = "fall";
+  stepWorld(world, NO_INPUT);
+  assert.equal(world.result, "finishing");
+  assert.equal(p.flip!.direction, 1);
+  for (let i = 0; i < 30 && world.player.state !== "standing"; i++) stepWorld(world, NO_INPUT);
+  assert.equal(world.player.state, "standing");
+});

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
+import { ENDLESS, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
 import { objectBox } from "../minigame/src/core/objects.ts";
 import { auditClimb, buildClimb, sharedStageRows } from "../tools/levels/design_side2.ts";
 import type { FlipStage } from "../tools/levels/design_side2.ts";
@@ -49,6 +49,20 @@ for (const level of climbs) {
     assert.equal(report.unreachable.length, 0);
   });
 }
+
+test("Side 2 climbing stages (201-203) finish on a 5-cloud goal row with the finish flag at x=52 on the same y", () => {
+  for (const level of climbs) {
+    const topY = Math.min(...level.rows.map(row => row[1]));
+    const goalClouds = level.rows.filter(row => row[2] === OBJECT.platform && row[3] === MARKER.goal);
+    assert.equal(goalClouds.length, 5);
+    assert.ok(goalClouds.every(row => row[1] === topY));
+    assert.deepEqual(goalClouds.map(row => row[0]).sort((a, b) => a - b), [...ENDLESS.spawnXs]);
+    const flags = level.rows.filter(row => row[2] === OBJECT.finishFlag);
+    assert.equal(flags.length, 1);
+    assert.equal(flags[0][0], 52);
+    assert.equal(flags[0][1], topY);
+  }
+});
 
 test("Side 2 stages share at most 15% of rows and have distinct flip-cloud height sets", () => {
   const flipHeights = (level: FlipStage) => level.rows.filter(row => row[2] === OBJECT.flipCloud)
