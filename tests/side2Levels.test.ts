@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { CHARACTER, ENDLESS, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
 import { isEnemy, objectBox } from "../minigame/src/core/objects.ts";
-import { auditClimb, buildClimb, sharedStageRows } from "../tools/levels/design_side2.ts";
+import { auditClimb, auditFlipBackClouds, buildClimb, sharedStageRows } from "../tools/levels/design_side2.ts";
 import type { FlipStage } from "../tools/levels/design_side2.ts";
 
 const { levels } = JSON.parse(readFileSync(new URL("../minigame/subpkg_side2/levels.json", import.meta.url), "utf8")) as
@@ -11,14 +11,24 @@ const { levels } = JSON.parse(readFileSync(new URL("../minigame/subpkg_side2/lev
 const climbs = levels.filter(level => level.kind === "climb");
 const cloudWidth = objectBox(OBJECT.platform).width;
 
-test("Side 2 climbing stages keep four flip clouds at least a screen and a half apart", () => {
+test("Side 2 climbing stages keep four flip tiers at least a screen and a half apart with paired flip-back clouds", () => {
   assert.deepEqual(climbs.map(({ id }) => id), [201, 202, 203]);
   for (const level of climbs) {
     const start = level.rows.find(row => row[3] === MARKER.start)![1];
     const goal = level.rows.find(row => row[3] === MARKER.goal)![1];
-    const flips = level.rows.filter(row => row[2] === OBJECT.flipCloud).map(row => row[1]);
-    assert.equal(flips.length, 4);
-    const bounds = [start, ...flips, goal];
+    const flipRows = level.rows.filter(row => row[2] === OBJECT.flipCloud);
+    assert.equal(flipRows.length, 5);
+    const flipBacks = flipRows.filter(row => row[1] >= goal + VIEW && row[1] <= goal + 2 * VIEW);
+    assert.equal(flipBacks.length, 2);
+    const centers = flipBacks.map(row => row[0] + cloudWidth / 2);
+    assert.ok(centers.some(cx => cx < VIEW / 2) && centers.some(cx => cx > VIEW / 2));
+    // Checkpoint sits in the normal leg immediately before the last inverted leg (between 2nd and 3rd flip).
+    const firstThree = flipRows.filter(row => row[1] > goal + 2 * VIEW).map(row => row[1]).sort((a, b) => b - a);
+    assert.equal(firstThree.length, 3);
+    const checkpoint = level.rows.find(row => row[2] === OBJECT.platform && row[3] === MARKER.checkpoint)!;
+    assert.ok(checkpoint[1] < firstThree[1] && checkpoint[1] > firstThree[2]);
+    const mainFlips = [...firstThree, Math.max(...flipBacks.map(row => row[1]))];
+    const bounds = [start, ...mainFlips, goal];
     for (let i = 1; i < bounds.length; i++) assert.ok(bounds[i - 1] - bounds[i] >= 1.5 * VIEW);
     assert.deepEqual(level.rows.filter(row => row[2] !== OBJECT.medal), buildClimb(level.stage).stage.rows);
   }
@@ -41,7 +51,7 @@ test("Side 2 climbing stages introduce ordinary gaps, spring and vanishing cloud
 });
 
 for (const level of climbs) {
-  test(`Side 2 stage ${level.id} clears four flips with 100 stars for all characters and stays above the inverted death line`, () => {
+  test(`Side 2 stage ${level.id} clears four flips with 100 stars for all characters and both flip-back clouds are reachable`, () => {
     const plan = buildClimb(level.stage);
     for (const character of Object.values(CHARACTER)) {
       const { flips, minBottomClearance, minDeathClearance, report } = auditClimb(level, plan, new Map(), character);
@@ -49,6 +59,7 @@ for (const level of climbs) {
       assert.ok(report.goalReachable && minBottomClearance >= 0 && minDeathClearance >= 0);
       assert.equal(report.reachable, 100);
       assert.equal(report.unreachable.length, 0);
+      auditFlipBackClouds(level, plan, character);
     }
   });
 }
@@ -80,8 +91,14 @@ test("Side 2 climbing stages (201-203) finish on a 5-cloud goal row with the fin
 });
 
 test("Side 2 stages share at most 15% of rows and have distinct flip-cloud height sets", () => {
-  const flipHeights = (level: FlipStage) => level.rows.filter(row => row[2] === OBJECT.flipCloud)
-    .map(row => row[1]).sort((a, b) => b - a);
+  const flipHeights = (level: FlipStage) => {
+    const goal = level.rows.find(row => row[3] === MARKER.goal)![1];
+    const all = level.rows.filter(row => row[2] === OBJECT.flipCloud).map(row => row[1]).sort((a, b) => b - a);
+    if (level.kind === "boss") return all;
+    const lower = all.filter(y => y > goal + 2 * VIEW);
+    const upper = all.filter(y => y <= goal + 2 * VIEW);
+    return [...lower, Math.max(...upper)];
+  };
   for (const [index, level] of levels.entries()) {
     const heights = flipHeights(level);
     assert.equal(heights.length, 4);

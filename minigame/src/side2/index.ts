@@ -29,6 +29,6 @@ export function bossClass(level: Side2Level): BossClass | null {
 
 export function attach(world: World, _level: Side2Level) {
   world.player.flip = new GravityFlip();
-  const climb = createFlipClimbMod();
-  world.sideMod = { ...climb, ...flipHooks(world, () => fx, () => climb.getHover()) };
+  const climb = createFlipClimbMod(world);
+  world.sideMod = { ...climb, ...flipHooks(world, () => fx, () => climb.getHover(), w => climb.getGoalVisual(w)) };
 }

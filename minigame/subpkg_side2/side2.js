@@ -498,6 +498,78 @@ function create(images) {
   };
 }
 
+// minigame/src/core/objects.ts
+var isPlatform = (type) => type >= OBJECT.platform && type <= OBJECT.spring || type === OBJECT.thinCloud || type === OBJECT.flipCloud;
+var isEnemy = (type) => type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy;
+function objectBox(type) {
+  const [width, height] = OBJECT_BOX_PIXELS[type];
+  return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
+}
+function objectBounds(obj, scale = 1) {
+  const size = objectBox(obj.type);
+  const width = size.width * scale;
+  const height = size.height * scale;
+  return { width, height, left: obj.x + (size.width - width) / 2, top: obj.y + (size.height - height) / 2 };
+}
+function createObject(x, y, type, param) {
+  return {
+    x,
+    y,
+    px: x,
+    py: y,
+    type,
+    param,
+    startX: x,
+    direction: param > x ? 1 : -1,
+    age: 0,
+    vanish: 0,
+    sink: 0,
+    breaks: 0,
+    pressed: 0,
+    used: false,
+    consumed: false,
+    curseLocked: false,
+    flagRaisedAt: null,
+    hit: null
+  };
+}
+function advanceObject(obj, camera, bottomMargin = 0, restingY = obj.y) {
+  var _a;
+  obj.px = obj.x;
+  obj.py = obj.y;
+  if (obj.consumed) return;
+  if (obj.flipVanish !== void 0 && --obj.flipVanish === 0) {
+    obj.consumed = true;
+    return;
+  }
+  if (obj.breaks > 0 && --obj.breaks === 0) obj.consumed = true;
+  if (obj.vanish > 0) obj.vanish--;
+  if (obj.sink > 0) obj.sink--;
+  if (obj.pressed > 0) obj.pressed--;
+  const screenY2 = Math.floor(restingY * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
+  if (screenY2 > ORIGINAL_HEIGHT + bottomMargin * ORIGINAL_HEIGHT / VIEW) {
+    obj.consumed = true;
+    return;
+  }
+  if (obj.type === OBJECT.checkpointFlag) return;
+  if (obj.hit) {
+    obj.x += obj.hit.vx;
+    obj.y += obj.hit.vy;
+    obj.hit.vy += ENEMY_HIT_GRAVITY;
+    obj.hit.age++;
+    return;
+  }
+  if (screenY2 < -OBJECT_BOX_PIXELS[obj.type][1] - PATROL_ABOVE_PX) return;
+  obj.age++;
+  if (obj.param <= 0 || !isPlatform(obj.type) && !isEnemy(obj.type)) return;
+  const step = obj.direction * PATROL_SPEED;
+  const patrolX = ((_a = obj.patrolX) != null ? _a : obj.x) + step;
+  if (obj.patrolX !== void 0) obj.patrolX = patrolX;
+  obj.x += step;
+  if (patrolX > Math.max(obj.param, obj.startX)) obj.direction = -1;
+  else if (patrolX < Math.min(obj.param, obj.startX)) obj.direction = 1;
+}
+
 // minigame/src/core/runModifiers.ts
 var { cards } = PERKS;
 var DEFAULT_RUN_MODIFIERS = Object.freeze({
@@ -557,27 +629,84 @@ function knockFromBoss(player, alwaysLeft) {
 }
 
 // minigame/src/side2/climbView.ts
-function createFlipClimbMod() {
+var GOAL_FADE_TICKS = 6;
+var CLOUD_HEIGHT = objectBox(OBJECT.platform).height;
+function overlapsGoalRow(p, goalY) {
+  const box = playerBox(p);
+  return p.y > goalY && p.y - box.height < goalY + CLOUD_HEIGHT;
+}
+function setGoalSolid(world, solid) {
+  for (const obj of world.objects) {
+    if (isPlatform(obj.type) && obj.param === MARKER.goal) obj.consumed = !solid;
+  }
+}
+function createFlipClimbMod(world) {
+  var _a, _b;
+  const savedGoal = !world.arena ? world.goal : null;
   let hover = null;
+  let prevDirection = (_b = (_a = world.player.flip) == null ? void 0 : _a.direction) != null ? _b : 1;
+  let waitGoalClear = false;
+  let goalFadeAge = GOAL_FADE_TICKS;
+  function syncGoalRow(w) {
+    var _a2, _b2;
+    if (w.arena || savedGoal === null) return;
+    const dir = (_b2 = (_a2 = w.player.flip) == null ? void 0 : _a2.direction) != null ? _b2 : 1;
+    if (dir === -1) {
+      prevDirection = -1;
+      waitGoalClear = false;
+      goalFadeAge = 0;
+      w.goal = null;
+      setGoalSolid(w, false);
+      return;
+    }
+    if (prevDirection === -1) {
+      prevDirection = 1;
+      waitGoalClear = overlapsGoalRow(w.player, savedGoal);
+      goalFadeAge = 0;
+    } else if (waitGoalClear && !overlapsGoalRow(w.player, savedGoal)) {
+      waitGoalClear = false;
+      goalFadeAge = 0;
+    }
+    if (waitGoalClear) {
+      w.goal = null;
+      setGoalSolid(w, false);
+    } else {
+      w.goal = savedGoal;
+      setGoalSolid(w, true);
+      if (goalFadeAge < GOAL_FADE_TICKS) goalFadeAge++;
+    }
+  }
   return {
     getHover() {
       return hover;
     },
-    onLand(world, obj) {
-      const flip = world.player.flip;
+    getGoalVisual(w) {
+      var _a2;
+      if (w.arena || savedGoal === null) return { goalY: null, intangible: false, fadeAlpha: 1 };
+      const inverted = ((_a2 = w.player.flip) == null ? void 0 : _a2.direction) === -1;
+      const intangible = inverted || waitGoalClear;
+      return {
+        goalY: savedGoal,
+        intangible,
+        fadeAlpha: intangible ? 0 : Math.min(1, goalFadeAge / GOAL_FADE_TICKS)
+      };
+    },
+    onLand(w, obj) {
+      const flip = w.player.flip;
       if (obj.type !== OBJECT.flipCloud || !flip) return;
-      const p = world.player;
+      const p = w.player;
       flip.cancel();
       p.vx = p.vy = p.coast = 0;
       p.heldGravity = 0;
       p.jumpBuffer = null;
       p.state = "standing";
-      hover = { remaining: FLIP.hoverTicks, startedAt: world.tick, targetDirection: flip.direction === 1 ? -1 : 1 };
+      hover = { remaining: FLIP.hoverTicks, startedAt: w.tick, targetDirection: flip.direction === 1 ? -1 : 1 };
     },
-    stepBefore(world) {
+    stepBefore(w) {
+      syncGoalRow(w);
       if (!hover) return;
-      const p = world.player;
-      if (p.state === "dead" || world.result !== "playing" || !p.flip) {
+      const p = w.player;
+      if (p.state === "dead" || w.result !== "playing" || !p.flip) {
         hover = null;
         return;
       }
@@ -592,26 +721,24 @@ function createFlipClimbMod() {
       hover = null;
       startBounce(p, "rise");
       p.landed = false;
-      p.flip.queue(world.tick - 1);
+      p.flip.queue(w.tick - 1);
     },
-    stepAfter(world) {
-      var _a;
-      if (world.result === "finishing" && ((_a = world.player.flip) == null ? void 0 : _a.direction) === -1) {
-        hover = null;
-        world.player.flip.reset();
-      }
-    },
-    isOutOfView(world) {
-      var _a, _b, _c;
-      if (((_a = world.player.flip) == null ? void 0 : _a.direction) !== -1) return void 0;
-      if (((_b = world.arena) == null ? void 0 : _b.phase) === "fight" && ((_c = world.arena.boss) == null ? void 0 : _c.ceilingRescue)) return void 0;
-      return world.player.y > world.camera + VIEW + FLIP.invertedDeathMargin;
+    isOutOfView(w) {
+      var _a2, _b2, _c;
+      if (((_a2 = w.player.flip) == null ? void 0 : _a2.direction) !== -1) return void 0;
+      if (((_b2 = w.arena) == null ? void 0 : _b2.phase) === "fight" && ((_c = w.arena.boss) == null ? void 0 : _c.ceilingRescue)) return void 0;
+      if (!w.arena && savedGoal !== null && w.player.y < savedGoal) return true;
+      return w.player.y > w.camera + VIEW + FLIP.invertedDeathMargin;
     },
     onHurt() {
       hover = null;
     },
-    onReset() {
+    onReset(w) {
       hover = null;
+      prevDirection = 1;
+      waitGoalClear = false;
+      goalFadeAge = GOAL_FADE_TICKS;
+      if (!w.arena && savedGoal !== null) w.goal = savedGoal;
     }
   };
 }
@@ -712,78 +839,6 @@ function scatterMedals(world, count) {
     const c = y * SCATTER.precision - a * x ** 2 - b * x;
     return { x, y, px: x, py: y, sampleX: x, speed, direction: int(0, 1) ? 1 : -1, a, b, c };
   });
-}
-
-// minigame/src/core/objects.ts
-var isPlatform = (type) => type >= OBJECT.platform && type <= OBJECT.spring || type === OBJECT.thinCloud || type === OBJECT.flipCloud;
-var isEnemy = (type) => type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy;
-function objectBox(type) {
-  const [width, height] = OBJECT_BOX_PIXELS[type];
-  return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
-}
-function objectBounds(obj, scale = 1) {
-  const size = objectBox(obj.type);
-  const width = size.width * scale;
-  const height = size.height * scale;
-  return { width, height, left: obj.x + (size.width - width) / 2, top: obj.y + (size.height - height) / 2 };
-}
-function createObject(x, y, type, param) {
-  return {
-    x,
-    y,
-    px: x,
-    py: y,
-    type,
-    param,
-    startX: x,
-    direction: param > x ? 1 : -1,
-    age: 0,
-    vanish: 0,
-    sink: 0,
-    breaks: 0,
-    pressed: 0,
-    used: false,
-    consumed: false,
-    curseLocked: false,
-    flagRaisedAt: null,
-    hit: null
-  };
-}
-function advanceObject(obj, camera, bottomMargin = 0, restingY = obj.y) {
-  var _a;
-  obj.px = obj.x;
-  obj.py = obj.y;
-  if (obj.consumed) return;
-  if (obj.flipVanish !== void 0 && --obj.flipVanish === 0) {
-    obj.consumed = true;
-    return;
-  }
-  if (obj.breaks > 0 && --obj.breaks === 0) obj.consumed = true;
-  if (obj.vanish > 0) obj.vanish--;
-  if (obj.sink > 0) obj.sink--;
-  if (obj.pressed > 0) obj.pressed--;
-  const screenY2 = Math.floor(restingY * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
-  if (screenY2 > ORIGINAL_HEIGHT + bottomMargin * ORIGINAL_HEIGHT / VIEW) {
-    obj.consumed = true;
-    return;
-  }
-  if (obj.type === OBJECT.checkpointFlag) return;
-  if (obj.hit) {
-    obj.x += obj.hit.vx;
-    obj.y += obj.hit.vy;
-    obj.hit.vy += ENEMY_HIT_GRAVITY;
-    obj.hit.age++;
-    return;
-  }
-  if (screenY2 < -OBJECT_BOX_PIXELS[obj.type][1] - PATROL_ABOVE_PX) return;
-  obj.age++;
-  if (obj.param <= 0 || !isPlatform(obj.type) && !isEnemy(obj.type)) return;
-  const step = obj.direction * PATROL_SPEED;
-  const patrolX = ((_a = obj.patrolX) != null ? _a : obj.x) + step;
-  if (obj.patrolX !== void 0) obj.patrolX = patrolX;
-  obj.x += step;
-  if (patrolX > Math.max(obj.param, obj.startX)) obj.direction = -1;
-  else if (patrolX < Math.min(obj.param, obj.startX)) obj.direction = 1;
 }
 
 // minigame/src/core/score.ts
@@ -1378,8 +1433,10 @@ registerBossType("flip_beast", FlipBeast);
 // minigame/src/side2/render.ts
 var W2 = 768;
 var H2 = 1024;
+var SX2 = W2 / VIEW;
 var SY2 = H2 / VIEW;
 var INK = "#171c44";
+var CLOUD = objectBox(OBJECT.platform);
 var RED_BAND_UNITS = 2;
 var RED_BAND_HEIGHT = RED_BAND_UNITS * SY2;
 var HOVER_FLASH_TICKS = 8;
@@ -1390,12 +1447,30 @@ function hoverFlashAlpha(age) {
 function directionFlashColor(targetDirection, alpha) {
   return targetDirection === 1 ? `rgba(72, 168, 255, ${alpha})` : `rgba(255, 148, 48, ${alpha})`;
 }
+function topDangerAlpha(tick, nearGoal) {
+  return nearGoal ? 0.28 + 0.42 * (0.5 + 0.5 * Math.sin(tick * 1.1)) : 0.34;
+}
 function text(ctx, label, x, y, size) {
   ctx.fillStyle = INK;
   ctx.font = `bold ${size}px sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(label, x, y);
+}
+function drawGoalOutline(ctx, cx, topY, alpha) {
+  const w = CLOUD.width * SX2;
+  const h = CLOUD.height * SY2;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.strokeStyle = "rgba(220, 232, 255, 0.9)";
+  ctx.fillStyle = "rgba(180, 200, 255, 0.16)";
+  ctx.lineWidth = 3;
+  if (typeof ctx.setLineDash === "function") ctx.setLineDash([10, 7]);
+  ctx.beginPath();
+  ctx.rect(cx - w / 2, topY, w, h);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 function drawDirectionArrow(ctx, x, y, targetDirection, age) {
   const bob = Math.sin(age * 0.7) * 5 * targetDirection;
@@ -1419,7 +1494,7 @@ function drawDirectionArrow(ctx, x, y, targetDirection, age) {
   ctx.stroke();
   ctx.restore();
 }
-function flipHooks(world, fx2, getHover) {
+function flipHooks(world, fx2, getHover, getGoal) {
   let bossWarnStart = -1e9;
   return {
     // M3.2b: 12-tick fade instead of the hard-switch indigo tint (renderer keeps the tint when effects are missing).
@@ -1428,11 +1503,45 @@ function flipHooks(world, fx2, getHover) {
       hooks == null ? void 0 : hooks.sky(ctx, world, width, height);
       return !!hooks;
     },
+    drawCloud(ctx, art, obj, x, y) {
+      var _a;
+      const flip = world.player.flip;
+      if (!flip || world.arena) return false;
+      const spriteArt = art;
+      if (obj.type === OBJECT.finishFlag && flip.direction === -1) {
+        (_a = spriteArt == null ? void 0 : spriteArt.sprite) == null ? void 0 : _a.call(spriteArt, ctx, "flag_goal", x, y, void 0, void 0, "gray");
+        return true;
+      }
+      if (isPlatform(obj.type) && obj.param === MARKER.goal) {
+        const goal = getGoal == null ? void 0 : getGoal(world);
+        if (goal && goal.fadeAlpha < 1) {
+          drawGoalOutline(ctx, x, y, 0.7 * (1 - goal.fadeAlpha));
+          if (goal.fadeAlpha > 0 && (spriteArt == null ? void 0 : spriteArt.sprite)) {
+            ctx.save();
+            ctx.globalAlpha *= goal.fadeAlpha;
+            spriteArt.sprite(ctx, "plat_goal", x, y);
+            ctx.restore();
+          }
+          return true;
+        }
+      }
+      return false;
+    },
     drawBehind(ctx, _art, _world, camera, alpha) {
       var _a;
       (_a = fx2()) == null ? void 0 : _a.behind(ctx, world, camera, alpha);
+      const goal = getGoal == null ? void 0 : getGoal(world);
+      if (goal && goal.intangible && goal.goalY !== null) {
+        for (const obj of world.objects) {
+          if (!isPlatform(obj.type) || obj.param !== MARKER.goal) continue;
+          const cx = (obj.x + CLOUD.width / 2) * SX2;
+          const cy = (obj.y - camera) * SY2;
+          if (cy < -120 || cy > H2 + 120) continue;
+          drawGoalOutline(ctx, cx, cy, 0.7);
+        }
+      }
     },
-    drawFront(ctx, _art, _world, _camera, alpha, playerX, playerY) {
+    drawFront(ctx, _art, _world, camera, alpha, playerX, playerY) {
       var _a, _b, _c, _d;
       (_a = fx2()) == null ? void 0 : _a.front(ctx, world, alpha, playerX, playerY);
       const flip = world.player.flip;
@@ -1459,6 +1568,21 @@ function flipHooks(world, fx2, getHover) {
         drawDirectionArrow(ctx, playerX, playerY - 56 * flip.direction, targetDirection, age);
       }
       if (flip.direction === -1 && !flipArena) {
+        const goal = getGoal == null ? void 0 : getGoal(world);
+        if (goal && goal.goalY !== null) {
+          const goalScreenY = (goal.goalY - camera) * SY2;
+          const nearGoal = world.player.y <= goal.goalY + VIEW || camera <= goal.goalY + VIEW;
+          const bandHeight = goalScreenY > 24 ? Math.min(H2, goalScreenY) : 24;
+          const dangerAlpha = topDangerAlpha(world.tick + alpha, nearGoal);
+          ctx.save();
+          ctx.fillStyle = `rgba(232, 54, 68, ${dangerAlpha})`;
+          ctx.fillRect(0, 0, W2, bandHeight);
+          if (goalScreenY > 0 && goalScreenY < H2) {
+            ctx.fillStyle = `rgba(255, 196, 196, ${Math.min(1, dangerAlpha + 0.35)})`;
+            ctx.fillRect(0, goalScreenY - 4, W2, 4);
+          }
+          ctx.restore();
+        }
         ctx.save();
         ctx.fillStyle = "rgba(232, 54, 68, 0.78)";
         ctx.fillRect(0, H2 - RED_BAND_HEIGHT, W2, RED_BAND_HEIGHT);
@@ -1505,6 +1629,6 @@ function bossClass(level) {
 }
 function attach(world, _level) {
   world.player.flip = new GravityFlip();
-  const climb = createFlipClimbMod();
-  world.sideMod = { ...climb, ...flipHooks(world, () => fx, () => climb.getHover()) };
+  const climb = createFlipClimbMod(world);
+  world.sideMod = { ...climb, ...flipHooks(world, () => fx, () => climb.getHover(), (w) => climb.getGoalVisual(w)) };
 }

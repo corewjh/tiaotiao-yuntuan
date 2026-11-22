@@ -254,9 +254,10 @@ test("checkpoint and spawn respawns restore normal gravity and cancel queued fli
   }
 });
 
-test("crossing the goal line while inverted restores normal gravity before landing on the goal row", () => {
+test("inverted gravity removes goal cloud collision and kills when crossing the goal line; normal gravity clears", () => {
   const finishRows = [
-    [52, 300, OBJECT.platform, MARKER.start],
+    [52, 360, OBJECT.platform, MARKER.start],
+    [52, 280, OBJECT.platform, MARKER.checkpoint],
     [4, 128, OBJECT.platform, MARKER.goal],
     [28, 128, OBJECT.platform, MARKER.goal],
     [52, 128, OBJECT.platform, MARKER.goal],
@@ -265,14 +266,69 @@ test("crossing the goal line while inverted restores normal gravity before landi
   ];
   const world = createFlipWorld(finishRows);
   const p = world.player;
+  // Pass directly through the goal cloud band under inverted gravity without colliding.
   p.flip!.toggle();
   p.x = 64;
-  p.y = 130;
-  p.vy = -7;
+  p.y = 136;
+  p.vy = -5;
+  p.heldGravity = 0;
   p.state = "fall";
   stepWorld(world, NO_INPUT);
-  assert.equal(world.result, "finishing");
-  assert.equal(p.flip!.direction, 1);
-  for (let i = 0; i < 30 && world.player.state !== "standing"; i++) stepWorld(world, NO_INPUT);
-  assert.equal(world.player.state, "standing");
+  assert.equal(p.landed, false);
+  assert.equal(p.y, 131);
+  assert.equal(world.result, "playing");
+  assert.notEqual(p.state, "dead");
+
+  // Crossing the goal line (p.y < 128) while inverted triggers normal death (not clear).
+  stepWorld(world, NO_INPUT);
+  assert.ok(p.y < 128);
+  assert.equal(p.state, "dead");
+  assert.equal(world.result, "playing");
+  assert.ok(!world.sounds.includes("clear"));
+
+  // Under normal gravity, crossing and landing on the 5-cloud goal row clears normally.
+  const normal = createFlipWorld(finishRows);
+  Object.assign(normal.player, { x: 64, y: 126, vy: -2, state: "rise" });
+  stepWorld(normal, NO_INPUT);
+  assert.equal(normal.result, "finishing");
+  for (let i = 0; i < 30 && normal.player.state !== "standing"; i++) stepWorld(normal, NO_INPUT);
+  assert.equal(normal.player.state, "standing");
+});
+
+test("restoring normal gravity while overlapping the goal row keeps it intangible until the player exits", () => {
+  const finishRows = [
+    [52, 360, OBJECT.platform, MARKER.start],
+    [4, 128, OBJECT.platform, MARKER.goal],
+    [28, 128, OBJECT.platform, MARKER.goal],
+    [52, 128, OBJECT.platform, MARKER.goal],
+    [76, 128, OBJECT.platform, MARKER.goal],
+    [100, 128, OBJECT.platform, MARKER.goal],
+  ];
+  const world = createFlipWorld(finishRows);
+  const p = world.player;
+  const goalClouds = () => world.objects.filter(obj => obj.param === MARKER.goal);
+  // Enter inverted gravity first so the goal row becomes intangible.
+  p.flip!.toggle();
+  p.x = 64;
+  p.y = 134;
+  p.vy = 0;
+  p.state = "fall";
+  stepWorld(world, NO_INPUT);
+  assert.ok(goalClouds().every(obj => obj.consumed));
+
+  // Flip back to normal gravity while still overlapping [128, 137].
+  p.flip!.toggle();
+  p.y = 132;
+  p.vy = 2;
+  p.state = "fall";
+  stepWorld(world, NO_INPUT);
+  // Must NOT land/stick inside the goal cloud while still overlapping.
+  assert.equal(p.landed, false);
+  assert.ok(goalClouds().every(obj => obj.consumed));
+  assert.equal(world.result, "playing");
+
+  // Once the player falls completely below the goal row (p.y - height >= 137), goal clouds solidify again.
+  for (let i = 0; i < 15 && goalClouds().some(obj => obj.consumed); i++) stepWorld(world, NO_INPUT);
+  assert.ok(goalClouds().every(obj => !obj.consumed));
+  assert.equal(world.goal, 128);
 });

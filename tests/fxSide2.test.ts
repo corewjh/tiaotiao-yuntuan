@@ -9,7 +9,7 @@ import { stepWorld } from "../minigame/src/core/world.ts";
 import { createFlipWorld } from "../tools/levels/side2World.ts";
 import { FX2, FX2_MAX_DRAWS, FlipFxState, arrowScale, breath, cloudGlow, create, flashAlpha, flowSign, flowSpeed,
   rippleAlpha, rippleRadius, tintLevel, warnBlink } from "../minigame/src/fx/side2.ts";
-import { RED_BAND_HEIGHT, directionFlashColor, hoverFlashAlpha } from "../minigame/src/side2/render.ts";
+import { RED_BAND_HEIGHT, directionFlashColor, hoverFlashAlpha, topDangerAlpha } from "../minigame/src/side2/render.ts";
 import { canvasMock } from "./helpers/canvas.ts";
 
 const rows = [[52, 700, OBJECT.platform, MARKER.start], [52, 610, OBJECT.platform, MARKER.checkpoint]];
@@ -261,4 +261,62 @@ test("M3.3d-1: hover draws the direction arrow and blue/orange screen flash; inv
   assert.ok(fills.some(entry => entry.style.startsWith("rgba(232, 54, 68,")
     && entry.rect[1] === 1024 - RED_BAND_HEIGHT && entry.rect[3] === RED_BAND_HEIGHT));
   assert.equal(polyFills, 1);
+});
+
+test("M3.3e-2: inverted climb draws dashed goal outlines, gray finish flag, blinking top danger band, and 6-tick solid fade-in", () => {
+  assert.equal(topDangerAlpha(0, false), topDangerAlpha(3, false));
+  assert.notEqual(topDangerAlpha(0, true), topDangerAlpha(1.5, true));
+
+  const goalRows = [
+    [52, 400, OBJECT.platform, MARKER.start],
+    [4, 128, OBJECT.platform, MARKER.goal],
+    [28, 128, OBJECT.platform, MARKER.goal],
+    [52, 128, OBJECT.platform, MARKER.goal],
+    [76, 128, OBJECT.platform, MARKER.goal],
+    [100, 128, OBJECT.platform, MARKER.goal],
+    [52, 128, OBJECT.finishFlag, 0],
+  ];
+  const world = createFlipWorld(goalRows);
+  world.camera = world.previousCamera = 64;
+  world.player.flip!.toggle();
+  world.player.x = 64;
+  world.player.y = 200;
+  world.player.vy = 0;
+  stepWorld(world, NO_INPUT);
+
+  const dashes: number[][] = [];
+  const sprites: { key: string; effect: unknown; alpha: number }[] = [];
+  const fills: { style: string; rect: number[] }[] = [];
+  const ctx = canvasMock({
+    setLineDash(segs: number[]) { dashes.push([...segs]); },
+    fillRect(x: number, y: number, w: number, h: number) { fills.push({ style: String(ctx.fillStyle), rect: [x, y, w, h] }); },
+  } as Partial<CanvasRenderingContext2D>);
+  const art = {
+    sprite(_c: CanvasRenderingContext2D, key: string, _x: number, _y: number, _w?: number, _h?: number, effect?: unknown) {
+      sprites.push({ key, effect, alpha: ctx.globalAlpha });
+    },
+  };
+
+  // Inverted: dashed outlines for all 5 goal clouds, gray flag, top danger band down to goal line.
+  world.sideMod!.drawBehind!(ctx, art, world, world.camera, 0);
+  assert.equal(dashes.length, 5);
+  ctx.globalAlpha = 1;
+  const flag = world.objects.find(obj => obj.type === OBJECT.finishFlag)!;
+  assert.equal(world.sideMod!.drawCloud!(ctx, art, flag, 312, 512), true);
+  assert.deepEqual(sprites.at(-1), { key: "flag_goal", effect: "gray", alpha: 1 });
+  ctx.globalAlpha = 1;
+  world.sideMod!.drawFront!(ctx, art, world, world.camera, 0, 384, 600);
+  assert.ok(fills.some(entry => entry.style.startsWith("rgba(232, 54, 68,") && entry.rect[1] === 0 && entry.rect[3] === 512));
+
+  // Restore normal gravity away from the goal row: goal clouds fade from outline to solid over 6 ticks.
+  world.player.flip!.toggle();
+  const goalCloud = world.objects.find(obj => obj.param === MARKER.goal)!;
+  stepWorld(world, NO_INPUT); // tick 1 of 6
+  sprites.length = 0;
+  ctx.globalAlpha = 1;
+  assert.equal(world.sideMod!.drawCloud!(ctx, art, goalCloud, 312, 512), true);
+  assert.equal(sprites.length, 1);
+  assert.ok(sprites[0].alpha > 0 && sprites[0].alpha < 1);
+  for (let i = 0; i < 5; i++) stepWorld(world, NO_INPUT); // ticks 2..6 -> solid
+  assert.equal(world.sideMod!.drawCloud!(ctx, art, goalCloud, 312, 512), false);
 });
