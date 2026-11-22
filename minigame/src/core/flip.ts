@@ -9,6 +9,10 @@ export class GravityFlip {
     this.switchAt ??= tick + FLIP.switchTicks;
   }
 
+  cancel() {
+    this.switchAt = null;
+  }
+
   advance(tick: number) {
     if (this.switchAt !== null && tick >= this.switchAt) this.toggle();
   }

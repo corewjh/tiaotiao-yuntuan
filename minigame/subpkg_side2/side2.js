@@ -101,10 +101,13 @@ var PATROL_ABOVE_PX = 65;
 var VANISH_TICKS = 49;
 var FLIP = {
   switchTicks: 6,
+  hoverTicks: 12,
+  invertedDeathMargin: 20,
   vanishTicks: VANISH_TICKS,
   boss: {
     patrolY: 28,
-    flipIntervals: [240, 180, 150],
+    firstFlip: 64,
+    flipIntervals: [180, 180, 150],
     flipWarning: 40,
     shotInterval: 90,
     shotSpacing: 15,
@@ -211,6 +214,9 @@ var GravityFlip = class {
   queue(tick) {
     var _a;
     (_a = this.switchAt) != null ? _a : this.switchAt = tick + FLIP.switchTicks;
+  }
+  cancel() {
+    this.switchAt = null;
   }
   advance(tick) {
     if (this.switchAt !== null && tick >= this.switchAt) this.toggle();
@@ -493,104 +499,6 @@ function create(images) {
   };
 }
 
-// data/boss_anim.json
-var boss_anim_default = { version: 1, units: "\u539F\u7248 240\xD7320 \u5C4F\u5E55\u50CF\u7D20\uFF1B\u539F\u70B9=Boss \u4F4D\u7F6E\uFF1By \u5411\u4E0B\uFF1Bsteps=[\u5E27\u53F7, \u505C\u7559\u6E38\u620F\u5E27\u6570]", scale_to_design: 3.2, bosses: { dandelion: { cls: "s", dat: "boss0", notes: "s.java\uFF1A\u53EA\u6709\u4E0A\u5347\u6001 5/6 \u78B0 body \u624D\u6263\u8840\uFF1Bhurt \u6301\u7EED 20 \u5E27\u540E\u56DE idle\uFF1B\u8840\u91CF\u22640 \u65F6\u4FDD\u6301 hurt \u52A8\u4F5C\u5411\u4E0A\u98D8\u51FA\uFF08y\u22121/\u5E27\uFF09\u3002", frames: [{ bounds: [-35, -54, 70, 54], boxes: [[[-19, -45, 38, 41]]] }, { bounds: [-29, -54, 58, 54], boxes: [[[-19, -47, 38, 43]]] }, { bounds: [-35, -54, 70, 54], boxes: [[[-19, -48, 38, 45]]] }, { bounds: [-29, -54, 58, 54], boxes: [[[-20, -46, 40, 42]]] }, { bounds: [-37, -54, 73, 54], boxes: [] }, { bounds: [-38, -54, 76, 54], boxes: [] }], actions: { idle: { index: 0, loop: true, steps: [[0, 1], [1, 1], [2, 1], [3, 1]] }, hurt: { index: 1, loop: true, steps: [[4, 1], [5, 1]] } }, groups: { "0": "body" } }, lantern_owl: { cls: "r", dat: "boss1", notes: "r.java\uFF1A0=\u5DE1\u822A\u5230\u4E0B\u4E00\u89D2\uFF0C1=\u5728\u89D2\u4E0A\u8FDE\u53D1\u5F39\uFF08\u6BCF 6 \u5E27 1 \u9897\uFF0C\u5171 3\u20136 \u9897\uFF0C\u6301\u7EED 32 \u5E27\uFF09\uFF0C2=\u53D7\u51FB 32 \u5E27\uFF08i.java\uFF09\u540E\u6062\u590D\u539F\u52A8\u4F5C\uFF1B\u6B7B\u4EA1\u4E5F\u7528 2\u3002\u539F\u7248 attack \u5E27\u5F15\u7528\u7684 boss1_1/boss1_2.png \u4E0D\u5B58\u5728\uFF0C\u84C4\u529B\u5149\u6548\u4ECE\u672A\u663E\u793A\uFF0C\u53EF\u9009\u505A\u3002", frames: [{ bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-25, -53, 51, 54], boxes: [] }, { bounds: [-28, -53, 55, 53], boxes: [] }], actions: { move: { index: 0, loop: true, steps: [[0, 2], [1, 2]] }, attack: { index: 1, loop: true, steps: [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2]] }, hurt: { index: 2, loop: true, steps: [[8, 2], [9, 2]] } }, groups: { "0": "body" } }, lotus_bell: { cls: "p", dat: "boss2_0", notes: "p.java\uFF1A\u72B6\u6001 1 \u505C 20 \u5E27\u540E\u8FDB\u72B6\u6001 2\uFF1B\u72B6\u6001 2 \u6309\u5E8F\u5217 [0,3,0,3,1,2,1,2] \u4F9D\u6B21\u653E\uFF1A\u672C\u4F53\u52A8\u4F5C 2+k\u3001\u53E0\u52A0\u5C42\u52A8\u4F5C k\uFF08\u4E0D\u5FAA\u73AF\uFF09\uFF0C\u53E0\u52A0\u5C42\u64AD\u5230\u7B2C 8 \u6B65\u6362\u4E0B\u4E00\u4E2A\u3002\u53EA\u5728\u72B6\u6001 2 \u5224\u672C\u4F53 body\uFF1B\u53E0\u52A0\u5C42\u4E24\u7EC4\u6846\u90FD\u4F24\u73A9\u5BB6\u3002", frames: [{ bounds: [-74, -181, 147, 179], boxes: [[[-44, -176, 84, 41]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -179, 146, 177], boxes: [] }, { bounds: [-73, -179, 146, 177], boxes: [] }], actions: { sleep: { index: 0, loop: true, steps: [[0, 1]] }, wake: { index: 1, loop: true, steps: [[1, 21]] }, attack_a: { index: 2, loop: true, steps: [[10, 2], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 1], [18, 2]] }, attack_b: { index: 3, loop: true, steps: [[28, 2], [29, 1], [30, 1], [31, 1], [32, 1], [33, 1], [34, 1], [35, 1], [36, 2]] }, attack_c: { index: 4, loop: true, steps: [[46, 2], [47, 1], [48, 1], [49, 1], [50, 1], [51, 1], [52, 1], [53, 1], [54, 2]] }, attack_d: { index: 5, loop: true, steps: [[64, 2], [65, 1], [66, 1], [67, 1], [68, 1], [69, 1], [70, 1], [71, 1], [72, 2]] }, hurt: { index: 6, loop: true, steps: [[73, 2], [74, 2]] } }, groups: { "0": "body" }, overlay: { dat: "boss2_1", frames: [{ bounds: null, boxes: [] }, { bounds: [-8, -92, 18, 28], boxes: [[[-8, -92, 18, 28]]] }, { bounds: [-8, -92, 18, 60], boxes: [[[-8, -92, 18, 60]]] }, { bounds: [-8, -92, 18, 92], boxes: [[[-8, -92, 18, 92]]] }, { bounds: [-8, -92, 18, 124], boxes: [[[-8, -92, 18, 124]]] }, { bounds: [-8, -92, 18, 92], boxes: [[[-8, -92, 18, 92]]] }, { bounds: [-8, -92, 18, 60], boxes: [[[-8, -92, 18, 60]]] }, { bounds: [-8, -92, 18, 38], boxes: [] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-7, -92, 34, 35], boxes: [[[-7, -92, 16, 16], [3, -82, 14, 16], [11, -75, 16, 18]]] }, { bounds: [-7, -92, 58, 59], boxes: [[[-7, -92, 14, 15], [1, -83, 16, 15], [11, -74, 16, 17], [19, -66, 16, 17], [29, -57, 15, 18], [35, -49, 16, 16]]] }, { bounds: [-7, -92, 81, 82], boxes: [[[-7, -92, 17, 17], [1, -84, 16, 17], [10, -75, 16, 17], [17, -67, 17, 16], [26, -58, 17, 16], [34, -51, 16, 17], [43, -42, 16, 17], [50, -34, 17, 16], [59, -25, 15, 15]]] }, { bounds: [-7, -92, 94, 95], boxes: [[[-7, -92, 17, 18], [2, -83, 17, 18], [10, -74, 18, 17], [19, -65, 18, 18], [28, -57, 17, 18], [37, -47, 18, 17], [45, -39, 18, 17], [55, -30, 17, 18], [63, -22, 17, 18], [72, -12, 15, 15]]] }, { bounds: [-7, -92, 81, 82], boxes: [[[-7, -92, 17, 17], [1, -84, 16, 17], [10, -75, 16, 17], [17, -67, 17, 16], [26, -58, 17, 16], [34, -51, 16, 17], [43, -42, 16, 17], [50, -34, 17, 16], [59, -25, 15, 15]]] }, { bounds: [-7, -92, 58, 59], boxes: [[[-7, -92, 14, 15], [1, -83, 16, 15], [11, -74, 16, 17], [19, -66, 16, 17], [29, -57, 15, 18], [35, -49, 16, 16]]] }, { bounds: [-7, -92, 34, 35], boxes: [[[-7, -92, 16, 16], [3, -82, 14, 16], [11, -75, 16, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-1, -94, 38, 18], boxes: [[[-1, -94, 38, 18]]] }, { bounds: [-7, -94, 60, 18], boxes: [[[-7, -94, 60, 18]]] }, { bounds: [-7, -94, 92, 18], boxes: [[[-7, -94, 92, 18]]] }, { bounds: [-7, -94, 124, 18], boxes: [[[-7, -94, 124, 18]]] }, { bounds: [-7, -94, 92, 18], boxes: [[[-7, -94, 92, 18]]] }, { bounds: [-7, -94, 60, 18], boxes: [[[-7, -94, 60, 18]]] }, { bounds: [-1, -94, 38, 18], boxes: [[[-1, -94, 38, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-6, -113, 35, 36], boxes: [[[12, -113, 17, 18], [4, -105, 18, 17], [-6, -95, 16, 18]]] }, { bounds: [-6, -136, 58, 59], boxes: [[[35, -136, 17, 17], [27, -128, 18, 17], [18, -119, 18, 17], [10, -111, 18, 17], [1, -102, 19, 16], [-6, -94, 18, 17]]] }, { bounds: [-6, -159, 81, 82], boxes: [[[58, -159, 17, 17], [50, -151, 18, 17], [41, -142, 18, 17], [33, -134, 18, 17], [24, -125, 19, 16], [16, -117, 19, 16], [8, -109, 19, 16], [0, -101, 19, 16], [-6, -93, 16, 16]]] }, { bounds: [-6, -173, 95, 96], boxes: [[[72, -173, 17, 17], [64, -165, 18, 17], [55, -156, 17, 17], [47, -148, 17, 18], [38, -139, 17, 18], [29, -130, 18, 18], [20, -121, 19, 16], [11, -112, 20, 15], [3, -105, 21, 15], [-6, -95, 19, 18]]] }, { bounds: [-6, -159, 81, 82], boxes: [[[58, -159, 17, 17], [50, -151, 18, 17], [41, -142, 18, 17], [33, -134, 18, 17], [24, -125, 19, 16], [16, -117, 19, 16], [8, -109, 19, 16], [0, -101, 19, 16], [-6, -93, 16, 16]]] }, { bounds: [-6, -136, 58, 59], boxes: [[[35, -136, 17, 17], [27, -128, 18, 17], [18, -119, 18, 17], [10, -111, 18, 17], [1, -102, 19, 16], [-6, -94, 18, 17]]] }, { bounds: [-6, -113, 35, 36], boxes: [[[12, -113, 17, 18], [4, -105, 18, 17], [-6, -95, 16, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-8, -121, 18, 38], boxes: [[[-8, -121, 18, 38]]] }, { bounds: [-8, -138, 18, 60], boxes: [[[-8, -138, 18, 60]]] }, { bounds: [-8, -170, 18, 92], boxes: [[[-8, -170, 18, 92]]] }, { bounds: [-8, -202, 18, 124], boxes: [[[-8, -203, 18, 125]]] }, { bounds: [-8, -170, 18, 92], boxes: [[[-8, -170, 18, 92]]] }, { bounds: [-8, -138, 18, 60], boxes: [[[-8, -138, 18, 60]]] }, { bounds: [-8, -121, 18, 38], boxes: [[[-8, -121, 18, 38]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-26, -113, 35, 36], boxes: [[[-26, -113, 16, 18], [-18, -105, 17, 18], [-10, -96, 19, 19]]] }, { bounds: [-49, -136, 58, 59], boxes: [[[-49, -136, 18, 19], [-38, -126, 17, 19], [-28, -116, 18, 20], [-17, -104, 17, 18], [-7, -94, 16, 17]]] }, { bounds: [-72, -159, 81, 82], boxes: [[[-72, -159, 19, 20], [-60, -147, 19, 19], [-48, -135, 18, 20], [-37, -124, 18, 19], [-26, -112, 19, 18], [-13, -101, 15, 18], [-7, -93, 16, 16]]] }, { bounds: [-85, -172, 94, 95], boxes: [[[-85, -172, 17, 18], [-76, -163, 18, 19], [-65, -152, 18, 19], [-55, -141, 19, 18], [-43, -130, 18, 18], [-33, -119, 19, 18], [-21, -108, 18, 19], [-9, -95, 18, 18]]] }, { bounds: [-72, -159, 81, 82], boxes: [[[-72, -159, 19, 20], [-60, -147, 19, 19], [-48, -135, 18, 20], [-37, -124, 18, 19], [-26, -112, 19, 18], [-13, -101, 15, 18], [-7, -93, 16, 16]]] }, { bounds: [-49, -136, 58, 59], boxes: [[[-49, -136, 18, 19], [-38, -126, 17, 19], [-28, -116, 18, 20], [-17, -104, 17, 18], [-7, -94, 16, 17]]] }, { bounds: [-26, -113, 35, 36], boxes: [[[-26, -113, 16, 18], [-18, -105, 17, 18], [-10, -96, 19, 19]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-43, -94, 46, 18], boxes: [[[-43, -94, 46, 18]]] }, { bounds: [-51, -94, 60, 18], boxes: [[[-51, -94, 60, 18]]] }, { bounds: [-82, -94, 91, 18], boxes: [[[-82, -94, 91, 18]]] }, { bounds: [-110, -94, 123, 18], boxes: [[[-110, -94, 123, 18]]] }, { bounds: [-82, -94, 91, 18], boxes: [[[-82, -94, 91, 18]]] }, { bounds: [-51, -94, 60, 18], boxes: [[[-51, -94, 60, 18]]] }, { bounds: [-43, -94, 46, 18], boxes: [[[-43, -94, 46, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-25, -93, 35, 36], boxes: [[[-7, -93, 17, 17], [-15, -85, 18, 17], [-25, -76, 18, 19]]] }, { bounds: [-48, -93, 58, 59], boxes: [[[-8, -93, 18, 18], [-19, -82, 18, 19], [-28, -73, 19, 18], [-38, -63, 20, 17], [-48, -52, 17, 18]]] }, { bounds: [-71, -93, 81, 82], boxes: [[[-9, -93, 19, 18], [-20, -81, 20, 17], [-30, -71, 19, 18], [-41, -61, 20, 18], [-53, -49, 19, 19], [-65, -37, 20, 18], [-71, -29, 17, 18]]] }, { bounds: [-84, -93, 94, 95], boxes: [[[-9, -93, 19, 18], [-20, -82, 19, 19], [-30, -71, 19, 18], [-42, -60, 20, 19], [-52, -49, 19, 18], [-64, -38, 20, 18], [-74, -27, 19, 18], [-84, -17, 17, 19]]] }, { bounds: [-71, -93, 81, 82], boxes: [[[-9, -93, 19, 18], [-20, -81, 20, 17], [-30, -71, 19, 18], [-41, -61, 20, 18], [-53, -49, 19, 19], [-65, -37, 20, 18], [-71, -29, 17, 18]]] }, { bounds: [-48, -93, 58, 59], boxes: [[[-8, -93, 18, 18], [-19, -82, 18, 19], [-28, -73, 19, 18], [-38, -63, 20, 17], [-48, -52, 17, 18]]] }, { bounds: [-25, -93, 35, 36], boxes: [[[-7, -93, 17, 17], [-15, -85, 18, 17], [-25, -76, 18, 19]]] }, { bounds: null, boxes: [] }], actions: { whip_down_right: { index: 0, loop: false, steps: [[9, 2], [10, 1], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 2]] }, whip_up_right: { index: 1, loop: false, steps: [[27, 2], [28, 1], [29, 1], [30, 1], [31, 1], [32, 1], [33, 1], [34, 1], [35, 2]] }, whip_up_left: { index: 2, loop: false, steps: [[45, 2], [46, 1], [47, 1], [48, 1], [49, 1], [50, 1], [51, 1], [52, 1], [53, 2]] }, whip_down_left: { index: 3, loop: false, steps: [[63, 2], [64, 1], [65, 1], [66, 1], [67, 1], [68, 1], [69, 1], [70, 1], [71, 2]] } }, groups: { "0": "hazard", "1": "hazard" } } }, conch: { cls: "o", dat: "boss3", notes: "o.java\uFF1Aintro \u64AD\u5B8C\u8FDB\u653B\u51FB\uFF1B\u653B\u51FB a/b \u4EA4\u66FF\uFF08\u6BCF\u6B21\u53D7\u51FB\u540E\u4E5F\u6362\u8FB9\uFF09\uFF1Bbody \u88AB\u4E0A\u5347\u6001\u649E\u5230\u6263\u8840\u5E76\u5728\u73A9\u5BB6\u4F4D\u7F6E\u653E 4 \u5E27\u649E\u51FB\u7279\u6548\uFF1B\u78B0\u5230 hazard \u7EC4 1/2 \u53D7\u4F24\u3002hurt \u4E5F\u7528\u4E8E\u6B7B\u4EA1\uFF08\u64AD 32 \u5E27\u540E\u8FC7\u5173\uFF09\u3002", frames: [{ bounds: [-106, -116, 288, 126], boxes: [] }, { bounds: [-106, -116, 236, 126], boxes: [] }, { bounds: [-106, -116, 192, 126], boxes: [] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 44, 47]]] }, { bounds: [-106, -116, 153, 148], boxes: [[[-32, -108, 62, 22]], [], [[-74, -16, 57, 47]]] }, { bounds: [-106, -116, 153, 162], boxes: [[[-32, -108, 62, 22]], [], [[-52, -2, 60, 47]]] }, { bounds: [-106, -116, 153, 181], boxes: [[[-32, -108, 62, 22]], [], [[-28, 17, 60, 47]]] }, { bounds: [-106, -116, 153, 204], boxes: [[[-32, -108, 62, 22]], [], [[-15, 39, 50, 38]]] }, { bounds: [-106, -116, 153, 181], boxes: [[[-32, -108, 62, 22]], [[-28, 17, 60, 47]], []] }, { bounds: [-106, -116, 153, 162], boxes: [[[-32, -108, 62, 22]], [[-52, -2, 60, 47]], []] }, { bounds: [-106, -116, 153, 148], boxes: [[[-32, -108, 62, 22]], [[-78, -16, 61, 47]], []] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 43, 47]]] }, { bounds: [-131, -138, 178, 148], boxes: [[[-31, -108, 61, 22]], [], [[-128, -137, 33, 48]]] }, { bounds: [-143, -149, 190, 159], boxes: [[[-31, -108, 61, 22]], [], [[-143, -149, 41, 59]]] }, { bounds: [-151, -156, 198, 166], boxes: [[[-31, -108, 61, 22]], [], [[-151, -156, 40, 59]]] }, { bounds: [-166, -170, 213, 180], boxes: [[[-31, -108, 61, 22]], [], [[-166, -170, 40, 59]]] }, { bounds: [-173, -165, 220, 175], boxes: [[[-31, -108, 61, 22]], [], [[-159, -164, 26, 41]]] }, { bounds: [-166, -170, 213, 180], boxes: [[[-31, -108, 61, 22]], [[-166, -170, 41, 60]], []] }, { bounds: [-151, -156, 198, 166], boxes: [[[-31, -108, 61, 22]], [[-151, -156, 41, 59]], []] }, { bounds: [-143, -149, 190, 159], boxes: [[[-31, -108, 61, 22]], [[-143, -149, 41, 59]], []] }, { bounds: [-131, -138, 178, 148], boxes: [[[-31, -108, 61, 22]], [[-129, -138, 34, 49]], []] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 43, 47]]] }, { bounds: [-106, -116, 152, 126], boxes: [] }, { bounds: [-106, -116, 152, 126], boxes: [] }, { bounds: [-106, -116, 153, 181], boxes: [[[-32, -108, 62, 22]], [[-28, 17, 60, 47]], []] }, { bounds: [-106, -116, 153, 162], boxes: [[[-32, -108, 62, 22]], [[-52, -2, 60, 47]], []] }, { bounds: [-106, -116, 153, 148], boxes: [[[-32, -108, 62, 22]], [[-78, -16, 61, 47]], []] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 43, 47]]] }, { bounds: [-166, -170, 213, 180], boxes: [[[-31, -108, 61, 22]], [[-166, -170, 41, 60]], []] }, { bounds: [-151, -156, 198, 166], boxes: [[[-31, -108, 61, 22]], [[-151, -156, 41, 59]], []] }, { bounds: [-143, -149, 190, 159], boxes: [[[-31, -108, 61, 22]], [[-143, -149, 41, 59]], []] }, { bounds: [-131, -138, 178, 148], boxes: [[[-31, -108, 61, 22]], [[-129, -138, 34, 49]], []] }], actions: { intro: { index: 0, loop: false, steps: [[0, 2], [1, 2], [2, 2], [3, 2]] }, attack_a: { index: 1, loop: false, steps: [[4, 3], [5, 3], [6, 3], [7, 3], [8, 3], [9, 3], [10, 3], [11, 3], [4, 3], [5, 3], [6, 3], [7, 3], [24, 3], [25, 3], [26, 3], [27, 3]] }, attack_b: { index: 2, loop: false, steps: [[12, 3], [13, 3], [14, 3], [15, 3], [16, 3], [17, 3], [18, 3], [19, 3], [20, 3], [12, 3], [13, 3], [14, 3], [15, 3], [16, 3], [28, 3], [29, 3], [30, 3], [31, 3]] }, hurt: { index: 3, loop: true, steps: [[22, 2], [23, 2]] } }, groups: { "0": "body", "1": "hazard", "2": "hazard" } }, gloom_cloud: { cls: "m", dat: "boss4", notes: "m.java\uFF1A\u5728 (32,48)/(96,48) \u95F4\u5F80\u8FD4\uFF0C\u968F\u673A\u505C 32\u201380 \u5E27\u540E attack 16 \u5E27\uFF1B\u53EA\u5728\u72B6\u6001 1/2 \u5224 body\u3002", frames: [{ bounds: [-35, -45, 78, 67], boxes: [[[-27, -41, 39, 40]]] }, { bounds: [-35, -46, 78, 68], boxes: [[[-27, -42, 38, 41]]] }, { bounds: [-35, -44, 78, 66], boxes: [] }, { bounds: [-35, -44, 78, 66], boxes: [] }], actions: { idle: { index: 0, loop: true, steps: [[0, 1]] }, attack: { index: 1, loop: true, steps: [[1, 1]] }, hurt: { index: 2, loop: true, steps: [[2, 2], [3, 2]] } }, groups: { "0": "body" } }, bubble_whale: { cls: "w", dat: "boss5", notes: "w.java\uFF1Arest \u5E27\u6CA1\u6709\u5224\u5B9A\u6846\uFF08\u4F11\u606F\u65F6\u78B0\u4E0D\u5230\u3001\u4E5F\u6253\u4E0D\u5230\uFF09\uFF1B\u83F1\u5F62\u5DE1\u822A\u65F6\u7528 move\uFF08\u6709\u6846\uFF09\uFF0C\u8D77\u70B9\u4E0E\u56DE\u5230\u9876\u90E8\u5404\u653E 3 \u53D1\u5F39\uFF1B\u56DE\u5230\u8D77\u70B9\u540E rest 48 \u5E27\u3002", frames: [{ bounds: [-35, -87, 70, 87], boxes: [] }, { bounds: [-35, -86, 70, 83], boxes: [[[-31, -82, 61, 74]]] }, { bounds: [-35, -87, 70, 87], boxes: [[[-28, -87, 56, 80]]] }, { bounds: [-35, -87, 70, 87], boxes: [] }, { bounds: [-35, -86, 70, 86], boxes: [] }], actions: { rest: { index: 0, loop: true, steps: [[0, 1]] }, move: { index: 1, loop: true, steps: [[1, 3], [2, 3]] }, hurt: { index: 2, loop: true, steps: [[3, 3], [4, 3]] } }, groups: { "0": "body" } }, hourglass_camel: { cls: "v", dat: "boss6", notes: "v.java\uFF1Ay=32 \u5728 x=32/96 \u95F4\u5F80\u8FD4\uFF0C\u6BCF 80 \u5E27\u8865 2 \u4E2A\u7C7B\u578B 16 \u5C0F\u602A\u3002", frames: [{ bounds: [-31, -60, 64, 83], boxes: [[[-14, -60, 29, 60]]] }, { bounds: [-29, -58, 61, 81], boxes: [[[-15, -60, 30, 60]]] }, { bounds: [-31, -57, 64, 80], boxes: [] }, { bounds: [-31, -57, 64, 80], boxes: [] }], actions: { idle: { index: 0, loop: true, steps: [[0, 2], [1, 2]] }, hurt: { index: 1, loop: true, steps: [[2, 2], [3, 2]] } }, groups: { "0": "body" } }, storm_king: { cls: "u", dat: "boss7", notes: "u.java \u7EE7\u627F r\uFF1A\u540C\u5495\u565C\u7684\u65B9\u5F62\u5DE1\u822A\u4E0E\u8FDE\u53D1\u5F39\uFF0C\u53E6\u6BCF 160 \u5E27\u8865 2 \u4E2A\u7C7B\u578B 11 \u5C0F\u602A\u3002body \u7EC4\u6709\u4E24\u4E2A\u6846\uFF08\u5934\uFF0B\u8EAB\uFF09\u3002\u539F\u7248 attack \u5E27\u5F15\u7528\u7684 boss7_1.png \u4E0D\u5B58\u5728\uFF0C\u4ECE\u672A\u663E\u793A\u3002", frames: [{ bounds: [-20, -55, 40, 55], boxes: [[[-13, -50, 27, 31], [-6, -19, 12, 18]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-12, -48, 25, 29], [-6, -19, 12, 18]]] }, { bounds: [-20, -55, 40, 55], boxes: [[[-13, -49, 26, 31], [-6, -18, 12, 18]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-12, -48, 25, 31], [-6, -17, 12, 17]]] }, { bounds: [-20, -55, 40, 55], boxes: [[[-12, -49, 28, 29], [-6, -20, 12, 19]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-13, -48, 28, 30], [-6, -18, 12, 18]]] }, { bounds: [-20, -55, 40, 55], boxes: [[[-13, -50, 26, 32], [-6, -18, 11, 18]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-14, -48, 31, 29], [-6, -19, 12, 18]]] }, { bounds: [-19, -52, 40, 52], boxes: [] }, { bounds: [-19, -52, 40, 52], boxes: [] }], actions: { move: { index: 0, loop: true, steps: [[0, 2], [1, 2]] }, attack: { index: 1, loop: true, steps: [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2]] }, hurt: { index: 2, loop: true, steps: [[8, 2], [9, 2]] } }, groups: { "0": "body" } } }, projectiles: { lightning_ball: { users: ["lantern_owl", "storm_king"], src: "j.java", frames: 3, ticks_per_frame: 1, size_px: [43, 43], hit: "\u4E2D\u5FC3 \xB120 \u50CF\u7D20", motion: "\u4ECE Boss \u4F4D\u7F6E\u5411\u5F53\u524D\u89D2\u5BF9\u5E94\u7684\u5C4F\u5916\u70B9\u76F4\u7EBF\u98DE\u884C\uFF0C\u901F\u5EA6 4/\u5E27\uFF08l.void_a(4096)\uFF09" }, heart_bubble: { users: ["bubble_whale"], src: "d.java", frames: 2, ticks_per_frame: 3, size_px: [35, 30], hit: "\u4E2D\u5FC3 \xB115 \u50CF\u7D20", motion: "\u6BCF\u6B21\u968F\u673A\u9009\u5C4F\u5185\u4E00\u70B9\u6162\u901F\u98D8\u53BB\uFF08\u901F\u5EA6\u7EA6 1.2/\u5E27\uFF09\uFF0C\u5230\u70B9\u518D\u6362\uFF0C\u5B58\u6D3B 64\u201396 \u5E27" }, impact: { users: ["conch"], src: "o.java c()", frames: 4, ticks_per_frame: 1, size_px: [113, 92], hit: "\u65E0\uFF08\u7EAF\u7279\u6548\uFF09", motion: "\u73A9\u5BB6\u649E\u4E2D\u6D77\u87BA\u65F6\u5728\u73A9\u5BB6\u4F4D\u7F6E\u64AD 4 \u5E27" } } };
-
-// minigame/src/core/boss/animation.ts
-var BOSS_DESIGN_SCALE = boss_anim_default.scale_to_design;
-var BOSS_PIXELS_X = ORIGINAL_WIDTH / VIEW;
-var BOSS_PIXELS_Y = ORIGINAL_HEIGHT / VIEW;
-var IMPACT_ANIMATION = boss_anim_default.projectiles.impact;
-var LIGHTNING_ANIMATION = boss_anim_default.projectiles.lightning_ball;
-var BUBBLE_ANIMATION = boss_anim_default.projectiles.heart_bubble;
-var SIDE_POSES = /* @__PURE__ */ new Map();
-function registerBossPoses(id, poses) {
-  SIDE_POSES.set(id, poses);
-}
-var BossAnimation = class _BossAnimation {
-  constructor(animation, firstAction) {
-    this.stepIndex = 0;
-    this.frameAge = 0;
-    this.done = false;
-    this.data = animation;
-    this.action = firstAction;
-  }
-  static body(id, action) {
-    const poses = id in boss_anim_default.bosses ? boss_anim_default.bosses[id] : SIDE_POSES.get(id);
-    if (!poses) throw new Error(`no poses: ${id}`);
-    return new _BossAnimation(poses, action);
-  }
-  static lotusVine(action) {
-    return new _BossAnimation(boss_anim_default.bosses.lotus_bell.overlay, action);
-  }
-  get frame() {
-    return this.data.actions[this.action].steps[this.stepIndex][0];
-  }
-  get duration() {
-    return this.data.actions[this.action].steps.reduce((sum, [, hold]) => sum + hold, 0);
-  }
-  get boxes() {
-    return this.data.frames[this.frame].boxes.flatMap((group, index) => {
-      const kind = this.data.groups[index];
-      if (kind !== "body" && kind !== "hazard") return [];
-      return group.map(([x, y, width, height]) => ({ kind, x, y, width, height }));
-    });
-  }
-  play(action) {
-    this.action = action;
-    this.stepIndex = this.frameAge = 0;
-    this.done = false;
-  }
-  holdLastFrame() {
-    this.stepIndex = this.data.actions[this.action].steps.length - 1;
-    this.frameAge = 0;
-    this.done = true;
-  }
-  // Each step is already in 60 ms ticks, including the source's extra hold tick.
-  tick(waitScale = 1) {
-    if (this.done) return;
-    const { steps, loop } = this.data.actions[this.action];
-    if (++this.frameAge < Math.trunc(steps[this.stepIndex][1] * waitScale)) return;
-    this.frameAge = 0;
-    if (this.stepIndex + 1 < steps.length) this.stepIndex++;
-    else if (loop) this.stepIndex = 0;
-    else this.done = true;
-  }
-};
-
-// minigame/src/core/boss/registry.ts
-var SIDE_BOSS_TYPES = /* @__PURE__ */ new Map();
-function registerBossType(id, create3) {
-  SIDE_BOSS_TYPES.set(id, create3);
-}
-
-// minigame/src/core/effects.ts
-var screenX = (x) => Math.floor(x * ORIGINAL_WIDTH / VIEW);
-var screenY = (world) => Math.floor(world.player.y * ORIGINAL_HEIGHT / VIEW) - Math.floor(world.camera * ORIGINAL_HEIGHT / VIEW);
-function setComboLabel(world, points) {
-  const x = screenX(world.player.x);
-  const y = screenY(world) - COMBO_LABEL.offset;
-  world.combo = { x, y, px: x, py: y, age: 0, vy: COMBO_LABEL.velocity, points };
-}
-function scatterMedals(world, count) {
-  const int = (min, max) => min + Math.floor(world.random() * (max - min + 1));
-  const x = screenX(world.player.x);
-  const y = screenY(world);
-  world.coins = Array.from({ length: count }, () => {
-    const distance = int(SCATTER.min, SCATTER.max);
-    const rise = int(SCATTER.min, SCATTER.max);
-    const speed = int(SCATTER.slow, SCATTER.fast);
-    const middle = x + Math.trunc(distance / 2);
-    const end = x + distance;
-    const midSquare = x ** 2 - middle ** 2;
-    const endSquare = x ** 2 - end ** 2;
-    const b = Math.trunc(-rise * endSquare * SCATTER.precision / ((x - end) * midSquare - (x - middle) * endSquare));
-    const a = Math.trunc((rise * SCATTER.precision - b * (x - middle)) / midSquare);
-    const c = y * SCATTER.precision - a * x ** 2 - b * x;
-    return { x, y, px: x, py: y, sampleX: x, speed, direction: int(0, 1) ? 1 : -1, a, b, c };
-  });
-}
-
 // minigame/src/core/objects.ts
 var isPlatform = (type) => type >= OBJECT.platform && type <= OBJECT.spring || type === OBJECT.thinCloud || type === OBJECT.flipCloud;
 var isEnemy = (type) => type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy;
@@ -719,6 +627,219 @@ function knockFromBoss(player, alwaysLeft) {
   player.jumpBuffer = null;
   player.vy = JUMP.double * ((_b = (_a = player.flip) == null ? void 0 : _a.direction) != null ? _b : 1);
   player.age = player.heldGravity = 0;
+}
+
+// minigame/src/side2/climbView.ts
+var GOAL_FADE_TICKS = 6;
+var CLOUD_HEIGHT = objectBox(OBJECT.platform).height;
+function overlapsGoalRow(p, goalY) {
+  const box = playerBox(p);
+  return p.y > goalY && p.y - box.height < goalY + CLOUD_HEIGHT;
+}
+function setGoalSolid(world, solid) {
+  for (const obj of world.objects) {
+    if (isPlatform(obj.type) && obj.param === MARKER.goal) obj.consumed = !solid;
+  }
+}
+function createFlipClimbMod(world) {
+  var _a, _b;
+  const savedGoal = !world.arena ? world.goal : null;
+  let hover = null;
+  let prevDirection = (_b = (_a = world.player.flip) == null ? void 0 : _a.direction) != null ? _b : 1;
+  let waitGoalClear = false;
+  let goalFadeAge = GOAL_FADE_TICKS;
+  function syncGoalRow(w) {
+    var _a2, _b2;
+    if (w.arena || savedGoal === null) return;
+    const dir = (_b2 = (_a2 = w.player.flip) == null ? void 0 : _a2.direction) != null ? _b2 : 1;
+    if (dir === -1) {
+      prevDirection = -1;
+      waitGoalClear = false;
+      goalFadeAge = 0;
+      w.goal = null;
+      setGoalSolid(w, false);
+      return;
+    }
+    if (prevDirection === -1) {
+      prevDirection = 1;
+      waitGoalClear = overlapsGoalRow(w.player, savedGoal);
+      goalFadeAge = 0;
+    } else if (waitGoalClear && !overlapsGoalRow(w.player, savedGoal)) {
+      waitGoalClear = false;
+      goalFadeAge = 0;
+    }
+    if (waitGoalClear) {
+      w.goal = null;
+      setGoalSolid(w, false);
+    } else {
+      w.goal = savedGoal;
+      setGoalSolid(w, true);
+      if (goalFadeAge < GOAL_FADE_TICKS) goalFadeAge++;
+    }
+  }
+  return {
+    getHover() {
+      return hover;
+    },
+    getGoalVisual(w) {
+      var _a2;
+      if (w.arena || savedGoal === null) return { goalY: null, intangible: false, fadeAlpha: 1 };
+      const inverted = ((_a2 = w.player.flip) == null ? void 0 : _a2.direction) === -1;
+      const intangible = inverted || waitGoalClear;
+      return {
+        goalY: savedGoal,
+        intangible,
+        fadeAlpha: intangible ? 0 : Math.min(1, goalFadeAge / GOAL_FADE_TICKS)
+      };
+    },
+    onLand(w, obj) {
+      const flip = w.player.flip;
+      if (obj.type !== OBJECT.flipCloud || !flip) return;
+      const p = w.player;
+      flip.cancel();
+      p.vx = p.vy = p.coast = 0;
+      p.heldGravity = 0;
+      p.jumpBuffer = null;
+      p.state = "standing";
+      hover = { remaining: FLIP.hoverTicks, startedAt: w.tick, targetDirection: flip.direction === 1 ? -1 : 1 };
+    },
+    stepBefore(w) {
+      syncGoalRow(w);
+      if (!hover) return;
+      const p = w.player;
+      if (p.state === "dead" || w.result !== "playing" || !p.flip) {
+        hover = null;
+        return;
+      }
+      if (hover.remaining > 0) {
+        hover.remaining--;
+        p.vx = p.vy = p.coast = 0;
+        p.heldGravity = 0;
+        p.jumpBuffer = null;
+        p.state = "standing";
+        return;
+      }
+      hover = null;
+      startBounce(p, "rise");
+      p.landed = false;
+      p.flip.queue(w.tick - 1);
+    },
+    isOutOfView(w) {
+      var _a2, _b2, _c;
+      if (((_a2 = w.player.flip) == null ? void 0 : _a2.direction) !== -1) return void 0;
+      if (((_b2 = w.arena) == null ? void 0 : _b2.phase) === "fight" && ((_c = w.arena.boss) == null ? void 0 : _c.ceilingRescue)) return void 0;
+      if (!w.arena && savedGoal !== null && w.player.y < savedGoal) return true;
+      return w.player.y > w.camera + VIEW + FLIP.invertedDeathMargin;
+    },
+    onHurt() {
+      hover = null;
+    },
+    onReset(w) {
+      hover = null;
+      prevDirection = 1;
+      waitGoalClear = false;
+      goalFadeAge = GOAL_FADE_TICKS;
+      if (!w.arena && savedGoal !== null) w.goal = savedGoal;
+    }
+  };
+}
+
+// data/boss_anim.json
+var boss_anim_default = { version: 1, units: "\u539F\u7248 240\xD7320 \u5C4F\u5E55\u50CF\u7D20\uFF1B\u539F\u70B9=Boss \u4F4D\u7F6E\uFF1By \u5411\u4E0B\uFF1Bsteps=[\u5E27\u53F7, \u505C\u7559\u6E38\u620F\u5E27\u6570]", scale_to_design: 3.2, bosses: { dandelion: { cls: "s", dat: "boss0", notes: "s.java\uFF1A\u53EA\u6709\u4E0A\u5347\u6001 5/6 \u78B0 body \u624D\u6263\u8840\uFF1Bhurt \u6301\u7EED 20 \u5E27\u540E\u56DE idle\uFF1B\u8840\u91CF\u22640 \u65F6\u4FDD\u6301 hurt \u52A8\u4F5C\u5411\u4E0A\u98D8\u51FA\uFF08y\u22121/\u5E27\uFF09\u3002", frames: [{ bounds: [-35, -54, 70, 54], boxes: [[[-19, -45, 38, 41]]] }, { bounds: [-29, -54, 58, 54], boxes: [[[-19, -47, 38, 43]]] }, { bounds: [-35, -54, 70, 54], boxes: [[[-19, -48, 38, 45]]] }, { bounds: [-29, -54, 58, 54], boxes: [[[-20, -46, 40, 42]]] }, { bounds: [-37, -54, 73, 54], boxes: [] }, { bounds: [-38, -54, 76, 54], boxes: [] }], actions: { idle: { index: 0, loop: true, steps: [[0, 1], [1, 1], [2, 1], [3, 1]] }, hurt: { index: 1, loop: true, steps: [[4, 1], [5, 1]] } }, groups: { "0": "body" } }, lantern_owl: { cls: "r", dat: "boss1", notes: "r.java\uFF1A0=\u5DE1\u822A\u5230\u4E0B\u4E00\u89D2\uFF0C1=\u5728\u89D2\u4E0A\u8FDE\u53D1\u5F39\uFF08\u6BCF 6 \u5E27 1 \u9897\uFF0C\u5171 3\u20136 \u9897\uFF0C\u6301\u7EED 32 \u5E27\uFF09\uFF0C2=\u53D7\u51FB 32 \u5E27\uFF08i.java\uFF09\u540E\u6062\u590D\u539F\u52A8\u4F5C\uFF1B\u6B7B\u4EA1\u4E5F\u7528 2\u3002\u539F\u7248 attack \u5E27\u5F15\u7528\u7684 boss1_1/boss1_2.png \u4E0D\u5B58\u5728\uFF0C\u84C4\u529B\u5149\u6548\u4ECE\u672A\u663E\u793A\uFF0C\u53EF\u9009\u505A\u3002", frames: [{ bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-25, -53, 51, 54], boxes: [] }, { bounds: [-28, -53, 55, 53], boxes: [] }], actions: { move: { index: 0, loop: true, steps: [[0, 2], [1, 2]] }, attack: { index: 1, loop: true, steps: [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2]] }, hurt: { index: 2, loop: true, steps: [[8, 2], [9, 2]] } }, groups: { "0": "body" } }, lotus_bell: { cls: "p", dat: "boss2_0", notes: "p.java\uFF1A\u72B6\u6001 1 \u505C 20 \u5E27\u540E\u8FDB\u72B6\u6001 2\uFF1B\u72B6\u6001 2 \u6309\u5E8F\u5217 [0,3,0,3,1,2,1,2] \u4F9D\u6B21\u653E\uFF1A\u672C\u4F53\u52A8\u4F5C 2+k\u3001\u53E0\u52A0\u5C42\u52A8\u4F5C k\uFF08\u4E0D\u5FAA\u73AF\uFF09\uFF0C\u53E0\u52A0\u5C42\u64AD\u5230\u7B2C 8 \u6B65\u6362\u4E0B\u4E00\u4E2A\u3002\u53EA\u5728\u72B6\u6001 2 \u5224\u672C\u4F53 body\uFF1B\u53E0\u52A0\u5C42\u4E24\u7EC4\u6846\u90FD\u4F24\u73A9\u5BB6\u3002", frames: [{ bounds: [-74, -181, 147, 179], boxes: [[[-44, -176, 84, 41]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -179, 146, 177], boxes: [] }, { bounds: [-73, -179, 146, 177], boxes: [] }], actions: { sleep: { index: 0, loop: true, steps: [[0, 1]] }, wake: { index: 1, loop: true, steps: [[1, 21]] }, attack_a: { index: 2, loop: true, steps: [[10, 2], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 1], [18, 2]] }, attack_b: { index: 3, loop: true, steps: [[28, 2], [29, 1], [30, 1], [31, 1], [32, 1], [33, 1], [34, 1], [35, 1], [36, 2]] }, attack_c: { index: 4, loop: true, steps: [[46, 2], [47, 1], [48, 1], [49, 1], [50, 1], [51, 1], [52, 1], [53, 1], [54, 2]] }, attack_d: { index: 5, loop: true, steps: [[64, 2], [65, 1], [66, 1], [67, 1], [68, 1], [69, 1], [70, 1], [71, 1], [72, 2]] }, hurt: { index: 6, loop: true, steps: [[73, 2], [74, 2]] } }, groups: { "0": "body" }, overlay: { dat: "boss2_1", frames: [{ bounds: null, boxes: [] }, { bounds: [-8, -92, 18, 28], boxes: [[[-8, -92, 18, 28]]] }, { bounds: [-8, -92, 18, 60], boxes: [[[-8, -92, 18, 60]]] }, { bounds: [-8, -92, 18, 92], boxes: [[[-8, -92, 18, 92]]] }, { bounds: [-8, -92, 18, 124], boxes: [[[-8, -92, 18, 124]]] }, { bounds: [-8, -92, 18, 92], boxes: [[[-8, -92, 18, 92]]] }, { bounds: [-8, -92, 18, 60], boxes: [[[-8, -92, 18, 60]]] }, { bounds: [-8, -92, 18, 38], boxes: [] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-7, -92, 34, 35], boxes: [[[-7, -92, 16, 16], [3, -82, 14, 16], [11, -75, 16, 18]]] }, { bounds: [-7, -92, 58, 59], boxes: [[[-7, -92, 14, 15], [1, -83, 16, 15], [11, -74, 16, 17], [19, -66, 16, 17], [29, -57, 15, 18], [35, -49, 16, 16]]] }, { bounds: [-7, -92, 81, 82], boxes: [[[-7, -92, 17, 17], [1, -84, 16, 17], [10, -75, 16, 17], [17, -67, 17, 16], [26, -58, 17, 16], [34, -51, 16, 17], [43, -42, 16, 17], [50, -34, 17, 16], [59, -25, 15, 15]]] }, { bounds: [-7, -92, 94, 95], boxes: [[[-7, -92, 17, 18], [2, -83, 17, 18], [10, -74, 18, 17], [19, -65, 18, 18], [28, -57, 17, 18], [37, -47, 18, 17], [45, -39, 18, 17], [55, -30, 17, 18], [63, -22, 17, 18], [72, -12, 15, 15]]] }, { bounds: [-7, -92, 81, 82], boxes: [[[-7, -92, 17, 17], [1, -84, 16, 17], [10, -75, 16, 17], [17, -67, 17, 16], [26, -58, 17, 16], [34, -51, 16, 17], [43, -42, 16, 17], [50, -34, 17, 16], [59, -25, 15, 15]]] }, { bounds: [-7, -92, 58, 59], boxes: [[[-7, -92, 14, 15], [1, -83, 16, 15], [11, -74, 16, 17], [19, -66, 16, 17], [29, -57, 15, 18], [35, -49, 16, 16]]] }, { bounds: [-7, -92, 34, 35], boxes: [[[-7, -92, 16, 16], [3, -82, 14, 16], [11, -75, 16, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-1, -94, 38, 18], boxes: [[[-1, -94, 38, 18]]] }, { bounds: [-7, -94, 60, 18], boxes: [[[-7, -94, 60, 18]]] }, { bounds: [-7, -94, 92, 18], boxes: [[[-7, -94, 92, 18]]] }, { bounds: [-7, -94, 124, 18], boxes: [[[-7, -94, 124, 18]]] }, { bounds: [-7, -94, 92, 18], boxes: [[[-7, -94, 92, 18]]] }, { bounds: [-7, -94, 60, 18], boxes: [[[-7, -94, 60, 18]]] }, { bounds: [-1, -94, 38, 18], boxes: [[[-1, -94, 38, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-6, -113, 35, 36], boxes: [[[12, -113, 17, 18], [4, -105, 18, 17], [-6, -95, 16, 18]]] }, { bounds: [-6, -136, 58, 59], boxes: [[[35, -136, 17, 17], [27, -128, 18, 17], [18, -119, 18, 17], [10, -111, 18, 17], [1, -102, 19, 16], [-6, -94, 18, 17]]] }, { bounds: [-6, -159, 81, 82], boxes: [[[58, -159, 17, 17], [50, -151, 18, 17], [41, -142, 18, 17], [33, -134, 18, 17], [24, -125, 19, 16], [16, -117, 19, 16], [8, -109, 19, 16], [0, -101, 19, 16], [-6, -93, 16, 16]]] }, { bounds: [-6, -173, 95, 96], boxes: [[[72, -173, 17, 17], [64, -165, 18, 17], [55, -156, 17, 17], [47, -148, 17, 18], [38, -139, 17, 18], [29, -130, 18, 18], [20, -121, 19, 16], [11, -112, 20, 15], [3, -105, 21, 15], [-6, -95, 19, 18]]] }, { bounds: [-6, -159, 81, 82], boxes: [[[58, -159, 17, 17], [50, -151, 18, 17], [41, -142, 18, 17], [33, -134, 18, 17], [24, -125, 19, 16], [16, -117, 19, 16], [8, -109, 19, 16], [0, -101, 19, 16], [-6, -93, 16, 16]]] }, { bounds: [-6, -136, 58, 59], boxes: [[[35, -136, 17, 17], [27, -128, 18, 17], [18, -119, 18, 17], [10, -111, 18, 17], [1, -102, 19, 16], [-6, -94, 18, 17]]] }, { bounds: [-6, -113, 35, 36], boxes: [[[12, -113, 17, 18], [4, -105, 18, 17], [-6, -95, 16, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-8, -121, 18, 38], boxes: [[[-8, -121, 18, 38]]] }, { bounds: [-8, -138, 18, 60], boxes: [[[-8, -138, 18, 60]]] }, { bounds: [-8, -170, 18, 92], boxes: [[[-8, -170, 18, 92]]] }, { bounds: [-8, -202, 18, 124], boxes: [[[-8, -203, 18, 125]]] }, { bounds: [-8, -170, 18, 92], boxes: [[[-8, -170, 18, 92]]] }, { bounds: [-8, -138, 18, 60], boxes: [[[-8, -138, 18, 60]]] }, { bounds: [-8, -121, 18, 38], boxes: [[[-8, -121, 18, 38]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-26, -113, 35, 36], boxes: [[[-26, -113, 16, 18], [-18, -105, 17, 18], [-10, -96, 19, 19]]] }, { bounds: [-49, -136, 58, 59], boxes: [[[-49, -136, 18, 19], [-38, -126, 17, 19], [-28, -116, 18, 20], [-17, -104, 17, 18], [-7, -94, 16, 17]]] }, { bounds: [-72, -159, 81, 82], boxes: [[[-72, -159, 19, 20], [-60, -147, 19, 19], [-48, -135, 18, 20], [-37, -124, 18, 19], [-26, -112, 19, 18], [-13, -101, 15, 18], [-7, -93, 16, 16]]] }, { bounds: [-85, -172, 94, 95], boxes: [[[-85, -172, 17, 18], [-76, -163, 18, 19], [-65, -152, 18, 19], [-55, -141, 19, 18], [-43, -130, 18, 18], [-33, -119, 19, 18], [-21, -108, 18, 19], [-9, -95, 18, 18]]] }, { bounds: [-72, -159, 81, 82], boxes: [[[-72, -159, 19, 20], [-60, -147, 19, 19], [-48, -135, 18, 20], [-37, -124, 18, 19], [-26, -112, 19, 18], [-13, -101, 15, 18], [-7, -93, 16, 16]]] }, { bounds: [-49, -136, 58, 59], boxes: [[[-49, -136, 18, 19], [-38, -126, 17, 19], [-28, -116, 18, 20], [-17, -104, 17, 18], [-7, -94, 16, 17]]] }, { bounds: [-26, -113, 35, 36], boxes: [[[-26, -113, 16, 18], [-18, -105, 17, 18], [-10, -96, 19, 19]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-43, -94, 46, 18], boxes: [[[-43, -94, 46, 18]]] }, { bounds: [-51, -94, 60, 18], boxes: [[[-51, -94, 60, 18]]] }, { bounds: [-82, -94, 91, 18], boxes: [[[-82, -94, 91, 18]]] }, { bounds: [-110, -94, 123, 18], boxes: [[[-110, -94, 123, 18]]] }, { bounds: [-82, -94, 91, 18], boxes: [[[-82, -94, 91, 18]]] }, { bounds: [-51, -94, 60, 18], boxes: [[[-51, -94, 60, 18]]] }, { bounds: [-43, -94, 46, 18], boxes: [[[-43, -94, 46, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-25, -93, 35, 36], boxes: [[[-7, -93, 17, 17], [-15, -85, 18, 17], [-25, -76, 18, 19]]] }, { bounds: [-48, -93, 58, 59], boxes: [[[-8, -93, 18, 18], [-19, -82, 18, 19], [-28, -73, 19, 18], [-38, -63, 20, 17], [-48, -52, 17, 18]]] }, { bounds: [-71, -93, 81, 82], boxes: [[[-9, -93, 19, 18], [-20, -81, 20, 17], [-30, -71, 19, 18], [-41, -61, 20, 18], [-53, -49, 19, 19], [-65, -37, 20, 18], [-71, -29, 17, 18]]] }, { bounds: [-84, -93, 94, 95], boxes: [[[-9, -93, 19, 18], [-20, -82, 19, 19], [-30, -71, 19, 18], [-42, -60, 20, 19], [-52, -49, 19, 18], [-64, -38, 20, 18], [-74, -27, 19, 18], [-84, -17, 17, 19]]] }, { bounds: [-71, -93, 81, 82], boxes: [[[-9, -93, 19, 18], [-20, -81, 20, 17], [-30, -71, 19, 18], [-41, -61, 20, 18], [-53, -49, 19, 19], [-65, -37, 20, 18], [-71, -29, 17, 18]]] }, { bounds: [-48, -93, 58, 59], boxes: [[[-8, -93, 18, 18], [-19, -82, 18, 19], [-28, -73, 19, 18], [-38, -63, 20, 17], [-48, -52, 17, 18]]] }, { bounds: [-25, -93, 35, 36], boxes: [[[-7, -93, 17, 17], [-15, -85, 18, 17], [-25, -76, 18, 19]]] }, { bounds: null, boxes: [] }], actions: { whip_down_right: { index: 0, loop: false, steps: [[9, 2], [10, 1], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 2]] }, whip_up_right: { index: 1, loop: false, steps: [[27, 2], [28, 1], [29, 1], [30, 1], [31, 1], [32, 1], [33, 1], [34, 1], [35, 2]] }, whip_up_left: { index: 2, loop: false, steps: [[45, 2], [46, 1], [47, 1], [48, 1], [49, 1], [50, 1], [51, 1], [52, 1], [53, 2]] }, whip_down_left: { index: 3, loop: false, steps: [[63, 2], [64, 1], [65, 1], [66, 1], [67, 1], [68, 1], [69, 1], [70, 1], [71, 2]] } }, groups: { "0": "hazard", "1": "hazard" } } }, conch: { cls: "o", dat: "boss3", notes: "o.java\uFF1Aintro \u64AD\u5B8C\u8FDB\u653B\u51FB\uFF1B\u653B\u51FB a/b \u4EA4\u66FF\uFF08\u6BCF\u6B21\u53D7\u51FB\u540E\u4E5F\u6362\u8FB9\uFF09\uFF1Bbody \u88AB\u4E0A\u5347\u6001\u649E\u5230\u6263\u8840\u5E76\u5728\u73A9\u5BB6\u4F4D\u7F6E\u653E 4 \u5E27\u649E\u51FB\u7279\u6548\uFF1B\u78B0\u5230 hazard \u7EC4 1/2 \u53D7\u4F24\u3002hurt \u4E5F\u7528\u4E8E\u6B7B\u4EA1\uFF08\u64AD 32 \u5E27\u540E\u8FC7\u5173\uFF09\u3002", frames: [{ bounds: [-106, -116, 288, 126], boxes: [] }, { bounds: [-106, -116, 236, 126], boxes: [] }, { bounds: [-106, -116, 192, 126], boxes: [] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 44, 47]]] }, { bounds: [-106, -116, 153, 148], boxes: [[[-32, -108, 62, 22]], [], [[-74, -16, 57, 47]]] }, { bounds: [-106, -116, 153, 162], boxes: [[[-32, -108, 62, 22]], [], [[-52, -2, 60, 47]]] }, { bounds: [-106, -116, 153, 181], boxes: [[[-32, -108, 62, 22]], [], [[-28, 17, 60, 47]]] }, { bounds: [-106, -116, 153, 204], boxes: [[[-32, -108, 62, 22]], [], [[-15, 39, 50, 38]]] }, { bounds: [-106, -116, 153, 181], boxes: [[[-32, -108, 62, 22]], [[-28, 17, 60, 47]], []] }, { bounds: [-106, -116, 153, 162], boxes: [[[-32, -108, 62, 22]], [[-52, -2, 60, 47]], []] }, { bounds: [-106, -116, 153, 148], boxes: [[[-32, -108, 62, 22]], [[-78, -16, 61, 47]], []] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 43, 47]]] }, { bounds: [-131, -138, 178, 148], boxes: [[[-31, -108, 61, 22]], [], [[-128, -137, 33, 48]]] }, { bounds: [-143, -149, 190, 159], boxes: [[[-31, -108, 61, 22]], [], [[-143, -149, 41, 59]]] }, { bounds: [-151, -156, 198, 166], boxes: [[[-31, -108, 61, 22]], [], [[-151, -156, 40, 59]]] }, { bounds: [-166, -170, 213, 180], boxes: [[[-31, -108, 61, 22]], [], [[-166, -170, 40, 59]]] }, { bounds: [-173, -165, 220, 175], boxes: [[[-31, -108, 61, 22]], [], [[-159, -164, 26, 41]]] }, { bounds: [-166, -170, 213, 180], boxes: [[[-31, -108, 61, 22]], [[-166, -170, 41, 60]], []] }, { bounds: [-151, -156, 198, 166], boxes: [[[-31, -108, 61, 22]], [[-151, -156, 41, 59]], []] }, { bounds: [-143, -149, 190, 159], boxes: [[[-31, -108, 61, 22]], [[-143, -149, 41, 59]], []] }, { bounds: [-131, -138, 178, 148], boxes: [[[-31, -108, 61, 22]], [[-129, -138, 34, 49]], []] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 43, 47]]] }, { bounds: [-106, -116, 152, 126], boxes: [] }, { bounds: [-106, -116, 152, 126], boxes: [] }, { bounds: [-106, -116, 153, 181], boxes: [[[-32, -108, 62, 22]], [[-28, 17, 60, 47]], []] }, { bounds: [-106, -116, 153, 162], boxes: [[[-32, -108, 62, 22]], [[-52, -2, 60, 47]], []] }, { bounds: [-106, -116, 153, 148], boxes: [[[-32, -108, 62, 22]], [[-78, -16, 61, 47]], []] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 43, 47]]] }, { bounds: [-166, -170, 213, 180], boxes: [[[-31, -108, 61, 22]], [[-166, -170, 41, 60]], []] }, { bounds: [-151, -156, 198, 166], boxes: [[[-31, -108, 61, 22]], [[-151, -156, 41, 59]], []] }, { bounds: [-143, -149, 190, 159], boxes: [[[-31, -108, 61, 22]], [[-143, -149, 41, 59]], []] }, { bounds: [-131, -138, 178, 148], boxes: [[[-31, -108, 61, 22]], [[-129, -138, 34, 49]], []] }], actions: { intro: { index: 0, loop: false, steps: [[0, 2], [1, 2], [2, 2], [3, 2]] }, attack_a: { index: 1, loop: false, steps: [[4, 3], [5, 3], [6, 3], [7, 3], [8, 3], [9, 3], [10, 3], [11, 3], [4, 3], [5, 3], [6, 3], [7, 3], [24, 3], [25, 3], [26, 3], [27, 3]] }, attack_b: { index: 2, loop: false, steps: [[12, 3], [13, 3], [14, 3], [15, 3], [16, 3], [17, 3], [18, 3], [19, 3], [20, 3], [12, 3], [13, 3], [14, 3], [15, 3], [16, 3], [28, 3], [29, 3], [30, 3], [31, 3]] }, hurt: { index: 3, loop: true, steps: [[22, 2], [23, 2]] } }, groups: { "0": "body", "1": "hazard", "2": "hazard" } }, gloom_cloud: { cls: "m", dat: "boss4", notes: "m.java\uFF1A\u5728 (32,48)/(96,48) \u95F4\u5F80\u8FD4\uFF0C\u968F\u673A\u505C 32\u201380 \u5E27\u540E attack 16 \u5E27\uFF1B\u53EA\u5728\u72B6\u6001 1/2 \u5224 body\u3002", frames: [{ bounds: [-35, -45, 78, 67], boxes: [[[-27, -41, 39, 40]]] }, { bounds: [-35, -46, 78, 68], boxes: [[[-27, -42, 38, 41]]] }, { bounds: [-35, -44, 78, 66], boxes: [] }, { bounds: [-35, -44, 78, 66], boxes: [] }], actions: { idle: { index: 0, loop: true, steps: [[0, 1]] }, attack: { index: 1, loop: true, steps: [[1, 1]] }, hurt: { index: 2, loop: true, steps: [[2, 2], [3, 2]] } }, groups: { "0": "body" } }, bubble_whale: { cls: "w", dat: "boss5", notes: "w.java\uFF1Arest \u5E27\u6CA1\u6709\u5224\u5B9A\u6846\uFF08\u4F11\u606F\u65F6\u78B0\u4E0D\u5230\u3001\u4E5F\u6253\u4E0D\u5230\uFF09\uFF1B\u83F1\u5F62\u5DE1\u822A\u65F6\u7528 move\uFF08\u6709\u6846\uFF09\uFF0C\u8D77\u70B9\u4E0E\u56DE\u5230\u9876\u90E8\u5404\u653E 3 \u53D1\u5F39\uFF1B\u56DE\u5230\u8D77\u70B9\u540E rest 48 \u5E27\u3002", frames: [{ bounds: [-35, -87, 70, 87], boxes: [] }, { bounds: [-35, -86, 70, 83], boxes: [[[-31, -82, 61, 74]]] }, { bounds: [-35, -87, 70, 87], boxes: [[[-28, -87, 56, 80]]] }, { bounds: [-35, -87, 70, 87], boxes: [] }, { bounds: [-35, -86, 70, 86], boxes: [] }], actions: { rest: { index: 0, loop: true, steps: [[0, 1]] }, move: { index: 1, loop: true, steps: [[1, 3], [2, 3]] }, hurt: { index: 2, loop: true, steps: [[3, 3], [4, 3]] } }, groups: { "0": "body" } }, hourglass_camel: { cls: "v", dat: "boss6", notes: "v.java\uFF1Ay=32 \u5728 x=32/96 \u95F4\u5F80\u8FD4\uFF0C\u6BCF 80 \u5E27\u8865 2 \u4E2A\u7C7B\u578B 16 \u5C0F\u602A\u3002", frames: [{ bounds: [-31, -60, 64, 83], boxes: [[[-14, -60, 29, 60]]] }, { bounds: [-29, -58, 61, 81], boxes: [[[-15, -60, 30, 60]]] }, { bounds: [-31, -57, 64, 80], boxes: [] }, { bounds: [-31, -57, 64, 80], boxes: [] }], actions: { idle: { index: 0, loop: true, steps: [[0, 2], [1, 2]] }, hurt: { index: 1, loop: true, steps: [[2, 2], [3, 2]] } }, groups: { "0": "body" } }, storm_king: { cls: "u", dat: "boss7", notes: "u.java \u7EE7\u627F r\uFF1A\u540C\u5495\u565C\u7684\u65B9\u5F62\u5DE1\u822A\u4E0E\u8FDE\u53D1\u5F39\uFF0C\u53E6\u6BCF 160 \u5E27\u8865 2 \u4E2A\u7C7B\u578B 11 \u5C0F\u602A\u3002body \u7EC4\u6709\u4E24\u4E2A\u6846\uFF08\u5934\uFF0B\u8EAB\uFF09\u3002\u539F\u7248 attack \u5E27\u5F15\u7528\u7684 boss7_1.png \u4E0D\u5B58\u5728\uFF0C\u4ECE\u672A\u663E\u793A\u3002", frames: [{ bounds: [-20, -55, 40, 55], boxes: [[[-13, -50, 27, 31], [-6, -19, 12, 18]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-12, -48, 25, 29], [-6, -19, 12, 18]]] }, { bounds: [-20, -55, 40, 55], boxes: [[[-13, -49, 26, 31], [-6, -18, 12, 18]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-12, -48, 25, 31], [-6, -17, 12, 17]]] }, { bounds: [-20, -55, 40, 55], boxes: [[[-12, -49, 28, 29], [-6, -20, 12, 19]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-13, -48, 28, 30], [-6, -18, 12, 18]]] }, { bounds: [-20, -55, 40, 55], boxes: [[[-13, -50, 26, 32], [-6, -18, 11, 18]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-14, -48, 31, 29], [-6, -19, 12, 18]]] }, { bounds: [-19, -52, 40, 52], boxes: [] }, { bounds: [-19, -52, 40, 52], boxes: [] }], actions: { move: { index: 0, loop: true, steps: [[0, 2], [1, 2]] }, attack: { index: 1, loop: true, steps: [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2]] }, hurt: { index: 2, loop: true, steps: [[8, 2], [9, 2]] } }, groups: { "0": "body" } } }, projectiles: { lightning_ball: { users: ["lantern_owl", "storm_king"], src: "j.java", frames: 3, ticks_per_frame: 1, size_px: [43, 43], hit: "\u4E2D\u5FC3 \xB120 \u50CF\u7D20", motion: "\u4ECE Boss \u4F4D\u7F6E\u5411\u5F53\u524D\u89D2\u5BF9\u5E94\u7684\u5C4F\u5916\u70B9\u76F4\u7EBF\u98DE\u884C\uFF0C\u901F\u5EA6 4/\u5E27\uFF08l.void_a(4096)\uFF09" }, heart_bubble: { users: ["bubble_whale"], src: "d.java", frames: 2, ticks_per_frame: 3, size_px: [35, 30], hit: "\u4E2D\u5FC3 \xB115 \u50CF\u7D20", motion: "\u6BCF\u6B21\u968F\u673A\u9009\u5C4F\u5185\u4E00\u70B9\u6162\u901F\u98D8\u53BB\uFF08\u901F\u5EA6\u7EA6 1.2/\u5E27\uFF09\uFF0C\u5230\u70B9\u518D\u6362\uFF0C\u5B58\u6D3B 64\u201396 \u5E27" }, impact: { users: ["conch"], src: "o.java c()", frames: 4, ticks_per_frame: 1, size_px: [113, 92], hit: "\u65E0\uFF08\u7EAF\u7279\u6548\uFF09", motion: "\u73A9\u5BB6\u649E\u4E2D\u6D77\u87BA\u65F6\u5728\u73A9\u5BB6\u4F4D\u7F6E\u64AD 4 \u5E27" } } };
+
+// minigame/src/core/boss/animation.ts
+var BOSS_DESIGN_SCALE = boss_anim_default.scale_to_design;
+var BOSS_PIXELS_X = ORIGINAL_WIDTH / VIEW;
+var BOSS_PIXELS_Y = ORIGINAL_HEIGHT / VIEW;
+var IMPACT_ANIMATION = boss_anim_default.projectiles.impact;
+var LIGHTNING_ANIMATION = boss_anim_default.projectiles.lightning_ball;
+var BUBBLE_ANIMATION = boss_anim_default.projectiles.heart_bubble;
+var SIDE_POSES = /* @__PURE__ */ new Map();
+function registerBossPoses(id, poses) {
+  SIDE_POSES.set(id, poses);
+}
+var BossAnimation = class _BossAnimation {
+  constructor(animation, firstAction) {
+    this.stepIndex = 0;
+    this.frameAge = 0;
+    this.done = false;
+    this.data = animation;
+    this.action = firstAction;
+  }
+  static body(id, action) {
+    const poses = id in boss_anim_default.bosses ? boss_anim_default.bosses[id] : SIDE_POSES.get(id);
+    if (!poses) throw new Error(`no poses: ${id}`);
+    return new _BossAnimation(poses, action);
+  }
+  static lotusVine(action) {
+    return new _BossAnimation(boss_anim_default.bosses.lotus_bell.overlay, action);
+  }
+  get frame() {
+    return this.data.actions[this.action].steps[this.stepIndex][0];
+  }
+  get duration() {
+    return this.data.actions[this.action].steps.reduce((sum, [, hold]) => sum + hold, 0);
+  }
+  get boxes() {
+    return this.data.frames[this.frame].boxes.flatMap((group, index) => {
+      const kind = this.data.groups[index];
+      if (kind !== "body" && kind !== "hazard") return [];
+      return group.map(([x, y, width, height]) => ({ kind, x, y, width, height }));
+    });
+  }
+  play(action) {
+    this.action = action;
+    this.stepIndex = this.frameAge = 0;
+    this.done = false;
+  }
+  holdLastFrame() {
+    this.stepIndex = this.data.actions[this.action].steps.length - 1;
+    this.frameAge = 0;
+    this.done = true;
+  }
+  // Each step is already in 60 ms ticks, including the source's extra hold tick.
+  tick(waitScale = 1) {
+    if (this.done) return;
+    const { steps, loop } = this.data.actions[this.action];
+    if (++this.frameAge < Math.trunc(steps[this.stepIndex][1] * waitScale)) return;
+    this.frameAge = 0;
+    if (this.stepIndex + 1 < steps.length) this.stepIndex++;
+    else if (loop) this.stepIndex = 0;
+    else this.done = true;
+  }
+};
+
+// minigame/src/core/boss/registry.ts
+var SIDE_BOSS_TYPES = /* @__PURE__ */ new Map();
+function registerBossType(id, create3) {
+  SIDE_BOSS_TYPES.set(id, create3);
+}
+
+// minigame/src/core/effects.ts
+var screenX = (x) => Math.floor(x * ORIGINAL_WIDTH / VIEW);
+var screenY = (world) => Math.floor(world.player.y * ORIGINAL_HEIGHT / VIEW) - Math.floor(world.camera * ORIGINAL_HEIGHT / VIEW);
+function setComboLabel(world, points) {
+  const x = screenX(world.player.x);
+  const y = screenY(world) - COMBO_LABEL.offset;
+  world.combo = { x, y, px: x, py: y, age: 0, vy: COMBO_LABEL.velocity, points };
+}
+function scatterMedals(world, count) {
+  const int = (min, max) => min + Math.floor(world.random() * (max - min + 1));
+  const x = screenX(world.player.x);
+  const y = screenY(world);
+  world.coins = Array.from({ length: count }, () => {
+    const distance = int(SCATTER.min, SCATTER.max);
+    const rise = int(SCATTER.min, SCATTER.max);
+    const speed = int(SCATTER.slow, SCATTER.fast);
+    const middle = x + Math.trunc(distance / 2);
+    const end = x + distance;
+    const midSquare = x ** 2 - middle ** 2;
+    const endSquare = x ** 2 - end ** 2;
+    const b = Math.trunc(-rise * endSquare * SCATTER.precision / ((x - end) * midSquare - (x - middle) * endSquare));
+    const a = Math.trunc((rise * SCATTER.precision - b * (x - middle)) / midSquare);
+    const c = y * SCATTER.precision - a * x ** 2 - b * x;
+    return { x, y, px: x, py: y, sampleX: x, speed, direction: int(0, 1) ? 1 : -1, a, b, c };
+  });
 }
 
 // minigame/src/core/score.ts
@@ -1196,6 +1317,8 @@ var LIGHTNING_RADIUS = 20;
 
 // minigame/src/side2/flipBeast.ts
 var RULE = FLIP.boss;
+var INVERTED_PATROL_Y = (238 - 6) / BOSS_PIXELS_Y;
+var PATROL_TRANSITION_TICKS = 30;
 var CloudShot = class extends Projectile {
   constructor(x, y, direction, difficulty) {
     super(x, y, difficulty);
@@ -1241,21 +1364,27 @@ var FlipBeast = class extends HorizontalBoss {
   get flipInterval() {
     return this.wait(RULE.flipIntervals[this.activePhase - 1]);
   }
+  get flipShift() {
+    return this.flipInterval - this.wait(RULE.firstFlip);
+  }
   get flipWarning() {
-    return this.activePhase > 0 && this.phaseTicks % this.flipInterval >= this.flipInterval - RULE.flipWarning;
+    if (this.activePhase === 0 || this.grace > 0) return false;
+    const flipInterval = this.flipInterval;
+    return (this.phaseTicks + this.flipShift) % flipInterval >= flipInterval - RULE.flipWarning;
   }
   get pulseWarning() {
     const interval = this.wait(RULE.pulse.interval);
     return this.activePhase === 3 && this.phaseTicks % interval >= interval - RULE.pulse.warning;
   }
   syncPhase(world) {
-    var _a;
+    var _a, _b;
     const phase = this.phaseNumber;
     if (this.activePhase === phase) return;
     this.activePhase = phase;
     this.phaseTicks = 0;
     this.grace = RULE.grace;
-    (_a = world.player.flip) == null ? void 0 : _a.reset();
+    if (((_a = world.player.flip) == null ? void 0 : _a.direction) === -1) this.y = RULE.patrolY;
+    (_b = world.player.flip) == null ? void 0 : _b.reset();
     this.play("idle");
   }
   canHitBody(p) {
@@ -1273,7 +1402,15 @@ var FlipBeast = class extends HorizontalBoss {
     }
     const tick = ++this.phaseTicks;
     const flip = world.player.flip;
-    if (flip && tick % this.flipInterval === 0) flip.toggle();
+    const flipInterval = this.flipInterval;
+    const shifted = tick + this.flipShift;
+    if (flip && shifted % flipInterval === 0) flip.toggle();
+    const invertedAge = shifted % (flipInterval * 2) - flipInterval;
+    if ((flip == null ? void 0 : flip.direction) === -1 && invertedAge >= 0) {
+      const progress = Math.min(invertedAge, flipInterval - invertedAge, PATROL_TRANSITION_TICKS) / PATROL_TRANSITION_TICKS;
+      const eased = progress * progress * (3 - 2 * progress);
+      this.y = RULE.patrolY + (INVERTED_PATROL_Y - RULE.patrolY) * eased;
+    }
     if (flip && this.activePhase === 3) {
       const interval2 = this.wait(RULE.pulse.interval);
       flip.gravityScale = tick >= interval2 && tick % interval2 < RULE.pulse.duration ? RULE.pulse.gravityScale : 1;
@@ -1302,7 +1439,43 @@ registerBossType("flip_beast", FlipBeast);
 
 // minigame/src/side2/render.ts
 var W2 = 768;
+var H2 = 1024;
+var SX2 = W2 / VIEW;
+var SY2 = H2 / VIEW;
 var INK = "#171c44";
+var CLOUD = objectBox(OBJECT.platform);
+var BOTTOM_GLOW_UNITS = 6;
+var BOTTOM_GLOW_HEIGHT = BOTTOM_GLOW_UNITS * SY2;
+var HOVER_FLASH_TICKS = 8;
+var HOVER_FLASH_MAX = 0.24;
+var BLUE = [72, 168, 255];
+var ORANGE = [255, 148, 48];
+var ARROW_POP_TICKS = 4;
+var GOAL_GHOST_LINE = "rgba(255, 255, 255, 0.85)";
+var GOAL_GHOST_FILL = "rgba(255, 255, 255, 0.07)";
+var FLAG_GHOST_ALPHA = 0.55;
+var EMBER_COUNT = 16;
+function hoverFlashAlpha(age) {
+  if (age < 0 || age >= HOVER_FLASH_TICKS) return 0;
+  const t = age / HOVER_FLASH_TICKS;
+  return HOVER_FLASH_MAX * (1 - t) * (1 - t);
+}
+function directionFlashColor(targetDirection, alpha) {
+  const [r, g, b] = targetDirection === 1 ? BLUE : ORANGE;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+function arrowPop(age) {
+  if (age <= 0) return 0.35;
+  if (age >= ARROW_POP_TICKS) return 1;
+  const u = age / ARROW_POP_TICKS - 1;
+  return 0.35 + 0.65 * (1 + 2.70158 * u * u * u + 1.70158 * u * u);
+}
+function bottomGlowAlpha(t) {
+  return 0.32 + 0.3 * (0.5 + 0.5 * Math.sin(t * 0.32));
+}
+function topDangerAlpha(tick, nearGoal) {
+  return nearGoal ? 0.28 + 0.42 * (0.5 + 0.5 * Math.sin(tick * 1.1)) : 0.34;
+}
 function text(ctx, label, x, y, size) {
   ctx.fillStyle = INK;
   ctx.font = `bold ${size}px sans-serif`;
@@ -1310,7 +1483,158 @@ function text(ctx, label, x, y, size) {
   ctx.textBaseline = "middle";
   ctx.fillText(label, x, y);
 }
-function flipHooks(world, fx2) {
+function drawGoalOutline(ctx, cx, topY, alpha, t) {
+  const w = CLOUD.width * SX2;
+  const h = CLOUD.height * SY2;
+  const r = h / 2;
+  const cy = topY + r + Math.sin(t * 0.09 + cx * 0.011) * 3;
+  const left = cx - w / 2 + r;
+  const right = cx + w / 2 - r;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.beginPath();
+  ctx.arc(left, cy, r, Math.PI / 2, Math.PI * 1.5);
+  ctx.arc(cx - w * 0.14, cy - r * 0.35, r * 0.85, Math.PI * 1.1, Math.PI * 1.9);
+  ctx.arc(cx + w * 0.16, cy - r * 0.25, r * 0.75, Math.PI * 1.15, Math.PI * 1.95);
+  ctx.arc(right, cy, r, -Math.PI / 2, Math.PI / 2);
+  ctx.closePath();
+  ctx.fillStyle = GOAL_GHOST_FILL;
+  ctx.fill();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = GOAL_GHOST_LINE;
+  ctx.lineWidth = 4;
+  if (typeof ctx.setLineDash === "function") ctx.setLineDash([12, 9]);
+  ctx.lineDashOffset = -t * 0.8;
+  ctx.stroke();
+  ctx.restore();
+}
+function drawSolidifyRing(ctx, cx, topY, progress) {
+  if (progress <= 0 || progress >= 1) return;
+  const h = CLOUD.height * SY2;
+  const spread = 1 + 0.55 * (1 - (1 - progress) * (1 - progress));
+  ctx.save();
+  ctx.translate(cx, topY + h / 2);
+  ctx.scale(spread, spread * 0.42);
+  ctx.globalAlpha *= 0.85 * (1 - progress);
+  ctx.beginPath();
+  ctx.arc(0, 0, CLOUD.width * SX2 * 0.52, 0, Math.PI * 2);
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 9 * (1 - progress) + 2;
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255, 236, 160, 0.9)";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.restore();
+}
+function drawTopDanger(ctx, bandHeight, goalScreenY, t, nearGoal) {
+  const a = topDangerAlpha(t, nearGoal);
+  const wash = ctx.createLinearGradient(0, 0, 0, bandHeight);
+  wash.addColorStop(0, `rgba(96, 14, 34, ${a})`);
+  wash.addColorStop(0.7, `rgba(150, 30, 48, ${a * 0.7})`);
+  wash.addColorStop(1, `rgba(214, 64, 70, ${a * 0.45})`);
+  ctx.save();
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, W2, bandHeight);
+  if (goalScreenY > 0 && goalScreenY < H2) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * (nearGoal ? 0.9 : 0.25));
+    const edge = ctx.createLinearGradient(0, goalScreenY - 28, 0, goalScreenY + 6);
+    edge.addColorStop(0, "rgba(255, 120, 110, 0)");
+    edge.addColorStop(0.8, `rgba(255, 150, 130, ${0.25 + 0.35 * pulse})`);
+    edge.addColorStop(1, "rgba(255, 190, 170, 0)");
+    ctx.fillStyle = edge;
+    ctx.fillRect(0, goalScreenY - 28, W2, 34);
+  }
+  const speed = nearGoal ? 2.2 : 1;
+  for (let i = 0; i < EMBER_COUNT; i++) {
+    const fall = 1.1 + i % 5 * 0.32;
+    const span = bandHeight + 24;
+    const y = (t * fall * speed + i * 137.7) % span - 12;
+    const x = (i * 211.3 + 41) % W2 + Math.sin(t * 0.05 + i * 1.7) * 14;
+    const life = 1 - Math.max(0, y) / Math.max(1, bandHeight);
+    if (life <= 0) continue;
+    const size = 3 + i % 3 * 1.5;
+    const twinkle = 0.55 + 0.45 * Math.sin(t * 0.4 + i * 2.1);
+    ctx.fillStyle = i % 3 === 0 ? `rgba(255, 226, 150, ${0.85 * life * twinkle})` : `rgba(255, 150, 90, ${0.75 * life * twinkle})`;
+    ctx.fillRect(x - size, y - 1, size * 2, 2);
+    ctx.fillRect(x - 1, y - size, 2, size * 2);
+  }
+  ctx.restore();
+}
+function roundArrow(ctx, x, y, dir, scale, rgb) {
+  const [r, g, b] = rgb;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale * dir);
+  const halo = ctx.createRadialGradient(0, 34, 4, 0, 34, 58);
+  halo.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.42)`);
+  halo.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+  ctx.fillStyle = halo;
+  ctx.fillRect(-58, -24, 116, 116);
+  ctx.beginPath();
+  ctx.moveTo(-9, 0);
+  ctx.lineTo(9, 0);
+  ctx.lineTo(9, 30);
+  ctx.lineTo(24, 30);
+  ctx.lineTo(0, 64);
+  ctx.lineTo(-24, 30);
+  ctx.lineTo(-9, 30);
+  ctx.closePath();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 17;
+  ctx.stroke();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 8;
+  ctx.stroke();
+  ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-3.5, 5);
+  ctx.lineTo(-3.5, 32);
+  ctx.lineTo(-13, 33);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.restore();
+}
+function drawDirectionArrow(ctx, x, centerY, targetDirection, age) {
+  const pop = arrowPop(age);
+  const reach = 30 + 22 * Math.min(1, age / ARROW_POP_TICKS) + Math.sin(age * 0.9) * 4;
+  roundArrow(
+    ctx,
+    x,
+    centerY + targetDirection * reach,
+    targetDirection,
+    0.85 * pop,
+    targetDirection === 1 ? BLUE : ORANGE
+  );
+}
+function drawEdgeFlash(ctx, targetDirection, alpha) {
+  const gradient = ctx.createRadialGradient(W2 / 2, H2 / 2, H2 * 0.22, W2 / 2, H2 / 2, Math.hypot(W2, H2) / 2);
+  gradient.addColorStop(0, directionFlashColor(targetDirection, 0));
+  gradient.addColorStop(0.55, directionFlashColor(targetDirection, alpha * 0.4));
+  gradient.addColorStop(1, directionFlashColor(targetDirection, alpha));
+  ctx.save();
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, W2, H2);
+  ctx.restore();
+}
+function drawBottomGlow(ctx, t) {
+  const a = bottomGlowAlpha(t);
+  const gradient = ctx.createLinearGradient(0, H2, 0, H2 - BOTTOM_GLOW_HEIGHT);
+  gradient.addColorStop(0, `rgba(255, 92, 76, ${a})`);
+  gradient.addColorStop(0.18, `rgba(255, 112, 84, ${a * 0.72})`);
+  gradient.addColorStop(0.55, `rgba(255, 150, 104, ${a * 0.26})`);
+  gradient.addColorStop(1, "rgba(255, 170, 120, 0)");
+  ctx.save();
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, H2 - BOTTOM_GLOW_HEIGHT, W2, BOTTOM_GLOW_HEIGHT);
+  ctx.restore();
+}
+function flipHooks(world, fx2, getHover, getGoal) {
+  let bossWarnStart = -1e9;
   return {
     // M3.2b: 12-tick fade instead of the hard-switch indigo tint (renderer keeps the tint when effects are missing).
     drawSky(ctx, _art, _world, width, height) {
@@ -1318,13 +1642,97 @@ function flipHooks(world, fx2) {
       hooks == null ? void 0 : hooks.sky(ctx, world, width, height);
       return !!hooks;
     },
+    drawCloud(ctx, art, obj, x, y) {
+      var _a;
+      const flip = world.player.flip;
+      if (!flip || world.arena) return false;
+      const spriteArt = art;
+      const goal = getGoal == null ? void 0 : getGoal(world);
+      if (obj.type === OBJECT.finishFlag) {
+        if (flip.direction === -1 || (goal == null ? void 0 : goal.intangible)) {
+          ctx.save();
+          ctx.globalAlpha *= FLAG_GHOST_ALPHA;
+          (_a = spriteArt == null ? void 0 : spriteArt.sprite) == null ? void 0 : _a.call(spriteArt, ctx, "flag_goal", x, y, void 0, void 0, "gray");
+          ctx.restore();
+          return true;
+        }
+        if (goal && goal.goalY !== null && goal.fadeAlpha < 1 && (spriteArt == null ? void 0 : spriteArt.sprite)) {
+          spriteArt.sprite(ctx, "flag_goal", x, y);
+          ctx.save();
+          ctx.globalAlpha *= 1 - goal.fadeAlpha;
+          spriteArt.sprite(ctx, "flag_goal", x, y, void 0, void 0, true);
+          ctx.restore();
+          return true;
+        }
+        return false;
+      }
+      if (isPlatform(obj.type) && obj.param === MARKER.goal) {
+        if (goal && goal.fadeAlpha < 1) {
+          const t = world.tick;
+          drawGoalOutline(ctx, x, y, 0.75 * (1 - goal.fadeAlpha), t);
+          if (goal.fadeAlpha > 0 && (spriteArt == null ? void 0 : spriteArt.sprite)) {
+            ctx.save();
+            ctx.globalAlpha *= goal.fadeAlpha;
+            spriteArt.sprite(ctx, "plat_goal", x, y);
+            ctx.restore();
+          }
+          if (!goal.intangible) drawSolidifyRing(ctx, x, y, goal.fadeAlpha + 1 / 12);
+          return true;
+        }
+      }
+      return false;
+    },
     drawBehind(ctx, _art, _world, camera, alpha) {
       var _a;
       (_a = fx2()) == null ? void 0 : _a.behind(ctx, world, camera, alpha);
+      const goal = getGoal == null ? void 0 : getGoal(world);
+      if (goal && goal.intangible && goal.goalY !== null) {
+        const t = world.tick + alpha;
+        for (const obj of world.objects) {
+          if (!isPlatform(obj.type) || obj.param !== MARKER.goal) continue;
+          const cx = (obj.x + CLOUD.width / 2) * SX2;
+          const cy = (obj.y - camera) * SY2;
+          if (cy < -120 || cy > H2 + 120) continue;
+          drawGoalOutline(ctx, cx, cy, 0.75, t);
+        }
+      }
     },
-    drawFront(ctx, _art, _world, _camera, alpha, playerX, playerY) {
-      var _a;
+    drawFront(ctx, _art, _world, camera, alpha, playerX, playerY) {
+      var _a, _b, _c, _d;
       (_a = fx2()) == null ? void 0 : _a.front(ctx, world, alpha, playerX, playerY);
+      const flip = world.player.flip;
+      if (!flip) return;
+      const boss = (_b = world.arena) == null ? void 0 : _b.boss;
+      const flipArena = ((_c = world.arena) == null ? void 0 : _c.phase) === "fight" && !!(boss == null ? void 0 : boss.ceilingRescue);
+      const bossWarning = !!(boss instanceof FlipBeast && flipArena && !boss.exited && boss.flipWarning);
+      if (bossWarning) {
+        if (bossWarnStart < 0 || world.tick < bossWarnStart) bossWarnStart = world.tick;
+      } else {
+        bossWarnStart = -1e9;
+      }
+      const hover = (_d = getHover == null ? void 0 : getHover()) != null ? _d : null;
+      if (world.player.state !== "dead" && (hover || bossWarning)) {
+        const targetDirection = hover ? hover.targetDirection : flip.direction === 1 ? -1 : 1;
+        const age = Math.max(0, world.tick + alpha - (hover ? hover.startedAt : bossWarnStart));
+        const flash = hoverFlashAlpha(age);
+        if (flash > 0) drawEdgeFlash(ctx, targetDirection, flash);
+        drawDirectionArrow(ctx, playerX, playerY - 56 * flip.direction, targetDirection, age);
+      }
+      if (flip.direction === -1 && !flipArena) {
+        const goal = getGoal == null ? void 0 : getGoal(world);
+        if (goal && goal.goalY !== null) {
+          const goalScreenY = (goal.goalY - camera) * SY2;
+          const nearGoal = world.player.y <= goal.goalY + VIEW || camera <= goal.goalY + VIEW;
+          const bandHeight = goalScreenY > 24 ? Math.min(H2, goalScreenY) : 24;
+          drawTopDanger(ctx, bandHeight, goalScreenY, world.tick + alpha, nearGoal);
+        }
+        drawBottomGlow(ctx, world.tick + alpha);
+      }
+      if (flip.direction === -1 && world.player.state !== "dead" && playerY > H2) {
+        const x = Math.max(20, Math.min(W2 - 20, playerX));
+        const bob = Math.sin((world.tick + alpha) * 0.9) * 3;
+        roundArrow(ctx, x, H2 - 54 + bob, 1, 0.6, ORANGE);
+      }
     },
     drawHud(ctx) {
       var _a, _b, _c, _d;
@@ -1349,5 +1757,6 @@ function bossClass(level) {
 }
 function attach(world, _level) {
   world.player.flip = new GravityFlip();
-  world.sideMod = flipHooks(world, () => fx);
+  const climb = createFlipClimbMod(world);
+  world.sideMod = { ...climb, ...flipHooks(world, () => fx, () => climb.getHover(), (w) => climb.getGoalVisual(w)) };
 }

@@ -20,6 +20,7 @@ export const PORTAL = {
 } as const;
 
 export type PortalColor = 0 | 1 | 2;
+export type PortalRole = "up" | "lateral" | "down";
 
 export interface PortalPairDef {
   readonly id: number;
@@ -40,6 +41,8 @@ export interface PortalPairState {
   readonly moveOriginX: number;
   readonly movePeriod: number;
   readonly dynamic?: boolean;
+  readonly role?: PortalRole;
+  readonly ephemeralExit?: boolean;
 }
 
 export interface PendingTeleport {
@@ -78,6 +81,8 @@ export class PortalController implements WorldMod {
   pending: PendingTeleport | null = null;
   cameraSnap: CameraSnap | null = null;
   flash: PortalFlash | null = null;
+  dynamicCooldownUntil = 0;
+  private activeEphemeralExit: { exit: StageObject; spawnedAt: number } | null = null;
   isExitBlocked?: (exit: StageObject, world: World) => boolean;
   drawBehind?: WorldMod["drawBehind"];
   drawFront?: WorldMod["drawFront"];
@@ -109,12 +114,26 @@ export class PortalController implements WorldMod {
     this.pending = null;
     this.cameraSnap = null;
     this.flash = null;
+    this.dynamicCooldownUntil = 0;
+    this.activeEphemeralExit = null;
+  }
+
+  isCooling(pair: Readonly<PortalPairState>, tick: number): boolean {
+    return tick < pair.cooldownUntil || (!!pair.dynamic && tick < this.dynamicCooldownUntil);
+  }
+
+  setDynamicPairs(pairs: readonly PortalPairState[]) {
+    this.pairs = this.pairs.filter(p => !p.dynamic);
+    if (this.pending?.pair.dynamic) this.pending = null;
+    if (this.activeEphemeralExit && !pairs.some(p => p.exit === this.activeEphemeralExit?.exit)) {
+      this.activeEphemeralExit.exit.consumed = true;
+      this.activeEphemeralExit = null;
+    }
+    if (pairs.length > 0) this.pairs.push(...pairs);
   }
 
   setDynamicPair(pair: PortalPairState | null) {
-    this.pairs = this.pairs.filter(p => !p.dynamic);
-    if (this.pending?.pair.dynamic) this.pending = null;
-    if (pair) this.pairs.push(pair);
+    this.setDynamicPairs(pair ? [pair] : []);
   }
 
   onReset(world: World) {
@@ -127,8 +146,15 @@ export class PortalController implements WorldMod {
 
   onLand(world: World, obj: StageObject) {
     if (world.result !== "playing" || world.player.state === "hurt" || world.player.state === "dead") return;
-    const pair = this.pairs.find(item => item.entry === obj);
-    if (!pair || pair.exit.consumed || world.tick < pair.cooldownUntil) return;
+    let pair = this.pairs.find(item => item.entry === obj);
+    if (!pair) {
+      // If a moving dynamic entry shares y with a static arena cloud, honor the moving entry under the player.
+      const p = world.player;
+      pair = this.pairs.find(item =>
+        item.dynamic && item.moveRange > 0 && !item.entry.consumed && item.entry.y === obj.y
+        && p.x >= item.entry.x - 4 && p.x <= item.entry.x + objectBox(item.entry.type).width + 4);
+    }
+    if (!pair || (!pair.ephemeralExit && pair.exit.consumed) || this.isCooling(pair, world.tick)) return;
     if (this.isExitBlocked?.(pair.exit, world)) return;
     this.pending = { pair, executeAt: world.tick + PORTAL.delayTicks };
   }
@@ -153,6 +179,18 @@ export class PortalController implements WorldMod {
 
   stepAfter(world: World) {
     if (this.flash && --this.flash.remaining <= 0) this.flash = null;
+    if (this.activeEphemeralExit && world.tick > this.activeEphemeralExit.spawnedAt) {
+      const { exit } = this.activeEphemeralExit;
+      const box = objectBox(exit.type);
+      const p = world.player;
+      const stillOnExit = p.state !== "dead"
+        && p.x >= exit.x && p.x <= exit.x + box.width
+        && p.y >= exit.y && p.y <= exit.y + box.height + LAND_BASE;
+      if (!stillOnExit) {
+        exit.consumed = true;
+        this.activeEphemeralExit = null;
+      }
+    }
     if (!this.pending) return;
     const p = world.player;
     if (world.result !== "playing" || p.state === "hurt" || p.state === "dead") {
@@ -162,7 +200,15 @@ export class PortalController implements WorldMod {
     if (world.tick < this.pending.executeAt) return;
     const { pair } = this.pending;
     this.pending = null;
-    if (pair.exit.consumed || !this.pairs.includes(pair) || this.isExitBlocked?.(pair.exit, world)) return;
+    if ((!pair.ephemeralExit && pair.exit.consumed) || !this.pairs.includes(pair) || this.isExitBlocked?.(pair.exit, world)) return;
+
+    if (pair.ephemeralExit) {
+      if (this.activeEphemeralExit && this.activeEphemeralExit.exit !== pair.exit) {
+        this.activeEphemeralExit.exit.consumed = true;
+      }
+      pair.exit.consumed = false;
+      this.activeEphemeralExit = { exit: pair.exit, spawnedAt: world.tick };
+    }
 
     const box = objectBox(pair.exit.type);
     const savedVx = p.vx;
@@ -175,6 +221,7 @@ export class PortalController implements WorldMod {
     p.coast = savedCoast;
     p.landed = false;
     pair.cooldownUntil = world.tick + PORTAL.cooldownTicks;
+    if (pair.dynamic) this.dynamicCooldownUntil = pair.cooldownUntil;
     this.flash = { color: pair.color, remaining: PORTAL.flashTicks };
     world.sounds.push("boost");
 

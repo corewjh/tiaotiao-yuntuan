@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
-import { isEnemy } from "../minigame/src/core/objects.ts";
+import { CHARACTER, ENDLESS, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
+import { isEnemy, objectBox } from "../minigame/src/core/objects.ts";
 import { createWorld } from "../minigame/src/core/world.ts";
 import { PORTAL, PortalController } from "../minigame/src/side3/portal.ts";
 import { drawPortalBehind, drawPortalFront, portalFlashAlpha } from "../minigame/src/side3/render.ts";
-import { validatePortalConstraints } from "../tools/levels/design_side3.ts";
+import { auditClimb, buildClimbStage, validatePortalConstraints } from "../tools/levels/design_side3.ts";
 import type { PortalStage } from "../tools/levels/design_side3.ts";
 import { canvasMock } from "./helpers/canvas.ts";
 
@@ -50,12 +50,50 @@ test("Side 3 levels.json has 4 valid stages (301-304) satisfying all portal layo
   assert.ok(portalOnly, "3-2 must have at least one gap passable only via cross-screen portal");
   assert.ok(s2.rows.filter(r => r[2] === OBJECT.medal).length >= 100);
 
-  // 3-3: moving entrances + spikes + enemies
+  // 3-3: moving entrances + spikes + patrolling enemies
   const s3 = data.levels[2];
   assert.ok(s3.side3!.pairs.some(p => (p.moveRange ?? 0) > 0));
   assert.ok(s3.rows.some(r => r[2] === OBJECT.spike));
-  assert.ok(s3.rows.some(r => isEnemy(r[2])));
+  const enemies303 = s3.rows.filter(r => isEnemy(r[2]));
+  assert.equal(enemies303.length, 4);
+  for (const [x, , type, param] of enemies303) {
+    const span = Math.abs(param - x);
+    assert.ok(param > 0, `303 enemy must patrol, got param=${param}`);
+    assert.ok(span >= 16 && span <= 40, `303 enemy patrol span ${span} outside [16, 40]`);
+    assert.ok(Math.min(x, param) >= 0 && Math.max(x, param) + objectBox(type).width <= VIEW);
+  }
   assert.ok(s3.rows.filter(r => r[2] === OBJECT.medal).length >= 100);
+});
+
+for (const stage of [1, 2, 3] as const) {
+  test(`Side 3 stage ${300 + stage} supports all characters and 100 stars with five safe portal trips`, () => {
+    const level = data.levels[stage - 1];
+    const plan = buildClimbStage(stage);
+    const pairs = level.side3!.pairs;
+    assert.equal(pairs.length, 5);
+    assert.equal(pairs.filter(pair => level.rows[pair.exitRow][1] >= level.rows[pair.entryRow][1]).length, 2);
+    for (const character of Object.values(CHARACTER)) {
+      const { report, minBottomClearance, minExitClearance, teleports, crossScreen } = auditClimb(level, plan, undefined, character);
+      assert.ok(report.goalReachable && minBottomClearance >= 0 && minExitClearance >= 0);
+      assert.ok(report.reachable >= 100);
+      assert.equal(teleports, 5);
+      assert.equal(crossScreen, stage === 1 ? 0 : 2);
+    }
+  });
+}
+
+test("Side 3 climbing stages (301-303) finish on a 5-cloud goal row with the finish flag at x=52 on the same y", () => {
+  for (const level of data.levels.filter(stage => stage.kind === "climb")) {
+    const topY = Math.min(...level.rows.map(row => row[1]));
+    const goalClouds = level.rows.filter(row => row[2] === OBJECT.platform && row[3] === MARKER.goal);
+    assert.equal(goalClouds.length, 5);
+    assert.ok(goalClouds.every(row => row[1] === topY));
+    assert.deepEqual(goalClouds.map(row => row[0]).sort((a, b) => a - b), [...ENDLESS.spawnXs]);
+    const flags = level.rows.filter(row => row[2] === OBJECT.finishFlag);
+    assert.equal(flags.length, 1);
+    assert.equal(flags[0][0], 52);
+    assert.equal(flags[0][1], topY);
+  }
 });
 
 test("Side 3 basic portal visuals are deterministic, cap flash alpha at 0.2, and render hints, links and off-screen arrows", () => {

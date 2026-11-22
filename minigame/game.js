@@ -101,10 +101,13 @@
   var VANISH_TICKS = 49;
   var FLIP = {
     switchTicks: 6,
+    hoverTicks: 12,
+    invertedDeathMargin: 20,
     vanishTicks: VANISH_TICKS,
     boss: {
       patrolY: 28,
-      flipIntervals: [240, 180, 150],
+      firstFlip: 64,
+      flipIntervals: [180, 180, 150],
       flipWarning: 40,
       shotInterval: 90,
       shotSpacing: 15,
@@ -476,6 +479,7 @@
       music: "weather",
       art: {
         atlas: "atlas_boss_thunder_cloud",
+        bossPortrait: "boss_thunder_cloud_idle",
         requiredFrames: ["boss_thunder_cloud_idle", "boss_thunder_cloud_attack", "boss_thunder_cloud_hurt"],
         backgrounds: [["weather", "bg_weather_sky.jpg"], ["weatherSun", "bg_weather_sun.jpg"], ["weatherStorm", "bg_weather_storm.jpg"]],
         looseSprites: [{ image: "plat_thin.png", name: "plat_thin", frame: { rect: { x: 0, y: 0, w: 144, h: 56 }, anchor: { x: 72, y: 0 } } }],
@@ -499,6 +503,7 @@
       music: "flip",
       art: {
         atlas: "atlas_boss_flip_beast",
+        bossPortrait: "boss_flip_beast_idle",
         requiredFrames: [
           "boss_flip_beast_idle",
           "boss_flip_beast_attack",
@@ -527,6 +532,7 @@
       music: "portal",
       art: {
         atlas: "atlas_boss_ring_beast",
+        bossPortrait: "boss_ring_beast_idle",
         requiredFrames: [
           "boss_ring_beast_idle",
           "boss_ring_beast_attack",
@@ -2982,6 +2988,7 @@
         (_j = (_i = world2.sideMod) == null ? void 0 : _i.stepAfter) == null ? void 0 : _j.call(_i, world2);
         const endless = world2.endless;
         endless == null ? void 0 : endless.sync(world2);
+        const mod = world2.sideMod;
         if (endless == null ? void 0 : endless.advanceCloudSea(world2)) {
           if (!world2.modifiers.consumeCatcher()) enterDeath(world2);
           else {
@@ -3001,7 +3008,7 @@
           }
         } else if (flipArena && ((_k = p.flip) == null ? void 0 : _k.direction) === -1 && p.y <= world2.camera) {
           rescueFromCeiling(world2);
-        } else if (p.y > world2.camera + VIEW + (((_l = p.flip) == null ? void 0 : _l.direction) === -1 && !flipArena ? 0 : DEATH_MARGIN)) {
+        } else if ((_l = mod && mod.isOutOfView && mod.isOutOfView(world2)) != null ? _l : p.y > world2.camera + VIEW + DEATH_MARGIN) {
           if (fighting && (p.state === "fall" || p.state === "hurt" || flipArena) || world2.modifiers.consumeCatcher()) {
             rescueFromFall(world2);
           } else enterDeath(world2);
@@ -9611,7 +9618,7 @@
   function insideStoryBox(box, x, y) {
     return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
   }
-  function drawStory(ctx2, art2, area, skip, playback, image2) {
+  function drawStory(ctx2, art2, area, skip, playback, image2, bossPortrait) {
     if (!playback || !image2) {
       text(ctx2, "\u52A0\u8F7D\u4E2D\u2026", area.x + area.width / 2, area.y + area.height / 2, 20, "#ffffff");
       return;
@@ -9637,7 +9644,9 @@
         }
       }
     } else {
-      if (playback.id === null) art2.sprite(ctx2, "boss_thunder_cloud_idle", IMAGE_WIDTH / 2, 251, 315);
+      if (playback.id === null && bossPortrait && art2.hasSprite(bossPortrait)) {
+        art2.sprite(ctx2, bossPortrait, IMAGE_WIDTH / 2, 251, 315);
+      }
       const { fontSize, lineHeight, textTop, panel } = storyBannerLayout(area, skip);
       const panelTop = BANNER_VISIBLE + 16;
       art2.panel(ctx2, 0, panelTop, IMAGE_WIDTH, panel.height / box.scale, "ui_panel");
@@ -10314,10 +10323,10 @@
     var _a6, _b6, _c;
     return layoutEndlessHud((_c = (_b6 = (_a6 = stage == null ? void 0 : stage.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0, screen.pause, screen.capsuleBounds);
   }
-  function showStory(id, image2, line) {
+  function showStory(id, image2, line, bossPortrait) {
     return new Promise((complete) => {
       scene = "story";
-      story = { playback: beginStory(id, Date.now(), line), image: image2, complete };
+      story = { playback: beginStory(id, Date.now(), line), image: image2, bossPortrait, complete };
       previousTime = void 0;
       accumulator = 0;
     });
@@ -10330,8 +10339,9 @@
     var _a6;
     const line = (_a6 = sideLevel == null ? void 0 : sideLevel.bossLines) == null ? void 0 : _a6[index];
     if (!line || !sideLevel) return false;
+    const { chapter } = sideLevel;
     controls.reset();
-    void showStory(null, art.sideStoryImage(sideLevel.chapter), line).then(() => {
+    void showStory(null, art.sideStoryImage(chapter), line, sideChapter(chapter).art.bossPortrait).then(() => {
       scene = resume;
     });
     return true;
@@ -11038,7 +11048,7 @@
     if (active === "story") {
       context.fillStyle = "#171c44";
       context.fillRect(0, 0, windowWidth, windowHeight);
-      drawStory(context, art, screen.storyArea, screen.storySkip, (_a6 = story == null ? void 0 : story.playback) != null ? _a6 : null, story == null ? void 0 : story.image);
+      drawStory(context, art, screen.storyArea, screen.storySkip, (_a6 = story == null ? void 0 : story.playback) != null ? _a6 : null, story == null ? void 0 : story.image, story == null ? void 0 : story.bossPortrait);
       return;
     }
     const endlessWorld = (_b6 = world == null ? void 0 : world.endless) == null ? void 0 : _b6.world;

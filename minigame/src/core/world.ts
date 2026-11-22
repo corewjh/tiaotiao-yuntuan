@@ -8,7 +8,6 @@ import { advanceEffects } from "./effects.ts";
 import { ENDLESS_START_ROWS } from "./endless.ts";
 import { EndlessRun } from "./endlessRun.ts";
 import type { EndlessRunOptions, EndlessSettlement } from "./endlessRun.ts";
-import { GravityFlip } from "./flip.ts";
 import { advanceObject, createObjects, isPlatform, objectBox } from "./objects.ts";
 import { spawnPlayer, startBounce, stepPlayer } from "./player.ts";
 import { createRunModifiers, DEFAULT_RUN_MODIFIERS } from "./runModifiers.ts";
@@ -68,14 +67,6 @@ export function createEndlessWorld(seed: number, character: CharacterId = CHARAC
   world.lives = ENDLESS.lives;
   world.seconds = 0;
   world.endless.sync(world);
-  return world;
-}
-
-export function createFlipWorld(rows: LevelRows, options: {
-  random?: () => number; boss?: BossId; character?: CharacterId; session?: LevelSession;
-} = {}): World {
-  const world = createWorld(rows, options.random, options.boss, options.character, options.session);
-  world.player.flip = new GravityFlip();
   return world;
 }
 
@@ -252,6 +243,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
       world.sideMod?.stepAfter?.(world);
       const endless = world.endless;
       endless?.sync(world);
+      const mod = world.sideMod;
       if (endless?.advanceCloudSea(world)) {
         if (!world.modifiers.consumeCatcher()) enterDeath(world);
         else {
@@ -271,7 +263,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
         }
       } else if (flipArena && p.flip?.direction === -1 && p.y <= world.camera) {
         rescueFromCeiling(world);
-      } else if (p.y > world.camera + VIEW + (p.flip?.direction === -1 && !flipArena ? 0 : DEATH_MARGIN)) {
+      } else if ((mod && mod.isOutOfView && mod.isOutOfView(world)) ?? p.y > world.camera + VIEW + DEATH_MARGIN) {
         if ((fighting && (p.state === "fall" || p.state === "hurt" || flipArena)) || world.modifiers.consumeCatcher()) {
           rescueFromFall(world);
         } else enterDeath(world);

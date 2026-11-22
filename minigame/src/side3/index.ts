@@ -3,7 +3,7 @@ import type { BossClass } from "../core/boss/arena.ts";
 import type { World } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
 import { PORTAL, PortalController, movingPortalPeriod, movingPortalX } from "./portal.ts";
-import type { PortalColor, PortalPairDef, PortalPairState } from "./portal.ts";
+import type { PortalColor, PortalPairDef, PortalPairState, PortalRole } from "./portal.ts";
 import { create as createFx } from "./fx.ts";
 import type { Side3Fx } from "./fx.ts";
 import { drawPortalBehind, drawPortalFront, portalFlashAlpha } from "./render.ts";
@@ -24,7 +24,7 @@ export {
   drawPortalBehind, drawPortalFront, portalFlashAlpha,
   RING_BEAST, RingBeast, createRingBeastClass, isExitBlockedByProjectiles, shockwaveAngles,
 };
-export type { PortalColor, PortalPairDef, PortalPairState, BossEntryConfig };
+export type { PortalColor, PortalPairDef, PortalPairState, PortalRole, BossEntryConfig };
 
 interface Side3LevelData {
   pairs?: PortalPairDef[];

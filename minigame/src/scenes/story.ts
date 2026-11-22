@@ -54,7 +54,7 @@ export function insideStoryBox(box: StoryBox, x: number, y: number) {
 }
 
 export function drawStory(ctx: CanvasRenderingContext2D, art: Artwork, area: StoryBox, skip: StoryBox,
-                          playback: Readonly<StoryPlayback> | null, image?: HTMLImageElement) {
+                          playback: Readonly<StoryPlayback> | null, image?: HTMLImageElement, bossPortrait?: string) {
   if (!playback || !image) {
     text(ctx, "加载中…", area.x + area.width / 2, area.y + area.height / 2, 20, "#ffffff");
     return;
@@ -81,7 +81,9 @@ export function drawStory(ctx: CanvasRenderingContext2D, art: Artwork, area: Sto
       }
     }
   } else {
-    if (playback.id === null) art.sprite(ctx, "boss_thunder_cloud_idle", IMAGE_WIDTH / 2, 251, 315);
+    if (playback.id === null && bossPortrait && art.hasSprite(bossPortrait)) {
+      art.sprite(ctx, bossPortrait, IMAGE_WIDTH / 2, 251, 315);
+    }
     const { fontSize, lineHeight, textTop, panel } = storyBannerLayout(area, skip);
     const panelTop = BANNER_VISIBLE + 16;
     art.panel(ctx, 0, panelTop, IMAGE_WIDTH, panel.height / box.scale, "ui_panel");

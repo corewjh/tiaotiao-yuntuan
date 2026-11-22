@@ -159,3 +159,105 @@ test("Boss door shadow, shockwave warning and phase-change burst read only Boss 
   assert.ok(burst.stats.draws > idle.stats.draws);
   assert.ok(burst.stats.fills.length === 1 && burst.stats.fills[0] <= 0.2);
 });
+
+test("the aimed charge shrinks deterministically with or without effect textures", () => {
+  const { world, portals } = portalWorld();
+  const boss = new RingBeast();
+  world.arena = { phase: "fight", frames: 10, exitFrames: 0, boss, create: RingBeast, presentDuringClimb: false };
+  const fx = create(images);
+  const radius = (textures?: typeof fx) => {
+    const radii: number[] = [];
+    const ctx = canvasMock({ ellipse: (_x, _y, radiusX) => radii.push(radiusX) });
+    drawPortalFront(ctx, portals, world, world.camera, 0, textures);
+    return radii;
+  };
+  const until = (tick: number) => {
+    while (world.tick < tick) {
+      world.tick++;
+      boss.step(world, false);
+    }
+  };
+  until(80);
+  assert.deepEqual(radius(fx), radius());
+  assert.equal(radius().length, 1);
+  const initial = radius()[0];
+  until(97);
+  assert.equal(radius().length, 1);
+  assert.ok(radius()[0] < initial);
+  until(98);
+  assert.deepEqual(radius(), []);
+  assert.equal(boss.animation.action, "attack");
+});
+
+test("M3.3f-3: role rings draw a rotating inner pattern with outlined icons, soften (not darken) on cooldown, breathe the up-exit target and burst on appear/vanish", async () => {
+  const { softenColor, exitBreath, RING_FX } = await import("../minigame/src/side3/fx.ts");
+  const rowsData = [[52, 400, OBJECT.platform, MARKER.start], [8, 112, OBJECT.platform, 0], [52, 106, OBJECT.platform, 0],
+    [96, 112, OBJECT.platform, 0], [31, 80, OBJECT.platform, 0], [52, 120, OBJECT.platform, 0], [52, 0, OBJECT.platform, MARKER.goal]];
+  const world = createWorld(rowsData, () => 0);
+  world.camera = 0;
+  const portals = new PortalController([], world);
+  world.sideMod = portals;
+  const o = world.objects;
+  o[4].consumed = true; // upward exit cloud absent until teleport
+  const base = { cooldownUntil: 0, moveRange: 0, moveOriginX: 0, movePeriod: 0, dynamic: true } as const;
+  portals.setDynamicPairs([
+    { ...base, id: 1, color: 2, entry: o[1], exit: o[3], role: "lateral" },
+    { ...base, id: 2, color: 0, entry: o[2], exit: o[4], role: "up", ephemeralExit: true },
+    { ...base, id: 3, color: 1, entry: o[3], exit: o[5], role: "down" },
+  ]);
+  const record = () => {
+    const strokes: string[] = [];
+    const dashes: number[][] = [];
+    let arcs = 0;
+    let dots = 0;
+    const ctx = canvasMock({
+      arc() { arcs++; },
+      stroke() { strokes.push(String(ctx.strokeStyle)); },
+      fill() { if (ctx.fillStyle === "#ffffff" || PORTAL.colors.includes(String(ctx.fillStyle) as never)) dots++; },
+      setLineDash(segs: number[]) { dashes.push([...segs]); },
+    } as Partial<CanvasRenderingContext2D>);
+    return { ctx, strokes, dashes, get arcs() { return arcs; }, get dots() { return dots; } };
+  };
+  for (const fx of [undefined, create(images)]) {
+    world.tick = 50;
+    const idle = record();
+    drawPortalBehind(idle.ctx, null, portals, world, 0, 0, undefined, fx);
+    for (const color of PORTAL.colors) assert.ok(idle.strokes.includes(color), `ring band ${color}`);
+    assert.ok(idle.strokes.filter(s => s === "#ffffff").length >= 3, "white rims and icon outlines");
+    assert.ok(idle.dashes.length >= 1, "dashed up-exit target");
+
+    // Shared cooldown: bands switch to softened colours that stay light.
+    portals.dynamicCooldownUntil = world.tick + 10;
+    const cool = record();
+    drawPortalBehind(cool.ctx, null, portals, world, 0, 0, undefined, fx);
+    for (const color of PORTAL.colors) {
+      const soft = softenColor(color);
+      assert.ok(cool.strokes.includes(soft));
+      const [r, g, b] = soft.match(/\d+/g)!.map(Number);
+      assert.ok(0.2126 * r + 0.7152 * g + 0.0722 * b > 150, `${soft} stays bright`);
+    }
+    portals.dynamicCooldownUntil = 0;
+
+    // Exit cloud appears: light-dot burst for RING_FX.burstTicks, then again when it vanishes.
+    o[4].consumed = false;
+    world.tick = 60;
+    const appear = record();
+    drawPortalBehind(appear.ctx, null, portals, world, 0, 0, undefined, fx);
+    assert.ok(appear.dots >= RING_FX.burstDots && appear.dots <= 40);
+    world.tick = 60 + RING_FX.burstTicks;
+    const settled = record();
+    drawPortalBehind(settled.ctx, null, portals, world, 0, 0, undefined, fx);
+    assert.ok(settled.dots < appear.dots);
+    o[4].consumed = true;
+    world.tick = 80;
+    const vanish = record();
+    drawPortalBehind(vanish.ctx, null, portals, world, 0, 0, undefined, fx);
+    assert.ok(vanish.dots >= RING_FX.burstDots);
+    world.tick = 200;
+  }
+  assert.notEqual(exitBreath(0), exitBreath(7));
+  for (const path of ["side3/fx.ts", "side3/render.ts"]) {
+    const source = readFileSync(new URL(`../minigame/src/${path}`, import.meta.url), "utf8");
+    assert.ok(!source.includes("shadowBlur") && !source.includes("Math.random"), path);
+  }
+});

@@ -1,16 +1,17 @@
 /** Offline M3.2 generator. --check audits the exported stages using the production fixed-step world. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { COAST_DECAY, COAST_INTERVAL, LAND_BASE, MARKER, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
+import { CHARACTER, COAST_DECAY, COAST_INTERVAL, ENDLESS, FLIP, LAND_BASE, MARKER, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
   PLAYER_BOX_PIXELS, VIEW } from "../../minigame/src/core/constants.ts";
 import { objectBox } from "../../minigame/src/core/objects.ts";
 import { playerBox } from "../../minigame/src/core/player.ts";
 import { seededRandom } from "../../minigame/src/core/seededRandom.ts";
 import { NO_INPUT } from "../../minigame/src/core/types.ts";
-import type { World } from "../../minigame/src/core/types.ts";
-import { createFlipWorld, stepWorld } from "../../minigame/src/core/world.ts";
+import type { CharacterId, World } from "../../minigame/src/core/types.ts";
+import { stepWorld } from "../../minigame/src/core/world.ts";
 import { applyOverlay, designLevelStars } from "./design_extra_stars.ts";
 import type { ReachLevel, ReachReport, StarReach } from "./star_reach.ts";
+import { createFlipWorld } from "./side2World.ts";
 
 export interface FlipStage {
   id: number;
@@ -53,7 +54,7 @@ const RECIPES: Readonly<Partial<Record<number, ClimbRecipe>>> = {
   3: { seed: 2026112203, heights: [[230, 247], [204, 222], [235, 255], [333, 358], [197, 211]],
     flipCenters: [[83, 85], [39, 41], [96, 98], [54, 56]], step: 31,
     offsets: [16, -18, 19, -11], gapWidth: 41, gapStep: [25, 33] },
-  4: { seed: 2026112204, heights: [[199, 211], [239, 254], [217, 232], [298, 326], [224, 244]],
+  4: { seed: 2026112204, heights: [[276, 294], [278, 296], [272, 292], [352, 378], [344, 368]],
     flipCenters: [[66, 68], [24, 27], [58, 60], [101, 103]], step: 37,
     offsets: [20, 22, 9, -12, -22, -9], gapWidth: 47, gapStep: [30, 38] },
 };
@@ -96,7 +97,7 @@ export function buildClimb(stage: number): ClimbPlan {
   const recipe = RECIPES[stage];
   const random = seededRandom(recipe?.seed ?? 0);
   const heights = recipe?.heights.map(range => between(random, range)) ?? INTRO_HEIGHTS;
-  const flipCenters = recipe?.flipCenters.map(range => between(random, range)) ?? [MID, MID, MID, MID];
+  const flipCenters = recipe?.flipCenters.map(range => between(random, range)) ?? [MID, MID, MID, 68];
   const spawn = goal + heights.reduce((sum, height) => sum + height, 0);
   const rows: number[][] = [[MID - CLOUD.width / 2, spawn, OBJECT.platform, MARKER.start]];
   const normal: Point[][] = [], inverted: InvertedLeg[] = [];
@@ -121,7 +122,11 @@ export function buildClimb(stage: number): ClimbPlan {
         const marker = point === checkpoint ? MARKER.checkpoint : point === upperCheckpoint ? MARKER.upperCheckpoint
           : y === goal ? MARKER.goal : 0;
         const type = y === top && y !== goal ? OBJECT.flipCloud : OBJECT.platform;
-        rows.push([x - CLOUD.width / 2, y, type, marker]);
+        if (marker === MARKER.goal && !boss) {
+          for (const gx of ENDLESS.spawnXs) rows.push([gx, y, OBJECT.platform, MARKER.goal]);
+        } else {
+          rows.push([x - CLOUD.width / 2, y, type, marker]);
+        }
         if (marker === MARKER.checkpoint || marker === MARKER.upperCheckpoint) {
           rows.push([x + CLOUD.width / 2 - 3, y + 1, OBJECT.checkpointFlag, 0]);
         }
@@ -150,16 +155,29 @@ export function buildClimb(stage: number): ClimbPlan {
         const hazard = stage === 3 && index === 3 && row % 2 === 1;
         rows.push([left, y, hazard ? OBJECT.spike : OBJECT.platform, 0],
           [right, y, stage >= 2 && row % 2 === 0 ? OBJECT.vanish : OBJECT.platform, 0]);
-        if (hazard) rows.push([3, y - 11, OBJECT.firstEnemy, 0]);
+        if (hazard) {
+          // M3.3e §1: patrol on the left side within [16, 40] without entering the inverted gap.
+          const patrolSpan = Math.max(16, Math.min(26, left - 9));
+          rows.push([3, y - 11, OBJECT.firstEnemy, 3 + patrolSpan]);
+        }
         gaps.push({ x: center, y });
         y -= recipe ? between(random, recipe.gapStep) : 24;
       }
       rows.push([exit.x - CLOUD.width / 2, top, OBJECT.flipCloud, 0]);
+      if (!boss && index === 3) {
+        // M3.3e §2: place a second flip-back cloud on the opposite side within [goal + 128, goal + 256].
+        const partner: readonly [number, number] = stage === 1 ? [18, top]
+          : stage === 2 ? [6, top]
+          : [96, goal + 157];
+        rows.push([partner[0], partner[1], OBJECT.flipCloud, 0]);
+      }
       inverted.push({ entry, exit, gaps });
     }
     bottom = top;
   }
   if (!boss) rows.push([52, goal, OBJECT.finishFlag, 0]);
+  // M3.3e §3: one fixed mid-arena cloud at (52, 60) so all 4 characters can reliably hit Flip Beast in both gravities.
+  if (boss) rows.push([52, 60, OBJECT.platform, 0]);
   rows.sort((a, b) => b[1] - a[1]);
   return { stage: { id: 200 + stage, stage, kind: boss ? "boss" : "climb", rows,
     ...(stage === 1 && { hint: { x: MID, y: spawn - INTRO_HEIGHTS[0] + STEP * 2 } }),
@@ -190,14 +208,15 @@ function proposeStars(world: World, proposals: Map<string, number[]>, direction:
   }
 }
 
-export function auditClimb(level: ReachLevel, plan: ClimbPlan, proposals = new Map<string, number[]>()) {
-  const world = createFlipWorld(level.rows, { random: () => 0.5 });
+export function auditClimb(level: ReachLevel, plan: ClimbPlan, proposals = new Map<string, number[]>(),
+                           character: CharacterId = CHARACTER.white) {
+  const world = createFlipWorld(level.rows, { random: () => 0.5, character });
   const stars: StarReach[] = level.rows.flatMap(([x, y, type], row) => type === OBJECT.medal ? [{ x, y, row, modes: [] }] : []);
   const pickups = new Map(stars.map(star => [`${star.x},${star.y}`, star]));
   const platforms: number[] = [];
   const medals = world.objects.filter(obj => obj.type === OBJECT.medal);
   let leg = 0, target = 0, gap = 0, returnedFromExit = false;
-  let minBottomClearance = Infinity, flips = 0;
+  let minBottomClearance = Infinity, minDeathClearance = Infinity, flips = 0;
   let lastX: number = MID;
   for (let frame = 0; frame < 2000 && world.result === "playing"; frame++) {
     const p = world.player;
@@ -214,10 +233,17 @@ export function auditClimb(level: ReachLevel, plan: ClimbPlan, proposals = new M
     const remainingMedals = medals.filter(obj => !obj.consumed);
     stepWorld(world, steer(world, lastX));
     const now = p.flip!.direction;
+    if (world.goal !== null && p.y <= world.goal + VIEW && now !== 1) {
+      throw new Error(`Stage ${level.id}, frame ${frame + 1}: reached goal screen under inverted gravity`);
+    }
     if (direction === -1 || now === -1) {
       const clearance = world.camera + VIEW - p.y - playerBox(p).height;
       minBottomClearance = Math.min(minBottomClearance, clearance);
-      if (clearance < 0) throw new Error(`Stage ${level.id}, frame ${frame + 1}: inverted bottom clearance ${clearance.toFixed(2)} (player ${p.y}, camera ${world.camera.toFixed(2)})`);
+      const deathClearance = world.camera + VIEW + FLIP.invertedDeathMargin - p.y;
+      minDeathClearance = Math.min(minDeathClearance, deathClearance);
+      if (deathClearance < 0) {
+        throw new Error(`Stage ${level.id}, frame ${frame + 1}: inverted death clearance ${deathClearance.toFixed(2)} (player ${p.y}, camera ${world.camera.toFixed(2)})`);
+      }
     }
     if (p.state === "dead") throw new Error(`Stage ${level.id}: route died at tick ${world.tick}, x=${p.x}, y=${p.y}`);
     for (const star of remainingMedals) {
@@ -253,7 +279,58 @@ export function auditClimb(level: ReachLevel, plan: ClimbPlan, proposals = new M
   if (report.reachable !== world.medals) {
     throw new Error(`Stage ${level.id}: detected ${report.reachable} collected stars, final tally ${world.medals}`);
   }
-  return { report, minBottomClearance, flips };
+  return { report, minBottomClearance, minDeathClearance, flips };
+}
+
+export function auditFlipBackClouds(level: FlipStage, plan: ClimbPlan, character: CharacterId = CHARACTER.white) {
+  const goal = level.rows.find(row => row[3] === MARKER.goal)![1];
+  const flipBacks = level.rows.filter(row => row[2] === OBJECT.flipCloud && row[1] >= goal + VIEW && row[1] <= goal + 2 * VIEW);
+  if (flipBacks.length !== 2) throw new Error(`Stage ${level.id}: expected 2 flip-back clouds in [goal+128, goal+256], got ${flipBacks.length}`);
+  const centers = flipBacks.map(row => row[0] + CLOUD.width / 2);
+  if (!(centers.some(cx => cx < MID) && centers.some(cx => cx > MID))) {
+    throw new Error(`Stage ${level.id}: flip-back clouds must sit on left and right sides, got centers ${centers.join(",")}`);
+  }
+  for (const targetCloud of flipBacks) {
+    const targetX = targetCloud[0] + CLOUD.width / 2;
+    const world = createFlipWorld(level.rows, { random: () => 0.5, character });
+    let leg = 0, target = 0, gap = 0, returnedFromExit = false, hitTarget = false;
+    let lastX: number = MID;
+    for (let frame = 0; frame < 1800 && world.result === "playing" && !hitTarget; frame++) {
+      const p = world.player;
+      const direction = p.flip!.direction;
+      const climb = plan.normal[leg];
+      const inverse = plan.inverted[leg];
+      if (direction === -1 && inverse) {
+        while (gap < inverse.gaps.length && p.y < inverse.gaps[gap].y - CLOUD.height) gap++;
+        lastX = returnedFromExit ? plan.normal[leg + 1][0].x
+          : gap < inverse.gaps.length ? inverse.gaps[gap].x : leg === 1 ? targetX : inverse.exit.x;
+      } else {
+        lastX = (climb?.[target] ?? inverse?.gaps[0])?.x ?? lastX;
+      }
+      stepWorld(world, steer(world, lastX));
+      if (p.state === "dead") {
+        throw new Error(`Stage ${level.id}, char ${character}: died reaching flip-back (${targetCloud[0]}, ${targetCloud[1]}) at tick ${world.tick}`);
+      }
+      const now = p.flip!.direction;
+      if (p.landed && direction === 1 && climb?.[target]?.y === p.y - LAND_BASE - PLATFORM_OFFSET) target++;
+      if (p.landed && direction === -1 && inverse && p.y === inverse.exit.y + CLOUD.height - LAND_BASE - PLATFORM_OFFSET) {
+        returnedFromExit = true;
+      }
+      if (leg === 1 && direction === -1 && p.landed
+        && Math.abs(p.x - targetX) <= CLOUD.width
+        && Math.abs(p.y - (targetCloud[1] + CLOUD.height - LAND_BASE - PLATFORM_OFFSET)) <= 2) {
+        hitTarget = true;
+      }
+      if (direction !== now && now === 1) {
+        leg++;
+        target = gap = 0;
+        returnedFromExit = false;
+      }
+    }
+    if (!hitTarget) {
+      throw new Error(`Stage ${level.id}, char ${character}: could not hit flip-back cloud (${targetCloud[0]}, ${targetCloud[1]}) from inverted fall`);
+    }
+  }
 }
 
 function buildAndFill(plan: ClimbPlan) {
@@ -261,7 +338,8 @@ function buildAndFill(plan: ClimbPlan) {
   const proposals = new Map<string, number[]>();
   auditClimb(stage, plan, proposals);
   const candidates = [...proposals.values()].sort((a, b) => b[1] - a[1]);
-  return applyOverlay(stage, designLevelStars(stage, STAR_SPACING, level => auditClimb(level, plan).report, candidates));
+  const minReachable = stage.kind === "boss" ? 120 : 100;
+  return applyOverlay(stage, designLevelStars(stage, STAR_SPACING, level => auditClimb(level, plan).report, candidates, minReachable));
 }
 
 export function sharedStageRows(a: FlipStage, b: FlipStage, alignStarts = false) {
@@ -288,9 +366,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const plans = [1, 2, 3, 4].map(buildClimb);
   const levels: FlipStage[] = checking ? JSON.parse(readFileSync(FILE, "utf8")).levels : plans.map(buildAndFill);
   for (const [i, plan] of plans.entries()) {
-    const { report, minBottomClearance, flips } = auditClimb(levels[i], plan);
-    if (report.reachable < 100) throw new Error(`Stage ${report.id}: only ${report.reachable} reachable stars`);
-    process.stdout.write(`Stage ${report.id}: ${report.reachable}/${report.total} reachable stars, ${flips} flips, minimum bottom clearance ${minBottomClearance.toFixed(2)}.\n`);
+    const minStars = levels[i].kind === "boss" ? 120 : 100;
+    for (const character of Object.values(CHARACTER)) {
+      const { report, minBottomClearance, minDeathClearance, flips } = auditClimb(levels[i], plan, new Map(), character);
+      if (report.reachable < minStars) throw new Error(`Stage ${report.id}, char ${character}: only ${report.reachable} reachable stars`);
+      if (levels[i].kind === "climb") auditFlipBackClouds(levels[i], plan, character);
+      if (character === CHARACTER.white) {
+        process.stdout.write(`Stage ${report.id}: ${report.reachable}/${report.total} reachable stars, ${flips} flips, minimum inverted clearance bottom ${minBottomClearance.toFixed(2)}, death ${minDeathClearance.toFixed(2)}.\n`);
+      }
+    }
   }
   for (const [index, stage] of levels.entries()) {
     for (const other of levels.slice(index + 1)) {

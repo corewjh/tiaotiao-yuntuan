@@ -7,29 +7,51 @@ import { createObject, objectBox } from "../core/objects.ts";
 import { seededRandom } from "../core/seededRandom.ts";
 import type { Difficulty, StageObject, World } from "../core/types.ts";
 import { movingPortalPeriod, PORTAL, PortalController } from "./portal.ts";
-import type { PortalColor } from "./portal.ts";
+import type { PortalColor, PortalPairState, PortalRole } from "./portal.ts";
 
 const CLOUD = objectBox(OBJECT.platform);
 const PLAYER_WIDTH = Math.ceil(PLAYER_BOX_PIXELS.fall[0][0] * VIEW / ORIGINAL_WIDTH); // 16
 
-// [本作] GAME_RULES §17 / DEV_SPEC M3.3 §5. All numbers TODO(verify).
+const RING_COLORS: Readonly<Record<PortalRole, PortalColor>> = {
+  up: 0,      // cyan
+  down: 1,    // pink
+  lateral: 2, // gold
+};
+
+const RING_PERMUTATIONS: readonly (readonly [PortalRole, PortalRole, PortalRole])[] = [
+  ["lateral", "up", "down"],
+  ["lateral", "down", "up"],
+  ["up", "lateral", "down"],
+  ["up", "down", "lateral"],
+  ["down", "up", "lateral"],
+  ["down", "lateral", "up"],
+];
+
+// [本作] GAME_RULES §17 / DEV_SPEC M3.3 §5, M3.3d §4, M3.3e §4. All numbers TODO(verify).
 export const RING_BEAST = {
   patrolY: 18,             // 45 original px; body box [-30,-22,60,38] -> body bottom 61 px
-  exitY: 38,               // 95 original px -> 34 px below Boss body bottom (in 30–40 px range)
+  // M3.3d §4: double-jump lowest hit (104 - 4 = 100) overlaps Phase 2 entry clouds at y = 106 (height 7);
+  // use single exit-pop lowest hit (84) minus 4 margin = 80. In M3.3e §4 this exit cloud is ephemeral.
+  exitY: 80,
+  downExitY: 120,          // M3.3e §4: bottom arena return pad (120..127, clear below y=112 clouds)
   portalIntervals: [180, 150, 120] as const,
   portalDurations: [120, 90, 60] as const,
   portalTelegraphs: [16, 16, 24] as const,
-  shotInterval: 75,
-  shotSpacing: 15,
+  shotInterval: 110,
+  shotSpacing: 30,
+  easyShotSpacing: 36,
+  shotSpeed: LIGHTNING_SPEED * 0.7,
+  shotCharge: 18,
+  shotMouth: 12,
   grace: 30,
   phase3MoveRange: 32,     // ~2 player widths
   exitBlockRadius: PLAYER_WIDTH, // 1 player width
   shockwave: {
-    interval: 180,
-    warning: 16,
+    interval: 220,
+    warning: 30,
     count: 14,
-    gapHalfAngle: 0.3,     // ~2 player widths at mid-arena radius
-    speed: 2.4,
+    gapHalfAngle: 0.36,    // ~2 player widths at mid-arena radius
+    speed: 1.8,
     gapMinAngle: Math.PI * 0.22, // strictly in lower semicircle (sin > 0)
     gapMaxAngle: Math.PI * 0.78,
   },
@@ -47,8 +69,19 @@ export interface PortalTelegraph {
   readonly moveRange: number;
   readonly moveOriginX: number;
   readonly color: PortalColor;
+  readonly role?: PortalRole;
   remaining: number;
   readonly total: number;
+}
+
+export interface ActiveBossPortal {
+  readonly role: PortalRole;
+  readonly entry: StageObject;
+  readonly exit: StageObject;
+  readonly ownsExit: boolean;
+  readonly ephemeralExit: boolean;
+  readonly moveRange: number;
+  remaining: number;
 }
 
 export interface ShockwaveTelegraph {
@@ -119,21 +152,56 @@ export class RingBeast extends HorizontalBoss {
   private activePhase: 0 | 1 | 2 | 3 = 1;
   private phaseTicks = 0;
   private grace = 0;
-  private portalCycleIndex = 0;
+  private lastPermutation = -1;
   private portalSerial = 100;
   private readonly rng = seededRandom(2026112234);
   private readonly entryConfig: BossEntryConfig;
-  portalTelegraph: PortalTelegraph | null = null;
+  portalTelegraphs: PortalTelegraph[] = [];
   shockwaveTelegraph: ShockwaveTelegraph | null = null;
-  activePortal: { exit: StageObject; remaining: number } | null = null;
+  activePortals: ActiveBossPortal[] = [];
 
   constructor(difficulty: Difficulty = "normal", entryConfig: BossEntryConfig = { phase1: [], phase2: [] }) {
     super("ring_beast", RING_BEAST.patrolY, difficulty);
     this.entryConfig = entryConfig;
   }
 
+  /** Compatibility view of the first active telegraph (or sets a single telegraph in fx tests). */
+  get portalTelegraph(): PortalTelegraph | null {
+    return this.portalTelegraphs[0] ?? null;
+  }
+  set portalTelegraph(value: PortalTelegraph | null) {
+    this.portalTelegraphs = value ? [value] : [];
+  }
+
+  /** Compatibility view of the upward active portal (or first active portal). */
+  get activePortal(): { exit: StageObject; remaining: number } | null {
+    const up = this.activePortals.find(p => p.role === "up") ?? this.activePortals[0];
+    return up ? { exit: up.exit, remaining: up.remaining } : null;
+  }
+
   /** Ticks left in the 30-tick phase-change grace (presentation reads it; 0 when none). */
   get phaseGrace() { return this.grace; }
+
+  private get shotSpacing() {
+    return this.difficulty === "easy" ? Math.max(RING_BEAST.easyShotSpacing, RING_BEAST.shotSpacing)
+      : RING_BEAST.shotSpacing;
+  }
+
+  /** Ticks until the shot currently being telegraphed, or zero outside its warning. */
+  get shotWarning() {
+    if (this.activePhase === 0 || this.grace > 0) return 0;
+    const interval = this.wait(RING_BEAST.shotInterval);
+    const burstTick = this.phaseTicks % interval;
+    const nextShot = Math.floor(burstTick / this.shotSpacing) + 1;
+    const remaining = this.phaseTicks >= interval && nextShot < this.activePhase
+      ? nextShot * this.shotSpacing - burstTick : interval - burstTick;
+    return remaining <= RING_BEAST.shotCharge + RING_BEAST.shotMouth ? remaining : 0;
+  }
+
+  get shotChargeProgress() {
+    const chargeRemaining = this.shotWarning - RING_BEAST.shotMouth;
+    return chargeRemaining > 0 ? 1 - chargeRemaining / RING_BEAST.shotCharge : null;
+  }
 
   get phaseNumber(): 0 | 1 | 2 | 3 {
     if (this.hp === 0) return 0;
@@ -157,14 +225,19 @@ export class RingBeast extends HorizontalBoss {
     return world.sideMod instanceof PortalController ? world.sideMod : null;
   }
 
-  clearPortals(world: World) {
-    if (this.activePortal) {
-      this.activePortal.exit.consumed = true;
-      this.activePortal = null;
+  private cleanupActivePortals() {
+    for (const active of this.activePortals) {
+      if (active.ownsExit || active.ephemeralExit) active.exit.consumed = true;
+      if (active.moveRange > 0) active.entry.x = active.entry.px = active.entry.startX;
     }
-    this.portalTelegraph = null;
+    this.activePortals = [];
+  }
+
+  clearPortals(world: World) {
+    this.cleanupActivePortals();
+    this.portalTelegraphs = [];
     this.shockwaveTelegraph = null;
-    this.getPortals(world)?.setDynamicPair(null);
+    this.getPortals(world)?.setDynamicPairs([]);
   }
 
   private syncPhase(world: World) {
@@ -173,57 +246,133 @@ export class RingBeast extends HorizontalBoss {
     this.activePhase = phase;
     this.phaseTicks = 0;
     this.grace = RING_BEAST.grace;
-    this.portalCycleIndex = 0;
+    this.lastPermutation = -1;
     this.clearPortals(world);
     if (phase === 0) this.play("defeat");
     else this.play("idle");
   }
 
-  private pickEntryCloud(world: World): StageObject | null {
-    const pickFrom = (indices: readonly number[]) =>
-      indices.map(i => world.objects[i]).filter((o): o is StageObject => !!o && !o.consumed);
-    const p1 = pickFrom(this.entryConfig.phase1);
-    const p2 = pickFrom(this.entryConfig.phase2);
-    const fallback = world.objects.filter(o => o.type === OBJECT.platform && !o.consumed && o.y >= 80);
+  private pickPermutation(): readonly [PortalRole, PortalRole, PortalRole] {
+    if (this.activePhase <= 1) return RING_PERMUTATIONS[0];
+    let index: number;
+    if (this.lastPermutation < 0) {
+      index = Math.floor(this.rng() * RING_PERMUTATIONS.length);
+    } else {
+      const step = Math.floor(this.rng() * (RING_PERMUTATIONS.length - 1));
+      index = step >= this.lastPermutation ? step + 1 : step;
+    }
+    this.lastPermutation = index;
+    return RING_PERMUTATIONS[index];
+  }
 
-    if (this.activePhase === 1) {
-      const pool = p1.length ? p1 : fallback;
-      return pool.length ? pool[this.portalCycleIndex++ % pool.length] : null;
-    }
-    if (this.activePhase === 2) {
-      const pool = p2.length ? p2 : fallback;
-      return pool.length ? pool[this.portalCycleIndex++ % pool.length] : null;
-    }
-    const pool = [...p1, ...p2].length ? [...p1, ...p2] : fallback;
-    if (!pool.length) return null;
-    return pool[Math.floor(this.rng() * pool.length)];
+  private resolveRowClouds(world: World, indices: readonly number[]): StageObject[] {
+    return indices
+      .map(i => world.objects[i])
+      .filter((o): o is StageObject => !!o && !o.consumed)
+      .sort((a, b) => a.startX - b.startX);
   }
 
   private startPortalTelegraph(world: World) {
-    const entry = this.pickEntryCloud(world);
-    if (!entry) return;
-    const exitX = clamp(Math.round(this.x - CLOUD.width / 2), 16, Math.floor(VIEW - CLOUD.width - 16));
-    const exitY = RING_BEAST.exitY;
-    const moveRange = this.activePhase === 3 ? RING_BEAST.phase3MoveRange : 0;
-    const moveOriginX = moveRange > 0
-      ? clamp(Math.round(entry.startX - moveRange / 2), 6, Math.floor(VIEW - CLOUD.width - moveRange - 6))
-      : entry.startX;
-    const color = ((this.activePhase - 1) % 3) as PortalColor;
+    const p1 = this.resolveRowClouds(world, this.entryConfig.phase1);
+    const p2 = this.resolveRowClouds(world, this.entryConfig.phase2);
+    const fallback = world.objects
+      .filter(o => o.type === OBJECT.platform && !o.consumed && o.y >= 80)
+      .sort((a, b) => a.startX - b.startX);
+
+    const baseRow = this.activePhase === 2
+      ? (p2.length >= 3 ? p2 : p1.length >= 3 ? p1 : fallback)
+      : (p1.length >= 3 ? p1 : p2.length >= 3 ? p2 : fallback);
+    if (!baseRow.length) return;
+
+    const roles = this.pickPermutation();
+    const count = Math.min(3, baseRow.length);
     const total = this.portalTelegraphTicks;
-    this.portalTelegraph = { entry, exitX, exitY, moveRange, moveOriginX, color, remaining: total, total };
+    const upExitX = clamp(Math.round(this.x - CLOUD.width / 2), 16, Math.floor(VIEW - CLOUD.width - 16));
+    const downExitX = Math.round(VIEW / 2 - CLOUD.width / 2);
+    const teles: PortalTelegraph[] = [];
+
+    for (let slot = 0; slot < count; slot++) {
+      const role = roles[slot];
+      // Use p2[1] (52, 106) for the center slot because it roofs p1[1] (52, 112); Phase 3 also places the moving
+      // upward ring on p2[slot] (y = 106) so it stays vertically clear of lateral/down on y = 112.
+      const useP2 = this.activePhase === 2
+        || (slot === 1 && p2.length >= 3)
+        || (this.activePhase === 3 && role === "up" && p2.length >= 3);
+      const row = useP2 && p2.length >= 3 ? p2 : baseRow;
+      const entry = row[slot];
+      const moveRange = this.activePhase === 3 && role === "up" ? RING_BEAST.phase3MoveRange : 0;
+      const moveOriginX = moveRange > 0
+        ? clamp(Math.round(entry.startX - moveRange / 2), 6, Math.floor(VIEW - CLOUD.width - moveRange - 6))
+        : entry.startX;
+
+      let exitX: number;
+      let exitY: number;
+      if (role === "up") {
+        exitX = upExitX;
+        exitY = RING_BEAST.exitY;
+      } else if (role === "lateral") {
+        const oppSlot = slot === 0 ? count - 1 : slot === count - 1 ? 0 : (this.x >= VIEW / 2 ? 0 : count - 1);
+        const oppCloud = row[oppSlot];
+        exitX = oppCloud && oppCloud !== entry
+          ? oppCloud.startX
+          : clamp(Math.round(VIEW - CLOUD.width - entry.startX), 8, Math.floor(VIEW - CLOUD.width - 8));
+        exitY = entry.y;
+      } else {
+        exitX = downExitX;
+        exitY = RING_BEAST.downExitY;
+      }
+
+      teles.push({
+        entry,
+        exitX,
+        exitY,
+        moveRange,
+        moveOriginX,
+        color: RING_COLORS[role],
+        role,
+        remaining: total,
+        total,
+      });
+    }
+    this.portalTelegraphs = teles;
   }
 
-  private materializePortal(world: World, tele: PortalTelegraph) {
-    if (this.activePortal) {
-      this.activePortal.exit.consumed = true;
-      this.activePortal = null;
-    }
-    const exit = createObject(tele.exitX, tele.exitY, OBJECT.platform, 0);
-    world.objects.push(exit);
-    const portals = this.getPortals(world);
-    if (portals) {
-      portals.isExitBlocked = (exitObj) => isExitBlockedByProjectiles(exitObj, this.projectiles);
-      portals.setDynamicPair({
+  private materializePortals(world: World, teles: readonly PortalTelegraph[]) {
+    this.cleanupActivePortals();
+    const pairs: PortalPairState[] = [];
+    const actives: ActiveBossPortal[] = [];
+    const duration = this.portalDuration;
+
+    for (const tele of teles) {
+      const role: PortalRole = tele.role ?? "up";
+      let exit: StageObject;
+      let ownsExit = true;
+      let ephemeralExit = false;
+
+      if (role === "up") {
+        exit = createObject(tele.exitX, tele.exitY, OBJECT.platform, 0);
+        exit.consumed = true; // M3.3e §4: upward exit cloud does not exist until player teleports out.
+        world.objects.push(exit);
+        ownsExit = true;
+        ephemeralExit = true;
+      } else if (role === "lateral") {
+        const existing = world.objects.find(o =>
+          o.type === OBJECT.platform && !o.consumed && o.startX === tele.exitX && o.y === tele.exitY);
+        if (existing) {
+          exit = existing;
+          ownsExit = false;
+        } else {
+          exit = createObject(tele.exitX, tele.exitY, OBJECT.platform, 0);
+          world.objects.push(exit);
+          ownsExit = true;
+        }
+      } else {
+        exit = createObject(tele.exitX, tele.exitY, OBJECT.platform, 0);
+        world.objects.push(exit);
+        ownsExit = true;
+      }
+
+      pairs.push({
         id: ++this.portalSerial,
         color: tele.color,
         entry: tele.entry,
@@ -233,14 +382,31 @@ export class RingBeast extends HorizontalBoss {
         moveOriginX: tele.moveOriginX,
         movePeriod: movingPortalPeriod(tele.moveRange),
         dynamic: true,
+        role,
+        ephemeralExit,
+      });
+      actives.push({
+        role,
+        entry: tele.entry,
+        exit,
+        ownsExit,
+        ephemeralExit,
+        moveRange: tele.moveRange,
+        remaining: duration,
       });
     }
-    this.activePortal = { exit, remaining: this.portalDuration };
+
+    const portals = this.getPortals(world);
+    if (portals) {
+      portals.isExitBlocked = (exitObj) => isExitBlockedByProjectiles(exitObj, this.projectiles);
+      portals.setDynamicPairs(pairs);
+    }
+    this.activePortals = actives;
   }
 
   private fireAimedRing(world: World) {
     const angle = Math.atan2(world.player.y - this.y, world.player.x - this.x);
-    this.projectiles.push(new RingShot(this.x, this.y, angle, LIGHTNING_SPEED, this.difficulty));
+    this.projectiles.push(new RingShot(this.x, this.y, angle, RING_BEAST.shotSpeed, this.difficulty));
   }
 
   private fireShockwave(gapAngle: number) {
@@ -255,11 +421,11 @@ export class RingBeast extends HorizontalBoss {
     super.update(world);
 
     // Tick active dynamic portal lifetime
-    if (this.activePortal) {
-      if (--this.activePortal.remaining <= 0) {
-        this.activePortal.exit.consumed = true;
-        this.activePortal = null;
-        this.getPortals(world)?.setDynamicPair(null);
+    if (this.activePortals.length > 0) {
+      for (const active of this.activePortals) active.remaining--;
+      if (this.activePortals[0].remaining <= 0) {
+        this.cleanupActivePortals();
+        this.getPortals(world)?.setDynamicPairs([]);
       }
     }
 
@@ -268,22 +434,24 @@ export class RingBeast extends HorizontalBoss {
       return;
     }
 
-    // Advance pending portal telegraph
-    if (this.portalTelegraph) {
-      if (--this.portalTelegraph.remaining <= 0) {
-        const tele = this.portalTelegraph;
-        this.portalTelegraph = null;
-        this.materializePortal(world, tele);
+    // Advance pending portal telegraphs
+    if (this.portalTelegraphs.length > 0) {
+      for (const tele of this.portalTelegraphs) tele.remaining--;
+      if (this.portalTelegraphs[0].remaining <= 0) {
+        const teles = this.portalTelegraphs;
+        this.portalTelegraphs = [];
+        this.materializePortals(world, teles);
       }
     }
 
     // Advance pending shockwave telegraph
+    let shockwaveFired = false;
     if (this.shockwaveTelegraph) {
       if (--this.shockwaveTelegraph.remaining <= 0) {
         const { gapAngle } = this.shockwaveTelegraph;
         this.shockwaveTelegraph = null;
-        this.play("attack");
         this.fireShockwave(gapAngle);
+        shockwaveFired = true;
       }
     }
 
@@ -296,19 +464,19 @@ export class RingBeast extends HorizontalBoss {
       this.startPortalTelegraph(world);
     }
 
-    // Aimed ring shots: every wait(75) ticks, 1/2/3-shot burst spaced by wait(15)
+    // Aimed ring shots retain their release ticks regardless of the warning stage.
     const sInt = this.wait(RING_BEAST.shotInterval);
-    const sSpace = this.wait(RING_BEAST.shotSpacing);
+    const sSpace = this.shotSpacing;
     const burstTick = tick % sInt;
     const shooting = tick >= sInt && burstTick % sSpace === 0 && burstTick < sSpace * this.activePhase;
-    if (shooting) {
-      this.play("attack");
-      this.fireAimedRing(world);
-    } else if (!this.shockwaveTelegraph && (burstTick % sSpace === 1 || tick < sInt)) {
-      this.play("idle");
-    }
+    if (shooting) this.fireAimedRing(world);
+    const warning = this.shotWarning;
+    const mouth = warning > 0 && warning <= RING_BEAST.shotMouth;
+    this.play(mouth || (!warning && shockwaveFired) ? "attack" : "idle");
+    // Hurt still disables body contact and flashes. Keep the mouth cue when a scheduled shot will fire.
+    if (this.hurtAge !== null) this.animation.play(mouth ? "attack" : "hurt");
 
-    // Phase 3 Ring Shockwave: every wait(180) ticks, 16-tick warning with gap in lower semicircle
+    // Phase 3 shockwave warning marks the gap in the lower semicircle.
     if (this.activePhase === 3) {
       const swInt = this.wait(RING_BEAST.shockwave.interval);
       const swWarn = RING_BEAST.shockwave.warning;
