@@ -226,7 +226,7 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 | `atlas_boss_ring_beast.png` | 960×410 | 266,646 B | 门环兽 4 姿态（idle / attack / hurt / defeat，各 236×224）、环弹 `boss_shot_ring_0`（72×72）、Boss 血条 3 帧 |
 | `atlas_boss_ring_beast.json` | — | 793 B | 图集帧表（8 帧） |
 | `bg_portal_sky.jpg` | 768×1024 | 95,963 B | 偏紫青星光云海背景（JPEG quality 86） |
-| `bgm_portal.mp3` | — | 1,138,982 B | 复用 `subpkg_bgm/bgm_dusk.mp3`（放分包，待后续 Muse 原创替换） |
+| `bgm_portal.mp3` | — | 1,281,088 B | Muse 原创合成 80.0 秒循环，立体声 44.1 kHz、128 kbps（2026-11-22 替换临时复用的 bgm_dusk） |
 | `levels.json` | — | 7,791 B | 外传 3 共 4 关数据（301–304） |
 | `side3.js` | — | 79,097 B | 外传 3 玩法、Boss 与表现模块（CommonJS，`npm run build` 生成） |
 | `game.js` | — | 96 B | 分包入口 |

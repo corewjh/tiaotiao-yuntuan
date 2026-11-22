@@ -52,11 +52,13 @@
 | `bgm_boss` | Boss 关 | 紧张、节奏强，保持卡通感 |
 | `bgm_weather` | 外传 1 天气四关与雷雨云精战 | 126BPM D 大调，雨滴木琴琶音、弹跳低音，中段远雷低鼓与风声滑音 |
 | `bgm_flip` | 外传 2 重力翻转四关与翻云兽战 | 132BPM C 大调，主旋律后半为前半的倒影，拨奏弦乐与倒放式点缀 |
+| `bgm_portal` | 外传 3 传送门四关与门环兽战 | 120BPM A 大调，主旋律在低音区与高音区之间跳跃，钢片琴琶音与上行滑音点缀 |
 
 2026-11-21 两首外传 BGM 由 Muse 程序化合成后替换（原 bgm_weather 为 tools/audio/side1.py 合成，原 bgm_flip 复用 bgm_night）：
 - `subpkg_side1/bgm_weather.mp3`：76.2 秒，整曲末尾接回开头（76.19→0.00 秒，尾音折叠 1.0 秒，无淡入淡出），实测 −16.4 LUFS、峰值 −4.4 dB，1,220,066 B。
 - `subpkg_side2/bgm_flip.mp3`：72.8 秒，整曲末尾接回开头（72.73→0.00 秒，同上），实测 −16.4 LUFS、峰值 −4.4 dB，1,164,896 B。
-- 两首均为原创合成，授权可在本作内商用。`tools/audio/side1.py` 保留但已不是 bgm_weather 的来源，不要重跑覆盖。
+- `subpkg_side3/bgm_portal.mp3`：80.0 秒，整曲末尾接回开头（80.00→0.00 秒），实测 −16.4 LUFS、峰值 −5.5 dB，1,281,088 B（2026-11-22 由 Muse 原创合成，替换临时复用的 bgm_dusk）。
+- 三首均为原创合成，授权可在本作内商用。`tools/audio/side1.py` 保留但已不是 bgm_weather 的来源，不要重跑覆盖。
 
 ## 4. 交付
 先交 `sfx_jump`、`sfx_double_jump`、`sfx_medal`、`sfx_enemy_hit`、`sfx_hurt` 和 `bgm_morning` 给需求方试听，确认风格后再做其余。

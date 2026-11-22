@@ -354,5 +354,5 @@ writeFileSync(
   new URL("atlas_boss_ring_beast.json", pkg),
   JSON.stringify({ image: "atlas_boss_ring_beast.png", size: [atlas.width, atlas.height], frames }) + "\n",
 );
-copyFileSync(new URL("minigame/subpkg_bgm/bgm_dusk.mp3", root), new URL("bgm_portal.mp3", pkg));
-process.stdout.write("Packed minigame/subpkg_side3/atlas_boss_ring_beast.{png,json} and bgm_portal.mp3\n");
+// bgm_portal.mp3 is Muse original audio (2026-11-22); do not overwrite it here.
+process.stdout.write("Packed minigame/subpkg_side3/atlas_boss_ring_beast.{png,json}\n");
