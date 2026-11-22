@@ -1149,7 +1149,7 @@
     world2.sounds.push("death");
   }
   function hurt(world2, contact) {
-    var _a6, _b6, _c;
+    var _a6, _b6, _c, _d, _e, _f, _g;
     const p = world2.player;
     if (((_a6 = world2.endless) == null ? void 0 : _a6.perks) && p.invincible > 0 || p.blink > 0 || p.state === "dead") return;
     if (world2.modifiers.consumeShield()) {
@@ -1161,12 +1161,14 @@
       if (contact.spike) world2.sounds.push("spike");
     }
     if (world2.medals === 0) {
+      (_c = (_b6 = world2.sideMod) == null ? void 0 : _b6.onHurt) == null ? void 0 : _c.call(_b6, world2);
       enterDeath(world2);
       return;
     }
     p.state = "hurt";
+    (_e = (_d = world2.sideMod) == null ? void 0 : _d.onHurt) == null ? void 0 : _e.call(_d, world2);
     p.jumpBuffer = null;
-    p.vy = HURT_SPEED * ((_c = (_b6 = p.flip) == null ? void 0 : _b6.direction) != null ? _c : 1);
+    p.vy = HURT_SPEED * ((_g = (_f = p.flip) == null ? void 0 : _f.direction) != null ? _g : 1);
     p.blink = BLINK_TICKS;
     p.age = 0;
     world2.sounds.push("hurt");
@@ -1175,7 +1177,7 @@
     world2.sounds.push("medal_scatter");
   }
   function land(world2, obj) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k;
     const p = world2.player;
     const direction = (_b6 = (_a6 = p.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1;
     const surface = direction === 1 ? obj.y : obj.y + objectBox(obj.type).height;
@@ -1229,6 +1231,7 @@
       startBounce(p, "rise");
       world2.sounds.push("jump");
     }
+    (_k = (_j = world2.sideMod) == null ? void 0 : _j.onLand) == null ? void 0 : _k.call(_j, world2, obj);
   }
   function knockEnemy(world2, obj) {
     const halfPlayer = playerBox(world2.player).width >> 1;
@@ -3035,7 +3038,7 @@
   };
   function createArena(id, difficulty2 = "normal") {
     if (id === null) return null;
-    const create = TYPES[id];
+    const create = typeof id === "function" ? id : TYPES[id];
     const presentDuringClimb = id === "lotus_bell";
     return {
       phase: "climb",
@@ -3157,7 +3160,7 @@
     world2.sounds.push("spring");
   }
   function loseLife(world2) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j;
     world2.extraLifeAwarded = false;
     world2.curseShots = [];
     world2.arenaCloud = null;
@@ -3199,9 +3202,10 @@
     world2.autoRiseUsed = false;
     world2.finishFrames = 0;
     world2.result = "playing";
+    (_j = (_i = world2.sideMod) == null ? void 0 : _i.onReset) == null ? void 0 : _j.call(_i, world2);
   }
   function stepWorld(world2, input) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
     world2.sounds.length = 0;
     if (isWorldFrozen(world2)) return;
     if (world2.settlement) {
@@ -3245,6 +3249,7 @@
       );
     }
     (_d = world2.weather) == null ? void 0 : _d.step(world2.objects, world2.camera, world2.random, p.y);
+    (_f = (_e = world2.sideMod) == null ? void 0 : _e.stepBefore) == null ? void 0 : _f.call(_e, world2);
     if (entering && ++arena.frames > 1) world2.camera = Math.max(world2.cameraTop, world2.camera - ENTRY_CAMERA_STEP);
     if (!world2.endless && !finishing && !entering && world2.tick % TICKS_PER_SECOND === 0 && world2.seconds > 0) {
       world2.seconds--;
@@ -3290,7 +3295,10 @@
           p.landed = false;
           world2.autoRiseUsed = true;
         }
-        world2.camera = Math.max(world2.cameraTop, Math.min(world2.camera, p.y - VIEW * CAMERA_LINE));
+        if (!((_h = (_g = world2.sideMod) == null ? void 0 : _g.stepCamera) == null ? void 0 : _h.call(_g, world2))) {
+          world2.camera = Math.max(world2.cameraTop, Math.min(world2.camera, p.y - VIEW * CAMERA_LINE));
+        }
+        (_j = (_i = world2.sideMod) == null ? void 0 : _i.stepAfter) == null ? void 0 : _j.call(_i, world2);
         const endless = world2.endless;
         endless == null ? void 0 : endless.sync(world2);
         if (endless == null ? void 0 : endless.advanceCloudSea(world2)) {
@@ -3310,9 +3318,9 @@
               world2.arenaCloud.y = p.y - PLATFORM_OFFSET - LAND_BASE;
             }
           }
-        } else if (flipArena && ((_e = p.flip) == null ? void 0 : _e.direction) === -1 && p.y <= world2.camera) {
+        } else if (flipArena && ((_k = p.flip) == null ? void 0 : _k.direction) === -1 && p.y <= world2.camera) {
           rescueFromCeiling(world2);
-        } else if (p.y > world2.camera + VIEW + (((_f = p.flip) == null ? void 0 : _f.direction) === -1 && !flipArena ? 0 : DEATH_MARGIN)) {
+        } else if (p.y > world2.camera + VIEW + (((_l = p.flip) == null ? void 0 : _l.direction) === -1 && !flipArena ? 0 : DEATH_MARGIN)) {
           if (fighting && (p.state === "fall" || p.state === "hurt" || flipArena) || world2.modifiers.consumeCatcher()) {
             rescueFromFall(world2);
           } else enterDeath(world2);
@@ -3321,7 +3329,7 @@
       if (arena && world2.player.state !== "dead") {
         if (entering) {
           if (arena.frames === ENTRY_FRAME) {
-            (_g = arena.boss) != null ? _g : arena.boss = new arena.create(world2.difficulty);
+            (_m = arena.boss) != null ? _m : arena.boss = new arena.create(world2.difficulty);
             if (world2.session.bossHp !== null) arena.boss.hp = Math.min(world2.session.bossHp, arena.boss.maxHp);
             arena.phase = "fight";
             arena.frames = 0;
@@ -3340,11 +3348,11 @@
           arena.frames++;
           arena.boss.step(world2, true);
         } else {
-          (_h = arena.boss) == null ? void 0 : _h.step(world2, false);
+          (_n = arena.boss) == null ? void 0 : _n.step(world2, false);
         }
       }
     }
-    if (p.state !== "dead") (_i = p.flip) == null ? void 0 : _i.advance(world2.tick);
+    if (p.state !== "dead") (_o = p.flip) == null ? void 0 : _o.advance(world2.tick);
     advanceCurseShots(world2);
     if (finishing && ++world2.finishFrames === FINISH_FRAMES) {
       world2.result = "clear";

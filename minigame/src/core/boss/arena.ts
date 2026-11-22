@@ -35,9 +35,9 @@ export interface Arena {
   presentDuringClimb: boolean;
 }
 
-export function createArena(id: BossId | null, difficulty: Difficulty = "normal"): Arena | null {
+export function createArena(id: BossId | (new (difficulty?: Difficulty) => Boss) | null, difficulty: Difficulty = "normal"): Arena | null {
   if (id === null) return null;
-  const create = TYPES[id];
+  const create = typeof id === "function" ? id : TYPES[id];
   const presentDuringClimb = id === "lotus_bell"; // x.java:2199–2200.
   return { phase: "climb", frames: 0, exitFrames: 0, boss: presentDuringClimb ? new create(difficulty) : null,
     create, presentDuringClimb };
