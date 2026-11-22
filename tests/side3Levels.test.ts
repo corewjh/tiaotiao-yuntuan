@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { CHARACTER, ENDLESS, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
-import { isEnemy } from "../minigame/src/core/objects.ts";
+import { isEnemy, objectBox } from "../minigame/src/core/objects.ts";
 import { createWorld } from "../minigame/src/core/world.ts";
 import { PORTAL, PortalController } from "../minigame/src/side3/portal.ts";
 import { drawPortalBehind, drawPortalFront, portalFlashAlpha } from "../minigame/src/side3/render.ts";
@@ -50,11 +50,18 @@ test("Side 3 levels.json has 4 valid stages (301-304) satisfying all portal layo
   assert.ok(portalOnly, "3-2 must have at least one gap passable only via cross-screen portal");
   assert.ok(s2.rows.filter(r => r[2] === OBJECT.medal).length >= 100);
 
-  // 3-3: moving entrances + spikes + enemies
+  // 3-3: moving entrances + spikes + patrolling enemies
   const s3 = data.levels[2];
   assert.ok(s3.side3!.pairs.some(p => (p.moveRange ?? 0) > 0));
   assert.ok(s3.rows.some(r => r[2] === OBJECT.spike));
-  assert.ok(s3.rows.some(r => isEnemy(r[2])));
+  const enemies303 = s3.rows.filter(r => isEnemy(r[2]));
+  assert.equal(enemies303.length, 4);
+  for (const [x, , type, param] of enemies303) {
+    const span = Math.abs(param - x);
+    assert.ok(param > 0, `303 enemy must patrol, got param=${param}`);
+    assert.ok(span >= 16 && span <= 40, `303 enemy patrol span ${span} outside [16, 40]`);
+    assert.ok(Math.min(x, param) >= 0 && Math.max(x, param) + objectBox(type).width <= VIEW);
+  }
   assert.ok(s3.rows.filter(r => r[2] === OBJECT.medal).length >= 100);
 });
 

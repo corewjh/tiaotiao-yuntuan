@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { ENDLESS, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
-import { objectBox } from "../minigame/src/core/objects.ts";
+import { CHARACTER, ENDLESS, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
+import { isEnemy, objectBox } from "../minigame/src/core/objects.ts";
 import { auditClimb, buildClimb, sharedStageRows } from "../tools/levels/design_side2.ts";
 import type { FlipStage } from "../tools/levels/design_side2.ts";
 
@@ -41,14 +41,29 @@ test("Side 2 climbing stages introduce ordinary gaps, spring and vanishing cloud
 });
 
 for (const level of climbs) {
-  test(`Side 2 stage ${level.id} clears four flips with 100 stars and stays above the inverted death line`, () => {
-    const { flips, minBottomClearance, minDeathClearance, report } = auditClimb(level, buildClimb(level.stage));
-    assert.equal(flips, 4);
-    assert.ok(report.goalReachable && minBottomClearance >= 0 && minDeathClearance >= 0);
-    assert.equal(report.reachable, 100);
-    assert.equal(report.unreachable.length, 0);
+  test(`Side 2 stage ${level.id} clears four flips with 100 stars for all characters and stays above the inverted death line`, () => {
+    const plan = buildClimb(level.stage);
+    for (const character of Object.values(CHARACTER)) {
+      const { flips, minBottomClearance, minDeathClearance, report } = auditClimb(level, plan, new Map(), character);
+      assert.equal(flips, 4);
+      assert.ok(report.goalReachable && minBottomClearance >= 0 && minDeathClearance >= 0);
+      assert.equal(report.reachable, 100);
+      assert.equal(report.unreachable.length, 0);
+    }
   });
 }
+
+test("Side 2 stage 203 enemies all patrol within valid spans and bounds", () => {
+  const s203 = climbs[2];
+  const enemies = s203.rows.filter(row => isEnemy(row[2]));
+  assert.equal(enemies.length, 3);
+  for (const [x, , type, param] of enemies) {
+    const span = Math.abs(param - x);
+    assert.ok(param > 0, `expected patrolling enemy param > 0, got ${param}`);
+    assert.ok(span >= 16 && span <= 40, `expected patrol span in [16, 40], got ${span}`);
+    assert.ok(Math.min(x, param) >= 0 && Math.max(x, param) + objectBox(type).width <= VIEW);
+  }
+});
 
 test("Side 2 climbing stages (201-203) finish on a 5-cloud goal row with the finish flag at x=52 on the same y", () => {
   for (const level of climbs) {

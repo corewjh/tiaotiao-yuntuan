@@ -211,10 +211,13 @@ export function buildClimbStage(stage: 1 | 2 | 3): ClimbPlan {
         if (isCheckpoint) rows.push([x + CLOUD.width - 4, curY + 1, OBJECT.checkpointFlag, 0]);
         waypoints.push({ x: x + CLOUD.width / 2, y: curY });
 
-        // In 3-3, place an enemy off to the side on non-portal rows, far from any portal exit safety zone
+        // In 3-3, place a patrolling enemy off to the side on non-portal rows, far from any portal exit safety zone.
         if (stage === 3 && !isCheckpoint && seg >= 1 && s === 2) {
+          // M3.3e §1: 24-unit patrol span (matching mainline/Side 1 [16, 40]) staying clear of route clouds.
+          const patrolSpan = 24;
           const enemyX = curX < MID ? VIEW - 22 : 10;
-          rows.push([enemyX, curY - 12, OBJECT.firstEnemy, 0]);
+          const patrolEnd = curX < MID ? enemyX - patrolSpan : enemyX + patrolSpan;
+          rows.push([enemyX, curY - 12, OBJECT.firstEnemy, patrolEnd]);
         }
       }
     }
@@ -386,11 +389,13 @@ export function validatePortalConstraints(stage: PortalStage) {
       const safeTop = exit[1] - Math.ceil(45 * VIEW / ORIGINAL_HEIGHT);
       for (const other of stage.rows) {
         if (other === row || other === exit) continue;
-        const [ox, oy, type] = other;
+        const [ox, oy, type, param] = other;
         if (type === OBJECT.checkpointFlag) continue;
         const obox = objectBox(type);
+        const oLeft = isEnemy(type) && param > 0 ? Math.min(ox, param) : ox;
+        const oRight = (isEnemy(type) && param > 0 ? Math.max(ox, param) : ox) + obox.width;
         if (type === OBJECT.spike || isEnemy(type)) {
-          if (ox + obox.width > exitLeft && ox < exitRight && oy + obox.height > safeTop && oy < exit[1] + CLOUD.height) {
+          if (oRight > exitLeft && oLeft < exitRight && oy + obox.height > safeTop && oy < exit[1] + CLOUD.height) {
             throw new Error(`Stage ${stage.id}: hazard (${type}) in portal ${pair.id} exit safety zone`);
           }
         }

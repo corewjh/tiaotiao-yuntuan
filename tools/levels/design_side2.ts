@@ -155,7 +155,11 @@ export function buildClimb(stage: number): ClimbPlan {
         const hazard = stage === 3 && index === 3 && row % 2 === 1;
         rows.push([left, y, hazard ? OBJECT.spike : OBJECT.platform, 0],
           [right, y, stage >= 2 && row % 2 === 0 ? OBJECT.vanish : OBJECT.platform, 0]);
-        if (hazard) rows.push([3, y - 11, OBJECT.firstEnemy, 0]);
+        if (hazard) {
+          // M3.3e §1: patrol on the left side within [16, 40] without entering the inverted gap.
+          const patrolSpan = Math.max(16, Math.min(26, left - 9));
+          rows.push([3, y - 11, OBJECT.firstEnemy, 3 + patrolSpan]);
+        }
         gaps.push({ x: center, y });
         y -= recipe ? between(random, recipe.gapStep) : 24;
       }
