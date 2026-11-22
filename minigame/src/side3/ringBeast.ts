@@ -19,17 +19,21 @@ export const RING_BEAST = {
   portalIntervals: [180, 150, 120] as const,
   portalDurations: [120, 90, 60] as const,
   portalTelegraphs: [16, 16, 24] as const,
-  shotInterval: 75,
-  shotSpacing: 15,
+  shotInterval: 110,
+  shotSpacing: 30,
+  easyShotSpacing: 36,
+  shotSpeed: LIGHTNING_SPEED * 0.7,
+  shotCharge: 18,
+  shotMouth: 12,
   grace: 30,
   phase3MoveRange: 32,     // ~2 player widths
   exitBlockRadius: PLAYER_WIDTH, // 1 player width
   shockwave: {
-    interval: 180,
-    warning: 16,
+    interval: 220,
+    warning: 30,
     count: 14,
-    gapHalfAngle: 0.3,     // ~2 player widths at mid-arena radius
-    speed: 2.4,
+    gapHalfAngle: 0.36,    // ~2 player widths at mid-arena radius
+    speed: 1.8,
     gapMinAngle: Math.PI * 0.22, // strictly in lower semicircle (sin > 0)
     gapMaxAngle: Math.PI * 0.78,
   },
@@ -134,6 +138,27 @@ export class RingBeast extends HorizontalBoss {
 
   /** Ticks left in the 30-tick phase-change grace (presentation reads it; 0 when none). */
   get phaseGrace() { return this.grace; }
+
+  private get shotSpacing() {
+    return this.difficulty === "easy" ? Math.max(RING_BEAST.easyShotSpacing, RING_BEAST.shotSpacing)
+      : RING_BEAST.shotSpacing;
+  }
+
+  /** Ticks until the shot currently being telegraphed, or zero outside its warning. */
+  get shotWarning() {
+    if (this.activePhase === 0 || this.grace > 0) return 0;
+    const interval = this.wait(RING_BEAST.shotInterval);
+    const burstTick = this.phaseTicks % interval;
+    const nextShot = Math.floor(burstTick / this.shotSpacing) + 1;
+    const remaining = this.phaseTicks >= interval && nextShot < this.activePhase
+      ? nextShot * this.shotSpacing - burstTick : interval - burstTick;
+    return remaining <= RING_BEAST.shotCharge + RING_BEAST.shotMouth ? remaining : 0;
+  }
+
+  get shotChargeProgress() {
+    const chargeRemaining = this.shotWarning - RING_BEAST.shotMouth;
+    return chargeRemaining > 0 ? 1 - chargeRemaining / RING_BEAST.shotCharge : null;
+  }
 
   get phaseNumber(): 0 | 1 | 2 | 3 {
     if (this.hp === 0) return 0;
@@ -240,7 +265,7 @@ export class RingBeast extends HorizontalBoss {
 
   private fireAimedRing(world: World) {
     const angle = Math.atan2(world.player.y - this.y, world.player.x - this.x);
-    this.projectiles.push(new RingShot(this.x, this.y, angle, LIGHTNING_SPEED, this.difficulty));
+    this.projectiles.push(new RingShot(this.x, this.y, angle, RING_BEAST.shotSpeed, this.difficulty));
   }
 
   private fireShockwave(gapAngle: number) {
@@ -278,12 +303,13 @@ export class RingBeast extends HorizontalBoss {
     }
 
     // Advance pending shockwave telegraph
+    let shockwaveFired = false;
     if (this.shockwaveTelegraph) {
       if (--this.shockwaveTelegraph.remaining <= 0) {
         const { gapAngle } = this.shockwaveTelegraph;
         this.shockwaveTelegraph = null;
-        this.play("attack");
         this.fireShockwave(gapAngle);
+        shockwaveFired = true;
       }
     }
 
@@ -296,19 +322,19 @@ export class RingBeast extends HorizontalBoss {
       this.startPortalTelegraph(world);
     }
 
-    // Aimed ring shots: every wait(75) ticks, 1/2/3-shot burst spaced by wait(15)
+    // Aimed ring shots retain their release ticks regardless of the warning stage.
     const sInt = this.wait(RING_BEAST.shotInterval);
-    const sSpace = this.wait(RING_BEAST.shotSpacing);
+    const sSpace = this.shotSpacing;
     const burstTick = tick % sInt;
     const shooting = tick >= sInt && burstTick % sSpace === 0 && burstTick < sSpace * this.activePhase;
-    if (shooting) {
-      this.play("attack");
-      this.fireAimedRing(world);
-    } else if (!this.shockwaveTelegraph && (burstTick % sSpace === 1 || tick < sInt)) {
-      this.play("idle");
-    }
+    if (shooting) this.fireAimedRing(world);
+    const warning = this.shotWarning;
+    const mouth = warning > 0 && warning <= RING_BEAST.shotMouth;
+    this.play(mouth || (!warning && shockwaveFired) ? "attack" : "idle");
+    // Hurt still disables body contact and flashes. Keep the mouth cue when a scheduled shot will fire.
+    if (this.hurtAge !== null) this.animation.play(mouth ? "attack" : "hurt");
 
-    // Phase 3 Ring Shockwave: every wait(180) ticks, 16-tick warning with gap in lower semicircle
+    // Phase 3 shockwave warning marks the gap in the lower semicircle.
     if (this.activePhase === 3) {
       const swInt = this.wait(RING_BEAST.shockwave.interval);
       const swWarn = RING_BEAST.shockwave.warning;

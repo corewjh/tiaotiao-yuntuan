@@ -143,6 +143,23 @@ export function drawPortalBehind(
   }
 }
 
+function drawRingCharge(ctx: CanvasRenderingContext2D, world: Readonly<World>, camera: number, alpha: number) {
+  const boss = world.arena?.boss;
+  if (boss?.id !== "ring_beast" || boss.exited) return;
+  const progress = (boss as RingBeast).shotChargeProgress;
+  if (progress === null) return;
+  const x = tween(boss.px, boss.x, alpha) * SX;
+  const y = (tween(boss.py, boss.y, alpha) - camera) * SY;
+  ctx.save();
+  ctx.globalAlpha *= 0.4 + 0.5 * progress;
+  ctx.strokeStyle = PORTAL.colors[2];
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.ellipse(x, y, 112 - 34 * progress, 78 - 20 * progress, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function drawPortalFront(
   ctx: CanvasRenderingContext2D,
   portals: Readonly<PortalController>,
@@ -151,6 +168,7 @@ export function drawPortalFront(
   alpha: number,
   fx?: Side3Fx,
 ) {
+  drawRingCharge(ctx, world, camera, alpha);
   if (fx) {
     drawPortalFrontFx(ctx, fx, portals, world, camera, alpha);
     return;

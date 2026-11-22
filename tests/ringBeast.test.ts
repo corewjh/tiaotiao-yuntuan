@@ -3,12 +3,13 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { CHARACTER_IDS } from "../minigame/src/core/characterProgress.ts";
 import { BOSS_PIXELS_Y } from "../minigame/src/core/boss/animation.ts";
-import { JUMP, LAND_BASE, OBJECT, PLATFORM_OFFSET, VIEW } from "../minigame/src/core/constants.ts";
+import { DIFFICULTY, JUMP, LAND_BASE, OBJECT, PLATFORM_OFFSET, RUN, VIEW, WALK } from "../minigame/src/core/constants.ts";
+import type { Projectile } from "../minigame/src/core/boss/projectile.ts";
 import { objectBox } from "../minigame/src/core/objects.ts";
-import { startBounce } from "../minigame/src/core/player.ts";
+import { spawnPlayer, startBounce, stepPlayer } from "../minigame/src/core/player.ts";
 import { LevelSession } from "../minigame/src/core/session.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
-import type { CharacterId, Difficulty } from "../minigame/src/core/types.ts";
+import type { CharacterId, Difficulty, World } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
 import { PORTAL, PortalController } from "../minigame/src/side3/portal.ts";
 import {
@@ -216,3 +217,97 @@ test("Ring Beast phase transition clears portals with 30-tick grace; Phase 3 use
   const easy = fightWorld("easy", 0);
   assert.equal(easy.boss.maxHp, 40);
 });
+
+function closestTarget(x: number, character: CharacterId) {
+  const target = spawnPlayer(x, 106 + LAND_BASE + PLATFORM_OFFSET, character);
+  startBounce(target, "rise");
+  for (let tick = 1; tick <= 16; tick++) {
+    stepPlayer(target, tick === 11 ? { ...NO_INPUT, pressJump: "M" } : NO_INPUT, tick);
+  }
+  assert.equal(target.y, 37);
+  return target;
+}
+
+function firstHit(shots: Projectile[], world: World, positions: readonly number[]) {
+  for (let flight = 0; flight < VIEW; flight++) {
+    if (shots.some(shot => positions.some(x => shot.hits({ ...world.player, x })))) return flight;
+    for (const shot of shots) shot.step(world);
+  }
+  return Infinity;
+}
+
+for (const difficulty of ["normal", "easy"] as const) {
+  const speedScale = DIFFICULTY[difficulty].wait;
+  const first = Math.trunc(110 * speedScale);
+  const spacing = difficulty === "normal" ? 30 : 36;
+
+  test(`${difficulty} Ring Beast warns for 18 charge and 12 mouth ticks before each shot`, () => {
+    const world = createWorld(bossStage.rows);
+    const boss = new RingBeast(difficulty);
+    boss.hp = Math.floor(boss.maxHp / 3);
+    for (let tick = 0; tick < 30; tick++) {
+      boss.step(world, false);
+      assert.equal(boss.shotWarning, 0);
+    }
+    const planned = [first, first + spacing, first + 2 * spacing];
+    const fired: number[] = [];
+    for (let tick = 1; tick <= planned[2]; tick++) {
+      const previous = new Set(boss.projectiles);
+      boss.step(world, false);
+      if (boss.projectiles.some(shot => !previous.has(shot))) fired.push(tick);
+      const next = planned.find(t => t > tick);
+      const remaining = next !== undefined && next - tick <= 30 ? next - tick : 0;
+      assert.equal(boss.shotWarning, remaining);
+      assert.equal(boss.animation.action, remaining >= 1 && remaining <= 12 ? "attack" : "idle");
+    }
+    assert.deepEqual(fired, planned);
+  });
+
+  test(`${difficulty} aimed rings take at least 36 ticks from warning to contact at y37`, () => {
+    const world = createWorld(bossStage.rows);
+    const probe = new RingBeast(difficulty);
+    for (let tick = 0; tick < first; tick++) probe.step(world, false);
+    for (const character of CHARACTER_IDS) {
+      const boss = new RingBeast(difficulty);
+      world.player = closestTarget(probe.x, character);
+      let warnedAt = 0;
+      for (let tick = 1; tick <= first; tick++) {
+        boss.step(world, false);
+        if (boss.shotWarning === 30) warnedAt = tick;
+      }
+      assert.equal(warnedAt, first - 30);
+      assert.equal(boss.projectiles.length, 1);
+      const flight = firstHit(boss.projectiles, world, [probe.x]);
+      assert.ok(Number.isFinite(flight) && first - warnedAt + flight >= 36);
+    }
+  });
+
+  test(`${difficulty} shockwave meets the 36-tick window and its gap is within horizontal reach at y37`, () => {
+    const world = createWorld(bossStage.rows);
+    const boss = new RingBeast(difficulty);
+    boss.hp = Math.floor(boss.maxHp / 3);
+    for (let tick = 0; tick < 30; tick++) boss.step(world, false);
+    const fireAt = Math.trunc(220 * speedScale);
+    const positions = Array.from({ length: VIEW + 1 }, (_, x) => x);
+    let warnedAt = 0;
+    let gap = Math.PI / 2;
+    let wave: Projectile[] = [];
+    for (let tick = 1; tick <= fireAt; tick++) {
+      const previous = new Set(boss.projectiles);
+      boss.step(world, false);
+      if (boss.shockwaveTelegraph?.remaining === 30) {
+        warnedAt = tick;
+        gap = boss.shockwaveTelegraph.gapAngle;
+      }
+      if (tick === fireAt) wave = boss.projectiles.filter(shot => !previous.has(shot)).slice(0, shockwaveAngles(gap).length);
+    }
+    assert.equal(warnedAt, fireAt - 30);
+    assert.equal(wave.length, shockwaveAngles(gap).length);
+    world.player = closestTarget(boss.x, CHARACTER_IDS[0]);
+    const minimum = firstHit(wave, world, positions);
+    assert.ok(Number.isFinite(minimum) && fireAt - warnedAt + minimum >= 36);
+    const gapX = boss.x + (37 - boss.y) / Math.tan(gap);
+    assert.ok(gapX >= 0 && gapX <= VIEW);
+    assert.ok(Math.max(gapX, VIEW - gapX) <= WALK + (fireAt - warnedAt + minimum - 1) * RUN);
+  });
+}

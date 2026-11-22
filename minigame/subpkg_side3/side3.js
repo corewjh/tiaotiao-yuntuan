@@ -668,8 +668,26 @@ function drawPortalBehind(ctx, art, portals, world, camera, alpha, hint, fx2) {
     }
   }
 }
+function drawRingCharge(ctx, world, camera, alpha) {
+  var _a;
+  const boss = (_a = world.arena) == null ? void 0 : _a.boss;
+  if ((boss == null ? void 0 : boss.id) !== "ring_beast" || boss.exited) return;
+  const progress = boss.shotChargeProgress;
+  if (progress === null) return;
+  const x = tween(boss.px, boss.x, alpha) * SX;
+  const y = (tween(boss.py, boss.y, alpha) - camera) * SY;
+  ctx.save();
+  ctx.globalAlpha *= 0.4 + 0.5 * progress;
+  ctx.strokeStyle = PORTAL.colors[2];
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.ellipse(x, y, 112 - 34 * progress, 78 - 20 * progress, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
 function drawPortalFront(ctx, portals, world, camera, alpha, fx2) {
   var _a;
+  drawRingCharge(ctx, world, camera, alpha);
   if (fx2) {
     drawPortalFrontFx(ctx, fx2, portals, world, camera, alpha);
     return;
@@ -1549,20 +1567,24 @@ var RING_BEAST = {
   portalIntervals: [180, 150, 120],
   portalDurations: [120, 90, 60],
   portalTelegraphs: [16, 16, 24],
-  shotInterval: 75,
-  shotSpacing: 15,
+  shotInterval: 110,
+  shotSpacing: 30,
+  easyShotSpacing: 36,
+  shotSpeed: LIGHTNING_SPEED * 0.7,
+  shotCharge: 18,
+  shotMouth: 12,
   grace: 30,
   phase3MoveRange: 32,
   // ~2 player widths
   exitBlockRadius: PLAYER_WIDTH,
   // 1 player width
   shockwave: {
-    interval: 180,
-    warning: 16,
+    interval: 220,
+    warning: 30,
     count: 14,
-    gapHalfAngle: 0.3,
+    gapHalfAngle: 0.36,
     // ~2 player widths at mid-arena radius
-    speed: 2.4,
+    speed: 1.8,
     gapMinAngle: Math.PI * 0.22,
     // strictly in lower semicircle (sin > 0)
     gapMaxAngle: Math.PI * 0.78
@@ -1633,6 +1655,22 @@ var RingBeast = class extends HorizontalBoss {
   /** Ticks left in the 30-tick phase-change grace (presentation reads it; 0 when none). */
   get phaseGrace() {
     return this.grace;
+  }
+  get shotSpacing() {
+    return this.difficulty === "easy" ? Math.max(RING_BEAST.easyShotSpacing, RING_BEAST.shotSpacing) : RING_BEAST.shotSpacing;
+  }
+  /** Ticks until the shot currently being telegraphed, or zero outside its warning. */
+  get shotWarning() {
+    if (this.activePhase === 0 || this.grace > 0) return 0;
+    const interval = this.wait(RING_BEAST.shotInterval);
+    const burstTick = this.phaseTicks % interval;
+    const nextShot = Math.floor(burstTick / this.shotSpacing) + 1;
+    const remaining = this.phaseTicks >= interval && nextShot < this.activePhase ? nextShot * this.shotSpacing - burstTick : interval - burstTick;
+    return remaining <= RING_BEAST.shotCharge + RING_BEAST.shotMouth ? remaining : 0;
+  }
+  get shotChargeProgress() {
+    const chargeRemaining = this.shotWarning - RING_BEAST.shotMouth;
+    return chargeRemaining > 0 ? 1 - chargeRemaining / RING_BEAST.shotCharge : null;
   }
   get phaseNumber() {
     if (this.hp === 0) return 0;
@@ -1726,7 +1764,7 @@ var RingBeast = class extends HorizontalBoss {
   }
   fireAimedRing(world) {
     const angle2 = Math.atan2(world.player.y - this.y, world.player.x - this.x);
-    this.projectiles.push(new RingShot(this.x, this.y, angle2, LIGHTNING_SPEED, this.difficulty));
+    this.projectiles.push(new RingShot(this.x, this.y, angle2, RING_BEAST.shotSpeed, this.difficulty));
   }
   fireShockwave(gapAngle) {
     for (const angle2 of shockwaveAngles(gapAngle)) {
@@ -1756,12 +1794,13 @@ var RingBeast = class extends HorizontalBoss {
         this.materializePortal(world, tele);
       }
     }
+    let shockwaveFired = false;
     if (this.shockwaveTelegraph) {
       if (--this.shockwaveTelegraph.remaining <= 0) {
         const { gapAngle } = this.shockwaveTelegraph;
         this.shockwaveTelegraph = null;
-        this.play("attack");
         this.fireShockwave(gapAngle);
+        shockwaveFired = true;
       }
     }
     const tick = ++this.phaseTicks;
@@ -1771,15 +1810,14 @@ var RingBeast = class extends HorizontalBoss {
       this.startPortalTelegraph(world);
     }
     const sInt = this.wait(RING_BEAST.shotInterval);
-    const sSpace = this.wait(RING_BEAST.shotSpacing);
+    const sSpace = this.shotSpacing;
     const burstTick = tick % sInt;
     const shooting = tick >= sInt && burstTick % sSpace === 0 && burstTick < sSpace * this.activePhase;
-    if (shooting) {
-      this.play("attack");
-      this.fireAimedRing(world);
-    } else if (!this.shockwaveTelegraph && (burstTick % sSpace === 1 || tick < sInt)) {
-      this.play("idle");
-    }
+    if (shooting) this.fireAimedRing(world);
+    const warning = this.shotWarning;
+    const mouth = warning > 0 && warning <= RING_BEAST.shotMouth;
+    this.play(mouth || !warning && shockwaveFired ? "attack" : "idle");
+    if (this.hurtAge !== null) this.animation.play(mouth ? "attack" : "hurt");
     if (this.activePhase === 3) {
       const swInt = this.wait(RING_BEAST.shockwave.interval);
       const swWarn = RING_BEAST.shockwave.warning;

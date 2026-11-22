@@ -159,3 +159,32 @@ test("Boss door shadow, shockwave warning and phase-change burst read only Boss 
   assert.ok(burst.stats.draws > idle.stats.draws);
   assert.ok(burst.stats.fills.length === 1 && burst.stats.fills[0] <= 0.2);
 });
+
+test("the aimed charge shrinks deterministically with or without effect textures", () => {
+  const { world, portals } = portalWorld();
+  const boss = new RingBeast();
+  world.arena = { phase: "fight", frames: 10, exitFrames: 0, boss, create: RingBeast, presentDuringClimb: false };
+  const fx = create(images);
+  const radius = (textures?: typeof fx) => {
+    const radii: number[] = [];
+    const ctx = canvasMock({ ellipse: (_x, _y, radiusX) => radii.push(radiusX) });
+    drawPortalFront(ctx, portals, world, world.camera, 0, textures);
+    return radii;
+  };
+  const until = (tick: number) => {
+    while (world.tick < tick) {
+      world.tick++;
+      boss.step(world, false);
+    }
+  };
+  until(80);
+  assert.deepEqual(radius(fx), radius());
+  assert.equal(radius().length, 1);
+  const initial = radius()[0];
+  until(97);
+  assert.equal(radius().length, 1);
+  assert.ok(radius()[0] < initial);
+  until(98);
+  assert.deepEqual(radius(), []);
+  assert.equal(boss.animation.action, "attack");
+});
