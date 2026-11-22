@@ -1042,3 +1042,26 @@ fbShield 已在 M2.10c 删除，清掉残留：
 4. Boss 门环兽 + 测试：巡航带两条、门的生成/替换/预告/弹体阻挡、三阶段节奏、门环冲击缺口只在下半圈、换阶段清门。
 5. 美术、BGM 接入，ASSETS 更新。
 - PR 写：主包前后大小、subpkg_side3 大小、测试数、新存档键、Boss 选用的底类、每关可达星星数、Boss 巡航高度及计算依据、主包改动清单。
+
+## M3.3b 外传统一结构 + 外传 3 特效（2026-11-22 需求方定，Opus 做，分支 opus/m3-3b-side-refactor）
+全部 [本作]。玩法、物理、判定、数值、存档键、音频文件不变：`tests/replayBaseline.test.ts` 用固定种子和固定输入逐帧回放主线、无尽、三个外传各关与 Boss（快照 `tests/fixtures/replay_m33b.json.gz` 在重构前录制，不许重新生成），`tests/sidePackages.test.ts` 再用打包后的 `side1/2/3.js` 回放同一快照。
+
+### 1. 结构
+- **章节表** `minigame/src/core/sideChapters.ts` 的 `SIDE_CHAPTER_DEFS`：每个外传一行，写关卡 id、主线门槛、存档解锁键、分包名与根目录、玩法脚本、标题、未解锁文案、提示牌文案、关卡名、BGM、背景图（按关卡顺序，兼作剧情横幅图）、Boss 图集与必需帧、散图、特效贴图。总览、章节页、进度、购买、存档、开发版全部解锁、音频、美术加载、构建脚本都读这张表。
+- **分包模块**：每个外传的玩法写在 `minigame/src/side<N>/`，入口 `index.ts`，`npm run build`（`tools/build-side-fx.mjs`）按表打成 CommonJS 的 `subpkg_side<N>/side<N>.js`。模块统一导出：`version`、`bossClass(level)`（Boss 关返回 Boss 类，否则 null）、`attach(world, level)`（给新建的世界装机制和表现钩子 `world.sideMod`）、可选 `create(images)`（用 `art.fxFiles` 贴图建特效，失败只是不画特效）。主包只用 `platform/side.ts` 的 `loadSideModule(chapter)` 一个加载器 `require`，失败走「加载失败，点此重试」。
+- **Boss 特性**：core 不按 Boss 名判断。Boss 自己声明 `fightCameraTop`（开战镜头归顶）、`consumesGoal`（开战消耗终点标记）、`ceilingRescue`（重力翻转战场接住）、`ownsWeather`（Boss 自管天气）、`hudPrefix`、`framesByAction`、`arenaFocus`，帧表在 Boss 自己的文件里 `registerBossPoses(id, poses)`，需要按字符串 id 建世界时 `registerBossType(id, Class)`。
+- **表现钩子**（`WorldMod`，`core/types.ts`）：`drawSky / drawBackdrop / drawCloud / cloudHighlight / drawBehind / drawBeforeBoss / drawAfterBoss / drawOverlay / drawFront / drawHud`，`renderer.ts` 按固定顺序调用。
+- 留在主包：`core/flip.ts`（重力翻转属于角色物理和碰撞判定顺序），`constants.ts` 的 `WEATHER` / `FLIP` 数值，core 里对 `world.weather` 的三处方法调用与 `core/weatherHook.ts`。
+
+### 2. 新增一个外传要改哪几处
+1. `core/sideChapters.ts`：`SIDE_CHAPTER_DEFS` 加一行（id、门槛、解锁键、`packageName`、`root`、`script`、标题、关卡名、`music`、`art`）。`SideChapter`、解锁键类型、BGM 类型都从表推导，不用另改。
+2. `minigame/game.json`：`subpackages` 加 `{"name": "<packageName>", "root": "<root>"}`。
+3. 新建分包目录 `minigame/<root>/`：`game.js`（分包入口，可只写一行注释）、`levels.json`（`{version: 1, levels: [...]}`，id 与表一致，最后一关为 Boss）、Boss 图集 PNG/JSON、背景图、`bgm_<music>.mp3`、特效贴图（如有）。
+4. 新建 `minigame/src/<packageName>/index.ts`：导出 `version`、`bossClass`、`attach`（可选 `create`）。Boss 类继承 `HorizontalBoss` 等现有底类，在自己的文件里 `registerBossPoses` 并按需声明特性；机制通过 `attach` 装到 `world`（`world.sideMod` 的步进钩子 `onLand / stepBefore / stepCamera / stepAfter / onReset / onHurt` 和上面的表现钩子）。
+5. 总览页卡片位置按表的顺序排列；超过 4 张时需要调整 `scenes/side.ts` 的卡片布局（目前一屏 3–4 行）。
+6. 文档：`docs/GAME_RULES.md` 加规则节、`docs/ASSETS.md` 记素材大小、本文件加里程碑。
+除以上几处，主包代码（index.ts、存档、音频、美术加载、渲染、core）不用改。
+
+### 3. 外传 3 特效（只改表现层）
+- 贴图 `tools/gen_side3_fx.ts` 离线生成，放 `subpkg_side3/fx3_*.png`（见 ASSETS §4.14），分包增量 ≤ 150 KB。位置只由 tick 和 alpha 算，不用 Math.random；全屏闪光 ≤ 0.2；判定框、帧数、门节奏和数值不变。
+- 入口漩涡（双层反向旋转、光晕、吸入光点）、出口标记、传送瞬间（入口收缩、出口爆开、短拖尾）、同屏连线光点、跨屏箭头、移动入口残影、门环兽门影预告、环弹光晕、门环冲击预警、换阶段光环。贴图加载失败时退回 M3.3 的 Canvas 画法。
