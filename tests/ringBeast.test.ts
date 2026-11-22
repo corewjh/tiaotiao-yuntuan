@@ -6,7 +6,7 @@ import { BOSS_PIXELS_Y } from "../minigame/src/core/boss/animation.ts";
 import { DIFFICULTY, JUMP, LAND_BASE, OBJECT, PLATFORM_OFFSET, RUN, VIEW, WALK } from "../minigame/src/core/constants.ts";
 import type { Projectile } from "../minigame/src/core/boss/projectile.ts";
 import { objectBox } from "../minigame/src/core/objects.ts";
-import { spawnPlayer, startBounce, stepPlayer } from "../minigame/src/core/player.ts";
+import { spawnPlayer, startBounce } from "../minigame/src/core/player.ts";
 import { LevelSession } from "../minigame/src/core/session.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { CharacterId, Difficulty, World } from "../minigame/src/core/types.ts";
@@ -49,14 +49,20 @@ function fightWorld(difficulty: Difficulty = "normal", character: CharacterId = 
   return { world, boss, portals };
 }
 
-test("Ring Beast patrol band: no non-invincible character can hit from bottom rescue or any fixed cloud, but portal exit hits", () => {
-  // Verify exit cloud top is 30-40 original px below Boss body bottom
+test("Ring Beast patrol band: no non-invincible character can hit from bottom rescue or any fixed cloud, portal exit does not overlap entry clouds, and all four characters hit on exit pop", () => {
+  // M3.3d §4: exitY = 80 (single-pop max 84 - 4 margin), leaving 17 units clear air above Phase 2 entry clouds at y = 106.
   const bossBodyBottomPx = RING_BEAST.patrolY * BOSS_PIXELS_Y - 22 + 38; // 61 px
-  const exitTopPx = RING_BEAST.exitY * BOSS_PIXELS_Y; // 95 px
-  const gapPx = exitTopPx - bossBodyBottomPx;
-  assert.ok(gapPx >= 30 && gapPx <= 40, `expected 30-40 px gap, got ${gapPx}`);
+  assert.equal(bossBodyBottomPx, 61);
+  assert.equal(RING_BEAST.exitY, 80);
+  const cloudHeight = objectBox(OBJECT.platform).height;
+  const entryYs = [
+    ...bossStage.side3!.bossEntryRows!.phase1,
+    ...bossStage.side3!.bossEntryRows!.phase2,
+  ].map(index => bossStage.rows[index][1]);
+  assert.ok(entryYs.every(entryY => RING_BEAST.exitY + cloudHeight < entryY),
+    `exit cloud [${RING_BEAST.exitY}, ${RING_BEAST.exitY + cloudHeight}] must not overlap entry clouds ${entryYs}`);
 
-  // Condition 1: none of the 4 characters can hit from rescue cloud or highest fixed cloud (y=106) with jump + double jump
+  // Condition 1: none of the 4 characters can hit from rescue cloud, floor (112), or Phase 2 entry clouds (106) with jump + double jump
   const startYs = [123.6, 112, 106];
   for (const character of CHARACTER_IDS) {
     for (const cloudY of startYs) {
@@ -78,22 +84,24 @@ test("Ring Beast patrol band: no non-invincible character can hit from bottom re
     }
   }
 
-  // Condition 2: popping out of portal exit cloud (y=38) with vy=-9 hits Boss body and deals 10 damage
-  const { world, boss } = fightWorld("normal", 0);
-  boss.projectiles.length = 0;
-  const p = world.player;
-  p.x = p.px = boss.x;
-  p.y = p.py = RING_BEAST.exitY + PLATFORM_OFFSET + LAND_BASE;
-  startBounce(p, "rise");
-  p.vy = PORTAL.exitSpeed;
-  p.landed = false;
-  let hit = false;
-  for (let t = 0; t < 12; t++) {
+  // Condition 2: every character popping out of portal exit cloud (y=80) with vy=-9 (no double jump) hits Boss body and deals 10 damage
+  for (const character of CHARACTER_IDS) {
+    const { world, boss } = fightWorld("normal", character);
+    boss.projectiles.length = 0;
+    const p = world.player;
     p.x = p.px = boss.x;
-    stepWorld(world, NO_INPUT);
-    if (boss.hp === boss.maxHp - 10) { hit = true; break; }
+    p.y = p.py = RING_BEAST.exitY + PLATFORM_OFFSET + LAND_BASE;
+    startBounce(p, "rise");
+    p.vy = PORTAL.exitSpeed;
+    p.landed = false;
+    let hit = false;
+    for (let t = 0; t < 20; t++) {
+      p.x = p.px = boss.x;
+      stepWorld(world, NO_INPUT);
+      if (boss.hp === boss.maxHp - 10) { hit = true; break; }
+    }
+    assert.ok(hit, `char ${character} portal exit jump from y=${RING_BEAST.exitY} must hit Ring Beast body without double jump`);
   }
-  assert.ok(hit, "portal exit jump must hit Ring Beast body");
 });
 
 test("Ring Beast spawns telegraphed portals, replaces old ones, restores entry cloud, and blocks teleport when projectile is near exit", () => {
@@ -218,14 +226,8 @@ test("Ring Beast phase transition clears portals with 30-tick grace; Phase 3 use
   assert.equal(easy.boss.maxHp, 40);
 });
 
-function closestTarget(x: number, character: CharacterId) {
-  const target = spawnPlayer(x, 106 + LAND_BASE + PLATFORM_OFFSET, character);
-  startBounce(target, "rise");
-  for (let tick = 1; tick <= 16; tick++) {
-    stepPlayer(target, tick === 11 ? { ...NO_INPUT, pressJump: "M" } : NO_INPUT, tick);
-  }
-  assert.equal(target.y, 37);
-  return target;
+function exitTarget(x: number, character: CharacterId) {
+  return spawnPlayer(x, RING_BEAST.exitY, character);
 }
 
 function firstHit(shots: Projectile[], world: World, positions: readonly number[]) {
@@ -263,13 +265,13 @@ for (const difficulty of ["normal", "easy"] as const) {
     assert.deepEqual(fired, planned);
   });
 
-  test(`${difficulty} aimed rings take at least 36 ticks from warning to contact at y37`, () => {
+  test(`${difficulty} aimed rings take at least 36 ticks from warning to contact at exitY (${RING_BEAST.exitY})`, () => {
     const world = createWorld(bossStage.rows);
     const probe = new RingBeast(difficulty);
     for (let tick = 0; tick < first; tick++) probe.step(world, false);
     for (const character of CHARACTER_IDS) {
       const boss = new RingBeast(difficulty);
-      world.player = closestTarget(probe.x, character);
+      world.player = exitTarget(probe.x, character);
       let warnedAt = 0;
       for (let tick = 1; tick <= first; tick++) {
         boss.step(world, false);
@@ -282,7 +284,7 @@ for (const difficulty of ["normal", "easy"] as const) {
     }
   });
 
-  test(`${difficulty} shockwave meets the 36-tick window and its gap is within horizontal reach at y37`, () => {
+  test(`${difficulty} shockwave meets the 36-tick window and its gap is within horizontal reach at exitY (${RING_BEAST.exitY})`, () => {
     const world = createWorld(bossStage.rows);
     const boss = new RingBeast(difficulty);
     boss.hp = Math.floor(boss.maxHp / 3);
@@ -303,10 +305,10 @@ for (const difficulty of ["normal", "easy"] as const) {
     }
     assert.equal(warnedAt, fireAt - 30);
     assert.equal(wave.length, shockwaveAngles(gap).length);
-    world.player = closestTarget(boss.x, CHARACTER_IDS[0]);
+    world.player = exitTarget(boss.x, CHARACTER_IDS[0]);
     const minimum = firstHit(wave, world, positions);
     assert.ok(Number.isFinite(minimum) && fireAt - warnedAt + minimum >= 36);
-    const gapX = boss.x + (37 - boss.y) / Math.tan(gap);
+    const gapX = boss.x + (RING_BEAST.exitY - boss.y) / Math.tan(gap);
     assert.ok(gapX >= 0 && gapX <= VIEW);
     assert.ok(Math.max(gapX, VIEW - gapX) <= WALK + (fireAt - warnedAt + minimum - 1) * RUN);
   });

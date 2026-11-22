@@ -1564,8 +1564,9 @@ var PLAYER_WIDTH = Math.ceil(PLAYER_BOX_PIXELS.fall[0][0] * VIEW / ORIGINAL_WIDT
 var RING_BEAST = {
   patrolY: 18,
   // 45 original px; body box [-30,-22,60,38] -> body bottom 61 px
-  exitY: 38,
-  // 95 original px -> 34 px below Boss body bottom (in 30–40 px range)
+  // M3.3d §4: double-jump lowest hit (104 - 4 = 100) overlaps Phase 2 entry clouds at y = 106 (height 9);
+  // use single exit-pop lowest hit (84) minus 4 margin = 80 (17 units clear above y = 106).
+  exitY: 80,
   portalIntervals: [180, 150, 120],
   portalDurations: [120, 90, 60],
   portalTelegraphs: [16, 16, 24],
