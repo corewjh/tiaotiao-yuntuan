@@ -21,3 +21,13 @@
   - 移动入口按 `PATROL_SPEED = 1` 在范围内往返（周期 `2 * range / speed`），位置由 `tick` 确定性算出，出口固定。
 - 新增测试（`tests/portal.test.ts`，5 项）：3 帧后传送与保速/刷新二段跳、20 帧冷却与单向/踩出口不触发、闪烁/无敌可传送与受伤取消、跨屏 3 帧切镜头且只升不降、移动入口周期与出口固定。
 - `npm test` 473 项通过，0 失败；`npm run typecheck`、`npm run build` 通过；主包 3,696,194 B（+2,284 B），`subpkg_side3` 10,712 B。
+
+## 第 3 块 · 关卡设计器、3 关数据、可达检查、补星与基础表现
+
+- 离线设计器：`tools/levels/design_side3.ts` 生成 `minigame/subpkg_side3/levels.json`（301–303 攀爬关 + 304 Boss 场初版布局），调用现有 `designLevelStars` / `applyOverlay` 补星并用真实定步长 `stepWorld + PortalController` 做可达与底边安全距离审核（`--check` 复验通过）：
+  - 301（3-1）：基础传送门 + 普通云，5 对门，前 2 对出口在屏内，提示牌「踩漩涡，从同色的云出来」，可达星星 100/100，最小底边余量 19.80。
+  - 302（3-2）：加入跨屏传送（1.1–1.25 屏，含只能靠跨屏传送通过的断层）+ 弹簧云 + 消失云，5 对门，可达星星 100/100，最小底边余量 19.80。
+  - 303（3-3）：加入移动入口 + 刺云 + 小怪，出口安全区无危险，5 对门，可达星星 100/100，最小底边余量 19.80。
+- 基础表现：`minigame/src/side3/render.ts` 实现慢转入口漩涡、出口同色标记、屏内虚线、屏外顶边箭头、移动入口淡残影、6 帧全屏闪色（透明度 ≤ 0.2）与 3-1 提示牌；主包仅在 `renderer.ts` 预留 `drawBehind` / `drawFront` 两行钩子，全由 `tick + alpha` 决定，不用 `Math.random`。
+- 新增测试（`tests/side3Levels.test.ts`，2 项）：校验 301–304 结构与所有传送门约束/星星数/3-2 跨屏必经段/3-3 移动入口与危险隔离；校验基础表现确定性、闪光上限 ≤ 0.2、提示牌与虚线绘制。
+- `npm test` 475 项通过，0 失败；`npm run typecheck`、`npm run build` 通过；主包 3,696,626 B（+2,716 B），`subpkg_side3` 24,110 B。

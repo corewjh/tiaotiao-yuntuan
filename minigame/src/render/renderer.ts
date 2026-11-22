@@ -465,6 +465,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     drawObject(ctx, art, obj, camera, alpha, p.state === "rise", world.tick, undefined, world.weather, direction === -1);
   }
   art.fx2?.behind(ctx, world, camera, alpha);
+  world.sideMod?.drawBehind?.(ctx, art, world, camera, alpha);
   if (options.flipHint) {
     const x = options.flipHint.x * SX, y = (options.flipHint.y - camera) * SY;
     if (y > 112 && y < DESIGN_HEIGHT - 44) {
@@ -515,6 +516,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
   }
   art.fx2?.front(ctx, world, alpha, x, y);
+  world.sideMod?.drawFront?.(ctx, art, world, camera, alpha);
   hud(ctx, art, world, camera, hudRightY, endlessHud, bounds);
   drawEndlessWarnings(ctx, world);
   if (boss instanceof FlipBeast && world.arena?.phase === "fight" && !boss.exited) {

@@ -79,6 +79,8 @@ export class PortalController implements WorldMod {
   cameraSnap: CameraSnap | null = null;
   flash: PortalFlash | null = null;
   isExitBlocked?: (exit: StageObject, world: World) => boolean;
+  drawBehind?: WorldMod["drawBehind"];
+  drawFront?: WorldMod["drawFront"];
 
   constructor(defs: readonly PortalPairDef[] = [], world?: World) {
     this.defs = defs;

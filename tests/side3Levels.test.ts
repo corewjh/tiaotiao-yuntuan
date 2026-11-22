@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
+import { isEnemy } from "../minigame/src/core/objects.ts";
+import { createWorld } from "../minigame/src/core/world.ts";
+import { PORTAL, PortalController } from "../minigame/src/side3/portal.ts";
+import { drawPortalBehind, drawPortalFront, portalFlashAlpha } from "../minigame/src/side3/render.ts";
+import { validatePortalConstraints } from "../tools/levels/design_side3.ts";
+import type { PortalStage } from "../tools/levels/design_side3.ts";
+import { canvasMock } from "./helpers/canvas.ts";
+
+const data = JSON.parse(readFileSync(new URL("../minigame/subpkg_side3/levels.json", import.meta.url), "utf8")) as {
+  version: number;
+  levels: PortalStage[];
+};
+
+test("Side 3 levels.json has 4 valid stages (301-304) satisfying all portal layout constraints", () => {
+  assert.equal(data.version, 1);
+  assert.deepEqual(data.levels.map(l => l.id), [301, 302, 303, 304]);
+  assert.deepEqual(data.levels.map(l => l.kind), ["climb", "climb", "climb", "boss"]);
+
+  for (const stage of data.levels) {
+    assert.ok(stage.rows.some(r => r[2] === OBJECT.platform && r[3] === MARKER.start));
+    assert.ok(stage.rows.some(r => r[2] === OBJECT.platform && r[3] === MARKER.goal));
+    validatePortalConstraints(stage);
+  }
+
+  // 3-1: only basic portals & normal clouds, hint text, first two exits in-screen
+  const s1 = data.levels[0];
+  assert.equal(s1.side3?.hintText, "踩漩涡，从同色的云出来");
+  assert.ok(s1.hint);
+  assert.ok(!s1.rows.some(r => r[2] === OBJECT.spring || r[2] === OBJECT.vanish || r[2] === OBJECT.spike || isEnemy(r[2])));
+  for (const pair of s1.side3!.pairs.slice(0, 2)) {
+    const rise = s1.rows[pair.entryRow][1] - s1.rows[pair.exitRow][1];
+    assert.ok(rise > 0 && rise < VIEW, `3-1 pair ${pair.id} should be in-screen, got ${rise}`);
+  }
+  assert.ok(s1.rows.filter(r => r[2] === OBJECT.medal).length >= 100);
+
+  // 3-2: cross-screen portals (>= 1 screen) + spring + vanish, with at least one portal-only gap
+  const s2 = data.levels[1];
+  assert.ok(s2.rows.some(r => r[2] === OBJECT.spring));
+  assert.ok(s2.rows.some(r => r[2] === OBJECT.vanish));
+  const crossPairs = s2.side3!.pairs.filter(p => s2.rows[p.entryRow][1] - s2.rows[p.exitRow][1] >= VIEW);
+  assert.ok(crossPairs.length >= 1, "3-2 must have cross-screen portals");
+  const portalOnly = crossPairs.some(p => {
+    const entryY = s2.rows[p.entryRow][1], exitY = s2.rows[p.exitRow][1];
+    return !s2.rows.some(r => r[2] <= OBJECT.spring && r[1] < entryY && r[1] > exitY);
+  });
+  assert.ok(portalOnly, "3-2 must have at least one gap passable only via cross-screen portal");
+  assert.ok(s2.rows.filter(r => r[2] === OBJECT.medal).length >= 100);
+
+  // 3-3: moving entrances + spikes + enemies
+  const s3 = data.levels[2];
+  assert.ok(s3.side3!.pairs.some(p => (p.moveRange ?? 0) > 0));
+  assert.ok(s3.rows.some(r => r[2] === OBJECT.spike));
+  assert.ok(s3.rows.some(r => isEnemy(r[2])));
+  assert.ok(s3.rows.filter(r => r[2] === OBJECT.medal).length >= 100);
+});
+
+test("Side 3 basic portal visuals are deterministic, cap flash alpha at 0.2, and render hints, links and off-screen arrows", () => {
+  assert.equal(portalFlashAlpha(0), 0);
+  assert.equal(portalFlashAlpha(PORTAL.flashTicks), PORTAL.flashMaxAlpha);
+  assert.ok(portalFlashAlpha(PORTAL.flashTicks) <= 0.2);
+
+  const stage = data.levels[0];
+  const world = createWorld(stage.rows);
+  const portals = new PortalController(stage.side3!.pairs, world);
+  portals.flash = { color: 1, remaining: PORTAL.flashTicks };
+  const labels: string[] = [];
+  const dashes: number[][] = [];
+  let rects = 0;
+  const ctx = canvasMock({
+    fillText: line => labels.push(line),
+    setLineDash: segs => dashes.push([...segs]),
+    fillRect: () => { rects++; },
+  });
+  const firstEntryY = stage.rows[stage.side3!.pairs[0].entryRow][1];
+  const camera = firstEntryY - VIEW * 0.7;
+  drawPortalBehind(ctx, { panel() {} }, portals, world, camera, 0, {
+    x: stage.hint!.x,
+    y: stage.hint!.y,
+    text: stage.side3!.hintText!,
+  });
+  drawPortalFront(ctx, portals, world, camera, 0);
+  assert.ok(labels.includes("踩漩涡，从同色的云出来"));
+  assert.ok(dashes.some(d => d.length > 0));
+  assert.ok(rects >= 1);
+});

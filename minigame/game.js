@@ -8440,7 +8440,7 @@
     drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
   }
   function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y, options = {}) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w;
     const camera = tween(world2.previousCamera, world2.camera, alpha);
     const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = options.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
     const p = world2.player;
@@ -8458,6 +8458,7 @@
       drawObject(ctx2, art2, obj, camera, alpha, p.state === "rise", world2.tick, void 0, world2.weather, direction === -1);
     }
     (_g = art2.fx2) == null ? void 0 : _g.behind(ctx2, world2, camera, alpha);
+    (_i = (_h = world2.sideMod) == null ? void 0 : _h.drawBehind) == null ? void 0 : _i.call(_h, ctx2, art2, world2, camera, alpha);
     if (options.flipHint) {
       const x2 = options.flipHint.x * SX2, y2 = (options.flipHint.y - camera) * SY2;
       if (y2 > 112 && y2 < DESIGN_HEIGHT - 44) {
@@ -8465,10 +8466,10 @@
         text(ctx2, "\u8E29\u4E0A\u53BB\uFF0C\u4E16\u754C\u5C31\u5012\u8FC7\u6765", x2, y2, 24);
       }
     }
-    const boss = (_h = world2.arena) == null ? void 0 : _h.boss;
+    const boss = (_j = world2.arena) == null ? void 0 : _j.boss;
     if (boss) {
       drawBoss(ctx2, art2, boss, camera, alpha);
-      (_i = art2.fx1) == null ? void 0 : _i.bossDraw(ctx2, world2, camera, alpha);
+      (_k = art2.fx1) == null ? void 0 : _k.bossDraw(ctx2, world2, camera, alpha);
       for (const minion of boss.minions) {
         if (minion) drawObject(ctx2, art2, minion, camera, alpha, false, world2.tick, `boss_${boss.id}_minion`);
       }
@@ -8486,7 +8487,7 @@
     const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
     const currentY = p.landed ? p.y - landingOffset : p.y;
     const y = (tween(previousY, currentY, alpha) - camera) * SY2;
-    const trail = (_j = art2.appearance) == null ? void 0 : _j.trail;
+    const trail = (_l = art2.appearance) == null ? void 0 : _l.trail;
     if (trail && !hidePlayer && !p.landed && p.state !== "standing" && p.state !== "dead" && p.state !== "hurt") {
       drawJumpTrail(ctx2, trail, x, y - 18 * direction, (p.x - p.px) * SX2, (p.y - p.py) * SY2, world2.tick + alpha);
     }
@@ -8507,21 +8508,22 @@
       top: y - PLAYER_SPRITE_BOUNDS.height,
       bottom: y
     } : null;
-    drawCloudSea(ctx2, world2, camera, alpha, (_k = options.cloudFlash) != null ? _k : 0, (_l = options.hudBottom) != null ? _l : 76, (_m = endlessHud == null ? void 0 : endlessHud.cards) != null ? _m : null);
-    if (world2.weather) (_n = art2.fx1) == null ? void 0 : _n.flash(ctx2, world2.weather);
+    drawCloudSea(ctx2, world2, camera, alpha, (_m = options.cloudFlash) != null ? _m : 0, (_n = options.hudBottom) != null ? _n : 76, (_o = endlessHud == null ? void 0 : endlessHud.cards) != null ? _o : null);
+    if (world2.weather) (_p = art2.fx1) == null ? void 0 : _p.flash(ctx2, world2.weather);
     if (lightningFlash) {
       ctx2.fillStyle = "#fffae38c";
       ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
     }
-    (_o = art2.fx2) == null ? void 0 : _o.front(ctx2, world2, alpha, x, y);
+    (_q = art2.fx2) == null ? void 0 : _q.front(ctx2, world2, alpha, x, y);
+    (_s = (_r = world2.sideMod) == null ? void 0 : _r.drawFront) == null ? void 0 : _s.call(_r, ctx2, art2, world2, camera, alpha);
     hud(ctx2, art2, world2, camera, hudRightY, endlessHud, bounds);
     drawEndlessWarnings(ctx2, world2);
-    if (boss instanceof FlipBeast && ((_p = world2.arena) == null ? void 0 : _p.phase) === "fight" && !boss.exited) {
+    if (boss instanceof FlipBeast && ((_t = world2.arena) == null ? void 0 : _t.phase) === "fight" && !boss.exited) {
       if (boss.flipWarning) text(ctx2, "\u91CD\u529B\u5373\u5C06\u7FFB\u8F6C", DESIGN_WIDTH / 2, 804, 35);
       if (boss.pulseWarning) text(ctx2, "\u91CD\u529B\u8109\u51B2\u5373\u5C06\u5230\u6765", DESIGN_WIDTH / 2, 852, 30);
-      else if (((_r = (_q = p.flip) == null ? void 0 : _q.gravityScale) != null ? _r : 1) > 1) text(ctx2, "\u91CD\u529B \xD72", DESIGN_WIDTH / 2, 852, 30);
+      else if (((_v = (_u = p.flip) == null ? void 0 : _u.gravityScale) != null ? _v : 1) > 1) text(ctx2, "\u91CD\u529B \xD72", DESIGN_WIDTH / 2, 852, 30);
     }
-    if (boss && ((_s = world2.arena) == null ? void 0 : _s.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
+    if (boss && ((_w = world2.arena) == null ? void 0 : _w.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
     return {
       x,
       y,
@@ -10975,7 +10977,7 @@
     return selection.unlockAll || canEnterSide(chapter, progress, sideUnlocked[chapter]);
   }
   async function startSideLevel(id, chapter) {
-    var _a6, _b6;
+    var _a6, _b6, _c;
     if (!sideAccess(chapter) || !sideStageOpen(chapter, id)) return;
     const token = ++loadToken;
     sideHub = false;
@@ -10990,9 +10992,9 @@
       const selected = (_a6 = await loadSideLevels(LOAD_ABORT_MS, chapter)) == null ? void 0 : _a6.find((entry) => entry.id === id);
       if (token !== loadToken) return;
       if (!selected) throw new Error("\u5916\u4F20\u5173\u5361\u52A0\u8F7D\u5931\u8D25");
-      if (chapter === 3) loadSide3Module();
-      else if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
-      else await art.loadSide1(LOAD_ABORT_MS);
+      const side3Mod = chapter === 3 ? loadSide3Module() : null;
+      if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
+      else if (chapter === 1) await art.loadSide1(LOAD_ABORT_MS);
       if (token !== loadToken) return;
       sideLevel = { ...selected, chapter };
       const character = (_b6 = selection.devCharacter) != null ? _b6 : characters.character;
@@ -11008,6 +11010,7 @@
         levelSession,
         selected.weather
       );
+      (_c = side3Mod == null ? void 0 : side3Mod.attach) == null ? void 0 : _c.call(side3Mod, world, selected);
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;

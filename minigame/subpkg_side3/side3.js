@@ -22,8 +22,12 @@ var index_exports = {};
 __export(index_exports, {
   PORTAL: () => PORTAL,
   PortalController: () => PortalController,
+  attach: () => attach,
+  drawPortalBehind: () => drawPortalBehind,
+  drawPortalFront: () => drawPortalFront,
   movingPortalPeriod: () => movingPortalPeriod,
   movingPortalX: () => movingPortalX,
+  portalFlashAlpha: () => portalFlashAlpha,
   version: () => version
 });
 module.exports = __toCommonJS(index_exports);
@@ -315,5 +319,162 @@ var PortalController = class {
   }
 };
 
+// minigame/src/side3/render.ts
+var DESIGN_WIDTH = 768;
+var DESIGN_HEIGHT = 1024;
+var SX = DESIGN_WIDTH / VIEW;
+var SY = DESIGN_HEIGHT / VIEW;
+var INK = "#171c44";
+var tween = (from, to, alpha) => from + (to - from) * alpha;
+function portalFlashAlpha(remaining) {
+  if (remaining <= 0) return 0;
+  return PORTAL.flashMaxAlpha * Math.min(1, remaining / PORTAL.flashTicks);
+}
+function drawPortalBehind(ctx, art, portals, world, camera, alpha, hint) {
+  var _a;
+  const t = world.tick + alpha;
+  const { width, height } = objectBox(0);
+  const halfW = width * SX / 2;
+  const halfH = height * SY / 2;
+  for (const pair of portals.pairs) {
+    if (pair.entry.consumed || pair.exit.consumed) continue;
+    const color = PORTAL.colors[pair.color];
+    const ex = tween(pair.entry.px, pair.entry.x, alpha) * SX + halfW;
+    const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
+    const ox = tween(pair.exit.px, pair.exit.x, alpha) * SX + halfW;
+    const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
+    const entryVisible = ey >= -80 && ey <= DESIGN_HEIGHT + 80;
+    const exitVisible = oy >= 0 && oy <= DESIGN_HEIGHT;
+    const cooling = world.tick < pair.cooldownUntil;
+    if (pair.moveRange > 0 && entryVisible) {
+      const leftX = pair.moveOriginX * SX + halfW;
+      const rightX = (pair.moveOriginX + pair.moveRange) * SX + halfW;
+      ctx.save();
+      ctx.globalAlpha *= 0.24;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 10;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(leftX, ey);
+      ctx.lineTo(rightX, ey);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (entryVisible && exitVisible) {
+      ctx.save();
+      ctx.globalAlpha *= cooling ? 0.2 : 0.45;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.moveTo(ex, ey);
+      ctx.lineTo(ox, oy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    if (entryVisible) {
+      ctx.save();
+      ctx.translate(ex, ey - 6);
+      ctx.globalAlpha *= cooling ? 0.35 : 0.92;
+      ctx.rotate(t * 0.14);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 6;
+      for (let arm = 0; arm < 3; arm++) {
+        const start = arm * (Math.PI * 2 / 3);
+        ctx.beginPath();
+        ctx.arc(0, 0, 18, start, start + Math.PI * 0.48);
+        ctx.stroke();
+      }
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (exitVisible) {
+      ctx.save();
+      ctx.translate(ox, oy - 4);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(-3, -3, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  if (hint) {
+    const x = hint.x * SX;
+    const y = (hint.y - camera) * SY;
+    if (y > 112 && y < DESIGN_HEIGHT - 44) {
+      (_a = art == null ? void 0 : art.panel) == null ? void 0 : _a.call(art, ctx, x - 180, y - 22, 360, 44, "ui_btn_secondary");
+      ctx.save();
+      ctx.fillStyle = INK;
+      ctx.font = "bold 24px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(hint.text, x, y);
+      ctx.restore();
+    }
+  }
+}
+function drawPortalFront(ctx, portals, world, camera, alpha) {
+  const { width, height } = objectBox(0);
+  const halfW = width * SX / 2;
+  const halfH = height * SY / 2;
+  for (const pair of portals.pairs) {
+    if (pair.entry.consumed || pair.exit.consumed) continue;
+    const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
+    const ox = Math.max(36, Math.min(DESIGN_WIDTH - 36, tween(pair.exit.px, pair.exit.x, alpha) * SX + halfW));
+    const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
+    if (ey >= 0 && ey <= DESIGN_HEIGHT && oy < 0) {
+      const bob = Math.sin((world.tick + alpha) * 0.25) * 4;
+      const y = 30 + bob;
+      ctx.save();
+      ctx.fillStyle = PORTAL.colors[pair.color];
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(ox, y - 14);
+      ctx.lineTo(ox - 16, y + 10);
+      ctx.lineTo(ox + 16, y + 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  if (portals.flash) {
+    const flashAlpha = portalFlashAlpha(portals.flash.remaining);
+    if (flashAlpha > 0) {
+      ctx.save();
+      ctx.globalAlpha *= flashAlpha;
+      ctx.fillStyle = PORTAL.colors[portals.flash.color];
+      ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+      ctx.restore();
+    }
+  }
+}
+
 // minigame/src/side3/index.ts
 var version = 1;
+function attach(world, level) {
+  var _a;
+  const data = level.side3;
+  const portals = new PortalController((_a = data == null ? void 0 : data.pairs) != null ? _a : [], world);
+  const hint = level.hint && (data == null ? void 0 : data.hintText) ? { x: level.hint.x, y: level.hint.y, text: data.hintText } : void 0;
+  portals.drawBehind = (ctx, art, w, camera, alpha) => drawPortalBehind(ctx, art, portals, w, camera, alpha, hint);
+  portals.drawFront = (ctx, _art, w, camera, alpha) => drawPortalFront(ctx, portals, w, camera, alpha);
+  world.sideMod = portals;
+}

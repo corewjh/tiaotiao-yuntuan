@@ -13,6 +13,7 @@ export const sideRoot = (chapter: SideChapter) =>
 
 export interface Side3Module {
   readonly version: number;
+  attach?(world: import("../core/types.ts").World, level: SideLevel): void;
 }
 
 export function loadSide3Module(): Side3Module {

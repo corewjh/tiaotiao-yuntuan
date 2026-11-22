@@ -321,9 +321,9 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     const selected = (await loadSideLevels(LOAD_ABORT_MS, chapter))?.find(entry => entry.id === id);
     if (token !== loadToken) return;
     if (!selected) throw new Error("外传关卡加载失败");
-    if (chapter === 3) loadSide3Module();
-    else if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
-    else await art.loadSide1(LOAD_ABORT_MS);
+    const side3Mod = chapter === 3 ? loadSide3Module() : null;
+    if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
+    else if (chapter === 1) await art.loadSide1(LOAD_ABORT_MS);
     if (token !== loadToken) return;
     sideLevel = { ...selected, chapter };
     const character = selection.devCharacter ?? characters.character;
@@ -331,6 +331,7 @@ async function startSideLevel(id: number, chapter: SideChapter) {
       boss: selected.kind === "boss" ? "flip_beast" : undefined, character, session: levelSession,
     }) : createWorld(selected.rows, undefined, chapter === 1 && selected.kind === "boss" ? "thunder_cloud" : null,
       character, levelSession, selected.weather);
+    side3Mod?.attach?.(world, selected);
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
