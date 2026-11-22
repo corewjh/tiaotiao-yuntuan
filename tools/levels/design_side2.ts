@@ -176,6 +176,8 @@ export function buildClimb(stage: number): ClimbPlan {
     bottom = top;
   }
   if (!boss) rows.push([52, goal, OBJECT.finishFlag, 0]);
+  // M3.3e §3: one fixed mid-arena cloud at (52, 60) so all 4 characters can reliably hit Flip Beast in both gravities.
+  if (boss) rows.push([52, 60, OBJECT.platform, 0]);
   rows.sort((a, b) => b[1] - a[1]);
   return { stage: { id: 200 + stage, stage, kind: boss ? "boss" : "climb", rows,
     ...(stage === 1 && { hint: { x: MID, y: spawn - INTRO_HEIGHTS[0] + STEP * 2 } }),

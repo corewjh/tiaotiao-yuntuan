@@ -267,6 +267,62 @@ test("the arena fixes the camera and its mirrored ceiling cloud bounces at 9 wit
   assert.equal(p.vy, -9);
 });
 
+test("M3.3e-3: stage 204 has a fixed arena cloud at (52, 60) from which all 4 characters hit Flip Beast in both gravities, while ground cannot", () => {
+  const fixedCloud = stage.rows.find(row => row[0] === 52 && row[1] === 60 && row[2] === OBJECT.platform && row[3] === 0);
+  assert.ok(fixedCloud, "stage 204 must place its fixed arena cloud at (52, 60)");
+  const cloudH = objectBox(OBJECT.platform).height;
+  const normalOrigin = fixedCloud[1] + PLATFORM_OFFSET + LAND_BASE;
+  const invertedOrigin = fixedCloud[1] + cloudH - PLATFORM_OFFSET - LAND_BASE;
+
+  // Normal gravity (Boss at y=28): floor + double jump cannot hit; fixed cloud hits for all 4 characters.
+  const { boss: normalBoss } = midPatrol();
+  for (const character of Object.values(CHARACTER)) {
+    const fromFloor = Array.from({ length: 45 }, (_, jumpAt) => flight(normalBoss, character, 1, jumpAt));
+    assert.ok(fromFloor.every(({ hit }) => !hit), `char ${character} must not hit normal Boss from floor`);
+    // Flight starting from fixed cloud (52, 60) hits Boss even on ordinary jump (and double jump).
+    const p = spawnPlayer(normalBoss.x, normalOrigin, character);
+    p.flip = new GravityFlip();
+    startBounce(p, "rise");
+    let hit = false;
+    for (let tick = 1; tick <= 20; tick++) {
+      stepPlayer(p, NO_INPUT, tick);
+      if (normalBoss.bodyHit(p)) { hit = true; break; }
+    }
+    assert.ok(hit, `char ${character} must hit normal Boss from fixed cloud (52, 60)`);
+  }
+
+  // Inverted gravity (Boss at y=92.8): floor cannot hit (rising upward); fixed cloud underside hits for all 4 characters.
+  const { boss: invBoss, world: invWorld } = midPatrol();
+  while (invWorld.player.flip!.direction === 1) invBoss.step(invWorld, false);
+  for (let frame = 0; frame < 30; frame++) invBoss.step(invWorld, false);
+  assert.equal(invBoss.y, 92.8);
+  for (const character of Object.values(CHARACTER)) {
+    // From floor (y = floor) under inverted gravity, player falls upward toward Boss — canHitBody is false.
+    const floorP = spawnPlayer(invBoss.x, floor, character);
+    floorP.flip = new GravityFlip();
+    floorP.flip.toggle();
+    floorP.vy = -7;
+    floorP.state = "fall";
+    for (let tick = 1; tick <= 20; tick++) {
+      stepPlayer(floorP, NO_INPUT, tick);
+      assert.equal(invBoss.bodyHit(floorP), false, `char ${character} falling up from floor must not damage inverted Boss`);
+    }
+    // From ceiling rescue without double jump also cannot hit Boss (164 px < 205 px).
+    assert.equal(flight(invBoss, character, -1, 0).hit, false);
+    // From fixed cloud (52, 60) underside, ordinary downward bounce hits Boss for all 4 characters.
+    const cloudP = spawnPlayer(invBoss.x, invertedOrigin, character);
+    cloudP.flip = new GravityFlip();
+    cloudP.flip.toggle();
+    startBounce(cloudP, "rise");
+    let hit = false;
+    for (let tick = 1; tick <= 20; tick++) {
+      stepPlayer(cloudP, NO_INPUT, tick);
+      if (invBoss.bodyHit(cloudP)) { hit = true; break; }
+    }
+    assert.ok(hit, `char ${character} must hit inverted Boss from fixed cloud (52, 60) underside`);
+  }
+});
+
 test("the approach to stage 204 reaches the arena with 120 stars and stays above the inverted death line", () => {
   const { report, minBottomClearance, minDeathClearance } = auditClimb(stage, buildClimb(4));
   assert.equal(report.reachable, 120);
