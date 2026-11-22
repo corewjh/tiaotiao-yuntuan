@@ -123,7 +123,8 @@ test("the app retries Side 2 independently and preserves Side 1, campaign, and c
     await import("../minigame/src/index.ts");
     await flush();
     click(384, 640);
-    click(144, 920);
+    click(140, 838);
+    click(384, 449);
     frame();
     assert.ok(labels.includes("通关 4-3 解锁") && labels.includes("3500 星星立即解锁"));
     click(384, 551);

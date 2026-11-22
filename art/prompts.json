@@ -4754,21 +4754,6 @@
           88
         ],
         "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. A short stack of two large sunny yellow coin discs with one contrasting mint up-chevron on the face of the top circular coin. Simple golden score token, no stars, no numerals, no currency symbol."
-      },
-      "perk_fbShield": {
-        "size": [
-          96,
-          96
-        ],
-        "anchor": [
-          48,
-          48
-        ],
-        "content_size": [
-          88,
-          88
-        ],
-        "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark, centered, transparent background. Use attached art/style/icon_1024.png as drawing style and palette reference. Match its smooth deep navy (#171c44) outline, glossy upper-left glints, ivory cloud white and lavender-blue shadows. Compose a single compact isolated readable game ability icon, large in a square with ample clear margins, designed to remain recognizable at 32 to 40 px. No lettering, digits, logo, badge container, typography, outer glow, drop shadow or scenery. Real transparent alpha outside the icon. Keep details few, outlines confident and hand-drawn casual-game style. A small mint green rounded kite shield with a clear large ivory plus symbol centered on its face. Green palette should clearly differentiate from ice-blue main shield. The plus is a simple pictogram, no other marks."
       }
     }
   },

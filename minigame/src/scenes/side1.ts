@@ -4,6 +4,19 @@ import type { SideChapter } from "../core/sideProgress.ts";
 import type { Artwork } from "../render/artwork.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 
+export interface SideChapterMeta {
+  readonly chapter: SideChapter;
+  readonly title: string;
+  readonly unlockHint: string;
+}
+
+export const SIDE_CHAPTERS: readonly SideChapterMeta[] = [
+  { chapter: 1, title: "外传 1 · 天气", unlockHint: "通关 2-3 解锁" },
+  { chapter: 2, title: "外传 2 · 重力翻转", unlockHint: "通关 4-3 解锁" },
+];
+
+export type SideHubAction = SideChapter | "back";
+
 const LABELS = {
   1: ["雨", "烈日", "风与雷", "雷雨云"],
   2: ["翻转云", "弹簧与消失云", "刺云迷径", "翻云兽"],
@@ -14,6 +27,43 @@ const rowBox = (index: number) => ({ x: 98, y: 284 + 116 * index, w: 572, h: 98 
 
 function inside(x: number, y: number, box: ReturnType<typeof rowBox>) {
   return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+}
+
+export function sideHubActionAt(x: number, y: number): SideHubAction | undefined {
+  if (inside(x, y, BACK)) return "back";
+  return SIDE_CHAPTERS.find((_, i) => inside(x, y, rowBox(i)))?.chapter;
+}
+
+export function drawSideHub(
+  ctx: CanvasRenderingContext2D,
+  art: Artwork,
+  chapterState: (chapter: SideChapter) => { unlocked: boolean; progress: CampaignProgress },
+) {
+  ctx.fillStyle = "rgba(23,28,68,0.50)";
+  ctx.fillRect(-1000, -1000, 2768, 3024);
+  art.panel(ctx, 56, 176, 656, 706);
+  text(ctx, "外传", 384, 231, 43);
+  art.panel(ctx, BACK.x, BACK.y, BACK.w, BACK.h, "ui_btn_secondary");
+  text(ctx, "返回选关", 384, 815, 30);
+  for (const [index, meta] of SIDE_CHAPTERS.entries()) {
+    const { unlocked, progress } = chapterState(meta.chapter);
+    const box = rowBox(index);
+    const cy = box.y + 49;
+    art.panel(ctx, box.x, box.y, box.w, box.h, unlocked ? "ui_btn_primary" : "ui_btn_secondary");
+    if (!unlocked) {
+      art.sprite(ctx, "ui_lock", 136, cy, 32);
+      text(ctx, meta.title, 282, cy, 28);
+      text(ctx, meta.unlockHint, 554, cy, 24, "#495678");
+    } else {
+      const ids = sideStageIds(meta.chapter);
+      const cleared = ids.filter(id => progress[id].cleared).length;
+      const crowns = ids.reduce((sum, id) => sum + progress[id].bestCrowns, 0);
+      text(ctx, meta.title, 250, cy, 28);
+      text(ctx, `已通 ${cleared}/${ids.length}`, 464, cy, 25);
+      art.sprite(ctx, "ui_crown_on", 574, cy, 30);
+      text(ctx, String(crowns), 614, cy, 25);
+    }
+  }
 }
 
 export function sideActionAt(x: number, y: number, unlocked: boolean, chapter: SideChapter = 1) {
@@ -29,7 +79,7 @@ export function drawSideMenu(ctx: CanvasRenderingContext2D, art: Artwork, unlock
   art.panel(ctx, 56, 176, 656, 706);
   text(ctx, chapter === 2 ? "外传 2 · 重力翻转" : "外传 · 天气", 384, 231, 43);
   art.panel(ctx, BACK.x, BACK.y, BACK.w, BACK.h, "ui_btn_secondary");
-  text(ctx, "返回选关", 384, 815, 30);
+  text(ctx, "返回外传", 384, 815, 30);
   if (!unlocked) {
     art.sprite(ctx, "ui_lock", 384, 362, 82);
     text(ctx, chapter === 2 ? "通关 4-3 解锁" : "通关 2-3 解锁", 384, 455, 32);
