@@ -329,6 +329,17 @@
     frames: [flipBody, flipBody, { boxes: [] }],
     groups: { 0: "body" }
   };
+  var ringBody = { boxes: [[[-30, -22, 60, 38]]] };
+  var ringBeast = {
+    actions: {
+      idle: { loop: true, steps: [[0, 1]] },
+      attack: { loop: true, steps: [[1, 1]] },
+      hurt: { loop: true, steps: [[2, 1]] },
+      defeat: { loop: true, steps: [[3, 1]] }
+    },
+    frames: [ringBody, ringBody, { boxes: [] }, { boxes: [] }],
+    groups: { 0: "body" }
+  };
   var BossAnimation = class _BossAnimation {
     constructor(animation, firstAction) {
       this.stepIndex = 0;
@@ -338,7 +349,7 @@
       this.action = firstAction;
     }
     static body(id, action) {
-      const poses = id === "thunder_cloud" ? thunderCloud : id === "flip_beast" ? flipBeast : boss_anim_default.bosses[id];
+      const poses = id === "thunder_cloud" ? thunderCloud : id === "flip_beast" ? flipBeast : id === "ring_beast" ? ringBeast : boss_anim_default.bosses[id];
       return new _BossAnimation(poses, action);
     }
     static lotusVine(action) {
@@ -3333,7 +3344,7 @@
             if (world2.session.bossHp !== null) arena.boss.hp = Math.min(world2.session.bossHp, arena.boss.maxHp);
             arena.phase = "fight";
             arena.frames = 0;
-            if (arena.boss.id === "flip_beast") {
+            if (arena.boss.id === "flip_beast" || arena.boss.id === "ring_beast") {
               world2.camera = world2.previousCamera = world2.cameraTop;
               for (const obj of world2.objects) if (obj.param === MARKER.goal) obj.consumed = true;
             }
@@ -7373,6 +7384,7 @@
         return action === "intro" ? "body_idle" : "body_attack";
       case "gloom_cloud":
       case "flip_beast":
+      case "ring_beast":
       case "thunder_cloud":
         return action;
       case "bubble_whale":
@@ -7482,7 +7494,7 @@
     const x = DESIGN_WIDTH / 2;
     const y = 140;
     const scale = 0.76;
-    const prefix = boss.id === "flip_beast" ? "ui_side2_boss_hp" : "ui_boss_hp";
+    const prefix = boss.id === "flip_beast" ? "ui_side2_boss_hp" : boss.id === "ring_beast" ? "ui_side3_boss_hp" : "ui_boss_hp";
     art2.sprite(ctx2, `${prefix}_track`, x, y, 410 * scale, 125 * scale, boss.flashing);
     art2.sprite(ctx2, `${prefix}_icon`, x - 195 * scale, y, 61 * scale, 45 * scale, boss.flashing);
     if (boss.hp === 0) return;
@@ -7504,6 +7516,7 @@
     gloom_cloud: [60, 0],
     thunder_cloud: [60, 0],
     flip_beast: [120, 0],
+    ring_beast: [120, 0],
     bubble_whale: [120, 0],
     hourglass_camel: [60, 0],
     storm_king: [240, 50]
@@ -10977,7 +10990,7 @@
     return selection.unlockAll || canEnterSide(chapter, progress, sideUnlocked[chapter]);
   }
   async function startSideLevel(id, chapter) {
-    var _a6, _b6, _c;
+    var _a6, _b6, _c, _d, _e;
     if (!sideAccess(chapter) || !sideStageOpen(chapter, id)) return;
     const token = ++loadToken;
     sideHub = false;
@@ -11005,12 +11018,12 @@
       }) : createWorld(
         selected.rows,
         void 0,
-        chapter === 1 && selected.kind === "boss" ? "thunder_cloud" : null,
+        chapter === 3 ? (_d = (_c = side3Mod == null ? void 0 : side3Mod.bossClass) == null ? void 0 : _c.call(side3Mod, selected)) != null ? _d : null : chapter === 1 && selected.kind === "boss" ? "thunder_cloud" : null,
         character,
         levelSession,
         selected.weather
       );
-      (_c = side3Mod == null ? void 0 : side3Mod.attach) == null ? void 0 : _c.call(side3Mod, world, selected);
+      (_e = side3Mod == null ? void 0 : side3Mod.attach) == null ? void 0 : _e.call(side3Mod, world, selected);
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;

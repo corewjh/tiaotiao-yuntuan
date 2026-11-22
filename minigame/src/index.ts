@@ -329,7 +329,9 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     const character = selection.devCharacter ?? characters.character;
     world = chapter === 2 ? createFlipWorld(selected.rows, {
       boss: selected.kind === "boss" ? "flip_beast" : undefined, character, session: levelSession,
-    }) : createWorld(selected.rows, undefined, chapter === 1 && selected.kind === "boss" ? "thunder_cloud" : null,
+    }) : createWorld(selected.rows, undefined,
+      chapter === 3 ? (side3Mod?.bossClass?.(selected) ?? null)
+        : chapter === 1 && selected.kind === "boss" ? "thunder_cloud" : null,
       character, levelSession, selected.weather);
     side3Mod?.attach?.(world, selected);
     world.paused = !visible;

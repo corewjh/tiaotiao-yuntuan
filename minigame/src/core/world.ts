@@ -283,7 +283,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
           if (world.session.bossHp !== null) arena.boss.hp = Math.min(world.session.bossHp, arena.boss.maxHp);
           arena.phase = "fight";
           arena.frames = 0;
-          if (arena.boss.id === "flip_beast") {
+          if (arena.boss.id === "flip_beast" || arena.boss.id === "ring_beast") {
             world.camera = world.previousCamera = world.cameraTop;
             for (const obj of world.objects) if (obj.param === MARKER.goal) obj.consumed = true;
           }

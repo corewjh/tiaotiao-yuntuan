@@ -221,9 +221,9 @@ function buildClimbStage(stage: 1 | 2 | 3): ClimbPlan {
 
 function buildBossStage(): PortalStage {
   // Arena layout for 304 (Boss「门环兽」): short climb + fixed 1-screen arena (goal y = 112).
-  // Phase 1 entry clouds: bottom left, mid, right at y = 96.
-  // Phase 2 entry clouds: inner 3 clouds at y = 84.
-  // Exact Boss patrol height and mechanics will be finalized and verified in Chunk 4.
+  // Phase 1 entry clouds: bottom left, mid, right at y = 112 (param = 0, separate from goal marker).
+  // Phase 2 entry clouds: inner 3 clouds at y = 106 (highest fixed cloud in arena; non-invincible jump+double-jump
+  // head reaches y = 63 original px, safely below Boss body bottom 61 px at patrolY = 18).
   const goalY = 112;
   const rows: number[][] = [];
   const spawnY = goalY + 420;
@@ -244,20 +244,21 @@ function buildBossStage(): PortalStage {
     }
   }
   addCloud(MID, goalY, MARKER.goal);
-  // Boss arena bottom clouds: Phase 1 (left, mid, right) & Phase 2 (inner 3)
+  // Boss arena bottom clouds: Phase 1 (left, mid, right at y=112) & Phase 2 (inner 3 at y=106)
   const p1Coords = [
-    [clamp(Math.round(20 - CLOUD.width / 2), 4, 100), 96],
-    [clamp(Math.round(MID - CLOUD.width / 2), 4, 100), 96],
-    [clamp(Math.round(VIEW - 20 - CLOUD.width / 2), 4, 100), 96],
+    [clamp(Math.round(20 - CLOUD.width / 2), 4, 100), 112],
+    [clamp(Math.round(MID - CLOUD.width / 2), 4, 100), 112],
+    [clamp(Math.round(VIEW - 20 - CLOUD.width / 2), 4, 100), 112],
   ];
   const p2Coords = [
-    [clamp(Math.round(36 - CLOUD.width / 2), 4, 100), 84],
-    [clamp(Math.round(MID - CLOUD.width / 2), 4, 100), 84],
-    [clamp(Math.round(VIEW - 36 - CLOUD.width / 2), 4, 100), 84],
+    [clamp(Math.round(36 - CLOUD.width / 2), 4, 100), 106],
+    [clamp(Math.round(MID - CLOUD.width / 2), 4, 100), 106],
+    [clamp(Math.round(VIEW - 36 - CLOUD.width / 2), 4, 100), 106],
   ];
   for (const [x, cy] of [...p1Coords, ...p2Coords]) rows.push([x, cy, OBJECT.platform, 0]);
   rows.sort((a, b) => b[1] - a[1]);
-  const findRow = (x: number, cy: number) => rows.findIndex(r => r[0] === x && r[1] === cy && r[2] === OBJECT.platform);
+  const findRow = (x: number, cy: number) =>
+    rows.findIndex(r => r[0] === x && r[1] === cy && r[2] === OBJECT.platform && r[3] === 0);
   return {
     id: 304,
     stage: 4,

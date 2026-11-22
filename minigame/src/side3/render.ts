@@ -3,6 +3,7 @@ import { objectBox } from "../core/objects.ts";
 import type { World } from "../core/types.ts";
 import { PORTAL } from "./portal.ts";
 import type { PortalController } from "./portal.ts";
+import type { RingBeast } from "./ringBeast.ts";
 
 const DESIGN_WIDTH = 768;
 const DESIGN_HEIGHT = 1024;
@@ -168,6 +169,57 @@ export function drawPortalFront(
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Boss portal shadow telegraph & shockwave warning
+  const boss = world.arena?.boss;
+  if (boss?.id === "ring_beast" && !boss.exited) {
+    const ringBoss = boss as RingBeast;
+    if (ringBoss.portalTelegraph) {
+      const tele = ringBoss.portalTelegraph;
+      const pulse = 0.25 + 0.35 * (1 - tele.remaining / tele.total);
+      const color = PORTAL.colors[tele.color];
+      const ex = tele.entry.x * SX + halfW;
+      const ey = (tele.entry.y - camera) * SY + halfH;
+      const ox = tele.exitX * SX + halfW;
+      const oy = (tele.exitY - camera) * SY + halfH;
+      ctx.save();
+      ctx.globalAlpha *= pulse;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.ellipse(ex, ey, 36, 16, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(ox, oy, 36, 16, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    if (ringBoss.shockwaveTelegraph) {
+      const sw = ringBoss.shockwaveTelegraph;
+      const bx = tween(boss.px, boss.x, alpha) * SX;
+      const by = (tween(boss.py, boss.y, alpha) - camera) * SY;
+      const ratio = 1 - sw.remaining / sw.total;
+      const radius = 56 + ratio * 38;
+      ctx.save();
+      ctx.globalAlpha *= 0.45 + 0.4 * Math.sin(world.tick * 0.8) ** 2;
+      ctx.strokeStyle = "#ff77c8";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(bx, by, radius, sw.gapAngle + sw.gapHalfAngle, sw.gapAngle - sw.gapHalfAngle + Math.PI * 2);
+      ctx.stroke();
+      // Highlight the lower-semicircle safe gap in cyan
+      ctx.strokeStyle = "#3de0d4";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(bx, by, radius, sw.gapAngle - sw.gapHalfAngle, sw.gapAngle + sw.gapHalfAngle);
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     }
   }
