@@ -79,3 +79,30 @@ export function phaseFlashAlpha(age: number) {
 
 /** Door-shadow telegraph growth 0..1 from the remaining warning ticks. */
 export function telegraphGrowth(remaining: number, total: number) { return smooth(1 - remaining / total); }
+
+// M3.3f §3: Ring Beast's three role rings (canvas only, no textures).
+export const RING_FX = {
+  radius: 30,            // px, entry ring
+  innerSpin: 0.12,       // rad per tick, inner pattern (cooling turns at 40%)
+  burstTicks: 12,        // exit-cloud appear / vanish light-dot burst
+  burstDots: 10,         // ≤ 2 bursts at once → ≤ 20 dots
+  burstReach: 46,        // px
+} as const;
+
+/** Washed-out but still light version of a ring colour for the shared cooldown (no darkening). */
+export function softenColor(hex: string, amount = 0.62) {
+  const n = parseInt(hex.slice(1), 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const light = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  const gray = light + (255 - light) * 0.25; // keep the gray bright
+  const out = rgb.map(c => Math.round(c + (gray - c) * amount));
+  return `rgb(${out[0]}, ${out[1]}, ${out[2]})`;
+}
+
+/** 0..1 breathing of the upward exit target ring. */
+export function exitBreath(t: number) { return 0.5 + 0.5 * Math.sin(t * 0.22); }
+
+/** Light-dot burst: progress 0..1 for an age in ticks, or -1 when inactive. */
+export function ringBurstProgress(age: number) {
+  return age < 0 || age >= RING_FX.burstTicks ? -1 : age / RING_FX.burstTicks;
+}
