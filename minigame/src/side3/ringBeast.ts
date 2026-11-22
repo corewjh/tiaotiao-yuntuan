@@ -1,17 +1,15 @@
 import { DIFFICULTY, OBJECT, ORIGINAL_WIDTH, PLAYER_BOX_PIXELS, VIEW } from "../core/constants.ts";
-import { BOSS_PIXELS_X, registerBossPoses } from "../core/boss/animation.ts";
+import { registerBossPoses } from "../core/boss/animation.ts";
 import type { AnimationData } from "../core/boss/animation.ts";
 import { HorizontalBoss } from "../core/boss/horizontalBoss.ts";
 import { LIGHTNING_RADIUS, LIGHTNING_SPEED, Projectile } from "../core/boss/projectile.ts";
 import { createObject, objectBox } from "../core/objects.ts";
 import { seededRandom } from "../core/seededRandom.ts";
 import type { Difficulty, StageObject, World } from "../core/types.ts";
-import { dropBossStars } from "../sideBossStars.ts";
 import { movingPortalPeriod, PORTAL, PortalController } from "./portal.ts";
 import type { PortalColor } from "./portal.ts";
 
 const CLOUD = objectBox(OBJECT.platform);
-const STAR = objectBox(OBJECT.medal);
 const PLAYER_WIDTH = Math.ceil(PLAYER_BOX_PIXELS.fall[0][0] * VIEW / ORIGINAL_WIDTH); // 16
 
 // [本作] GAME_RULES §17 / DEV_SPEC M3.3 §5. All numbers TODO(verify).
@@ -27,7 +25,6 @@ export const RING_BEAST = {
   shotSpeed: LIGHTNING_SPEED * 0.7,
   shotCharge: 18,
   shotMouth: 12,
-  stageStars: 14,
   grace: 30,
   phase3MoveRange: 32,     // ~2 player widths
   exitBlockRadius: PLAYER_WIDTH, // 1 player width
@@ -41,12 +38,6 @@ export const RING_BEAST = {
     gapMaxAngle: Math.PI * 0.78,
   },
 } as const;
-
-// Fixed centered patterns, visited from the middle out. Later rows supply alternate slots
-// when a surviving ring crosses the pattern at the start of a phase.
-const ARENA_STAR_PATTERNS = [[78, 88, 68, 98, 58], [68, 98, 78, 88, 58], [58, 83, 78, 98, 68]]
-  .map(rows => rows.flatMap(y => [57, 71, 44, 84, 31, 97, 18, 110].map(x => ({ x, y }))));
-const STAR_PATH_CLEARANCE = Math.ceil(LIGHTNING_RADIUS / BOSS_PIXELS_X) + 1;
 
 export interface BossEntryConfig {
   readonly phase1: readonly number[];
@@ -75,22 +66,12 @@ class RingShot extends Projectile {
   readonly kind = "ring";
   readonly frame = 0;
   protected readonly radius = LIGHTNING_RADIUS;
-  private readonly headingX: number;
-  private readonly headingY: number;
 
   constructor(x: number, y: number, angle: number, speed: number, difficulty: Difficulty) {
     super(x, y, difficulty);
-    this.headingX = Math.cos(angle);
-    this.headingY = Math.sin(angle);
     const scaled = speed * DIFFICULTY[difficulty].projectileSpeed;
     const dist = VIEW * 2;
-    this.motion.aim(x + this.headingX * dist, y + this.headingY * dist, scaled);
-  }
-
-  crossesStarSlot(x: number, y: number) {
-    const dx = x - this.x, dy = y - this.y;
-    return dx * this.headingX + dy * this.headingY >= -STAR_PATH_CLEARANCE
-      && Math.abs(dx * this.headingY - dy * this.headingX) <= STAR_PATH_CLEARANCE;
+    this.motion.aim(x + Math.cos(angle) * dist, y + Math.sin(angle) * dist, scaled);
   }
 
   protected update() {
@@ -140,7 +121,6 @@ export class RingBeast extends HorizontalBoss {
   override readonly framesByAction = true;
   override readonly arenaFocus = [120, 0] as const;
   private activePhase: 0 | 1 | 2 | 3 = 1;
-  private stockedPhase = 0;
   private phaseTicks = 0;
   private grace = 0;
   private portalCycleIndex = 0;
@@ -224,17 +204,6 @@ export class RingBeast extends HorizontalBoss {
     else this.play("idle");
   }
 
-  private stockArenaStars(world: World) {
-    if (this.activePhase <= this.stockedPhase) return;
-    this.stockedPhase = this.activePhase;
-    let placed = 0;
-    for (const { x, y } of ARENA_STAR_PATTERNS[this.activePhase - 1]) {
-      if (this.projectiles.some(shot => shot instanceof RingShot && shot.crossesStarSlot(x, y))) continue;
-      world.objects.push(createObject(x - STAR.width / 2, y - STAR.height / 2, OBJECT.medal, 0));
-      if (++placed === RING_BEAST.stageStars) break;
-    }
-  }
-
   private pickEntryCloud(world: World): StageObject | null {
     const pickFrom = (indices: readonly number[]) =>
       indices.map(i => world.objects[i]).filter((o): o is StageObject => !!o && !o.consumed);
@@ -305,9 +274,8 @@ export class RingBeast extends HorizontalBoss {
     }
   }
 
-  protected update(world: World, fighting = false) {
+  protected update(world: World) {
     this.syncPhase(world);
-    if (fighting) this.stockArenaStars(world);
     this.updateProjectiles(world);
     super.update(world);
 
@@ -379,9 +347,7 @@ export class RingBeast extends HorizontalBoss {
   }
 
   protected onHit(world: World) {
-    dropBossStars(world, this.x, this.y);
     this.syncPhase(world);
-    this.stockArenaStars(world);
   }
 
   protected updateDefeat(world: World, age: number) {

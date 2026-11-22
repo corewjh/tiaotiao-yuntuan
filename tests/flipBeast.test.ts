@@ -267,9 +267,9 @@ test("the arena fixes the camera and its mirrored ceiling cloud bounces at 9 wit
   assert.equal(p.vy, -9);
 });
 
-test("the approach to stage 204 reaches the arena with 100 stars and stays above the inverted death line", () => {
+test("the approach to stage 204 reaches the arena with 120 stars and stays above the inverted death line", () => {
   const { report, minBottomClearance, minDeathClearance } = auditClimb(stage, buildClimb(4));
-  assert.equal(report.reachable, 100);
+  assert.equal(report.reachable, 120);
   assert.ok(report.goalReachable && minBottomClearance >= 0 && minDeathClearance >= 0);
   assert.ok(stage.rows.some(row => row[3] === MARKER.upperCheckpoint));
 });

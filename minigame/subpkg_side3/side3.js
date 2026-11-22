@@ -40,7 +40,6 @@ __export(index_exports, {
 module.exports = __toCommonJS(index_exports);
 
 // minigame/src/core/constants.ts
-var TICK_MS = 60;
 var VIEW = 128;
 var ORIGINAL_WIDTH = 240;
 var ORIGINAL_HEIGHT = 320;
@@ -285,52 +284,6 @@ function advanceObject(obj, camera, bottomMargin = 0, restingY = obj.y) {
   obj.x += step;
   if (patrolX > Math.max(obj.param, obj.startX)) obj.direction = -1;
   else if (patrolX < Math.min(obj.param, obj.startX)) obj.direction = 1;
-}
-
-// minigame/src/sideBossStars.ts
-var STAR = objectBox(OBJECT.medal);
-var LIFETIME = 3e3 / TICK_MS;
-var SPREAD_TICKS = 12;
-var SPREAD_SPEED = 0.75;
-var FALL_SPEED = 0.5;
-var activeDrops = /* @__PURE__ */ new WeakMap();
-function dropBossStars(world, x, y) {
-  let state = activeDrops.get(world);
-  if ((state == null ? void 0 : state.objects) !== world.objects) {
-    state = { objects: world.objects, drops: [] };
-    activeDrops.set(world, state);
-  }
-  for (let offset = -2; offset <= 2; offset++) {
-    const star = createObject(x - STAR.width / 2, y - STAR.height / 2, OBJECT.medal, 0);
-    world.objects.push(star);
-    state.drops.push({ star, spawnedAt: world.tick, vx: offset * SPREAD_SPEED });
-  }
-}
-function stepBossStars(world) {
-  const state = activeDrops.get(world);
-  if (!state) return;
-  if (state.objects !== world.objects) {
-    activeDrops.delete(world);
-    return;
-  }
-  for (let i = state.drops.length - 1; i >= 0; i--) {
-    const { star, spawnedAt, vx } = state.drops[i];
-    const age = world.tick - spawnedAt;
-    if (star.consumed || age >= LIFETIME) {
-      star.consumed = true;
-      state.drops.splice(i, 1);
-      continue;
-    }
-    if (age <= SPREAD_TICKS) star.x = Math.max(0, Math.min(VIEW - STAR.width, star.x + vx));
-    star.y += FALL_SPEED;
-  }
-}
-function attachBossStarDrops(mod) {
-  const stepBefore = mod.stepBefore;
-  mod.stepBefore = function(world) {
-    stepBefore == null ? void 0 : stepBefore.call(this, world);
-    stepBossStars(world);
-  };
 }
 
 // minigame/src/core/runModifiers.ts
@@ -1607,7 +1560,6 @@ function seededRandom(seed, salt = 0) {
 
 // minigame/src/side3/ringBeast.ts
 var CLOUD = objectBox(OBJECT.platform);
-var STAR2 = objectBox(OBJECT.medal);
 var PLAYER_WIDTH = Math.ceil(PLAYER_BOX_PIXELS.fall[0][0] * VIEW / ORIGINAL_WIDTH);
 var RING_BEAST = {
   patrolY: 18,
@@ -1623,7 +1575,6 @@ var RING_BEAST = {
   shotSpeed: LIGHTNING_SPEED * 0.7,
   shotCharge: 18,
   shotMouth: 12,
-  stageStars: 14,
   grace: 30,
   phase3MoveRange: 32,
   // ~2 player widths
@@ -1641,23 +1592,15 @@ var RING_BEAST = {
     gapMaxAngle: Math.PI * 0.78
   }
 };
-var ARENA_STAR_PATTERNS = [[78, 88, 68, 98, 58], [68, 98, 78, 88, 58], [58, 83, 78, 98, 68]].map((rows) => rows.flatMap((y) => [57, 71, 44, 84, 31, 97, 18, 110].map((x) => ({ x, y }))));
-var STAR_PATH_CLEARANCE = Math.ceil(LIGHTNING_RADIUS / BOSS_PIXELS_X) + 1;
 var RingShot = class extends Projectile {
   constructor(x, y, angle2, speed, difficulty) {
     super(x, y, difficulty);
     this.kind = "ring";
     this.frame = 0;
     this.radius = LIGHTNING_RADIUS;
-    this.headingX = Math.cos(angle2);
-    this.headingY = Math.sin(angle2);
     const scaled = speed * DIFFICULTY[difficulty].projectileSpeed;
     const dist = VIEW * 2;
-    this.motion.aim(x + this.headingX * dist, y + this.headingY * dist, scaled);
-  }
-  crossesStarSlot(x, y) {
-    const dx = x - this.x, dy = y - this.y;
-    return dx * this.headingX + dy * this.headingY >= -STAR_PATH_CLEARANCE && Math.abs(dx * this.headingY - dy * this.headingX) <= STAR_PATH_CLEARANCE;
+    this.motion.aim(x + Math.cos(angle2) * dist, y + Math.sin(angle2) * dist, scaled);
   }
   update() {
     if (this.motion.step()) return true;
@@ -1701,7 +1644,6 @@ var RingBeast = class extends HorizontalBoss {
     this.framesByAction = true;
     this.arenaFocus = [120, 0];
     this.activePhase = 1;
-    this.stockedPhase = 0;
     this.phaseTicks = 0;
     this.grace = 0;
     this.portalCycleIndex = 0;
@@ -1770,16 +1712,6 @@ var RingBeast = class extends HorizontalBoss {
     if (phase === 0) this.play("defeat");
     else this.play("idle");
   }
-  stockArenaStars(world) {
-    if (this.activePhase <= this.stockedPhase) return;
-    this.stockedPhase = this.activePhase;
-    let placed = 0;
-    for (const { x, y } of ARENA_STAR_PATTERNS[this.activePhase - 1]) {
-      if (this.projectiles.some((shot) => shot instanceof RingShot && shot.crossesStarSlot(x, y))) continue;
-      world.objects.push(createObject(x - STAR2.width / 2, y - STAR2.height / 2, OBJECT.medal, 0));
-      if (++placed === RING_BEAST.stageStars) break;
-    }
-  }
   pickEntryCloud(world) {
     const pickFrom = (indices) => indices.map((i) => world.objects[i]).filter((o) => !!o && !o.consumed);
     const p1 = pickFrom(this.entryConfig.phase1);
@@ -1841,10 +1773,9 @@ var RingBeast = class extends HorizontalBoss {
       this.projectiles.push(new RingShot(this.x, this.y, angle2, RING_BEAST.shockwave.speed, this.difficulty));
     }
   }
-  update(world, fighting = false) {
+  update(world) {
     var _a;
     this.syncPhase(world);
-    if (fighting) this.stockArenaStars(world);
     this.updateProjectiles(world);
     super.update(world);
     if (this.activePortal) {
@@ -1900,9 +1831,7 @@ var RingBeast = class extends HorizontalBoss {
     }
   }
   onHit(world) {
-    dropBossStars(world, this.x, this.y);
     this.syncPhase(world);
-    this.stockArenaStars(world);
   }
   updateDefeat(world, age) {
     this.syncPhase(world);
@@ -1938,6 +1867,5 @@ function attach(world, level) {
   const hint = level.hint && (data == null ? void 0 : data.hintText) ? { x: level.hint.x, y: level.hint.y, text: data.hintText } : void 0;
   portals.drawBehind = (ctx, art, w, camera, alpha) => drawPortalBehind(ctx, art, portals, w, camera, alpha, hint, fx);
   portals.drawFront = (ctx, _art, w, camera, alpha) => drawPortalFront(ctx, portals, w, camera, alpha, fx);
-  if (level.kind === "boss") attachBossStarDrops(portals);
   world.sideMod = portals;
 }

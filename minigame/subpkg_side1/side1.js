@@ -30,7 +30,6 @@ __export(index_exports, {
 module.exports = __toCommonJS(index_exports);
 
 // minigame/src/core/constants.ts
-var TICK_MS = 60;
 var VIEW = 128;
 var ORIGINAL_WIDTH = 240;
 var ORIGINAL_HEIGHT = 320;
@@ -516,6 +515,48 @@ function create(images) {
   };
 }
 
+// minigame/src/side1/wind.ts
+function drawWind(ctx, images, tick, width, height) {
+  const { interval, warningTicks, duration } = WEATHER.wind;
+  const cycle = Math.floor((tick + warningTicks) / interval);
+  const age = tick - cycle * interval;
+  if (cycle < 1 || age >= duration + 20) return;
+  const warning = age < 0;
+  const fade = warning ? 1 + age / warningTicks : Math.min(1, (duration + 20 - age) / 20);
+  if (fade <= 0) return;
+  const eased = fade * fade * (3 - 2 * fade);
+  ctx.save();
+  const opacity = ctx.globalAlpha;
+  if (cycle % 2 === 0) {
+    ctx.translate(width, 0);
+    ctx.scale(-1, 1);
+  }
+  for (let layer = 0; layer < (warning ? 1 : 2); layer++) {
+    const band = images[layer];
+    const travel = width + band.width;
+    ctx.globalAlpha = opacity * eased * (layer ? 0.74 : 0.46);
+    for (let i = 0; i < 4; i++) {
+      const offset = (i * 233 + (age + warningTicks) * (layer ? 24 : 12)) % travel;
+      const x = offset * (warning ? fade : 1) - band.width;
+      ctx.drawImage(band, x, height * (0.08 + 0.23 * i + layer * 0.09));
+    }
+  }
+  if (!warning) {
+    ctx.globalAlpha = opacity * eased * 0.85;
+    for (let i = 0; i < 8; i++) {
+      const item = images[2 + i % 3];
+      const x = (i * 173 + age * (16 + i % 5)) % (width + 64) - 32;
+      const y = height * (i + 0.6) / 8 + 15 * Math.sin(age / 9 + i);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(i + age * (i % 2 ? 0.06 : -0.045));
+      ctx.drawImage(item, -item.width / 2, -item.height / 2);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
 // minigame/src/core/objects.ts
 var isPlatform = (type) => type >= OBJECT.platform && type <= OBJECT.spring || type === OBJECT.thinCloud || type === OBJECT.flipCloud;
 var isEnemy = (type) => type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy;
@@ -586,94 +627,6 @@ function advanceObject(obj, camera, bottomMargin = 0, restingY = obj.y) {
   obj.x += step;
   if (patrolX > Math.max(obj.param, obj.startX)) obj.direction = -1;
   else if (patrolX < Math.min(obj.param, obj.startX)) obj.direction = 1;
-}
-
-// minigame/src/sideBossStars.ts
-var STAR = objectBox(OBJECT.medal);
-var LIFETIME = 3e3 / TICK_MS;
-var SPREAD_TICKS = 12;
-var SPREAD_SPEED = 0.75;
-var FALL_SPEED = 0.5;
-var activeDrops = /* @__PURE__ */ new WeakMap();
-function dropBossStars(world, x, y) {
-  let state = activeDrops.get(world);
-  if ((state == null ? void 0 : state.objects) !== world.objects) {
-    state = { objects: world.objects, drops: [] };
-    activeDrops.set(world, state);
-  }
-  for (let offset = -2; offset <= 2; offset++) {
-    const star = createObject(x - STAR.width / 2, y - STAR.height / 2, OBJECT.medal, 0);
-    world.objects.push(star);
-    state.drops.push({ star, spawnedAt: world.tick, vx: offset * SPREAD_SPEED });
-  }
-}
-function stepBossStars(world) {
-  const state = activeDrops.get(world);
-  if (!state) return;
-  if (state.objects !== world.objects) {
-    activeDrops.delete(world);
-    return;
-  }
-  for (let i = state.drops.length - 1; i >= 0; i--) {
-    const { star, spawnedAt, vx } = state.drops[i];
-    const age = world.tick - spawnedAt;
-    if (star.consumed || age >= LIFETIME) {
-      star.consumed = true;
-      state.drops.splice(i, 1);
-      continue;
-    }
-    if (age <= SPREAD_TICKS) star.x = Math.max(0, Math.min(VIEW - STAR.width, star.x + vx));
-    star.y += FALL_SPEED;
-  }
-}
-function attachBossStarDrops(mod) {
-  const stepBefore = mod.stepBefore;
-  mod.stepBefore = function(world) {
-    stepBefore == null ? void 0 : stepBefore.call(this, world);
-    stepBossStars(world);
-  };
-}
-
-// minigame/src/side1/wind.ts
-function drawWind(ctx, images, tick, width, height) {
-  const { interval, warningTicks, duration } = WEATHER.wind;
-  const cycle = Math.floor((tick + warningTicks) / interval);
-  const age = tick - cycle * interval;
-  if (cycle < 1 || age >= duration + 20) return;
-  const warning = age < 0;
-  const fade = warning ? 1 + age / warningTicks : Math.min(1, (duration + 20 - age) / 20);
-  if (fade <= 0) return;
-  const eased = fade * fade * (3 - 2 * fade);
-  ctx.save();
-  const opacity = ctx.globalAlpha;
-  if (cycle % 2 === 0) {
-    ctx.translate(width, 0);
-    ctx.scale(-1, 1);
-  }
-  for (let layer = 0; layer < (warning ? 1 : 2); layer++) {
-    const band = images[layer];
-    const travel = width + band.width;
-    ctx.globalAlpha = opacity * eased * (layer ? 0.74 : 0.46);
-    for (let i = 0; i < 4; i++) {
-      const offset = (i * 233 + (age + warningTicks) * (layer ? 24 : 12)) % travel;
-      const x = offset * (warning ? fade : 1) - band.width;
-      ctx.drawImage(band, x, height * (0.08 + 0.23 * i + layer * 0.09));
-    }
-  }
-  if (!warning) {
-    ctx.globalAlpha = opacity * eased * 0.85;
-    for (let i = 0; i < 8; i++) {
-      const item = images[2 + i % 3];
-      const x = (i * 173 + age * (16 + i % 5)) % (width + 64) - 32;
-      const y = height * (i + 0.6) / 8 + 15 * Math.sin(age / 9 + i);
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(i + age * (i % 2 ? 0.06 : -0.045));
-      ctx.drawImage(item, -item.width / 2, -item.height / 2);
-      ctx.restore();
-    }
-  }
-  ctx.restore();
 }
 
 // data/boss_anim.json
@@ -1600,7 +1553,6 @@ var ThunderCloud = class extends HorizontalBoss {
     return true;
   }
   onHit(world) {
-    dropBossStars(world, this.x, this.y);
     this.syncWeather(world);
   }
   updateDefeat(world, age) {
@@ -1807,7 +1759,5 @@ function bossClass(level) {
 }
 function attach(world, level) {
   if (level.weather) world.weather = new Weather(level.weather);
-  const hooks = weatherHooks(world, () => fx);
-  if (level.kind === "boss") attachBossStarDrops(hooks);
-  world.sideMod = hooks;
+  world.sideMod = weatherHooks(world, () => fx);
 }

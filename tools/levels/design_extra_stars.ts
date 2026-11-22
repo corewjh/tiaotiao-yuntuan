@@ -87,7 +87,7 @@ export function stripOverlay(input: { levels: Level[] }): Level[] {
 }
 
 export function designLevelStars(level: StarLevel, spacing: number, audit = auditLevel,
-                                 routeCandidates: readonly Row[] = []): Edit {
+                                 routeCandidates: readonly Row[] = [], minReachable = 100): Edit {
   const { id } = level;
   const before = audit(level);
   const edit: Edit = { add: [], move: [], columns: [], before: summary(before) };
@@ -160,7 +160,7 @@ export function designLevelStars(level: StarLevel, spacing: number, audit = audi
     edit.move.push({ from: [...original], to: replacement }); working[working.indexOf(original)] = replacement;
   }
   let report = audit({ ...level, rows: working });
-  if (report.reachable < 100) {
+  if (report.reachable < minReachable) {
     const candidates = routeCandidates.filter(row => row[1] > goal + spacing && clearSpot(row, working));
     const platforms = level.rows.map((row, index) => ({ row, index }))
       .filter(item => before.platforms.includes(item.index) && item.row[2] === OBJECT.platform)
@@ -174,13 +174,13 @@ export function designLevelStars(level: StarLevel, spacing: number, audit = audi
     const pool = audit({ ...level, rows: [...working, ...candidates] });
     const eligible = new Set(pool.stars.filter(star => star.modes.length).map(star => `${star.x},${star.y}`));
     for (const row of candidates) {
-      if (report.reachable >= 100) break;
+      if (report.reachable >= minReachable) break;
       if (!eligible.has(`${row[0]},${row[1]}`) || !clearSpot(row, working)) continue;
       edit.add.push(row); working.push(row); report.reachable++;
     }
   }
   report = audit({ ...level, rows: working });
-  if (report.reachable < 100 || report.unreachable.length) throw new Error(`Level ${id}: final ${report.reachable}/${report.total}, unreachable ${report.unreachable}`);
+  if (report.reachable < minReachable || report.unreachable.length) throw new Error(`Level ${id}: final ${report.reachable}/${report.total}, unreachable ${report.unreachable}`);
   edit.after = summary(report);
   return edit;
 }

@@ -29,7 +29,6 @@ __export(index_exports, {
 module.exports = __toCommonJS(index_exports);
 
 // minigame/src/core/constants.ts
-var TICK_MS = 60;
 var VIEW = 128;
 var ORIGINAL_WIDTH = 240;
 var ORIGINAL_HEIGHT = 320;
@@ -499,124 +498,6 @@ function create(images) {
   };
 }
 
-// minigame/src/core/objects.ts
-var isPlatform = (type) => type >= OBJECT.platform && type <= OBJECT.spring || type === OBJECT.thinCloud || type === OBJECT.flipCloud;
-var isEnemy = (type) => type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy;
-function objectBox(type) {
-  const [width, height] = OBJECT_BOX_PIXELS[type];
-  return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
-}
-function objectBounds(obj, scale = 1) {
-  const size = objectBox(obj.type);
-  const width = size.width * scale;
-  const height = size.height * scale;
-  return { width, height, left: obj.x + (size.width - width) / 2, top: obj.y + (size.height - height) / 2 };
-}
-function createObject(x, y, type, param) {
-  return {
-    x,
-    y,
-    px: x,
-    py: y,
-    type,
-    param,
-    startX: x,
-    direction: param > x ? 1 : -1,
-    age: 0,
-    vanish: 0,
-    sink: 0,
-    breaks: 0,
-    pressed: 0,
-    used: false,
-    consumed: false,
-    curseLocked: false,
-    flagRaisedAt: null,
-    hit: null
-  };
-}
-function advanceObject(obj, camera, bottomMargin = 0, restingY = obj.y) {
-  var _a;
-  obj.px = obj.x;
-  obj.py = obj.y;
-  if (obj.consumed) return;
-  if (obj.flipVanish !== void 0 && --obj.flipVanish === 0) {
-    obj.consumed = true;
-    return;
-  }
-  if (obj.breaks > 0 && --obj.breaks === 0) obj.consumed = true;
-  if (obj.vanish > 0) obj.vanish--;
-  if (obj.sink > 0) obj.sink--;
-  if (obj.pressed > 0) obj.pressed--;
-  const screenY2 = Math.floor(restingY * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
-  if (screenY2 > ORIGINAL_HEIGHT + bottomMargin * ORIGINAL_HEIGHT / VIEW) {
-    obj.consumed = true;
-    return;
-  }
-  if (obj.type === OBJECT.checkpointFlag) return;
-  if (obj.hit) {
-    obj.x += obj.hit.vx;
-    obj.y += obj.hit.vy;
-    obj.hit.vy += ENEMY_HIT_GRAVITY;
-    obj.hit.age++;
-    return;
-  }
-  if (screenY2 < -OBJECT_BOX_PIXELS[obj.type][1] - PATROL_ABOVE_PX) return;
-  obj.age++;
-  if (obj.param <= 0 || !isPlatform(obj.type) && !isEnemy(obj.type)) return;
-  const step = obj.direction * PATROL_SPEED;
-  const patrolX = ((_a = obj.patrolX) != null ? _a : obj.x) + step;
-  if (obj.patrolX !== void 0) obj.patrolX = patrolX;
-  obj.x += step;
-  if (patrolX > Math.max(obj.param, obj.startX)) obj.direction = -1;
-  else if (patrolX < Math.min(obj.param, obj.startX)) obj.direction = 1;
-}
-
-// minigame/src/sideBossStars.ts
-var STAR = objectBox(OBJECT.medal);
-var LIFETIME = 3e3 / TICK_MS;
-var SPREAD_TICKS = 12;
-var SPREAD_SPEED = 0.75;
-var FALL_SPEED = 0.5;
-var activeDrops = /* @__PURE__ */ new WeakMap();
-function dropBossStars(world, x, y) {
-  let state = activeDrops.get(world);
-  if ((state == null ? void 0 : state.objects) !== world.objects) {
-    state = { objects: world.objects, drops: [] };
-    activeDrops.set(world, state);
-  }
-  for (let offset = -2; offset <= 2; offset++) {
-    const star = createObject(x - STAR.width / 2, y - STAR.height / 2, OBJECT.medal, 0);
-    world.objects.push(star);
-    state.drops.push({ star, spawnedAt: world.tick, vx: offset * SPREAD_SPEED });
-  }
-}
-function stepBossStars(world) {
-  const state = activeDrops.get(world);
-  if (!state) return;
-  if (state.objects !== world.objects) {
-    activeDrops.delete(world);
-    return;
-  }
-  for (let i = state.drops.length - 1; i >= 0; i--) {
-    const { star, spawnedAt, vx } = state.drops[i];
-    const age = world.tick - spawnedAt;
-    if (star.consumed || age >= LIFETIME) {
-      star.consumed = true;
-      state.drops.splice(i, 1);
-      continue;
-    }
-    if (age <= SPREAD_TICKS) star.x = Math.max(0, Math.min(VIEW - STAR.width, star.x + vx));
-    star.y += FALL_SPEED;
-  }
-}
-function attachBossStarDrops(mod) {
-  const stepBefore = mod.stepBefore;
-  mod.stepBefore = function(world) {
-    stepBefore == null ? void 0 : stepBefore.call(this, world);
-    stepBossStars(world);
-  };
-}
-
 // minigame/src/core/runModifiers.ts
 var { cards } = PERKS;
 var DEFAULT_RUN_MODIFIERS = Object.freeze({
@@ -824,6 +705,78 @@ function scatterMedals(world, count) {
     const c = y * SCATTER.precision - a * x ** 2 - b * x;
     return { x, y, px: x, py: y, sampleX: x, speed, direction: int(0, 1) ? 1 : -1, a, b, c };
   });
+}
+
+// minigame/src/core/objects.ts
+var isPlatform = (type) => type >= OBJECT.platform && type <= OBJECT.spring || type === OBJECT.thinCloud || type === OBJECT.flipCloud;
+var isEnemy = (type) => type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy;
+function objectBox(type) {
+  const [width, height] = OBJECT_BOX_PIXELS[type];
+  return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
+}
+function objectBounds(obj, scale = 1) {
+  const size = objectBox(obj.type);
+  const width = size.width * scale;
+  const height = size.height * scale;
+  return { width, height, left: obj.x + (size.width - width) / 2, top: obj.y + (size.height - height) / 2 };
+}
+function createObject(x, y, type, param) {
+  return {
+    x,
+    y,
+    px: x,
+    py: y,
+    type,
+    param,
+    startX: x,
+    direction: param > x ? 1 : -1,
+    age: 0,
+    vanish: 0,
+    sink: 0,
+    breaks: 0,
+    pressed: 0,
+    used: false,
+    consumed: false,
+    curseLocked: false,
+    flagRaisedAt: null,
+    hit: null
+  };
+}
+function advanceObject(obj, camera, bottomMargin = 0, restingY = obj.y) {
+  var _a;
+  obj.px = obj.x;
+  obj.py = obj.y;
+  if (obj.consumed) return;
+  if (obj.flipVanish !== void 0 && --obj.flipVanish === 0) {
+    obj.consumed = true;
+    return;
+  }
+  if (obj.breaks > 0 && --obj.breaks === 0) obj.consumed = true;
+  if (obj.vanish > 0) obj.vanish--;
+  if (obj.sink > 0) obj.sink--;
+  if (obj.pressed > 0) obj.pressed--;
+  const screenY2 = Math.floor(restingY * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
+  if (screenY2 > ORIGINAL_HEIGHT + bottomMargin * ORIGINAL_HEIGHT / VIEW) {
+    obj.consumed = true;
+    return;
+  }
+  if (obj.type === OBJECT.checkpointFlag) return;
+  if (obj.hit) {
+    obj.x += obj.hit.vx;
+    obj.y += obj.hit.vy;
+    obj.hit.vy += ENEMY_HIT_GRAVITY;
+    obj.hit.age++;
+    return;
+  }
+  if (screenY2 < -OBJECT_BOX_PIXELS[obj.type][1] - PATROL_ABOVE_PX) return;
+  obj.age++;
+  if (obj.param <= 0 || !isPlatform(obj.type) && !isEnemy(obj.type)) return;
+  const step = obj.direction * PATROL_SPEED;
+  const patrolX = ((_a = obj.patrolX) != null ? _a : obj.x) + step;
+  if (obj.patrolX !== void 0) obj.patrolX = patrolX;
+  obj.x += step;
+  if (patrolX > Math.max(obj.param, obj.startX)) obj.direction = -1;
+  else if (patrolX < Math.min(obj.param, obj.startX)) obj.direction = 1;
 }
 
 // minigame/src/core/score.ts
@@ -1405,7 +1358,6 @@ var FlipBeast = class extends HorizontalBoss {
     }
   }
   onHit(world) {
-    dropBossStars(world, this.x, this.y);
     this.syncPhase(world);
   }
   updateDefeat(world, age) {
@@ -1544,10 +1496,8 @@ function create2(images) {
 function bossClass(level) {
   return level.kind === "boss" ? FlipBeast : null;
 }
-function attach(world, level) {
+function attach(world, _level) {
   world.player.flip = new GravityFlip();
   const climb = createFlipClimbMod();
-  const hooks = { ...climb, ...flipHooks(world, () => fx, () => climb.getHover()) };
-  if (level.kind === "boss") attachBossStarDrops(hooks);
-  world.sideMod = hooks;
+  world.sideMod = { ...climb, ...flipHooks(world, () => fx, () => climb.getHover()) };
 }

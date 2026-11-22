@@ -233,47 +233,95 @@ export function buildClimbStage(stage: 1 | 2 | 3): ClimbPlan {
   return { stage: stageObj, rawPairs, waypoints };
 }
 
-function buildBossStage(): PortalStage {
-  // Arena layout for 304 (Boss「门环兽」): short climb + fixed 1-screen arena (goal y = 112).
-  // Phase 1 entry clouds: bottom left, mid, right at y = 112 (param = 0, separate from goal marker).
-  // Phase 2 entry clouds: inner 3 clouds at y = 106 (highest fixed cloud in arena; non-invincible jump+double-jump
-  // head reaches y = 63 original px, safely below Boss body bottom 61 px at patrolY = 18).
+const BOSS_P1_COORDS = [
+  [clamp(Math.round(20 - CLOUD.width / 2), 4, 100), 112],
+  [clamp(Math.round(MID - CLOUD.width / 2), 4, 100), 112],
+  [clamp(Math.round(VIEW - 20 - CLOUD.width / 2), 4, 100), 112],
+] as const;
+const BOSS_P2_COORDS = [
+  [clamp(Math.round(36 - CLOUD.width / 2), 4, 100), 106],
+  [clamp(Math.round(MID - CLOUD.width / 2), 4, 100), 106],
+  [clamp(Math.round(VIEW - 36 - CLOUD.width / 2), 4, 100), 106],
+] as const;
+
+function resolveBossEntries(rows: readonly (readonly number[])[]) {
+  const findRow = (x: number, cy: number) => {
+    const idx = rows.findIndex(r => r[0] === x && r[1] === cy && r[2] === OBJECT.platform && r[3] === 0);
+    if (idx < 0) throw new Error(`Missing 304 boss entry cloud at (${x}, ${cy})`);
+    return idx;
+  };
+  return {
+    phase1: BOSS_P1_COORDS.map(([x, cy]) => findRow(x, cy)),
+    phase2: BOSS_P2_COORDS.map(([x, cy]) => findRow(x, cy)),
+  };
+}
+
+export function buildBossStage(): ClimbPlan {
+  // M3.3d §2: 304 pre-boss climb >= 1500 units with Side 3 portal rules + unchanged arena clouds (y = 112 / 106).
+  const random = seededRandom(2026112234);
   const goalY = 112;
   const rows: number[][] = [];
-  const spawnY = goalY + 420;
-  const addCloud = (cx: number, y: number, param = 0) => {
-    const x = clamp(Math.round(cx - CLOUD.width / 2), 4, Math.floor(VIEW - CLOUD.width - 4));
-    rows.push([x, y, OBJECT.platform, param]);
+  const rawPairs: RawPair[] = [];
+  const waypoints: Waypoint[] = [];
+  const pairCount = 5;
+  const jumpHeights = [40, 144, 0, -12, 148];
+  const legSteps = [7, 8, 8, 8, 8, 6];
+  const totalRise = legSteps.reduce((s, n) => s + n * STEP, 0) + jumpHeights.reduce((s, h) => s + h, 0);
+  const spawnY = goalY + totalRise;
+
+  const addCloud = (centerX: number, y: number, type: number = OBJECT.platform, param = 0) => {
+    const x = clamp(Math.round(centerX - CLOUD.width / 2), 4, Math.floor(VIEW - CLOUD.width - 4));
+    rows.push([x, y, type, param]);
     return x;
   };
-  addCloud(MID, spawnY, MARKER.start);
-  let y = spawnY;
-  for (let i = 1; i <= 11; i++) {
-    y -= 32;
-    const cx = i === 11 ? MID : MID + (i % 2 === 0 ? -24 : 24);
-    const param = i === 5 ? MARKER.checkpoint : i === 9 ? MARKER.upperCheckpoint : i === 10 ? MARKER.autoRise : 0;
-    const x = addCloud(cx, y, param);
-    if (param === MARKER.checkpoint || param === MARKER.upperCheckpoint) {
-      rows.push([x + CLOUD.width - 4, y + 1, OBJECT.checkpointFlag, 0]);
+
+  addCloud(MID, spawnY, OBJECT.platform, MARKER.start);
+  let curX = MID;
+  let curY = spawnY;
+
+  for (let seg = 0; seg <= pairCount; seg++) {
+    const steps = legSteps[seg];
+    for (let s = 1; s <= steps; s++) {
+      curY -= STEP;
+      const isGoal = seg === pairCount && s === steps;
+      const isCheckpoint = seg === 2 && s === 2;
+      const isUpper = seg === pairCount && s === 3;
+      const isAutoRise = seg === pairCount && s === 4;
+      const isPortalEntry = seg < pairCount && s === steps;
+      const swing = (s % 2 === 1 ? 1 : -1) * (20 + Math.floor(random() * 14));
+      let nextCenter = isGoal || isAutoRise ? MID : clamp(curX + swing, 20, VIEW - 20);
+      if (Math.abs(nextCenter - curX) > 36) nextCenter = clamp(curX + Math.sign(nextCenter - curX) * 32, 20, VIEW - 20);
+      curX = nextCenter;
+
+      if (isPortalEntry) {
+        const leftEntrance = curX < MID;
+        const entryX = clamp(Math.round(curX - CLOUD.width / 2), 8, VIEW - CLOUD.width - 8);
+        rows.push([entryX, curY, OBJECT.platform, 0]);
+        const exitY = curY - jumpHeights[seg];
+        const offset = 24 + Math.floor(random() * 14);
+        const exitCenter = clamp(MID + (leftEntrance ? offset : -offset), 22, VIEW - 22);
+        const exitX = clamp(Math.round(exitCenter - CLOUD.width / 2), 8, Math.floor(VIEW - CLOUD.width - 8));
+        rows.push([exitX, exitY, OBJECT.platform, 0]);
+        const color = (seg % 3) as PortalColor;
+        const pairId = seg + 1;
+        rawPairs.push({ id: pairId, color, entry: { x: entryX, y: curY }, exit: { x: exitX, y: exitY } });
+        waypoints.push({ x: entryX + CLOUD.width / 2, y: curY, portalId: pairId });
+        curX = exitX + CLOUD.width / 2;
+        curY = exitY;
+      } else {
+        const param = isGoal ? MARKER.goal : isAutoRise ? MARKER.autoRise
+          : isUpper ? MARKER.upperCheckpoint : isCheckpoint ? MARKER.checkpoint : 0;
+        const x = addCloud(curX, curY, OBJECT.platform, param);
+        if (isCheckpoint || isUpper) rows.push([x + CLOUD.width - 4, curY + 1, OBJECT.checkpointFlag, 0]);
+        waypoints.push({ x: x + CLOUD.width / 2, y: curY });
+      }
     }
   }
-  addCloud(MID, goalY, MARKER.goal);
-  // Boss arena bottom clouds: Phase 1 (left, mid, right at y=112) & Phase 2 (inner 3 at y=106)
-  const p1Coords = [
-    [clamp(Math.round(20 - CLOUD.width / 2), 4, 100), 112],
-    [clamp(Math.round(MID - CLOUD.width / 2), 4, 100), 112],
-    [clamp(Math.round(VIEW - 20 - CLOUD.width / 2), 4, 100), 112],
-  ];
-  const p2Coords = [
-    [clamp(Math.round(36 - CLOUD.width / 2), 4, 100), 106],
-    [clamp(Math.round(MID - CLOUD.width / 2), 4, 100), 106],
-    [clamp(Math.round(VIEW - 36 - CLOUD.width / 2), 4, 100), 106],
-  ];
-  for (const [x, cy] of [...p1Coords, ...p2Coords]) rows.push([x, cy, OBJECT.platform, 0]);
+
+  for (const [x, cy] of [...BOSS_P1_COORDS, ...BOSS_P2_COORDS]) rows.push([x, cy, OBJECT.platform, 0]);
   rows.sort((a, b) => b[1] - a[1]);
-  const findRow = (x: number, cy: number) =>
-    rows.findIndex(r => r[0] === x && r[1] === cy && r[2] === OBJECT.platform && r[3] === 0);
-  return {
+  const pairs = resolvePairs(rows, rawPairs);
+  const stage: PortalStage = {
     id: 304,
     stage: 4,
     kind: "boss",
@@ -283,13 +331,11 @@ function buildBossStage(): PortalStage {
       "门环兽：晕头转向了……门环借你玩会儿！",
     ],
     side3: {
-      pairs: [],
-      bossEntryRows: {
-        phase1: p1Coords.map(([x, cy]) => findRow(x, cy)),
-        phase2: p2Coords.map(([x, cy]) => findRow(x, cy)),
-      },
+      pairs,
+      bossEntryRows: resolveBossEntries(rows),
     },
   };
+  return { stage, rawPairs, waypoints };
 }
 
 function steer(world: World, targetX: number) {
@@ -304,14 +350,15 @@ function proposeStars(world: World, proposals: Map<string, number[]>) {
   const p = world.player;
   const x = clamp(Math.round(p.x - STAR.width / 2), 4, Math.floor(VIEW - STAR.width - 4));
   const y = Math.round(p.y - 12);
-  if (y < world.goal! + 8) return;
+  const topBound = world.autoRiseLine ?? world.goal!;
+  if (y < topBound + 8) return;
   const k = `${x},${y}`;
   if (!proposals.has(k)) proposals.set(k, [x, y, OBJECT.medal, 0]);
 }
 
 export function validatePortalConstraints(stage: PortalStage) {
   const pairs = stage.side3?.pairs ?? [];
-  if (stage.kind === "climb") {
+  if (stage.kind === "climb" || pairs.length > 0) {
     if (pairs.length < 4 || pairs.length > 6) {
       throw new Error(`Stage ${stage.id}: expected 4-6 portal pairs, got ${pairs.length}`);
     }
@@ -472,27 +519,33 @@ function buildAndFill(plan: ClimbPlan): PortalStage {
   const proposals = new Map<string, number[]>();
   auditClimb(stage, plan, proposals);
   const candidates = [...proposals.values()].sort((a, b) => b[1] - a[1]);
+  const minReachable = stage.kind === "boss" ? 120 : 100;
   const enriched = applyOverlay(
     stage,
-    designLevelStars(stage, STAR_SPACING, level => auditClimb({ ...level, side3: { ...stage.side3!, pairs: resolvePairs(level.rows, plan.rawPairs) } }, plan).report, candidates),
+    designLevelStars(stage, STAR_SPACING, level => auditClimb({ ...level, side3: { ...stage.side3!, pairs: resolvePairs(level.rows, plan.rawPairs) } }, plan).report, candidates, minReachable),
   );
   const pairs = resolvePairs(enriched.rows, plan.rawPairs);
-  const finalStage: PortalStage = { ...enriched, side3: { ...stage.side3!, pairs } };
+  const bossEntryRows = stage.kind === "boss" ? resolveBossEntries(enriched.rows) : stage.side3?.bossEntryRows;
+  const finalStage: PortalStage = {
+    ...enriched,
+    side3: { ...stage.side3!, pairs, ...(bossEntryRows ? { bossEntryRows } : {}) },
+  };
   validatePortalConstraints(finalStage);
   return finalStage;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const checking = process.argv.includes("--check");
-  const plans = ([1, 2, 3] as const).map(buildClimbStage);
+  const plans = [...([1, 2, 3] as const).map(buildClimbStage), buildBossStage()];
   const levels: PortalStage[] = checking
     ? JSON.parse(readFileSync(FILE, "utf8")).levels
-    : [...plans.map(buildAndFill), buildBossStage()];
+    : plans.map(buildAndFill);
   for (const [i, plan] of plans.entries()) {
     validatePortalConstraints(levels[i]);
+    const minStars = levels[i].kind === "boss" ? 120 : 100;
     for (const character of Object.values(CHARACTER)) {
       const { report, minBottomClearance, minExitClearance, teleports, crossScreen } = auditClimb(levels[i], plan, undefined, character);
-      if (report.reachable < 100) throw new Error(`Stage ${report.id}, character ${character}: only ${report.reachable} reachable stars`);
+      if (report.reachable < minStars) throw new Error(`Stage ${report.id}, character ${character}: only ${report.reachable} reachable stars`);
       process.stdout.write(`Stage ${report.id}, character ${character}: ${report.reachable}/${report.total} reachable stars, ${teleports} teleports (${crossScreen} cross-screen), min bottom clearance ${minBottomClearance.toFixed(2)}, exit ${minExitClearance.toFixed(2)}.\n`);
     }
   }

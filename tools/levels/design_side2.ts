@@ -1,13 +1,13 @@
 /** Offline M3.2 generator. --check audits the exported stages using the production fixed-step world. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { COAST_DECAY, COAST_INTERVAL, FLIP, LAND_BASE, MARKER, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
+import { CHARACTER, COAST_DECAY, COAST_INTERVAL, FLIP, LAND_BASE, MARKER, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
   PLAYER_BOX_PIXELS, VIEW } from "../../minigame/src/core/constants.ts";
 import { objectBox } from "../../minigame/src/core/objects.ts";
 import { playerBox } from "../../minigame/src/core/player.ts";
 import { seededRandom } from "../../minigame/src/core/seededRandom.ts";
 import { NO_INPUT } from "../../minigame/src/core/types.ts";
-import type { World } from "../../minigame/src/core/types.ts";
+import type { CharacterId, World } from "../../minigame/src/core/types.ts";
 import { stepWorld } from "../../minigame/src/core/world.ts";
 import { applyOverlay, designLevelStars } from "./design_extra_stars.ts";
 import type { ReachLevel, ReachReport, StarReach } from "./star_reach.ts";
@@ -54,7 +54,7 @@ const RECIPES: Readonly<Partial<Record<number, ClimbRecipe>>> = {
   3: { seed: 2026112203, heights: [[230, 247], [204, 222], [235, 255], [333, 358], [197, 211]],
     flipCenters: [[83, 85], [39, 41], [96, 98], [54, 56]], step: 31,
     offsets: [16, -18, 19, -11], gapWidth: 41, gapStep: [25, 33] },
-  4: { seed: 2026112204, heights: [[199, 211], [239, 254], [217, 232], [298, 326], [224, 244]],
+  4: { seed: 2026112204, heights: [[276, 294], [278, 296], [272, 292], [352, 378], [344, 368]],
     flipCenters: [[66, 68], [24, 27], [58, 60], [101, 103]], step: 37,
     offsets: [20, 22, 9, -12, -22, -9], gapWidth: 47, gapStep: [30, 38] },
 };
@@ -191,8 +191,9 @@ function proposeStars(world: World, proposals: Map<string, number[]>, direction:
   }
 }
 
-export function auditClimb(level: ReachLevel, plan: ClimbPlan, proposals = new Map<string, number[]>()) {
-  const world = createFlipWorld(level.rows, { random: () => 0.5 });
+export function auditClimb(level: ReachLevel, plan: ClimbPlan, proposals = new Map<string, number[]>(),
+                           character: CharacterId = CHARACTER.white) {
+  const world = createFlipWorld(level.rows, { random: () => 0.5, character });
   const stars: StarReach[] = level.rows.flatMap(([x, y, type], row) => type === OBJECT.medal ? [{ x, y, row, modes: [] }] : []);
   const pickups = new Map(stars.map(star => [`${star.x},${star.y}`, star]));
   const platforms: number[] = [];
@@ -266,7 +267,8 @@ function buildAndFill(plan: ClimbPlan) {
   const proposals = new Map<string, number[]>();
   auditClimb(stage, plan, proposals);
   const candidates = [...proposals.values()].sort((a, b) => b[1] - a[1]);
-  return applyOverlay(stage, designLevelStars(stage, STAR_SPACING, level => auditClimb(level, plan).report, candidates));
+  const minReachable = stage.kind === "boss" ? 120 : 100;
+  return applyOverlay(stage, designLevelStars(stage, STAR_SPACING, level => auditClimb(level, plan).report, candidates, minReachable));
 }
 
 export function sharedStageRows(a: FlipStage, b: FlipStage, alignStarts = false) {
@@ -293,9 +295,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const plans = [1, 2, 3, 4].map(buildClimb);
   const levels: FlipStage[] = checking ? JSON.parse(readFileSync(FILE, "utf8")).levels : plans.map(buildAndFill);
   for (const [i, plan] of plans.entries()) {
-    const { report, minBottomClearance, minDeathClearance, flips } = auditClimb(levels[i], plan);
-    if (report.reachable < 100) throw new Error(`Stage ${report.id}: only ${report.reachable} reachable stars`);
-    process.stdout.write(`Stage ${report.id}: ${report.reachable}/${report.total} reachable stars, ${flips} flips, minimum inverted clearance bottom ${minBottomClearance.toFixed(2)}, death ${minDeathClearance.toFixed(2)}.\n`);
+    const minStars = levels[i].kind === "boss" ? 120 : 100;
+    for (const character of Object.values(CHARACTER)) {
+      const { report, minBottomClearance, minDeathClearance, flips } = auditClimb(levels[i], plan, new Map(), character);
+      if (report.reachable < minStars) throw new Error(`Stage ${report.id}, char ${character}: only ${report.reachable} reachable stars`);
+      if (character === CHARACTER.white) {
+        process.stdout.write(`Stage ${report.id}: ${report.reachable}/${report.total} reachable stars, ${flips} flips, minimum inverted clearance bottom ${minBottomClearance.toFixed(2)}, death ${minDeathClearance.toFixed(2)}.\n`);
+      }
+    }
   }
   for (const [index, stage] of levels.entries()) {
     for (const other of levels.slice(index + 1)) {

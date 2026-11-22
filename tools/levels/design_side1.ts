@@ -1,10 +1,13 @@
 /** Offline M3.1 build. Run with --check to audit the exported package without rewriting it. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { ENDLESS, MARKER, OBJECT, VIEW, WEATHER } from "../../minigame/src/core/constants.ts";
+import { CHARACTER, COAST_DECAY, COAST_INTERVAL, ENDLESS, LAND_BASE, MARKER, OBJECT, PLATFORM_OFFSET, VIEW, WEATHER } from "../../minigame/src/core/constants.ts";
 import { EndlessGenerator } from "../../minigame/src/core/endlessGen.ts";
 import { isPlatform, objectBox } from "../../minigame/src/core/objects.ts";
 import { seededRandom } from "../../minigame/src/core/seededRandom.ts";
+import { NO_INPUT } from "../../minigame/src/core/types.ts";
+import type { CharacterId, InputSnapshot, World } from "../../minigame/src/core/types.ts";
+import { createWorld, stepWorld } from "../../minigame/src/core/world.ts";
 import { isWindCloud } from "../../minigame/src/core/weather.ts";
 import type { WeatherMode } from "../../minigame/src/core/weather.ts";
 import type { SideLevel } from "../../minigame/src/platform/side1.ts";
@@ -12,17 +15,22 @@ import { applyOverlay, designLevelStars } from "./design_extra_stars.ts";
 import { auditLevel } from "./star_reach.ts";
 
 // [本作] TODO(verify): M3.1 terrain recipes. Start/finish heights follow mainline worlds 2–3.
+// M3.3d §2: 104 pre-boss climb extended to >= 1800 units (>= 120 reachable stars, >= 70 fixed-route stars).
 const RECIPES: readonly {
   seed: number; tier: number; start: number; goal: number; enemy: number; mode?: WeatherMode;
 }[] = [
   { seed: 2026112101, tier: 1, start: 2288, goal: 92, enemy: 10, mode: "rain" },
   { seed: 2026112102, tier: 2, start: 2294, goal: 92, enemy: 12, mode: "sun" },
   { seed: 2026112103, tier: 2, start: 2369, goal: 92, enemy: 13, mode: "windLightning" },
-  { seed: 2026112104, tier: 2, start: 1420, goal: 112, enemy: 10 },
+  { seed: 2026112104, tier: 2, start: 2250, goal: 112, enemy: 10 },
 ];
 const FILE = new URL("../../minigame/subpkg_side1/levels.json", import.meta.url);
 const CLOUD = objectBox(OBJECT.platform);
+const STAR = objectBox(OBJECT.medal);
 const STAR_SPACING = 12;
+export const SIDE1_BOSS_MIN_CLIMB = 1800;
+export const SIDE1_BOSS_MIN_ROUTE_STARS = 70;
+export const SIDE1_BOSS_MIN_REACHABLE = 120;
 function selectThinClouds(rows: number[][], route: number[][], aboveY: number, seed: number) {
   for (const row of route) if (row[2] === OBJECT.vanish) row[2] = OBJECT.platform;
   const clouds = rows.filter(row => isPlatform(row[2]) && row[3] >= 0 && row[1] <= aboveY);
@@ -68,7 +76,21 @@ export function bossApproach(level: SideLevel) {
   return { ...level, rows };
 }
 
-function buildStage(recipe: typeof RECIPES[number], index: number): SideLevel {
+function steer(world: World, targetX: number): InputSnapshot {
+  const { player, tick } = world;
+  let drift = 0;
+  for (let speed = Math.abs(player.coast), frame = tick + 1; speed > 0; frame++) {
+    drift += speed;
+    if (frame % COAST_INTERVAL === 0) speed = Math.max(0, speed - COAST_DECAY);
+  }
+  const delta = targetX - player.x;
+  if (Math.abs(delta - Math.sign(player.coast) * drift) <= 4 || Math.abs(delta) <= 3) return NO_INPUT;
+  return { ...NO_INPUT, heldL: delta < 0, heldR: delta > 0 };
+}
+
+interface BossWaypoint { readonly x: number; readonly y: number; readonly jumpGap: boolean }
+
+function generateLayout(recipe: typeof RECIPES[number], index: number) {
   const { seed, tier, start, goal, enemy, mode } = recipe;
   const boss = mode === undefined;
   const generator = new EndlessGenerator(seed, Array<number>(ENDLESS.worldCount).fill(enemy));
@@ -124,15 +146,99 @@ function buildStage(recipe: typeof RECIPES[number], index: number): SideLevel {
     ...(mode && { weather: { mode, aboveY, lightningAboveY } }),
     ...(boss && { bossLines: ["雷雨云：听说有人欺负我家阿闷？", "雷雨云：原来是阿闷先捣乱……雨停了。"] }),
   };
-  // Fill the boss approach by itself so automatic ascent cannot invalidate its 100-star minimum.
-  return applyOverlay(level, designLevelStars(boss ? bossApproach(level) : level, STAR_SPACING));
+  return { level, route };
+}
+
+export function buildBossRoute(): BossWaypoint[] {
+  const { level, route } = generateLayout(RECIPES[3], 3);
+  const ascentY = level.rows.find(row => row[3] === MARKER.autoRise)![1];
+  const approach = route.filter(row => row[1] >= ascentY).sort((a, b) => b[1] - a[1]);
+  const startY = level.rows.find(row => row[3] === MARKER.start)![1];
+  return approach.map((row, i) => {
+    const prevY = i === 0 ? startY : approach[i - 1][1];
+    return { x: row[0] + CLOUD.width / 2, y: row[1], jumpGap: prevY - row[1] > 42 };
+  });
+}
+
+export function auditBossClimb(level: SideLevel, waypoints: readonly BossWaypoint[] = buildBossRoute(),
+                               character: CharacterId = CHARACTER.white, proposals?: Map<string, number[]>) {
+  // Remove invincibility orbs during audit so the fixed route never relies on orb powers.
+  const approach = bossApproach(level);
+  const noOrbs = approach.rows.filter(row => row[2] !== OBJECT.orb);
+  const world = createWorld(noOrbs, seededRandom(level.id), null, character);
+  const startY = level.rows.find(row => row[3] === MARKER.start)![1];
+  const goalY = level.rows.find(row => row[3] === MARKER.goal)![1];
+  const ascentY = level.rows.find(row => row[3] === MARKER.autoRise)![1];
+  let wpIndex = 0;
+  let apexY = world.player.y;
+  for (let frame = 0; frame < 4000 && world.result === "playing"; frame++) {
+    const p = world.player;
+    const wp = waypoints[wpIndex];
+    const targetX = wp ? wp.x : ENDLESS.spawnX + CLOUD.width / 2;
+    let input = steer(world, targetX);
+    if (wp && wp.jumpGap && p.vy >= -4 && p.extraJumps === 0 && p.y > wp.y + 8) {
+      input = { ...input, pressJump: input.heldL ? "L" : input.heldR ? "R" : "M" };
+    }
+    stepWorld(world, input);
+    if (p.state === "dead" || p.state === "hurt" || p.invincible > 0) {
+      throw new Error(`Stage ${level.id}, character ${character}, tick ${world.tick}: ${p.state} at (${p.x}, ${p.y}), wp ${wpIndex}/${waypoints.length}`);
+    }
+    if (p.y < apexY) apexY = p.y;
+    if (p.landed) {
+      const landedY = p.y - LAND_BASE - PLATFORM_OFFSET;
+      while (wpIndex < waypoints.length && waypoints[wpIndex].y >= landedY - 2) wpIndex++;
+    } else if (wp && p.y < wp.y - 24 && p.vy < 0) {
+      // Boost/spring overshot past current waypoint; advance to the next waypoint above.
+      while (wpIndex < waypoints.length && waypoints[wpIndex].y > p.y + 10) wpIndex++;
+    }
+    if (proposals && !p.landed && p.state !== "standing") {
+      const x = Math.max(4, Math.min(VIEW - STAR.width - 4, Math.round(p.x - STAR.width / 2)));
+      const y = Math.round(p.y - 12);
+      if (y > ascentY + STAR_SPACING) proposals.set(`${x},${y}`, [x, y, OBJECT.medal, 0]);
+    }
+  }
+  if (world.result !== "finishing") {
+    throw new Error(`Stage ${level.id}, character ${character}: failed to reach Boss entry (wp ${wpIndex}/${waypoints.length}, y=${world.player.y})`);
+  }
+  return {
+    collected: world.medals,
+    climbHeight: startY - goalY,
+    approachHeight: startY - ascentY,
+    goalReachable: true,
+  };
+}
+
+function buildStage(recipe: typeof RECIPES[number], index: number): SideLevel {
+  const boss = recipe.mode === undefined;
+  const { level } = generateLayout(recipe, index);
+  if (!boss) return applyOverlay(level, designLevelStars(level, STAR_SPACING));
+  // Fill the boss approach by itself so automatic ascent cannot invalidate its star minimum.
+  const proposals = new Map<string, number[]>();
+  const waypoints = buildBossRoute();
+  auditBossClimb(level, waypoints, CHARACTER.white, proposals);
+  const candidates = [...proposals.values()].sort((a, b) => b[1] - a[1]);
+  return applyOverlay(level, designLevelStars(bossApproach(level), STAR_SPACING, auditLevel, candidates, SIDE1_BOSS_MIN_REACHABLE));
 }
 
 function verifyStage(level: SideLevel) {
   const authored = auditLevel(level);
   const counted = level.kind === "boss" ? auditLevel(bossApproach(level)) : authored;
-  if (!authored.goalReachable || !counted.goalReachable || counted.reachable < 100) {
+  const minReachable = level.kind === "boss" ? SIDE1_BOSS_MIN_REACHABLE : 100;
+  if (!authored.goalReachable || !counted.goalReachable || counted.reachable < minReachable) {
     throw new Error(`Stage ${level.id}: goal ${authored.goalReachable}, reachable stars ${counted.reachable}`);
+  }
+  if (level.kind === "boss") {
+    const waypoints = buildBossRoute();
+    const collected: number[] = [];
+    for (const character of Object.values(CHARACTER)) {
+      const result = auditBossClimb(level, waypoints, character);
+      if (result.approachHeight < SIDE1_BOSS_MIN_CLIMB || result.collected < SIDE1_BOSS_MIN_ROUTE_STARS) {
+        throw new Error(`Stage ${level.id}, char ${character}: climb ${result.approachHeight}, collected ${result.collected}`);
+      }
+      collected.push(result.collected);
+    }
+    process.stdout.write(`Stage ${level.id}: ${counted.reachable}/${counted.total} reachable stars; fixed-route collected ${collected.join("/")}.\n`);
+    return;
   }
   const { mode, aboveY } = level.weather ?? {};
   const eligible = (row: number[]) => row[3] >= 0 && row[1] <= (aboveY ?? Infinity);
