@@ -22,7 +22,7 @@ export const DEFAULT_RUN_MODIFIERS: RunModifiers = Object.freeze({
   medalLoss: cards.keeper.values[0],
   invincibleTicks: cards.invTime.values[0],
   springSpeed: cards.spring.values[0],
-  airJumpCharges: cards.airJump.values[0],
+  airJumpCharges: 0,
   movementScale: cards.light.values[0],
   medalReach: cards.magnet.values[0],
   ringReach: cards.ringCore.values[0],

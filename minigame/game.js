@@ -249,6 +249,8 @@
     // TODO(verify)
     maxOwned: 5,
     // TODO(verify)
+    consumableMaxCharges: 3,
+    // TODO(verify): DEV_SPEC M2.10c
     maxRerolls: 1,
     // TODO(verify): per run
     shieldBlinkTicks: 50,
@@ -256,18 +258,15 @@
     frenzyMedalLossMultiplier: 2,
     // TODO(verify)
     cards: {
-      shield: { name: "\u4E91\u62A4\u76FE", category: "defense", values: [0, 1, 2, 3] },
-      // TODO(verify): refill at ENDLESS.worldStep
+      shield: { name: "\u4E91\u62A4\u76FE", category: "consumable", effect: "\u62B5\u4F24" },
       keeper: { name: "\u661F\u661F\u4FDD\u7BA1", category: "defense", values: [MEDAL_LOSS, 7, 5, 3] },
       // TODO(verify)
-      catcher: { name: "\u515C\u5E95\u4E91", category: "defense", values: [0, 1, 2, 3] },
-      // TODO(verify)
+      catcher: { name: "\u515C\u5E95\u4E91", category: "consumable", effect: "\u6258\u56DE" },
       invTime: { name: "\u65E0\u654C\u5EF6\u957F", category: "defense", values: [INVINCIBLE_TICKS, 200, 250, 300] },
       // TODO(verify)
       spring: { name: "\u5F39\u529B\u4E91", category: "movement", values: [JUMP.spring, -14, -15, -16] },
       // TODO(verify)
-      airJump: { name: "\u7A7A\u4E2D\u8865\u8DF3", category: "movement", values: [0, 2, 3, 4] },
-      // TODO(verify): charges per world
+      airJump: { name: "\u7A7A\u4E2D\u8865\u8DF3", category: "consumable", effect: "\u8865\u8DF3" },
       light: { name: "\u8F7B\u76C8", category: "movement", values: [1, 1.1, 1.2, 1.3] },
       // TODO(verify)
       magnet: { name: "\u661F\u661F\u78C1\u94C1", category: "score", values: [0, 6, 12, 18] },
@@ -282,9 +281,7 @@
       // TODO(verify): one-time shield charges
       fbStars: { name: "\u661F\u661F\u8865\u7ED9", category: "fallback", values: [10] },
       // TODO(verify)
-      fbScore: { name: "\u79EF\u5206\u5956\u52B1", category: "fallback", values: [1e3] },
-      // TODO(verify)
-      fbShield: { name: "\u8865\u5145\u4E91\u62A4\u76FE", category: "fallback", values: [1] }
+      fbScore: { name: "\u79EF\u5206\u5956\u52B1", category: "fallback", values: [1e3] }
       // TODO(verify)
     }
   };
@@ -937,7 +934,7 @@
     medalLoss: cards.keeper.values[0],
     invincibleTicks: cards.invTime.values[0],
     springSpeed: cards.spring.values[0],
-    airJumpCharges: cards.airJump.values[0],
+    airJumpCharges: 0,
     movementScale: cards.light.values[0],
     medalReach: cards.magnet.values[0],
     ringReach: cards.ringCore.values[0],
@@ -1718,7 +1715,10 @@
   // minigame/src/core/perks.ts
   function perkDefinition(id) {
     const card = PERKS.cards[id];
-    return { id, ...card, maxLayers: card.values.length - 1 };
+    return { id, ...card, maxLayers: "values" in card ? card.values.length - 1 : 0 };
+  }
+  function isConsumable(id) {
+    return PERKS.cards[id].category === "consumable";
   }
   function isUpgrade(id) {
     return PERKS.cards[id].category !== "fallback";
@@ -1734,15 +1734,12 @@
       this.offerHeight = PERKS.firstOfferHeight;
       this.offerGap = PERKS.firstOfferHeight + PERKS.offerGapIncrease;
       this.pending = [];
-      this.shieldRemaining = 0;
       this.allInRemaining = 0;
-      this.catcherRemaining = 0;
-      this.airJumpRemaining = 0;
       var _a6;
       this.random = seededRandom(seed, PERK_RANDOM_SALT);
       const tickets = (_a6 = options.rerollTickets) != null ? _a6 : 0;
       this.remainingRerolls = Number.isSafeInteger(tickets) ? Math.min(PERKS.maxRerolls, Math.max(0, tickets)) : 0;
-      if (options.startingPerk) this.addLayer(options.startingPerk);
+      if (options.startingPerk) this.addCard(options.startingPerk);
     }
     get offers() {
       return this.pending;
@@ -1751,25 +1748,29 @@
       return this.offerHeight;
     }
     get build() {
-      return Array.from(this.owned, ([id, layer]) => ({ id, layer }));
+      return Array.from(this.owned, ([id, count]) => isConsumable(id) ? { id, charges: count } : { id, layer: count });
     }
     get shieldCharges() {
-      return this.shieldRemaining;
+      return this.charges("shield");
     }
     get allInCharges() {
       return this.allInRemaining;
     }
     get catcherCharges() {
-      return this.catcherRemaining;
+      return this.charges("catcher");
     }
     get airJumpCharges() {
-      return this.airJumpRemaining;
+      return this.charges("airJump");
     }
     get rerollTickets() {
       return this.remainingRerolls;
     }
     get canReroll() {
       return this.rerollCandidates().length > 0;
+    }
+    charges(id) {
+      var _a6;
+      return (_a6 = this.owned.get(id)) != null ? _a6 : 0;
     }
     layer(id) {
       var _a6;
@@ -1781,10 +1782,6 @@
     /** Height is the living player's feet above the spawn row, in world units. */
     observeHeight(height) {
       if (this.pending.length || height <= this.highestHeight) return;
-      if (Math.floor(height / ENDLESS.worldStep) > Math.floor(this.highestHeight / ENDLESS.worldStep)) {
-        this.shieldRemaining = this.value("shield");
-        this.airJumpRemaining = this.value("airJump");
-      }
       this.highestHeight = height;
       if (height < this.offerHeight) return;
       do {
@@ -1795,10 +1792,12 @@
     }
     eligibleCards() {
       const candidates = upgrades.filter((id) => {
-        const layer = this.layer(id);
-        return layer < perkDefinition(id).maxLayers && (layer > 0 || this.owned.size < PERKS.maxOwned);
+        var _a6;
+        if (!this.owned.has(id) && this.owned.size >= PERKS.maxOwned) return false;
+        const limit = isConsumable(id) ? PERKS.consumableMaxCharges : PERKS.cards[id].values.length - 1;
+        return ((_a6 = this.owned.get(id)) != null ? _a6 : 0) < limit;
       });
-      const fill = candidates.length < PERKS.maxChoices ? fallbacks.filter((id) => id !== "fbShield" || this.owned.has("shield")) : [];
+      const fill = candidates.length < PERKS.maxChoices ? [...fallbacks] : [];
       return { candidates, fill };
     }
     draw(required) {
@@ -1826,22 +1825,15 @@
       this.remainingRerolls--;
       return true;
     }
-    addLayer(id) {
-      const previous = this.layer(id);
-      this.owned.set(id, previous + 1);
-      if (id === "shield") this.shieldRemaining += this.value(id) - PERKS.cards[id].values[previous];
-      if (id === "catcher") this.catcherRemaining += this.value(id) - PERKS.cards[id].values[previous];
+    addCard(id) {
+      var _a6;
+      this.owned.set(id, ((_a6 = this.owned.get(id)) != null ? _a6 : 0) + 1);
       if (id === "allIn") this.allInRemaining = this.value(id);
-      if (id === "airJump") this.airJumpRemaining = this.value(id);
     }
     choose(id) {
       if (!this.pending.includes(id)) return false;
       this.pending = [];
-      if (isUpgrade(id)) {
-        this.addLayer(id);
-      } else if (id === "fbShield") {
-        this.shieldRemaining = Math.min(this.value("shield"), this.shieldRemaining + PERKS.cards[id].values[0]);
-      }
+      if (isUpgrade(id)) this.addCard(id);
       return true;
     }
     consumeShield() {
@@ -1849,17 +1841,19 @@
         this.allInRemaining--;
         return true;
       }
-      if (this.shieldRemaining === 0) return false;
-      this.shieldRemaining--;
-      return true;
+      return this.consumeCharge("shield");
     }
     consumeCatcher() {
-      if (this.catcherRemaining === 0) return false;
-      this.catcherRemaining--;
-      return true;
+      return this.consumeCharge("catcher");
     }
     consumeAirJump() {
-      if (this.airJumpRemaining > 0) this.airJumpRemaining--;
+      this.consumeCharge("airJump");
+    }
+    consumeCharge(id) {
+      const charges = this.charges(id);
+      if (charges === 0) return false;
+      this.owned.set(id, charges - 1);
+      return true;
     }
   };
 
@@ -8142,9 +8136,11 @@
   function drawPerkIcon(ctx2, art2, id, x, y, width, depleted = false) {
     art2.sprite(ctx2, `perk_${id}`, x, y, width, void 0, depleted ? "gray" : false);
   }
-  function drawPerkLayerIcon(ctx2, art2, card, x, y, width, depleted = false, outlined = false) {
-    drawPerkIcon(ctx2, art2, card.id, x, y, width, depleted);
-    const slots = perkDefinition(card.id).maxLayers;
+  function drawPerkBuildIcon(ctx2, art2, card, x, y, width, depleted = false, outlined = false) {
+    const consumable = "charges" in card;
+    const filled = consumable ? card.charges : card.layer;
+    drawPerkIcon(ctx2, art2, card.id, x, y, width, depleted || consumable && filled === 0);
+    const slots = consumable ? PERKS.consumableMaxCharges : perkDefinition(card.id).maxLayers;
     ctx2.save();
     ctx2.fillStyle = outlined ? ENDLESS_HUD_COLOR : INK2;
     ctx2.strokeStyle = "#596384";
@@ -8160,7 +8156,7 @@
         ctx2.strokeStyle = ENDLESS_HUD_COLOR;
         ctx2.lineWidth = 1.5;
       }
-      if (i < card.layer) ctx2.fill();
+      if (i < filled) ctx2.fill();
       else ctx2.stroke();
     }
     ctx2.restore();
@@ -8234,12 +8230,6 @@
     if (!perks) return;
     const cards2 = perks.build;
     if (!cards2.length) return;
-    const charges = {
-      shield: perks.shieldCharges,
-      catcher: perks.catcherCharges,
-      airJump: perks.airJumpCharges,
-      allIn: perks.allInCharges
-    };
     const legacySpacing = 66;
     const legacyWidth = legacySpacing * cards2.length;
     const legacyLeft = 410 - legacyWidth / 2;
@@ -8254,9 +8244,8 @@
     cards2.forEach((card, index) => {
       const x = column ? (column.left + column.right) / 2 : legacyLeft + (index + 0.5) * legacySpacing;
       const top = column ? column.top + index * PERK_HUD_CELL.height : 0;
-      const { id } = card;
-      const count = id === "shield" || id === "catcher" || id === "airJump" || id === "allIn" ? charges[id] : void 0;
-      drawPerkLayerIcon(
+      const count = "charges" in card ? card.charges : card.id === "allIn" ? perks.allInCharges : void 0;
+      drawPerkBuildIcon(
         ctx2,
         art2,
         card,
@@ -8713,7 +8702,7 @@
     }
     text(ctx2, "\u672C\u5C40\u6784\u7B51", 222, 595, 26);
     if (build.length) {
-      build.forEach((card, index) => drawPerkLayerIcon(ctx2, art2, card, 320 + index * 66, 589, 54));
+      build.forEach((card, index) => drawPerkBuildIcon(ctx2, art2, card, 320 + index * 66, 589, 54));
     } else text(ctx2, "\u65E0\u5361\u724C", 500, 595, 25, "#596384");
     if (wallet) drawWalletCapsule(ctx2, art2, wallet, PANEL, { x: VALUE_X, y: STARS_Y });
     for (const box of BUTTONS2) {
@@ -9963,24 +9952,20 @@
   function perkCopy(perks, id) {
     if (id === "fbStars") return { effect: `+${PERKS.cards[id].values[0]} \u9897\u661F\u661F` };
     if (id === "fbScore") return { effect: `+${PERKS.cards[id].values[0]} \u5206` };
-    if (id === "fbShield") return { effect: `\u8865 ${PERKS.cards[id].values[0]} \u6B21\u62B5\u4F24` };
+    if (isConsumable(id)) {
+      return { effect: `+1 \u6B21${PERKS.cards[id].effect}\uFF08\u73B0\u6709 ${perks.charges(id)}/${PERKS.consumableMaxCharges}\uFF09` };
+    }
     const { values } = PERKS.cards[id];
     const layer = perks.layer(id);
     const before = values[layer], after = values[layer + 1];
     const change = `${before} \u2192 ${after}`;
     switch (id) {
-      case "shield":
-        return { effect: `${change} \u6B21\u62B5\u4F24` };
       case "keeper":
         return { effect: `\u6263\u661F ${change} \u9897` };
-      case "catcher":
-        return { effect: `${change} \u6B21\u6258\u56DE` };
       case "invTime":
         return { effect: `\u65E0\u654C ${invincibleSeconds(before)} \u79D2 \u2192 ${invincibleSeconds(after)} \u79D2` };
       case "spring":
         return { effect: `\u5F39\u8DF3\u9AD8\u5EA6 +${springHeightBonus(before)}% \u2192 +${springHeightBonus(after)}%` };
-      case "airJump":
-        return { effect: `\u6BCF\u4E16\u754C ${change} \u6B21\u8865\u8DF3` };
       case "light":
         return { effect: `\u79FB\u901F ${Math.round(before * 100)}% \u2192 ${Math.round(after * 100)}%` };
       case "magnet":
@@ -10006,7 +9991,7 @@
       art2.panel(ctx2, x - CARD_WIDTH / 2, CARD_TOP, CARD_WIDTH, CARD_HEIGHT, "ui_btn_secondary");
       drawPerkIcon(ctx2, art2, id, x, 464, 102);
       text(ctx2, name, x, 532, 27);
-      const effectSize = id === "spring" || id === "invTime" || id === "airJump" ? 18 : 21;
+      const effectSize = id === "spring" || id === "invTime" || isConsumable(id) ? 18 : 21;
       text(ctx2, effect, x, 569, effectSize, "#414b74");
       if (cost) text(ctx2, cost, x, 599, 18, "#9a344d");
       if (id === "allIn") text(ctx2, "\u4E0D\u5F71\u54CD\u94B1\u5305", x, 617, 16, "#414b74");

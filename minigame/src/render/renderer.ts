@@ -1,13 +1,13 @@
 import {
   ARENA_CLOUD_TICKS, CHARACTER, COMBO_LABEL, ENDLESS_CLOUD, ENEMY_HIT_TURN, HUD_FLASH_PERIOD, INVINCIBLE_FLASH_BELOW,
   JOYSTICK, LAND_BASE, MARKER, MAX_CROWNS, OBJECT, ORIGINAL_HEIGHT, ORIGINAL_WIDTH, PLATFORM_OFFSET,
-  RING_BREAK_TICKS, SPRING_PRESSED_TICKS, VANISH_TICKS, VANISH_VISIBLE_TICKS, VIEW, WARNING_SECONDS,
+  PERKS, RING_BREAK_TICKS, SPRING_PRESSED_TICKS, VANISH_TICKS, VANISH_VISIBLE_TICKS, VIEW, WARNING_SECONDS,
 } from "../core/constants.ts";
 import { isEnemy, isPlatform, objectBox } from "../core/objects.ts";
 import { FlipBeast } from "../core/boss/flipBeast.ts";
 import { endlessHeight } from "../core/endlessRun.ts";
 import { perkDefinition } from "../core/perks.ts";
-import type { PerkId, PerkLayer } from "../core/perks.ts";
+import type { PerkBuildEntry, PerkId } from "../core/perks.ts";
 import { canDoubleJump } from "../core/player.ts";
 import { DEFAULT_RUN_MODIFIERS } from "../core/runModifiers.ts";
 import type { Player, StageObject, World } from "../core/types.ts";
@@ -175,10 +175,12 @@ export function drawPerkIcon(ctx: CanvasRenderingContext2D, art: Artwork, id: Pe
   art.sprite(ctx, `perk_${id}`, x, y, width, undefined, depleted ? "gray" : false);
 }
 
-export function drawPerkLayerIcon(ctx: CanvasRenderingContext2D, art: Artwork, card: PerkLayer,
+export function drawPerkBuildIcon(ctx: CanvasRenderingContext2D, art: Artwork, card: PerkBuildEntry,
                                   x: number, y: number, width: number, depleted = false, outlined = false) {
-  drawPerkIcon(ctx, art, card.id, x, y, width, depleted);
-  const slots = perkDefinition(card.id).maxLayers;
+  const consumable = "charges" in card;
+  const filled = consumable ? card.charges : card.layer;
+  drawPerkIcon(ctx, art, card.id, x, y, width, depleted || consumable && filled === 0);
+  const slots = consumable ? PERKS.consumableMaxCharges : perkDefinition(card.id).maxLayers;
   ctx.save();
   ctx.fillStyle = outlined ? ENDLESS_HUD_COLOR : INK;
   ctx.strokeStyle = "#596384";
@@ -194,7 +196,7 @@ export function drawPerkLayerIcon(ctx: CanvasRenderingContext2D, art: Artwork, c
       ctx.strokeStyle = ENDLESS_HUD_COLOR;
       ctx.lineWidth = 1.5;
     }
-    if (i < card.layer) ctx.fill();
+    if (i < filled) ctx.fill();
     else ctx.stroke();
   }
   ctx.restore();
@@ -268,12 +270,6 @@ function drawEndlessPerks(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   if (!perks) return;
   const cards = perks.build;
   if (!cards.length) return;
-  const charges = {
-    shield: perks.shieldCharges,
-    catcher: perks.catcherCharges,
-    airJump: perks.airJumpCharges,
-    allIn: perks.allInCharges,
-  };
   const legacySpacing = 66;
   const legacyWidth = legacySpacing * cards.length;
   const legacyLeft = 410 - legacyWidth / 2;
@@ -289,9 +285,8 @@ function drawEndlessPerks(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   cards.forEach((card, index) => {
     const x = column ? (column.left + column.right) / 2 : legacyLeft + (index + 0.5) * legacySpacing;
     const top = column ? column.top + index * PERK_HUD_CELL.height : 0;
-    const { id } = card;
-    const count = id === "shield" || id === "catcher" || id === "airJump" || id === "allIn" ? charges[id] : undefined;
-    drawPerkLayerIcon(ctx, art, card, x, column ? top + PERK_HUD_CELL.iconY : 102,
+    const count = "charges" in card ? card.charges : card.id === "allIn" ? perks.allInCharges : undefined;
+    drawPerkBuildIcon(ctx, art, card, x, column ? top + PERK_HUD_CELL.iconY : 102,
       column ? PERK_HUD_CELL.iconSize : 50, count === 0, !!column);
     if (count !== undefined) {
       if (column) endlessHudText(ctx, `余 ${count}`, x, top + PERK_HUD_CELL.countY, 17);

@@ -1,5 +1,5 @@
 import { PERKS, TICK_MS } from "../core/constants.ts";
-import { perkDefinition } from "../core/perks.ts";
+import { isConsumable, perkDefinition } from "../core/perks.ts";
 import type { PerkId, PerkRun } from "../core/perks.ts";
 import { DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
@@ -38,18 +38,17 @@ function springHeightBonus(speed: number) {
 function perkCopy(perks: Readonly<PerkRun>, id: PerkId): { effect: string; cost?: string } {
   if (id === "fbStars") return { effect: `+${PERKS.cards[id].values[0]} 颗星星` };
   if (id === "fbScore") return { effect: `+${PERKS.cards[id].values[0]} 分` };
-  if (id === "fbShield") return { effect: `补 ${PERKS.cards[id].values[0]} 次抵伤` };
+  if (isConsumable(id)) {
+    return { effect: `+1 次${PERKS.cards[id].effect}（现有 ${perks.charges(id)}/${PERKS.consumableMaxCharges}）` };
+  }
   const { values } = PERKS.cards[id];
   const layer = perks.layer(id);
   const before = values[layer], after = values[layer + 1];
   const change = `${before} → ${after}`;
   switch (id) {
-    case "shield": return { effect: `${change} 次抵伤` };
     case "keeper": return { effect: `扣星 ${change} 颗` };
-    case "catcher": return { effect: `${change} 次托回` };
     case "invTime": return { effect: `无敌 ${invincibleSeconds(before)} 秒 → ${invincibleSeconds(after)} 秒` };
     case "spring": return { effect: `弹跳高度 +${springHeightBonus(before)}% → +${springHeightBonus(after)}%` };
-    case "airJump": return { effect: `每世界 ${change} 次补跳` };
     case "light": return { effect: `移速 ${Math.round(before * 100)}% → ${Math.round(after * 100)}%` };
     case "magnet": return { effect: `吸星范围 ${MAGNET_REACH[layer]} → ${MAGNET_REACH[layer + 1]}` };
     case "ringCore": return { effect: "满分区 变宽一档" };
@@ -70,7 +69,7 @@ export function drawPerkChoice(ctx: CanvasRenderingContext2D, art: Artwork, perk
     art.panel(ctx, x - CARD_WIDTH / 2, CARD_TOP, CARD_WIDTH, CARD_HEIGHT, "ui_btn_secondary");
     drawPerkIcon(ctx, art, id, x, 464, 102);
     text(ctx, name, x, 532, 27);
-    const effectSize = id === "spring" || id === "invTime" || id === "airJump" ? 18 : 21;
+    const effectSize = id === "spring" || id === "invTime" || isConsumable(id) ? 18 : 21;
     text(ctx, effect, x, 569, effectSize, "#414b74");
     if (cost) text(ctx, cost, x, 599, 18, "#9a344d");
     if (id === "allIn") text(ctx, "不影响钱包", x, 617, 16, "#414b74");

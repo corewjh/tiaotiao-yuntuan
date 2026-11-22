@@ -100,7 +100,7 @@ test("the app purchases and equips cosmetics, persists character and item purcha
     assert.deepEqual(storage.get("shopItems"), { starter: 2, reroll: 2 });
     click(527, 696);
     assert.equal(running.character, CHARACTER.lazy);
-    assert.deepEqual(running.endless!.perks!.build, [{ id: "shield", layer: 1 }]);
+    assert.deepEqual(running.endless!.perks!.build, [{ id: "shield", charges: 1 }]);
     assert.deepEqual(storage.get("shopItems"), { starter: 1, reroll: 2 });
     click(384, 680); click(384, 680);
     assert.deepEqual(storage.get("shopItems"), { starter: 1, reroll: 1 });

@@ -102,7 +102,7 @@ test("an offer freezes physics and clears input until a valid card is picked", (
   assert.equal(world.player.vx, player.coast);
 });
 
-test("Cloud Shield follows invincibility and blink, prevents star loss and refills at each world boundary", () => {
+test("Cloud Shield follows invincibility and blink, prevents star loss and keeps its balance across worlds", () => {
   const world = runWithPerks(1);
   const perks = world.endless!.perks!;
   earn(world, "shield", "shield");
@@ -126,7 +126,7 @@ test("Cloud Shield follows invincibility and blink, prevents star loss and refil
   reach(world, 4499);
   assert.equal(perks.shieldCharges, 1);
   reach(world, 4500);
-  assert.equal(perks.shieldCharges, 2);
+  assert.equal(perks.shieldCharges, 1);
   assert.equal(world.endless!.perks!.offers.length, 3);
 });
 
@@ -203,7 +203,7 @@ function pressJump(world: World, vy = 0) {
   return world.sounds.includes("double_jump");
 }
 
-test("Air Jump grants 2, 3 and 4 charges per world, refills on upgrades and crossings, and does not refill on landing", () => {
+test("Air Jump grants one charge per pick and never refills across worlds or on landing", () => {
   const world = runWithPerks(33);
   const p = world.player;
   function land() {
@@ -211,33 +211,31 @@ test("Air Jump grants 2, 3 and 4 charges per world, refills on upgrades and cros
     collide(world, [createObject(p.x - 4, p.y - 1, OBJECT.platform, 0)]);
     assert.equal(p.state, "rise");
   }
-  for (const charges of [2, 3, 4]) {
-    if (charges === 4) {
+  for (let pick = 0; pick < 3; pick++) {
+    if (pick === 2) {
       reach(world, 4499);
       assert.equal(world.modifiers.airJumpCharges, 0);
       reach(world, 4500);
-      assert.equal(world.modifiers.airJumpCharges, 3);
+      assert.equal(world.modifiers.airJumpCharges, 0);
       takePerk(world, "airJump");
     } else earn(world, "airJump");
-    assert.equal(world.modifiers.airJumpCharges, charges);
+    assert.equal(world.modifiers.airJumpCharges, 1);
     land();
     assert.equal(pressJump(world), true);
-    assert.equal(world.modifiers.airJumpCharges, charges);
+    assert.equal(world.modifiers.airJumpCharges, 1);
     assert.equal(pressJump(world, -5), false);
-    for (let left = charges; left > 0; left--) {
-      const y = p.y;
-      assert.equal(pressJump(world), true);
-      assert.equal(p.vy, -5);
-      for (let i = 0; i < 5; i++) {
-        world.objects = [];
-        stepWorld(world, NO_INPUT);
-      }
-      assert.equal(y - p.y, 20);
-      assert.equal(world.modifiers.airJumpCharges, left - 1);
-      land();
-      assert.equal(world.modifiers.airJumpCharges, left - 1);
-      assert.equal(pressJump(world), true); // The ordinary double jump is still granted each takeoff.
+    const y = p.y;
+    assert.equal(pressJump(world), true);
+    assert.equal(p.vy, -5);
+    for (let i = 0; i < 5; i++) {
+      world.objects = [];
+      stepWorld(world, NO_INPUT);
     }
+    assert.equal(y - p.y, 20);
+    assert.equal(world.modifiers.airJumpCharges, 0);
+    land();
+    assert.equal(world.modifiers.airJumpCharges, 0);
+    assert.equal(pressJump(world), true); // The ordinary double jump is still granted each takeoff.
     assert.equal(canDoubleJump(p, world.modifiers), false);
     assert.equal(pressJump(world), false);
   }
@@ -252,12 +250,10 @@ test("the White Cloud invincible third jump takes priority without consuming an 
   assert.equal(p.vy, -5);
   assert.equal(pressJump(world), true);
   assert.equal(p.vy, -7);
-  assert.equal(world.modifiers.airJumpCharges, 2);
-  for (const left of [1, 0]) {
-    assert.equal(pressJump(world), true);
-    assert.equal(p.vy, -5);
-    assert.equal(world.modifiers.airJumpCharges, left);
-  }
+  assert.equal(world.modifiers.airJumpCharges, 1);
+  assert.equal(pressJump(world), true);
+  assert.equal(p.vy, -5);
+  assert.equal(world.modifiers.airJumpCharges, 0);
   assert.equal(pressJump(world), false);
 });
 
@@ -374,7 +370,7 @@ test("All In clears held stars and spends independent shields before Cloud Shiel
   hurt(world);
   assert.deepEqual([perks.allInCharges, perks.shieldCharges], [0, 0]);
   reach(world, 4500);
-  assert.deepEqual([perks.allInCharges, perks.shieldCharges], [0, 1]);
+  assert.deepEqual([perks.allInCharges, perks.shieldCharges], [0, 0]);
 });
 
 function offerFallback(world: World, id: PerkId) {
@@ -408,10 +404,9 @@ test("Score fallback directly adds 1000 process points and preserves held stars"
   assert.equal(world.medals, 14);
 });
 
-test("Shield fallback supplies one usable regular shield charge", () => {
+test("a second Cloud Shield pick supplies one usable charge after the first is spent", () => {
   const world = runWithPerks(1);
   earn(world, "shield");
-  offerFallback(world, "fbShield");
   const perks = world.endless!.perks!;
   const charges = perks.shieldCharges;
   for (let i = 0; i < charges; i++) {
@@ -419,7 +414,7 @@ test("Shield fallback supplies one usable regular shield charge", () => {
     hurt(world);
   }
   assert.equal(perks.shieldCharges, 0);
-  takePerk(world, "fbShield");
+  earn(world, "shield");
   assert.equal(perks.shieldCharges, 1);
   world.player.blink = 0;
   world.medals = 12;

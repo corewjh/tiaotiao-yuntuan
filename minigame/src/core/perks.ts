@@ -1,11 +1,15 @@
-import { ENDLESS, PERKS } from "./constants.ts";
+import { PERKS } from "./constants.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 type Cards = typeof PERKS.cards;
 export type PerkId = keyof Cards;
-type FallbackId = { [Id in PerkId]: Cards[Id]["category"] extends "fallback" ? Id : never }[PerkId];
+type CardsInCategory<Category> = { [Id in PerkId]: Cards[Id]["category"] extends Category ? Id : never }[PerkId];
+type FallbackId = CardsInCategory<"fallback">;
 export type UpgradePerkId = Exclude<PerkId, FallbackId>;
-export interface PerkLayer { readonly id: UpgradePerkId; readonly layer: number }
+export type ConsumablePerkId = CardsInCategory<"consumable">;
+type LayeredPerkId = Exclude<UpgradePerkId, ConsumablePerkId>;
+export type PerkBuildEntry = { readonly id: LayeredPerkId; readonly layer: number }
+  | { readonly id: ConsumablePerkId; readonly charges: number };
 export interface PerkRunOptions {
   readonly startingPerk?: UpgradePerkId;
   readonly rerollTickets?: number;
@@ -13,7 +17,11 @@ export interface PerkRunOptions {
 
 export function perkDefinition(id: PerkId) {
   const card = PERKS.cards[id];
-  return { id, ...card, maxLayers: card.values.length - 1 };
+  return { id, ...card, maxLayers: "values" in card ? card.values.length - 1 : 0 };
+}
+
+export function isConsumable(id: PerkId): id is ConsumablePerkId {
+  return PERKS.cards[id].category === "consumable";
 }
 
 function isUpgrade(id: PerkId): id is UpgradePerkId {
@@ -33,42 +41,37 @@ export class PerkRun {
   private offerHeight: number = PERKS.firstOfferHeight;
   private offerGap = PERKS.firstOfferHeight + PERKS.offerGapIncrease;
   private pending: readonly PerkId[] = [];
-  private shieldRemaining = 0;
   private allInRemaining = 0;
-  private catcherRemaining = 0;
-  private airJumpRemaining = 0;
   private remainingRerolls: number;
 
   constructor(seed: number, options: PerkRunOptions = {}) {
     this.random = seededRandom(seed, PERK_RANDOM_SALT);
     const tickets = options.rerollTickets ?? 0;
     this.remainingRerolls = Number.isSafeInteger(tickets) ? Math.min(PERKS.maxRerolls, Math.max(0, tickets)) : 0;
-    if (options.startingPerk) this.addLayer(options.startingPerk);
+    if (options.startingPerk) this.addCard(options.startingPerk);
   }
 
   get offers() { return this.pending; }
   get nextOfferHeight() { return this.offerHeight; }
-  get build(): readonly PerkLayer[] {
-    return Array.from(this.owned, ([id, layer]) => ({ id, layer }));
+  get build(): readonly PerkBuildEntry[] {
+    return Array.from(this.owned, ([id, count]) => isConsumable(id) ? { id, charges: count } : { id, layer: count });
   }
-  get shieldCharges() { return this.shieldRemaining; }
+  get shieldCharges() { return this.charges("shield"); }
   get allInCharges() { return this.allInRemaining; }
-  get catcherCharges() { return this.catcherRemaining; }
-  get airJumpCharges() { return this.airJumpRemaining; }
+  get catcherCharges() { return this.charges("catcher"); }
+  get airJumpCharges() { return this.charges("airJump"); }
   get rerollTickets() { return this.remainingRerolls; }
   get canReroll() { return this.rerollCandidates().length > 0; }
 
-  layer(id: UpgradePerkId) { return this.owned.get(id) ?? 0; }
+  charges(id: ConsumablePerkId) { return this.owned.get(id) ?? 0; }
 
-  value(id: UpgradePerkId) { return PERKS.cards[id].values[this.layer(id)]; }
+  layer(id: LayeredPerkId) { return this.owned.get(id) ?? 0; }
+
+  value(id: LayeredPerkId) { return PERKS.cards[id].values[this.layer(id)]; }
 
   /** Height is the living player's feet above the spawn row, in world units. */
   observeHeight(height: number) {
     if (this.pending.length || height <= this.highestHeight) return;
-    if (Math.floor(height / ENDLESS.worldStep) > Math.floor(this.highestHeight / ENDLESS.worldStep)) {
-      this.shieldRemaining = this.value("shield");
-      this.airJumpRemaining = this.value("airJump");
-    }
     this.highestHeight = height;
     if (height < this.offerHeight) return;
 
@@ -81,11 +84,11 @@ export class PerkRun {
 
   private eligibleCards() {
     const candidates: PerkId[] = upgrades.filter(id => {
-      const layer = this.layer(id);
-      return layer < perkDefinition(id).maxLayers && (layer > 0 || this.owned.size < PERKS.maxOwned);
+      if (!this.owned.has(id) && this.owned.size >= PERKS.maxOwned) return false;
+      const limit = isConsumable(id) ? PERKS.consumableMaxCharges : PERKS.cards[id].values.length - 1;
+      return (this.owned.get(id) ?? 0) < limit;
     });
-    const fill: PerkId[] = candidates.length < PERKS.maxChoices
-      ? fallbacks.filter(id => id !== "fbShield" || this.owned.has("shield")) : [];
+    const fill: PerkId[] = candidates.length < PERKS.maxChoices ? [...fallbacks] : [];
     return { candidates, fill };
   }
 
@@ -117,23 +120,15 @@ export class PerkRun {
     return true;
   }
 
-  private addLayer(id: UpgradePerkId) {
-    const previous = this.layer(id);
-    this.owned.set(id, previous + 1);
-    if (id === "shield") this.shieldRemaining += this.value(id) - PERKS.cards[id].values[previous];
-    if (id === "catcher") this.catcherRemaining += this.value(id) - PERKS.cards[id].values[previous];
+  private addCard(id: UpgradePerkId) {
+    this.owned.set(id, (this.owned.get(id) ?? 0) + 1);
     if (id === "allIn") this.allInRemaining = this.value(id);
-    if (id === "airJump") this.airJumpRemaining = this.value(id);
   }
 
   choose(id: PerkId): boolean {
     if (!this.pending.includes(id)) return false;
     this.pending = [];
-    if (isUpgrade(id)) {
-      this.addLayer(id);
-    } else if (id === "fbShield") {
-      this.shieldRemaining = Math.min(this.value("shield"), this.shieldRemaining + PERKS.cards[id].values[0]);
-    }
+    if (isUpgrade(id)) this.addCard(id);
     return true;
   }
 
@@ -142,18 +137,22 @@ export class PerkRun {
       this.allInRemaining--;
       return true;
     }
-    if (this.shieldRemaining === 0) return false;
-    this.shieldRemaining--;
-    return true;
+    return this.consumeCharge("shield");
   }
 
   consumeCatcher(): boolean {
-    if (this.catcherRemaining === 0) return false;
-    this.catcherRemaining--;
-    return true;
+    return this.consumeCharge("catcher");
   }
 
   consumeAirJump(): void {
-    if (this.airJumpRemaining > 0) this.airJumpRemaining--;
+    this.consumeCharge("airJump");
+  }
+
+  private consumeCharge(id: ConsumablePerkId): boolean {
+    const charges = this.charges(id);
+    if (charges === 0) return false;
+    // A spent card still counts toward the limit on distinct cards held this run.
+    this.owned.set(id, charges - 1);
+    return true;
   }
 }

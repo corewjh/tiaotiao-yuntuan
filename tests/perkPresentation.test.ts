@@ -193,7 +193,8 @@ test("the perk atlas supplies one nonoverlapping transparent icon for every card
   assert.deepEqual(atlas.size, [png.width, png.height]);
   assert.equal(png.colorType, 3);
   const entries = Object.entries(atlas.frames);
-  assert.deepEqual(entries.map(([name]) => name).sort(), Object.keys(PERKS.cards).map(id => `perk_${id}`).sort());
+  assert.deepEqual(entries.map(([name]) => name).filter(name => name !== "perk_fbShield").sort(),
+    Object.keys(PERKS.cards).map(id => `perk_${id}`).sort());
   for (const [index, [name, { rect, anchor }]] of entries.entries()) {
     assert.ok(rect.x >= 0 && rect.y >= 0 && rect.x + rect.w <= png.width && rect.y + rect.h <= png.height, name);
     assert.deepEqual(anchor, { x: rect.w / 2, y: rect.h / 2 });
