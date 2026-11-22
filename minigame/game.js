@@ -668,7 +668,7 @@
     { id: crownPalette.id, kind: "palette", name: crownPalette.label, crowns: crownPalette.crowns, tint: [255, 213, 117] }
   ];
   var SHOP_ITEMS = {
-    starter: { name: "\u5F00\u5C40\u5361", price: PRICES.starter, detail: "\u5F00\u5C40\u524D\u9009\u4E00\u5F20\u5361\uFF0C\u76F4\u63A5\u83B7\u5F97\u4E00\u5C42" },
+    starter: { name: "\u5F00\u5C40\u5361", price: PRICES.starter, detail: "\u5F00\u5C40\u9009\u4E00\u5F20\u5361\uFF0C\u83B7\u5F97 1 \u6B21\u6216 1 \u5C42" },
     reroll: { name: "\u91CD\u9009\u5238", price: PRICES.reroll, detail: "\u4E09\u9009\u4E00\u65F6\u6362\u4E00\u6279\u5361" }
   };
   var STARTING_PERKS = Object.keys(PERKS.cards).filter((id) => PERKS.cards[id].category !== "fallback");
@@ -8244,7 +8244,7 @@
     cards2.forEach((card, index) => {
       const x = column ? (column.left + column.right) / 2 : legacyLeft + (index + 0.5) * legacySpacing;
       const top = column ? column.top + index * PERK_HUD_CELL.height : 0;
-      const count = "charges" in card ? card.charges : card.id === "allIn" ? perks.allInCharges : void 0;
+      const count = card.id === "allIn" ? perks.allInCharges : void 0;
       drawPerkBuildIcon(
         ctx2,
         art2,

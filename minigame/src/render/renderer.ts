@@ -285,7 +285,7 @@ function drawEndlessPerks(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   cards.forEach((card, index) => {
     const x = column ? (column.left + column.right) / 2 : legacyLeft + (index + 0.5) * legacySpacing;
     const top = column ? column.top + index * PERK_HUD_CELL.height : 0;
-    const count = "charges" in card ? card.charges : card.id === "allIn" ? perks.allInCharges : undefined;
+    const count = card.id === "allIn" ? perks.allInCharges : undefined;
     drawPerkBuildIcon(ctx, art, card, x, column ? top + PERK_HUD_CELL.iconY : 102,
       column ? PERK_HUD_CELL.iconSize : 50, count === 0, !!column);
     if (count !== undefined) {

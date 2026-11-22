@@ -97,10 +97,12 @@ test("endless metrics, charge counts and layer dots use navy with a white outlin
   assert.equal(hud.labels.find(({ x }) => x === 410)?.font, "800 29px sans-serif");
   assert.equal(hud.labels.find(({ label }) => label === "分数")?.font, "600 27px sans-serif");
   const lightShadow = "rgba(16, 19, 47, 0.52)";
-  for (const label of ["分数", "0 米", "余 1", "余 2"]) {
+  for (const label of ["分数", "0 米", "余 2"]) {
     assert.equal(hud.labels.find(item => item.label === label)?.color, "#2B3566");
     assert.deepEqual(hud.outlines.find(item => item.label === label), { label, color: "#FFFFFF", width: 4, shadow: lightShadow, alpha: 1 });
   }
+  assert.ok(!hud.labels.some(({ label }) => label === "余 1"));
+  assert.ok(!hud.outlines.some(({ label }) => label === "余 1"));
   assert.deepEqual(hud.dots.map(({ color }) => color), ["#FFFFFF", "#2B3566", "#FFFFFF", "#2B3566",
     "#FFFFFF", "#2B3566", "#FFFFFF", "#2B3566"]);
   assert.ok(hud.dots.filter(dot => dot.color === "#FFFFFF").every(dot => dot.shadow === lightShadow));
@@ -116,8 +118,8 @@ test("the rendered player overlap dims the entire card column to 35% and clears 
     const hud = hudDrawCalls();
     drawWorld(hud.ctx, hud.art, world, alpha);
     assert.deepEqual(hud.icons.filter(({ key }) => key.startsWith("perk_")).map(icon => icon.alpha), [expected, expected]);
-    assert.deepEqual(hud.labels.filter(({ label }) => label.startsWith("余 ")).map(label => label.alpha), [expected, expected]);
-    assert.deepEqual(hud.outlines.filter(({ label }) => label.startsWith("余 ")).map(label => label.alpha), [expected, expected]);
+    assert.deepEqual(hud.labels.filter(({ label }) => label.startsWith("余 ")).map(label => label.alpha), [expected]);
+    assert.deepEqual(hud.outlines.filter(({ label }) => label.startsWith("余 ")).map(label => label.alpha), [expected]);
     assert.equal(hud.dots.length, 8);
     assert.ok(hud.dots.every(dot => dot.alpha === expected));
     assert.equal(hud.labels.find(({ label }) => label === "分数")?.alpha, 1);
