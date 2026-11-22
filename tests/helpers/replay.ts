@@ -10,6 +10,7 @@ import { seededRandom } from "../../minigame/src/core/seededRandom.ts";
 import { LevelSession } from "../../minigame/src/core/session.ts";
 import type { CharacterId, InputSnapshot, JumpDirection, LevelRows, World } from "../../minigame/src/core/types.ts";
 import type { WeatherOptions } from "../../minigame/src/core/weather.ts";
+import type { BossClass } from "../../minigame/src/core/boss/arena.ts";
 import { createEndlessWorld, createFlipWorld, createWorld, stepWorld } from "../../minigame/src/core/world.ts";
 // Side 1 / Side 2 Bosses resolve by id; importing their modules keeps the lookup independent of where they live.
 import "../../minigame/src/core/boss/thunderCloud.ts";
@@ -80,6 +81,13 @@ function firstIndex(rows: LevelRows, test: (row: readonly number[]) => boolean) 
   return index;
 }
 
+/** A side module as shipped in subpkg_sideN/sideN.js (version / bossClass / attach). */
+export interface ReplaySideModule {
+  bossClass(level: never): BossClass | null;
+  attach(world: World, level: never): void;
+}
+export interface ReplaySideModules { side1?: ReplaySideModule; side2?: ReplaySideModule; side3?: ReplaySideModule }
+
 export interface Scenario {
   readonly name: string;
   readonly create: () => World;
@@ -103,36 +111,45 @@ function session(bossHp: number | null = null) {
   return value;
 }
 
+// With `mod` the world is built the way the game does (module bossClass + attach); without it, the pre-refactor way.
 function weatherLevel(id: number, seed: number, character: CharacterId,
-                      setup?: (world: World, level: SideLevelData) => void, bossHp: number | null = null) {
+                      setup?: (world: World, level: SideLevelData) => void, bossHp: number | null = null,
+                      mod?: ReplaySideModule) {
   const level = sideLevel(1, id);
-  const world = withLives(createWorld(level.rows, seededRandom(seed), level.kind === "boss" ? "thunder_cloud" : null,
-    character, session(bossHp), level.weather));
+  const world = withLives(mod
+    ? createWorld(level.rows, seededRandom(seed), mod.bossClass(level as never), character, session(bossHp))
+    : createWorld(level.rows, seededRandom(seed), level.kind === "boss" ? "thunder_cloud" : null,
+      character, session(bossHp), level.weather));
+  mod?.attach(world, level as never);
   setup?.(world, level);
   return world;
 }
 
 function flipLevel(id: number, seed: number, character: CharacterId, setup: (world: World, level: SideLevelData) => void,
-                   bossHp: number | null = null) {
+                   bossHp: number | null = null, mod?: ReplaySideModule) {
   const level = sideLevel(2, id);
-  const world = withLives(createFlipWorld(level.rows, {
-    random: seededRandom(seed), boss: level.kind === "boss" ? "flip_beast" : undefined, character,
-    session: session(bossHp),
-  }));
+  const world = withLives(mod
+    ? createWorld(level.rows, seededRandom(seed), mod.bossClass(level as never), character, session(bossHp))
+    : createFlipWorld(level.rows, {
+      random: seededRandom(seed), boss: level.kind === "boss" ? "flip_beast" : undefined, character,
+      session: session(bossHp),
+    }));
+  mod?.attach(world, level as never);
   setup(world, level);
   return world;
 }
 
 function portalLevel(id: number, seed: number, character: CharacterId, setup: (world: World, level: SideLevelData) => void,
-                     bossHp: number | null = null) {
-  const level = sideLevel(3, id) as SideLevelData & Parameters<typeof side3.attach>[1];
-  const world = withLives(createWorld(level.rows, seededRandom(seed), side3.bossClass(level), character, session(bossHp)));
-  side3.attach(world, level);
+                     bossHp: number | null = null, mod: ReplaySideModule = side3) {
+  const level = sideLevel(3, id);
+  const world = withLives(createWorld(level.rows, seededRandom(seed), mod.bossClass(level as never), character, session(bossHp)));
+  mod.attach(world, level as never);
   setup(world, level);
   return world;
 }
 
-export const SCENARIOS: readonly Scenario[] = [
+export function replayScenarios(m: ReplaySideModules = {}): readonly Scenario[] {
+  return [
   { name: "main-1", create: () => mainline(1, 101, 0) },
   { name: "main-3-boss", create: () => mainline(3, 103, 1) },
   { name: "main-15-boss", create: () => mainline(15, 115, 2) },
@@ -141,22 +158,25 @@ export const SCENARIOS: readonly Scenario[] = [
     world.random = seededRandom(777);
     return world;
   } },
-  { name: "side-101", create: () => weatherLevel(101, 1101, 0) },
+  { name: "side-101", create: () => weatherLevel(101, 1101, 0, undefined, null, m.side1) },
   { name: "side-103", create: () => weatherLevel(103, 1103, 1, (world, level) =>
-    dropOnto(world, firstIndex(level.rows, row => row[2] === OBJECT.platform && row[3] === MARKER.checkpoint))) },
-  { name: "side-104-boss", create: () => weatherLevel(104, 1104, 2, world => dropToGoal(world)) },
+    dropOnto(world, firstIndex(level.rows, row => row[2] === OBJECT.platform && row[3] === MARKER.checkpoint)), null, m.side1) },
+  { name: "side-104-boss", create: () => weatherLevel(104, 1104, 2, world => dropToGoal(world), null, m.side1) },
   { name: "side-201", create: () => flipLevel(201, 1201, 3, (world, level) =>
-    dropOnto(world, firstIndex(level.rows, row => row[2] === OBJECT.flipCloud))) },
-  { name: "side-204-boss", create: () => flipLevel(204, 1204, 0, world => dropToGoal(world)) },
+    dropOnto(world, firstIndex(level.rows, row => row[2] === OBJECT.flipCloud)), null, m.side2) },
+  { name: "side-204-boss", create: () => flipLevel(204, 1204, 0, world => dropToGoal(world), null, m.side2) },
   { name: "side-301", create: () => portalLevel(301, 1301, 1, (world, level) =>
-    dropOnto(world, level.side3!.pairs![0].entryRow)) },
+    dropOnto(world, level.side3!.pairs![0].entryRow), null, m.side3) },
   { name: "side-303", create: () => portalLevel(303, 1303, 2, (world, level) =>
-    dropOnto(world, level.side3!.pairs!.find(pair => (pair.moveRange ?? 0) > 0)!.entryRow)) },
-  { name: "side-304-boss", create: () => portalLevel(304, 1304, 3, world => dropToGoal(world)) },
-  { name: "side-104-boss-late", create: () => weatherLevel(104, 2104, 3, world => dropToGoal(world), 20) },
-  { name: "side-204-boss-late", create: () => flipLevel(204, 2204, 1, world => dropToGoal(world), 20) },
-  { name: "side-304-boss-late", create: () => portalLevel(304, 2304, 0, world => dropToGoal(world), 20) },
-];
+    dropOnto(world, level.side3!.pairs!.find(pair => (pair.moveRange ?? 0) > 0)!.entryRow), null, m.side3) },
+  { name: "side-304-boss", create: () => portalLevel(304, 1304, 3, world => dropToGoal(world), null, m.side3) },
+  { name: "side-104-boss-late", create: () => weatherLevel(104, 2104, 3, world => dropToGoal(world), 20, m.side1) },
+  { name: "side-204-boss-late", create: () => flipLevel(204, 2204, 1, world => dropToGoal(world), 20, m.side2) },
+  { name: "side-304-boss-late", create: () => portalLevel(304, 2304, 0, world => dropToGoal(world), 20, m.side3) },
+  ];
+}
+
+export const SCENARIOS = replayScenarios();
 
 export const REPLAY_FIELDS = ["x", "y", "vx", "vy", "camera", "medals", "bossHp", "bossX", "bossY",
   "state", "lives", "score", "result", "arena", "gravity"] as const;

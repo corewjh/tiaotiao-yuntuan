@@ -19,7 +19,7 @@ const file = (side: number, name: string) => new URL(`../minigame/subpkg_side${s
 // The package's own package.json says "type": "module", but WeChat evaluates fx.js as CommonJS.
 function loadModule(side: number) {
   const module = { exports: {} as { create(images: unknown[]): { textures: number } } };
-  new Function("module", "exports", readFileSync(file(side, "fx.js"), "utf8"))(module, module.exports);
+  new Function("module", "exports", readFileSync(file(side, `side${side}.js`), "utf8"))(module, module.exports);
   return module.exports;
 }
 
@@ -38,7 +38,7 @@ test("M3.2b: generator table matches the loader file lists and the committed PNG
 
 test("M3.2b: each side package grows by at most 150 KB (textures plus fx.js)", () => {
   for (const side of [1, 2] as const) {
-    const names = [...TEXTURES[`side${side}`].map(t => t.file), "fx.js"];
+    const names = [...TEXTURES[`side${side}`].map(t => t.file), `side${side}.js`];
     const total = names.reduce((sum, name) => sum + statSync(file(side, name)).size, 0);
     assert.ok(total <= 150 * 1024, `side${side} adds ${total} B`);
   }

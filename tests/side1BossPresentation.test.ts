@@ -35,8 +35,16 @@ test("weather Boss has independent action frames, projectile sprites and the sha
 });
 
 test("weather Boss uses the skippable story banner before the fight and between victory and results", async t => {
-  const originalStep = ThunderCloud.prototype.step;
-  t.mock.method(ThunderCloud.prototype, "step", function (this: ThunderCloud, ...args: Parameters<typeof originalStep>) {
+  const side1Module = { exports: {} as Record<string, unknown> };
+  new Function("module", "exports", readFileSync(new URL("subpkg_side1/side1.js", root), "utf8"))(side1Module, side1Module.exports);
+  const originalRequire = (globalThis as Record<string, unknown>).require;
+  Object.defineProperty(globalThis, "require", { configurable: true, value: (spec: string) => {
+    if (spec === "./subpkg_side1/side1.js") return side1Module.exports;
+    throw new Error(`unexpected require ${spec}`);
+  } });
+  const BundledThunderCloud = side1Module.exports.ThunderCloud as typeof ThunderCloud;
+  const originalStep = BundledThunderCloud.prototype.step;
+  t.mock.method(BundledThunderCloud.prototype, "step", function (this: ThunderCloud, ...args: Parameters<typeof originalStep>) {
     this.hp = 0;
     originalStep.apply(this, args);
   });
@@ -97,5 +105,7 @@ test("weather Boss uses the skippable story banner before the fight and between 
   } finally {
     Reflect.deleteProperty(globalThis, "wx");
     Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+    if (originalRequire === undefined) Reflect.deleteProperty(globalThis, "require");
+    else Object.defineProperty(globalThis, "require", { configurable: true, value: originalRequire });
   }
 });

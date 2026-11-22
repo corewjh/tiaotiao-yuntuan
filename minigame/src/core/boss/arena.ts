@@ -10,8 +10,11 @@ import { GloomCloud } from "./gloomCloud.ts";
 import { BubbleWhale } from "./bubbleWhale.ts";
 import { HourglassCamel } from "./hourglassCamel.ts";
 import { StormKing } from "./stormKing.ts";
+import { SIDE_BOSS_TYPES } from "./registry.ts";
+import type { BossClass } from "./registry.ts";
 
-export type BossClass = new (difficulty?: Difficulty) => Boss;
+export type { BossClass };
+export { registerBossType } from "./registry.ts";
 
 const TYPES: Record<MainBossId, BossClass> = {
   dandelion: Dandelion,
@@ -23,11 +26,6 @@ const TYPES: Record<MainBossId, BossClass> = {
   hourglass_camel: HourglassCamel,
   storm_king: StormKing,
 };
-// M3.3b: side Bosses register their class under their own id (old string-id callers and tests).
-const SIDE_TYPES = new Map<string, BossClass>();
-export function registerBossType(id: string, create: BossClass) {
-  SIDE_TYPES.set(id, create);
-}
 
 export interface Arena {
   phase: "climb" | "entry" | "fight";
@@ -40,7 +38,7 @@ export interface Arena {
 
 export function createArena(id: BossId | BossClass | null, difficulty: Difficulty = "normal"): Arena | null {
   if (id === null) return null;
-  const create = typeof id === "function" ? id : id in TYPES ? TYPES[id as MainBossId] : SIDE_TYPES.get(id);
+  const create = typeof id === "function" ? id : id in TYPES ? TYPES[id as MainBossId] : SIDE_BOSS_TYPES.get(id);
   if (!create) throw new Error(`no Boss: ${id}`);
   const presentDuringClimb = id === "lotus_bell"; // x.java:2199–2200.
   return { phase: "climb", frames: 0, exitFrames: 0, boss: presentDuringClimb ? new create(difficulty) : null,

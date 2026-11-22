@@ -15,8 +15,8 @@ import { createRunModifiers, DEFAULT_RUN_MODIFIERS } from "./runModifiers.ts";
 import { LevelSession } from "./session.ts";
 import { advanceSettlement, scoreOnClear, takeNewFriendSound } from "./score.ts";
 import type { CharacterId, InputSnapshot, LevelRows, World } from "./types.ts";
-import { Weather } from "./weather.ts";
 import type { WeatherOptions } from "./weather.ts";
+import { createWeather } from "./weatherHook.ts";
 import type { BossId } from "./boss/animation.ts";
 import { BOSS_EXIT_FRAMES, createArena, ENTRY_CAMERA_STEP, ENTRY_FRAME, resetArena } from "./boss/arena.ts";
 import type { BossClass } from "./boss/arena.ts";
@@ -46,7 +46,7 @@ export function createWorld(rows: LevelRows, random = Math.random,
   const arena = createArena(boss, difficulty);
   if (arena?.boss && session.bossHp !== null) arena.boss.hp = Math.min(session.bossHp, arena.boss.maxHp);
   return {
-    endless: null, weather: weather ? new Weather(weather) : null,
+    endless: null, weather: weather ? createWeather(weather) : null,
     modifiers: DEFAULT_RUN_MODIFIERS, session, difficulty, arenaCloud: null,
     character, rows, objects, player, random, goal, autoRiseLine, autoRiseUsed: false,
     arena, finishOnGoalLanding: boss === null && autoRiseLine !== null,
@@ -117,7 +117,7 @@ function loseLife(world: World) {
   // the last marked -1/-2/-3 platform (2163–2193), then restarts the clock (2222).
   world.objects = createObjects(world.rows);
   if (world.weather) {
-    world.weather = world.arena?.boss?.ownsWeather ? null : new Weather(world.weather.options);
+    world.weather = world.arena?.boss?.ownsWeather ? null : world.weather.restart();
   }
   world.difficulty = world.session.difficulty;
   if (world.arena) {

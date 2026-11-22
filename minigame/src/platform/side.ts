@@ -6,8 +6,6 @@ import { sideChapter, sideStageIds } from "../core/sideChapters.ts";
 import type { SideChapter } from "../core/sideChapters.ts";
 import type { World } from "../core/types.ts";
 import type { WeatherOptions } from "../core/weather.ts";
-import { side1 } from "../side1/index.ts";
-import { side2 } from "../side2/index.ts";
 import { loadObservedSubpackage } from "./diagnostics.ts";
 import { platform } from "./wx.ts";
 
@@ -29,22 +27,17 @@ export interface SideModule {
   bossClass?(level: SideLevel): BossClass | null;
   /** Installs the chapter's mechanics (weather, gravity flip, portals...) on a freshly created world. */
   attach?(world: World, level: SideLevel): void;
+  /** Optional effects built from the chapter's `art.fxFiles` textures; failures only drop the effects. */
+  create?(images: readonly HTMLImageElement[]): unknown;
 }
 
 export const sideRoot = (chapter: SideChapter) => sideChapter(chapter).root;
 
-// Chapters whose table row has no `script` still ship their gameplay in the main package (see PR M3.3b).
-const BUNDLED: Readonly<Record<string, SideModule>> = { side1, side2 };
-
 /** Throws when the module is missing; callers show 「加载失败，点此重试」. */
 export function loadSideModule(chapter: SideChapter): SideModule {
   const def = sideChapter(chapter);
-  let mod: SideModule | undefined;
-  if (!def.script) mod = BUNDLED[def.packageName];
-  else {
-    const load = typeof require === "function" ? require : undefined;
-    mod = load?.(`./${def.root}/${def.script}`) as SideModule | undefined;
-  }
+  const load = typeof require === "function" ? require : undefined;
+  const mod = load?.(`./${def.root}/${def.script}`) as SideModule | undefined;
   if (!mod || typeof mod.version !== "number") throw new Error(`外传 ${chapter} 模块加载失败`);
   return mod;
 }

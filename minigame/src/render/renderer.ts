@@ -4,13 +4,12 @@ import {
   PERKS, RING_BREAK_TICKS, SPRING_PRESSED_TICKS, VANISH_TICKS, VANISH_VISIBLE_TICKS, VIEW, WARNING_SECONDS,
 } from "../core/constants.ts";
 import { isEnemy, isPlatform, objectBox } from "../core/objects.ts";
-import { FlipBeast } from "../core/boss/flipBeast.ts";
 import { endlessHeight } from "../core/endlessRun.ts";
 import { perkDefinition } from "../core/perks.ts";
 import type { PerkBuildEntry, PerkId } from "../core/perks.ts";
 import { canDoubleJump } from "../core/player.ts";
 import { DEFAULT_RUN_MODIFIERS } from "../core/runModifiers.ts";
-import type { Player, StageObject, World } from "../core/types.ts";
+import type { Player, StageObject, World, WorldMod } from "../core/types.ts";
 import type { Joystick } from "../input/joystick.ts";
 import { hudRectsOverlap, layoutEndlessHud, PERK_HUD_CELL } from "../scenes/endlessHud.ts";
 import type { EndlessHudLayout, HudRect } from "../scenes/endlessHud.ts";
@@ -22,8 +21,6 @@ import { drawBoss, drawBossHealth } from "./boss.ts";
 import { drawArenaSky } from "./arenaSky.ts";
 import { drawJumpTrail } from "./appearance.ts";
 import { clipOutsideCardColumn } from "./levelUp.ts";
-import { drawWeather, drawWeatherCloud } from "./weather.ts";
-import type { Weather } from "../core/weather.ts";
 
 const SX = DESIGN_WIDTH / VIEW;
 const SY = DESIGN_HEIGHT / VIEW;
@@ -70,7 +67,7 @@ function playerSprite(p: Readonly<Player>, tick: number) {
 
 function drawObject(ctx: CanvasRenderingContext2D, art: Artwork, obj: StageObject,
                     camera: number, alpha: number, ordinaryTakeoff: boolean, tick: number, spritePrefix?: string,
-                    weather: Weather | null = null, inverted = false) {
+                    mod: WorldMod | null = null, inverted = false) {
   if (obj.consumed || (obj.vanish && VANISH_TICKS - obj.vanish >= VANISH_VISIBLE_TICKS)) return;
   if (obj.type === OBJECT.checkpointFlag) {
     // c.java:238–265 and flag.dat use 3 looping, 4 single-play, then 3 looping frames.
@@ -85,13 +82,13 @@ function drawObject(ctx: CanvasRenderingContext2D, art: Artwork, obj: StageObjec
   const y = (tween(obj.py, obj.y, alpha) - camera) * SY;
   if (y < -160 || y > DESIGN_HEIGHT + 160) return;
   const platformY = y + (ordinaryTakeoff && obj.sink > 0 ? PLATFORM_OFFSET * SY : 0);
-  if ((weather || obj.type === OBJECT.thinCloud) && drawWeatherCloud(ctx, art, obj, weather, x, platformY)) return;
+  if (mod?.drawCloud?.(ctx, art, obj, x, platformY)) return;
   const frame = spritePrefix ? `${spritePrefix}_${obj.hit ? "hit" : Math.floor(obj.age / 2) % 2}` : objectSprite(obj);
   if (isPlatform(obj.type) || obj.type === OBJECT.finishFlag) {
     if (inverted && isPlatform(obj.type)) {
       drawInvertedCloud(ctx, art, frame, x, 2 * y - platformY + height * SY);
     } else {
-      art.sprite(ctx, frame, x, platformY, undefined, undefined, !!weather?.springFlicker(obj) && weather.tick % 4 < 2);
+      art.sprite(ctx, frame, x, platformY, undefined, undefined, !!mod?.cloudHighlight?.(obj));
     }
     return;
   }
@@ -418,8 +415,8 @@ export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Read
     }
     art.cover(ctx, sideStage === undefined ? "flip" : sideSky(chapter, sideStage), width, height);
     ctx.restore();
-    if (art.fx2) art.fx2.sky(ctx, world, width, height); // M3.2b: 12-tick fade instead of a hard switch
-    else if (inverted) {
+    // M3.2b: the Side 2 effects replace the hard-switch tint with a 12-tick fade when they loaded.
+    if (!world.sideMod?.drawSky?.(ctx, art, world, width, height) && inverted) {
       ctx.fillStyle = "rgba(68, 75, 160, .16)";
       ctx.fillRect(0, 0, width, height);
     }
@@ -456,7 +453,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
 
   const p = world.player;
   const direction = p.flip?.direction ?? 1;
-  const lightningFlash = world.weather && drawWeather(ctx, art, world.weather, camera, alpha);
+  const mod = world.sideMod ?? null;
+  mod?.drawBackdrop?.(ctx, art, world, camera, alpha);
   if (world.arenaCloud) {
     ctx.save();
     ctx.globalAlpha = world.arenaCloud.ticks / ARENA_CLOUD_TICKS;
@@ -466,10 +464,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     ctx.restore();
   }
   for (const obj of world.objects) {
-    drawObject(ctx, art, obj, camera, alpha, p.state === "rise", world.tick, undefined, world.weather, direction === -1);
+    drawObject(ctx, art, obj, camera, alpha, p.state === "rise", world.tick, undefined, mod, direction === -1);
   }
-  art.fx2?.behind(ctx, world, camera, alpha);
-  world.sideMod?.drawBehind?.(ctx, art, world, camera, alpha);
+  mod?.drawBehind?.(ctx, art, world, camera, alpha);
   if (options.hint) {
     const x = options.hint.x * SX, y = (options.hint.y - camera) * SY;
     if (y > 112 && y < DESIGN_HEIGHT - 44) {
@@ -479,8 +476,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   }
   const boss = world.arena?.boss;
   if (boss) {
+    mod?.drawBeforeBoss?.(ctx, art, world, camera, alpha);
     drawBoss(ctx, art, boss, camera, alpha);
-    art.fx1?.bossDraw(ctx, world, camera, alpha);
+    mod?.drawAfterBoss?.(ctx, art, world, camera, alpha);
     for (const minion of boss.minions) {
       if (minion) drawObject(ctx, art, minion, camera, alpha, false, world.tick, `boss_${boss.id}_minion`);
     }
@@ -514,20 +512,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     top: y - PLAYER_SPRITE_BOUNDS.height, bottom: y,
   } : null;
   drawCloudSea(ctx, world, camera, alpha, options.cloudFlash ?? 0, options.hudBottom ?? 76, endlessHud?.cards ?? null);
-  if (world.weather) art.fx1?.flash(ctx, world.weather);
-  if (lightningFlash) {
-    ctx.fillStyle = "#fffae38c";
-    ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
-  }
-  art.fx2?.front(ctx, world, alpha, x, y);
-  world.sideMod?.drawFront?.(ctx, art, world, camera, alpha);
+  mod?.drawOverlay?.(ctx, art, world);
+  mod?.drawFront?.(ctx, art, world, camera, alpha, x, y);
   hud(ctx, art, world, camera, hudRightY, endlessHud, bounds);
   drawEndlessWarnings(ctx, world);
-  if (boss instanceof FlipBeast && world.arena?.phase === "fight" && !boss.exited) {
-    if (boss.flipWarning) text(ctx, "重力即将翻转", DESIGN_WIDTH / 2, 804, 35);
-    if (boss.pulseWarning) text(ctx, "重力脉冲即将到来", DESIGN_WIDTH / 2, 852, 30);
-    else if ((p.flip?.gravityScale ?? 1) > 1) text(ctx, "重力 ×2", DESIGN_WIDTH / 2, 852, 30);
-  }
+  mod?.drawHud?.(ctx, art, world);
   if (boss && world.arena?.phase === "fight" && !boss.exited) drawBossHealth(ctx, art, boss);
   return { x, y, frame: playerSprite(p, world.tick), facing: p.facing,
     invincible: p.invincible > 0 && p.state !== "dead" };

@@ -12,7 +12,7 @@ import type { Appearance, Tint } from "../core/shop.ts";
 import { platform } from "../platform/wx.ts";
 import { sideChapter, sideSky } from "../core/sideChapters.ts";
 import type { SIDE_CHAPTER_DEFS, SideChapter } from "../core/sideChapters.ts";
-import type { Side1Fx, Side2Fx, SideFxModule } from "../fx/types.ts";
+import type { SideModule } from "../platform/side.ts";
 
 interface Frame {
   rect: { x: number; y: number; w: number; h: number };
@@ -48,10 +48,6 @@ function image(path: string, timeout = 0): Promise<HTMLImageElement> {
 
 export class Artwork {
   windImages: HTMLImageElement[] = [];
-  // M3.2b: side-package effects; stay undefined when the textures or fx.js fail to load (the game then draws no extra effect).
-  private sideFx = new Map<SideChapter, unknown>();
-  get fx1() { return this.sideFx.get(1) as Side1Fx | undefined; }
-  get fx2() { return this.sideFx.get(2) as Side2Fx | undefined; }
   appearance: Appearance = {};
   private frames = new Map<string, { image: HTMLImageElement; frame: Frame }>();
   private backgrounds = new Map<Background, HTMLImageElement>();
@@ -93,18 +89,17 @@ export class Artwork {
     return this.bossLoad;
   }
 
-  private loadFx(root: string, script: string, files: readonly string[], timeout: number): Promise<unknown> {
-    return Promise.all(files.map(name => image(`${root}/${name}.png`, timeout))).then(images => {
-      const load = typeof require === "function" ? require : undefined;
-      return (load?.(`./${root}/${script}`) as SideFxModule<unknown> | undefined)?.create(images);
-    }).catch(() => undefined);
+  // M3.2b: side-package effects. The module keeps them; if the textures fail the chapter simply draws no extra effect.
+  private loadFx(root: string, files: readonly string[], timeout: number, mod: SideModule) {
+    return Promise.all(files.map(name => image(`${root}/${name}.png`, timeout))).then(images => { mod.create?.(images); })
+      .catch(() => undefined);
   }
 
   /** Loads a side chapter's atlas, backgrounds and loose sprites from its package (core/sideChapters.ts). */
-  loadSide(chapter: SideChapter, timeout: number) {
+  loadSide(chapter: SideChapter, timeout: number, mod?: SideModule) {
     let load = this.sideLoads.get(chapter);
     if (load) return load;
-    const { root, art, fxScript } = sideChapter(chapter);
+    const { root, art } = sideChapter(chapter);
     load = Promise.resolve().then(async () => {
       const fs = platform.getFileSystemManager();
       const atlas: Atlas = JSON.parse(fs.readFileSync(`${root}/${art.atlas}.json`, "utf8"));
@@ -117,7 +112,7 @@ export class Artwork {
         this.loadAtlases(root, [atlas, ...loose], timeout),
       ]);
       // Not awaited: effects never delay or fail the chapter.
-      if (fxScript) void this.loadFx(root, fxScript, art.fxFiles ?? [], timeout).then(fx => { this.sideFx.set(chapter, fx); });
+      if (mod?.create && art.fxFiles) void this.loadFx(root, art.fxFiles, timeout, mod);
     }).catch((error: unknown) => {
       this.sideLoads.delete(chapter);
       throw error;

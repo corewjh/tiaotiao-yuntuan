@@ -25,7 +25,7 @@ export interface SideArtSpec {
   readonly looseSprites?: readonly { readonly image: string; readonly name: string; readonly frame: SideFrame }[];
   /** Images handed to the wind renderer (Side 1 only). */
   readonly windImages?: readonly string[];
-  /** Effect textures loaded with `fxScript`; they never block or fail the chapter. */
+  /** Effect textures handed to the module's create(); they never block or fail the chapter. */
   readonly fxFiles?: readonly string[];
 }
 
@@ -37,10 +37,8 @@ export interface SideChapterDef {
   readonly unlockKey: string;
   readonly packageName: string;
   readonly root: string;
-  /** Gameplay module inside the package root, loaded with require(); absent = still bundled in the main package. */
-  readonly script?: string;
-  /** Optional effect script inside the package root (M3.2b fx.js). */
-  readonly fxScript?: string;
+  /** Gameplay module inside the package root (built from src/<packageName>/index.ts), loaded with require(). */
+  readonly script: string;
   /** Hub card title; `menuTitle` overrides it on the chapter page. */
   readonly title: string;
   readonly menuTitle?: string;
@@ -58,7 +56,7 @@ export interface SideChapterDef {
 export const SIDE_CHAPTER_DEFS = [
   {
     chapter: 1, ids: [101, 102, 103, 104], mainlineGate: 6, unlockKey: "sideUnlocked",
-    packageName: "side1", root: "subpkg_side1", fxScript: "fx.js",
+    packageName: "side1", root: "subpkg_side1", script: "side1.js",
     title: "外传 1 · 天气", menuTitle: "外传 · 天气", unlockHint: "通关 2-3 解锁",
     stageNames: ["雨", "烈日", "风与雷", "雷雨云"], music: "weather",
     art: {
@@ -72,7 +70,7 @@ export const SIDE_CHAPTER_DEFS = [
   },
   {
     chapter: 2, ids: [201, 202, 203, 204], mainlineGate: 12, unlockKey: "side2Unlocked",
-    packageName: "side2", root: "subpkg_side2", fxScript: "fx.js",
+    packageName: "side2", root: "subpkg_side2", script: "side2.js",
     title: "外传 2 · 重力翻转", unlockHint: "通关 4-3 解锁", hintText: "踩上去，世界就倒过来",
     stageNames: ["翻转云", "弹簧与消失云", "刺云迷径", "翻云兽"], stageLabel: { x: 250, size: 27 }, music: "flip",
     art: {

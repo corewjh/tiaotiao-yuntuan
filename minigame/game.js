@@ -96,16 +96,6 @@
     [OBJECT.thinCloud]: CLOUD_BOX_PIXELS,
     [OBJECT.flipCloud]: CLOUD_BOX_PIXELS
   };
-  var WEATHER = {
-    rain: { sink: 1.2, recover: 0.3, maxDepth: 90 },
-    sun: { exposureTicks: 51, meltTicks: 17 },
-    wind: { interval: 120, duration: 40, warningTicks: 25, speed: 1.2 },
-    lightning: { interval: 75, warningTicks: 20, springTicks: 68, flickerTicks: 20 },
-    bossRain: { minWait: 24, maxWait: 56, warningTicks: 16, spread: 48 },
-    bossWind: { secondTick: 20, lowerOffset: 60 },
-    bossBolt: { interval: 90, warningTicks: 24, radiusPx: 20 },
-    bossGrace: 30
-  };
   var PATROL_SPEED = 1;
   var PATROL_ABOVE_PX = 65;
   var VANISH_TICKS = 49;
@@ -311,9 +301,6 @@
   var LIGHTNING_ANIMATION = boss_anim_default.projectiles.lightning_ball;
   var BUBBLE_ANIMATION = boss_anim_default.projectiles.heart_bubble;
   var SIDE_POSES = /* @__PURE__ */ new Map();
-  function registerBossPoses(id, poses) {
-    SIDE_POSES.set(id, poses);
-  }
   var BossAnimation = class _BossAnimation {
     constructor(animation, firstAction) {
       this.stepIndex = 0;
@@ -481,7 +468,7 @@
       unlockKey: "sideUnlocked",
       packageName: "side1",
       root: "subpkg_side1",
-      fxScript: "fx.js",
+      script: "side1.js",
       title: "\u5916\u4F20 1 \xB7 \u5929\u6C14",
       menuTitle: "\u5916\u4F20 \xB7 \u5929\u6C14",
       unlockHint: "\u901A\u5173 2-3 \u89E3\u9501",
@@ -503,7 +490,7 @@
       unlockKey: "side2Unlocked",
       packageName: "side2",
       root: "subpkg_side2",
-      fxScript: "fx.js",
+      script: "side2.js",
       title: "\u5916\u4F20 2 \xB7 \u91CD\u529B\u7FFB\u8F6C",
       unlockHint: "\u901A\u5173 4-3 \u89E3\u9501",
       hintText: "\u8E29\u4E0A\u53BB\uFF0C\u4E16\u754C\u5C31\u5012\u8FC7\u6765",
@@ -2059,31 +2046,6 @@
     }
   };
 
-  // minigame/src/core/flip.ts
-  var GravityFlip = class {
-    constructor() {
-      this.direction = 1;
-      this.gravityScale = 1;
-      this.switchAt = null;
-    }
-    queue(tick) {
-      var _a6;
-      (_a6 = this.switchAt) != null ? _a6 : this.switchAt = tick + FLIP.switchTicks;
-    }
-    advance(tick) {
-      if (this.switchAt !== null && tick >= this.switchAt) this.toggle();
-    }
-    toggle() {
-      this.direction = this.direction === 1 ? -1 : 1;
-      this.switchAt = null;
-    }
-    reset() {
-      this.direction = 1;
-      this.gravityScale = 1;
-      this.switchAt = null;
-    }
-  };
-
   // minigame/src/core/session.ts
   var LevelSession = class {
     constructor(difficulty2 = "normal") {
@@ -2092,165 +2054,12 @@
     }
   };
 
-  // minigame/src/core/weather.ts
-  function isWindCloud(type) {
-    return type === OBJECT.platform || type === OBJECT.vanish || type === OBJECT.spring || type === OBJECT.thinCloud;
+  // minigame/src/core/weatherHook.ts
+  var factory = null;
+  function createWeather(options) {
+    if (!factory) throw new Error("weather module not loaded");
+    return factory(options);
   }
-  var Weather = class {
-    constructor(options) {
-      this.tick = 0;
-      this.gust = null;
-      this.rainClouds = /* @__PURE__ */ new Map();
-      this.melting = /* @__PURE__ */ new Map();
-      this.strikes = /* @__PURE__ */ new Map();
-      this.splash = null;
-      this.lightningTicks = 0;
-      this.lastCloud = null;
-      this.windOrigins = /* @__PURE__ */ new Map();
-      this.options = options;
-    }
-    eligible(cloud) {
-      var _a6;
-      return !cloud.consumed && cloud.param >= 0 && cloud.y <= ((_a6 = this.options.aboveY) != null ? _a6 : Infinity);
-    }
-    visible(cloud, camera) {
-      const { width, height } = objectBox(cloud.type);
-      return cloud.x < VIEW && cloud.x + width > 0 && cloud.y < camera + VIEW && cloud.y + height > camera;
-    }
-    springFlicker(cloud) {
-      var _a6;
-      const elapsed = this.tick - ((_a6 = this.strikes.get(cloud)) != null ? _a6 : Infinity);
-      return elapsed >= WEATHER.lightning.springTicks - WEATHER.lightning.flickerTicks && elapsed < WEATHER.lightning.springTicks;
-    }
-    land(cloud) {
-      var _a6;
-      if (this.options.mode === "rain") {
-        if (this.rainClouds.has(cloud)) {
-          this.lastCloud = cloud;
-        } else if (cloud.type === OBJECT.platform && this.eligible(cloud)) {
-          this.lastCloud = cloud;
-          this.rainClouds.set(cloud, { baseY: cloud.y, depth: 0 });
-        } else {
-          this.lastCloud = null;
-        }
-        if (this.lastCloud) this.splash = { x: cloud.x + objectBox(cloud.type).width / 2, y: cloud.y, tick: this.tick };
-      } else if (this.options.mode === "sun" && cloud.type === OBJECT.thinCloud && this.eligible(cloud)) {
-        const { meltTicks } = WEATHER.sun;
-        this.melting.set(cloud, Math.min((_a6 = this.melting.get(cloud)) != null ? _a6 : meltTicks, meltTicks));
-      }
-    }
-    step(objects, camera, random, playerY = camera + VIEW) {
-      this.tick++;
-      const { mode } = this.options;
-      if (mode === "rain") this.stepRain();
-      if (mode === "sun") this.stepSun(objects, camera);
-      if (mode === "wind" || mode === "windLightning") this.stepWind(objects);
-      if (mode === "lightning" || mode === "windLightning") this.stepLightning(objects, camera, random, playerY);
-    }
-    stop() {
-      var _a6;
-      for (const [cloud, rain] of this.rainClouds) cloud.py = cloud.y = rain.baseY;
-      for (const [cloud, originalX] of this.windOrigins) {
-        cloud.px = cloud.x = (_a6 = cloud.patrolX) != null ? _a6 : originalX;
-        delete cloud.patrolX;
-      }
-      for (const cloud of this.strikes.keys()) {
-        if (cloud.type !== OBJECT.spring) continue;
-        cloud.type = OBJECT.platform;
-        cloud.pressed = 0;
-      }
-      this.rainClouds.clear();
-      this.windOrigins.clear();
-      this.strikes.clear();
-      this.melting.clear();
-      this.gust = this.lastCloud = null;
-      this.splash = null;
-    }
-    stepRain() {
-      var _a6;
-      const { sink, recover } = WEATHER.rain;
-      const maxDepth = (_a6 = this.options.rainSinkMax) != null ? _a6 : WEATHER.rain.maxDepth;
-      for (const [cloud, rain] of this.rainClouds) {
-        if (cloud.consumed) {
-          this.rainClouds.delete(cloud);
-          if (this.lastCloud === cloud) this.lastCloud = null;
-          continue;
-        }
-        const change = cloud === this.lastCloud ? sink : -recover;
-        rain.depth = Math.max(0, Math.min(maxDepth, Math.round((rain.depth + change) * 10) / 10));
-        cloud.y = rain.baseY + rain.depth;
-        if (rain.depth === 0) this.rainClouds.delete(cloud);
-      }
-    }
-    stepSun(objects, camera) {
-      const { exposureTicks, meltTicks } = WEATHER.sun;
-      for (const [cloud, remaining] of this.melting) {
-        if (cloud.consumed || remaining === 1) {
-          cloud.consumed = true;
-          this.melting.delete(cloud);
-        } else this.melting.set(cloud, remaining - 1);
-      }
-      for (const cloud of objects) {
-        if (cloud.type === OBJECT.thinCloud && this.eligible(cloud) && !this.melting.has(cloud) && this.visible(cloud, camera)) {
-          this.melting.set(cloud, exposureTicks + meltTicks);
-        }
-      }
-    }
-    stepWind(objects) {
-      var _a6;
-      const { interval, duration, warningTicks, speed } = WEATHER.wind;
-      const cycle = Math.floor(this.tick / interval);
-      const phase = this.tick % interval;
-      const active = cycle > 0 && phase < duration;
-      const warning = phase >= interval - warningTicks;
-      const direction = (cycle + Number(warning)) % 2 === 1 ? 1 : -1;
-      this.gust = active || warning ? { direction, warning } : null;
-      if (!active) return;
-      for (const cloud of objects) {
-        if (!isWindCloud(cloud.type) || !this.eligible(cloud)) continue;
-        if (!this.windOrigins.has(cloud)) this.windOrigins.set(cloud, cloud.x);
-        if (cloud.param > 0) (_a6 = cloud.patrolX) != null ? _a6 : cloud.patrolX = cloud.x;
-        cloud.x += direction * speed;
-        const width = objectBox(cloud.type).width;
-        if (cloud.x > VIEW || cloud.x < -width) {
-          cloud.x += (cloud.x > VIEW ? -1 : 1) * (VIEW + width);
-          cloud.px = cloud.x;
-        }
-      }
-    }
-    stepLightning(objects, camera, random, playerY) {
-      var _a6, _b6;
-      const { interval, warningTicks, springTicks } = WEATHER.lightning;
-      for (const [cloud, strikeAt] of this.strikes) {
-        if (cloud.consumed || this.tick === strikeAt + springTicks) {
-          if (cloud.type === OBJECT.spring) {
-            cloud.type = OBJECT.platform;
-            cloud.pressed = 0;
-          }
-          this.strikes.delete(cloud);
-        } else if (this.tick === strikeAt) {
-          cloud.type = OBJECT.spring;
-          cloud.sink = 0;
-        }
-      }
-      if (this.lightningTicks === 0 && playerY >= ((_a6 = this.options.lightningAboveY) != null ? _a6 : Infinity)) return;
-      if (++this.lightningTicks % interval !== 0 || playerY >= ((_b6 = this.options.lightningAboveY) != null ? _b6 : Infinity)) return;
-      const above = [], remaining = [];
-      for (const cloud of objects) {
-        if (cloud.type !== OBJECT.platform || !this.eligible(cloud) || this.strikes.has(cloud) || !this.visible(cloud, camera)) continue;
-        const pool = cloud.y >= playerY - VIEW && cloud.y < playerY ? above : remaining;
-        pool.push(cloud);
-      }
-      for (let i = 0; i < 2; i++) {
-        const pool = above.length ? above : remaining;
-        if (!pool.length) break;
-        const index = Math.floor(random() * pool.length);
-        this.strikes.set(pool[index], this.tick + warningTicks);
-        pool[index] = pool[pool.length - 1];
-        pool.pop();
-      }
-    }
-  };
 
   // minigame/src/core/boss/boss.ts
   var BOSS_HP = DIFFICULTY.normal.bossHp;
@@ -2880,6 +2689,9 @@
     }
   };
 
+  // minigame/src/core/boss/registry.ts
+  var SIDE_BOSS_TYPES = /* @__PURE__ */ new Map();
+
   // minigame/src/core/boss/arena.ts
   var TYPES = {
     dandelion: Dandelion,
@@ -2891,13 +2703,9 @@
     hourglass_camel: HourglassCamel,
     storm_king: StormKing
   };
-  var SIDE_TYPES = /* @__PURE__ */ new Map();
-  function registerBossType(id, create) {
-    SIDE_TYPES.set(id, create);
-  }
   function createArena(id, difficulty2 = "normal") {
     if (id === null) return null;
-    const create = typeof id === "function" ? id : id in TYPES ? TYPES[id] : SIDE_TYPES.get(id);
+    const create = typeof id === "function" ? id : id in TYPES ? TYPES[id] : SIDE_BOSS_TYPES.get(id);
     if (!create) throw new Error(`no Boss: ${id}`);
     const presentDuringClimb = id === "lotus_bell";
     return {
@@ -2940,7 +2748,7 @@
     if ((arena == null ? void 0 : arena.boss) && session.bossHp !== null) arena.boss.hp = Math.min(session.bossHp, arena.boss.maxHp);
     return {
       endless: null,
-      weather: weather ? new Weather(weather) : null,
+      weather: weather ? createWeather(weather) : null,
       modifiers: DEFAULT_RUN_MODIFIERS,
       session,
       difficulty: difficulty2,
@@ -3027,7 +2835,7 @@
     }
     world2.objects = createObjects(world2.rows);
     if (world2.weather) {
-      world2.weather = ((_c = (_b6 = world2.arena) == null ? void 0 : _b6.boss) == null ? void 0 : _c.ownsWeather) ? null : new Weather(world2.weather.options);
+      world2.weather = ((_c = (_b6 = world2.arena) == null ? void 0 : _b6.boss) == null ? void 0 : _c.ownsWeather) ? null : world2.weather.restart();
     }
     world2.difficulty = world2.session.difficulty;
     if (world2.arena) {
@@ -3606,8 +3414,8 @@
   function useDevKeyboard() {
     var _a6, _b6, _c;
     const device = (_b6 = (_a6 = platform.getDeviceInfo) == null ? void 0 : _a6.call(platform)) != null ? _b6 : platform.getSystemInfoSync();
-    const version3 = (_c = platform.getAccountInfoSync) == null ? void 0 : _c.call(platform).miniProgram.envVersion;
-    return device.platform === "devtools" && (version3 === void 0 || version3 === "develop");
+    const version = (_c = platform.getAccountInfoSync) == null ? void 0 : _c.call(platform).miniProgram.envVersion;
+    return device.platform === "devtools" && (version === void 0 || version === "develop");
   }
 
   // minigame/src/platform/diagnostics.ts
@@ -3750,274 +3558,12 @@
     };
   }
 
-  // minigame/src/core/boss/thunderCloud.ts
-  var WeatherShot = class extends Projectile {
-    constructor(x, y, direction, difficulty2) {
-      super(x, y, difficulty2);
-      this.frame = 0;
-      this.radius = LIGHTNING_RADIUS;
-      this.kind = direction === 0 ? "raindrop" : "whirlwind";
-      const edge = VIEW + LIGHTNING_RADIUS;
-      const speed = LIGHTNING_SPEED * DIFFICULTY[difficulty2].projectileSpeed;
-      this.motion.aim(
-        direction === 0 ? x : direction < 0 ? -LIGHTNING_RADIUS : edge,
-        direction === 0 ? edge : y,
-        speed
-      );
-    }
-    update() {
-      return this.motion.step();
-    }
-  };
-  var PhaseWeather = class extends Weather {
-    constructor() {
-      super(...arguments);
-      this.remaining = WEATHER.bossGrace;
-    }
-    step(objects, camera, random, playerY = camera + VIEW) {
-      if (this.remaining > 0) {
-        this.remaining--;
-        return;
-      }
-      super.step(objects, camera, random, playerY);
-    }
-  };
-  var POSES = {
-    actions: {
-      idle: { loop: true, steps: [[0, 1]] },
-      attack: { loop: true, steps: [[1, 1]] },
-      hurt: { loop: true, steps: [[2, 1]] }
-    },
-    frames: [{ boxes: [[[-27, -41, 39, 40]]] }, { boxes: [[[-27, -42, 38, 41]]] }, { boxes: [] }],
-    groups: { 0: "body" }
-  };
-  registerBossPoses("thunder_cloud", POSES);
-  var ThunderCloud = class extends HorizontalBoss {
-    constructor(difficulty2 = "normal") {
-      super("thunder_cloud", 32, difficulty2);
-      this.ownsWeather = true;
-      this.framesByAction = true;
-      this.arenaFocus = [60, 0];
-      this.activePhase = 0;
-      this.rainTimer = null;
-      this.boltX = 0;
-      this.boltAge = -1;
-    }
-    get phaseNumber() {
-      if (this.hp <= 0) return 0;
-      if (this.hp * 3 <= this.maxHp) return 3;
-      return this.hp * 3 <= this.maxHp * 2 ? 2 : 1;
-    }
-    get rainWarning() {
-      return this.rainTimer !== null && this.rainTimer <= WEATHER.bossRain.warningTicks;
-    }
-    syncWeather(world2) {
-      var _a6;
-      const phase = this.phaseNumber;
-      if (phase === this.activePhase) return;
-      (_a6 = world2.weather) == null ? void 0 : _a6.stop();
-      world2.weather = phase ? new PhaseWeather(phase === 1 ? { mode: "rain", rainSinkMax: 20 } : { mode: phase === 2 ? "wind" : "lightning" }) : null;
-      this.activePhase = phase;
-      this.boltAge = -1;
-      this.rainTimer = null;
-      this.play("idle");
-    }
-    onPatrol(world2) {
-      var _a6, _b6;
-      if (this.activePhase !== 1 || !((_a6 = world2.weather) == null ? void 0 : _a6.tick)) return;
-      const { minWait, maxWait, warningTicks } = WEATHER.bossRain;
-      (_b6 = this.rainTimer) != null ? _b6 : this.rainTimer = randomInt(world2.random, this.wait(minWait), this.wait(maxWait)) + warningTicks;
-      if (--this.rainTimer === warningTicks) this.play("attack");
-    }
-    update(world2) {
-      this.syncWeather(world2);
-      this.updateProjectiles(world2);
-      super.update(world2);
-      if (this.rainTimer === 0) {
-        for (const offset of [0, -WEATHER.bossRain.spread, WEATHER.bossRain.spread]) {
-          this.projectiles.push(new WeatherShot(this.x + offset, this.y, 0, this.difficulty));
-        }
-        this.rainTimer = null;
-        this.play("idle");
-      }
-      const weather = world2.weather;
-      if (this.activePhase === 3 && weather && weather.tick > 0) {
-        if (weather.tick % this.wait(WEATHER.bossBolt.interval) === 0) {
-          this.boltX = world2.player.x;
-          this.boltAge = 0;
-        } else if (this.boltAge >= 0) {
-          this.boltAge++;
-          if (this.boltAge >= WEATHER.bossBolt.warningTicks + LIGHTNING_ANIMATION.frames * LIGHTNING_ANIMATION.ticks_per_frame) {
-            this.boltAge = -1;
-          }
-        }
-      }
-      if (this.activePhase !== 2 || !(weather == null ? void 0 : weather.gust)) return;
-      const tick = weather.tick % WEATHER.wind.interval;
-      if (tick === WEATHER.wind.interval - WEATHER.wind.warningTicks) this.play("attack");
-      else if (!weather.gust.warning && (tick === 0 || tick === WEATHER.bossWind.secondTick)) {
-        const y = this.y + (tick === 0 ? 0 : WEATHER.bossWind.lowerOffset);
-        this.projectiles.push(new WeatherShot(this.x, y, weather.gust.direction, this.difficulty));
-        this.play("idle");
-      }
-    }
-    collide(world2) {
-      if (super.collide(world2)) return true;
-      const player = world2.player;
-      if (this.boltAge !== WEATHER.bossBolt.warningTicks || !this.canReceiveContact(player)) return false;
-      const distance = Math.abs(player.x - this.boltX) * BOSS_PIXELS_X;
-      if (distance > WEATHER.bossBolt.radiusPx * DIFFICULTY[this.difficulty].hazardBox) return false;
-      hurt(world2);
-      return true;
-    }
-    onHit(world2) {
-      this.syncWeather(world2);
-    }
-    updateDefeat(world2, age) {
-      this.syncWeather(world2);
-      this.updateProjectiles(world2);
-      super.updateDefeat(world2, age);
-    }
-  };
-  registerBossType("thunder_cloud", ThunderCloud);
-
-  // minigame/src/side1/index.ts
-  var version = 1;
-  function bossClass(level2) {
-    return level2.kind === "boss" ? ThunderCloud : null;
-  }
-  function attach(world2, level2) {
-    if (level2.weather) world2.weather = new Weather(level2.weather);
-  }
-  var side1 = { version, bossClass, attach };
-
-  // minigame/src/core/boss/flipBeast.ts
-  var RULE = FLIP.boss;
-  var CloudShot = class extends Projectile {
-    constructor(x, y, direction, difficulty2) {
-      super(x, y, difficulty2);
-      this.kind = "flip_cloud";
-      this.frame = 0;
-      this.radius = LIGHTNING_RADIUS;
-      const target = direction === 1 ? VIEW + LIGHTNING_RADIUS : -LIGHTNING_RADIUS;
-      this.motion.aim(x, target, LIGHTNING_SPEED * DIFFICULTY[difficulty2].projectileSpeed);
-    }
-    update() {
-      return this.motion.step();
-    }
-  };
-  var BODY = { boxes: [[[-32, -27, 64, 54]]] };
-  var POSES2 = {
-    actions: {
-      idle: { loop: true, steps: [[0, 1]] },
-      attack: { loop: true, steps: [[1, 1]] },
-      hurt: { loop: true, steps: [[2, 1]] }
-    },
-    frames: [BODY, BODY, { boxes: [] }],
-    groups: { 0: "body" }
-  };
-  registerBossPoses("flip_beast", POSES2);
-  var FlipBeast = class extends HorizontalBoss {
-    constructor(difficulty2 = "normal") {
-      super("flip_beast", RULE.patrolY, difficulty2);
-      this.fightCameraTop = true;
-      this.consumesGoal = true;
-      this.ceilingRescue = true;
-      this.hudPrefix = "ui_side2_boss_hp";
-      this.framesByAction = true;
-      this.arenaFocus = [120, 0];
-      this.activePhase = 1;
-      this.phaseTicks = 0;
-      this.grace = 0;
-    }
-    get phaseNumber() {
-      if (this.hp === 0) return 0;
-      if (this.hp * 3 <= this.maxHp) return 3;
-      return this.hp * 3 <= this.maxHp * 2 ? 2 : 1;
-    }
-    get flipInterval() {
-      return this.wait(RULE.flipIntervals[this.activePhase - 1]);
-    }
-    get flipWarning() {
-      return this.activePhase > 0 && this.phaseTicks % this.flipInterval >= this.flipInterval - RULE.flipWarning;
-    }
-    get pulseWarning() {
-      const interval = this.wait(RULE.pulse.interval);
-      return this.activePhase === 3 && this.phaseTicks % interval >= interval - RULE.pulse.warning;
-    }
-    syncPhase(world2) {
-      var _a6;
-      const phase = this.phaseNumber;
-      if (this.activePhase === phase) return;
-      this.activePhase = phase;
-      this.phaseTicks = 0;
-      this.grace = RULE.grace;
-      (_a6 = world2.player.flip) == null ? void 0 : _a6.reset();
-      this.play("idle");
-    }
-    canHitBody(p) {
-      var _a6, _b6;
-      return super.canHitBody(p) && (p.y - p.py) * ((_b6 = (_a6 = p.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1) < 0;
-    }
-    update(world2) {
-      var _a6;
-      this.syncPhase(world2);
-      this.updateProjectiles(world2);
-      super.update(world2);
-      if (this.grace > 0) {
-        this.grace--;
-        return;
-      }
-      const tick = ++this.phaseTicks;
-      const flip = world2.player.flip;
-      if (flip && tick % this.flipInterval === 0) flip.toggle();
-      if (flip && this.activePhase === 3) {
-        const interval2 = this.wait(RULE.pulse.interval);
-        flip.gravityScale = tick >= interval2 && tick % interval2 < RULE.pulse.duration ? RULE.pulse.gravityScale : 1;
-      }
-      const interval = this.wait(RULE.shotInterval);
-      const spacing = this.wait(RULE.shotSpacing);
-      const burstTick = tick % interval;
-      const shooting = tick >= interval && burstTick % spacing === 0 && burstTick < spacing * this.activePhase;
-      if (shooting) {
-        this.play("attack");
-        this.projectiles.push(new CloudShot(this.x, this.y, (_a6 = flip == null ? void 0 : flip.direction) != null ? _a6 : 1, this.difficulty));
-      } else if (burstTick % spacing === 1 || tick < interval) {
-        this.play("idle");
-      }
-    }
-    onHit(world2) {
-      this.syncPhase(world2);
-    }
-    updateDefeat(world2, age) {
-      this.syncPhase(world2);
-      this.updateProjectiles(world2);
-      super.updateDefeat(world2, age);
-    }
-  };
-  registerBossType("flip_beast", FlipBeast);
-
-  // minigame/src/side2/index.ts
-  var version2 = 1;
-  function bossClass2(level2) {
-    return level2.kind === "boss" ? FlipBeast : null;
-  }
-  function attach2(world2, _level) {
-    world2.player.flip = new GravityFlip();
-  }
-  var side2 = { version: version2, bossClass: bossClass2, attach: attach2 };
-
   // minigame/src/platform/side.ts
   var sideRoot = (chapter) => sideChapter(chapter).root;
-  var BUNDLED = { side1, side2 };
   function loadSideModule(chapter) {
     const def = sideChapter(chapter);
-    let mod;
-    if (!def.script) mod = BUNDLED[def.packageName];
-    else {
-      const load = typeof __require === "function" ? __require : void 0;
-      mod = load == null ? void 0 : load(`./${def.root}/${def.script}`);
-    }
+    const load = typeof __require === "function" ? __require : void 0;
+    const mod = load == null ? void 0 : load(`./${def.root}/${def.script}`);
     if (!mod || typeof mod.version !== "number") throw new Error(`\u5916\u4F20 ${chapter} \u6A21\u5757\u52A0\u8F7D\u5931\u8D25`);
     return mod;
   }
@@ -7240,8 +6786,6 @@
   var Artwork = class {
     constructor() {
       this.windImages = [];
-      // M3.2b: side-package effects; stay undefined when the textures or fx.js fail to load (the game then draws no extra effect).
-      this.sideFx = /* @__PURE__ */ new Map();
       this.appearance = {};
       this.frames = /* @__PURE__ */ new Map();
       this.backgrounds = /* @__PURE__ */ new Map();
@@ -7249,12 +6793,6 @@
       this.grays = /* @__PURE__ */ new Map();
       this.colors = /* @__PURE__ */ new Map();
       this.sideLoads = /* @__PURE__ */ new Map();
-    }
-    get fx1() {
-      return this.sideFx.get(1);
-    }
-    get fx2() {
-      return this.sideFx.get(2);
     }
     async load() {
       const backgroundJobs = BACKGROUNDS.map(async (name) => {
@@ -7285,25 +6823,25 @@
       });
       return this.bossLoad;
     }
-    loadFx(root, script, files, timeout) {
+    // M3.2b: side-package effects. The module keeps them; if the textures fail the chapter simply draws no extra effect.
+    loadFx(root, files, timeout, mod) {
       return Promise.all(files.map((name) => image(`${root}/${name}.png`, timeout))).then((images) => {
         var _a6;
-        const load = typeof __require === "function" ? __require : void 0;
-        return (_a6 = load == null ? void 0 : load(`./${root}/${script}`)) == null ? void 0 : _a6.create(images);
+        (_a6 = mod.create) == null ? void 0 : _a6.call(mod, images);
       }).catch(() => void 0);
     }
     /** Loads a side chapter's atlas, backgrounds and loose sprites from its package (core/sideChapters.ts). */
-    loadSide(chapter, timeout) {
+    loadSide(chapter, timeout, mod) {
       let load = this.sideLoads.get(chapter);
       if (load) return load;
-      const { root, art: art2, fxScript } = sideChapter(chapter);
+      const { root, art: art2 } = sideChapter(chapter);
       load = Promise.resolve().then(async () => {
-        var _a6, _b6;
+        var _a6;
         const fs = platform.getFileSystemManager();
         const atlas = JSON.parse(fs.readFileSync(`${root}/${art2.atlas}.json`, "utf8"));
         if (!art2.requiredFrames.every((frame2) => {
-          var _a7, _b7;
-          return (_b7 = (_a7 = atlas.frames) == null ? void 0 : _a7[frame2]) == null ? void 0 : _b7.rect;
+          var _a7, _b6;
+          return (_b6 = (_a7 = atlas.frames) == null ? void 0 : _a7[frame2]) == null ? void 0 : _b6.rect;
         })) throw new Error(`\u5916\u4F20 ${chapter} \u56FE\u96C6\u4E0D\u5B8C\u6574`);
         const loose = ((_a6 = art2.looseSprites) != null ? _a6 : []).map(({ image: image2, name, frame: frame2 }) => ({ image: image2, frames: { [name]: frame2 } }));
         const wind = art2.windImages;
@@ -7314,9 +6852,7 @@
           ...art2.backgrounds.map(async ([key, file]) => this.backgrounds.set(key, await image(`${root}/${file}`, timeout))),
           this.loadAtlases(root, [atlas, ...loose], timeout)
         ]);
-        if (fxScript) void this.loadFx(root, fxScript, (_b6 = art2.fxFiles) != null ? _b6 : [], timeout).then((fx) => {
-          this.sideFx.set(chapter, fx);
-        });
+        if ((mod == null ? void 0 : mod.create) && art2.fxFiles) void this.loadFx(root, art2.fxFiles, timeout, mod);
       }).catch((error) => {
         this.sideLoads.delete(chapter);
         throw error;
@@ -7528,31 +7064,6 @@
     if (!boss.exited) {
       const bx = x(boss.px, boss.x);
       const by = y(boss.py, boss.y);
-      if (boss instanceof ThunderCloud && boss.boltAge >= 0) {
-        const column = boss.boltX * DESIGN_WIDTH / VIEW;
-        const floor = DESIGN_HEIGHT - 12;
-        const elapsed = boss.boltAge - WEATHER.bossBolt.warningTicks;
-        if (elapsed < 0) {
-          ctx2.save();
-          ctx2.strokeStyle = "#fff1a6";
-          ctx2.lineWidth = 3;
-          ctx2.globalAlpha *= 0.55 + 0.4 * Math.sin(boss.boltAge * 0.7) ** 2;
-          ctx2.setLineDash([10, 8]);
-          ctx2.beginPath();
-          ctx2.moveTo(column, 0);
-          for (let i = 1; i <= 16; i++) ctx2.lineTo(column + (i % 2 ? 6 : -6), floor * i / 16);
-          ctx2.stroke();
-          ctx2.setLineDash([]);
-          ctx2.beginPath();
-          ctx2.ellipse(column, floor, 34, 8, 0, 0, Math.PI * 2);
-          ctx2.stroke();
-          ctx2.restore();
-        } else {
-          const frame2 = Math.floor(elapsed / LIGHTNING_ANIMATION.ticks_per_frame);
-          art2.sprite(ctx2, `side_bolt_${frame2}`, column, DESIGN_HEIGHT / 2, 110, DESIGN_HEIGHT);
-        }
-      }
-      if (boss instanceof ThunderCloud && boss.rainWarning) art2.sprite(ctx2, "boss_shot_raindrop_0", bx, by + 18, 34);
       art2.sprite(ctx2, `boss_${boss.id}_${bodyFrame(boss)}`, bx, by, void 0, void 0, boss.flashing);
       drawAppendages(ctx2, art2, boss, bx, by);
     }
@@ -7951,172 +7462,9 @@
     ctx2.restore();
   }
 
-  // minigame/src/render/wind.ts
-  function drawWind(ctx2, images, tick, width, height) {
-    const { interval, warningTicks, duration } = WEATHER.wind;
-    const cycle = Math.floor((tick + warningTicks) / interval);
-    const age = tick - cycle * interval;
-    if (cycle < 1 || age >= duration + 20) return;
-    const warning = age < 0;
-    const fade = warning ? 1 + age / warningTicks : Math.min(1, (duration + 20 - age) / 20);
-    if (fade <= 0) return;
-    const eased = fade * fade * (3 - 2 * fade);
-    ctx2.save();
-    const opacity = ctx2.globalAlpha;
-    if (cycle % 2 === 0) {
-      ctx2.translate(width, 0);
-      ctx2.scale(-1, 1);
-    }
-    for (let layer = 0; layer < (warning ? 1 : 2); layer++) {
-      const band = images[layer];
-      const travel = width + band.width;
-      ctx2.globalAlpha = opacity * eased * (layer ? 0.74 : 0.46);
-      for (let i = 0; i < 4; i++) {
-        const offset = (i * 233 + (age + warningTicks) * (layer ? 24 : 12)) % travel;
-        const x = offset * (warning ? fade : 1) - band.width;
-        ctx2.drawImage(band, x, height * (0.08 + 0.23 * i + layer * 0.09));
-      }
-    }
-    if (!warning) {
-      ctx2.globalAlpha = opacity * eased * 0.85;
-      for (let i = 0; i < 8; i++) {
-        const item = images[2 + i % 3];
-        const x = (i * 173 + age * (16 + i % 5)) % (width + 64) - 32;
-        const y = height * (i + 0.6) / 8 + 15 * Math.sin(age / 9 + i);
-        ctx2.save();
-        ctx2.translate(x, y);
-        ctx2.rotate(i + age * (i % 2 ? 0.06 : -0.045));
-        ctx2.drawImage(item, -item.width / 2, -item.height / 2);
-        ctx2.restore();
-      }
-    }
-    ctx2.restore();
-  }
-
-  // minigame/src/render/weather.ts
+  // minigame/src/render/renderer.ts
   var SX = DESIGN_WIDTH / VIEW;
   var SY = DESIGN_HEIGHT / VIEW;
-  function drawWeather(ctx2, art2, weather, camera, alpha) {
-    var _a6;
-    if (camera >= ((_a6 = weather.options.aboveY) != null ? _a6 : Infinity)) return;
-    const tick = weather.tick + alpha;
-    const { mode } = weather.options;
-    const fx = art2.fx1;
-    ctx2.save();
-    if (mode === "rain") {
-      ctx2.fillStyle = "rgba(23,30,62,0.24)";
-      ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
-      for (let layer = 0; !fx && layer < 2; layer++) {
-        ctx2.strokeStyle = layer ? "#d2efff88" : "#769bc999";
-        ctx2.lineWidth = layer ? 4 : 2;
-        ctx2.beginPath();
-        for (let i = 0; i < (layer ? 56 : 100); i++) {
-          const x = (i * 107 + layer * 61 + 21 - tick * layer + DESIGN_WIDTH * 1e4) % DESIGN_WIDTH;
-          const y = (i * 127 + tick * (14 + 15 * layer + i % 4)) % DESIGN_HEIGHT;
-          ctx2.moveTo(x, y);
-          ctx2.lineTo(x - 8 - layer * 7, y + 29 + layer * 23);
-        }
-        ctx2.stroke();
-      }
-      const splash = weather.splash;
-      if (!fx && splash && tick - splash.tick < 7) {
-        const t = tick - splash.tick;
-        ctx2.fillStyle = "#e5f7ff";
-        ctx2.globalAlpha *= 1 - t / 7;
-        for (let i = -3; i <= 3; i++) {
-          ctx2.beginPath();
-          ctx2.arc(
-            splash.x * SX + i * (8 + 3 * t),
-            (splash.y - camera) * SY - t * (9 - t),
-            3 + Math.abs(i) % 2,
-            0,
-            Math.PI * 2
-          );
-          ctx2.fill();
-        }
-        ctx2.globalAlpha /= 1 - t / 7;
-      }
-    } else if (mode === "sun" && !fx) {
-      const light = ctx2.createRadialGradient(DESIGN_WIDTH, 0, 18, DESIGN_WIDTH, 0, DESIGN_WIDTH);
-      light.addColorStop(0, "#fff2a492");
-      light.addColorStop(1, "#fff2a400");
-      ctx2.fillStyle = light;
-      ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
-      ctx2.strokeStyle = "#fff6ce55";
-      ctx2.lineWidth = 5;
-      for (let i = 0; i < 5; i++) {
-        const y = DESIGN_HEIGHT * 0.4 + i * 118;
-        const ripple = Math.sin(tick / 12 + i) * 12;
-        ctx2.beginPath();
-        ctx2.moveTo(0, y);
-        ctx2.bezierCurveTo(DESIGN_WIDTH * 0.3, y - ripple, DESIGN_WIDTH * 0.7, y + ripple, DESIGN_WIDTH, y);
-        ctx2.stroke();
-      }
-    }
-    if (mode === "wind" || mode === "windLightning") drawWind(ctx2, art2.windImages, tick, DESIGN_WIDTH, DESIGN_HEIGHT);
-    fx == null ? void 0 : fx.draw(ctx2, weather, camera, tick);
-    let flash = false;
-    if (!fx) for (const [cloud, strikeAt] of weather.strikes) {
-      if (weather.tick < strikeAt) continue;
-      const x = (cloud.x + objectBox(cloud.type).width / 2) * SX, y = (cloud.y - camera) * SY;
-      const struck = weather.tick === strikeAt;
-      ctx2.strokeStyle = "#ffeb87";
-      ctx2.lineWidth = struck ? 10 : 3;
-      ctx2.beginPath();
-      if (struck) {
-        flash = true;
-        ctx2.moveTo(x - 32, 0);
-        ctx2.lineTo(x + 26, y * 0.35);
-        ctx2.lineTo(x - 18, y * 0.65);
-        ctx2.lineTo(x, y);
-      } else for (let i = 0; i < 5; i++) {
-        const sx = x - 82 + (i * 47 + tick * 11) % 164;
-        const sy = y - 15 + i % 2 * 59;
-        ctx2.moveTo(sx, sy);
-        ctx2.lineTo(sx + 7, sy - 11);
-        ctx2.lineTo(sx + 12, sy - 7);
-        ctx2.lineTo(sx + 17, sy - 14);
-      }
-      ctx2.stroke();
-    }
-    ctx2.restore();
-    return flash;
-  }
-  function drawWeatherCloud(ctx2, art2, obj, weather, x, y) {
-    var _a6, _b6, _c;
-    if (obj.type === OBJECT.thinCloud) {
-      const remaining = (_a6 = weather == null ? void 0 : weather.melting.get(obj)) != null ? _a6 : Infinity;
-      ctx2.save();
-      if (remaining <= WEATHER.sun.meltTicks) {
-        ctx2.shadowColor = `rgba(255,64,47,${1 - remaining / 25})`;
-        ctx2.shadowBlur = 12;
-      }
-      art2.sprite(ctx2, "plat_thin", x, y);
-      ctx2.restore();
-      return true;
-    }
-    if (!weather || obj.type !== OBJECT.platform) return false;
-    const rain = (_c = (_b6 = weather.rainClouds.get(obj)) == null ? void 0 : _b6.depth) != null ? _c : 0;
-    const strikeAt = weather.strikes.get(obj);
-    if (strikeAt !== void 0 && weather.tick < strikeAt && weather.tick % 4 < 2) {
-      art2.sprite(ctx2, "plat_normal", x, y, void 0, void 0, [255, 202, 69]);
-      return true;
-    }
-    if (rain > 0) {
-      const frame2 = obj.param > 0 ? "plat_move" : "plat_normal";
-      art2.sprite(ctx2, frame2, x, y);
-      ctx2.save();
-      ctx2.globalAlpha *= rain / WEATHER.rain.maxDepth;
-      art2.sprite(ctx2, frame2, x, y, void 0, void 0, "wet");
-      ctx2.restore();
-      return true;
-    }
-    return false;
-  }
-
-  // minigame/src/render/renderer.ts
-  var SX2 = DESIGN_WIDTH / VIEW;
-  var SY2 = DESIGN_HEIGHT / VIEW;
   var INK2 = "#171c44";
   var ENDLESS_HUD_COLOR = "#2B3566";
   var ENDLESS_HUD_OUTLINE = "#FFFFFF";
@@ -8171,30 +7519,31 @@
         return `${name}_rise_${p.age % 3}`;
     }
   }
-  function drawObject(ctx2, art2, obj, camera, alpha, ordinaryTakeoff, tick, spritePrefix, weather = null, inverted = false) {
+  function drawObject(ctx2, art2, obj, camera, alpha, ordinaryTakeoff, tick, spritePrefix, mod = null, inverted = false) {
+    var _a6, _b6;
     if (obj.consumed || obj.vanish && VANISH_TICKS - obj.vanish >= VANISH_VISIBLE_TICKS) return;
     if (obj.type === OBJECT.checkpointFlag) {
       const raising = obj.flagRaisedAt === null ? null : tick - obj.flagRaisedAt;
       const frame3 = raising === null ? `obj_flag_low_${tick % 3}` : raising < 4 ? `obj_flag_raise_${raising}` : `obj_flag_high_${(raising - 4) % 3}`;
-      art2.sprite(ctx2, frame3, obj.x * SX2, (obj.y - camera) * SY2);
+      art2.sprite(ctx2, frame3, obj.x * SX, (obj.y - camera) * SY);
       return;
     }
     const { width, height } = objectBox(obj.type);
-    const x = (tween(obj.px, obj.x, alpha) + width / 2) * SX2;
-    const y = (tween(obj.py, obj.y, alpha) - camera) * SY2;
+    const x = (tween(obj.px, obj.x, alpha) + width / 2) * SX;
+    const y = (tween(obj.py, obj.y, alpha) - camera) * SY;
     if (y < -160 || y > DESIGN_HEIGHT + 160) return;
-    const platformY = y + (ordinaryTakeoff && obj.sink > 0 ? PLATFORM_OFFSET * SY2 : 0);
-    if ((weather || obj.type === OBJECT.thinCloud) && drawWeatherCloud(ctx2, art2, obj, weather, x, platformY)) return;
+    const platformY = y + (ordinaryTakeoff && obj.sink > 0 ? PLATFORM_OFFSET * SY : 0);
+    if ((_a6 = mod == null ? void 0 : mod.drawCloud) == null ? void 0 : _a6.call(mod, ctx2, art2, obj, x, platformY)) return;
     const frame2 = spritePrefix ? `${spritePrefix}_${obj.hit ? "hit" : Math.floor(obj.age / 2) % 2}` : objectSprite(obj);
     if (isPlatform(obj.type) || obj.type === OBJECT.finishFlag) {
       if (inverted && isPlatform(obj.type)) {
-        drawInvertedCloud(ctx2, art2, frame2, x, 2 * y - platformY + height * SY2);
+        drawInvertedCloud(ctx2, art2, frame2, x, 2 * y - platformY + height * SY);
       } else {
-        art2.sprite(ctx2, frame2, x, platformY, void 0, void 0, !!(weather == null ? void 0 : weather.springFlicker(obj)) && weather.tick % 4 < 2);
+        art2.sprite(ctx2, frame2, x, platformY, void 0, void 0, !!((_b6 = mod == null ? void 0 : mod.cloudHighlight) == null ? void 0 : _b6.call(mod, obj)));
       }
       return;
     }
-    const cy = y + height * SY2 / 2;
+    const cy = y + height * SY / 2;
     if (!isEnemy(obj.type)) {
       art2.sprite(ctx2, frame2, x, cy);
       return;
@@ -8395,7 +7744,7 @@
     var _a6;
     const sea = (_a6 = world2.endless) == null ? void 0 : _a6.cloudSea;
     if (!sea) return;
-    const top = (tween(sea.previousY, sea.y, alpha) - camera) * SY2;
+    const top = (tween(sea.previousY, sea.y, alpha) - camera) * SY;
     const amplitude = 9;
     if (top > DESIGN_HEIGHT + amplitude) return;
     const wave = (x) => top + amplitude * Math.sin(x / 35 + world2.tick / 6);
@@ -8493,6 +7842,7 @@
     }
   }
   function drawSky(ctx2, art2, world2, tone, alpha, width, height, originY, sideStage, chapter = 1) {
+    var _a6, _b6;
     const scale = width / DESIGN_WIDTH;
     const tile = DESIGN_HEIGHT * scale;
     if (world2.player.flip) {
@@ -8504,8 +7854,7 @@
       }
       art2.cover(ctx2, sideStage === void 0 ? "flip" : sideSky(chapter, sideStage), width, height);
       ctx2.restore();
-      if (art2.fx2) art2.fx2.sky(ctx2, world2, width, height);
-      else if (inverted) {
+      if (!((_b6 = (_a6 = world2.sideMod) == null ? void 0 : _a6.drawSky) == null ? void 0 : _b6.call(_a6, ctx2, art2, world2, width, height)) && inverted) {
         ctx2.fillStyle = "rgba(68, 75, 160, .16)";
         ctx2.fillRect(0, 0, width, height);
       }
@@ -8517,7 +7866,7 @@
       drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
       return;
     }
-    const camera = tween(world2.previousCamera, world2.camera, alpha) * SY2 * scale;
+    const camera = tween(world2.previousCamera, world2.camera, alpha) * SY * scale;
     const sky = -wrap(camera * 0.18 - originY, tile);
     const clouds = -wrap(camera * 0.43 - originY, tile);
     for (let y = sky; y < height; y += tile) art2.background(ctx2, tone, 0, y, width, tile);
@@ -8526,27 +7875,27 @@
     drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
   }
   function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y, options = {}) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t;
     const camera = tween(world2.previousCamera, world2.camera, alpha);
     const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = options.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
     const p = world2.player;
     const direction = (_f = (_e = p.flip) == null ? void 0 : _e.direction) != null ? _f : 1;
-    const lightningFlash = world2.weather && drawWeather(ctx2, art2, world2.weather, camera, alpha);
+    const mod = (_g = world2.sideMod) != null ? _g : null;
+    (_h = mod == null ? void 0 : mod.drawBackdrop) == null ? void 0 : _h.call(mod, ctx2, art2, world2, camera, alpha);
     if (world2.arenaCloud) {
       ctx2.save();
       ctx2.globalAlpha = world2.arenaCloud.ticks / ARENA_CLOUD_TICKS;
-      const cloudX = world2.arenaCloud.x * SX2, cloudY = (world2.arenaCloud.y - camera) * SY2;
-      if (world2.arenaCloud.inverted) drawInvertedCloud(ctx2, art2, "plat_normal", cloudX, cloudY + objectBox(OBJECT.platform).height * SY2);
+      const cloudX = world2.arenaCloud.x * SX, cloudY = (world2.arenaCloud.y - camera) * SY;
+      if (world2.arenaCloud.inverted) drawInvertedCloud(ctx2, art2, "plat_normal", cloudX, cloudY + objectBox(OBJECT.platform).height * SY);
       else art2.sprite(ctx2, "plat_normal", cloudX, cloudY);
       ctx2.restore();
     }
     for (const obj of world2.objects) {
-      drawObject(ctx2, art2, obj, camera, alpha, p.state === "rise", world2.tick, void 0, world2.weather, direction === -1);
+      drawObject(ctx2, art2, obj, camera, alpha, p.state === "rise", world2.tick, void 0, mod, direction === -1);
     }
-    (_g = art2.fx2) == null ? void 0 : _g.behind(ctx2, world2, camera, alpha);
-    (_i = (_h = world2.sideMod) == null ? void 0 : _h.drawBehind) == null ? void 0 : _i.call(_h, ctx2, art2, world2, camera, alpha);
+    (_i = mod == null ? void 0 : mod.drawBehind) == null ? void 0 : _i.call(mod, ctx2, art2, world2, camera, alpha);
     if (options.hint) {
-      const x2 = options.hint.x * SX2, y2 = (options.hint.y - camera) * SY2;
+      const x2 = options.hint.x * SX, y2 = (options.hint.y - camera) * SY;
       if (y2 > 112 && y2 < DESIGN_HEIGHT - 44) {
         art2.panel(ctx2, x2 - 165, y2 - 22, 330, 44, "ui_btn_secondary");
         text(ctx2, options.hint.text, x2, y2, 24);
@@ -8554,8 +7903,9 @@
     }
     const boss = (_j = world2.arena) == null ? void 0 : _j.boss;
     if (boss) {
+      (_k = mod == null ? void 0 : mod.drawBeforeBoss) == null ? void 0 : _k.call(mod, ctx2, art2, world2, camera, alpha);
       drawBoss(ctx2, art2, boss, camera, alpha);
-      (_k = art2.fx1) == null ? void 0 : _k.bossDraw(ctx2, world2, camera, alpha);
+      (_l = mod == null ? void 0 : mod.drawAfterBoss) == null ? void 0 : _l.call(mod, ctx2, art2, world2, camera, alpha);
       for (const minion of boss.minions) {
         if (minion) drawObject(ctx2, art2, minion, camera, alpha, false, world2.tick, `boss_${boss.id}_minion`);
       }
@@ -8564,18 +7914,18 @@
       art2.sprite(
         ctx2,
         `fx_curse_${world2.tick % 2}`,
-        tween(shot.px, shot.x, alpha) * SX2,
-        (tween(shot.py, shot.y, alpha) - camera) * SY2
+        tween(shot.px, shot.x, alpha) * SX,
+        (tween(shot.py, shot.y, alpha) - camera) * SY
       );
     }
-    const x = tween(p.px, p.x, alpha) * SX2;
+    const x = tween(p.px, p.x, alpha) * SX;
     const landingOffset = (p.state === "rise" ? LAND_BASE : PLATFORM_OFFSET + LAND_BASE) * direction;
     const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
     const currentY = p.landed ? p.y - landingOffset : p.y;
-    const y = (tween(previousY, currentY, alpha) - camera) * SY2;
-    const trail = (_l = art2.appearance) == null ? void 0 : _l.trail;
+    const y = (tween(previousY, currentY, alpha) - camera) * SY;
+    const trail = (_m = art2.appearance) == null ? void 0 : _m.trail;
     if (trail && !hidePlayer && !p.landed && p.state !== "standing" && p.state !== "dead" && p.state !== "hurt") {
-      drawJumpTrail(ctx2, trail, x, y - 18 * direction, (p.x - p.px) * SX2, (p.y - p.py) * SY2, world2.tick + alpha);
+      drawJumpTrail(ctx2, trail, x, y - 18 * direction, (p.x - p.px) * SX, (p.y - p.py) * SY, world2.tick + alpha);
     }
     if (!hidePlayer && p.landed) art2.sprite(ctx2, "fx_dust", x, y);
     if (!hidePlayer && p.state === "double" && p.age < 3) art2.sprite(ctx2, `fx_star_${p.age}`, x + 26, y + 12 * direction);
@@ -8594,22 +7944,13 @@
       top: y - PLAYER_SPRITE_BOUNDS.height,
       bottom: y
     } : null;
-    drawCloudSea(ctx2, world2, camera, alpha, (_m = options.cloudFlash) != null ? _m : 0, (_n = options.hudBottom) != null ? _n : 76, (_o = endlessHud == null ? void 0 : endlessHud.cards) != null ? _o : null);
-    if (world2.weather) (_p = art2.fx1) == null ? void 0 : _p.flash(ctx2, world2.weather);
-    if (lightningFlash) {
-      ctx2.fillStyle = "#fffae38c";
-      ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
-    }
-    (_q = art2.fx2) == null ? void 0 : _q.front(ctx2, world2, alpha, x, y);
-    (_s = (_r = world2.sideMod) == null ? void 0 : _r.drawFront) == null ? void 0 : _s.call(_r, ctx2, art2, world2, camera, alpha);
+    drawCloudSea(ctx2, world2, camera, alpha, (_n = options.cloudFlash) != null ? _n : 0, (_o = options.hudBottom) != null ? _o : 76, (_p = endlessHud == null ? void 0 : endlessHud.cards) != null ? _p : null);
+    (_q = mod == null ? void 0 : mod.drawOverlay) == null ? void 0 : _q.call(mod, ctx2, art2, world2);
+    (_r = mod == null ? void 0 : mod.drawFront) == null ? void 0 : _r.call(mod, ctx2, art2, world2, camera, alpha, x, y);
     hud(ctx2, art2, world2, camera, hudRightY, endlessHud, bounds);
     drawEndlessWarnings(ctx2, world2);
-    if (boss instanceof FlipBeast && ((_t = world2.arena) == null ? void 0 : _t.phase) === "fight" && !boss.exited) {
-      if (boss.flipWarning) text(ctx2, "\u91CD\u529B\u5373\u5C06\u7FFB\u8F6C", DESIGN_WIDTH / 2, 804, 35);
-      if (boss.pulseWarning) text(ctx2, "\u91CD\u529B\u8109\u51B2\u5373\u5C06\u5230\u6765", DESIGN_WIDTH / 2, 852, 30);
-      else if (((_v = (_u = p.flip) == null ? void 0 : _u.gravityScale) != null ? _v : 1) > 1) text(ctx2, "\u91CD\u529B \xD72", DESIGN_WIDTH / 2, 852, 30);
-    }
-    if (boss && ((_w = world2.arena) == null ? void 0 : _w.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
+    (_s = mod == null ? void 0 : mod.drawHud) == null ? void 0 : _s.call(mod, ctx2, art2, world2);
+    if (boss && ((_t = world2.arena) == null ? void 0 : _t.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
     return {
       x,
       y,
@@ -11077,7 +10418,7 @@
       if (token !== loadToken) return;
       if (!selected) throw new Error("\u5916\u4F20\u5173\u5361\u52A0\u8F7D\u5931\u8D25");
       const sideModule = loadSideModule(chapter);
-      await art.loadSide(chapter, LOAD_ABORT_MS);
+      await art.loadSide(chapter, LOAD_ABORT_MS, sideModule);
       if (token !== loadToken) return;
       sideLevel = { ...selected, chapter };
       const character = (_b6 = selection.devCharacter) != null ? _b6 : characters.character;

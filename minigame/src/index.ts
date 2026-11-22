@@ -328,7 +328,7 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     if (token !== loadToken) return;
     if (!selected) throw new Error("外传关卡加载失败");
     const sideModule = loadSideModule(chapter);
-    await art.loadSide(chapter, LOAD_ABORT_MS);
+    await art.loadSide(chapter, LOAD_ABORT_MS, sideModule);
     if (token !== loadToken) return;
     sideLevel = { ...selected, chapter };
     const character = selection.devCharacter ?? characters.character;

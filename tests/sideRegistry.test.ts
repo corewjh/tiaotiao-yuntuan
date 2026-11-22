@@ -10,6 +10,8 @@ import {
 import { localWalletDay } from "../minigame/src/core/starWallet.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
+import * as side1 from "../minigame/src/side1/index.ts";
+import * as side2 from "../minigame/src/side2/index.ts";
 import { canvasMock } from "./helpers/canvas.ts";
 
 Object.defineProperty(globalThis, "wx", { value: {}, configurable: true });
@@ -60,26 +62,28 @@ test("stage skies follow the background list and later stages reuse the last one
   assert.equal(sideSky(1), "weatherStorm"); // story banner image
 });
 
-test("bundled chapters expose the same module shape as subpkg_side3/side3.js", () => {
-  const side3 = { exports: {} as Record<string, unknown> };
-  new Function("module", "exports", readFileSync(new URL("subpkg_side3/side3.js", root), "utf8"))(side3, side3.exports);
+test("every chapter ships the same module shape and loads it with require() from its package", () => {
+  const load = (chapter: 1 | 2 | 3) => {
+    const def = sideChapter(chapter);
+    const module = { exports: {} as Record<string, unknown> };
+    new Function("module", "exports", readFileSync(new URL(`${def.root}/${def.script}`, root), "utf8"))(module, module.exports);
+    return module.exports;
+  };
   const shape = (mod: object) => ["version", "bossClass", "attach"].map(key => typeof (mod as Record<string, unknown>)[key]);
-  for (const chapter of [1, 2] as const) assert.deepEqual(shape(loadSideModule(chapter)), shape(side3.exports));
-  assert.throws(() => loadSideModule(3), /外传 3 模块加载失败/); // no require() outside WeChat
+  for (const chapter of [1, 2, 3] as const) assert.deepEqual(shape(load(chapter)), ["number", "function", "function"]);
+  for (const chapter of [1, 2, 3] as const) assert.throws(() => loadSideModule(chapter), /模块加载失败/); // no require() here
 });
 
-test("bundled modules install weather and gravity flip exactly like the old createWorld/createFlipWorld calls", () => {
+test("side modules install weather and gravity flip exactly like the old createWorld/createFlipWorld calls", () => {
   const rows = [[52, 400, 0, -1], [52, 112, 0, -5]];
-  const side1 = loadSideModule(1);
-  const rain = createWorld(rows, () => 0, side1.bossClass?.({ id: 101, stage: 1, kind: "climb", rows }) ?? null);
-  side1.attach?.(rain, { id: 101, stage: 1, kind: "climb", rows, weather: { mode: "rain" } });
+  const rain = createWorld(rows, () => 0, side1.bossClass({ kind: "climb" }));
+  side1.attach(rain, { kind: "climb", weather: { mode: "rain" } });
   assert.equal(rain.weather?.options.mode, "rain");
   assert.equal(rain.arena, null);
-  const boss = createWorld(rows, () => 0, side1.bossClass?.({ id: 104, stage: 4, kind: "boss", rows }) ?? null);
+  const boss = createWorld(rows, () => 0, side1.bossClass({ kind: "boss" }));
   assert.equal(boss.arena?.presentDuringClimb, false);
-  const side2 = loadSideModule(2);
   const flip = createWorld(rows, () => 0, null);
-  side2.attach?.(flip, { id: 201, stage: 1, kind: "climb", rows });
+  side2.attach(flip, { kind: "climb" });
   assert.equal(flip.player.flip?.direction, 1);
   stepWorld(flip, NO_INPUT);
 });
