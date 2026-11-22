@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { CHARACTER, INITIAL_SECONDS, TICK_MS } from "../minigame/src/core/constants.ts";
 import { fastForwardSettlement, scoreOnClear } from "../minigame/src/core/score.ts";
 import { FRIEND_LINES, STORIES, STORY_IDS, beginStory, restoreStorySeen } from "../minigame/src/core/story.ts";
+import { sideChapter } from "../minigame/src/core/sideChapters.ts";
 import type { KeyEvent, TouchEvent } from "../minigame/src/platform/wx.ts";
 import type { Artwork } from "../minigame/src/render/artwork.ts";
+import { canvasMock } from "./helpers/canvas.ts";
 
 const mockWx = {};
 Object.defineProperty(globalThis, "wx", { value: mockWx, configurable: true });
@@ -46,6 +49,46 @@ test("story rendering fits both image shapes and puts the exact captions in the 
   assert.ok(captions.slice(0, 2).every(({ x, y }) => x === 375 && y > 315 + 16 + 40 && y < 315 + 16 + 183 - 40));
   assert.deepEqual(covers, []);
 });
+
+for (const [chapter, portrait] of [[1, "boss_thunder_cloud_idle"], [2, "boss_flip_beast_idle"],
+  [3, "boss_ring_beast_idle"]] as const) {
+  test(`side ${chapter} draws both Boss banners, even when the portrait is missing`, t => {
+    const { root, art: { atlas, bossPortrait } } = sideChapter(chapter);
+    const read = (file: string) => JSON.parse(readFileSync(new URL(`../minigame/${root}/${file}`, import.meta.url), "utf8"));
+    const { frames } = read(`${atlas}.json`);
+    const { bossLines } = read("levels.json").levels.at(-1);
+    assert.equal(bossLines.length, 2);
+    assert.ok(frames[portrait]);
+
+    const drawPortrait = t.mock.fn();
+    const drawPanel = t.mock.fn();
+    const writeText = t.mock.fn((line: string, x: number, y: number) => ({ line, x, y, font: ctx.font }));
+    const ctx: CanvasRenderingContext2D = canvasMock({ fillText: writeText });
+    const area = { x: 0, y: 0, width: 750, height: 1024 };
+    const skip = { x: 596, y: 16, width: 138, height: 64 };
+    const image = {} as HTMLImageElement;
+    for (const hasPortrait of [true, false]) {
+      const art = {
+        hasSprite: (key: string) => hasPortrait && Object.prototype.hasOwnProperty.call(frames, key),
+        sprite: drawPortrait,
+        panel: drawPanel,
+      } as unknown as Artwork;
+      for (const line of bossLines) {
+        drawPortrait.mock.resetCalls();
+        drawPanel.mock.resetCalls();
+        writeText.mock.resetCalls();
+        drawStory(ctx, art, area, skip, beginStory(null, 0, line), image, bossPortrait);
+        assert.deepEqual(drawPortrait.mock.calls.map(call => call.arguments),
+          hasPortrait ? [[ctx, portrait, 375, 251, 315]] : []);
+        assert.deepEqual(drawPanel.mock.calls[0]?.arguments, [ctx, 0, 331, 750, 183, "ui_panel"]);
+        assert.deepEqual(writeText.mock.calls.map(call => call.result), [
+          { line, x: 375, y: 400, font: "bold 30px sans-serif" },
+          { line: "跳过", x: 69, y: 32, font: "bold 28px sans-serif" },
+        ]);
+      }
+    }
+  });
+}
 
 test("the friend caption appears below the portrait when the crowns finish", () => {
   const captions: { line: string; y: number }[] = [];

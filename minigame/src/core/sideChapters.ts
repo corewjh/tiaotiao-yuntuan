@@ -17,6 +17,8 @@ export interface SideFrame {
 export interface SideArtSpec {
   /** Boss atlas JSON/PNG basename inside the package root. */
   readonly atlas: string;
+  /** Boss portrait drawn over the story banner when available. */
+  readonly bossPortrait: string;
   /** Frames that must exist in the atlas before the chapter can start. */
   readonly requiredFrames: readonly string[];
   /** [background key, file] pairs, one per stage in order; later stages reuse the last one, the story banner too. */
@@ -61,6 +63,7 @@ export const SIDE_CHAPTER_DEFS = [
     stageNames: ["雨", "烈日", "风与雷", "雷雨云"], music: "weather",
     art: {
       atlas: "atlas_boss_thunder_cloud",
+      bossPortrait: "boss_thunder_cloud_idle",
       requiredFrames: ["boss_thunder_cloud_idle", "boss_thunder_cloud_attack", "boss_thunder_cloud_hurt"],
       backgrounds: [["weather", "bg_weather_sky.jpg"], ["weatherSun", "bg_weather_sun.jpg"], ["weatherStorm", "bg_weather_storm.jpg"]],
       looseSprites: [{ image: "plat_thin.png", name: "plat_thin", frame: { rect: { x: 0, y: 0, w: 144, h: 56 }, anchor: { x: 72, y: 0 } } }],
@@ -75,6 +78,7 @@ export const SIDE_CHAPTER_DEFS = [
     stageNames: ["翻转云", "弹簧与消失云", "刺云迷径", "翻云兽"], stageLabel: { x: 250, size: 27 }, music: "flip",
     art: {
       atlas: "atlas_boss_flip_beast",
+      bossPortrait: "boss_flip_beast_idle",
       requiredFrames: ["boss_flip_beast_idle", "boss_flip_beast_attack", "boss_flip_beast_hurt", "boss_shot_flip_cloud_0",
         "plat_flip", "ui_side2_boss_hp_track", "ui_side2_boss_hp_icon", "ui_side2_boss_hp_fill"],
       backgrounds: [["flip", "bg_flip_sky.jpg"]],
@@ -88,6 +92,7 @@ export const SIDE_CHAPTER_DEFS = [
     stageNames: ["传送门", "跨屏传送", "移动入口", "门环兽"], music: "portal",
     art: {
       atlas: "atlas_boss_ring_beast",
+      bossPortrait: "boss_ring_beast_idle",
       requiredFrames: ["boss_ring_beast_idle", "boss_ring_beast_attack", "boss_ring_beast_hurt", "boss_ring_beast_defeat",
         "boss_shot_ring_0", "ui_side3_boss_hp_track", "ui_side3_boss_hp_icon", "ui_side3_boss_hp_fill"],
       backgrounds: [["portal", "bg_portal_sky.jpg"]],

@@ -117,7 +117,7 @@ let titleTime = 0;
 let accumulator = 0;
 let previousTime: number | undefined;
 let screen: ReturnType<typeof fitCanvas>;
-let story: { playback: StoryPlayback; image: HTMLImageElement; complete: () => void } | null = null;
+let story: { playback: StoryPlayback; image: HTMLImageElement; bossPortrait?: string; complete: () => void } | null = null;
 let storyReplayFailed = false;
 let victory: Victory | null = null;
 let victoryStill: { canvas: HTMLCanvasElement; player: ReturnType<typeof drawWorld> } | null = null;
@@ -204,10 +204,10 @@ function endlessHudFor(stage: Readonly<World> | null) {
   return layoutEndlessHud(stage?.endless?.perks?.build.length ?? 0, screen.pause, screen.capsuleBounds);
 }
 
-function showStory(id: StoryId | null, image: HTMLImageElement, line?: string) {
+function showStory(id: StoryId | null, image: HTMLImageElement, line?: string, bossPortrait?: string) {
   return new Promise<void>(complete => {
     scene = "story";
-    story = { playback: beginStory(id, Date.now(), line), image, complete };
+    story = { playback: beginStory(id, Date.now(), line), image, bossPortrait, complete };
     previousTime = undefined;
     accumulator = 0;
   });
@@ -222,8 +222,11 @@ function sideHint() {
 function showSideBossLine(index: 0 | 1, resume: Scene) {
   const line = sideLevel?.bossLines?.[index];
   if (!line || !sideLevel) return false;
+  const { chapter } = sideLevel;
   controls.reset();
-  void showStory(null, art.sideStoryImage(sideLevel.chapter), line).then(() => { scene = resume; });
+  void showStory(null, art.sideStoryImage(chapter), line, sideChapter(chapter).art.bossPortrait).then(() => {
+    scene = resume;
+  });
   return true;
 }
 
@@ -918,7 +921,7 @@ function render(alpha: number) {
   if (active === "story") {
     context.fillStyle = "#171c44";
     context.fillRect(0, 0, windowWidth, windowHeight);
-    drawStory(context, art, screen.storyArea, screen.storySkip, story?.playback ?? null, story?.image);
+    drawStory(context, art, screen.storyArea, screen.storySkip, story?.playback ?? null, story?.image, story?.bossPortrait);
     return;
   }
   const endlessWorld = world?.endless?.world;
