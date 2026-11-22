@@ -8602,23 +8602,38 @@
   }
 
   // minigame/src/scenes/walletCapsule.ts
-  var WALLET_CAPSULE = { gap: 12, w: 480, h: 66, transfer: 800, bounce: 150, stars: 7 };
+  var WALLET_CAPSULE = { gap: 12, w: 480, h: 66, transfer: 1100, bounce: 150, glow: 300, stars: 7, maxStars: 12 };
+  var FLIGHT = WALLET_CAPSULE.transfer * 0.55;
   var INK3 = "#171c44";
   var TRACK_COLOR = "#deedf8";
   var FILL_COLOR = "#73c9f0";
   var FULL_COLOR = "#ffca55";
-  function createWalletCapsule(wallet, receipt, firstClear = false) {
+  function createWalletCapsule(wallet, receipt, firstClear = false, requested = receipt.credited) {
     const cap = WALLET_DAILY_CAP + wallet.adBonusToday;
-    const duration = receipt.credited === 0 ? 0 : WALLET_CAPSULE.transfer + (!firstClear && wallet.bankedToday >= cap ? WALLET_CAPSULE.bounce : 0);
+    const duration = receipt.credited === 0 ? 0 : WALLET_CAPSULE.transfer + WALLET_CAPSULE.glow;
     return {
       credited: receipt.credited,
       bankedToday: wallet.bankedToday,
       cap,
       firstClear,
       duration,
+      requested: Math.max(requested, receipt.credited),
       age: duration ? null : 0
     };
   }
+  var starCount = (requested) => requested > 0 ? Math.min(WALLET_CAPSULE.maxStars, Math.max(1, Math.round(WALLET_CAPSULE.stars * Math.sqrt(requested / 60)))) : 0;
+  var keptStars = (c, n) => c.credited >= c.requested ? n : Math.max(1, Math.ceil(n * c.credited / c.requested));
+  var starStart = (i, n) => n > 1 ? i * (WALLET_CAPSULE.transfer - FLIGHT) / (n - 1) : 0;
+  function arrivalLift(c, age) {
+    const n = starCount(c.requested), kept = keptStars(c, n);
+    let lift = 0;
+    for (let i = 0; i < kept; i++) {
+      const u = age - starStart(i, n) - FLIGHT;
+      if (u > 0 && u < 90) lift = Math.max(lift, 3 * Math.sin(Math.PI * u / 90));
+    }
+    return lift;
+  }
+  var goldFlash = (age) => age > WALLET_CAPSULE.transfer ? Math.max(0, 1 - (age - WALLET_CAPSULE.transfer) / WALLET_CAPSULE.glow) : 0;
   function advanceWalletCapsule(capsule, elapsed, starsReady) {
     if (!starsReady || capsule.age === capsule.duration) return;
     capsule.age = capsule.age === null ? 0 : Math.min(capsule.duration, capsule.age + elapsed);
@@ -8632,7 +8647,8 @@
     const credited = Math.floor(capsule.credited * clamp01(age / WALLET_CAPSULE.transfer));
     const banked = capsule.bankedToday - (capsule.firstClear ? 0 : capsule.credited - credited);
     const full = banked >= capsule.cap;
-    const bouncing = capsule.duration > WALLET_CAPSULE.transfer && age > WALLET_CAPSULE.transfer && age < capsule.duration;
+    const capped = !capsule.firstClear && capsule.bankedToday >= capsule.cap;
+    const bouncing = capped && age > WALLET_CAPSULE.transfer && age < WALLET_CAPSULE.transfer + WALLET_CAPSULE.bounce;
     const lift = bouncing ? 5 * Math.sin(Math.PI * (age - WALLET_CAPSULE.transfer) / WALLET_CAPSULE.bounce) : 0;
     return {
       left: `+${credited}${capsule.firstClear ? " \u9996\u901A\u5956\u52B1" : ""}`,
@@ -8647,37 +8663,63 @@
     const { w, h, gap } = WALLET_CAPSULE;
     return { x: panel.x + (panel.w - w) / 2, y: panel.y + panel.h + gap, w, h };
   }
-  function drawFlyingStars(ctx2, art2, age, start, end) {
-    const stagger = 36;
-    const flight = WALLET_CAPSULE.transfer - (WALLET_CAPSULE.stars - 1) * stagger;
-    for (let i = 0; i < WALLET_CAPSULE.stars; i++) {
-      const phase = (age - i * stagger) / flight;
-      if (phase < 0 || phase >= 1) continue;
-      const spread = Math.sin(Math.PI * phase);
-      const x = start.x + (end.x - start.x) * phase + (i - 3) * 13 * spread;
-      const y = start.y + (end.y - start.y) * phase ** 1.45 - 33 * spread;
-      art2.sprite(ctx2, "fx_star_0", x, y, (17 + i % 3 * 4) * (1 - 0.46 * phase));
+  function drawFlyingStars(ctx2, art2, c, start, end) {
+    var _a6;
+    const age = (_a6 = c.age) != null ? _a6 : 0, n = starCount(c.requested), kept = keptStars(c, n);
+    for (let i = 0; i < n; i++) {
+      const phase = (age - starStart(i, n)) / FLIGHT;
+      const bounce = i >= kept && phase >= 1 ? (phase - 1) * FLIGHT / 150 : -1;
+      if (phase < 0 || phase >= 1 && (bounce < 0 || bounce >= 1)) continue;
+      for (let k = 0; k < 3; k++) {
+        const p = Math.min(1, phase) - k * 0.05;
+        if (p < 0) break;
+        const spread = Math.sin(Math.PI * p);
+        let x = start.x + (end.x - start.x) * p + (i - n / 2) * 13 * spread;
+        let y = start.y + (end.y - start.y) * p ** 1.45 - 33 * spread;
+        if (bounce >= 0) {
+          x += (i % 2 ? 1 : -1) * 70 * bounce;
+          y -= 60 * Math.sin(Math.PI * bounce * 0.8);
+        }
+        ctx2.globalAlpha = (k ? 0.5 / k : 1) * (bounce >= 0 ? 1 - bounce : 1);
+        art2.sprite(ctx2, k ? `fx_star_${k}` : "fx_star_0", x, y, (17 + i % 3 * 4) * (1 - 0.46 * p) * (k ? 0.7 : 1));
+      }
     }
+    ctx2.globalAlpha = 1;
   }
   function drawWalletCapsule(ctx2, art2, capsule, panel, starNumber) {
     var _a6;
-    const { left, right, progress: progress2, full, lift, flying } = walletCapsuleView(capsule);
+    const { left, right, progress: progress2, full, lift } = walletCapsuleView(capsule);
     const { x, y: top, w, h } = walletCapsuleBox(panel);
-    const y = top - lift;
+    const age = (_a6 = capsule.age) != null ? _a6 : 0;
+    const y = top - lift - arrivalLift(capsule, age);
     const icon = { x: x + 31, y: y + 27 };
-    if (flying) drawFlyingStars(ctx2, art2, (_a6 = capsule.age) != null ? _a6 : 0, starNumber, icon);
+    if (age < capsule.duration && capsule.age !== null && age < WALLET_CAPSULE.transfer + 150) {
+      drawFlyingStars(ctx2, art2, capsule, starNumber, icon);
+    }
     ctx2.save();
     ctx2.fillStyle = "#fff";
     ctx2.strokeStyle = INK3;
     ctx2.lineWidth = 4;
     const r = h / 2;
-    if (typeof ctx2.arc === "function") {
+    const pill = () => {
       ctx2.beginPath();
       ctx2.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5);
       ctx2.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
       ctx2.closePath();
+    };
+    if (typeof ctx2.arc === "function") {
+      pill();
       ctx2.fill();
       ctx2.stroke();
+      const flash = goldFlash(age);
+      if (flash > 0) {
+        pill();
+        ctx2.strokeStyle = FULL_COLOR;
+        ctx2.globalAlpha = flash;
+        ctx2.lineWidth = 6 + 10 * flash;
+        ctx2.stroke();
+        ctx2.globalAlpha = 1;
+      }
     } else {
       ctx2.fillRect(x, y, w, h);
       ctx2.strokeRect(x, y, w, h);
@@ -8694,6 +8736,14 @@
     ctx2.fillRect(x + 30, y + 48, w - 60, 6);
     ctx2.fillStyle = full ? FULL_COLOR : FILL_COLOR;
     ctx2.fillRect(x + 30, y + 48, (w - 60) * progress2, 6);
+    if (capsule.firstClear) {
+      ctx2.font = "bold 15px sans-serif";
+      ctx2.textAlign = "center";
+      ctx2.fillStyle = FULL_COLOR;
+      ctx2.fillRect(x + w - 150, y - 11, 120, 22);
+      ctx2.fillStyle = INK3;
+      ctx2.fillText("\u9996\u901A\u4E0D\u8BA1\u4E0A\u9650", x + w - 90, y);
+    }
     ctx2.restore();
   }
 
@@ -10921,7 +10971,7 @@
       starWallet = deposit.wallet;
       saveStarWallet(starWallet);
     }
-    return createWalletCapsule(deposit.wallet, deposit.receipt, firstClear);
+    return createWalletCapsule(deposit.wallet, deposit.receipt, firstClear, medals);
   }
   function finishLevel() {
     var _a6;
