@@ -5,7 +5,7 @@ import { FX3, burstAlpha, burstRadius, collapseRing, collapseScale, phaseFlashAl
   suctionAlpha, suctionPhase, telegraphGrowth, trailAlpha } from "./fx.ts";
 import type { Side3Fx } from "./fx.ts";
 import { movingPortalX, PORTAL } from "./portal.ts";
-import type { PortalController, PortalPairState } from "./portal.ts";
+import type { PortalController, PortalPairState, PortalRole } from "./portal.ts";
 import type { RingBeast } from "./ringBeast.ts";
 
 const DESIGN_WIDTH = 768;
@@ -22,6 +22,41 @@ interface PanelArtwork {
 export function portalFlashAlpha(remaining: number): number {
   if (remaining <= 0) return 0;
   return PORTAL.flashMaxAlpha * Math.min(1, remaining / PORTAL.flashTicks);
+}
+
+/** M3.3e §4: crisp directional arrow icon (up / lateral / down) distinguishing Ring Beast's 3 rings. */
+function drawRoleArrow(
+  ctx: CanvasRenderingContext2D,
+  role: PortalRole,
+  x: number,
+  y: number,
+  color: string,
+  lateralDir: number,
+  alpha = 1,
+) {
+  const angle = role === "up" ? -Math.PI / 2
+    : role === "down" ? Math.PI / 2
+      : lateralDir >= 0 ? 0 : Math.PI;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.globalAlpha *= alpha;
+  ctx.fillStyle = color;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3.5;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(13, 0);
+  ctx.lineTo(1, -10);
+  ctx.lineTo(1, -4);
+  ctx.lineTo(-12, -4);
+  ctx.lineTo(-12, 4);
+  ctx.lineTo(1, 4);
+  ctx.lineTo(1, 10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 
 export function drawPortalBehind(
@@ -41,7 +76,7 @@ export function drawPortalBehind(
 
   if (fx) drawPortalBehindFx(ctx, fx, portals, world, camera, alpha);
   else for (const pair of portals.pairs) {
-    if (pair.entry.consumed || pair.exit.consumed) continue;
+    if (pair.entry.consumed || (!pair.ephemeralExit && pair.exit.consumed)) continue;
     const color = PORTAL.colors[pair.color];
     const ex = tween(pair.entry.px, pair.entry.x, alpha) * SX + halfW;
     const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
@@ -49,7 +84,7 @@ export function drawPortalBehind(
     const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
     const entryVisible = ey >= -80 && ey <= DESIGN_HEIGHT + 80;
     const exitVisible = oy >= 0 && oy <= DESIGN_HEIGHT;
-    const cooling = world.tick < pair.cooldownUntil;
+    const cooling = portals.isCooling(pair, world.tick);
 
     // 3-3 moving entrance range ghost
     if (pair.moveRange > 0 && entryVisible) {
@@ -106,23 +141,37 @@ export function drawPortalBehind(
       ctx.arc(0, 0, 7, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+      if (pair.role) {
+        drawRoleArrow(ctx, pair.role, ex, ey - 38, color, ox - ex, cooling ? 0.45 : 0.95);
+      }
     }
 
-    // Exit same-color marker badge (no vortex)
+    // Exit same-color marker badge (no vortex); ephemeral exits render translucent until materialized.
     if (exitVisible) {
       ctx.save();
       ctx.translate(ox, oy - 4);
-      ctx.fillStyle = color;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(0, 0, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(-3, -3, 4, 0, Math.PI * 2);
-      ctx.fill();
+      if (pair.ephemeralExit && pair.exit.consumed) {
+        ctx.globalAlpha *= 0.45;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 4;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 15, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        ctx.fillStyle = color;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(-3, -3, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
@@ -179,7 +228,7 @@ export function drawPortalFront(
 
   // Off-screen exit indicator arrow along top edge
   for (const pair of portals.pairs) {
-    if (pair.entry.consumed || pair.exit.consumed) continue;
+    if (pair.entry.consumed || (!pair.ephemeralExit && pair.exit.consumed)) continue;
     const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
     const ox = Math.max(36, Math.min(DESIGN_WIDTH - 36, tween(pair.exit.px, pair.exit.x, alpha) * SX + halfW));
     const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
@@ -205,8 +254,7 @@ export function drawPortalFront(
   const boss = world.arena?.boss;
   if (boss?.id === "ring_beast" && !boss.exited) {
     const ringBoss = boss as RingBeast;
-    if (ringBoss.portalTelegraph) {
-      const tele = ringBoss.portalTelegraph;
+    for (const tele of ringBoss.portalTelegraphs) {
       const pulse = 0.25 + 0.35 * (1 - tele.remaining / tele.total);
       const color = PORTAL.colors[tele.color];
       const ex = tele.entry.x * SX + halfW;
@@ -226,6 +274,7 @@ export function drawPortalFront(
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
+      if (tele.role) drawRoleArrow(ctx, tele.role, ex, ey - 36, color, ox - ex, pulse + 0.2);
     }
     if (ringBoss.shockwaveTelegraph) {
       const sw = ringBoss.shockwaveTelegraph;
@@ -314,7 +363,7 @@ export function drawPortalBehindFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, p
   ctx.save();
   const base = ctx.globalAlpha;
   for (const pair of portals.pairs) {
-    if (pair.entry.consumed || pair.exit.consumed) continue;
+    if (pair.entry.consumed || (!pair.ephemeralExit && pair.exit.consumed)) continue;
     const color = pair.color;
     const ex = tween(pair.entry.px, pair.entry.x, alpha) * SX + halfW;
     const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
@@ -322,7 +371,7 @@ export function drawPortalBehindFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, p
     const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
     const entryVisible = ey >= -80 && ey <= DESIGN_HEIGHT + 80;
     const exitVisible = oy >= -80 && oy <= DESIGN_HEIGHT + 80;
-    const cooling = world.tick < pair.cooldownUntil;
+    const cooling = portals.isCooling(pair, world.tick);
     const age = teleportAge(pair, world.tick, alpha);
     const charging = portals.pending?.pair === pair;
 
@@ -352,17 +401,23 @@ export function drawPortalBehindFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, p
       drawVortex(ctx, fx, color, ex, ey - 6, cooling ? t * 0.5 : t, strength, scale);
       const shrink = collapseRing(age);
       if (shrink > 0) sprite(ctx, fx.ring[color], ex, ey - 6, 20 + 90 * shrink, base * shrink);
+      if (pair.role) {
+        ctx.globalAlpha = base;
+        drawRoleArrow(ctx, pair.role, ex, ey - 40, PORTAL.colors[color], ox - ex, cooling ? 0.45 : 0.95);
+      }
     }
 
     if (exitVisible) {
       // Exit marker: a small bobbing ring badge with a white core and two rising sparkles.
+      // Ephemeral upward exit renders faintly until teleport materializes the cloud.
+      const exitScale = pair.ephemeralExit && pair.exit.consumed ? 0.45 : 1;
       const bob = Math.sin(t * 0.18 + pair.id) * 2;
-      sprite(ctx, fx.halo[color], ox, oy - 4, 52, base * 0.5);
-      sprite(ctx, fx.ring[color], ox, oy - 4 + bob, 34 * (1 + 0.06 * Math.sin(t * 0.3)), base * 0.95);
-      sprite(ctx, fx.mote, ox, oy - 4 + bob, 12, base);
+      sprite(ctx, fx.halo[color], ox, oy - 4, 52, base * 0.5 * exitScale);
+      sprite(ctx, fx.ring[color], ox, oy - 4 + bob, 34 * (1 + 0.06 * Math.sin(t * 0.3)), base * 0.95 * exitScale);
+      if (exitScale === 1) sprite(ctx, fx.mote, ox, oy - 4 + bob, 12, base);
       for (let i = 0; i < 2; i++) {
         const rise = (t * 0.6 + i * 20) % 40;
-        sprite(ctx, fx.spark, ox + (i ? 22 : -22), oy - 10 - rise, 12, base * 0.8 * (1 - rise / 40));
+        sprite(ctx, fx.spark, ox + (i ? 22 : -22), oy - 10 - rise, 12, base * 0.8 * exitScale * (1 - rise / 40));
       }
       // Teleport arrival: burst ring, sparks flung outward, short streaks under the launched player.
       const burst = burstAlpha(age);
@@ -407,7 +462,7 @@ export function drawPortalFrontFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, po
 
   // Cross-screen arrow: glowing chevron pair at the top edge above the exit's column.
   for (const pair of portals.pairs) {
-    if (pair.entry.consumed || pair.exit.consumed) continue;
+    if (pair.entry.consumed || (!pair.ephemeralExit && pair.exit.consumed)) continue;
     const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
     const ox = Math.max(36, Math.min(DESIGN_WIDTH - 36, tween(pair.exit.px, pair.exit.x, alpha) * SX + halfW));
     const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
@@ -425,10 +480,8 @@ export function drawPortalFrontFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, po
     const ringBoss = boss as RingBeast;
     const bx = tween(boss.px, boss.x, alpha) * SX;
     const by = (tween(boss.py, boss.y, alpha) - camera) * SY;
-    // Door shadow (门影): navy shadows grow under the chosen entrance and where the exit will appear, a ghost
-    // vortex fades in, and a ring tightens onto the exit spot.
-    const tele = ringBoss.portalTelegraph;
-    if (tele) {
+    // Door shadow (门影): navy shadows grow under each chosen entrance and where each exit will appear.
+    for (const tele of ringBoss.portalTelegraphs) {
       const grow = telegraphGrowth(tele.remaining, tele.total);
       const ex = tele.entry.x * SX + halfW, ey = (tele.entry.y - camera) * SY + halfH;
       const ox = tele.exitX * SX + halfW, oy = (tele.exitY - camera) * SY + halfH;
@@ -437,6 +490,10 @@ export function drawPortalFrontFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, po
       }
       sprite(ctx, fx.swirl[tele.color], ex, ey - 6, 50 + 30 * grow, base * 0.6 * grow, t * FX3.swirlSpin);
       sprite(ctx, fx.ring[tele.color], ox, oy - 4, 96 - 52 * grow, base * (0.25 + 0.6 * grow));
+      if (tele.role) {
+        ctx.globalAlpha = base;
+        drawRoleArrow(ctx, tele.role, ex, ey - 38, PORTAL.colors[tele.color], ox - ex, 0.35 + 0.55 * grow);
+      }
     }
     // Ring shockwave warning (门环冲击): a pink ring breathing around the Boss; the safe gap keeps the canvas arc.
     const sw = ringBoss.shockwaveTelegraph;

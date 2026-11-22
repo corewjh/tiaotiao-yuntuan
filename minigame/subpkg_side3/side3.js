@@ -377,6 +377,8 @@ var PortalController = class {
     this.pending = null;
     this.cameraSnap = null;
     this.flash = null;
+    this.dynamicCooldownUntil = 0;
+    this.activeEphemeralExit = null;
     this.defs = defs;
     if (world) this.bind(world);
   }
@@ -403,12 +405,27 @@ var PortalController = class {
     this.pending = null;
     this.cameraSnap = null;
     this.flash = null;
+    this.dynamicCooldownUntil = 0;
+    this.activeEphemeralExit = null;
   }
-  setDynamicPair(pair) {
+  isCooling(pair, tick) {
+    return tick < pair.cooldownUntil || !!pair.dynamic && tick < this.dynamicCooldownUntil;
+  }
+  setDynamicPairs(pairs) {
     var _a;
     this.pairs = this.pairs.filter((p) => !p.dynamic);
     if ((_a = this.pending) == null ? void 0 : _a.pair.dynamic) this.pending = null;
-    if (pair) this.pairs.push(pair);
+    if (this.activeEphemeralExit && !pairs.some((p) => {
+      var _a2;
+      return p.exit === ((_a2 = this.activeEphemeralExit) == null ? void 0 : _a2.exit);
+    })) {
+      this.activeEphemeralExit.exit.consumed = true;
+      this.activeEphemeralExit = null;
+    }
+    if (pairs.length > 0) this.pairs.push(...pairs);
+  }
+  setDynamicPair(pair) {
+    this.setDynamicPairs(pair ? [pair] : []);
   }
   onReset(world) {
     this.bind(world);
@@ -419,8 +436,12 @@ var PortalController = class {
   onLand(world, obj) {
     var _a;
     if (world.result !== "playing" || world.player.state === "hurt" || world.player.state === "dead") return;
-    const pair = this.pairs.find((item) => item.entry === obj);
-    if (!pair || pair.exit.consumed || world.tick < pair.cooldownUntil) return;
+    let pair = this.pairs.find((item) => item.entry === obj);
+    if (!pair) {
+      const p = world.player;
+      pair = this.pairs.find((item) => item.dynamic && item.moveRange > 0 && !item.entry.consumed && item.entry.y === obj.y && p.x >= item.entry.x - 4 && p.x <= item.entry.x + objectBox(item.entry.type).width + 4);
+    }
+    if (!pair || !pair.ephemeralExit && pair.exit.consumed || this.isCooling(pair, world.tick)) return;
     if ((_a = this.isExitBlocked) == null ? void 0 : _a.call(this, pair.exit, world)) return;
     this.pending = { pair, executeAt: world.tick + PORTAL.delayTicks };
   }
@@ -443,6 +464,16 @@ var PortalController = class {
   stepAfter(world) {
     var _a;
     if (this.flash && --this.flash.remaining <= 0) this.flash = null;
+    if (this.activeEphemeralExit && world.tick > this.activeEphemeralExit.spawnedAt) {
+      const { exit } = this.activeEphemeralExit;
+      const box2 = objectBox(exit.type);
+      const p2 = world.player;
+      const stillOnExit = p2.state !== "dead" && p2.x >= exit.x && p2.x <= exit.x + box2.width && p2.y >= exit.y && p2.y <= exit.y + box2.height + LAND_BASE;
+      if (!stillOnExit) {
+        exit.consumed = true;
+        this.activeEphemeralExit = null;
+      }
+    }
     if (!this.pending) return;
     const p = world.player;
     if (world.result !== "playing" || p.state === "hurt" || p.state === "dead") {
@@ -452,7 +483,14 @@ var PortalController = class {
     if (world.tick < this.pending.executeAt) return;
     const { pair } = this.pending;
     this.pending = null;
-    if (pair.exit.consumed || !this.pairs.includes(pair) || ((_a = this.isExitBlocked) == null ? void 0 : _a.call(this, pair.exit, world))) return;
+    if (!pair.ephemeralExit && pair.exit.consumed || !this.pairs.includes(pair) || ((_a = this.isExitBlocked) == null ? void 0 : _a.call(this, pair.exit, world))) return;
+    if (pair.ephemeralExit) {
+      if (this.activeEphemeralExit && this.activeEphemeralExit.exit !== pair.exit) {
+        this.activeEphemeralExit.exit.consumed = true;
+      }
+      pair.exit.consumed = false;
+      this.activeEphemeralExit = { exit: pair.exit, spawnedAt: world.tick };
+    }
     const box = objectBox(pair.exit.type);
     const savedVx = p.vx;
     const savedCoast = p.coast;
@@ -464,6 +502,7 @@ var PortalController = class {
     p.coast = savedCoast;
     p.landed = false;
     pair.cooldownUntil = world.tick + PORTAL.cooldownTicks;
+    if (pair.dynamic) this.dynamicCooldownUntil = pair.cooldownUntil;
     this.flash = { color: pair.color, remaining: PORTAL.flashTicks };
     world.sounds.push("boost");
     if (pair.exit.y < world.camera) {
@@ -570,6 +609,29 @@ function portalFlashAlpha(remaining) {
   if (remaining <= 0) return 0;
   return PORTAL.flashMaxAlpha * Math.min(1, remaining / PORTAL.flashTicks);
 }
+function drawRoleArrow(ctx, role, x, y, color, lateralDir, alpha = 1) {
+  const angle2 = role === "up" ? -Math.PI / 2 : role === "down" ? Math.PI / 2 : lateralDir >= 0 ? 0 : Math.PI;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle2);
+  ctx.globalAlpha *= alpha;
+  ctx.fillStyle = color;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3.5;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(13, 0);
+  ctx.lineTo(1, -10);
+  ctx.lineTo(1, -4);
+  ctx.lineTo(-12, -4);
+  ctx.lineTo(-12, 4);
+  ctx.lineTo(1, 4);
+  ctx.lineTo(1, 10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
 function drawPortalBehind(ctx, art, portals, world, camera, alpha, hint, fx2) {
   var _a;
   const t = world.tick + alpha;
@@ -578,7 +640,7 @@ function drawPortalBehind(ctx, art, portals, world, camera, alpha, hint, fx2) {
   const halfH = height * SY / 2;
   if (fx2) drawPortalBehindFx(ctx, fx2, portals, world, camera, alpha);
   else for (const pair of portals.pairs) {
-    if (pair.entry.consumed || pair.exit.consumed) continue;
+    if (pair.entry.consumed || !pair.ephemeralExit && pair.exit.consumed) continue;
     const color = PORTAL.colors[pair.color];
     const ex = tween(pair.entry.px, pair.entry.x, alpha) * SX + halfW;
     const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
@@ -586,7 +648,7 @@ function drawPortalBehind(ctx, art, portals, world, camera, alpha, hint, fx2) {
     const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
     const entryVisible = ey >= -80 && ey <= DESIGN_HEIGHT + 80;
     const exitVisible = oy >= 0 && oy <= DESIGN_HEIGHT;
-    const cooling = world.tick < pair.cooldownUntil;
+    const cooling = portals.isCooling(pair, world.tick);
     if (pair.moveRange > 0 && entryVisible) {
       const leftX = pair.moveOriginX * SX + halfW;
       const rightX = (pair.moveOriginX + pair.moveRange) * SX + halfW;
@@ -637,21 +699,35 @@ function drawPortalBehind(ctx, art, portals, world, camera, alpha, hint, fx2) {
       ctx.arc(0, 0, 7, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+      if (pair.role) {
+        drawRoleArrow(ctx, pair.role, ex, ey - 38, color, ox - ex, cooling ? 0.45 : 0.95);
+      }
     }
     if (exitVisible) {
       ctx.save();
       ctx.translate(ox, oy - 4);
-      ctx.fillStyle = color;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(0, 0, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(-3, -3, 4, 0, Math.PI * 2);
-      ctx.fill();
+      if (pair.ephemeralExit && pair.exit.consumed) {
+        ctx.globalAlpha *= 0.45;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 4;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 15, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        ctx.fillStyle = color;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(-3, -3, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
@@ -698,7 +774,7 @@ function drawPortalFront(ctx, portals, world, camera, alpha, fx2) {
   const halfW = width * SX / 2;
   const halfH = height * SY / 2;
   for (const pair of portals.pairs) {
-    if (pair.entry.consumed || pair.exit.consumed) continue;
+    if (pair.entry.consumed || !pair.ephemeralExit && pair.exit.consumed) continue;
     const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
     const ox = Math.max(36, Math.min(DESIGN_WIDTH - 36, tween(pair.exit.px, pair.exit.x, alpha) * SX + halfW));
     const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
@@ -722,8 +798,7 @@ function drawPortalFront(ctx, portals, world, camera, alpha, fx2) {
   const boss = (_a = world.arena) == null ? void 0 : _a.boss;
   if ((boss == null ? void 0 : boss.id) === "ring_beast" && !boss.exited) {
     const ringBoss = boss;
-    if (ringBoss.portalTelegraph) {
-      const tele = ringBoss.portalTelegraph;
+    for (const tele of ringBoss.portalTelegraphs) {
       const pulse = 0.25 + 0.35 * (1 - tele.remaining / tele.total);
       const color = PORTAL.colors[tele.color];
       const ex = tele.entry.x * SX + halfW;
@@ -743,6 +818,7 @@ function drawPortalFront(ctx, portals, world, camera, alpha, fx2) {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
+      if (tele.role) drawRoleArrow(ctx, tele.role, ex, ey - 36, color, ox - ex, pulse + 0.2);
     }
     if (ringBoss.shockwaveTelegraph) {
       const sw = ringBoss.shockwaveTelegraph;
@@ -823,7 +899,7 @@ function drawPortalBehindFx(ctx, fx2, portals, world, camera, alpha) {
   ctx.save();
   const base = ctx.globalAlpha;
   for (const pair of portals.pairs) {
-    if (pair.entry.consumed || pair.exit.consumed) continue;
+    if (pair.entry.consumed || !pair.ephemeralExit && pair.exit.consumed) continue;
     const color = pair.color;
     const ex = tween(pair.entry.px, pair.entry.x, alpha) * SX + halfW;
     const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
@@ -831,7 +907,7 @@ function drawPortalBehindFx(ctx, fx2, portals, world, camera, alpha) {
     const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
     const entryVisible = ey >= -80 && ey <= DESIGN_HEIGHT + 80;
     const exitVisible = oy >= -80 && oy <= DESIGN_HEIGHT + 80;
-    const cooling = world.tick < pair.cooldownUntil;
+    const cooling = portals.isCooling(pair, world.tick);
     const age = teleportAge(pair, world.tick, alpha);
     const charging = ((_a = portals.pending) == null ? void 0 : _a.pair) === pair;
     if (pair.moveRange > 0 && entryVisible) {
@@ -856,15 +932,20 @@ function drawPortalBehindFx(ctx, fx2, portals, world, camera, alpha) {
       drawVortex(ctx, fx2, color, ex, ey - 6, cooling ? t * 0.5 : t, strength, scale);
       const shrink = collapseRing(age);
       if (shrink > 0) sprite(ctx, fx2.ring[color], ex, ey - 6, 20 + 90 * shrink, base * shrink);
+      if (pair.role) {
+        ctx.globalAlpha = base;
+        drawRoleArrow(ctx, pair.role, ex, ey - 40, PORTAL.colors[color], ox - ex, cooling ? 0.45 : 0.95);
+      }
     }
     if (exitVisible) {
+      const exitScale = pair.ephemeralExit && pair.exit.consumed ? 0.45 : 1;
       const bob = Math.sin(t * 0.18 + pair.id) * 2;
-      sprite(ctx, fx2.halo[color], ox, oy - 4, 52, base * 0.5);
-      sprite(ctx, fx2.ring[color], ox, oy - 4 + bob, 34 * (1 + 0.06 * Math.sin(t * 0.3)), base * 0.95);
-      sprite(ctx, fx2.mote, ox, oy - 4 + bob, 12, base);
+      sprite(ctx, fx2.halo[color], ox, oy - 4, 52, base * 0.5 * exitScale);
+      sprite(ctx, fx2.ring[color], ox, oy - 4 + bob, 34 * (1 + 0.06 * Math.sin(t * 0.3)), base * 0.95 * exitScale);
+      if (exitScale === 1) sprite(ctx, fx2.mote, ox, oy - 4 + bob, 12, base);
       for (let i = 0; i < 2; i++) {
         const rise = (t * 0.6 + i * 20) % 40;
-        sprite(ctx, fx2.spark, ox + (i ? 22 : -22), oy - 10 - rise, 12, base * 0.8 * (1 - rise / 40));
+        sprite(ctx, fx2.spark, ox + (i ? 22 : -22), oy - 10 - rise, 12, base * 0.8 * exitScale * (1 - rise / 40));
       }
       const burst = burstAlpha(age);
       if (burst > 0) {
@@ -903,7 +984,7 @@ function drawPortalFrontFx(ctx, fx2, portals, world, camera, alpha) {
   ctx.save();
   const base = ctx.globalAlpha;
   for (const pair of portals.pairs) {
-    if (pair.entry.consumed || pair.exit.consumed) continue;
+    if (pair.entry.consumed || !pair.ephemeralExit && pair.exit.consumed) continue;
     const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
     const ox = Math.max(36, Math.min(DESIGN_WIDTH - 36, tween(pair.exit.px, pair.exit.x, alpha) * SX + halfW));
     const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
@@ -920,8 +1001,7 @@ function drawPortalFrontFx(ctx, fx2, portals, world, camera, alpha) {
     const ringBoss = boss;
     const bx = tween(boss.px, boss.x, alpha) * SX;
     const by = (tween(boss.py, boss.y, alpha) - camera) * SY;
-    const tele = ringBoss.portalTelegraph;
-    if (tele) {
+    for (const tele of ringBoss.portalTelegraphs) {
       const grow = telegraphGrowth(tele.remaining, tele.total);
       const ex = tele.entry.x * SX + halfW, ey = (tele.entry.y - camera) * SY + halfH;
       const ox = tele.exitX * SX + halfW, oy = (tele.exitY - camera) * SY + halfH;
@@ -930,6 +1010,10 @@ function drawPortalFrontFx(ctx, fx2, portals, world, camera, alpha) {
       }
       sprite(ctx, fx2.swirl[tele.color], ex, ey - 6, 50 + 30 * grow, base * 0.6 * grow, t * FX3.swirlSpin);
       sprite(ctx, fx2.ring[tele.color], ox, oy - 4, 96 - 52 * grow, base * (0.25 + 0.6 * grow));
+      if (tele.role) {
+        ctx.globalAlpha = base;
+        drawRoleArrow(ctx, tele.role, ex, ey - 38, PORTAL.colors[tele.color], ox - ex, 0.35 + 0.55 * grow);
+      }
     }
     const sw = ringBoss.shockwaveTelegraph;
     if (sw) {
@@ -1561,12 +1645,30 @@ function seededRandom(seed, salt = 0) {
 // minigame/src/side3/ringBeast.ts
 var CLOUD = objectBox(OBJECT.platform);
 var PLAYER_WIDTH = Math.ceil(PLAYER_BOX_PIXELS.fall[0][0] * VIEW / ORIGINAL_WIDTH);
+var RING_COLORS = {
+  up: 0,
+  // cyan
+  down: 1,
+  // pink
+  lateral: 2
+  // gold
+};
+var RING_PERMUTATIONS = [
+  ["lateral", "up", "down"],
+  ["lateral", "down", "up"],
+  ["up", "lateral", "down"],
+  ["up", "down", "lateral"],
+  ["down", "up", "lateral"],
+  ["down", "lateral", "up"]
+];
 var RING_BEAST = {
   patrolY: 18,
   // 45 original px; body box [-30,-22,60,38] -> body bottom 61 px
-  // M3.3d §4: double-jump lowest hit (104 - 4 = 100) overlaps Phase 2 entry clouds at y = 106 (height 9);
-  // use single exit-pop lowest hit (84) minus 4 margin = 80 (17 units clear above y = 106).
+  // M3.3d §4: double-jump lowest hit (104 - 4 = 100) overlaps Phase 2 entry clouds at y = 106 (height 7);
+  // use single exit-pop lowest hit (84) minus 4 margin = 80. In M3.3e §4 this exit cloud is ephemeral.
   exitY: 80,
+  downExitY: 120,
+  // M3.3e §4: bottom arena return pad (120..127, clear below y=112 clouds)
   portalIntervals: [180, 150, 120],
   portalDurations: [120, 90, 60],
   portalTelegraphs: [16, 16, 24],
@@ -1647,13 +1749,27 @@ var RingBeast = class extends HorizontalBoss {
     this.activePhase = 1;
     this.phaseTicks = 0;
     this.grace = 0;
-    this.portalCycleIndex = 0;
+    this.lastPermutation = -1;
     this.portalSerial = 100;
     this.rng = seededRandom(2026112234);
-    this.portalTelegraph = null;
+    this.portalTelegraphs = [];
     this.shockwaveTelegraph = null;
-    this.activePortal = null;
+    this.activePortals = [];
     this.entryConfig = entryConfig;
+  }
+  /** Compatibility view of the first active telegraph (or sets a single telegraph in fx tests). */
+  get portalTelegraph() {
+    var _a;
+    return (_a = this.portalTelegraphs[0]) != null ? _a : null;
+  }
+  set portalTelegraph(value) {
+    this.portalTelegraphs = value ? [value] : [];
+  }
+  /** Compatibility view of the upward active portal (or first active portal). */
+  get activePortal() {
+    var _a;
+    const up = (_a = this.activePortals.find((p) => p.role === "up")) != null ? _a : this.activePortals[0];
+    return up ? { exit: up.exit, remaining: up.remaining } : null;
   }
   /** Ticks left in the 30-tick phase-change grace (presentation reads it; 0 when none). */
   get phaseGrace() {
@@ -1692,15 +1808,19 @@ var RingBeast = class extends HorizontalBoss {
   getPortals(world) {
     return world.sideMod instanceof PortalController ? world.sideMod : null;
   }
+  cleanupActivePortals() {
+    for (const active of this.activePortals) {
+      if (active.ownsExit || active.ephemeralExit) active.exit.consumed = true;
+      if (active.moveRange > 0) active.entry.x = active.entry.px = active.entry.startX;
+    }
+    this.activePortals = [];
+  }
   clearPortals(world) {
     var _a;
-    if (this.activePortal) {
-      this.activePortal.exit.consumed = true;
-      this.activePortal = null;
-    }
-    this.portalTelegraph = null;
+    this.cleanupActivePortals();
+    this.portalTelegraphs = [];
     this.shockwaveTelegraph = null;
-    (_a = this.getPortals(world)) == null ? void 0 : _a.setDynamicPair(null);
+    (_a = this.getPortals(world)) == null ? void 0 : _a.setDynamicPairs([]);
   }
   syncPhase(world) {
     const phase = this.phaseNumber;
@@ -1708,50 +1828,106 @@ var RingBeast = class extends HorizontalBoss {
     this.activePhase = phase;
     this.phaseTicks = 0;
     this.grace = RING_BEAST.grace;
-    this.portalCycleIndex = 0;
+    this.lastPermutation = -1;
     this.clearPortals(world);
     if (phase === 0) this.play("defeat");
     else this.play("idle");
   }
-  pickEntryCloud(world) {
-    const pickFrom = (indices) => indices.map((i) => world.objects[i]).filter((o) => !!o && !o.consumed);
-    const p1 = pickFrom(this.entryConfig.phase1);
-    const p2 = pickFrom(this.entryConfig.phase2);
-    const fallback = world.objects.filter((o) => o.type === OBJECT.platform && !o.consumed && o.y >= 80);
-    if (this.activePhase === 1) {
-      const pool2 = p1.length ? p1 : fallback;
-      return pool2.length ? pool2[this.portalCycleIndex++ % pool2.length] : null;
+  pickPermutation() {
+    if (this.activePhase <= 1) return RING_PERMUTATIONS[0];
+    let index;
+    if (this.lastPermutation < 0) {
+      index = Math.floor(this.rng() * RING_PERMUTATIONS.length);
+    } else {
+      const step = Math.floor(this.rng() * (RING_PERMUTATIONS.length - 1));
+      index = step >= this.lastPermutation ? step + 1 : step;
     }
-    if (this.activePhase === 2) {
-      const pool2 = p2.length ? p2 : fallback;
-      return pool2.length ? pool2[this.portalCycleIndex++ % pool2.length] : null;
-    }
-    const pool = [...p1, ...p2].length ? [...p1, ...p2] : fallback;
-    if (!pool.length) return null;
-    return pool[Math.floor(this.rng() * pool.length)];
+    this.lastPermutation = index;
+    return RING_PERMUTATIONS[index];
+  }
+  resolveRowClouds(world, indices) {
+    return indices.map((i) => world.objects[i]).filter((o) => !!o && !o.consumed).sort((a, b) => a.startX - b.startX);
   }
   startPortalTelegraph(world) {
-    const entry = this.pickEntryCloud(world);
-    if (!entry) return;
-    const exitX = clamp2(Math.round(this.x - CLOUD.width / 2), 16, Math.floor(VIEW - CLOUD.width - 16));
-    const exitY = RING_BEAST.exitY;
-    const moveRange = this.activePhase === 3 ? RING_BEAST.phase3MoveRange : 0;
-    const moveOriginX = moveRange > 0 ? clamp2(Math.round(entry.startX - moveRange / 2), 6, Math.floor(VIEW - CLOUD.width - moveRange - 6)) : entry.startX;
-    const color = (this.activePhase - 1) % 3;
+    const p1 = this.resolveRowClouds(world, this.entryConfig.phase1);
+    const p2 = this.resolveRowClouds(world, this.entryConfig.phase2);
+    const fallback = world.objects.filter((o) => o.type === OBJECT.platform && !o.consumed && o.y >= 80).sort((a, b) => a.startX - b.startX);
+    const baseRow = this.activePhase === 2 ? p2.length >= 3 ? p2 : p1.length >= 3 ? p1 : fallback : p1.length >= 3 ? p1 : p2.length >= 3 ? p2 : fallback;
+    if (!baseRow.length) return;
+    const roles = this.pickPermutation();
+    const count = Math.min(3, baseRow.length);
     const total = this.portalTelegraphTicks;
-    this.portalTelegraph = { entry, exitX, exitY, moveRange, moveOriginX, color, remaining: total, total };
-  }
-  materializePortal(world, tele) {
-    if (this.activePortal) {
-      this.activePortal.exit.consumed = true;
-      this.activePortal = null;
+    const upExitX = clamp2(Math.round(this.x - CLOUD.width / 2), 16, Math.floor(VIEW - CLOUD.width - 16));
+    const downExitX = Math.round(VIEW / 2 - CLOUD.width / 2);
+    const teles = [];
+    for (let slot = 0; slot < count; slot++) {
+      const role = roles[slot];
+      const useP2 = this.activePhase === 2 || slot === 1 && p2.length >= 3 || this.activePhase === 3 && role === "up" && p2.length >= 3;
+      const row = useP2 && p2.length >= 3 ? p2 : baseRow;
+      const entry = row[slot];
+      const moveRange = this.activePhase === 3 && role === "up" ? RING_BEAST.phase3MoveRange : 0;
+      const moveOriginX = moveRange > 0 ? clamp2(Math.round(entry.startX - moveRange / 2), 6, Math.floor(VIEW - CLOUD.width - moveRange - 6)) : entry.startX;
+      let exitX;
+      let exitY;
+      if (role === "up") {
+        exitX = upExitX;
+        exitY = RING_BEAST.exitY;
+      } else if (role === "lateral") {
+        const oppSlot = slot === 0 ? count - 1 : slot === count - 1 ? 0 : this.x >= VIEW / 2 ? 0 : count - 1;
+        const oppCloud = row[oppSlot];
+        exitX = oppCloud && oppCloud !== entry ? oppCloud.startX : clamp2(Math.round(VIEW - CLOUD.width - entry.startX), 8, Math.floor(VIEW - CLOUD.width - 8));
+        exitY = entry.y;
+      } else {
+        exitX = downExitX;
+        exitY = RING_BEAST.downExitY;
+      }
+      teles.push({
+        entry,
+        exitX,
+        exitY,
+        moveRange,
+        moveOriginX,
+        color: RING_COLORS[role],
+        role,
+        remaining: total,
+        total
+      });
     }
-    const exit = createObject(tele.exitX, tele.exitY, OBJECT.platform, 0);
-    world.objects.push(exit);
-    const portals = this.getPortals(world);
-    if (portals) {
-      portals.isExitBlocked = (exitObj) => isExitBlockedByProjectiles(exitObj, this.projectiles);
-      portals.setDynamicPair({
+    this.portalTelegraphs = teles;
+  }
+  materializePortals(world, teles) {
+    var _a;
+    this.cleanupActivePortals();
+    const pairs = [];
+    const actives = [];
+    const duration = this.portalDuration;
+    for (const tele of teles) {
+      const role = (_a = tele.role) != null ? _a : "up";
+      let exit;
+      let ownsExit = true;
+      let ephemeralExit = false;
+      if (role === "up") {
+        exit = createObject(tele.exitX, tele.exitY, OBJECT.platform, 0);
+        exit.consumed = true;
+        world.objects.push(exit);
+        ownsExit = true;
+        ephemeralExit = true;
+      } else if (role === "lateral") {
+        const existing = world.objects.find((o) => o.type === OBJECT.platform && !o.consumed && o.startX === tele.exitX && o.y === tele.exitY);
+        if (existing) {
+          exit = existing;
+          ownsExit = false;
+        } else {
+          exit = createObject(tele.exitX, tele.exitY, OBJECT.platform, 0);
+          world.objects.push(exit);
+          ownsExit = true;
+        }
+      } else {
+        exit = createObject(tele.exitX, tele.exitY, OBJECT.platform, 0);
+        world.objects.push(exit);
+        ownsExit = true;
+      }
+      pairs.push({
         id: ++this.portalSerial,
         color: tele.color,
         entry: tele.entry,
@@ -1760,10 +1936,26 @@ var RingBeast = class extends HorizontalBoss {
         moveRange: tele.moveRange,
         moveOriginX: tele.moveOriginX,
         movePeriod: movingPortalPeriod(tele.moveRange),
-        dynamic: true
+        dynamic: true,
+        role,
+        ephemeralExit
+      });
+      actives.push({
+        role,
+        entry: tele.entry,
+        exit,
+        ownsExit,
+        ephemeralExit,
+        moveRange: tele.moveRange,
+        remaining: duration
       });
     }
-    this.activePortal = { exit, remaining: this.portalDuration };
+    const portals = this.getPortals(world);
+    if (portals) {
+      portals.isExitBlocked = (exitObj) => isExitBlockedByProjectiles(exitObj, this.projectiles);
+      portals.setDynamicPairs(pairs);
+    }
+    this.activePortals = actives;
   }
   fireAimedRing(world) {
     const angle2 = Math.atan2(world.player.y - this.y, world.player.x - this.x);
@@ -1779,22 +1971,23 @@ var RingBeast = class extends HorizontalBoss {
     this.syncPhase(world);
     this.updateProjectiles(world);
     super.update(world);
-    if (this.activePortal) {
-      if (--this.activePortal.remaining <= 0) {
-        this.activePortal.exit.consumed = true;
-        this.activePortal = null;
-        (_a = this.getPortals(world)) == null ? void 0 : _a.setDynamicPair(null);
+    if (this.activePortals.length > 0) {
+      for (const active of this.activePortals) active.remaining--;
+      if (this.activePortals[0].remaining <= 0) {
+        this.cleanupActivePortals();
+        (_a = this.getPortals(world)) == null ? void 0 : _a.setDynamicPairs([]);
       }
     }
     if (this.grace > 0) {
       this.grace--;
       return;
     }
-    if (this.portalTelegraph) {
-      if (--this.portalTelegraph.remaining <= 0) {
-        const tele = this.portalTelegraph;
-        this.portalTelegraph = null;
-        this.materializePortal(world, tele);
+    if (this.portalTelegraphs.length > 0) {
+      for (const tele of this.portalTelegraphs) tele.remaining--;
+      if (this.portalTelegraphs[0].remaining <= 0) {
+        const teles = this.portalTelegraphs;
+        this.portalTelegraphs = [];
+        this.materializePortals(world, teles);
       }
     }
     let shockwaveFired = false;
