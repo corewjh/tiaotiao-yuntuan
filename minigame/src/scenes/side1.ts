@@ -13,6 +13,7 @@ export interface SideChapterMeta {
 export const SIDE_CHAPTERS: readonly SideChapterMeta[] = [
   { chapter: 1, title: "外传 1 · 天气", unlockHint: "通关 2-3 解锁" },
   { chapter: 2, title: "外传 2 · 重力翻转", unlockHint: "通关 4-3 解锁" },
+  { chapter: 3, title: "外传 3 · 传送门", unlockHint: "通关 6-3 解锁" },
 ];
 
 export type SideHubAction = SideChapter | "back";
@@ -20,6 +21,7 @@ export type SideHubAction = SideChapter | "back";
 const LABELS = {
   1: ["雨", "烈日", "风与雷", "雷雨云"],
   2: ["翻转云", "弹簧与消失云", "刺云迷径", "翻云兽"],
+  3: ["传送门", "跨屏传送", "移动入口", "门环兽"],
 } as const;
 const BACK = { x: 250, y: 778, w: 268, h: 74 };
 const BUY = { x: 164, y: 506, w: 440, h: 90 };
@@ -77,12 +79,13 @@ export function drawSideMenu(ctx: CanvasRenderingContext2D, art: Artwork, unlock
   ctx.fillStyle = "rgba(23,28,68,0.50)";
   ctx.fillRect(-1000, -1000, 2768, 3024);
   art.panel(ctx, 56, 176, 656, 706);
-  text(ctx, chapter === 2 ? "外传 2 · 重力翻转" : "外传 · 天气", 384, 231, 43);
+  const meta = SIDE_CHAPTERS[chapter - 1];
+  text(ctx, chapter === 1 ? "外传 · 天气" : meta.title, 384, 231, 43);
   art.panel(ctx, BACK.x, BACK.y, BACK.w, BACK.h, "ui_btn_secondary");
   text(ctx, "返回外传", 384, 815, 30);
   if (!unlocked) {
     art.sprite(ctx, "ui_lock", 384, 362, 82);
-    text(ctx, chapter === 2 ? "通关 4-3 解锁" : "通关 2-3 解锁", 384, 455, 32);
+    text(ctx, meta.unlockHint, 384, 455, 32);
     art.panel(ctx, BUY.x, BUY.y, BUY.w, BUY.h, balance >= SIDE1_UNLOCK_PRICE ? "ui_btn_primary" : "ui_btn_secondary");
     text(ctx, `${SIDE1_UNLOCK_PRICE} 星星立即解锁`, 384, 551, 32);
     art.sprite(ctx, "medal_0", 308, 636, 38);

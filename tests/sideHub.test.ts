@@ -66,21 +66,23 @@ test("level select keeps a single side entry button and removes the old Side 2 h
 });
 
 test("side hub lists chapters from SIDE_CHAPTERS, routes clicks, and renders locked vs unlocked status", () => {
-  assert.deepEqual(SIDE_CHAPTERS.map(entry => entry.chapter), [1, 2]);
+  assert.deepEqual(SIDE_CHAPTERS.map(entry => entry.chapter), [1, 2, 3]);
   assert.equal(sideHubActionAt(384, 333), 1);
   assert.equal(sideHubActionAt(384, 449), 2);
-  assert.equal(sideHubActionAt(384, 565), undefined);
+  assert.equal(sideHubActionAt(384, 565), 3);
+  assert.equal(sideHubActionAt(384, 681), undefined);
   assert.equal(sideHubActionAt(384, 815), "back");
 
   const side1 = restoreSideProgress({}, 1);
   recordSideClear(side1, 101, { total: 10_000, crowns: 2 });
   recordSideClear(side1, 102, { total: 12_000, crowns: 3 });
   const side2 = restoreSideProgress({}, 2);
+  const side3 = restoreSideProgress({}, 3);
 
   const lockedHub = uiStub();
   drawSideHub(lockedHub.ctx, lockedHub.art, chapter => ({
     unlocked: false,
-    progress: chapter === 1 ? side1 : side2,
+    progress: chapter === 1 ? side1 : chapter === 2 ? side2 : side3,
   }));
   assert.ok(lockedHub.labels.includes("外传"));
   assert.ok(lockedHub.labels.includes("外传 1 · 天气"));
@@ -88,18 +90,28 @@ test("side hub lists chapters from SIDE_CHAPTERS, routes clicks, and renders loc
   assert.ok(lockedHub.labels.includes("通关 2-3 解锁"));
   assert.ok(lockedHub.labels.includes("通关 4-3 解锁"));
   assert.ok(lockedHub.labels.includes("返回选关"));
-  assert.equal(lockedHub.sprites.filter(id => id === "ui_lock").length, 2);
+  assert.equal(lockedHub.sprites.filter(id => id === "ui_lock").length, 3);
 
   const mixedHub = uiStub();
   drawSideHub(mixedHub.ctx, mixedHub.art, chapter => ({
     unlocked: chapter === 1,
-    progress: chapter === 1 ? side1 : side2,
+    progress: chapter === 1 ? side1 : chapter === 2 ? side2 : side3,
   }));
   assert.ok(mixedHub.labels.includes("已通 2/4"));
   assert.ok(mixedHub.labels.includes("5"));
   assert.ok(mixedHub.sprites.includes("ui_crown_on"));
   assert.ok(mixedHub.labels.includes("通关 4-3 解锁"));
-  assert.equal(mixedHub.sprites.filter(id => id === "ui_lock").length, 1);
+  assert.equal(mixedHub.sprites.filter(id => id === "ui_lock").length, 2);
+
+  const side3UnlockedHub = uiStub();
+  drawSideHub(side3UnlockedHub.ctx, side3UnlockedHub.art, chapter => ({
+    unlocked: chapter === 3,
+    progress: chapter === 1 ? side1 : chapter === 2 ? side2 : side3,
+  }));
+  assert.ok(side3UnlockedHub.labels.includes("外传 3 · 传送门"));
+  assert.ok(side3UnlockedHub.labels.includes("已通 0/4"));
+  assert.ok(!side3UnlockedHub.labels.includes("通关 6-3 解锁"));
+  assert.equal(side3UnlockedHub.sprites.filter(id => id === "ui_lock").length, 2);
 
   const chapterView = uiStub();
   drawSideMenu(chapterView.ctx, chapterView.art, false, 0, side1, null, 1);

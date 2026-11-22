@@ -488,20 +488,22 @@
   // minigame/src/core/sideProgress.ts
   var SIDE1_IDS = [101, 102, 103, 104];
   var SIDE2_IDS = [201, 202, 203, 204];
+  var SIDE3_IDS = [301, 302, 303, 304];
   var SIDE1_UNLOCK_PRICE = 3500;
   var SIDE1_MAINLINE_GATE = 6;
   var SIDE2_MAINLINE_GATE = 12;
-  var sideStageIds = (chapter) => chapter === 2 ? SIDE2_IDS : SIDE1_IDS;
+  var SIDE3_MAINLINE_GATE = 18;
+  var STAGE_IDS = { 1: SIDE1_IDS, 2: SIDE2_IDS, 3: SIDE3_IDS };
+  var MAINLINE_GATES = { 1: SIDE1_MAINLINE_GATE, 2: SIDE2_MAINLINE_GATE, 3: SIDE3_MAINLINE_GATE };
+  var sideStageIds = (chapter) => STAGE_IDS[chapter];
   function sideChapterForLevel(id) {
+    if (SIDE3_IDS.some((level2) => level2 === id)) return 3;
     if (SIDE2_IDS.some((level2) => level2 === id)) return 2;
     return SIDE1_IDS.some((level2) => level2 === id) ? 1 : null;
   }
   var isSideLevel = (id) => sideChapterForLevel(id) !== null;
-  function canEnterSide1(progress2, savedUnlock) {
-    return savedUnlock || progress2[SIDE1_MAINLINE_GATE].cleared;
-  }
-  function canEnterSide2(progress2, savedUnlock) {
-    return savedUnlock || progress2[SIDE2_MAINLINE_GATE].cleared;
+  function canEnterSide(chapter, progress2, savedUnlock) {
+    return savedUnlock || progress2[MAINLINE_GATES[chapter]].cleared;
   }
   function buySide1(wallet, unlocked) {
     return unlocked || wallet.balance < SIDE1_UNLOCK_PRICE ? null : { wallet: { ...wallet, balance: wallet.balance - SIDE1_UNLOCK_PRICE }, sideUnlocked: true };
@@ -509,6 +511,13 @@
   function buySide2(wallet, unlocked) {
     const purchase = buySide1(wallet, unlocked);
     return purchase && { wallet: purchase.wallet, side2Unlocked: true };
+  }
+  function buySide3(wallet, unlocked) {
+    const purchase = buySide1(wallet, unlocked);
+    return purchase && { wallet: purchase.wallet, side3Unlocked: true };
+  }
+  function buySide(chapter, wallet, unlocked) {
+    return chapter === 3 ? buySide3(wallet, unlocked) : chapter === 2 ? buySide2(wallet, unlocked) : buySide1(wallet, unlocked);
   }
   function restoreSideProgress(saved, chapter = 1) {
     const entries = saved && typeof saved === "object" ? saved : {};
@@ -3880,9 +3889,17 @@
   // minigame/src/platform/side1.ts
   var SIDE1_ROOT = "subpkg_side1";
   var SIDE2_ROOT = "subpkg_side2";
+  var SIDE3_ROOT = "subpkg_side3";
+  var sideRoot = (chapter) => chapter === 3 ? SIDE3_ROOT : chapter === 2 ? SIDE2_ROOT : SIDE1_ROOT;
+  function loadSide3Module() {
+    const load = typeof __require === "function" ? __require : void 0;
+    const mod = load == null ? void 0 : load(`./${SIDE3_ROOT}/side3.js`);
+    if (!mod || typeof mod.version !== "number") throw new Error("\u5916\u4F20 3 \u6A21\u5757\u52A0\u8F7D\u5931\u8D25");
+    return mod;
+  }
   function readLevels(chapter) {
     const ids = sideStageIds(chapter);
-    const root = chapter === 2 ? SIDE2_ROOT : SIDE1_ROOT;
+    const root = sideRoot(chapter);
     const raw = platform.getFileSystemManager().readFileSync(`${root}/levels.json`, "utf8");
     const data = JSON.parse(raw);
     if (data.version !== 1 || !Array.isArray(data.levels) || data.levels.length !== ids.length) return null;
@@ -3940,6 +3957,8 @@
   var SIDE_PROGRESS_KEY = "sideProgress.v1";
   var SIDE_UNLOCK_KEY = "sideUnlocked";
   var SIDE2_UNLOCK_KEY = "side2Unlocked";
+  var SIDE3_UNLOCK_KEY = "side3Unlocked";
+  var SIDE_UNLOCK_KEYS = { 1: SIDE_UNLOCK_KEY, 2: SIDE2_UNLOCK_KEY, 3: SIDE3_UNLOCK_KEY };
   function loadSideProgress(chapter = 1) {
     try {
       return restoreSideProgress(platform.getStorageSync(SIDE_PROGRESS_KEY), chapter);
@@ -3958,7 +3977,7 @@
   }
   function loadSideUnlocked(chapter = 1) {
     try {
-      return platform.getStorageSync(chapter === 2 ? SIDE2_UNLOCK_KEY : SIDE_UNLOCK_KEY) === true;
+      return platform.getStorageSync(SIDE_UNLOCK_KEYS[chapter]) === true;
     } catch {
       return false;
     }
@@ -4009,6 +4028,7 @@
       else if ("items" in purchase) platform.setStorageSync(SHOP_ITEMS_KEY, purchase.items);
       else if ("sideUnlocked" in purchase) platform.setStorageSync(SIDE_UNLOCK_KEY, true);
       else if ("side2Unlocked" in purchase) platform.setStorageSync(SIDE2_UNLOCK_KEY, true);
+      else if ("side3Unlocked" in purchase) platform.setStorageSync(SIDE3_UNLOCK_KEY, true);
       else platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, purchase.unlockedCharacters);
       return true;
     } catch (error) {
@@ -10607,11 +10627,13 @@
   // minigame/src/scenes/side1.ts
   var SIDE_CHAPTERS = [
     { chapter: 1, title: "\u5916\u4F20 1 \xB7 \u5929\u6C14", unlockHint: "\u901A\u5173 2-3 \u89E3\u9501" },
-    { chapter: 2, title: "\u5916\u4F20 2 \xB7 \u91CD\u529B\u7FFB\u8F6C", unlockHint: "\u901A\u5173 4-3 \u89E3\u9501" }
+    { chapter: 2, title: "\u5916\u4F20 2 \xB7 \u91CD\u529B\u7FFB\u8F6C", unlockHint: "\u901A\u5173 4-3 \u89E3\u9501" },
+    { chapter: 3, title: "\u5916\u4F20 3 \xB7 \u4F20\u9001\u95E8", unlockHint: "\u901A\u5173 6-3 \u89E3\u9501" }
   ];
   var LABELS = {
     1: ["\u96E8", "\u70C8\u65E5", "\u98CE\u4E0E\u96F7", "\u96F7\u96E8\u4E91"],
-    2: ["\u7FFB\u8F6C\u4E91", "\u5F39\u7C27\u4E0E\u6D88\u5931\u4E91", "\u523A\u4E91\u8FF7\u5F84", "\u7FFB\u4E91\u517D"]
+    2: ["\u7FFB\u8F6C\u4E91", "\u5F39\u7C27\u4E0E\u6D88\u5931\u4E91", "\u523A\u4E91\u8FF7\u5F84", "\u7FFB\u4E91\u517D"],
+    3: ["\u4F20\u9001\u95E8", "\u8DE8\u5C4F\u4F20\u9001", "\u79FB\u52A8\u5165\u53E3", "\u95E8\u73AF\u517D"]
   };
   var BACK4 = { x: 250, y: 778, w: 268, h: 74 };
   var BUY = { x: 164, y: 506, w: 440, h: 90 };
@@ -10660,12 +10682,13 @@
     ctx2.fillStyle = "rgba(23,28,68,0.50)";
     ctx2.fillRect(-1e3, -1e3, 2768, 3024);
     art2.panel(ctx2, 56, 176, 656, 706);
-    text(ctx2, chapter === 2 ? "\u5916\u4F20 2 \xB7 \u91CD\u529B\u7FFB\u8F6C" : "\u5916\u4F20 \xB7 \u5929\u6C14", 384, 231, 43);
+    const meta = SIDE_CHAPTERS[chapter - 1];
+    text(ctx2, chapter === 1 ? "\u5916\u4F20 \xB7 \u5929\u6C14" : meta.title, 384, 231, 43);
     art2.panel(ctx2, BACK4.x, BACK4.y, BACK4.w, BACK4.h, "ui_btn_secondary");
     text(ctx2, "\u8FD4\u56DE\u5916\u4F20", 384, 815, 30);
     if (!unlocked) {
       art2.sprite(ctx2, "ui_lock", 384, 362, 82);
-      text(ctx2, chapter === 2 ? "\u901A\u5173 4-3 \u89E3\u9501" : "\u901A\u5173 2-3 \u89E3\u9501", 384, 455, 32);
+      text(ctx2, meta.unlockHint, 384, 455, 32);
       art2.panel(ctx2, BUY.x, BUY.y, BUY.w, BUY.h, balance >= SIDE1_UNLOCK_PRICE ? "ui_btn_primary" : "ui_btn_secondary");
       text(ctx2, `${SIDE1_UNLOCK_PRICE} \u661F\u661F\u7ACB\u5373\u89E3\u9501`, 384, 551, 32);
       art2.sprite(ctx2, "medal_0", 308, 636, 38);
@@ -10697,8 +10720,8 @@
   var _a, _b;
   var devBuild = ((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion) === "develop" || devKeyboard;
   var progress = loadProgress();
-  var sideProgress = { 1: loadSideProgress(), 2: loadSideProgress(2) };
-  var sideUnlocked = { 1: loadSideUnlocked(), 2: loadSideUnlocked(2) };
+  var sideProgress = { 1: loadSideProgress(), 2: loadSideProgress(2), 3: loadSideProgress(3) };
+  var sideUnlocked = { 1: loadSideUnlocked(), 2: loadSideUnlocked(2), 3: loadSideUnlocked(3) };
   var sideHub = false;
   var sideMenu = null;
   var sideNotice = null;
@@ -10941,8 +10964,7 @@
     return view;
   }
   function sideAccess(chapter) {
-    if (selection.unlockAll) return true;
-    return (chapter === 2 ? canEnterSide2 : canEnterSide1)(progress, sideUnlocked[chapter]);
+    return selection.unlockAll || canEnterSide(chapter, progress, sideUnlocked[chapter]);
   }
   async function startSideLevel(id, chapter) {
     var _a6, _b6;
@@ -10960,7 +10982,8 @@
       const selected = (_a6 = await loadSideLevels(LOAD_ABORT_MS, chapter)) == null ? void 0 : _a6.find((entry) => entry.id === id);
       if (token !== loadToken) return;
       if (!selected) throw new Error("\u5916\u4F20\u5173\u5361\u52A0\u8F7D\u5931\u8D25");
-      if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
+      if (chapter === 3) loadSide3Module();
+      else if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
       else await art.loadSide1(LOAD_ABORT_MS);
       if (token !== loadToken) return;
       sideLevel = { ...selected, chapter };
@@ -10972,7 +10995,7 @@
       }) : createWorld(
         selected.rows,
         void 0,
-        selected.kind === "boss" ? "thunder_cloud" : null,
+        chapter === 1 && selected.kind === "boss" ? "thunder_cloud" : null,
         character,
         levelSession,
         selected.weather
@@ -10980,7 +11003,7 @@
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;
-      void audio.setMusic(chapter === 2 ? "flip" : "weather");
+      void audio.setMusic(chapter === 2 ? "flip" : chapter === 3 ? "night" : "weather");
       if (visible) audio.play("jump");
     } catch (error) {
       if (token !== loadToken) return;
@@ -11312,7 +11335,7 @@
       sideMenu = null;
       sideHub = true;
     } else if (action === "buy") {
-      const purchase = (chapter === 2 ? buySide2 : buySide1)(purchaseWallet(), unlocked);
+      const purchase = buySide(chapter, purchaseWallet(), unlocked);
       if (!purchase) sideNotice = "\u661F\u661F\u4F59\u989D\u4E0D\u8DB3";
       else if (!saveShopPurchase(starWallet, purchase)) sideNotice = "\u89E3\u9501\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5";
       else {

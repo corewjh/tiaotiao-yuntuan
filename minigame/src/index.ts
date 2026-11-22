@@ -5,7 +5,7 @@ import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
 import { grantCrownMilestones } from "./core/crownMilestones.ts";
 import { canPlayEndless, newEndlessBest, nextEndlessSeed } from "./core/endlessProgress.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
-import { buySide1, buySide2, canEnterSide1, canEnterSide2, isSideLevel, nextSideLevel, recordSideClear,
+import { buySide, canEnterSide, isSideLevel, nextSideLevel, recordSideClear,
   sideChapterForLevel, sideStageIds } from "./core/sideProgress.ts";
 import type { SideChapter } from "./core/sideProgress.ts";
 import type { UpgradePerkId } from "./core/perks.ts";
@@ -21,7 +21,7 @@ import { createEndlessWorld, createFlipWorld, createWorld, isWorldFrozen } from 
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, musicForWorld } from "./platform/audio.ts";
-import { loadSideLevels } from "./platform/side1.ts";
+import { loadSide3Module, loadSideLevels } from "./platform/side1.ts";
 import type { SideLevel } from "./platform/side1.ts";
 import { loadStoryImage, playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
 import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadDragSensitivity, loadEndlessBest, loadProgress,
@@ -78,8 +78,8 @@ const audio = createAudio();
 const devKeyboard = useDevKeyboard();
 const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
 const progress = loadProgress();
-const sideProgress = { 1: loadSideProgress(), 2: loadSideProgress(2) };
-const sideUnlocked = { 1: loadSideUnlocked(), 2: loadSideUnlocked(2) };
+const sideProgress = { 1: loadSideProgress(), 2: loadSideProgress(2), 3: loadSideProgress(3) };
+const sideUnlocked = { 1: loadSideUnlocked(), 2: loadSideUnlocked(2), 3: loadSideUnlocked(3) };
 let sideHub = false;
 let sideMenu: SideChapter | null = null;
 let sideNotice: string | null = null;
@@ -303,8 +303,7 @@ function sideProgressView(chapter: SideChapter) {
 }
 
 function sideAccess(chapter: SideChapter) {
-  if (selection.unlockAll) return true;
-  return (chapter === 2 ? canEnterSide2 : canEnterSide1)(progress, sideUnlocked[chapter]);
+  return selection.unlockAll || canEnterSide(chapter, progress, sideUnlocked[chapter]);
 }
 
 async function startSideLevel(id: number, chapter: SideChapter) {
@@ -322,19 +321,20 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     const selected = (await loadSideLevels(LOAD_ABORT_MS, chapter))?.find(entry => entry.id === id);
     if (token !== loadToken) return;
     if (!selected) throw new Error("外传关卡加载失败");
-    if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
+    if (chapter === 3) loadSide3Module();
+    else if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
     else await art.loadSide1(LOAD_ABORT_MS);
     if (token !== loadToken) return;
     sideLevel = { ...selected, chapter };
     const character = selection.devCharacter ?? characters.character;
     world = chapter === 2 ? createFlipWorld(selected.rows, {
       boss: selected.kind === "boss" ? "flip_beast" : undefined, character, session: levelSession,
-    }) : createWorld(selected.rows, undefined, selected.kind === "boss" ? "thunder_cloud" : null,
+    }) : createWorld(selected.rows, undefined, chapter === 1 && selected.kind === "boss" ? "thunder_cloud" : null,
       character, levelSession, selected.weather);
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
-    void audio.setMusic(chapter === 2 ? "flip" : "weather");
+    void audio.setMusic(chapter === 2 ? "flip" : chapter === 3 ? "night" : "weather");
     if (visible) audio.play("jump");
   } catch (error) {
     if (token !== loadToken) return;
@@ -674,7 +674,7 @@ function touchSide(x: number, y: number, chapter: SideChapter) {
     sideMenu = null;
     sideHub = true;
   } else if (action === "buy") {
-    const purchase = (chapter === 2 ? buySide2 : buySide1)(purchaseWallet(), unlocked);
+    const purchase = buySide(chapter, purchaseWallet(), unlocked);
     if (!purchase) sideNotice = "星星余额不足";
     else if (!saveShopPurchase(starWallet, purchase)) sideNotice = "解锁保存失败，请重试";
     else {
