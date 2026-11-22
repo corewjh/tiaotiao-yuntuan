@@ -205,16 +205,17 @@ export const PERKS = {
   maxOfferGap: 2500, // TODO(verify): DEV_SPEC M2.12, world units
   maxChoices: 3, // TODO(verify)
   maxOwned: 5, // TODO(verify)
+  consumableMaxCharges: 3, // TODO(verify): DEV_SPEC M2.10c
   maxRerolls: 1, // TODO(verify): per run
   shieldBlinkTicks: 50, // TODO(verify)
   frenzyMedalLossMultiplier: 2, // TODO(verify)
   cards: {
-    shield: { name: "云护盾", category: "defense", values: [0, 1, 2, 3] }, // TODO(verify): refill at ENDLESS.worldStep
+    shield: { name: "云护盾", category: "consumable", effect: "抵伤" },
     keeper: { name: "星星保管", category: "defense", values: [MEDAL_LOSS, 7, 5, 3] }, // TODO(verify)
-    catcher: { name: "兜底云", category: "defense", values: [0, 1, 2, 3] }, // TODO(verify)
+    catcher: { name: "兜底云", category: "consumable", effect: "托回" },
     invTime: { name: "无敌延长", category: "defense", values: [INVINCIBLE_TICKS, 200, 250, 300] }, // TODO(verify)
     spring: { name: "弹力云", category: "movement", values: [JUMP.spring, -14, -15, -16] }, // TODO(verify)
-    airJump: { name: "空中补跳", category: "movement", values: [0, 2, 3, 4] }, // TODO(verify): charges per world
+    airJump: { name: "空中补跳", category: "consumable", effect: "补跳" },
     light: { name: "轻盈", category: "movement", values: [1, 1.1, 1.2, 1.3] }, // TODO(verify)
     magnet: { name: "星星磁铁", category: "score", values: [0, 6, 12, 18] }, // TODO(verify)
     ringCore: { name: "环心吸附", category: "score", values: [0, 1, 2, 3] }, // TODO(verify): offset from RING_POINTS
@@ -223,6 +224,5 @@ export const PERKS = {
     allIn: { name: "孤注一掷", category: "tradeoff", values: [0, 2] }, // TODO(verify): one-time shield charges
     fbStars: { name: "星星补给", category: "fallback", values: [10] }, // TODO(verify)
     fbScore: { name: "积分奖励", category: "fallback", values: [1000] }, // TODO(verify)
-    fbShield: { name: "补充云护盾", category: "fallback", values: [1] }, // TODO(verify)
   },
 } as const;

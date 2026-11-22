@@ -42,7 +42,7 @@ export const COSMETICS: readonly Cosmetic[] = [
 ];
 
 export const SHOP_ITEMS = {
-  starter: { name: "开局卡", price: PRICES.starter, detail: "开局前选一张卡，直接获得一层" },
+  starter: { name: "开局卡", price: PRICES.starter, detail: "开局选一张卡，获得 1 次或 1 层" },
   reroll: { name: "重选券", price: PRICES.reroll, detail: "三选一时换一批卡" },
 } as const;
 

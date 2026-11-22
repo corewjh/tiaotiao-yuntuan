@@ -152,7 +152,7 @@ test("startingPerk installs one upgrade layer and its effect before the first of
   assert.equal(perks.nextOfferHeight, 1000);
 });
 
-test("the HUD shows the two shield counts separately, grays out empty charges, and uses layer dots in the HUD and result", () => {
+test("the HUD keeps All In's count and shows Cloud Shield charges as dots in the HUD and result", () => {
   const world = createEndlessWorld(18, undefined, undefined, { perks: true });
   const run = world.endless!;
   const perks = run.perks!;
@@ -168,7 +168,7 @@ test("the HUD shows the two shield counts separately, grays out empty charges, a
   assert.ok(allIn && shield);
   assert.notEqual(allIn.x, shield.x);
   assert.ok(hud.labels.some(({ label, x }) => label === "余 2" && x === allIn.x));
-  assert.ok(hud.labels.some(({ label, x }) => label === "余 1" && x === shield.x));
+  assert.ok(!hud.labels.some(({ label, x }) => label.startsWith("余 ") && x === shield.x));
   assert.deepEqual(hud.dots.filter(dot => dot.x === allIn.x).map(dot => dot.filled), [true]);
   assert.deepEqual(hud.dots.filter(dot => Math.abs(dot.x - shield.x) <= 11).map(dot => dot.filled), [true, false, false]);
   assert.equal(perks.consumeShield(), true);
@@ -186,6 +186,37 @@ test("the HUD shows the two shield counts separately, grays out empty charges, a
   assert.deepEqual(result.dots.map(({ filled }) => filled), [true, true, false, false]);
 });
 
+test("consumable offers show current stock and all three HUD icons update their dots and gray out at zero", () => {
+  const cases = [
+    { id: "shield", seed: 1, effect: "抵伤", spend: (run: PerkRun) => run.consumeShield() },
+    { id: "catcher", seed: 0, effect: "托回", spend: (run: PerkRun) => run.consumeCatcher() },
+    { id: "airJump", seed: 33, effect: "补跳", spend: (run: PerkRun) => run.consumeAirJump() },
+  ] as const;
+  for (const { id, seed, effect, spend } of cases) {
+    const world = createEndlessWorld(seed, undefined, undefined, { startingPerk: id });
+    const run = world.endless!;
+    const perks = run.perks!;
+    openNext(perks);
+    assert.ok(perks.offers.includes(id));
+    const offer = drawCalls();
+    drawPerkChoice(offer.ctx, offer.art, perks);
+    assert.ok(offer.labels.some(({ label }) => label === `+1 次${effect}（现有 1/3）`));
+    assert.equal(run.choosePerk(world, id), true);
+    world.objects = [];
+    for (const charges of [2, 1, 0]) {
+      const drawn = drawCalls();
+      drawWorld(drawn.ctx, drawn.art, world, 1);
+      const icon = drawn.icons.find(({ id: key }) => key === `perk_${id}`);
+      assert.ok(icon);
+      assert.equal(icon.effect, charges === 0 ? "gray" : false);
+      const dots = drawn.dots.filter(({ x }) => Math.abs(x - icon.x) <= 11);
+      assert.deepEqual(dots.map(({ filled }) => filled), [0, 1, 2].map(index => index < charges));
+      assert.ok(!drawn.labels.some(({ label }) => label.startsWith("余 ")));
+      spend(perks);
+    }
+  }
+});
+
 test("the perk atlas supplies one nonoverlapping transparent icon for every card", () => {
   const path = new URL("../minigame/assets/atlas_perks.png", import.meta.url);
   const png = pngAlpha(path);
@@ -193,7 +224,8 @@ test("the perk atlas supplies one nonoverlapping transparent icon for every card
   assert.deepEqual(atlas.size, [png.width, png.height]);
   assert.equal(png.colorType, 3);
   const entries = Object.entries(atlas.frames);
-  assert.deepEqual(entries.map(([name]) => name).sort(), Object.keys(PERKS.cards).map(id => `perk_${id}`).sort());
+  assert.deepEqual(entries.map(([name]) => name).filter(name => name !== "perk_fbShield").sort(),
+    Object.keys(PERKS.cards).map(id => `perk_${id}`).sort());
   for (const [index, [name, { rect, anchor }]] of entries.entries()) {
     assert.ok(rect.x >= 0 && rect.y >= 0 && rect.x + rect.w <= png.width && rect.y + rect.h <= png.height, name);
     assert.deepEqual(anchor, { x: rect.w / 2, y: rect.h / 2 });

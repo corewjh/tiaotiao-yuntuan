@@ -1,10 +1,10 @@
 import type { EndlessSettlement } from "../core/endlessRun.ts";
 import type { EndlessBest } from "../core/endlessProgress.ts";
-import type { PerkLayer } from "../core/perks.ts";
+import type { PerkBuildEntry } from "../core/perks.ts";
 import type { CharacterId } from "../core/types.ts";
 import { DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
-import { drawPerkLayerIcon, text } from "../render/renderer.ts";
+import { drawPerkBuildIcon, text } from "../render/renderer.ts";
 import { drawWalletCapsule } from "./walletCapsule.ts";
 import type { WalletCapsule } from "./walletCapsule.ts";
 import { drawPortraitFrame } from "../render/appearance.ts";
@@ -24,7 +24,7 @@ export function endlessResultActionAt(x: number, y: number) {
 
 export function drawEndlessResult(ctx: CanvasRenderingContext2D, art: Artwork,
                                   result: EndlessSettlement, newRecord: boolean, best?: EndlessBest | null,
-                                  build: readonly PerkLayer[] = [], wallet?: WalletCapsule, character?: CharacterId) {
+                                  build: readonly PerkBuildEntry[] = [], wallet?: WalletCapsule, character?: CharacterId) {
   art.panel(ctx, PANEL.x, PANEL.y, PANEL.w, PANEL.h);
   text(ctx, "无尽结算", CENTER, 323, 46);
   if (art.appearance?.frame && character !== undefined) drawPortraitFrame(ctx, art, art.appearance.frame, character, 608, 323, 82);
@@ -42,7 +42,7 @@ export function drawEndlessResult(ctx: CanvasRenderingContext2D, art: Artwork,
   }
   text(ctx, "本局构筑", 222, 595, 26);
   if (build.length) {
-    build.forEach((card, index) => drawPerkLayerIcon(ctx, art, card, 320 + index * 66, 589, 54));
+    build.forEach((card, index) => drawPerkBuildIcon(ctx, art, card, 320 + index * 66, 589, 54));
   } else text(ctx, "无卡牌", 500, 595, 25, "#596384");
   if (wallet) drawWalletCapsule(ctx, art, wallet, PANEL, { x: VALUE_X, y: STARS_Y });
   for (const box of BUTTONS) {
