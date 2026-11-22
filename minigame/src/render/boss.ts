@@ -14,6 +14,7 @@ function bodyFrame(boss: Boss) {
     case "conch": return action === "intro" ? "body_idle" : "body_attack";
     case "gloom_cloud":
     case "flip_beast":
+    case "ring_beast":
     case "thunder_cloud": return action;
     case "bubble_whale": return action === "rest" ? "rest" : `move_${frame - 1}`;
     case "hourglass_camel": return `idle_${frame}`;
@@ -113,7 +114,8 @@ export function drawBossHealth(ctx: CanvasRenderingContext2D, art: Artwork, boss
   const x = DESIGN_WIDTH / 2;
   const y = 140;
   const scale = 0.76;
-  const prefix = boss.id === "flip_beast" ? "ui_side2_boss_hp" : "ui_boss_hp";
+  const prefix = boss.id === "flip_beast" ? "ui_side2_boss_hp"
+    : boss.id === "ring_beast" ? "ui_side3_boss_hp" : "ui_boss_hp";
   art.sprite(ctx, `${prefix}_track`, x, y, 410 * scale, 125 * scale, boss.flashing);
   art.sprite(ctx, `${prefix}_icon`, x - 195 * scale, y, 61 * scale, 45 * scale, boss.flashing);
   if (boss.hp === 0) return;

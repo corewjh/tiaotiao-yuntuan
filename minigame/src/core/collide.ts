@@ -36,10 +36,12 @@ export function hurt(world: World, contact?: { y: number; spike?: boolean }) {
     if (contact.spike) world.sounds.push("spike");
   }
   if (world.medals === 0) {
+    world.sideMod?.onHurt?.(world);
     enterDeath(world);
     return;
   }
   p.state = "hurt";
+  world.sideMod?.onHurt?.(world);
   p.jumpBuffer = null;
   p.vy = HURT_SPEED * (p.flip?.direction ?? 1);
   p.blink = BLINK_TICKS;
@@ -105,6 +107,7 @@ function land(world: World, obj: StageObject) {
     startBounce(p, "rise");
     world.sounds.push("jump");
   }
+  world.sideMod?.onLand?.(world, obj);
 }
 
 export function knockEnemy(world: World, obj: StageObject) {

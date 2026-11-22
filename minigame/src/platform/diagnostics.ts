@@ -1,6 +1,6 @@
 import { platform } from "./wx.ts";
 
-export type PackageName = "bgm" | "boss" | "story" | "side1" | "side2";
+export type PackageName = "bgm" | "boss" | "story" | "side1" | "side2" | "side3";
 
 // Retain the shared loading entry point and existing success/failure semantics.
 // M2.8e removes only display telemetry; callers still own caching, retries and silent fallback.

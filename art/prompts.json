@@ -4833,5 +4833,20 @@
       "source": "art/source/side2_flip_beast.png",
       "prompt": "Cute 2D casual mobile game asset, soft rounded shapes, flat colors with subtle shading, thick dark outline for foreground, top-left lighting, bright pastel sky palette, clean silhouette, no text, no watermark. Use the attached project icon ONLY as paint style for dark navy contours, pink blush, round forms and pastel colors. Create a sprite atlas on a true transparent square canvas in a strictly separated 2-by-2 arrangement, one sprite centered in each equal quadrant with ample invisible padding and ZERO overlap across middle lines. Top-left: idle pose of a new original round pastel-indigo and apricot baby sky beast, cute floppy short ears and dot eyes, hugging a long folded fluffy white cloud blanket. Top-right: exact same beast in attack pose, mouth puffed, it flicks one edge of the same cloud blanket into an arc. Bottom-left: exact same beast looking startled, squeezed eyes, still holding its cloud blanket, a distinct hurt pose. Bottom-right: a single compact white cloud projectile with lavender underside and tiny pale apricot accent, fills about half that quadrant. Preserve original character proportions and viewpoints in all three poses, no letters, no sparks outside the sprite silhouettes, no separator lines, true transparent background, game art."
     }
+  },
+  "m33Portal": {
+    "reference": [
+      "art/style/icon_1024.png",
+      "minigame/subpkg_side2/atlas_boss_flip_beast.png"
+    ],
+    "processing": "tools/process_side3_art.ts",
+    "background": {
+      "source": "art/source/side3_portal_sky.png",
+      "prompt": "Generate a vertical 3:4 portrait game background. Match the soft, dreamy, pastel 2D casual mobile game aesthetic of art/style/icon_1024.png (smooth gradients, soft fluffy painterly clouds, gentle glowing sparkles, cohesive pastel palette). Dreamy vertical starry cloud sea in a purple-teal palette: deep twilight indigo-violet at the top smoothly transitioning through dreamy amethyst-purple and soft mist-cyan/teal in the middle to luminous pale aquamarine-lavender fluffy cloud banks near the bottom. Scattered soft glowing four-point stars, tiny twinkling stardust motes, and subtle faint translucent ethereal ring-halos high in the distant sky. No characters, no creatures, no foreground platforms, no UI, no text, no borders."
+    },
+    "boss": {
+      "source": "art/source/side3_ring_beast.png",
+      "prompt": "Generate a 2x2 sprite sheet matching art/style/icon_1024.png and atlas_boss_flip_beast.png: soft rounded shapes, flat pastel colors with subtle cel shading, thick smooth deep navy (#171c44) outlines, glossy upper-left specular highlights, big expressive glossy dark eyes with pink blush cheeks. Original cute round chubby cloud-spirit creature (Ring Beast / 门环兽), plump pastel periwinkle-teal fluffy round critter with tiny stubby ears/paws and a starry head tuft, wearing 2-3 smooth colorful glowing portal hoops (cyan #3de0d4, pastel pink #ff77c8, sunny gold #ffd447) with thick #171c44 outlines. Clean 2x2 grid on pure solid white (#FFFFFF) background with generous margins: top-left idle (cheerful smile, rings orbiting), top-right attack (puffed cheeks tossing cyan-pink ring), bottom-left hurt (scrunched '> <' eyes, wobbling rings), bottom-right defeat (dizzy spiral eyes, slumped sitting, tilted rings). No text, no labels, no grid lines, no ground shadows."
+    }
   }
 }

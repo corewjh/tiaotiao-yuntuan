@@ -1,7 +1,7 @@
 import data from "../../../../data/boss_anim.json" with { type: "json" };
 import { ORIGINAL_HEIGHT, ORIGINAL_WIDTH, VIEW } from "../constants.ts";
 
-export type BossId = keyof typeof data.bosses | "thunder_cloud" | "flip_beast";
+export type BossId = keyof typeof data.bosses | "thunder_cloud" | "flip_beast" | "ring_beast";
 export const BOSS_ORDER: readonly BossId[] = ["dandelion", "lantern_owl", "lotus_bell", "conch",
   "gloom_cloud", "bubble_whale", "hourglass_camel", "storm_king"];
 
@@ -39,6 +39,18 @@ const flipBeast: AnimationData = {
   frames: [flipBody, flipBody, { boxes: [] }],
   groups: { 0: "body" },
 };
+// Side 3 body contact spans 23–61 original pixels at the 18-unit patrol height.
+const ringBody = { boxes: [[[-30, -22, 60, 38]]] };
+const ringBeast: AnimationData = {
+  actions: {
+    idle: { loop: true, steps: [[0, 1]] },
+    attack: { loop: true, steps: [[1, 1]] },
+    hurt: { loop: true, steps: [[2, 1]] },
+    defeat: { loop: true, steps: [[3, 1]] },
+  },
+  frames: [ringBody, ringBody, { boxes: [] }, { boxes: [] }],
+  groups: { 0: "body" },
+};
 export interface BossBox {
   kind: BoxKind;
   x: number;
@@ -60,7 +72,9 @@ export class BossAnimation {
   }
 
   static body(id: BossId, action: string) {
-    const poses = id === "thunder_cloud" ? thunderCloud : id === "flip_beast" ? flipBeast : data.bosses[id];
+    const poses = id === "thunder_cloud" ? thunderCloud
+      : id === "flip_beast" ? flipBeast
+      : id === "ring_beast" ? ringBeast : data.bosses[id];
     return new BossAnimation(poses, action);
   }
 

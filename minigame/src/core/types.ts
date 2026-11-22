@@ -106,9 +106,21 @@ export interface Settlement {
   shownTimeBonus: number;
 }
 
+export interface WorldMod {
+  onLand?(world: World, obj: StageObject): void;
+  onHurt?(world: World): void;
+  stepBefore?(world: World): void;
+  stepCamera?(world: World): boolean;
+  stepAfter?(world: World): void;
+  onReset?(world: World): void;
+  drawBehind?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>, camera: number, alpha: number): void;
+  drawFront?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>, camera: number, alpha: number): void;
+}
+
 export interface World {
   endless: EndlessRun | null;
   weather: Weather | null;
+  sideMod?: WorldMod | null;
   modifiers: RunModifiers;
   difficulty: Difficulty;
   readonly session: LevelSession;

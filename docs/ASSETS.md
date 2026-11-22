@@ -215,3 +215,18 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 | 贴图小计 | | 13,964 B |
 
 `fx.js`（`npm run build` 生成）：`subpkg_side1/fx.js` 16,224 B，`subpkg_side2/fx.js` 14,629 B。每个分包增量（贴图加 `fx.js`）：外传 1 共 30,188 B，外传 2 共 36,358 B，均 ≤ 150 KB。
+
+
+### 4.13 M3.3 外传 3「传送门」分包素材（`subpkg_side3`）
+
+全部放进 `minigame/subpkg_side3/`，不进主包；Boss「门环兽」4 姿态（`art/source/side3_ring_beast.png`）与星光云海背景（`art/source/side3_portal_sky.png`）由 Nano Banana 生成（提示词见 `art/prompts.json` `m33Portal`），由 `tools/process_side3_art.ts` 去底、缩放并打包；环弹 `boss_shot_ring_0` 由脚本离线绘制，血条复用主线 Boss 血条帧复制进本分包，不加载 `subpkg_boss` / `side1` / `side2`。传送门漩涡、出口标记、虚线、跨屏箭头、残影与闪光由 `subpkg_side3/side3.js` Canvas 绘制。
+
+| 文件 | 尺寸 | 大小 | 说明 |
+|---|---|---|---|
+| `atlas_boss_ring_beast.png` | 960×410 | 266,646 B | 门环兽 4 姿态（idle / attack / hurt / defeat，各 236×224）、环弹 `boss_shot_ring_0`（72×72）、Boss 血条 3 帧 |
+| `atlas_boss_ring_beast.json` | — | 793 B | 图集帧表（8 帧） |
+| `bg_portal_sky.jpg` | 768×1024 | 95,963 B | 偏紫青星光云海背景（JPEG quality 86） |
+| `bgm_portal.mp3` | — | 1,138,982 B | 复用 `subpkg_bgm/bgm_dusk.mp3`（放分包，待后续 Muse 原创替换） |
+| `levels.json` | — | 7,791 B | 外传 3 共 4 关数据（301–304） |
+| `side3.js` | — | 79,097 B | 外传 3 玩法、Boss 与表现模块（CommonJS，`npm run build` 生成） |
+| `game.js` | — | 96 B | 分包入口 |

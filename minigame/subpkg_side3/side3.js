@@ -1,0 +1,1538 @@
+"use strict";
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+// minigame/src/side3/index.ts
+var index_exports = {};
+__export(index_exports, {
+  PORTAL: () => PORTAL,
+  PortalController: () => PortalController,
+  RING_BEAST: () => RING_BEAST,
+  RingBeast: () => RingBeast,
+  attach: () => attach,
+  bossClass: () => bossClass,
+  createRingBeastClass: () => createRingBeastClass,
+  drawPortalBehind: () => drawPortalBehind,
+  drawPortalFront: () => drawPortalFront,
+  isExitBlockedByProjectiles: () => isExitBlockedByProjectiles,
+  movingPortalPeriod: () => movingPortalPeriod,
+  movingPortalX: () => movingPortalX,
+  portalFlashAlpha: () => portalFlashAlpha,
+  shockwaveAngles: () => shockwaveAngles,
+  version: () => version
+});
+module.exports = __toCommonJS(index_exports);
+
+// minigame/src/core/constants.ts
+var VIEW = 128;
+var ORIGINAL_WIDTH = 240;
+var ORIGINAL_HEIGHT = 320;
+var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 };
+var PINK_INVINCIBLE_JUMP = -11;
+var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
+var RISE_BOXES = [[28, 27], [28, 29], [29, 27]];
+var PLAYER_BOX_PIXELS = {
+  standing: [[28, 36]],
+  // q.java:472–476 and ac.java:112, default role's first frame.
+  rise: RISE_BOXES,
+  spring: RISE_BOXES,
+  double: RISE_BOXES,
+  autoRise: RISE_BOXES,
+  boost: [[29, 36]],
+  fall: [[29, 33]],
+  hurt: [[35, 37]],
+  dead: [[31, 33]]
+};
+var JUMP = { rise: -9, spring: -13, boost: -19, double: -5, triple: -7 };
+var TAKEOFF_SPEED_FRAMES = 2;
+var RUN = 4;
+var LAND_WINDOW = 8;
+var LAND_BASE = 2;
+var PLATFORM_OFFSET = 3;
+var PLATFORM_SINK_FRAMES = 3;
+var FINISH_LAND_OFFSET = 1;
+var AUTO_RISE_CAMERA_END = VIEW / 4;
+var UNDERSIDE_BUFFER = 10;
+var OBJECT = {
+  platform: 0,
+  vanish: 1,
+  spike: 2,
+  spring: 3,
+  boost: 4,
+  ring: 5,
+  checkpointFlag: 6,
+  medal: 7,
+  orb: 9,
+  firstEnemy: 10,
+  lastEnemy: 16,
+  finishFlag: 17,
+  thinCloud: 19,
+  flipCloud: 20
+};
+var MARKER = { start: -1, checkpoint: -2, upperCheckpoint: -3, autoRise: -4, goal: -5 };
+var CLOUD_BOX_PIXELS = [46, 18];
+var OBJECT_BOX_PIXELS = {
+  0: CLOUD_BOX_PIXELS,
+  1: [46, 18],
+  2: [46, 18],
+  3: CLOUD_BOX_PIXELS,
+  4: [67, 20],
+  5: [70, 20],
+  7: [21, 21],
+  9: [22, 22],
+  10: [41, 38],
+  11: [41, 35],
+  12: [28, 26],
+  13: [59, 37],
+  14: [26, 52],
+  15: [32, 37],
+  16: [31, 47],
+  17: [56, 68],
+  [OBJECT.thinCloud]: CLOUD_BOX_PIXELS,
+  [OBJECT.flipCloud]: CLOUD_BOX_PIXELS
+};
+var PATROL_SPEED = 1;
+var PATROL_ABOVE_PX = 65;
+var VANISH_TICKS = 49;
+var FLIP = {
+  switchTicks: 6,
+  vanishTicks: VANISH_TICKS,
+  boss: {
+    patrolY: 28,
+    flipIntervals: [240, 180, 150],
+    flipWarning: 40,
+    shotInterval: 90,
+    shotSpacing: 15,
+    grace: 30,
+    pulse: { interval: 180, warning: 16, duration: 20, gravityScale: 2 }
+  }
+};
+var SPRING_PRESSED_TICKS = 3;
+var RING_BREAK_TICKS = 3;
+var RING_VERTICAL_PADDING = 6;
+var RING_POINTS = [[3, 1e3], [6, 800], [9, 600], [Infinity, 400]];
+var INVINCIBLE_TICKS = 160;
+var ENEMY_HIT_X = 3;
+var ENEMY_HIT_Y = -12;
+var ENEMY_HIT_GRAVITY = 2;
+var BLINK_TICKS = 50;
+var HURT_SPEED = -6;
+var DEATH_SPEED = -13;
+var HURT_RUN = RUN / 2;
+var DIFFICULTY = {
+  normal: { bossHp: 60, wait: 1, projectileSpeed: 1, hazardBox: 1, gloomSummonTicks: 160 },
+  easy: { bossHp: 40, wait: 1.5, projectileSpeed: 0.75, hazardBox: 0.8, gloomSummonTicks: 240 }
+};
+var PLAYER_DAMAGE_SCALE = 0.8;
+var MEDAL_LOSS = 10;
+var SMALL_SCATTER = 4;
+var EXTRA_LIFE_MEDALS = 50;
+var EXTRA_LIFE_FLASH_FRAMES = 19;
+var MEDAL_POINTS = 100;
+var ENEMY_POINTS = 2e3;
+var COMBO_LABEL = { offset: 26, velocity: -20, gravity: 5, visible: 30 };
+var SCATTER = { min: 5, max: 60, slow: 6, fast: 12, precision: 100, margin: 30 };
+var JOYSTICK = {
+  area: 136,
+  radius: 55,
+  knob: 22,
+  horizontal: 0.35,
+  jump: -0.55,
+  rearm: -0.35,
+  angle: Math.PI / 6
+};
+var ENDLESS_CLOUD = {
+  startMeters: 200,
+  maxBelowCamera: VIEW,
+  catcherDrop: VIEW / 2,
+  reviveDrop: VIEW,
+  warningDistance: VIEW / 2
+};
+var PERKS = {
+  firstOfferHeight: 1e3,
+  // TODO(verify): world units
+  offerGapIncrease: 500,
+  // TODO(verify): world units
+  maxOfferGap: 2500,
+  // TODO(verify): DEV_SPEC M2.12, world units
+  maxChoices: 3,
+  // TODO(verify)
+  maxOwned: 5,
+  // TODO(verify)
+  consumableMaxCharges: 3,
+  // TODO(verify): DEV_SPEC M2.10c
+  maxRerolls: 1,
+  // TODO(verify): per run
+  shieldBlinkTicks: 50,
+  // TODO(verify)
+  frenzyMedalLossMultiplier: 2,
+  // TODO(verify)
+  cards: {
+    shield: { name: "\u4E91\u62A4\u76FE", category: "consumable", effect: "\u62B5\u4F24" },
+    keeper: { name: "\u661F\u661F\u4FDD\u7BA1", category: "defense", values: [MEDAL_LOSS, 7, 5, 3] },
+    // TODO(verify)
+    catcher: { name: "\u515C\u5E95\u4E91", category: "consumable", effect: "\u6258\u56DE" },
+    invTime: { name: "\u65E0\u654C\u5EF6\u957F", category: "defense", values: [INVINCIBLE_TICKS, 200, 250, 300] },
+    // TODO(verify)
+    spring: { name: "\u5F39\u529B\u4E91", category: "movement", values: [JUMP.spring, -14, -15, -16] },
+    // TODO(verify)
+    airJump: { name: "\u7A7A\u4E2D\u8865\u8DF3", category: "consumable", effect: "\u8865\u8DF3" },
+    light: { name: "\u8F7B\u76C8", category: "movement", values: [1, 1.1, 1.2, 1.3] },
+    // TODO(verify)
+    magnet: { name: "\u661F\u661F\u78C1\u94C1", category: "score", values: [0, 6, 12, 18] },
+    // TODO(verify)
+    ringCore: { name: "\u73AF\u5FC3\u5438\u9644", category: "score", values: [0, 1, 2, 3] },
+    // TODO(verify): offset from RING_POINTS
+    bounty: { name: "\u649E\u602A\u5956\u91D1", category: "score", values: [1, 1.5, 2, 2.5] },
+    // TODO(verify)
+    frenzy: { name: "\u9AD8\u7A7A\u72C2\u70ED", category: "tradeoff", values: [1, 1.3, 1.6, 2] },
+    // TODO(verify)
+    allIn: { name: "\u5B64\u6CE8\u4E00\u63B7", category: "tradeoff", values: [0, 2] },
+    // TODO(verify): one-time shield charges
+    fbStars: { name: "\u661F\u661F\u8865\u7ED9", category: "fallback", values: [10] },
+    // TODO(verify)
+    fbScore: { name: "\u79EF\u5206\u5956\u52B1", category: "fallback", values: [1e3] }
+    // TODO(verify)
+  }
+};
+
+// minigame/src/core/objects.ts
+var isPlatform = (type) => type >= OBJECT.platform && type <= OBJECT.spring || type === OBJECT.thinCloud || type === OBJECT.flipCloud;
+var isEnemy = (type) => type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy;
+function objectBox(type) {
+  const [width, height] = OBJECT_BOX_PIXELS[type];
+  return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
+}
+function objectBounds(obj, scale = 1) {
+  const size = objectBox(obj.type);
+  const width = size.width * scale;
+  const height = size.height * scale;
+  return { width, height, left: obj.x + (size.width - width) / 2, top: obj.y + (size.height - height) / 2 };
+}
+function createObject(x, y, type, param) {
+  return {
+    x,
+    y,
+    px: x,
+    py: y,
+    type,
+    param,
+    startX: x,
+    direction: param > x ? 1 : -1,
+    age: 0,
+    vanish: 0,
+    sink: 0,
+    breaks: 0,
+    pressed: 0,
+    used: false,
+    consumed: false,
+    curseLocked: false,
+    flagRaisedAt: null,
+    hit: null
+  };
+}
+function advanceObject(obj, camera, bottomMargin = 0, restingY = obj.y) {
+  var _a;
+  obj.px = obj.x;
+  obj.py = obj.y;
+  if (obj.consumed) return;
+  if (obj.flipVanish !== void 0 && --obj.flipVanish === 0) {
+    obj.consumed = true;
+    return;
+  }
+  if (obj.breaks > 0 && --obj.breaks === 0) obj.consumed = true;
+  if (obj.vanish > 0) obj.vanish--;
+  if (obj.sink > 0) obj.sink--;
+  if (obj.pressed > 0) obj.pressed--;
+  const screenY2 = Math.floor(restingY * ORIGINAL_HEIGHT / VIEW) - Math.floor(camera * ORIGINAL_HEIGHT / VIEW);
+  if (screenY2 > ORIGINAL_HEIGHT + bottomMargin * ORIGINAL_HEIGHT / VIEW) {
+    obj.consumed = true;
+    return;
+  }
+  if (obj.type === OBJECT.checkpointFlag) return;
+  if (obj.hit) {
+    obj.x += obj.hit.vx;
+    obj.y += obj.hit.vy;
+    obj.hit.vy += ENEMY_HIT_GRAVITY;
+    obj.hit.age++;
+    return;
+  }
+  if (screenY2 < -OBJECT_BOX_PIXELS[obj.type][1] - PATROL_ABOVE_PX) return;
+  obj.age++;
+  if (obj.param <= 0 || !isPlatform(obj.type) && !isEnemy(obj.type)) return;
+  const step = obj.direction * PATROL_SPEED;
+  const patrolX = ((_a = obj.patrolX) != null ? _a : obj.x) + step;
+  if (obj.patrolX !== void 0) obj.patrolX = patrolX;
+  obj.x += step;
+  if (patrolX > Math.max(obj.param, obj.startX)) obj.direction = -1;
+  else if (patrolX < Math.min(obj.param, obj.startX)) obj.direction = 1;
+}
+
+// minigame/src/core/runModifiers.ts
+var { cards } = PERKS;
+var DEFAULT_RUN_MODIFIERS = Object.freeze({
+  medalLoss: cards.keeper.values[0],
+  invincibleTicks: cards.invTime.values[0],
+  springSpeed: cards.spring.values[0],
+  airJumpCharges: 0,
+  movementScale: cards.light.values[0],
+  medalReach: cards.magnet.values[0],
+  ringReach: cards.ringCore.values[0],
+  enemyScoreScale: cards.bounty.values[0],
+  finalScoreScale: cards.frenzy.values[0],
+  shieldBlinkTicks: 0,
+  consumeShield: () => false,
+  consumeCatcher: () => false,
+  consumeAirJump: () => {
+  }
+});
+
+// minigame/src/core/player.ts
+function playerBox(player) {
+  const frames = PLAYER_BOX_PIXELS[player.state];
+  const [width, height] = frames[player.age % frames.length];
+  return { width: Math.trunc(width * VIEW / ORIGINAL_WIDTH), height: Math.trunc(height * VIEW / ORIGINAL_HEIGHT) };
+}
+function playerDamageBox(player, pixels = false) {
+  const frames = PLAYER_BOX_PIXELS[player.state];
+  const [w, h] = frames[player.age % frames.length];
+  const { width, height } = pixels ? { width: w, height: h } : playerBox(player);
+  return {
+    width: width * PLAYER_DAMAGE_SCALE,
+    height: height * PLAYER_DAMAGE_SCALE,
+    insetX: width * (1 - PLAYER_DAMAGE_SCALE) / 2,
+    removedTop: height * (1 - PLAYER_DAMAGE_SCALE)
+  };
+}
+function startBounce(player, kind, modifiers = DEFAULT_RUN_MODIFIERS) {
+  var _a, _b;
+  player.state = kind;
+  const speed = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0 ? PINK_INVINCIBLE_JUMP : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
+  player.vy = speed * ((_b = (_a = player.flip) == null ? void 0 : _a.direction) != null ? _b : 1);
+  player.age = 0;
+  player.extraJumps = 0;
+  player.jumpBuffer = null;
+  player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
+  player.landed = kind !== "boost";
+}
+function knockFromBoss(player, alwaysLeft) {
+  var _a, _b;
+  const direction = alwaysLeft || player.vx > 0 ? -1 : 1;
+  player.bossKnock = { E: 8, direction, firstFrame: true };
+  player.vx = player.coast = direction * 6;
+  player.state = "double";
+  player.jumpBuffer = null;
+  player.vy = JUMP.double * ((_b = (_a = player.flip) == null ? void 0 : _a.direction) != null ? _b : 1);
+  player.age = player.heldGravity = 0;
+}
+
+// minigame/src/side3/portal.ts
+var PORTAL = {
+  delayTicks: 3,
+  cooldownTicks: 20,
+  exitSpeed: -9,
+  maxUpScreens: 1.5,
+  maxPairsOnScreen: 3,
+  cameraSnapTicks: 3,
+  cameraExitFraction: 2 / 3,
+  moveSpeed: PATROL_SPEED,
+  moveRange: 46,
+  // ~3 player widths (3 * 29 * 128 / 240 ≈ 46.4)
+  flashTicks: 6,
+  flashMaxAlpha: 0.2,
+  colors: ["#3de0d4", "#ff77c8", "#ffd447"]
+};
+function movingPortalPeriod(range, speed = PORTAL.moveSpeed) {
+  return range > 0 ? Math.round(2 * range / speed) : 0;
+}
+function movingPortalX(originX, range, tick, speed = PORTAL.moveSpeed) {
+  if (range <= 0) return originX;
+  const period = movingPortalPeriod(range, speed);
+  const half = period / 2;
+  const phase = (tick % period + period) % period;
+  const offset = phase <= half ? phase * speed : (period - phase) * speed;
+  return originX + offset;
+}
+var PortalController = class {
+  constructor(defs = [], world) {
+    this.pairs = [];
+    this.pending = null;
+    this.cameraSnap = null;
+    this.flash = null;
+    this.defs = defs;
+    if (world) this.bind(world);
+  }
+  bind(world) {
+    var _a, _b;
+    this.pairs = [];
+    for (const def of this.defs) {
+      const entry = world.objects[def.entryRow];
+      const exit = world.objects[def.exitRow];
+      if (!entry || !exit) continue;
+      const moveRange = (_a = def.moveRange) != null ? _a : 0;
+      const moveOriginX = (_b = def.moveOriginX) != null ? _b : entry.startX;
+      this.pairs.push({
+        id: def.id,
+        color: def.color,
+        entry,
+        exit,
+        cooldownUntil: 0,
+        moveRange,
+        moveOriginX,
+        movePeriod: movingPortalPeriod(moveRange)
+      });
+    }
+    this.pending = null;
+    this.cameraSnap = null;
+    this.flash = null;
+  }
+  setDynamicPair(pair) {
+    var _a;
+    this.pairs = this.pairs.filter((p) => !p.dynamic);
+    if ((_a = this.pending) == null ? void 0 : _a.pair.dynamic) this.pending = null;
+    if (pair) this.pairs.push(pair);
+  }
+  onReset(world) {
+    this.bind(world);
+  }
+  onHurt() {
+    this.pending = null;
+  }
+  onLand(world, obj) {
+    var _a;
+    if (world.result !== "playing" || world.player.state === "hurt" || world.player.state === "dead") return;
+    const pair = this.pairs.find((item) => item.entry === obj);
+    if (!pair || pair.exit.consumed || world.tick < pair.cooldownUntil) return;
+    if ((_a = this.isExitBlocked) == null ? void 0 : _a.call(this, pair.exit, world)) return;
+    this.pending = { pair, executeAt: world.tick + PORTAL.delayTicks };
+  }
+  stepBefore(world) {
+    for (const pair of this.pairs) {
+      if (pair.moveRange > 0 && !pair.entry.consumed) {
+        pair.entry.x = movingPortalX(pair.moveOriginX, pair.moveRange, world.tick, PORTAL.moveSpeed);
+      }
+    }
+  }
+  stepCamera(world) {
+    if (!this.cameraSnap) return false;
+    this.cameraSnap.elapsed++;
+    const t = Math.min(1, this.cameraSnap.elapsed / this.cameraSnap.duration);
+    const next = this.cameraSnap.start + (this.cameraSnap.target - this.cameraSnap.start) * t;
+    world.camera = Math.max(world.cameraTop, Math.min(world.camera, next));
+    if (this.cameraSnap.elapsed >= this.cameraSnap.duration) this.cameraSnap = null;
+    return true;
+  }
+  stepAfter(world) {
+    var _a;
+    if (this.flash && --this.flash.remaining <= 0) this.flash = null;
+    if (!this.pending) return;
+    const p = world.player;
+    if (world.result !== "playing" || p.state === "hurt" || p.state === "dead") {
+      this.pending = null;
+      return;
+    }
+    if (world.tick < this.pending.executeAt) return;
+    const { pair } = this.pending;
+    this.pending = null;
+    if (pair.exit.consumed || !this.pairs.includes(pair) || ((_a = this.isExitBlocked) == null ? void 0 : _a.call(this, pair.exit, world))) return;
+    const box = objectBox(pair.exit.type);
+    const savedVx = p.vx;
+    const savedCoast = p.coast;
+    p.x = p.px = pair.exit.x + box.width / 2;
+    p.y = p.py = pair.exit.y + PLATFORM_OFFSET + LAND_BASE;
+    startBounce(p, "rise");
+    p.vy = PORTAL.exitSpeed;
+    p.vx = savedVx;
+    p.coast = savedCoast;
+    p.landed = false;
+    pair.cooldownUntil = world.tick + PORTAL.cooldownTicks;
+    this.flash = { color: pair.color, remaining: PORTAL.flashTicks };
+    world.sounds.push("boost");
+    if (pair.exit.y < world.camera) {
+      const target = Math.max(world.cameraTop, Math.min(world.camera, pair.exit.y - VIEW * PORTAL.cameraExitFraction));
+      if (target < world.camera) {
+        this.cameraSnap = { start: world.camera, target, elapsed: 0, duration: PORTAL.cameraSnapTicks };
+      }
+    }
+  }
+};
+
+// minigame/src/side3/render.ts
+var DESIGN_WIDTH = 768;
+var DESIGN_HEIGHT = 1024;
+var SX = DESIGN_WIDTH / VIEW;
+var SY = DESIGN_HEIGHT / VIEW;
+var INK = "#171c44";
+var tween = (from, to, alpha) => from + (to - from) * alpha;
+function portalFlashAlpha(remaining) {
+  if (remaining <= 0) return 0;
+  return PORTAL.flashMaxAlpha * Math.min(1, remaining / PORTAL.flashTicks);
+}
+function drawPortalBehind(ctx, art, portals, world, camera, alpha, hint) {
+  var _a;
+  const t = world.tick + alpha;
+  const { width, height } = objectBox(0);
+  const halfW = width * SX / 2;
+  const halfH = height * SY / 2;
+  for (const pair of portals.pairs) {
+    if (pair.entry.consumed || pair.exit.consumed) continue;
+    const color = PORTAL.colors[pair.color];
+    const ex = tween(pair.entry.px, pair.entry.x, alpha) * SX + halfW;
+    const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
+    const ox = tween(pair.exit.px, pair.exit.x, alpha) * SX + halfW;
+    const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
+    const entryVisible = ey >= -80 && ey <= DESIGN_HEIGHT + 80;
+    const exitVisible = oy >= 0 && oy <= DESIGN_HEIGHT;
+    const cooling = world.tick < pair.cooldownUntil;
+    if (pair.moveRange > 0 && entryVisible) {
+      const leftX = pair.moveOriginX * SX + halfW;
+      const rightX = (pair.moveOriginX + pair.moveRange) * SX + halfW;
+      ctx.save();
+      ctx.globalAlpha *= 0.24;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 10;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(leftX, ey);
+      ctx.lineTo(rightX, ey);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (entryVisible && exitVisible) {
+      ctx.save();
+      ctx.globalAlpha *= cooling ? 0.2 : 0.45;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.moveTo(ex, ey);
+      ctx.lineTo(ox, oy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    if (entryVisible) {
+      ctx.save();
+      ctx.translate(ex, ey - 6);
+      ctx.globalAlpha *= cooling ? 0.35 : 0.92;
+      ctx.rotate(t * 0.14);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 6;
+      for (let arm = 0; arm < 3; arm++) {
+        const start = arm * (Math.PI * 2 / 3);
+        ctx.beginPath();
+        ctx.arc(0, 0, 18, start, start + Math.PI * 0.48);
+        ctx.stroke();
+      }
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (exitVisible) {
+      ctx.save();
+      ctx.translate(ox, oy - 4);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(-3, -3, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  if (hint) {
+    const x = hint.x * SX;
+    const y = (hint.y - camera) * SY;
+    if (y > 112 && y < DESIGN_HEIGHT - 44) {
+      (_a = art == null ? void 0 : art.panel) == null ? void 0 : _a.call(art, ctx, x - 180, y - 22, 360, 44, "ui_btn_secondary");
+      ctx.save();
+      ctx.fillStyle = INK;
+      ctx.font = "bold 24px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(hint.text, x, y);
+      ctx.restore();
+    }
+  }
+}
+function drawPortalFront(ctx, portals, world, camera, alpha) {
+  var _a;
+  const { width, height } = objectBox(0);
+  const halfW = width * SX / 2;
+  const halfH = height * SY / 2;
+  for (const pair of portals.pairs) {
+    if (pair.entry.consumed || pair.exit.consumed) continue;
+    const ey = (tween(pair.entry.py, pair.entry.y, alpha) - camera) * SY + halfH;
+    const ox = Math.max(36, Math.min(DESIGN_WIDTH - 36, tween(pair.exit.px, pair.exit.x, alpha) * SX + halfW));
+    const oy = (tween(pair.exit.py, pair.exit.y, alpha) - camera) * SY + halfH;
+    if (ey >= 0 && ey <= DESIGN_HEIGHT && oy < 0) {
+      const bob = Math.sin((world.tick + alpha) * 0.25) * 4;
+      const y = 30 + bob;
+      ctx.save();
+      ctx.fillStyle = PORTAL.colors[pair.color];
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(ox, y - 14);
+      ctx.lineTo(ox - 16, y + 10);
+      ctx.lineTo(ox + 16, y + 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  const boss = (_a = world.arena) == null ? void 0 : _a.boss;
+  if ((boss == null ? void 0 : boss.id) === "ring_beast" && !boss.exited) {
+    const ringBoss = boss;
+    if (ringBoss.portalTelegraph) {
+      const tele = ringBoss.portalTelegraph;
+      const pulse = 0.25 + 0.35 * (1 - tele.remaining / tele.total);
+      const color = PORTAL.colors[tele.color];
+      const ex = tele.entry.x * SX + halfW;
+      const ey = (tele.entry.y - camera) * SY + halfH;
+      const ox = tele.exitX * SX + halfW;
+      const oy = (tele.exitY - camera) * SY + halfH;
+      ctx.save();
+      ctx.globalAlpha *= pulse;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.ellipse(ex, ey, 36, 16, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(ox, oy, 36, 16, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    if (ringBoss.shockwaveTelegraph) {
+      const sw = ringBoss.shockwaveTelegraph;
+      const bx = tween(boss.px, boss.x, alpha) * SX;
+      const by = (tween(boss.py, boss.y, alpha) - camera) * SY;
+      const ratio = 1 - sw.remaining / sw.total;
+      const radius = 56 + ratio * 38;
+      ctx.save();
+      ctx.globalAlpha *= 0.45 + 0.4 * Math.sin(world.tick * 0.8) ** 2;
+      ctx.strokeStyle = "#ff77c8";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(bx, by, radius, sw.gapAngle + sw.gapHalfAngle, sw.gapAngle - sw.gapHalfAngle + Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#3de0d4";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(bx, by, radius, sw.gapAngle - sw.gapHalfAngle, sw.gapAngle + sw.gapHalfAngle);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
+  if (portals.flash) {
+    const flashAlpha = portalFlashAlpha(portals.flash.remaining);
+    if (flashAlpha > 0) {
+      ctx.save();
+      ctx.globalAlpha *= flashAlpha;
+      ctx.fillStyle = PORTAL.colors[portals.flash.color];
+      ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+      ctx.restore();
+    }
+  }
+}
+
+// minigame/src/core/effects.ts
+var screenX = (x) => Math.floor(x * ORIGINAL_WIDTH / VIEW);
+var screenY = (world) => Math.floor(world.player.y * ORIGINAL_HEIGHT / VIEW) - Math.floor(world.camera * ORIGINAL_HEIGHT / VIEW);
+function setComboLabel(world, points) {
+  const x = screenX(world.player.x);
+  const y = screenY(world) - COMBO_LABEL.offset;
+  world.combo = { x, y, px: x, py: y, age: 0, vy: COMBO_LABEL.velocity, points };
+}
+function scatterMedals(world, count) {
+  const int = (min, max) => min + Math.floor(world.random() * (max - min + 1));
+  const x = screenX(world.player.x);
+  const y = screenY(world);
+  world.coins = Array.from({ length: count }, () => {
+    const distance = int(SCATTER.min, SCATTER.max);
+    const rise = int(SCATTER.min, SCATTER.max);
+    const speed = int(SCATTER.slow, SCATTER.fast);
+    const middle = x + Math.trunc(distance / 2);
+    const end = x + distance;
+    const midSquare = x ** 2 - middle ** 2;
+    const endSquare = x ** 2 - end ** 2;
+    const b = Math.trunc(-rise * endSquare * SCATTER.precision / ((x - end) * midSquare - (x - middle) * endSquare));
+    const a = Math.trunc((rise * SCATTER.precision - b * (x - middle)) / midSquare);
+    const c = y * SCATTER.precision - a * x ** 2 - b * x;
+    return { x, y, px: x, py: y, sampleX: x, speed, direction: int(0, 1) ? 1 : -1, a, b, c };
+  });
+}
+
+// minigame/src/core/score.ts
+function addMedal(world) {
+  world.medals++;
+  world.sounds.push("medal");
+  const points = ++world.medalChain * MEDAL_POINTS;
+  world.score += points;
+  setComboLabel(world, points);
+  if (!world.endless && world.medals >= EXTRA_LIFE_MEDALS && !world.extraLifeAwarded) {
+    world.extraLifeAwarded = true;
+    world.extraLifeFlash = EXTRA_LIFE_FLASH_FRAMES;
+    world.lives++;
+    world.sounds.push("extra_life");
+  }
+}
+function addEnemyScore(world) {
+  const points = ++world.enemyChain * ENEMY_POINTS * world.modifiers.enemyScoreScale;
+  world.score += points;
+  setComboLabel(world, points);
+}
+function pointsForRing(distance, reach = 0) {
+  return RING_POINTS.find(([limit]) => distance < limit + reach)[1];
+}
+
+// minigame/src/core/collide.ts
+function enterDeath(world) {
+  var _a;
+  const p = world.player;
+  if (p.state === "dead") return;
+  if (((_a = world.arena) == null ? void 0 : _a.phase) === "fight" && world.arena.boss) {
+    world.session.bossHp = world.arena.boss.hp;
+  }
+  p.state = "dead";
+  p.jumpBuffer = null;
+  p.vy = DEATH_SPEED;
+  p.age = 0;
+  p.vx = p.coast = p.blink = 0;
+  world.sounds.push("death");
+}
+function hurt(world, contact) {
+  var _a, _b, _c, _d, _e, _f, _g;
+  const p = world.player;
+  if (((_a = world.endless) == null ? void 0 : _a.perks) && p.invincible > 0 || p.blink > 0 || p.state === "dead") return;
+  if (world.modifiers.consumeShield()) {
+    p.blink = world.modifiers.shieldBlinkTicks;
+    return;
+  }
+  if (contact) {
+    p.y = contact.y;
+    if (contact.spike) world.sounds.push("spike");
+  }
+  if (world.medals === 0) {
+    (_c = (_b = world.sideMod) == null ? void 0 : _b.onHurt) == null ? void 0 : _c.call(_b, world);
+    enterDeath(world);
+    return;
+  }
+  p.state = "hurt";
+  (_e = (_d = world.sideMod) == null ? void 0 : _d.onHurt) == null ? void 0 : _e.call(_d, world);
+  p.jumpBuffer = null;
+  p.vy = HURT_SPEED * ((_g = (_f = p.flip) == null ? void 0 : _f.direction) != null ? _g : 1);
+  p.blink = BLINK_TICKS;
+  p.age = 0;
+  world.sounds.push("hurt");
+  scatterMedals(world, world.medals >= MEDAL_LOSS ? MEDAL_LOSS : SMALL_SCATTER);
+  world.medals = Math.max(0, world.medals - world.modifiers.medalLoss);
+  world.sounds.push("medal_scatter");
+}
+function land(world, obj) {
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
+  const p = world.player;
+  const direction = (_b = (_a = p.flip) == null ? void 0 : _a.direction) != null ? _b : 1;
+  const surface = direction === 1 ? obj.y : obj.y + objectBox(obj.type).height;
+  if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
+    if (!world.endless) {
+      (_e = (_c = world.checkpointSnapshots)[_d = obj.param]) != null ? _e : _c[_d] = {
+        medals: world.medals,
+        score: world.score,
+        seconds: world.seconds,
+        extraLifeAwarded: world.extraLifeAwarded
+      };
+      world.lastCheckpointSnapshot = world.checkpointSnapshots[obj.param];
+    }
+    world.checkpoint = obj.param;
+    const right = obj.x + objectBox(obj.type).width;
+    const flag = world.objects.find((item) => item.type === OBJECT.checkpointFlag && item.y === obj.y + 1 && item.x > obj.x && item.x <= right);
+    if ((flag == null ? void 0 : flag.flagRaisedAt) === null) {
+      flag.flagRaisedAt = world.tick;
+      world.sounds.push("medal");
+    }
+  }
+  if (world.finishOnGoalLanding && obj.param === MARKER.goal && world.result === "playing") {
+    world.result = "finishing";
+    world.sounds.push("clear");
+  }
+  if (obj.type === OBJECT.vanish) {
+    if (direction === 1) {
+      obj.vanish = VANISH_TICKS;
+      world.sounds.push("vanish");
+    } else if (obj.flipVanish === void 0) {
+      obj.flipVanish = FLIP.vanishTicks;
+    }
+  }
+  if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
+  (_f = world.weather) == null ? void 0 : _f.land(obj);
+  if (world.result === "finishing" || ((_h = (_g = world.arena) == null ? void 0 : _g.boss) == null ? void 0 : _h.hp) === 0) {
+    p.y = surface + direction * FINISH_LAND_OFFSET;
+    p.vx = p.vy = p.coast = 0;
+    p.age = 0;
+    p.state = "standing";
+    p.jumpBuffer = null;
+    return;
+  }
+  p.y = surface + direction * (PLATFORM_OFFSET + LAND_BASE);
+  if (obj.type === OBJECT.flipCloud) (_i = p.flip) == null ? void 0 : _i.queue(world.tick);
+  if (obj.type === OBJECT.spring) {
+    startBounce(p, "spring", world.modifiers);
+    world.sounds.push("spring");
+  } else {
+    obj.sink = PLATFORM_SINK_FRAMES;
+    startBounce(p, "rise");
+    world.sounds.push("jump");
+  }
+  (_k = (_j = world.sideMod) == null ? void 0 : _j.onLand) == null ? void 0 : _k.call(_j, world, obj);
+}
+function knockEnemy(world, obj) {
+  const halfPlayer = playerBox(world.player).width >> 1;
+  const vx = world.player.x < obj.x + halfPlayer ? ENEMY_HIT_X : -ENEMY_HIT_X;
+  obj.hit = { age: 0, vx, vy: ENEMY_HIT_Y };
+  world.sounds.push("enemy_hit");
+}
+function collide(world, objects = world.objects, boxScale = 1) {
+  var _a, _b, _c;
+  const p = world.player;
+  const direction = (_b = (_a = p.flip) == null ? void 0 : _a.direction) != null ? _b : 1;
+  for (const obj of objects) {
+    if (p.state === "dead") break;
+    if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag || obj.type === OBJECT.checkpointFlag) continue;
+    const { width, height, left, top: objectTop } = objectBounds(obj, boxScale);
+    const y = p.y * direction;
+    const top = direction === 1 ? objectTop : -objectTop - height;
+    const objY = direction === 1 ? obj.y : -obj.y - height;
+    const box = playerBox(p);
+    const damage = playerDamageBox(p);
+    const quarter = box.width >> 2;
+    const half = box.width >> 1;
+    const inside = (margin) => p.x > left - margin && p.x < left + width + margin;
+    const inLandingWindow = y > top && y < top + LAND_WINDOW;
+    const head = y - box.height;
+    const overlapsFromBelow = head > top - UNDERSIDE_BUFFER && head < top + height;
+    const falling = p.state === "fall";
+    const autoRising = p.state === "autoRise";
+    const rising = !p.landed && !falling && !autoRising && p.state !== "standing" && p.state !== "hurt" && y < p.py * direction;
+    const invincible = p.invincible > 0;
+    if (isPlatform(obj.type)) {
+      if (autoRising) continue;
+      if ((falling || p.state === "hurt") && inLandingWindow && inside(quarter)) {
+        land(world, obj);
+      } else if (obj.type === OBJECT.spike && rising && p.blink === 0 && !invincible && inside(-damage.insetX) && overlapsFromBelow && y - damage.height > top - UNDERSIDE_BUFFER && y - damage.height < top + height) {
+        hurt(world, { y: (objY - LAND_BASE) * direction, spike: true });
+      }
+      continue;
+    }
+    if (obj.type === OBJECT.medal) {
+      const reach = world.modifiers.medalReach;
+      const fallingPickup = falling && y > top - reach && y < top + LAND_WINDOW + reach;
+      if (inside(half + reach) && (fallingPickup || (rising || autoRising) && overlapsFromBelow)) {
+        obj.consumed = true;
+        addMedal(world);
+      }
+    } else if (obj.type === OBJECT.orb) {
+      if ((rising || autoRising || falling) && inside(half) && head < objY + height && y > objY) {
+        obj.consumed = true;
+        p.invincible = world.modifiers.invincibleTicks;
+        world.sounds.push("inv_get");
+      }
+    } else if (obj.type === OBJECT.boost) {
+      if (rising && inside(quarter) && overlapsFromBelow) {
+        if (!obj.used && inside(0)) {
+          obj.used = true;
+          world.score += pointsForRing(Math.abs(p.x - (obj.x + Math.floor(width / 2))), world.modifiers.ringReach);
+        }
+        p.y = (objY - LAND_BASE) * direction;
+        startBounce(p, "boost");
+        world.sounds.push("boost");
+      }
+    } else if (obj.type === OBJECT.ring) {
+      if (!obj.used && inside(0) && y > objY - RING_VERTICAL_PADDING && y < objY + height + RING_VERTICAL_PADDING) {
+        obj.used = true;
+        obj.breaks = RING_BREAK_TICKS;
+        world.score += pointsForRing(Math.abs(p.x - (obj.x + Math.floor(width / 2))), world.modifiers.ringReach);
+        world.sounds.push("ring_score");
+      }
+    } else if (isEnemy(obj.type) && p.blink === 0 && inside(quarter)) {
+      if (rising && overlapsFromBelow || falling && inLandingWindow && invincible) {
+        knockEnemy(world, obj);
+        if (((_c = world.arena) == null ? void 0 : _c.phase) !== "fight") addEnemyScore(world);
+      } else if (falling && inLandingWindow && inside(quarter * PLAYER_DAMAGE_SCALE)) {
+        hurt(world, { y: (top + LAND_BASE) * direction });
+      }
+    }
+  }
+}
+
+// data/boss_anim.json
+var boss_anim_default = { version: 1, units: "\u539F\u7248 240\xD7320 \u5C4F\u5E55\u50CF\u7D20\uFF1B\u539F\u70B9=Boss \u4F4D\u7F6E\uFF1By \u5411\u4E0B\uFF1Bsteps=[\u5E27\u53F7, \u505C\u7559\u6E38\u620F\u5E27\u6570]", scale_to_design: 3.2, bosses: { dandelion: { cls: "s", dat: "boss0", notes: "s.java\uFF1A\u53EA\u6709\u4E0A\u5347\u6001 5/6 \u78B0 body \u624D\u6263\u8840\uFF1Bhurt \u6301\u7EED 20 \u5E27\u540E\u56DE idle\uFF1B\u8840\u91CF\u22640 \u65F6\u4FDD\u6301 hurt \u52A8\u4F5C\u5411\u4E0A\u98D8\u51FA\uFF08y\u22121/\u5E27\uFF09\u3002", frames: [{ bounds: [-35, -54, 70, 54], boxes: [[[-19, -45, 38, 41]]] }, { bounds: [-29, -54, 58, 54], boxes: [[[-19, -47, 38, 43]]] }, { bounds: [-35, -54, 70, 54], boxes: [[[-19, -48, 38, 45]]] }, { bounds: [-29, -54, 58, 54], boxes: [[[-20, -46, 40, 42]]] }, { bounds: [-37, -54, 73, 54], boxes: [] }, { bounds: [-38, -54, 76, 54], boxes: [] }], actions: { idle: { index: 0, loop: true, steps: [[0, 1], [1, 1], [2, 1], [3, 1]] }, hurt: { index: 1, loop: true, steps: [[4, 1], [5, 1]] } }, groups: { "0": "body" } }, lantern_owl: { cls: "r", dat: "boss1", notes: "r.java\uFF1A0=\u5DE1\u822A\u5230\u4E0B\u4E00\u89D2\uFF0C1=\u5728\u89D2\u4E0A\u8FDE\u53D1\u5F39\uFF08\u6BCF 6 \u5E27 1 \u9897\uFF0C\u5171 3\u20136 \u9897\uFF0C\u6301\u7EED 32 \u5E27\uFF09\uFF0C2=\u53D7\u51FB 32 \u5E27\uFF08i.java\uFF09\u540E\u6062\u590D\u539F\u52A8\u4F5C\uFF1B\u6B7B\u4EA1\u4E5F\u7528 2\u3002\u539F\u7248 attack \u5E27\u5F15\u7528\u7684 boss1_1/boss1_2.png \u4E0D\u5B58\u5728\uFF0C\u84C4\u529B\u5149\u6548\u4ECE\u672A\u663E\u793A\uFF0C\u53EF\u9009\u505A\u3002", frames: [{ bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-23, -56, 48, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-22, -56, 44, 56], boxes: [[[-17, -46, 34, 41]]] }, { bounds: [-25, -53, 51, 54], boxes: [] }, { bounds: [-28, -53, 55, 53], boxes: [] }], actions: { move: { index: 0, loop: true, steps: [[0, 2], [1, 2]] }, attack: { index: 1, loop: true, steps: [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2]] }, hurt: { index: 2, loop: true, steps: [[8, 2], [9, 2]] } }, groups: { "0": "body" } }, lotus_bell: { cls: "p", dat: "boss2_0", notes: "p.java\uFF1A\u72B6\u6001 1 \u505C 20 \u5E27\u540E\u8FDB\u72B6\u6001 2\uFF1B\u72B6\u6001 2 \u6309\u5E8F\u5217 [0,3,0,3,1,2,1,2] \u4F9D\u6B21\u653E\uFF1A\u672C\u4F53\u52A8\u4F5C 2+k\u3001\u53E0\u52A0\u5C42\u52A8\u4F5C k\uFF08\u4E0D\u5FAA\u73AF\uFF09\uFF0C\u53E0\u52A0\u5C42\u64AD\u5230\u7B2C 8 \u6B65\u6362\u4E0B\u4E00\u4E2A\u3002\u53EA\u5728\u72B6\u6001 2 \u5224\u672C\u4F53 body\uFF1B\u53E0\u52A0\u5C42\u4E24\u7EC4\u6846\u90FD\u4F24\u73A9\u5BB6\u3002", frames: [{ bounds: [-74, -181, 147, 179], boxes: [[[-44, -176, 84, 41]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -183, 146, 181], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-74, -181, 147, 179], boxes: [[[-43, -174, 84, 38]]] }, { bounds: [-73, -179, 146, 177], boxes: [] }, { bounds: [-73, -179, 146, 177], boxes: [] }], actions: { sleep: { index: 0, loop: true, steps: [[0, 1]] }, wake: { index: 1, loop: true, steps: [[1, 21]] }, attack_a: { index: 2, loop: true, steps: [[10, 2], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 1], [18, 2]] }, attack_b: { index: 3, loop: true, steps: [[28, 2], [29, 1], [30, 1], [31, 1], [32, 1], [33, 1], [34, 1], [35, 1], [36, 2]] }, attack_c: { index: 4, loop: true, steps: [[46, 2], [47, 1], [48, 1], [49, 1], [50, 1], [51, 1], [52, 1], [53, 1], [54, 2]] }, attack_d: { index: 5, loop: true, steps: [[64, 2], [65, 1], [66, 1], [67, 1], [68, 1], [69, 1], [70, 1], [71, 1], [72, 2]] }, hurt: { index: 6, loop: true, steps: [[73, 2], [74, 2]] } }, groups: { "0": "body" }, overlay: { dat: "boss2_1", frames: [{ bounds: null, boxes: [] }, { bounds: [-8, -92, 18, 28], boxes: [[[-8, -92, 18, 28]]] }, { bounds: [-8, -92, 18, 60], boxes: [[[-8, -92, 18, 60]]] }, { bounds: [-8, -92, 18, 92], boxes: [[[-8, -92, 18, 92]]] }, { bounds: [-8, -92, 18, 124], boxes: [[[-8, -92, 18, 124]]] }, { bounds: [-8, -92, 18, 92], boxes: [[[-8, -92, 18, 92]]] }, { bounds: [-8, -92, 18, 60], boxes: [[[-8, -92, 18, 60]]] }, { bounds: [-8, -92, 18, 38], boxes: [] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-7, -92, 34, 35], boxes: [[[-7, -92, 16, 16], [3, -82, 14, 16], [11, -75, 16, 18]]] }, { bounds: [-7, -92, 58, 59], boxes: [[[-7, -92, 14, 15], [1, -83, 16, 15], [11, -74, 16, 17], [19, -66, 16, 17], [29, -57, 15, 18], [35, -49, 16, 16]]] }, { bounds: [-7, -92, 81, 82], boxes: [[[-7, -92, 17, 17], [1, -84, 16, 17], [10, -75, 16, 17], [17, -67, 17, 16], [26, -58, 17, 16], [34, -51, 16, 17], [43, -42, 16, 17], [50, -34, 17, 16], [59, -25, 15, 15]]] }, { bounds: [-7, -92, 94, 95], boxes: [[[-7, -92, 17, 18], [2, -83, 17, 18], [10, -74, 18, 17], [19, -65, 18, 18], [28, -57, 17, 18], [37, -47, 18, 17], [45, -39, 18, 17], [55, -30, 17, 18], [63, -22, 17, 18], [72, -12, 15, 15]]] }, { bounds: [-7, -92, 81, 82], boxes: [[[-7, -92, 17, 17], [1, -84, 16, 17], [10, -75, 16, 17], [17, -67, 17, 16], [26, -58, 17, 16], [34, -51, 16, 17], [43, -42, 16, 17], [50, -34, 17, 16], [59, -25, 15, 15]]] }, { bounds: [-7, -92, 58, 59], boxes: [[[-7, -92, 14, 15], [1, -83, 16, 15], [11, -74, 16, 17], [19, -66, 16, 17], [29, -57, 15, 18], [35, -49, 16, 16]]] }, { bounds: [-7, -92, 34, 35], boxes: [[[-7, -92, 16, 16], [3, -82, 14, 16], [11, -75, 16, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-1, -94, 38, 18], boxes: [[[-1, -94, 38, 18]]] }, { bounds: [-7, -94, 60, 18], boxes: [[[-7, -94, 60, 18]]] }, { bounds: [-7, -94, 92, 18], boxes: [[[-7, -94, 92, 18]]] }, { bounds: [-7, -94, 124, 18], boxes: [[[-7, -94, 124, 18]]] }, { bounds: [-7, -94, 92, 18], boxes: [[[-7, -94, 92, 18]]] }, { bounds: [-7, -94, 60, 18], boxes: [[[-7, -94, 60, 18]]] }, { bounds: [-1, -94, 38, 18], boxes: [[[-1, -94, 38, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-6, -113, 35, 36], boxes: [[[12, -113, 17, 18], [4, -105, 18, 17], [-6, -95, 16, 18]]] }, { bounds: [-6, -136, 58, 59], boxes: [[[35, -136, 17, 17], [27, -128, 18, 17], [18, -119, 18, 17], [10, -111, 18, 17], [1, -102, 19, 16], [-6, -94, 18, 17]]] }, { bounds: [-6, -159, 81, 82], boxes: [[[58, -159, 17, 17], [50, -151, 18, 17], [41, -142, 18, 17], [33, -134, 18, 17], [24, -125, 19, 16], [16, -117, 19, 16], [8, -109, 19, 16], [0, -101, 19, 16], [-6, -93, 16, 16]]] }, { bounds: [-6, -173, 95, 96], boxes: [[[72, -173, 17, 17], [64, -165, 18, 17], [55, -156, 17, 17], [47, -148, 17, 18], [38, -139, 17, 18], [29, -130, 18, 18], [20, -121, 19, 16], [11, -112, 20, 15], [3, -105, 21, 15], [-6, -95, 19, 18]]] }, { bounds: [-6, -159, 81, 82], boxes: [[[58, -159, 17, 17], [50, -151, 18, 17], [41, -142, 18, 17], [33, -134, 18, 17], [24, -125, 19, 16], [16, -117, 19, 16], [8, -109, 19, 16], [0, -101, 19, 16], [-6, -93, 16, 16]]] }, { bounds: [-6, -136, 58, 59], boxes: [[[35, -136, 17, 17], [27, -128, 18, 17], [18, -119, 18, 17], [10, -111, 18, 17], [1, -102, 19, 16], [-6, -94, 18, 17]]] }, { bounds: [-6, -113, 35, 36], boxes: [[[12, -113, 17, 18], [4, -105, 18, 17], [-6, -95, 16, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-8, -121, 18, 38], boxes: [[[-8, -121, 18, 38]]] }, { bounds: [-8, -138, 18, 60], boxes: [[[-8, -138, 18, 60]]] }, { bounds: [-8, -170, 18, 92], boxes: [[[-8, -170, 18, 92]]] }, { bounds: [-8, -202, 18, 124], boxes: [[[-8, -203, 18, 125]]] }, { bounds: [-8, -170, 18, 92], boxes: [[[-8, -170, 18, 92]]] }, { bounds: [-8, -138, 18, 60], boxes: [[[-8, -138, 18, 60]]] }, { bounds: [-8, -121, 18, 38], boxes: [[[-8, -121, 18, 38]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-26, -113, 35, 36], boxes: [[[-26, -113, 16, 18], [-18, -105, 17, 18], [-10, -96, 19, 19]]] }, { bounds: [-49, -136, 58, 59], boxes: [[[-49, -136, 18, 19], [-38, -126, 17, 19], [-28, -116, 18, 20], [-17, -104, 17, 18], [-7, -94, 16, 17]]] }, { bounds: [-72, -159, 81, 82], boxes: [[[-72, -159, 19, 20], [-60, -147, 19, 19], [-48, -135, 18, 20], [-37, -124, 18, 19], [-26, -112, 19, 18], [-13, -101, 15, 18], [-7, -93, 16, 16]]] }, { bounds: [-85, -172, 94, 95], boxes: [[[-85, -172, 17, 18], [-76, -163, 18, 19], [-65, -152, 18, 19], [-55, -141, 19, 18], [-43, -130, 18, 18], [-33, -119, 19, 18], [-21, -108, 18, 19], [-9, -95, 18, 18]]] }, { bounds: [-72, -159, 81, 82], boxes: [[[-72, -159, 19, 20], [-60, -147, 19, 19], [-48, -135, 18, 20], [-37, -124, 18, 19], [-26, -112, 19, 18], [-13, -101, 15, 18], [-7, -93, 16, 16]]] }, { bounds: [-49, -136, 58, 59], boxes: [[[-49, -136, 18, 19], [-38, -126, 17, 19], [-28, -116, 18, 20], [-17, -104, 17, 18], [-7, -94, 16, 17]]] }, { bounds: [-26, -113, 35, 36], boxes: [[[-26, -113, 16, 18], [-18, -105, 17, 18], [-10, -96, 19, 19]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-43, -94, 46, 18], boxes: [[[-43, -94, 46, 18]]] }, { bounds: [-51, -94, 60, 18], boxes: [[[-51, -94, 60, 18]]] }, { bounds: [-82, -94, 91, 18], boxes: [[[-82, -94, 91, 18]]] }, { bounds: [-110, -94, 123, 18], boxes: [[[-110, -94, 123, 18]]] }, { bounds: [-82, -94, 91, 18], boxes: [[[-82, -94, 91, 18]]] }, { bounds: [-51, -94, 60, 18], boxes: [[[-51, -94, 60, 18]]] }, { bounds: [-43, -94, 46, 18], boxes: [[[-43, -94, 46, 18]]] }, { bounds: null, boxes: [] }, { bounds: null, boxes: [] }, { bounds: [-25, -93, 35, 36], boxes: [[[-7, -93, 17, 17], [-15, -85, 18, 17], [-25, -76, 18, 19]]] }, { bounds: [-48, -93, 58, 59], boxes: [[[-8, -93, 18, 18], [-19, -82, 18, 19], [-28, -73, 19, 18], [-38, -63, 20, 17], [-48, -52, 17, 18]]] }, { bounds: [-71, -93, 81, 82], boxes: [[[-9, -93, 19, 18], [-20, -81, 20, 17], [-30, -71, 19, 18], [-41, -61, 20, 18], [-53, -49, 19, 19], [-65, -37, 20, 18], [-71, -29, 17, 18]]] }, { bounds: [-84, -93, 94, 95], boxes: [[[-9, -93, 19, 18], [-20, -82, 19, 19], [-30, -71, 19, 18], [-42, -60, 20, 19], [-52, -49, 19, 18], [-64, -38, 20, 18], [-74, -27, 19, 18], [-84, -17, 17, 19]]] }, { bounds: [-71, -93, 81, 82], boxes: [[[-9, -93, 19, 18], [-20, -81, 20, 17], [-30, -71, 19, 18], [-41, -61, 20, 18], [-53, -49, 19, 19], [-65, -37, 20, 18], [-71, -29, 17, 18]]] }, { bounds: [-48, -93, 58, 59], boxes: [[[-8, -93, 18, 18], [-19, -82, 18, 19], [-28, -73, 19, 18], [-38, -63, 20, 17], [-48, -52, 17, 18]]] }, { bounds: [-25, -93, 35, 36], boxes: [[[-7, -93, 17, 17], [-15, -85, 18, 17], [-25, -76, 18, 19]]] }, { bounds: null, boxes: [] }], actions: { whip_down_right: { index: 0, loop: false, steps: [[9, 2], [10, 1], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 2]] }, whip_up_right: { index: 1, loop: false, steps: [[27, 2], [28, 1], [29, 1], [30, 1], [31, 1], [32, 1], [33, 1], [34, 1], [35, 2]] }, whip_up_left: { index: 2, loop: false, steps: [[45, 2], [46, 1], [47, 1], [48, 1], [49, 1], [50, 1], [51, 1], [52, 1], [53, 2]] }, whip_down_left: { index: 3, loop: false, steps: [[63, 2], [64, 1], [65, 1], [66, 1], [67, 1], [68, 1], [69, 1], [70, 1], [71, 2]] } }, groups: { "0": "hazard", "1": "hazard" } } }, conch: { cls: "o", dat: "boss3", notes: "o.java\uFF1Aintro \u64AD\u5B8C\u8FDB\u653B\u51FB\uFF1B\u653B\u51FB a/b \u4EA4\u66FF\uFF08\u6BCF\u6B21\u53D7\u51FB\u540E\u4E5F\u6362\u8FB9\uFF09\uFF1Bbody \u88AB\u4E0A\u5347\u6001\u649E\u5230\u6263\u8840\u5E76\u5728\u73A9\u5BB6\u4F4D\u7F6E\u653E 4 \u5E27\u649E\u51FB\u7279\u6548\uFF1B\u78B0\u5230 hazard \u7EC4 1/2 \u53D7\u4F24\u3002hurt \u4E5F\u7528\u4E8E\u6B7B\u4EA1\uFF08\u64AD 32 \u5E27\u540E\u8FC7\u5173\uFF09\u3002", frames: [{ bounds: [-106, -116, 288, 126], boxes: [] }, { bounds: [-106, -116, 236, 126], boxes: [] }, { bounds: [-106, -116, 192, 126], boxes: [] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 44, 47]]] }, { bounds: [-106, -116, 153, 148], boxes: [[[-32, -108, 62, 22]], [], [[-74, -16, 57, 47]]] }, { bounds: [-106, -116, 153, 162], boxes: [[[-32, -108, 62, 22]], [], [[-52, -2, 60, 47]]] }, { bounds: [-106, -116, 153, 181], boxes: [[[-32, -108, 62, 22]], [], [[-28, 17, 60, 47]]] }, { bounds: [-106, -116, 153, 204], boxes: [[[-32, -108, 62, 22]], [], [[-15, 39, 50, 38]]] }, { bounds: [-106, -116, 153, 181], boxes: [[[-32, -108, 62, 22]], [[-28, 17, 60, 47]], []] }, { bounds: [-106, -116, 153, 162], boxes: [[[-32, -108, 62, 22]], [[-52, -2, 60, 47]], []] }, { bounds: [-106, -116, 153, 148], boxes: [[[-32, -108, 62, 22]], [[-78, -16, 61, 47]], []] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 43, 47]]] }, { bounds: [-131, -138, 178, 148], boxes: [[[-31, -108, 61, 22]], [], [[-128, -137, 33, 48]]] }, { bounds: [-143, -149, 190, 159], boxes: [[[-31, -108, 61, 22]], [], [[-143, -149, 41, 59]]] }, { bounds: [-151, -156, 198, 166], boxes: [[[-31, -108, 61, 22]], [], [[-151, -156, 40, 59]]] }, { bounds: [-166, -170, 213, 180], boxes: [[[-31, -108, 61, 22]], [], [[-166, -170, 40, 59]]] }, { bounds: [-173, -165, 220, 175], boxes: [[[-31, -108, 61, 22]], [], [[-159, -164, 26, 41]]] }, { bounds: [-166, -170, 213, 180], boxes: [[[-31, -108, 61, 22]], [[-166, -170, 41, 60]], []] }, { bounds: [-151, -156, 198, 166], boxes: [[[-31, -108, 61, 22]], [[-151, -156, 41, 59]], []] }, { bounds: [-143, -149, 190, 159], boxes: [[[-31, -108, 61, 22]], [[-143, -149, 41, 59]], []] }, { bounds: [-131, -138, 178, 148], boxes: [[[-31, -108, 61, 22]], [[-129, -138, 34, 49]], []] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 43, 47]]] }, { bounds: [-106, -116, 152, 126], boxes: [] }, { bounds: [-106, -116, 152, 126], boxes: [] }, { bounds: [-106, -116, 153, 181], boxes: [[[-32, -108, 62, 22]], [[-28, 17, 60, 47]], []] }, { bounds: [-106, -116, 153, 162], boxes: [[[-32, -108, 62, 22]], [[-52, -2, 60, 47]], []] }, { bounds: [-106, -116, 153, 148], boxes: [[[-32, -108, 62, 22]], [[-78, -16, 61, 47]], []] }, { bounds: [-106, -116, 153, 126], boxes: [[[-31, -108, 61, 22]], [], [[-53, -53, 43, 47]]] }, { bounds: [-166, -170, 213, 180], boxes: [[[-31, -108, 61, 22]], [[-166, -170, 41, 60]], []] }, { bounds: [-151, -156, 198, 166], boxes: [[[-31, -108, 61, 22]], [[-151, -156, 41, 59]], []] }, { bounds: [-143, -149, 190, 159], boxes: [[[-31, -108, 61, 22]], [[-143, -149, 41, 59]], []] }, { bounds: [-131, -138, 178, 148], boxes: [[[-31, -108, 61, 22]], [[-129, -138, 34, 49]], []] }], actions: { intro: { index: 0, loop: false, steps: [[0, 2], [1, 2], [2, 2], [3, 2]] }, attack_a: { index: 1, loop: false, steps: [[4, 3], [5, 3], [6, 3], [7, 3], [8, 3], [9, 3], [10, 3], [11, 3], [4, 3], [5, 3], [6, 3], [7, 3], [24, 3], [25, 3], [26, 3], [27, 3]] }, attack_b: { index: 2, loop: false, steps: [[12, 3], [13, 3], [14, 3], [15, 3], [16, 3], [17, 3], [18, 3], [19, 3], [20, 3], [12, 3], [13, 3], [14, 3], [15, 3], [16, 3], [28, 3], [29, 3], [30, 3], [31, 3]] }, hurt: { index: 3, loop: true, steps: [[22, 2], [23, 2]] } }, groups: { "0": "body", "1": "hazard", "2": "hazard" } }, gloom_cloud: { cls: "m", dat: "boss4", notes: "m.java\uFF1A\u5728 (32,48)/(96,48) \u95F4\u5F80\u8FD4\uFF0C\u968F\u673A\u505C 32\u201380 \u5E27\u540E attack 16 \u5E27\uFF1B\u53EA\u5728\u72B6\u6001 1/2 \u5224 body\u3002", frames: [{ bounds: [-35, -45, 78, 67], boxes: [[[-27, -41, 39, 40]]] }, { bounds: [-35, -46, 78, 68], boxes: [[[-27, -42, 38, 41]]] }, { bounds: [-35, -44, 78, 66], boxes: [] }, { bounds: [-35, -44, 78, 66], boxes: [] }], actions: { idle: { index: 0, loop: true, steps: [[0, 1]] }, attack: { index: 1, loop: true, steps: [[1, 1]] }, hurt: { index: 2, loop: true, steps: [[2, 2], [3, 2]] } }, groups: { "0": "body" } }, bubble_whale: { cls: "w", dat: "boss5", notes: "w.java\uFF1Arest \u5E27\u6CA1\u6709\u5224\u5B9A\u6846\uFF08\u4F11\u606F\u65F6\u78B0\u4E0D\u5230\u3001\u4E5F\u6253\u4E0D\u5230\uFF09\uFF1B\u83F1\u5F62\u5DE1\u822A\u65F6\u7528 move\uFF08\u6709\u6846\uFF09\uFF0C\u8D77\u70B9\u4E0E\u56DE\u5230\u9876\u90E8\u5404\u653E 3 \u53D1\u5F39\uFF1B\u56DE\u5230\u8D77\u70B9\u540E rest 48 \u5E27\u3002", frames: [{ bounds: [-35, -87, 70, 87], boxes: [] }, { bounds: [-35, -86, 70, 83], boxes: [[[-31, -82, 61, 74]]] }, { bounds: [-35, -87, 70, 87], boxes: [[[-28, -87, 56, 80]]] }, { bounds: [-35, -87, 70, 87], boxes: [] }, { bounds: [-35, -86, 70, 86], boxes: [] }], actions: { rest: { index: 0, loop: true, steps: [[0, 1]] }, move: { index: 1, loop: true, steps: [[1, 3], [2, 3]] }, hurt: { index: 2, loop: true, steps: [[3, 3], [4, 3]] } }, groups: { "0": "body" } }, hourglass_camel: { cls: "v", dat: "boss6", notes: "v.java\uFF1Ay=32 \u5728 x=32/96 \u95F4\u5F80\u8FD4\uFF0C\u6BCF 80 \u5E27\u8865 2 \u4E2A\u7C7B\u578B 16 \u5C0F\u602A\u3002", frames: [{ bounds: [-31, -60, 64, 83], boxes: [[[-14, -60, 29, 60]]] }, { bounds: [-29, -58, 61, 81], boxes: [[[-15, -60, 30, 60]]] }, { bounds: [-31, -57, 64, 80], boxes: [] }, { bounds: [-31, -57, 64, 80], boxes: [] }], actions: { idle: { index: 0, loop: true, steps: [[0, 2], [1, 2]] }, hurt: { index: 1, loop: true, steps: [[2, 2], [3, 2]] } }, groups: { "0": "body" } }, storm_king: { cls: "u", dat: "boss7", notes: "u.java \u7EE7\u627F r\uFF1A\u540C\u5495\u565C\u7684\u65B9\u5F62\u5DE1\u822A\u4E0E\u8FDE\u53D1\u5F39\uFF0C\u53E6\u6BCF 160 \u5E27\u8865 2 \u4E2A\u7C7B\u578B 11 \u5C0F\u602A\u3002body \u7EC4\u6709\u4E24\u4E2A\u6846\uFF08\u5934\uFF0B\u8EAB\uFF09\u3002\u539F\u7248 attack \u5E27\u5F15\u7528\u7684 boss7_1.png \u4E0D\u5B58\u5728\uFF0C\u4ECE\u672A\u663E\u793A\u3002", frames: [{ bounds: [-20, -55, 40, 55], boxes: [[[-13, -50, 27, 31], [-6, -19, 12, 18]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-12, -48, 25, 29], [-6, -19, 12, 18]]] }, { bounds: [-20, -55, 40, 55], boxes: [[[-13, -49, 26, 31], [-6, -18, 12, 18]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-12, -48, 25, 31], [-6, -17, 12, 17]]] }, { bounds: [-20, -55, 40, 55], boxes: [[[-12, -49, 28, 29], [-6, -20, 12, 19]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-13, -48, 28, 30], [-6, -18, 12, 18]]] }, { bounds: [-20, -55, 40, 55], boxes: [[[-13, -50, 26, 32], [-6, -18, 11, 18]]] }, { bounds: [-20, -54, 40, 54], boxes: [[[-14, -48, 31, 29], [-6, -19, 12, 18]]] }, { bounds: [-19, -52, 40, 52], boxes: [] }, { bounds: [-19, -52, 40, 52], boxes: [] }], actions: { move: { index: 0, loop: true, steps: [[0, 2], [1, 2]] }, attack: { index: 1, loop: true, steps: [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2]] }, hurt: { index: 2, loop: true, steps: [[8, 2], [9, 2]] } }, groups: { "0": "body" } } }, projectiles: { lightning_ball: { users: ["lantern_owl", "storm_king"], src: "j.java", frames: 3, ticks_per_frame: 1, size_px: [43, 43], hit: "\u4E2D\u5FC3 \xB120 \u50CF\u7D20", motion: "\u4ECE Boss \u4F4D\u7F6E\u5411\u5F53\u524D\u89D2\u5BF9\u5E94\u7684\u5C4F\u5916\u70B9\u76F4\u7EBF\u98DE\u884C\uFF0C\u901F\u5EA6 4/\u5E27\uFF08l.void_a(4096)\uFF09" }, heart_bubble: { users: ["bubble_whale"], src: "d.java", frames: 2, ticks_per_frame: 3, size_px: [35, 30], hit: "\u4E2D\u5FC3 \xB115 \u50CF\u7D20", motion: "\u6BCF\u6B21\u968F\u673A\u9009\u5C4F\u5185\u4E00\u70B9\u6162\u901F\u98D8\u53BB\uFF08\u901F\u5EA6\u7EA6 1.2/\u5E27\uFF09\uFF0C\u5230\u70B9\u518D\u6362\uFF0C\u5B58\u6D3B 64\u201396 \u5E27" }, impact: { users: ["conch"], src: "o.java c()", frames: 4, ticks_per_frame: 1, size_px: [113, 92], hit: "\u65E0\uFF08\u7EAF\u7279\u6548\uFF09", motion: "\u73A9\u5BB6\u649E\u4E2D\u6D77\u87BA\u65F6\u5728\u73A9\u5BB6\u4F4D\u7F6E\u64AD 4 \u5E27" } } };
+
+// minigame/src/core/boss/animation.ts
+var BOSS_DESIGN_SCALE = boss_anim_default.scale_to_design;
+var BOSS_PIXELS_X = ORIGINAL_WIDTH / VIEW;
+var BOSS_PIXELS_Y = ORIGINAL_HEIGHT / VIEW;
+var IMPACT_ANIMATION = boss_anim_default.projectiles.impact;
+var LIGHTNING_ANIMATION = boss_anim_default.projectiles.lightning_ball;
+var BUBBLE_ANIMATION = boss_anim_default.projectiles.heart_bubble;
+var thunderCloud = {
+  actions: {
+    idle: { loop: true, steps: [[0, 1]] },
+    attack: { loop: true, steps: [[1, 1]] },
+    hurt: { loop: true, steps: [[2, 1]] }
+  },
+  frames: [{ boxes: [[[-27, -41, 39, 40]]] }, { boxes: [[[-27, -42, 38, 41]]] }, { boxes: [] }],
+  groups: { 0: "body" }
+};
+var flipBody = { boxes: [[[-32, -27, 64, 54]]] };
+var flipBeast = {
+  actions: {
+    idle: { loop: true, steps: [[0, 1]] },
+    attack: { loop: true, steps: [[1, 1]] },
+    hurt: { loop: true, steps: [[2, 1]] }
+  },
+  frames: [flipBody, flipBody, { boxes: [] }],
+  groups: { 0: "body" }
+};
+var ringBody = { boxes: [[[-30, -22, 60, 38]]] };
+var ringBeast = {
+  actions: {
+    idle: { loop: true, steps: [[0, 1]] },
+    attack: { loop: true, steps: [[1, 1]] },
+    hurt: { loop: true, steps: [[2, 1]] },
+    defeat: { loop: true, steps: [[3, 1]] }
+  },
+  frames: [ringBody, ringBody, { boxes: [] }, { boxes: [] }],
+  groups: { 0: "body" }
+};
+var BossAnimation = class _BossAnimation {
+  constructor(animation, firstAction) {
+    this.stepIndex = 0;
+    this.frameAge = 0;
+    this.done = false;
+    this.data = animation;
+    this.action = firstAction;
+  }
+  static body(id, action) {
+    const poses = id === "thunder_cloud" ? thunderCloud : id === "flip_beast" ? flipBeast : id === "ring_beast" ? ringBeast : boss_anim_default.bosses[id];
+    return new _BossAnimation(poses, action);
+  }
+  static lotusVine(action) {
+    return new _BossAnimation(boss_anim_default.bosses.lotus_bell.overlay, action);
+  }
+  get frame() {
+    return this.data.actions[this.action].steps[this.stepIndex][0];
+  }
+  get duration() {
+    return this.data.actions[this.action].steps.reduce((sum, [, hold]) => sum + hold, 0);
+  }
+  get boxes() {
+    return this.data.frames[this.frame].boxes.flatMap((group, index) => {
+      const kind = this.data.groups[index];
+      if (kind !== "body" && kind !== "hazard") return [];
+      return group.map(([x, y, width, height]) => ({ kind, x, y, width, height }));
+    });
+  }
+  play(action) {
+    this.action = action;
+    this.stepIndex = this.frameAge = 0;
+    this.done = false;
+  }
+  holdLastFrame() {
+    this.stepIndex = this.data.actions[this.action].steps.length - 1;
+    this.frameAge = 0;
+    this.done = true;
+  }
+  // Each step is already in 60 ms ticks, including the source's extra hold tick.
+  tick(waitScale = 1) {
+    if (this.done) return;
+    const { steps, loop } = this.data.actions[this.action];
+    if (++this.frameAge < Math.trunc(steps[this.stepIndex][1] * waitScale)) return;
+    this.frameAge = 0;
+    if (this.stepIndex + 1 < steps.length) this.stepIndex++;
+    else if (loop) this.stepIndex = 0;
+    else this.done = true;
+  }
+};
+
+// minigame/src/core/boss/boss.ts
+var BOSS_HP = DIFFICULTY.normal.bossHp;
+var HIT_DAMAGE = 10;
+var DEFEAT_POINTS = 1e4;
+var Boss = class {
+  constructor(id, x, y, action, difficulty = "normal") {
+    this.hurtAge = null;
+    this.defeatAge = null;
+    this.exited = false;
+    this.minions = [];
+    this.projectiles = [];
+    this.impacts = [];
+    this.bodyEnabled = false;
+    this.deferDefeat = false;
+    this.hurtTicks = 32;
+    this.minionCollisionScale = 1;
+    this.difficulty = difficulty;
+    this.hp = this.maxHp = DIFFICULTY[difficulty].bossHp;
+    this.id = id;
+    this.x = this.px = x;
+    this.y = this.py = y;
+    this.animation = BossAnimation.body(id, action);
+    this.activeAction = action;
+  }
+  get flashing() {
+    return this.hurtAge !== null && this.hurtAge % 2 === 1;
+  }
+  get appendageBoxes() {
+    return this.hp > 0 ? this.animation.boxes.filter((box) => box.kind === "hazard") : [];
+  }
+  // Appendages only deal damage when a subclass exposes an active attack box.
+  get hazards() {
+    return [];
+  }
+  get damageHazards() {
+    const scale = DIFFICULTY[this.difficulty].hazardBox;
+    return this.hazards.map((box) => ({
+      ...box,
+      width: box.width * scale,
+      height: box.height * scale,
+      x: box.x + box.width * (1 - scale) / 2,
+      y: box.y + box.height * (1 - scale) / 2
+    }));
+  }
+  wait(ticks) {
+    return Math.trunc(ticks * DIFFICULTY[this.difficulty].wait);
+  }
+  get animationWaitScale() {
+    return 1;
+  }
+  play(action) {
+    this.activeAction = action;
+    if (this.hurtAge === null) this.animation.play(action);
+  }
+  canHitBody(p) {
+    return p.state === "rise" || p.state === "double" || p.state === "spring";
+  }
+  onHit(_world) {
+  }
+  overlaps(p, box, damaging = false) {
+    var _a;
+    const y = Math.floor(p.y * BOSS_PIXELS_Y);
+    const x = Math.floor(p.x * BOSS_PIXELS_X);
+    const heights = PLAYER_BOX_PIXELS[p.state];
+    const [, height] = heights[p.age % heights.length];
+    const damage = playerDamageBox(p, true);
+    const inset = damaging ? damage.insetX : 0;
+    const left = Math.floor(this.x * BOSS_PIXELS_X) + box.x;
+    const top = Math.floor(this.y * BOSS_PIXELS_Y) + box.y;
+    const bodyHeight = damaging ? damage.height : height;
+    const inverted = ((_a = p.flip) == null ? void 0 : _a.direction) === -1;
+    return x > left + inset && x < left + box.width - inset && (inverted ? y + bodyHeight > top && y < top + box.height : y > top && y - bodyHeight < top + box.height);
+  }
+  collide(world) {
+    const p = world.player;
+    const attacksBody = this.canHitBody(p);
+    if (!this.canReceiveContact(p)) return false;
+    const bodyBoxes = this.bodyEnabled && this.hurtAge === null ? this.animation.boxes.filter((box) => box.kind === "body") : [];
+    for (const box of [...bodyBoxes, ...this.damageHazards]) {
+      if (!this.overlaps(p, box, box.kind === "hazard" || !attacksBody)) continue;
+      if (box.kind === "hazard" || !attacksBody) hurt(world);
+      else {
+        knockFromBoss(p, this.id === "conch");
+        world.sounds.push("enemy_hit");
+        this.hp -= HIT_DAMAGE;
+        this.hurtAge = 0;
+        this.animation.play("hurt");
+        this.onHit(world);
+        if (this.hp === 0 && !this.deferDefeat) this.beginDefeat(world);
+      }
+      return true;
+    }
+    if (this.projectiles.some((shot) => shot.hits(p))) {
+      hurt(world);
+      return true;
+    }
+    return false;
+  }
+  canReceiveContact(player) {
+    return player.blink === 0 && !player.landed && (this.canHitBody(player) || player.state === "fall");
+  }
+  spawnMinions(count, plan) {
+    for (let i = 0; i < count; i++) {
+      if (!this.minions[i]) this.minions[i] = createObject(...plan(i));
+    }
+  }
+  updateMinions(world) {
+    for (const [index, minion] of this.minions.entries()) {
+      if (!minion) continue;
+      advanceObject(minion, world.camera);
+      if (minion.consumed) this.minions[index] = null;
+      else collide(world, [minion], this.minionCollisionScale);
+    }
+  }
+  updateProjectiles(world) {
+    this.projectiles = this.projectiles.filter((shot) => !shot.step(world));
+  }
+  beginDefeat(world) {
+    this.defeatAge = 0;
+    this.hurtAge = null;
+    this.minions.length = 0;
+    world.score += DEFEAT_POINTS;
+  }
+  step(world, fighting) {
+    this.px = this.x;
+    this.py = this.y;
+    if (this.exited) return;
+    for (const impact of this.impacts) impact.age++;
+    this.impacts = this.impacts.filter((impact) => impact.age < IMPACT_ANIMATION.frames * IMPACT_ANIMATION.ticks_per_frame);
+    this.animation.tick(this.animationWaitScale);
+    if (this.hp === 0) {
+      if (this.defeatAge === null) this.beginDefeat(world);
+      this.updateDefeat(world, this.defeatAge++);
+      return;
+    }
+    if (this.hurtAge !== null && ++this.hurtAge >= this.hurtTicks) {
+      this.hurtAge = null;
+      this.animation.play(this.activeAction);
+    }
+    this.update(world, fighting);
+    if (fighting) {
+      this.collide(world);
+      this.updateMinions(world);
+    }
+  }
+};
+
+// minigame/src/core/boss/motion.ts
+var FIXED = 1024;
+var sin = (quarterDegrees) => {
+  const radians = quarterDegrees * Math.PI / 720;
+  return Math.sign(Math.sin(radians)) * Math.floor(Math.abs(Math.sin(radians)) * FIXED);
+};
+var tangent = Array.from({ length: 360 }, (_, i) => Math.floor(Math.tan(i * Math.PI / 720) * FIXED));
+function angle(dx, dy) {
+  if (dx === 0) return dy >= 0 ? 360 : 1080;
+  const slope = Math.floor(Math.abs(dy * FIXED / dx));
+  let low = 0;
+  let high = 360;
+  while (high - low > 1) {
+    const middle = low + high >> 1;
+    if (tangent[middle] > slope) high = middle;
+    else low = middle;
+  }
+  if (dx < 0) return dy < 0 ? 720 + low : 720 - low;
+  return dy < 0 ? 1440 - low : low;
+}
+var Motion = class {
+  constructor(x, y) {
+    this.vx = 0;
+    this.vy = 0;
+    this.xFixed = this.targetX = x * FIXED;
+    this.yFixed = this.targetY = y * FIXED;
+  }
+  get x() {
+    return Math.floor(this.xFixed / FIXED);
+  }
+  get y() {
+    return Math.floor(this.yFixed / FIXED);
+  }
+  aim(x, y, speed) {
+    this.targetX = x * FIXED;
+    this.targetY = y * FIXED;
+    const heading = angle(this.targetX - this.xFixed, this.targetY - this.yFixed);
+    this.vx = Math.floor(speed * sin(360 - heading));
+    this.vy = Math.floor(speed * sin(heading));
+    if (this.vx === 0) this.xFixed = this.targetX;
+    if (this.vy === 0) this.yFixed = this.targetY;
+  }
+  // The source reports arrival on the update after the final move.
+  step() {
+    if (this.xFixed === this.targetX && this.yFixed === this.targetY) return true;
+    this.xFixed = this.vx < 0 ? Math.max(this.targetX, this.xFixed + this.vx) : Math.min(this.targetX, this.xFixed + this.vx);
+    this.yFixed = this.vy < 0 ? Math.max(this.targetY, this.yFixed + this.vy) : Math.min(this.targetY, this.yFixed + this.vy);
+    return false;
+  }
+};
+
+// minigame/src/core/boss/horizontalBoss.ts
+var HorizontalBoss = class extends Boss {
+  constructor(id, height, difficulty = "normal") {
+    super(id, 32, -10, "idle", difficulty);
+    this.motion = new Motion(32, -10);
+    this.phase = "entering";
+    this.waitAge = 0;
+    this.nextX = 96;
+    this.height = height;
+    this.motion.aim(32, height, 1);
+  }
+  onPatrol(_world) {
+  }
+  update(world) {
+    if (this.phase === "entering") {
+      if (this.motion.step()) this.phase = "waiting";
+    } else if (this.phase === "waiting") {
+      this.bodyEnabled = true;
+      if (this.waitAge++ === this.wait(16)) {
+        this.phase = "patrol";
+        this.motion.aim(this.nextX, this.height, 1);
+      }
+    } else {
+      if (this.motion.step()) {
+        this.nextX = this.nextX === 96 ? 32 : 96;
+        this.motion.aim(this.nextX, this.height, 1);
+      }
+      this.onPatrol(world);
+    }
+    this.x = this.motion.x;
+    this.y = this.motion.y;
+  }
+  updateDefeat(_world, age) {
+    if (age === 0) this.motion.aim(this.x, -10, 1);
+    this.exited = this.motion.step();
+    this.y = this.motion.y;
+  }
+};
+
+// minigame/src/core/boss/projectile.ts
+var Projectile = class {
+  constructor(x, y, difficulty = "normal") {
+    this.age = 0;
+    this.difficulty = difficulty;
+    this.motion = new Motion(x, y);
+    this.px = x;
+    this.py = y;
+  }
+  get x() {
+    return this.motion.x;
+  }
+  get y() {
+    return this.motion.y;
+  }
+  // j.java:82–86 and d.java:70–74 use only the player's feet and horizontal center.
+  hits(player) {
+    var _a, _b;
+    const dx = Math.abs(Math.floor(player.x * BOSS_PIXELS_X) - Math.floor(this.x * BOSS_PIXELS_X));
+    const dy = (Math.floor(player.y * BOSS_PIXELS_Y) - Math.floor(this.y * BOSS_PIXELS_Y)) * ((_b = (_a = player.flip) == null ? void 0 : _a.direction) != null ? _b : 1);
+    const radius = this.radius * DIFFICULTY[this.difficulty].hazardBox;
+    const damage = playerDamageBox(player, true);
+    return dx < radius - damage.insetX && dy > -radius && dy < radius - damage.removedTop;
+  }
+  step(world) {
+    this.px = this.x;
+    this.py = this.y;
+    this.age++;
+    return this.update(world);
+  }
+};
+var LIGHTNING_SPEED = 4;
+var LIGHTNING_RADIUS = 20;
+
+// minigame/src/core/seededRandom.ts
+function seededRandom(seed, salt = 0) {
+  if (!Number.isSafeInteger(seed)) throw new RangeError("Endless seed must be a safe integer");
+  let state = (seed ^ Math.trunc(seed / 2 ** 32) ^ salt) >>> 0;
+  return () => {
+    state = state + 1831565813 >>> 0;
+    let value = Math.imul(state ^ state >>> 15, state | 1);
+    value ^= value + Math.imul(value ^ value >>> 7, value | 61);
+    return ((value ^ value >>> 14) >>> 0) / 2 ** 32;
+  };
+}
+
+// minigame/src/side3/ringBeast.ts
+var CLOUD = objectBox(OBJECT.platform);
+var PLAYER_WIDTH = Math.ceil(PLAYER_BOX_PIXELS.fall[0][0] * VIEW / ORIGINAL_WIDTH);
+var RING_BEAST = {
+  patrolY: 18,
+  // 45 original px; body box [-30,-22,60,38] -> body bottom 61 px
+  exitY: 38,
+  // 95 original px -> 34 px below Boss body bottom (in 30–40 px range)
+  portalIntervals: [180, 150, 120],
+  portalDurations: [120, 90, 60],
+  portalTelegraphs: [16, 16, 24],
+  shotInterval: 75,
+  shotSpacing: 15,
+  grace: 30,
+  phase3MoveRange: 32,
+  // ~2 player widths
+  exitBlockRadius: PLAYER_WIDTH,
+  // 1 player width
+  shockwave: {
+    interval: 180,
+    warning: 16,
+    count: 14,
+    gapHalfAngle: 0.3,
+    // ~2 player widths at mid-arena radius
+    speed: 2.4,
+    gapMinAngle: Math.PI * 0.22,
+    // strictly in lower semicircle (sin > 0)
+    gapMaxAngle: Math.PI * 0.78
+  }
+};
+var RingShot = class extends Projectile {
+  constructor(x, y, angle2, speed, difficulty) {
+    super(x, y, difficulty);
+    this.kind = "ring";
+    this.frame = 0;
+    this.radius = LIGHTNING_RADIUS;
+    const scaled = speed * DIFFICULTY[difficulty].projectileSpeed;
+    const dist = VIEW * 2;
+    this.motion.aim(x + Math.cos(angle2) * dist, y + Math.sin(angle2) * dist, scaled);
+  }
+  update() {
+    if (this.motion.step()) return true;
+    return this.x < -LIGHTNING_RADIUS || this.x > VIEW + LIGHTNING_RADIUS || this.y < -LIGHTNING_RADIUS || this.y > VIEW + LIGHTNING_RADIUS;
+  }
+};
+var clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+function isExitBlockedByProjectiles(exit, projectiles) {
+  const cx = exit.x + CLOUD.width / 2;
+  const cy = exit.y + CLOUD.height / 2;
+  return projectiles.some((shot) => Math.hypot(shot.x - cx, shot.y - cy) <= RING_BEAST.exitBlockRadius);
+}
+function shockwaveAngles(gapAngle) {
+  const { count, gapHalfAngle } = RING_BEAST.shockwave;
+  const angles = [];
+  for (let i = 0; i < count; i++) {
+    const a = i / count * Math.PI * 2;
+    const diff = Math.abs(Math.atan2(Math.sin(a - gapAngle), Math.cos(a - gapAngle)));
+    if (diff > gapHalfAngle) angles.push(a);
+  }
+  return angles;
+}
+var RingBeast = class extends HorizontalBoss {
+  constructor(difficulty = "normal", entryConfig = { phase1: [], phase2: [] }) {
+    super("ring_beast", RING_BEAST.patrolY, difficulty);
+    this.activePhase = 1;
+    this.phaseTicks = 0;
+    this.grace = 0;
+    this.portalCycleIndex = 0;
+    this.portalSerial = 100;
+    this.rng = seededRandom(2026112234);
+    this.portalTelegraph = null;
+    this.shockwaveTelegraph = null;
+    this.activePortal = null;
+    this.entryConfig = entryConfig;
+  }
+  get phaseNumber() {
+    if (this.hp === 0) return 0;
+    if (this.hp * 3 <= this.maxHp) return 3;
+    return this.hp * 3 <= this.maxHp * 2 ? 2 : 1;
+  }
+  get portalInterval() {
+    return this.wait(RING_BEAST.portalIntervals[this.activePhase - 1]);
+  }
+  get portalDuration() {
+    return RING_BEAST.portalDurations[this.activePhase - 1];
+  }
+  get portalTelegraphTicks() {
+    return RING_BEAST.portalTelegraphs[this.activePhase - 1];
+  }
+  getPortals(world) {
+    return world.sideMod instanceof PortalController ? world.sideMod : null;
+  }
+  clearPortals(world) {
+    var _a;
+    if (this.activePortal) {
+      this.activePortal.exit.consumed = true;
+      this.activePortal = null;
+    }
+    this.portalTelegraph = null;
+    this.shockwaveTelegraph = null;
+    (_a = this.getPortals(world)) == null ? void 0 : _a.setDynamicPair(null);
+  }
+  syncPhase(world) {
+    const phase = this.phaseNumber;
+    if (this.activePhase === phase) return;
+    this.activePhase = phase;
+    this.phaseTicks = 0;
+    this.grace = RING_BEAST.grace;
+    this.portalCycleIndex = 0;
+    this.clearPortals(world);
+    if (phase === 0) this.play("defeat");
+    else this.play("idle");
+  }
+  pickEntryCloud(world) {
+    const pickFrom = (indices) => indices.map((i) => world.objects[i]).filter((o) => !!o && !o.consumed);
+    const p1 = pickFrom(this.entryConfig.phase1);
+    const p2 = pickFrom(this.entryConfig.phase2);
+    const fallback = world.objects.filter((o) => o.type === OBJECT.platform && !o.consumed && o.y >= 80);
+    if (this.activePhase === 1) {
+      const pool2 = p1.length ? p1 : fallback;
+      return pool2.length ? pool2[this.portalCycleIndex++ % pool2.length] : null;
+    }
+    if (this.activePhase === 2) {
+      const pool2 = p2.length ? p2 : fallback;
+      return pool2.length ? pool2[this.portalCycleIndex++ % pool2.length] : null;
+    }
+    const pool = [...p1, ...p2].length ? [...p1, ...p2] : fallback;
+    if (!pool.length) return null;
+    return pool[Math.floor(this.rng() * pool.length)];
+  }
+  startPortalTelegraph(world) {
+    const entry = this.pickEntryCloud(world);
+    if (!entry) return;
+    const exitX = clamp(Math.round(this.x - CLOUD.width / 2), 16, Math.floor(VIEW - CLOUD.width - 16));
+    const exitY = RING_BEAST.exitY;
+    const moveRange = this.activePhase === 3 ? RING_BEAST.phase3MoveRange : 0;
+    const moveOriginX = moveRange > 0 ? clamp(Math.round(entry.startX - moveRange / 2), 6, Math.floor(VIEW - CLOUD.width - moveRange - 6)) : entry.startX;
+    const color = (this.activePhase - 1) % 3;
+    const total = this.portalTelegraphTicks;
+    this.portalTelegraph = { entry, exitX, exitY, moveRange, moveOriginX, color, remaining: total, total };
+  }
+  materializePortal(world, tele) {
+    if (this.activePortal) {
+      this.activePortal.exit.consumed = true;
+      this.activePortal = null;
+    }
+    const exit = createObject(tele.exitX, tele.exitY, OBJECT.platform, 0);
+    world.objects.push(exit);
+    const portals = this.getPortals(world);
+    if (portals) {
+      portals.isExitBlocked = (exitObj) => isExitBlockedByProjectiles(exitObj, this.projectiles);
+      portals.setDynamicPair({
+        id: ++this.portalSerial,
+        color: tele.color,
+        entry: tele.entry,
+        exit,
+        cooldownUntil: 0,
+        moveRange: tele.moveRange,
+        moveOriginX: tele.moveOriginX,
+        movePeriod: movingPortalPeriod(tele.moveRange),
+        dynamic: true
+      });
+    }
+    this.activePortal = { exit, remaining: this.portalDuration };
+  }
+  fireAimedRing(world) {
+    const angle2 = Math.atan2(world.player.y - this.y, world.player.x - this.x);
+    this.projectiles.push(new RingShot(this.x, this.y, angle2, LIGHTNING_SPEED, this.difficulty));
+  }
+  fireShockwave(gapAngle) {
+    for (const angle2 of shockwaveAngles(gapAngle)) {
+      this.projectiles.push(new RingShot(this.x, this.y, angle2, RING_BEAST.shockwave.speed, this.difficulty));
+    }
+  }
+  update(world) {
+    var _a;
+    this.syncPhase(world);
+    this.updateProjectiles(world);
+    super.update(world);
+    if (this.activePortal) {
+      if (--this.activePortal.remaining <= 0) {
+        this.activePortal.exit.consumed = true;
+        this.activePortal = null;
+        (_a = this.getPortals(world)) == null ? void 0 : _a.setDynamicPair(null);
+      }
+    }
+    if (this.grace > 0) {
+      this.grace--;
+      return;
+    }
+    if (this.portalTelegraph) {
+      if (--this.portalTelegraph.remaining <= 0) {
+        const tele = this.portalTelegraph;
+        this.portalTelegraph = null;
+        this.materializePortal(world, tele);
+      }
+    }
+    if (this.shockwaveTelegraph) {
+      if (--this.shockwaveTelegraph.remaining <= 0) {
+        const { gapAngle } = this.shockwaveTelegraph;
+        this.shockwaveTelegraph = null;
+        this.play("attack");
+        this.fireShockwave(gapAngle);
+      }
+    }
+    const tick = ++this.phaseTicks;
+    const pInt = this.portalInterval;
+    const pLead = this.portalTelegraphTicks;
+    if (pInt > pLead && tick % pInt === pInt - pLead) {
+      this.startPortalTelegraph(world);
+    }
+    const sInt = this.wait(RING_BEAST.shotInterval);
+    const sSpace = this.wait(RING_BEAST.shotSpacing);
+    const burstTick = tick % sInt;
+    const shooting = tick >= sInt && burstTick % sSpace === 0 && burstTick < sSpace * this.activePhase;
+    if (shooting) {
+      this.play("attack");
+      this.fireAimedRing(world);
+    } else if (!this.shockwaveTelegraph && (burstTick % sSpace === 1 || tick < sInt)) {
+      this.play("idle");
+    }
+    if (this.activePhase === 3) {
+      const swInt = this.wait(RING_BEAST.shockwave.interval);
+      const swWarn = RING_BEAST.shockwave.warning;
+      if (swInt > swWarn && tick % swInt === swInt - swWarn) {
+        const { gapMinAngle, gapMaxAngle, gapHalfAngle } = RING_BEAST.shockwave;
+        const gapAngle = gapMinAngle + this.rng() * (gapMaxAngle - gapMinAngle);
+        this.shockwaveTelegraph = { gapAngle, gapHalfAngle, remaining: swWarn, total: swWarn };
+      }
+    }
+  }
+  onHit(world) {
+    this.syncPhase(world);
+  }
+  updateDefeat(world, age) {
+    this.syncPhase(world);
+    this.clearPortals(world);
+    this.updateProjectiles(world);
+    super.updateDefeat(world, age);
+  }
+};
+function createRingBeastClass(entryConfig) {
+  return class ConfiguredRingBeast extends RingBeast {
+    constructor(difficulty = "normal") {
+      super(difficulty, entryConfig);
+    }
+  };
+}
+
+// minigame/src/side3/index.ts
+var version = 1;
+function bossClass(level) {
+  if (level.kind !== "boss") return null;
+  const data = level.side3;
+  return createRingBeastClass(data == null ? void 0 : data.bossEntryRows);
+}
+function attach(world, level) {
+  var _a;
+  const data = level.side3;
+  const portals = new PortalController((_a = data == null ? void 0 : data.pairs) != null ? _a : [], world);
+  const hint = level.hint && (data == null ? void 0 : data.hintText) ? { x: level.hint.x, y: level.hint.y, text: data.hintText } : void 0;
+  portals.drawBehind = (ctx, art, w, camera, alpha) => drawPortalBehind(ctx, art, portals, w, camera, alpha, hint);
+  portals.drawFront = (ctx, _art, w, camera, alpha) => drawPortalFront(ctx, portals, w, camera, alpha);
+  world.sideMod = portals;
+}

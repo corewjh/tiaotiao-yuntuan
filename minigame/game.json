@@ -6,6 +6,7 @@
     {"name": "boss", "root": "subpkg_boss"},
     {"name": "story", "root": "subpkg_story"},
     {"name": "side1", "root": "subpkg_side1"},
-    {"name": "side2", "root": "subpkg_side2"}
+    {"name": "side2", "root": "subpkg_side2"},
+    {"name": "side3", "root": "subpkg_side3"}
   ]
 }

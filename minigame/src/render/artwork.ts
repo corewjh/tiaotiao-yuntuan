@@ -11,7 +11,7 @@ import { BOSS_ORDER } from "../core/boss/animation.ts";
 import type { Appearance, Tint } from "../core/shop.ts";
 import { platform } from "../platform/wx.ts";
 import type { SideChapter } from "../core/sideProgress.ts";
-import { SIDE1_ROOT, SIDE2_ROOT } from "../platform/side1.ts";
+import { SIDE1_ROOT, SIDE2_ROOT, SIDE3_ROOT } from "../platform/side1.ts";
 import { FX1_FILES, FX2_FILES } from "../fx/files.ts";
 import type { Side1Fx, Side2Fx, SideFxModule } from "../fx/types.ts";
 
@@ -28,7 +28,7 @@ export const DESIGN_WIDTH = 768;
 export const DESIGN_HEIGHT = 1024;
 const ATLASES: Atlas[] = [main, enemies, parallax, parallaxM2, ui, characters, fx, perks];
 const WEATHER_SKIES = ["weather", "weatherSun", "weatherStorm"] as const;
-type Background = Tone | "title" | "flip" | typeof WEATHER_SKIES[number];
+type Background = Tone | "title" | "flip" | "portal" | typeof WEATHER_SKIES[number];
 const BACKGROUNDS: Background[] = [...TONES, "title"];
 const BOSS_PACKAGE = "subpkg_boss";
 
@@ -147,11 +147,32 @@ export class Artwork {
     return this.flipLoad;
   }
 
+  private portalLoad?: Promise<void>;
+  loadSide3(timeout: number) {
+    this.portalLoad ??= Promise.resolve().then(async () => {
+      const fs = platform.getFileSystemManager();
+      const atlas: Atlas = JSON.parse(fs.readFileSync(`${SIDE3_ROOT}/atlas_boss_ring_beast.json`, "utf8"));
+      if (!["boss_ring_beast_idle", "boss_ring_beast_attack", "boss_ring_beast_hurt", "boss_ring_beast_defeat",
+        "boss_shot_ring_0", "ui_side3_boss_hp_track", "ui_side3_boss_hp_icon", "ui_side3_boss_hp_fill"]
+        .every(frame => atlas.frames?.[frame]?.rect)) throw new Error("传送门图集不完整");
+      await Promise.all([
+        this.loadAtlases(SIDE3_ROOT, [atlas], timeout),
+        image(`${SIDE3_ROOT}/bg_portal_sky.jpg`, timeout).then(bg => { this.backgrounds.set("portal", bg); }),
+      ]);
+    }).catch((error: unknown) => {
+      this.portalLoad = undefined;
+      throw error;
+    });
+    return this.portalLoad;
+  }
+
   background(ctx: CanvasRenderingContext2D, name: Background, x: number, y: number, w: number, h: number) {
     ctx.drawImage(this.backgrounds.get(name)!, x, y, w, h);
   }
 
-  sideStoryImage(chapter: SideChapter = 1) { return this.backgrounds.get(chapter === 2 ? "flip" : "weatherStorm")!; }
+  sideStoryImage(chapter: SideChapter = 1) {
+    return this.backgrounds.get(chapter === 3 ? "portal" : chapter === 2 ? "flip" : "weatherStorm")!;
+  }
 
   cover(ctx: CanvasRenderingContext2D, name: Background, width: number, height: number) {
     const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);

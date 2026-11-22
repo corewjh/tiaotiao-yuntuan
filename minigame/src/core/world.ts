@@ -14,7 +14,7 @@ import { spawnPlayer, startBounce, stepPlayer } from "./player.ts";
 import { createRunModifiers, DEFAULT_RUN_MODIFIERS } from "./runModifiers.ts";
 import { LevelSession } from "./session.ts";
 import { advanceSettlement, scoreOnClear, takeNewFriendSound } from "./score.ts";
-import type { CharacterId, InputSnapshot, LevelRows, World } from "./types.ts";
+import type { CharacterId, Difficulty, InputSnapshot, LevelRows, World } from "./types.ts";
 import { Weather } from "./weather.ts";
 import type { WeatherOptions } from "./weather.ts";
 import type { BossId } from "./boss/animation.ts";
@@ -27,7 +27,8 @@ function playerAtMarker(objects: World["objects"], marker: number, character: Ch
   return spawnPlayer(platform.x + Math.floor(width / 2), platform.y + LAND_BASE, character);
 }
 
-export function createWorld(rows: LevelRows, random = Math.random, boss: BossId | null = null,
+export function createWorld(rows: LevelRows, random = Math.random,
+                            boss: BossId | (new (difficulty?: Difficulty) => import("./boss/boss.ts").Boss) | null = null,
                             character: CharacterId = CHARACTER.white, session = new LevelSession(),
                             weather?: WeatherOptions): World {
   const objects = createObjects(rows);
@@ -148,6 +149,7 @@ function loseLife(world: World) {
   world.autoRiseUsed = false;
   world.finishFrames = 0;
   world.result = "playing";
+  world.sideMod?.onReset?.(world);
 }
 
 export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
@@ -192,6 +194,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
       world.weather?.rainClouds.get(obj)?.baseY);
   }
   world.weather?.step(world.objects, world.camera, world.random, p.y);
+  world.sideMod?.stepBefore?.(world);
   if (entering && ++arena.frames > 1) world.camera = Math.max(world.cameraTop, world.camera - ENTRY_CAMERA_STEP);
 
   if (!world.endless && !finishing && !entering && world.tick % TICKS_PER_SECOND === 0 && world.seconds > 0) {
@@ -242,7 +245,10 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
         p.landed = false;
         world.autoRiseUsed = true;
       }
-      world.camera = Math.max(world.cameraTop, Math.min(world.camera, p.y - VIEW * CAMERA_LINE));
+      if (!world.sideMod?.stepCamera?.(world)) {
+        world.camera = Math.max(world.cameraTop, Math.min(world.camera, p.y - VIEW * CAMERA_LINE));
+      }
+      world.sideMod?.stepAfter?.(world);
       const endless = world.endless;
       endless?.sync(world);
       if (endless?.advanceCloudSea(world)) {
@@ -277,7 +283,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
           if (world.session.bossHp !== null) arena.boss.hp = Math.min(world.session.bossHp, arena.boss.maxHp);
           arena.phase = "fight";
           arena.frames = 0;
-          if (arena.boss.id === "flip_beast") {
+          if (arena.boss.id === "flip_beast" || arena.boss.id === "ring_beast") {
             world.camera = world.previousCamera = world.cameraTop;
             for (const obj of world.objects) if (obj.param === MARKER.goal) obj.consumed = true;
           }

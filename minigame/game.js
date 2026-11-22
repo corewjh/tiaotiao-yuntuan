@@ -329,6 +329,17 @@
     frames: [flipBody, flipBody, { boxes: [] }],
     groups: { 0: "body" }
   };
+  var ringBody = { boxes: [[[-30, -22, 60, 38]]] };
+  var ringBeast = {
+    actions: {
+      idle: { loop: true, steps: [[0, 1]] },
+      attack: { loop: true, steps: [[1, 1]] },
+      hurt: { loop: true, steps: [[2, 1]] },
+      defeat: { loop: true, steps: [[3, 1]] }
+    },
+    frames: [ringBody, ringBody, { boxes: [] }, { boxes: [] }],
+    groups: { 0: "body" }
+  };
   var BossAnimation = class _BossAnimation {
     constructor(animation, firstAction) {
       this.stepIndex = 0;
@@ -338,7 +349,7 @@
       this.action = firstAction;
     }
     static body(id, action) {
-      const poses = id === "thunder_cloud" ? thunderCloud : id === "flip_beast" ? flipBeast : boss_anim_default.bosses[id];
+      const poses = id === "thunder_cloud" ? thunderCloud : id === "flip_beast" ? flipBeast : id === "ring_beast" ? ringBeast : boss_anim_default.bosses[id];
       return new _BossAnimation(poses, action);
     }
     static lotusVine(action) {
@@ -488,20 +499,22 @@
   // minigame/src/core/sideProgress.ts
   var SIDE1_IDS = [101, 102, 103, 104];
   var SIDE2_IDS = [201, 202, 203, 204];
+  var SIDE3_IDS = [301, 302, 303, 304];
   var SIDE1_UNLOCK_PRICE = 3500;
   var SIDE1_MAINLINE_GATE = 6;
   var SIDE2_MAINLINE_GATE = 12;
-  var sideStageIds = (chapter) => chapter === 2 ? SIDE2_IDS : SIDE1_IDS;
+  var SIDE3_MAINLINE_GATE = 18;
+  var STAGE_IDS = { 1: SIDE1_IDS, 2: SIDE2_IDS, 3: SIDE3_IDS };
+  var MAINLINE_GATES = { 1: SIDE1_MAINLINE_GATE, 2: SIDE2_MAINLINE_GATE, 3: SIDE3_MAINLINE_GATE };
+  var sideStageIds = (chapter) => STAGE_IDS[chapter];
   function sideChapterForLevel(id) {
+    if (SIDE3_IDS.some((level2) => level2 === id)) return 3;
     if (SIDE2_IDS.some((level2) => level2 === id)) return 2;
     return SIDE1_IDS.some((level2) => level2 === id) ? 1 : null;
   }
   var isSideLevel = (id) => sideChapterForLevel(id) !== null;
-  function canEnterSide1(progress2, savedUnlock) {
-    return savedUnlock || progress2[SIDE1_MAINLINE_GATE].cleared;
-  }
-  function canEnterSide2(progress2, savedUnlock) {
-    return savedUnlock || progress2[SIDE2_MAINLINE_GATE].cleared;
+  function canEnterSide(chapter, progress2, savedUnlock) {
+    return savedUnlock || progress2[MAINLINE_GATES[chapter]].cleared;
   }
   function buySide1(wallet, unlocked) {
     return unlocked || wallet.balance < SIDE1_UNLOCK_PRICE ? null : { wallet: { ...wallet, balance: wallet.balance - SIDE1_UNLOCK_PRICE }, sideUnlocked: true };
@@ -509,6 +522,13 @@
   function buySide2(wallet, unlocked) {
     const purchase = buySide1(wallet, unlocked);
     return purchase && { wallet: purchase.wallet, side2Unlocked: true };
+  }
+  function buySide3(wallet, unlocked) {
+    const purchase = buySide1(wallet, unlocked);
+    return purchase && { wallet: purchase.wallet, side3Unlocked: true };
+  }
+  function buySide(chapter, wallet, unlocked) {
+    return chapter === 3 ? buySide3(wallet, unlocked) : chapter === 2 ? buySide2(wallet, unlocked) : buySide1(wallet, unlocked);
   }
   function restoreSideProgress(saved, chapter = 1) {
     const entries = saved && typeof saved === "object" ? saved : {};
@@ -1140,7 +1160,7 @@
     world2.sounds.push("death");
   }
   function hurt(world2, contact) {
-    var _a6, _b6, _c;
+    var _a6, _b6, _c, _d, _e, _f, _g;
     const p = world2.player;
     if (((_a6 = world2.endless) == null ? void 0 : _a6.perks) && p.invincible > 0 || p.blink > 0 || p.state === "dead") return;
     if (world2.modifiers.consumeShield()) {
@@ -1152,12 +1172,14 @@
       if (contact.spike) world2.sounds.push("spike");
     }
     if (world2.medals === 0) {
+      (_c = (_b6 = world2.sideMod) == null ? void 0 : _b6.onHurt) == null ? void 0 : _c.call(_b6, world2);
       enterDeath(world2);
       return;
     }
     p.state = "hurt";
+    (_e = (_d = world2.sideMod) == null ? void 0 : _d.onHurt) == null ? void 0 : _e.call(_d, world2);
     p.jumpBuffer = null;
-    p.vy = HURT_SPEED * ((_c = (_b6 = p.flip) == null ? void 0 : _b6.direction) != null ? _c : 1);
+    p.vy = HURT_SPEED * ((_g = (_f = p.flip) == null ? void 0 : _f.direction) != null ? _g : 1);
     p.blink = BLINK_TICKS;
     p.age = 0;
     world2.sounds.push("hurt");
@@ -1166,7 +1188,7 @@
     world2.sounds.push("medal_scatter");
   }
   function land(world2, obj) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k;
     const p = world2.player;
     const direction = (_b6 = (_a6 = p.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1;
     const surface = direction === 1 ? obj.y : obj.y + objectBox(obj.type).height;
@@ -1220,6 +1242,7 @@
       startBounce(p, "rise");
       world2.sounds.push("jump");
     }
+    (_k = (_j = world2.sideMod) == null ? void 0 : _j.onLand) == null ? void 0 : _k.call(_j, world2, obj);
   }
   function knockEnemy(world2, obj) {
     const halfPlayer = playerBox(world2.player).width >> 1;
@@ -3026,7 +3049,7 @@
   };
   function createArena(id, difficulty2 = "normal") {
     if (id === null) return null;
-    const create = TYPES[id];
+    const create = typeof id === "function" ? id : TYPES[id];
     const presentDuringClimb = id === "lotus_bell";
     return {
       phase: "climb",
@@ -3148,7 +3171,7 @@
     world2.sounds.push("spring");
   }
   function loseLife(world2) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j;
     world2.extraLifeAwarded = false;
     world2.curseShots = [];
     world2.arenaCloud = null;
@@ -3190,9 +3213,10 @@
     world2.autoRiseUsed = false;
     world2.finishFrames = 0;
     world2.result = "playing";
+    (_j = (_i = world2.sideMod) == null ? void 0 : _i.onReset) == null ? void 0 : _j.call(_i, world2);
   }
   function stepWorld(world2, input) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
     world2.sounds.length = 0;
     if (isWorldFrozen(world2)) return;
     if (world2.settlement) {
@@ -3236,6 +3260,7 @@
       );
     }
     (_d = world2.weather) == null ? void 0 : _d.step(world2.objects, world2.camera, world2.random, p.y);
+    (_f = (_e = world2.sideMod) == null ? void 0 : _e.stepBefore) == null ? void 0 : _f.call(_e, world2);
     if (entering && ++arena.frames > 1) world2.camera = Math.max(world2.cameraTop, world2.camera - ENTRY_CAMERA_STEP);
     if (!world2.endless && !finishing && !entering && world2.tick % TICKS_PER_SECOND === 0 && world2.seconds > 0) {
       world2.seconds--;
@@ -3281,7 +3306,10 @@
           p.landed = false;
           world2.autoRiseUsed = true;
         }
-        world2.camera = Math.max(world2.cameraTop, Math.min(world2.camera, p.y - VIEW * CAMERA_LINE));
+        if (!((_h = (_g = world2.sideMod) == null ? void 0 : _g.stepCamera) == null ? void 0 : _h.call(_g, world2))) {
+          world2.camera = Math.max(world2.cameraTop, Math.min(world2.camera, p.y - VIEW * CAMERA_LINE));
+        }
+        (_j = (_i = world2.sideMod) == null ? void 0 : _i.stepAfter) == null ? void 0 : _j.call(_i, world2);
         const endless = world2.endless;
         endless == null ? void 0 : endless.sync(world2);
         if (endless == null ? void 0 : endless.advanceCloudSea(world2)) {
@@ -3301,9 +3329,9 @@
               world2.arenaCloud.y = p.y - PLATFORM_OFFSET - LAND_BASE;
             }
           }
-        } else if (flipArena && ((_e = p.flip) == null ? void 0 : _e.direction) === -1 && p.y <= world2.camera) {
+        } else if (flipArena && ((_k = p.flip) == null ? void 0 : _k.direction) === -1 && p.y <= world2.camera) {
           rescueFromCeiling(world2);
-        } else if (p.y > world2.camera + VIEW + (((_f = p.flip) == null ? void 0 : _f.direction) === -1 && !flipArena ? 0 : DEATH_MARGIN)) {
+        } else if (p.y > world2.camera + VIEW + (((_l = p.flip) == null ? void 0 : _l.direction) === -1 && !flipArena ? 0 : DEATH_MARGIN)) {
           if (fighting && (p.state === "fall" || p.state === "hurt" || flipArena) || world2.modifiers.consumeCatcher()) {
             rescueFromFall(world2);
           } else enterDeath(world2);
@@ -3312,11 +3340,11 @@
       if (arena && world2.player.state !== "dead") {
         if (entering) {
           if (arena.frames === ENTRY_FRAME) {
-            (_g = arena.boss) != null ? _g : arena.boss = new arena.create(world2.difficulty);
+            (_m = arena.boss) != null ? _m : arena.boss = new arena.create(world2.difficulty);
             if (world2.session.bossHp !== null) arena.boss.hp = Math.min(world2.session.bossHp, arena.boss.maxHp);
             arena.phase = "fight";
             arena.frames = 0;
-            if (arena.boss.id === "flip_beast") {
+            if (arena.boss.id === "flip_beast" || arena.boss.id === "ring_beast") {
               world2.camera = world2.previousCamera = world2.cameraTop;
               for (const obj of world2.objects) if (obj.param === MARKER.goal) obj.consumed = true;
             }
@@ -3331,11 +3359,11 @@
           arena.frames++;
           arena.boss.step(world2, true);
         } else {
-          (_h = arena.boss) == null ? void 0 : _h.step(world2, false);
+          (_n = arena.boss) == null ? void 0 : _n.step(world2, false);
         }
       }
     }
-    if (p.state !== "dead") (_i = p.flip) == null ? void 0 : _i.advance(world2.tick);
+    if (p.state !== "dead") (_o = p.flip) == null ? void 0 : _o.advance(world2.tick);
     advanceCurseShots(world2);
     if (finishing && ++world2.finishFrames === FINISH_FRAMES) {
       world2.result = "clear";
@@ -3801,11 +3829,11 @@
           if (bgm.src) bgm.stop();
         }
         if (!musicEnabled || !foreground) return;
-        if (next !== "morning" && next !== "weather" && next !== "flip") {
+        if (next !== "morning" && next !== "weather" && next !== "flip" && next !== "portal") {
           if (!await loadBgmPackage()) return;
         }
         if (track !== next || !musicEnabled || !foreground) return;
-        const directory = next === "morning" ? "audio" : next === "weather" ? "subpkg_side1" : next === "flip" ? "subpkg_side2" : "subpkg_bgm";
+        const directory = next === "morning" ? "audio" : next === "weather" ? "subpkg_side1" : next === "flip" ? "subpkg_side2" : next === "portal" ? "subpkg_side3" : "subpkg_bgm";
         const src = `${directory}/bgm_${next}.mp3`;
         const changed = bgm.src !== src;
         if (changed) bgm.src = src;
@@ -3880,9 +3908,17 @@
   // minigame/src/platform/side1.ts
   var SIDE1_ROOT = "subpkg_side1";
   var SIDE2_ROOT = "subpkg_side2";
+  var SIDE3_ROOT = "subpkg_side3";
+  var sideRoot = (chapter) => chapter === 3 ? SIDE3_ROOT : chapter === 2 ? SIDE2_ROOT : SIDE1_ROOT;
+  function loadSide3Module() {
+    const load = typeof __require === "function" ? __require : void 0;
+    const mod = load == null ? void 0 : load(`./${SIDE3_ROOT}/side3.js`);
+    if (!mod || typeof mod.version !== "number") throw new Error("\u5916\u4F20 3 \u6A21\u5757\u52A0\u8F7D\u5931\u8D25");
+    return mod;
+  }
   function readLevels(chapter) {
     const ids = sideStageIds(chapter);
-    const root = chapter === 2 ? SIDE2_ROOT : SIDE1_ROOT;
+    const root = sideRoot(chapter);
     const raw = platform.getFileSystemManager().readFileSync(`${root}/levels.json`, "utf8");
     const data = JSON.parse(raw);
     if (data.version !== 1 || !Array.isArray(data.levels) || data.levels.length !== ids.length) return null;
@@ -3940,6 +3976,8 @@
   var SIDE_PROGRESS_KEY = "sideProgress.v1";
   var SIDE_UNLOCK_KEY = "sideUnlocked";
   var SIDE2_UNLOCK_KEY = "side2Unlocked";
+  var SIDE3_UNLOCK_KEY = "side3Unlocked";
+  var SIDE_UNLOCK_KEYS = { 1: SIDE_UNLOCK_KEY, 2: SIDE2_UNLOCK_KEY, 3: SIDE3_UNLOCK_KEY };
   function loadSideProgress(chapter = 1) {
     try {
       return restoreSideProgress(platform.getStorageSync(SIDE_PROGRESS_KEY), chapter);
@@ -3958,7 +3996,7 @@
   }
   function loadSideUnlocked(chapter = 1) {
     try {
-      return platform.getStorageSync(chapter === 2 ? SIDE2_UNLOCK_KEY : SIDE_UNLOCK_KEY) === true;
+      return platform.getStorageSync(SIDE_UNLOCK_KEYS[chapter]) === true;
     } catch {
       return false;
     }
@@ -4009,6 +4047,7 @@
       else if ("items" in purchase) platform.setStorageSync(SHOP_ITEMS_KEY, purchase.items);
       else if ("sideUnlocked" in purchase) platform.setStorageSync(SIDE_UNLOCK_KEY, true);
       else if ("side2Unlocked" in purchase) platform.setStorageSync(SIDE2_UNLOCK_KEY, true);
+      else if ("side3Unlocked" in purchase) platform.setStorageSync(SIDE3_UNLOCK_KEY, true);
       else platform.setStorageSync(UNLOCKED_CHARACTERS_KEY, purchase.unlockedCharacters);
       return true;
     } catch (error) {
@@ -7212,11 +7251,41 @@
       });
       return this.flipLoad;
     }
+    loadSide3(timeout) {
+      var _a6;
+      (_a6 = this.portalLoad) != null ? _a6 : this.portalLoad = Promise.resolve().then(async () => {
+        const fs = platform.getFileSystemManager();
+        const atlas = JSON.parse(fs.readFileSync(`${SIDE3_ROOT}/atlas_boss_ring_beast.json`, "utf8"));
+        if (![
+          "boss_ring_beast_idle",
+          "boss_ring_beast_attack",
+          "boss_ring_beast_hurt",
+          "boss_ring_beast_defeat",
+          "boss_shot_ring_0",
+          "ui_side3_boss_hp_track",
+          "ui_side3_boss_hp_icon",
+          "ui_side3_boss_hp_fill"
+        ].every((frame2) => {
+          var _a7, _b6;
+          return (_b6 = (_a7 = atlas.frames) == null ? void 0 : _a7[frame2]) == null ? void 0 : _b6.rect;
+        })) throw new Error("\u4F20\u9001\u95E8\u56FE\u96C6\u4E0D\u5B8C\u6574");
+        await Promise.all([
+          this.loadAtlases(SIDE3_ROOT, [atlas], timeout),
+          image(`${SIDE3_ROOT}/bg_portal_sky.jpg`, timeout).then((bg) => {
+            this.backgrounds.set("portal", bg);
+          })
+        ]);
+      }).catch((error) => {
+        this.portalLoad = void 0;
+        throw error;
+      });
+      return this.portalLoad;
+    }
     background(ctx2, name, x, y, w, h) {
       ctx2.drawImage(this.backgrounds.get(name), x, y, w, h);
     }
     sideStoryImage(chapter = 1) {
-      return this.backgrounds.get(chapter === 2 ? "flip" : "weatherStorm");
+      return this.backgrounds.get(chapter === 3 ? "portal" : chapter === 2 ? "flip" : "weatherStorm");
     }
     cover(ctx2, name, width, height) {
       const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
@@ -7345,6 +7414,7 @@
         return action === "intro" ? "body_idle" : "body_attack";
       case "gloom_cloud":
       case "flip_beast":
+      case "ring_beast":
       case "thunder_cloud":
         return action;
       case "bubble_whale":
@@ -7454,7 +7524,7 @@
     const x = DESIGN_WIDTH / 2;
     const y = 140;
     const scale = 0.76;
-    const prefix = boss.id === "flip_beast" ? "ui_side2_boss_hp" : "ui_boss_hp";
+    const prefix = boss.id === "flip_beast" ? "ui_side2_boss_hp" : boss.id === "ring_beast" ? "ui_side3_boss_hp" : "ui_boss_hp";
     art2.sprite(ctx2, `${prefix}_track`, x, y, 410 * scale, 125 * scale, boss.flashing);
     art2.sprite(ctx2, `${prefix}_icon`, x - 195 * scale, y, 61 * scale, 45 * scale, boss.flashing);
     if (boss.hp === 0) return;
@@ -7476,6 +7546,7 @@
     gloom_cloud: [60, 0],
     thunder_cloud: [60, 0],
     flip_beast: [120, 0],
+    ring_beast: [120, 0],
     bubble_whale: [120, 0],
     hourglass_camel: [60, 0],
     storm_king: [240, 50]
@@ -8399,7 +8470,7 @@
       return;
     }
     if (sideStage !== void 0) {
-      art2.cover(ctx2, weatherSky(sideStage), width, height);
+      art2.cover(ctx2, world2.sideMod ? "portal" : weatherSky(sideStage), width, height);
       drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
       return;
     }
@@ -8412,7 +8483,7 @@
     drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
   }
   function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y, options = {}) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w;
     const camera = tween(world2.previousCamera, world2.camera, alpha);
     const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = options.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
     const p = world2.player;
@@ -8430,6 +8501,7 @@
       drawObject(ctx2, art2, obj, camera, alpha, p.state === "rise", world2.tick, void 0, world2.weather, direction === -1);
     }
     (_g = art2.fx2) == null ? void 0 : _g.behind(ctx2, world2, camera, alpha);
+    (_i = (_h = world2.sideMod) == null ? void 0 : _h.drawBehind) == null ? void 0 : _i.call(_h, ctx2, art2, world2, camera, alpha);
     if (options.flipHint) {
       const x2 = options.flipHint.x * SX2, y2 = (options.flipHint.y - camera) * SY2;
       if (y2 > 112 && y2 < DESIGN_HEIGHT - 44) {
@@ -8437,10 +8509,10 @@
         text(ctx2, "\u8E29\u4E0A\u53BB\uFF0C\u4E16\u754C\u5C31\u5012\u8FC7\u6765", x2, y2, 24);
       }
     }
-    const boss = (_h = world2.arena) == null ? void 0 : _h.boss;
+    const boss = (_j = world2.arena) == null ? void 0 : _j.boss;
     if (boss) {
       drawBoss(ctx2, art2, boss, camera, alpha);
-      (_i = art2.fx1) == null ? void 0 : _i.bossDraw(ctx2, world2, camera, alpha);
+      (_k = art2.fx1) == null ? void 0 : _k.bossDraw(ctx2, world2, camera, alpha);
       for (const minion of boss.minions) {
         if (minion) drawObject(ctx2, art2, minion, camera, alpha, false, world2.tick, `boss_${boss.id}_minion`);
       }
@@ -8458,7 +8530,7 @@
     const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
     const currentY = p.landed ? p.y - landingOffset : p.y;
     const y = (tween(previousY, currentY, alpha) - camera) * SY2;
-    const trail = (_j = art2.appearance) == null ? void 0 : _j.trail;
+    const trail = (_l = art2.appearance) == null ? void 0 : _l.trail;
     if (trail && !hidePlayer && !p.landed && p.state !== "standing" && p.state !== "dead" && p.state !== "hurt") {
       drawJumpTrail(ctx2, trail, x, y - 18 * direction, (p.x - p.px) * SX2, (p.y - p.py) * SY2, world2.tick + alpha);
     }
@@ -8479,21 +8551,22 @@
       top: y - PLAYER_SPRITE_BOUNDS.height,
       bottom: y
     } : null;
-    drawCloudSea(ctx2, world2, camera, alpha, (_k = options.cloudFlash) != null ? _k : 0, (_l = options.hudBottom) != null ? _l : 76, (_m = endlessHud == null ? void 0 : endlessHud.cards) != null ? _m : null);
-    if (world2.weather) (_n = art2.fx1) == null ? void 0 : _n.flash(ctx2, world2.weather);
+    drawCloudSea(ctx2, world2, camera, alpha, (_m = options.cloudFlash) != null ? _m : 0, (_n = options.hudBottom) != null ? _n : 76, (_o = endlessHud == null ? void 0 : endlessHud.cards) != null ? _o : null);
+    if (world2.weather) (_p = art2.fx1) == null ? void 0 : _p.flash(ctx2, world2.weather);
     if (lightningFlash) {
       ctx2.fillStyle = "#fffae38c";
       ctx2.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
     }
-    (_o = art2.fx2) == null ? void 0 : _o.front(ctx2, world2, alpha, x, y);
+    (_q = art2.fx2) == null ? void 0 : _q.front(ctx2, world2, alpha, x, y);
+    (_s = (_r = world2.sideMod) == null ? void 0 : _r.drawFront) == null ? void 0 : _s.call(_r, ctx2, art2, world2, camera, alpha);
     hud(ctx2, art2, world2, camera, hudRightY, endlessHud, bounds);
     drawEndlessWarnings(ctx2, world2);
-    if (boss instanceof FlipBeast && ((_p = world2.arena) == null ? void 0 : _p.phase) === "fight" && !boss.exited) {
+    if (boss instanceof FlipBeast && ((_t = world2.arena) == null ? void 0 : _t.phase) === "fight" && !boss.exited) {
       if (boss.flipWarning) text(ctx2, "\u91CD\u529B\u5373\u5C06\u7FFB\u8F6C", DESIGN_WIDTH / 2, 804, 35);
       if (boss.pulseWarning) text(ctx2, "\u91CD\u529B\u8109\u51B2\u5373\u5C06\u5230\u6765", DESIGN_WIDTH / 2, 852, 30);
-      else if (((_r = (_q = p.flip) == null ? void 0 : _q.gravityScale) != null ? _r : 1) > 1) text(ctx2, "\u91CD\u529B \xD72", DESIGN_WIDTH / 2, 852, 30);
+      else if (((_v = (_u = p.flip) == null ? void 0 : _u.gravityScale) != null ? _v : 1) > 1) text(ctx2, "\u91CD\u529B \xD72", DESIGN_WIDTH / 2, 852, 30);
     }
-    if (boss && ((_s = world2.arena) == null ? void 0 : _s.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
+    if (boss && ((_w = world2.arena) == null ? void 0 : _w.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
     return {
       x,
       y,
@@ -10607,11 +10680,13 @@
   // minigame/src/scenes/side1.ts
   var SIDE_CHAPTERS = [
     { chapter: 1, title: "\u5916\u4F20 1 \xB7 \u5929\u6C14", unlockHint: "\u901A\u5173 2-3 \u89E3\u9501" },
-    { chapter: 2, title: "\u5916\u4F20 2 \xB7 \u91CD\u529B\u7FFB\u8F6C", unlockHint: "\u901A\u5173 4-3 \u89E3\u9501" }
+    { chapter: 2, title: "\u5916\u4F20 2 \xB7 \u91CD\u529B\u7FFB\u8F6C", unlockHint: "\u901A\u5173 4-3 \u89E3\u9501" },
+    { chapter: 3, title: "\u5916\u4F20 3 \xB7 \u4F20\u9001\u95E8", unlockHint: "\u901A\u5173 6-3 \u89E3\u9501" }
   ];
   var LABELS = {
     1: ["\u96E8", "\u70C8\u65E5", "\u98CE\u4E0E\u96F7", "\u96F7\u96E8\u4E91"],
-    2: ["\u7FFB\u8F6C\u4E91", "\u5F39\u7C27\u4E0E\u6D88\u5931\u4E91", "\u523A\u4E91\u8FF7\u5F84", "\u7FFB\u4E91\u517D"]
+    2: ["\u7FFB\u8F6C\u4E91", "\u5F39\u7C27\u4E0E\u6D88\u5931\u4E91", "\u523A\u4E91\u8FF7\u5F84", "\u7FFB\u4E91\u517D"],
+    3: ["\u4F20\u9001\u95E8", "\u8DE8\u5C4F\u4F20\u9001", "\u79FB\u52A8\u5165\u53E3", "\u95E8\u73AF\u517D"]
   };
   var BACK4 = { x: 250, y: 778, w: 268, h: 74 };
   var BUY = { x: 164, y: 506, w: 440, h: 90 };
@@ -10660,12 +10735,13 @@
     ctx2.fillStyle = "rgba(23,28,68,0.50)";
     ctx2.fillRect(-1e3, -1e3, 2768, 3024);
     art2.panel(ctx2, 56, 176, 656, 706);
-    text(ctx2, chapter === 2 ? "\u5916\u4F20 2 \xB7 \u91CD\u529B\u7FFB\u8F6C" : "\u5916\u4F20 \xB7 \u5929\u6C14", 384, 231, 43);
+    const meta = SIDE_CHAPTERS[chapter - 1];
+    text(ctx2, chapter === 1 ? "\u5916\u4F20 \xB7 \u5929\u6C14" : meta.title, 384, 231, 43);
     art2.panel(ctx2, BACK4.x, BACK4.y, BACK4.w, BACK4.h, "ui_btn_secondary");
     text(ctx2, "\u8FD4\u56DE\u5916\u4F20", 384, 815, 30);
     if (!unlocked) {
       art2.sprite(ctx2, "ui_lock", 384, 362, 82);
-      text(ctx2, chapter === 2 ? "\u901A\u5173 4-3 \u89E3\u9501" : "\u901A\u5173 2-3 \u89E3\u9501", 384, 455, 32);
+      text(ctx2, meta.unlockHint, 384, 455, 32);
       art2.panel(ctx2, BUY.x, BUY.y, BUY.w, BUY.h, balance >= SIDE1_UNLOCK_PRICE ? "ui_btn_primary" : "ui_btn_secondary");
       text(ctx2, `${SIDE1_UNLOCK_PRICE} \u661F\u661F\u7ACB\u5373\u89E3\u9501`, 384, 551, 32);
       art2.sprite(ctx2, "medal_0", 308, 636, 38);
@@ -10697,8 +10773,8 @@
   var _a, _b;
   var devBuild = ((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion) === "develop" || devKeyboard;
   var progress = loadProgress();
-  var sideProgress = { 1: loadSideProgress(), 2: loadSideProgress(2) };
-  var sideUnlocked = { 1: loadSideUnlocked(), 2: loadSideUnlocked(2) };
+  var sideProgress = { 1: loadSideProgress(), 2: loadSideProgress(2), 3: loadSideProgress(3) };
+  var sideUnlocked = { 1: loadSideUnlocked(), 2: loadSideUnlocked(2), 3: loadSideUnlocked(3) };
   var sideHub = false;
   var sideMenu = null;
   var sideNotice = null;
@@ -10941,11 +11017,10 @@
     return view;
   }
   function sideAccess(chapter) {
-    if (selection.unlockAll) return true;
-    return (chapter === 2 ? canEnterSide2 : canEnterSide1)(progress, sideUnlocked[chapter]);
+    return selection.unlockAll || canEnterSide(chapter, progress, sideUnlocked[chapter]);
   }
   async function startSideLevel(id, chapter) {
-    var _a6, _b6;
+    var _a6, _b6, _c, _d, _e;
     if (!sideAccess(chapter) || !sideStageOpen(chapter, id)) return;
     const token = ++loadToken;
     sideHub = false;
@@ -10960,7 +11035,9 @@
       const selected = (_a6 = await loadSideLevels(LOAD_ABORT_MS, chapter)) == null ? void 0 : _a6.find((entry) => entry.id === id);
       if (token !== loadToken) return;
       if (!selected) throw new Error("\u5916\u4F20\u5173\u5361\u52A0\u8F7D\u5931\u8D25");
-      if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
+      const side3Mod = chapter === 3 ? loadSide3Module() : null;
+      if (chapter === 3) await art.loadSide3(LOAD_ABORT_MS);
+      else if (chapter === 2) await art.loadSide2(LOAD_ABORT_MS);
       else await art.loadSide1(LOAD_ABORT_MS);
       if (token !== loadToken) return;
       sideLevel = { ...selected, chapter };
@@ -10972,15 +11049,16 @@
       }) : createWorld(
         selected.rows,
         void 0,
-        selected.kind === "boss" ? "thunder_cloud" : null,
+        chapter === 3 ? (_d = (_c = side3Mod == null ? void 0 : side3Mod.bossClass) == null ? void 0 : _c.call(side3Mod, selected)) != null ? _d : null : chapter === 1 && selected.kind === "boss" ? "thunder_cloud" : null,
         character,
         levelSession,
         selected.weather
       );
+      (_e = side3Mod == null ? void 0 : side3Mod.attach) == null ? void 0 : _e.call(side3Mod, world, selected);
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;
-      void audio.setMusic(chapter === 2 ? "flip" : "weather");
+      void audio.setMusic(chapter === 3 ? "portal" : chapter === 2 ? "flip" : "weather");
       if (visible) audio.play("jump");
     } catch (error) {
       if (token !== loadToken) return;
@@ -11312,7 +11390,7 @@
       sideMenu = null;
       sideHub = true;
     } else if (action === "buy") {
-      const purchase = (chapter === 2 ? buySide2 : buySide1)(purchaseWallet(), unlocked);
+      const purchase = buySide(chapter, purchaseWallet(), unlocked);
       if (!purchase) sideNotice = "\u661F\u661F\u4F59\u989D\u4E0D\u8DB3";
       else if (!saveShopPurchase(starWallet, purchase)) sideNotice = "\u89E3\u9501\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5";
       else {
@@ -11620,7 +11698,7 @@
         drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
       }
     } else {
-      art.cover(context, active === "clear" && sideLevel ? sideLevel.chapter === 2 ? "flip" : weatherSky(sideLevel.stage) : active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
+      art.cover(context, active === "clear" && sideLevel ? sideLevel.chapter === 3 ? "portal" : sideLevel.chapter === 2 ? "flip" : weatherSky(sideLevel.stage) : active === "clear" || active === "endlessResult" ? tone : "title", windowWidth, windowHeight);
     }
     if (stage && powerHint && overlays.glow) drawPowerGlow(context, powerHint, stage.player.invincible, windowWidth, windowHeight);
     if (active === "paused" || active === "clear" || active === "gameover" || active === "endlessResult" || active === "perkChoice") {
