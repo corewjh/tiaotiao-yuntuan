@@ -112,6 +112,8 @@ export interface WorldMod {
   stepBefore?(world: World): void;
   stepCamera?(world: World): boolean;
   stepAfter?(world: World): void;
+  /** Override the fall boundary. Undefined retains the default bottom-edge rule. */
+  isOutOfView?(world: Readonly<World>): boolean | undefined;
   onReset?(world: World): void;
   // Presentation hooks, called by render/renderer.ts in this order (M3.3b: lets side packages own their drawing).
   /** Side-stage sky overlay drawn after the background; return true when it replaced the default tint. */

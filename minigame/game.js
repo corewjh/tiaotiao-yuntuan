@@ -2889,7 +2889,7 @@
     (_j = (_i = world2.sideMod) == null ? void 0 : _i.onReset) == null ? void 0 : _j.call(_i, world2);
   }
   function stepWorld(world2, input) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q;
     world2.sounds.length = 0;
     if (isWorldFrozen(world2)) return;
     if (world2.settlement) {
@@ -3004,7 +3004,7 @@
           }
         } else if (flipArena && ((_k = p.flip) == null ? void 0 : _k.direction) === -1 && p.y <= world2.camera) {
           rescueFromCeiling(world2);
-        } else if (p.y > world2.camera + VIEW + (((_l = p.flip) == null ? void 0 : _l.direction) === -1 && !flipArena ? 0 : DEATH_MARGIN)) {
+        } else if ((_n = (_m = (_l = world2.sideMod) == null ? void 0 : _l.isOutOfView) == null ? void 0 : _m.call(_l, world2)) != null ? _n : p.y > world2.camera + VIEW + DEATH_MARGIN) {
           if (fighting && (p.state === "fall" || p.state === "hurt" || flipArena) || world2.modifiers.consumeCatcher()) {
             rescueFromFall(world2);
           } else enterDeath(world2);
@@ -3013,7 +3013,7 @@
       if (arena && world2.player.state !== "dead") {
         if (entering) {
           if (arena.frames === ENTRY_FRAME) {
-            (_m = arena.boss) != null ? _m : arena.boss = new arena.create(world2.difficulty);
+            (_o = arena.boss) != null ? _o : arena.boss = new arena.create(world2.difficulty);
             if (world2.session.bossHp !== null) arena.boss.hp = Math.min(world2.session.bossHp, arena.boss.maxHp);
             arena.phase = "fight";
             arena.frames = 0;
@@ -3032,11 +3032,11 @@
           arena.frames++;
           arena.boss.step(world2, true);
         } else {
-          (_n = arena.boss) == null ? void 0 : _n.step(world2, false);
+          (_p = arena.boss) == null ? void 0 : _p.step(world2, false);
         }
       }
     }
-    if (p.state !== "dead") (_o = p.flip) == null ? void 0 : _o.advance(world2.tick);
+    if (p.state !== "dead") (_q = p.flip) == null ? void 0 : _q.advance(world2.tick);
     advanceCurseShots(world2);
     if (finishing && ++world2.finishFrames === FINISH_FRAMES) {
       world2.result = "clear";

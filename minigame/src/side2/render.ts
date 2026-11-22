@@ -4,6 +4,7 @@ import type { Side2Hooks } from "../fx/side2.ts";
 import { FlipBeast } from "./flipBeast.ts";
 
 const W = 768;
+const H = 1024;
 const INK = "#171c44"; // render/renderer.ts text() colour
 
 function text(ctx: CanvasRenderingContext2D, label: string, x: number, y: number, size: number) {
@@ -27,6 +28,21 @@ export function flipHooks(world: Readonly<World>, fx: () => Side2Hooks | undefin
     },
     drawFront(ctx, _art, _world, _camera, alpha, playerX, playerY) {
       fx()?.front(ctx, world, alpha, playerX, playerY);
+      if (world.player.flip?.direction === -1 && world.player.state !== "dead" && playerY > H) {
+        const x = Math.max(13, Math.min(W - 13, playerX));
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x - 11, H - 22);
+        ctx.lineTo(x + 11, H - 22);
+        ctx.lineTo(x, H - 8);
+        ctx.closePath();
+        ctx.fillStyle = "#ecedff";
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 3;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     },
     drawHud(ctx) {
       const boss = world.arena?.boss;

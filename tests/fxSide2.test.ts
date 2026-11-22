@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FLIP, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
+import { FLIP, MARKER, OBJECT } from "../minigame/src/core/constants.ts";
 import { createObject } from "../minigame/src/core/objects.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { World } from "../minigame/src/core/types.ts";
@@ -137,7 +137,8 @@ test("M3.2b-2: a revive or gravity reset clears every effect at once", () => {
   // A real death: the player and objects are rebuilt and gravity is reset.
   const oldPlayer = world.player;
   world.arena = null;
-  world.player.y = world.camera + VIEW + 200;
+  world.player.y = world.camera + 2;
+  world.player.vy = -7;
   world.player.state = "fall";
   for (let i = 0; i < 80 && world.player === oldPlayer; i++) { world.tick++; stepWorld(world, NO_INPUT); }
   assert.notEqual(world.player, oldPlayer);

@@ -7,7 +7,7 @@ import { objectBox } from "../../minigame/src/core/objects.ts";
 import { playerBox } from "../../minigame/src/core/player.ts";
 import { seededRandom } from "../../minigame/src/core/seededRandom.ts";
 import { NO_INPUT } from "../../minigame/src/core/types.ts";
-import type { World } from "../../minigame/src/core/types.ts";
+import type { InputSnapshot, World } from "../../minigame/src/core/types.ts";
 import { createFlipWorld, stepWorld } from "../../minigame/src/core/world.ts";
 import { applyOverlay, designLevelStars } from "./design_extra_stars.ts";
 import type { ReachLevel, ReachReport, StarReach } from "./star_reach.ts";
@@ -57,6 +57,66 @@ const RECIPES: Readonly<Partial<Record<number, ClimbRecipe>>> = {
     flipCenters: [[66, 68], [24, 27], [58, 60], [101, 103]], step: 37,
     offsets: [20, 22, 9, -12, -22, -9], gapWidth: 47, gapStep: [30, 38] },
 };
+
+interface InvertedRoute {
+  input: string;
+  recoverAt: number;
+  jumpOn: number;
+}
+
+// One action per logic frame, from each flip into inverted gravity until gravity returns to normal.
+// N = release, L/R = hold, l/r = tap, J = double jump. On recovery the camera has cut off the first
+// cloud; recoverAt selects the next reachable cloud (zero based), jumpOn the frame of the double jump.
+const INVERTED_ROUTES: Readonly<Partial<Record<number, readonly InvertedRoute[]>>> = {
+  201: [
+    { recoverAt: 1, jumpOn: 0, input:
+      "NNNNLNLNNNNNNNNNNNNNNNNNRRNRNRNNNLNNNNJNNNNNRLNNNNNN" +
+      "NNNRNNRNNNNNNNNNNlNNrNNRNRJLNRLRNRLNNNNNNNNNNNNNNLrN" +
+      "LNrNNrRLNLNLN" },
+    { recoverAt: 1, jumpOn: 0, input:
+      "NNNNLNLNNNNNNNNNNNNNNNNNRNNNNNNNNNLNNNNNNNNNRNNRNNNN" +
+      "NNNNNNNNLLNNNNNNNNNNNRNNNNNNNNNNNNNNNLNNNNNNNNNNRNNR" +
+      "NNNNLNNNRNLNrNNRNLNNNNNNNNNNNNNNRNRRLNrNNRNRNNrNN" },
+  ],
+  202: [
+    { recoverAt: 2, jumpOn: 0, input:
+      "NNNNNNNNJNNRNRNNNNNNNNNNNNNNNNNNNLNNNNNLNNNNNNNNNNNN" +
+      "NNNNNNNNNNNNNRNNNRNNNNNNNLNLNNNNNNNNRNNRNNRRrNNNNLNl" +
+      "LNLlNNN" },
+    { recoverAt: 1, jumpOn: 0, input:
+      "NRNRRNRNRNNNNNNNNNNLNNLNNLNNNNRNNNNRRNRNNNNNNNNNNNLN" +
+      "NNLNNNNNNNNNNNNNNLNNNNNNNNNNNNNRNNNNNRNRRrNNNNNNLNLN" +
+      "LllN" },
+  ],
+  203: [
+    { recoverAt: 1, jumpOn: 0, input:
+      "NRNRRNNNNNNNNNNNNNNNNNNLNLLNNNNLNNLNRNNNNNNNNNNNNNNN" +
+      "NNLNLNLNNLNrNNNNRNRrlrR" },
+    { recoverAt: 1, jumpOn: 0, input:
+      "LNNNLNNNNNNNNNNNNNNNNNNRNRRNRNNNNRRNNNNNNNNNNNNNLNNN" +
+      "LNNNNNNRNRNNNNNNNNNNNNNNNNLNNNNNNNRNNNNNNNNNNNNNNLNN" +
+      "LNNNNNNRNNNNNNNNNNNNNNNNNNNNNNLNNNNNNRNNNNNNNNNNNNNN" +
+      "NNNLNNLNNLLNNrNNRNRNRNRN" },
+  ],
+  204: [
+    { recoverAt: 1, jumpOn: 1, input:
+      "NNLNNNLNLNNNNNNNNNNNRNNNRNNNNNNNNNNNNNNNNNNNNNNNNNNN" +
+      "NNNNNNNNNLNLLNLNlrRNRNRNRNN" },
+    { recoverAt: 1, jumpOn: 0, input:
+      "NNRNNLLNLNNNNNNNNNNNNNNRRNNNRNNNNNNNRNNRRNNNNNNNNNNN" +
+      "NNLNLNNNNLNNNNNNRNRlRJNNNNLNNLLNNNNNNNNNNNNNNNNNNLNL" +
+      "lRRJNNNNRNNNRNNrNNNlLNLNLNLNN" },
+  ],
+};
+
+const ROUTE_INPUTS = {
+  N: NO_INPUT,
+  L: { ...NO_INPUT, heldL: true },
+  R: { ...NO_INPUT, heldR: true },
+  l: { ...NO_INPUT, pressL: true },
+  r: { ...NO_INPUT, pressR: true },
+  J: { ...NO_INPUT, pressJump: "M" },
+} as const satisfies Record<string, InputSnapshot>;
 
 const between = (random: () => number, [low, high]: Range) => low + Math.floor(random() * (high - low + 1));
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
@@ -192,32 +252,43 @@ function proposeStars(world: World, proposals: Map<string, number[]>, direction:
 
 export function auditClimb(level: ReachLevel, plan: ClimbPlan, proposals = new Map<string, number[]>()) {
   const world = createFlipWorld(level.rows, { random: () => 0.5 });
+  const routes = INVERTED_ROUTES[level.id];
+  if (routes?.length !== plan.inverted.length) throw new Error(`Stage ${level.id}: missing inverted route inputs`);
   const stars: StarReach[] = level.rows.flatMap(([x, y, type], row) => type === OBJECT.medal ? [{ x, y, row, modes: [] }] : []);
   const pickups = new Map(stars.map(star => [`${star.x},${star.y}`, star]));
   const platforms: number[] = [];
   const medals = world.objects.filter(obj => obj.type === OBJECT.medal);
-  let leg = 0, target = 0, gap = 0, returnedFromExit = false;
-  let minBottomClearance = Infinity, flips = 0;
+  let leg = 0, target = 0, invertedFrame = 0, normalFrame = 0;
+  let minBottomClearance = Infinity, minTopClearance = Infinity, flips = 0;
+  const cameraBounces = routes.map(() => 0);
   let lastX: number = MID;
   for (let frame = 0; frame < 2000 && world.result === "playing"; frame++) {
     const p = world.player;
     const direction = p.flip!.direction;
     const climb = plan.normal[leg];
-    const inverse = plan.inverted[leg];
-    if (direction === -1 && inverse) {
-      while (gap < inverse.gaps.length && p.y < inverse.gaps[gap].y - CLOUD.height) gap++;
-      lastX = returnedFromExit ? plan.normal[leg + 1][0].x : (inverse.gaps[gap] ?? inverse.exit).x;
+    let input: InputSnapshot;
+    if (direction === -1) {
+      const symbol = routes[leg]?.input[invertedFrame++] as keyof typeof ROUTE_INPUTS;
+      const action = ROUTE_INPUTS[symbol];
+      if (!action) throw new Error(`Stage ${level.id}, frame ${frame + 1}: inverted route ended before gravity changed`);
+      input = action;
     } else {
-      lastX = (climb?.[target] ?? inverse?.gaps[0])?.x ?? lastX;
+      lastX = (climb?.[target] ?? plan.inverted[leg]?.gaps[0])?.x ?? lastX;
+      input = normalFrame++ === routes[leg - 1]?.jumpOn ? ROUTE_INPUTS.J : steer(world, lastX);
     }
     const camera = world.camera;
     const remainingMedals = medals.filter(obj => !obj.consumed);
-    stepWorld(world, steer(world, lastX));
+    stepWorld(world, input);
     const now = p.flip!.direction;
+    if (direction === -1) {
+      const clearance = p.y - world.camera;
+      minTopClearance = Math.min(minTopClearance, clearance);
+      if (clearance < 0) throw new Error(`Stage ${level.id}, frame ${frame + 1}: inverted top clearance ${clearance.toFixed(2)} (x ${p.x}, y ${p.y}, camera ${world.camera.toFixed(2)})`);
+      if (p.landed && world.camera < camera) cameraBounces[leg]++;
+    }
     if (direction === -1 || now === -1) {
       const clearance = world.camera + VIEW - p.y - playerBox(p).height;
       minBottomClearance = Math.min(minBottomClearance, clearance);
-      if (clearance < 0) throw new Error(`Stage ${level.id}, frame ${frame + 1}: inverted bottom clearance ${clearance.toFixed(2)} (player ${p.y}, camera ${world.camera.toFixed(2)})`);
     }
     if (p.state === "dead") throw new Error(`Stage ${level.id}: route died at tick ${world.tick}, x=${p.x}, y=${p.y}`);
     for (const star of remainingMedals) {
@@ -231,15 +302,14 @@ export function auditClimb(level: ReachLevel, plan: ClimbPlan, proposals = new M
         && (type === OBJECT.platform || type === OBJECT.flipCloud));
       if (row >= 0) platforms.push(row);
     }
-    if (p.landed && direction === -1 && inverse && p.y === inverse.exit.y + CLOUD.height - LAND_BASE - PLATFORM_OFFSET) {
-      returnedFromExit = true;
-    }
     if (direction !== now) {
       flips++;
       if (now === 1) {
+        const route = routes[leg];
+        if (invertedFrame !== route.input.length) throw new Error(`Stage ${level.id}, frame ${frame + 1}: gravity changed before inverted route ended`);
+        target = route.recoverAt;
         leg++;
-        target = gap = 0;
-        returnedFromExit = false;
+        invertedFrame = normalFrame = 0;
       }
     }
     proposeStars(world, proposals, now);
@@ -253,7 +323,7 @@ export function auditClimb(level: ReachLevel, plan: ClimbPlan, proposals = new M
   if (report.reachable !== world.medals) {
     throw new Error(`Stage ${level.id}: detected ${report.reachable} collected stars, final tally ${world.medals}`);
   }
-  return { report, minBottomClearance, flips };
+  return { report, minBottomClearance, minTopClearance, flips, cameraBounces };
 }
 
 function buildAndFill(plan: ClimbPlan) {
@@ -288,9 +358,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const plans = [1, 2, 3, 4].map(buildClimb);
   const levels: FlipStage[] = checking ? JSON.parse(readFileSync(FILE, "utf8")).levels : plans.map(buildAndFill);
   for (const [i, plan] of plans.entries()) {
-    const { report, minBottomClearance, flips } = auditClimb(levels[i], plan);
+    const { report, minBottomClearance, minTopClearance, flips, cameraBounces } = auditClimb(levels[i], plan);
     if (report.reachable < 100) throw new Error(`Stage ${report.id}: only ${report.reachable} reachable stars`);
-    process.stdout.write(`Stage ${report.id}: ${report.reachable}/${report.total} reachable stars, ${flips} flips, minimum bottom clearance ${minBottomClearance.toFixed(2)}.\n`);
+    process.stdout.write(`Stage ${report.id}: ${report.reachable}/${report.total} reachable stars, ${flips} flips, camera bounces ${cameraBounces.join("/")}, minimum inverted clearance top ${minTopClearance.toFixed(2)}, bottom ${minBottomClearance.toFixed(2)}.\n`);
   }
   for (const [index, stage] of levels.entries()) {
     for (const other of levels.slice(index + 1)) {

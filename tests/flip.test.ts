@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { collide, enterDeath } from "../minigame/src/core/collide.ts";
-import { DEATH_MARGIN, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
+import { CAMERA_LINE, DEATH_MARGIN, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
 import { advanceObject, createObject, objectBox } from "../minigame/src/core/objects.ts";
 import { canDoubleJump, stepPlayer } from "../minigame/src/core/player.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
@@ -142,21 +142,67 @@ test("inverted spikes hurt from above, scatter stars, and kill when no stars are
   }
 });
 
-test("the camera follows an inverted fall up and a bounce through its bottom edge is fatal", () => {
+test("the camera stays still during an inverted fall and a bounce below the bottom edge returns safely", () => {
   const world = createFlipWorld(rows);
   const p = world.player;
   p.flip!.toggle();
-  p.y = 450;
+  p.y = world.camera + 20;
   p.vy = -7;
   p.state = "fall";
   stepWorld(world, NO_INPUT);
-  assert.ok(world.camera < world.previousCamera);
+  assert.equal(world.camera, world.previousCamera);
   const camera = world.camera;
   p.state = "rise";
   p.y = camera + VIEW - 2;
   p.vy = 9;
   stepWorld(world, NO_INPUT);
   assert.equal(world.camera, camera);
+  assert.notEqual(p.state, "dead");
+  assert.ok(p.y > camera + VIEW);
+  for (let frame = 0; frame < 30 && p.y > camera + VIEW; frame++) {
+    stepWorld(world, NO_INPUT);
+    assert.notEqual(p.state, "dead");
+  }
+  assert.ok(p.y <= camera + VIEW);
+});
+
+test("falling past the camera top under inverted gravity is fatal", () => {
+  const world = createFlipWorld(rows);
+  const p = world.player;
+  p.flip!.toggle();
+  p.y = world.camera + 2;
+  p.vy = -7;
+  p.state = "fall";
+  stepWorld(world, NO_INPUT);
+  assert.ok(p.y < world.camera);
+  assert.equal(p.state, "dead");
+});
+
+test("hitting a cloud underside raises the inverted camera to the mirrored follow line", () => {
+  const world = createFlipWorld(rows);
+  const p = world.player;
+  const cloud = world.objects[1];
+  const camera = world.camera;
+  p.flip!.toggle();
+  p.y = cloud.y + objectBox(cloud.type).height + 4;
+  p.vy = -7;
+  p.state = "fall";
+  stepWorld(world, NO_INPUT);
+  assert.equal(p.landed, true);
+  assert.equal(p.vy, 9);
+  assert.ok(world.camera < camera);
+  assert.equal(world.camera, p.y - VIEW * (1 - CAMERA_LINE));
+});
+
+test("falling through the normal-gravity bottom boundary after a flip is still fatal", () => {
+  const world = createFlipWorld(rows);
+  const p = world.player;
+  p.flip!.toggle();
+  p.flip!.toggle();
+  p.y = world.camera + VIEW + DEATH_MARGIN - 1;
+  p.vy = 7;
+  p.state = "fall";
+  stepWorld(world, NO_INPUT);
   assert.equal(p.state, "dead");
 });
 

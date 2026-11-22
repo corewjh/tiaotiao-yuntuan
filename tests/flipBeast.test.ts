@@ -198,9 +198,10 @@ test("the arena fixes the camera and its mirrored ceiling cloud bounces at 9 wit
   assert.equal(p.vy, -9);
 });
 
-test("the approach to stage 204 reaches the arena with 100 stars and positive inverted bottom clearance", () => {
-  const { report, minBottomClearance } = auditClimb(stage, buildClimb(4));
+test("the approach to stage 204 reaches the arena with 100 stars and stays below the inverted top edge", () => {
+  const { report, minTopClearance, cameraBounces } = auditClimb(stage, buildClimb(4));
   assert.equal(report.reachable, 100);
-  assert.ok(report.goalReachable && minBottomClearance > 0);
+  assert.ok(report.goalReachable && minTopClearance >= 0);
+  assert.ok(cameraBounces.every(count => count >= 2));
   assert.ok(stage.rows.some(row => row[3] === MARKER.upperCheckpoint));
 });

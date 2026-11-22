@@ -20,6 +20,7 @@ import { createWeather } from "./weatherHook.ts";
 import type { BossId } from "./boss/animation.ts";
 import { BOSS_EXIT_FRAMES, createArena, ENTRY_CAMERA_STEP, ENTRY_FRAME, resetArena } from "./boss/arena.ts";
 import type { BossClass } from "./boss/arena.ts";
+import { flipClimbView } from "../side2/climbView.ts";
 
 function playerAtMarker(objects: World["objects"], marker: number, character: CharacterId) {
   const platform = objects.find(obj => obj.type === OBJECT.platform && obj.param === marker);
@@ -76,6 +77,7 @@ export function createFlipWorld(rows: LevelRows, options: {
 } = {}): World {
   const world = createWorld(rows, options.random, options.boss, options.character, options.session);
   world.player.flip = new GravityFlip();
+  world.sideMod = flipClimbView;
   return world;
 }
 
@@ -271,7 +273,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
         }
       } else if (flipArena && p.flip?.direction === -1 && p.y <= world.camera) {
         rescueFromCeiling(world);
-      } else if (p.y > world.camera + VIEW + (p.flip?.direction === -1 && !flipArena ? 0 : DEATH_MARGIN)) {
+      } else if (world.sideMod?.isOutOfView?.(world) ?? p.y > world.camera + VIEW + DEATH_MARGIN) {
         if ((fighting && (p.state === "fall" || p.state === "hurt" || flipArena)) || world.modifiers.consumeCatcher()) {
           rescueFromFall(world);
         } else enterDeath(world);
