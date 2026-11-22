@@ -79,6 +79,7 @@ test("weather Boss uses the skippable story banner before the fight and between 
     await flush();
     click(384, 640);
     click(140, 838);
+    click(384, 333);
     click(384, 681);
     await flush();
     frames(40);

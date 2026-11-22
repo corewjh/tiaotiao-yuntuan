@@ -65,7 +65,7 @@ import { ENTRANCE, pageSlide, panelPop, resultTapBlocked, selectEntrance } from 
 import { clearFxGradients } from "./render/celebration.ts";
 import { drawShop, shopActionAt } from "./scenes/shop.ts";
 import type { ShopView } from "./scenes/shop.ts";
-import { drawSideMenu, sideActionAt } from "./scenes/side1.ts";
+import { drawSideHub, drawSideMenu, sideActionAt, sideHubActionAt } from "./scenes/side1.ts";
 
 configureSharing();
 const canvas = platform.createCanvas();
@@ -80,6 +80,7 @@ const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "dev
 const progress = loadProgress();
 const sideProgress = { 1: loadSideProgress(), 2: loadSideProgress(2) };
 const sideUnlocked = { 1: loadSideUnlocked(), 2: loadSideUnlocked(2) };
+let sideHub = false;
 let sideMenu: SideChapter | null = null;
 let sideNotice: string | null = null;
 let sideLevel: (SideLevel & { chapter: SideChapter }) | null = null;
@@ -246,6 +247,7 @@ async function startLevel(id: number, entry: "enter" | "retry") {
   const selected = LEVELS.find(entry => entry.id === id);
   if (!selected || (!progress[id].unlocked && !selection.unlockAll)) return;
   sideLevel = null;
+  sideHub = false;
   sideMenu = null;
   world = null;
   powerHint = null;
@@ -291,6 +293,7 @@ function sideAccess(chapter: SideChapter) {
 async function startSideLevel(id: number, chapter: SideChapter) {
   if (!sideAccess(chapter) || !sideProgress[chapter][id].unlocked) return;
   const token = ++loadToken;
+  sideHub = false;
   sideMenu = chapter;
   world = sideLevel = null;
   powerHint = null;
@@ -468,6 +471,7 @@ async function openLevelSelect(showFinalRequirements: boolean) {
   endlessEntryOpen = false;
   shopView = null;
   sideLevel = null;
+  sideHub = false;
   sideNotice = null;
   world = null;
   levelSession = null;
@@ -566,6 +570,7 @@ function choose(action: Action) {
     world = null;
     levelSession = null;
     sideLevel = null;
+    sideHub = false;
     sideMenu = null;
     void preloadStoryPackage();
     void audio.setMusic("title");
@@ -612,8 +617,8 @@ function chooseStage(action: SelectAction) {
     openEndlessEntry();
   } else if (action === "shop") {
     shopView = { tab: "cosmetics", page: 0 };
-  } else if (action === "side1" || action === "side2") {
-    sideMenu = action === "side2" ? 2 : 1;
+  } else if (action === "side") {
+    sideHub = true;
     sideNotice = null;
   } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
     selection.showFinalRequirements = true;
@@ -630,6 +635,19 @@ function purchaseWallet() {
   return walletOnDay(starWallet, localWalletDay());
 }
 
+function touchSideHub(x: number, y: number) {
+  const action = sideHubActionAt(x, y);
+  if (action === undefined) return;
+  if (action === "back") {
+    sideHub = false;
+  } else {
+    sideHub = false;
+    sideMenu = action;
+    sideNotice = null;
+  }
+  audio.play(action === "back" ? "ui_back" : "ui_tap");
+}
+
 function touchSide(x: number, y: number, chapter: SideChapter) {
   const unlocked = sideAccess(chapter);
   const action = sideActionAt(x, y, unlocked, chapter);
@@ -637,6 +655,7 @@ function touchSide(x: number, y: number, chapter: SideChapter) {
   sideNotice = null;
   if (action === "back") {
     sideMenu = null;
+    sideHub = true;
   } else if (action === "buy") {
     const purchase = (chapter === 2 ? buySide2 : buySide1)(purchaseWallet(), unlocked);
     if (!purchase) sideNotice = "星星余额不足";
@@ -758,6 +777,10 @@ platform.onTouchStart(({ changedTouches }) => {
     if (active === "select") {
       if (sideMenu) {
         touchSide(x / screen.scale, y / screen.scale, sideMenu);
+        return;
+      }
+      if (sideHub) {
+        touchSideHub(x / screen.scale, y / screen.scale);
         return;
       }
       if (shopView) {
@@ -950,6 +973,8 @@ function render(alpha: number) {
     const open = characterIntro.open;
     if (sideMenu) {
       drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgress[sideMenu], sideNotice, sideMenu);
+    } else if (sideHub) {
+      drawSideHub(context, art, chapter => ({ unlocked: sideAccess(chapter), progress: sideProgress[chapter] }));
     } else if (shopView) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);

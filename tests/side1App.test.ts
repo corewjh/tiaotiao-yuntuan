@@ -101,6 +101,7 @@ test("the app retries a weather download and image failure, then saves progress 
     await flush();
     click(384, 640);
     click(140, 838);
+    click(384, 333);
     frame();
     assert.ok(labels.includes("通关 2-3 解锁") && labels.includes("3500 星星立即解锁"));
     assert.equal(downloads, 0);

@@ -8794,8 +8794,7 @@
   var NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
   var BACK = { x: 252, y: 798, w: 264, h: 82 };
   var SHOP = { x: 532, y: 798, w: 174, h: 82 };
-  var SIDE1 = { ...SHOP, x: 62 };
-  var SIDE2 = { ...SIDE1, y: 894, h: 54 };
+  var SIDE = { ...SHOP, x: 62 };
   var UNLOCK = { ...BACK, y: 894, h: 54 };
   var CLOSE = { ...BACK, y: 725 };
   var INK4 = "#171c44";
@@ -8816,14 +8815,13 @@
     var _a6;
     if (selection2.showFinalRequirements) return inside2(CLOSE, x, y) ? "closeRequirements" : void 0;
     if (endlessUnlocked && inside2(ENDLESS_BUTTON, x, y)) return "endless";
-    if (inside2(SIDE2, x, y)) return "side2";
     const character = CHARACTER_IDS.find((id) => inside2(characterBox(id), x, y));
     if (character !== void 0) return { character };
     if (selection2.page > 0 && inside2(PREVIOUS, x, y)) return "previous";
     if (selection2.page < WORLDS.length - 1 && inside2(NEXT, x, y)) return "next";
     if (inside2(BACK, x, y)) return "title";
     if (inside2(SHOP, x, y)) return "shop";
-    if (inside2(SIDE1, x, y)) return "side1";
+    if (inside2(SIDE, x, y)) return "side";
     if (devBuild2 && inside2(UNLOCK, x, y)) return "unlockAll";
     return (_a6 = WORLDS[selection2.page].levels.find((_, index) => inside2(levelBox(index), x, y))) == null ? void 0 : _a6.id;
   }
@@ -8931,8 +8929,7 @@
     }
     drawButton(ctx2, art2, BACK, "\u56DE\u9996\u9875");
     drawButton(ctx2, art2, SHOP, "\u5546\u5E97");
-    drawButton(ctx2, art2, SIDE1, "\u5916\u4F20");
-    drawButton(ctx2, art2, SIDE2, "\u5916\u4F20 2");
+    drawButton(ctx2, art2, SIDE, "\u5916\u4F20");
     if (devBuild2) {
       drawButton(ctx2, art2, UNLOCK, `\u5168\u90E8\u89E3\u9501 ${unlockAll ? "\u5F00" : "\u5173"}`, unlockAll);
     }
@@ -10608,6 +10605,10 @@
   }
 
   // minigame/src/scenes/side1.ts
+  var SIDE_CHAPTERS = [
+    { chapter: 1, title: "\u5916\u4F20 1 \xB7 \u5929\u6C14", unlockHint: "\u901A\u5173 2-3 \u89E3\u9501" },
+    { chapter: 2, title: "\u5916\u4F20 2 \xB7 \u91CD\u529B\u7FFB\u8F6C", unlockHint: "\u901A\u5173 4-3 \u89E3\u9501" }
+  ];
   var LABELS = {
     1: ["\u96E8", "\u70C8\u65E5", "\u98CE\u4E0E\u96F7", "\u96F7\u96E8\u4E91"],
     2: ["\u7FFB\u8F6C\u4E91", "\u5F39\u7C27\u4E0E\u6D88\u5931\u4E91", "\u523A\u4E91\u8FF7\u5F84", "\u7FFB\u4E91\u517D"]
@@ -10617,6 +10618,38 @@
   var rowBox2 = (index) => ({ x: 98, y: 284 + 116 * index, w: 572, h: 98 });
   function inside4(x, y, box) {
     return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+  }
+  function sideHubActionAt(x, y) {
+    var _a6;
+    if (inside4(x, y, BACK4)) return "back";
+    return (_a6 = SIDE_CHAPTERS.find((_, i) => inside4(x, y, rowBox2(i)))) == null ? void 0 : _a6.chapter;
+  }
+  function drawSideHub(ctx2, art2, chapterState) {
+    ctx2.fillStyle = "rgba(23,28,68,0.50)";
+    ctx2.fillRect(-1e3, -1e3, 2768, 3024);
+    art2.panel(ctx2, 56, 176, 656, 706);
+    text(ctx2, "\u5916\u4F20", 384, 231, 43);
+    art2.panel(ctx2, BACK4.x, BACK4.y, BACK4.w, BACK4.h, "ui_btn_secondary");
+    text(ctx2, "\u8FD4\u56DE\u9009\u5173", 384, 815, 30);
+    for (const [index, meta] of SIDE_CHAPTERS.entries()) {
+      const { unlocked, progress: progress2 } = chapterState(meta.chapter);
+      const box = rowBox2(index);
+      const cy = box.y + 49;
+      art2.panel(ctx2, box.x, box.y, box.w, box.h, unlocked ? "ui_btn_primary" : "ui_btn_secondary");
+      if (!unlocked) {
+        art2.sprite(ctx2, "ui_lock", 136, cy, 32);
+        text(ctx2, meta.title, 282, cy, 28);
+        text(ctx2, meta.unlockHint, 554, cy, 24, "#495678");
+      } else {
+        const ids = sideStageIds(meta.chapter);
+        const cleared = ids.filter((id) => progress2[id].cleared).length;
+        const crowns = ids.reduce((sum, id) => sum + progress2[id].bestCrowns, 0);
+        text(ctx2, meta.title, 250, cy, 28);
+        text(ctx2, `\u5DF2\u901A ${cleared}/${ids.length}`, 464, cy, 25);
+        art2.sprite(ctx2, "ui_crown_on", 574, cy, 30);
+        text(ctx2, String(crowns), 614, cy, 25);
+      }
+    }
   }
   function sideActionAt(x, y, unlocked, chapter = 1) {
     if (inside4(x, y, BACK4)) return "back";
@@ -10629,7 +10662,7 @@
     art2.panel(ctx2, 56, 176, 656, 706);
     text(ctx2, chapter === 2 ? "\u5916\u4F20 2 \xB7 \u91CD\u529B\u7FFB\u8F6C" : "\u5916\u4F20 \xB7 \u5929\u6C14", 384, 231, 43);
     art2.panel(ctx2, BACK4.x, BACK4.y, BACK4.w, BACK4.h, "ui_btn_secondary");
-    text(ctx2, "\u8FD4\u56DE\u9009\u5173", 384, 815, 30);
+    text(ctx2, "\u8FD4\u56DE\u5916\u4F20", 384, 815, 30);
     if (!unlocked) {
       art2.sprite(ctx2, "ui_lock", 384, 362, 82);
       text(ctx2, chapter === 2 ? "\u901A\u5173 4-3 \u89E3\u9501" : "\u901A\u5173 2-3 \u89E3\u9501", 384, 455, 32);
@@ -10666,6 +10699,7 @@
   var progress = loadProgress();
   var sideProgress = { 1: loadSideProgress(), 2: loadSideProgress(2) };
   var sideUnlocked = { 1: loadSideUnlocked(), 2: loadSideUnlocked(2) };
+  var sideHub = false;
   var sideMenu = null;
   var sideNotice = null;
   var sideLevel = null;
@@ -10851,6 +10885,7 @@
     const selected = LEVELS.find((entry2) => entry2.id === id);
     if (!selected || !progress[id].unlocked && !selection.unlockAll) return;
     sideLevel = null;
+    sideHub = false;
     sideMenu = null;
     world = null;
     powerHint = null;
@@ -10900,6 +10935,7 @@
     var _a6, _b6;
     if (!sideAccess(chapter) || !sideProgress[chapter][id].unlocked) return;
     const token = ++loadToken;
+    sideHub = false;
     sideMenu = chapter;
     world = sideLevel = null;
     powerHint = null;
@@ -11082,6 +11118,7 @@
     endlessEntryOpen = false;
     shopView = null;
     sideLevel = null;
+    sideHub = false;
     sideNotice = null;
     world = null;
     levelSession = null;
@@ -11179,6 +11216,7 @@
       world = null;
       levelSession = null;
       sideLevel = null;
+      sideHub = false;
       sideMenu = null;
       void preloadStoryPackage();
       void audio.setMusic("title");
@@ -11224,8 +11262,8 @@
       openEndlessEntry();
     } else if (action === "shop") {
       shopView = { tab: "cosmetics", page: 0 };
-    } else if (action === "side1" || action === "side2") {
-      sideMenu = action === "side2" ? 2 : 1;
+    } else if (action === "side") {
+      sideHub = true;
       sideNotice = null;
     } else if (action === FINAL_LEVEL_ID && !progress[action].unlocked && !selection.unlockAll) {
       selection.showFinalRequirements = true;
@@ -11240,6 +11278,18 @@
   function purchaseWallet() {
     return walletOnDay(starWallet, localWalletDay());
   }
+  function touchSideHub(x, y) {
+    const action = sideHubActionAt(x, y);
+    if (action === void 0) return;
+    if (action === "back") {
+      sideHub = false;
+    } else {
+      sideHub = false;
+      sideMenu = action;
+      sideNotice = null;
+    }
+    audio.play(action === "back" ? "ui_back" : "ui_tap");
+  }
   function touchSide(x, y, chapter) {
     const unlocked = sideAccess(chapter);
     const action = sideActionAt(x, y, unlocked, chapter);
@@ -11247,6 +11297,7 @@
     sideNotice = null;
     if (action === "back") {
       sideMenu = null;
+      sideHub = true;
     } else if (action === "buy") {
       const purchase = (chapter === 2 ? buySide2 : buySide1)(purchaseWallet(), unlocked);
       if (!purchase) sideNotice = "\u661F\u661F\u4F59\u989D\u4E0D\u8DB3";
@@ -11380,6 +11431,10 @@
       if (active === "select") {
         if (sideMenu) {
           touchSide(x / screen.scale, y / screen.scale, sideMenu);
+          return;
+        }
+        if (sideHub) {
+          touchSideHub(x / screen.scale, y / screen.scale);
           return;
         }
         if (shopView) {
@@ -11615,6 +11670,8 @@
       const open = characterIntro.open;
       if (sideMenu) {
         drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgress[sideMenu], sideNotice, sideMenu);
+      } else if (sideHub) {
+        drawSideHub(context, art, (chapter) => ({ unlocked: sideAccess(chapter), progress: sideProgress[chapter] }));
       } else if (shopView) {
         context.fillStyle = "rgba(23,28,68,0.38)";
         context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
