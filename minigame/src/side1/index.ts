@@ -22,6 +22,10 @@ export function create(images: readonly HTMLImageElement[]): Side1Hooks {
   return fx;
 }
 
+export function dispose() {
+  fx = undefined;
+}
+
 export function bossClass(level: Side1Level): BossClass | null {
   return level.kind === "boss" ? ThunderCloud : null;
 }

@@ -6837,6 +6837,7 @@
       this.bossAtlases = /* @__PURE__ */ new Map();
       this.bossAtlasLoads = /* @__PURE__ */ new Map();
       this.sideLoads = /* @__PURE__ */ new Map();
+      this.sideResources = /* @__PURE__ */ new Map();
     }
     async load() {
       const backgroundJobs = STARTUP_BACKGROUNDS.map(async (name) => {
@@ -6980,17 +6981,50 @@
       return [...this.bossAtlases.keys()];
     }
     // M3.2b: side-package effects. The module keeps them; if the textures fail the chapter simply draws no extra effect.
-    loadFx(root, files, timeout, mod) {
+    loadFx(root, files, timeout, mod, record) {
       return Promise.all(files.map((name) => image(`${root}/${name}.png`, timeout))).then((images) => {
         var _a6;
+        if (record.disposed) {
+          for (const img of images) img.src = "";
+          return;
+        }
+        record.fxImages = images;
         (_a6 = mod.create) == null ? void 0 : _a6.call(mod, images);
       }).catch(() => void 0);
+    }
+    disposeSideRecord(record) {
+      var _a6, _b6;
+      record.disposed = true;
+      for (const key of record.frames) this.frames.delete(key);
+      for (const img of record.atlasImages) img.src = "";
+      for (const bg of record.backgrounds) this.releaseBackground(bg);
+      if (record.windImages.length) {
+        for (const img of record.windImages) img.src = "";
+        if (this.windImages === record.windImages) this.windImages = [];
+      }
+      (_b6 = (_a6 = record.mod) == null ? void 0 : _a6.dispose) == null ? void 0 : _b6.call(_a6);
+      for (const img of record.fxImages) img.src = "";
+      record.frames = [];
+      record.atlasImages = [];
+      record.backgrounds = [];
+      record.windImages = [];
+      record.fxImages = [];
     }
     /** Loads a side chapter's atlas, backgrounds and loose sprites from its package (core/sideChapters.ts). */
     loadSide(chapter, timeout, mod) {
       let load = this.sideLoads.get(chapter);
       if (load) return load;
       const { root, art: art2 } = sideChapter(chapter);
+      const record = {
+        frames: [],
+        atlasImages: [],
+        backgrounds: [],
+        windImages: [],
+        fxImages: [],
+        mod,
+        disposed: false
+      };
+      this.sideResources.set(chapter, record);
       load = Promise.resolve().then(async () => {
         var _a6;
         const fs = platform.getFileSystemManager();
@@ -7001,20 +7035,62 @@
         })) throw new Error(`\u5916\u4F20 ${chapter} \u56FE\u96C6\u4E0D\u5B8C\u6574`);
         const loose = ((_a6 = art2.looseSprites) != null ? _a6 : []).map(({ image: image2, name, frame: frame2 }) => ({ image: image2, frames: { [name]: frame2 } }));
         const wind = art2.windImages;
-        await Promise.all([
-          wind && Promise.all(wind.map((name) => image(`${root}/${name}.png`, timeout))).then((images) => {
-            this.windImages = images;
-          }),
-          ...art2.backgrounds.map(async ([key, file]) => this.backgrounds.set(key, await image(`${root}/${file}`, timeout))),
+        const [, , loadedAtlases] = await Promise.all([
+          wind ? Promise.all(wind.map((name) => image(`${root}/${name}.png`, timeout))).then((images) => {
+            record.windImages = images;
+            if (!record.disposed) this.windImages = images;
+          }) : void 0,
+          Promise.all(art2.backgrounds.map(async ([key, file]) => {
+            const bg = key;
+            const img = await image(`${root}/${file}`, timeout);
+            if (record.disposed) {
+              img.src = "";
+              return;
+            }
+            this.backgrounds.set(bg, img);
+            record.backgrounds.push(bg);
+          })),
           this.loadAtlases(root, [atlas, ...loose], timeout)
         ]);
-        if ((mod == null ? void 0 : mod.create) && art2.fxFiles) void this.loadFx(root, art2.fxFiles, timeout, mod);
+        for (const item of loadedAtlases) {
+          record.frames.push(...item.frames);
+          record.atlasImages.push(item.image);
+        }
+        if (record.disposed) {
+          this.disposeSideRecord(record);
+          return;
+        }
+        if ((mod == null ? void 0 : mod.create) && art2.fxFiles) void this.loadFx(root, art2.fxFiles, timeout, mod, record);
       }).catch((error) => {
         this.sideLoads.delete(chapter);
+        if (this.sideResources.get(chapter) === record) this.sideResources.delete(chapter);
+        this.disposeSideRecord(record);
         throw error;
       });
       this.sideLoads.set(chapter, load);
       return load;
+    }
+    releaseSide(chapter) {
+      this.sideLoads.delete(chapter);
+      const record = this.sideResources.get(chapter);
+      if (!record) return;
+      this.sideResources.delete(chapter);
+      this.disposeSideRecord(record);
+    }
+    releaseAllSides(keep) {
+      const chapters = /* @__PURE__ */ new Set([...this.sideResources.keys(), ...this.sideLoads.keys()]);
+      for (const chapter of chapters) {
+        if (chapter !== keep) this.releaseSide(chapter);
+      }
+    }
+    loadedSides() {
+      return [...this.sideResources.keys()];
+    }
+    handleMemoryWarning(keep = {}) {
+      this.clearTintCaches();
+      this.releaseUnusedTones(keep.tone);
+      this.releaseAllBosses(keep.boss);
+      this.releaseAllSides(keep.side);
     }
     loadSide1(timeout) {
       return this.loadSide(1, timeout);
@@ -10544,6 +10620,7 @@
     art.clearTintCaches();
     const bossId = selected.kind === "boss" ? BOSS_ORDER[selected.world - 1] : void 0;
     art.releaseAllBosses(bossId);
+    art.releaseAllSides();
     levelSession = new LevelSession(difficulty);
     const tone = backgroundTone(selected.background);
     if (art.hasBackground(tone)) {
@@ -10610,6 +10687,7 @@
     scene = "loading";
     art.clearTintCaches();
     art.releaseAllBosses();
+    art.releaseAllSides(chapter);
     levelSession = new LevelSession(difficulty);
     try {
       const selected = (_a6 = await loadSideLevels(LOAD_ABORT_MS, chapter)) == null ? void 0 : _a6.find((entry) => entry.id === id);
@@ -10732,6 +10810,7 @@
     world = run;
     art.clearTintCaches();
     art.releaseAllBosses();
+    art.releaseAllSides();
     void art.loadTone(backgroundTone(LEVELS[(run.endless.world - 1) * 3].background)).catch(() => {
     });
     run.paused = !visible;
@@ -10774,6 +10853,7 @@
     scene = "select";
     art.clearTintCaches();
     art.releaseAllBosses();
+    if (!sideMenu) art.releaseAllSides();
     selection.page = playedThisSession ? level.world - 1 : resumeWorldPage();
     void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {
     });
@@ -10880,6 +10960,7 @@
       scene = "title";
       art.clearTintCaches();
       art.releaseAllBosses();
+      art.releaseAllSides();
       titleTime = 0;
       world = null;
       levelSession = null;
@@ -10953,6 +11034,7 @@
     if (action === void 0) return;
     if (action === "back") {
       sideHub = false;
+      art.releaseAllSides();
     } else {
       sideHub = false;
       sideMenu = action;
@@ -10968,6 +11050,7 @@
     if (action === "back") {
       sideMenu = null;
       sideHub = true;
+      art.releaseSide(chapter);
     } else if (action === "buy") {
       const purchase = buySide(chapter, purchaseWallet(), unlocked);
       if (!purchase) sideNotice = "\u661F\u661F\u4F59\u989D\u4E0D\u8DB3";
@@ -11538,5 +11621,14 @@
     if (visible) audio.startMusic();
   });
   var _a5, _b5;
-  (_b5 = (_a5 = platform).onMemoryWarning) == null ? void 0 : _b5.call(_a5, (result) => console.warn("\u5185\u5B58\u544A\u8B66", result == null ? void 0 : result.level));
+  (_b5 = (_a5 = platform).onMemoryWarning) == null ? void 0 : _b5.call(_a5, (result) => {
+    var _a6, _b6, _c;
+    console.warn("\u5185\u5B58\u544A\u8B66", result == null ? void 0 : result.level);
+    const activeSide = (_b6 = (_a6 = sideLevel == null ? void 0 : sideLevel.chapter) != null ? _a6 : sideMenu) != null ? _b6 : void 0;
+    const inCampaignStage = !sideLevel && (scene === "playing" || scene === "clear" || scene === "gameover" || scene === "endlessResult" || victory !== null);
+    const endlessWorld = (_c = world == null ? void 0 : world.endless) == null ? void 0 : _c.world;
+    const keepTone = inCampaignStage ? backgroundTone(endlessWorld === void 0 ? level.background : LEVELS[(endlessWorld - 1) * 3].background) : scene === "select" && !sideHub && !sideMenu ? backgroundTone(LEVELS[selection.page * 3].background) : void 0;
+    const keepBoss = !sideLevel && inCampaignStage && level.kind === "boss" && !(world == null ? void 0 : world.endless) ? BOSS_ORDER[level.world - 1] : void 0;
+    art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
+  });
 })();

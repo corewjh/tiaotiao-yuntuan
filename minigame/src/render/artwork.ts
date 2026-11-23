@@ -59,6 +59,16 @@ function image(path: string, timeout = 0): Promise<HTMLImageElement> {
   });
 }
 
+interface LoadedSideResources {
+  frames: string[];
+  atlasImages: HTMLImageElement[];
+  backgrounds: Background[];
+  windImages: HTMLImageElement[];
+  fxImages: HTMLImageElement[];
+  mod?: SideModule;
+  disposed: boolean;
+}
+
 export class Artwork {
   windImages: HTMLImageElement[] = [];
   appearance: Appearance = {};
@@ -74,6 +84,7 @@ export class Artwork {
   private bossAtlases = new Map<string, { frames: string[]; image: HTMLImageElement }>();
   private bossAtlasLoads = new Map<string, Promise<void>>();
   private sideLoads = new Map<SideChapter, Promise<void>>();
+  private sideResources = new Map<SideChapter, LoadedSideResources>();
 
   async load() {
     const backgroundJobs = STARTUP_BACKGROUNDS.map(async name => {
@@ -233,9 +244,33 @@ export class Artwork {
   }
 
   // M3.2b: side-package effects. The module keeps them; if the textures fail the chapter simply draws no extra effect.
-  private loadFx(root: string, files: readonly string[], timeout: number, mod: SideModule) {
-    return Promise.all(files.map(name => image(`${root}/${name}.png`, timeout))).then(images => { mod.create?.(images); })
-      .catch(() => undefined);
+  private loadFx(root: string, files: readonly string[], timeout: number, mod: SideModule, record: LoadedSideResources) {
+    return Promise.all(files.map(name => image(`${root}/${name}.png`, timeout))).then(images => {
+      if (record.disposed) {
+        for (const img of images) img.src = "";
+        return;
+      }
+      record.fxImages = images;
+      mod.create?.(images);
+    }).catch(() => undefined);
+  }
+
+  private disposeSideRecord(record: LoadedSideResources) {
+    record.disposed = true;
+    for (const key of record.frames) this.frames.delete(key);
+    for (const img of record.atlasImages) img.src = "";
+    for (const bg of record.backgrounds) this.releaseBackground(bg);
+    if (record.windImages.length) {
+      for (const img of record.windImages) img.src = "";
+      if (this.windImages === record.windImages) this.windImages = [];
+    }
+    record.mod?.dispose?.();
+    for (const img of record.fxImages) img.src = "";
+    record.frames = [];
+    record.atlasImages = [];
+    record.backgrounds = [];
+    record.windImages = [];
+    record.fxImages = [];
   }
 
   /** Loads a side chapter's atlas, backgrounds and loose sprites from its package (core/sideChapters.ts). */
@@ -243,25 +278,85 @@ export class Artwork {
     let load = this.sideLoads.get(chapter);
     if (load) return load;
     const { root, art } = sideChapter(chapter);
+    const record: LoadedSideResources = {
+      frames: [],
+      atlasImages: [],
+      backgrounds: [],
+      windImages: [],
+      fxImages: [],
+      mod,
+      disposed: false,
+    };
+    this.sideResources.set(chapter, record);
     load = Promise.resolve().then(async () => {
       const fs = platform.getFileSystemManager();
       const atlas: Atlas = JSON.parse(fs.readFileSync(`${root}/${art.atlas}.json`, "utf8"));
       if (!art.requiredFrames.every(frame => atlas.frames?.[frame]?.rect)) throw new Error(`外传 ${chapter} 图集不完整`);
       const loose = (art.looseSprites ?? []).map(({ image, name, frame }): Atlas => ({ image, frames: { [name]: frame } }));
       const wind = art.windImages;
-      await Promise.all([
-        wind && Promise.all(wind.map(name => image(`${root}/${name}.png`, timeout))).then(images => { this.windImages = images; }),
-        ...art.backgrounds.map(async ([key, file]) => this.backgrounds.set(key as Background, await image(`${root}/${file}`, timeout))),
+      const [, , loadedAtlases] = await Promise.all([
+        wind
+          ? Promise.all(wind.map(name => image(`${root}/${name}.png`, timeout))).then(images => {
+            record.windImages = images;
+            if (!record.disposed) this.windImages = images;
+          })
+          : undefined,
+        Promise.all(art.backgrounds.map(async ([key, file]) => {
+          const bg = key as Background;
+          const img = await image(`${root}/${file}`, timeout);
+          if (record.disposed) {
+            img.src = "";
+            return;
+          }
+          this.backgrounds.set(bg, img);
+          record.backgrounds.push(bg);
+        })),
         this.loadAtlases(root, [atlas, ...loose], timeout),
       ]);
+      for (const item of loadedAtlases) {
+        record.frames.push(...item.frames);
+        record.atlasImages.push(item.image);
+      }
+      if (record.disposed) {
+        this.disposeSideRecord(record);
+        return;
+      }
       // Not awaited: effects never delay or fail the chapter.
-      if (mod?.create && art.fxFiles) void this.loadFx(root, art.fxFiles, timeout, mod);
+      if (mod?.create && art.fxFiles) void this.loadFx(root, art.fxFiles, timeout, mod, record);
     }).catch((error: unknown) => {
       this.sideLoads.delete(chapter);
+      if (this.sideResources.get(chapter) === record) this.sideResources.delete(chapter);
+      this.disposeSideRecord(record);
       throw error;
     });
     this.sideLoads.set(chapter, load);
     return load;
+  }
+
+  releaseSide(chapter: SideChapter) {
+    this.sideLoads.delete(chapter);
+    const record = this.sideResources.get(chapter);
+    if (!record) return;
+    this.sideResources.delete(chapter);
+    this.disposeSideRecord(record);
+  }
+
+  releaseAllSides(keep?: SideChapter) {
+    const chapters = new Set<SideChapter>([...this.sideResources.keys(), ...this.sideLoads.keys()]);
+    for (const chapter of chapters) {
+      if (chapter !== keep) this.releaseSide(chapter);
+    }
+  }
+
+  loadedSides(): SideChapter[] {
+    return [...this.sideResources.keys()];
+  }
+
+  handleMemoryWarning(keep: { tone?: Tone; boss?: string; side?: SideChapter } = {}) {
+    this.clearTintCaches();
+    this.releaseUnusedTones(keep.tone);
+    this.releaseAllBosses(keep.boss);
+    this.releaseAllSides(keep.side);
   }
 
   loadSide1(timeout: number) { return this.loadSide(1, timeout); }

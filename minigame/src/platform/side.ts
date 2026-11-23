@@ -29,6 +29,8 @@ export interface SideModule {
   attach?(world: World, level: SideLevel): void;
   /** Optional effects built from the chapter's `art.fxFiles` textures; failures only drop the effects. */
   create?(images: readonly HTMLImageElement[]): unknown;
+  /** Optional cleanup releasing references to effect textures created by create(). */
+  dispose?(): void;
 }
 
 export const sideRoot = (chapter: SideChapter) => sideChapter(chapter).root;

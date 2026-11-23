@@ -28,6 +28,7 @@ __export(index_exports, {
   bossClass: () => bossClass,
   create: () => create2,
   createRingBeastClass: () => createRingBeastClass,
+  dispose: () => dispose,
   drawPortalBehind: () => drawPortalBehind,
   drawPortalFront: () => drawPortalFront,
   isExitBlockedByProjectiles: () => isExitBlockedByProjectiles,
@@ -2255,6 +2256,9 @@ var fx;
 function create2(images) {
   fx = create(images);
   return fx;
+}
+function dispose() {
+  fx = void 0;
 }
 function bossClass(level) {
   if (level.kind !== "boss") return null;

@@ -24,6 +24,7 @@ __export(index_exports, {
   attach: () => attach,
   bossClass: () => bossClass,
   create: () => create2,
+  dispose: () => dispose,
   version: () => version
 });
 module.exports = __toCommonJS(index_exports);
@@ -1751,6 +1752,9 @@ var fx;
 function create2(images) {
   fx = create(images);
   return fx;
+}
+function dispose() {
+  fx = void 0;
 }
 function bossClass(level) {
   return level.kind === "boss" ? FlipBeast : null;

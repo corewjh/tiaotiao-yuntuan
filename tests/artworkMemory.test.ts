@@ -2,6 +2,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { sideChapter, sideSky } from "../minigame/src/core/sideChapters.ts";
+import type { SideModule } from "../minigame/src/platform/side.ts";
+import { computeMemoryReport, STARTUP_LIMIT_BYTES } from "../tools/memory_report.ts";
 import { canvasMock } from "./helpers/canvas.ts";
 
 interface FakeImage {
@@ -168,4 +171,92 @@ test("M2.13-D: boss package preloads without decoding images; loadBoss(id) decod
   await art.loadBoss("conch");
   assert.deepEqual(env.images.slice(beforeConch).map(img => img.history[0]), ["subpkg_boss/atlas_boss_conch.png"]);
   assert.deepEqual(art.loadedBosses(), ["conch"]);
+});
+
+test("M2.13-E: leaving a side chapter releases its atlas, backgrounds, windImages, fx textures, disposes module, and reloads cleanly", async () => {
+  resetEnv();
+  const art = new Artwork();
+  await art.load();
+
+  let createdFx: readonly HTMLImageElement[] | undefined;
+  let disposeCount = 0;
+  const fakeSideMod: SideModule = {
+    version: 1,
+    create(imgs) { createdFx = imgs; },
+    dispose() { disposeCount++; createdFx = undefined; },
+  };
+
+  const beforeSide1 = env.images.length;
+  await art.loadSide(1, 1000, fakeSideMod);
+  // Wait microtasks so non-awaited loadFx finishes creating fx1_* textures.
+  await new Promise(resolve => setTimeout(resolve, 10));
+  const side1Images = env.images.slice(beforeSide1);
+  assert.ok(side1Images.length > 10, "side 1 must decode atlas, backgrounds, loose sprite, windImages, and fx textures");
+  assert.equal(art.windImages.length, sideChapter(1).art.windImages!.length);
+  assert.equal(art.hasSprite("boss_thunder_cloud_idle"), true);
+  assert.equal(art.hasSprite("plat_thin"), true);
+  assert.equal(art.hasBackground(sideSky(1)), true);
+  assert.ok(createdFx && createdFx.length === sideChapter(1).art.fxFiles!.length);
+
+  // Leaving side 1 clears all references, calls mod.dispose(), clears image.src, and removes sideLoads entry.
+  art.releaseSide(1);
+  assert.equal(disposeCount, 1);
+  assert.equal(createdFx, undefined);
+  assert.deepEqual(art.loadedSides(), []);
+  assert.equal(art.windImages.length, 0);
+  assert.equal(art.hasSprite("boss_thunder_cloud_idle"), false);
+  assert.equal(art.hasSprite("plat_thin"), false);
+  assert.equal(art.hasBackground(sideSky(1)), false);
+  assert.ok(side1Images.every(img => img.src === ""), "every released Side 1 image must clear image.src");
+
+  // Re-entering Side 1 reloads fresh images (sideLoads entry was deleted).
+  const beforeReload = env.images.length;
+  await art.loadSide(1, 1000, fakeSideMod);
+  assert.ok(env.images.length > beforeReload, "re-entering side chapter must reload its images");
+  assert.equal(art.hasSprite("boss_thunder_cloud_idle"), true);
+  art.releaseSide(1);
+});
+
+test("M2.13-E: handleMemoryWarning clears all tint caches and releases unused tones, Bosses, and side chapters", async () => {
+  resetEnv();
+  const art = new Artwork();
+  await art.load();
+  const ctx = canvasMock();
+  art.sprite(ctx, "plat_normal", 0, 0, undefined, undefined, [10, 20, 30]);
+  art.sprite(ctx, "plat_normal", 0, 0, undefined, undefined, "gray");
+  art.sprite(ctx, "plat_normal", 0, 0, undefined, undefined, true);
+  assert.deepEqual(art.tintCacheSizes(), { highlights: 1, grays: 1, colors: 1 });
+
+  await art.loadTone("day");
+  await art.loadBoss("dandelion");
+  await art.loadSide(2, 1000);
+  assert.equal(art.hasBackground("morning"), true);
+  assert.equal(art.hasBackground("day"), true);
+  assert.deepEqual(art.loadedBosses(), ["dandelion"]);
+  assert.deepEqual(art.loadedSides(), [2]);
+
+  // Memory warning while playing a "day" stage (not Boss, not Side): clears tint caches, drops morning, dandelion, and Side 2.
+  art.handleMemoryWarning({ tone: "day" });
+  assert.deepEqual(art.tintCacheSizes(), { highlights: 0, grays: 0, colors: 0 });
+  assert.equal(art.hasBackground("title"), true);
+  assert.equal(art.hasBackground("day"), true);
+  assert.equal(art.hasBackground("morning"), false);
+  assert.deepEqual(art.loadedBosses(), []);
+  assert.deepEqual(art.loadedSides(), []);
+});
+
+test("M2.13-E: decoded image memory report stays within the 46 MiB startup cap and bounds Boss and Side peaks", () => {
+  const report = computeMemoryReport();
+  assert.ok(
+    report.startup.bytes <= STARTUP_LIMIT_BYTES,
+    `startup decoded memory ${(report.startup.bytes / 1048576).toFixed(2)} MiB exceeds 46 MiB`,
+  );
+  // Parallax atlases are 2 x 1536x2048x4 = 24 MiB (reported, not resized in M2.13).
+  assert.equal(report.parallax.bytes, 2 * 1536 * 2048 * 4);
+  // Single Boss + shared must stay strictly smaller than preloading all 8 Bosses + shared.
+  const allBossBytes = report.bossStage.shared.decodedBytes
+    + report.bossStage.bosses.reduce((sum, b) => sum + b.entry.decodedBytes, 0);
+  assert.ok(report.bossStage.maxBytes < report.normalStage.bytes + allBossBytes);
+  assert.equal(report.sides.length, 3);
+  for (const s of report.sides) assert.ok(s.chapterBytes > 0 && s.totalBytes > report.startup.bytes);
 });
