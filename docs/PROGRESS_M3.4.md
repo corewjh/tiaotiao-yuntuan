@@ -33,6 +33,17 @@
 - 主包最小钩子：`core/types.ts`（纯类型：`WorldMod` 补结算回放与停音钩子）、`platform/side.ts`（`SideAttachContext`）、`index.ts`（传入开关查询、结算回放/停音钩子，主包增量控制在 5 KB 内）。
 - 测试：新增 `tests/musicEngine.test.ts`（6 条：25 个采样体积与格式、dB 换算与 jump 替换、假 WebAudio 调度/滑音/混响/伴奏/开关、InnerAudio 6 路降级与无伴奏、ReplayScheduler 前瞻与跳过重听、`side4.attach` 落地集成）。
 - 验证：582/582 通过，typecheck / build 通过；主包 `3,431,200 B`（+3,248 B），`subpkg_side4` `137,330 B`。
-## 块 3：401 自由谱曲（待做）
+## 块 3：401 自由谱曲（已完成）
+- 关卡数据：`tools/levels/design_side4.ts` 原样复制主线 1-1（266 行，云、敌人、星星一字未改），写入 `minigame/subpkg_side4/levels.json` 的 id 401。
+- 通用和声与音高分配 `minigame/src/music/harmony.ts`：
+  - C 大调 C–G–Am–F 每 320 单位循环；每带和弦音 + 五声邻音，确保和弦音占比 ≥ 60%（目标约 72%），严格限制 fa 仅在 F 带、si 仅在 G 带。
+  - 三等分音区上移（C4–G5 → E4–A5 → G4–C6，优先级高于带内上行），同带同段内高度越高音越高，由关卡 id 做确定性种子（不用 `Math.random`）。
+  - 终点云固定发主音 C（C6）；同云连续踩沿当前和弦琶音上行并在到顶后回原音；每 3 个和弦带加厚一次（+3 dB + 高八度弱音）。
+- 通用结算回放 `minigame/src/music/replay.ts`：
+  - `buildFreeReplay`：最多记录 256 个落地音，BPM 100 映射八分/四分时值、停顿压至 ≤ 2 拍、收在主音 C、超 30 秒截留最后 30 秒并开头淡入。
+  - `drawReplayOverlay` / `replayActionAt`：结算面板上方云带滚动音符基础版，含「重听」「跳过」按钮。
+- 401 控制器 `minigame/src/side4/freePlay.ts`：接通换带伴奏（低音落根音，-9 dB）、加厚、弹簧高八度+滑音、二段跳装饰音、存档点截断与结算回放。
+- 测试：新增 `tests/side4FreePlay.test.ts`（4 条：1-1 原样复制、音高确定性/占比/fa-si/三段上移/带内单调/终点主音、同云琶音/换带根音伴奏/加厚/弹簧滑音/二段跳装饰音、回放 256 上限/BPM100/30 秒截断淡入/主音收尾/跳过重听）。
+- 验证：586/586 通过，typecheck / build 通过；主包 `3,431,200 B`（+3,248 B，本块 +0 B），`subpkg_side4` `173,283 B`。
 ## 块 4：402 茉莉花（待做）
 ## 块 5：文档与 Draft PR（待做）
