@@ -104,5 +104,14 @@
 - 403 控制器 `minigame/src/side4/ladderPlay.ts` & `index.ts`：接通同层重复发同音（不走琶音）、连跳（≤ 10 帧连续 3 次以上记八分音符）、弹簧按层飞过连奏（70 ms 间隔、落地不重复）、功能性云不着色、落地弹出唱名、存档点回退与 BPM 100 结算回放。
 - 测试：更新 `tests/side4Skeleton.test.ts` 的 401–403 断言；新增 `tests/side4Ladder.test.ts`（7 条覆盖分层、循环、三段、自动和弦、循环加厚、经过音、连跳八分、同层重复、弹簧连奏、终点、7 色与功能云不着色）。
 - 验证：601/601 通过，typecheck / build 通过；主包 `3,431,233 B`（+3,281 B，本块 +33 B），`subpkg_side4` `279,682 B`。
-## 块 10：回放面板与按钮（待做）
+## 块 10：回放面板与按钮（已完成）
+- `minigame/src/music/replay.ts`：
+  - 外框改用游戏既有 9 宫格 `art.panel(..., "ui_panel")`（`x=61, y=8, w=646, h=190`，底部 `198 < 207`，与结算面板留 9 px 间距）。
+  - 「重听」使用 `ui_btn_primary`、「跳过」使用 `ui_btn_secondary`，字体与描边沿用选关页 `drawButton` 的 `text()` 风格；按钮尺寸 `160×64`（≥ 150×64），按钮间距 `32`（≥ 24）。
+  - 文字前用 Canvas 路径绘制小图标：「重听」循环箭头、「跳过」双三角。
+  - 回放播完后隐藏「跳过」，「重听」在同行水平居中（`y=122, h=64` 不变，无布局跳动），命中区与绘制完全一致。
+  - 音符条带改为圆角（`r=14`），音符按对应音级着色，当前音放大（`r=11`）并加白色描边。
+- `minigame/src/side4/{freePlay,songPlay,ladderPlay}.ts`：将主包已传入的 `art` 透传给 `drawReplayOverlay`（主包零改动，+0 B），并为 401 回放音符补上音级颜色与唱名。
+- 测试：更新 `tests/side4FreePlay.test.ts` 的居中重听点击位置；新增 `tests/side4ReplayUi.test.ts`（2 条：验证 `ui_panel` / `ui_btn_primary` / `ui_btn_secondary`、按钮尺寸与间距、图标路径、播完居中、圆角条带与白描边当前音，以及 375×667 和 414×896（含安全区）下与结算面板星星/分数/按钮零相交）。
+- 验证：603/603 通过，typecheck / build 通过；主包 `3,431,233 B`（+3,281 B，本块 +0 B），`subpkg_side4` `283,082 B`。
 ## 块 11：文档与更新 PR #38（待做）

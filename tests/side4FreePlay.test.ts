@@ -8,7 +8,7 @@ import {
   ACCOMP_DB, ACCENT_DB, arpeggioFromPitch, buildFreeReplay, chordBandColor, chordForBand,
   CloudMusicPlayer, dbToGain, drawReplayOverlay, FREE_BAND_HEIGHT, FREE_CHORD_COLORS,
   isThickenedBand, MAX_RECORDED_NOTES, MAX_REPLAY_SEC, MAX_SAME_BAND_SEMITONES, mulberry32,
-  RelativeFreePitcher, REPLAY_BEAT_SEC, REPLAY_UI, replayActionAt, SECTION_RANGES,
+  RelativeFreePitcher, REPLAY_BEAT_SEC, REPLAY_UI, replayActionAt, replayButtonRect, SECTION_RANGES,
 } from "../minigame/src/music/index.ts";
 import type {
   MusicHost, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
@@ -379,7 +379,9 @@ test("401 replay caps at 256, maps intervals at BPM 100, clamps pauses to 2 beat
   assert.equal(mod.touchClear?.(REPLAY_UI.skipBtn.x + 10, REPLAY_UI.skipBtn.y + 10), true);
   assert.equal(mod.scheduler.playing, false);
 
-  assert.equal(mod.touchClear?.(REPLAY_UI.replayBtn.x + 10, REPLAY_UI.replayBtn.y + 10), true);
+  // After skip, replay finishes -> 「重听」 centers horizontally at replayButtonRect(false)
+  const centeredReplay = replayButtonRect(false);
+  assert.equal(mod.touchClear?.(centeredReplay.x + 10, centeredReplay.y + 10), true);
   assert.equal(mod.scheduler.playing, true);
 
   player.dispose();

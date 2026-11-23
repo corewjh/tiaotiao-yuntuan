@@ -12,7 +12,7 @@ import {
   ReplayScheduler,
 } from "../music/index.ts";
 import type {
-  BuiltReplay, CloudMusicPlayer, LadderLandOutcome, LadderMusicSnapshot, RecordedLanding,
+  BuiltReplay, CloudMusicPlayer, LadderLandOutcome, LadderMusicSnapshot, RecordedLanding, ReplayPanelArt,
 } from "../music/index.ts";
 import { extractLevelVerticalBounds } from "./freePlay.ts";
 import { SPRING_FLYOVER_STAGGER_SEC } from "./songPlay.ts";
@@ -422,9 +422,9 @@ export function createLadderPlayMod(
       scheduler.step(elapsedMs);
     },
 
-    drawClear(ctx: CanvasRenderingContext2D) {
+    drawClear(ctx: CanvasRenderingContext2D, art?: unknown) {
       if (!builtReplay) return;
-      drawReplayOverlay(ctx, scheduler, builtReplay, isMusicEnabled());
+      drawReplayOverlay(ctx, scheduler, builtReplay, isMusicEnabled(), art as ReplayPanelArt | undefined);
     },
 
     touchClear(x: number, y: number): boolean {

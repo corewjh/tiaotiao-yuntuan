@@ -7,7 +7,7 @@ import {
   pickAvoidanceChordTone, pickRepeatChordTone, replaceLandingJump, replayActionAt,
   ReplayScheduler, resolveChordVoicing, songNoteGain,
 } from "../music/index.ts";
-import type { CloudMusicPlayer, MusicHost, SongReplayResult, SongScoreData } from "../music/index.ts";
+import type { CloudMusicPlayer, MusicHost, ReplayPanelArt, SongReplayResult, SongScoreData } from "../music/index.ts";
 
 const SIDE4_ROOT = "subpkg_side4";
 const DESIGN_WIDTH = 768;
@@ -343,9 +343,9 @@ export function createSongPlayMod(
       scheduler.step(elapsedMs);
     },
 
-    drawClear(ctx: CanvasRenderingContext2D) {
+    drawClear(ctx: CanvasRenderingContext2D, art?: unknown) {
       if (!builtReplay) return;
-      drawReplayOverlay(ctx, scheduler, builtReplay, isMusicEnabled());
+      drawReplayOverlay(ctx, scheduler, builtReplay, isMusicEnabled(), art as ReplayPanelArt | undefined);
     },
 
     touchClear(x: number, y: number): boolean {

@@ -3,12 +3,12 @@ import { MARKER, OBJECT, VIEW } from "../core/constants.ts";
 import type { StageObject, World, WorldMod } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
 import {
-  ACCOMP_DB, bandIndexForY, buildFreeReplay, chordBandColor, chordForBand, drawReplayOverlay,
-  isThickenedBand, MAX_RECORDED_NOTES, ornamentMidiForChord, RelativeFreePitcher,
+  ACCOMP_DB, bandIndexForY, buildFreeReplay, chordBandColor, chordForBand, colorForLadderNote,
+  drawReplayOverlay, isThickenedBand, MAX_RECORDED_NOTES, ornamentMidiForChord, RelativeFreePitcher,
   replaceLandingJump, replayActionAt, ReplayScheduler, thickeningLayer,
 } from "../music/index.ts";
 import type {
-  BuiltReplay, CloudMusicPlayer, RecordedLanding, RelativePitchSnapshot,
+  BuiltReplay, CloudMusicPlayer, RecordedLanding, RelativePitchSnapshot, ReplayPanelArt,
 } from "../music/index.ts";
 
 const DESIGN_WIDTH = 768;
@@ -146,7 +146,14 @@ export function createFreePlayMod(
 
         lastPitchMidi = playMidi;
         if (recorded.length >= MAX_RECORDED_NOTES) recorded.shift();
-        recorded.push({ tick: w.tick, midi: playMidi, db: layer.melodyDb, chord: bandChord });
+        recorded.push({
+          tick: w.tick,
+          midi: playMidi,
+          db: layer.melodyDb,
+          chord: bandChord,
+          label: outcome.solfege,
+          color: colorForLadderNote(playMidi).hex,
+        });
       } else {
         currentBand = outcome.bandIndex;
         lastPitchMidi = outcome.midi;
@@ -239,9 +246,9 @@ export function createFreePlayMod(
       scheduler.step(elapsedMs);
     },
 
-    drawClear(ctx: CanvasRenderingContext2D) {
+    drawClear(ctx: CanvasRenderingContext2D, art?: unknown) {
       if (!builtReplay) return;
-      drawReplayOverlay(ctx, scheduler, builtReplay, isMusicEnabled());
+      drawReplayOverlay(ctx, scheduler, builtReplay, isMusicEnabled(), art as ReplayPanelArt | undefined);
     },
 
     touchClear(x: number, y: number): boolean {
