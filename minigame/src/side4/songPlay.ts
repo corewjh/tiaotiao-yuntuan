@@ -1,4 +1,4 @@
-// M3.4 §3–4: Level 402 authored song controller (《茉莉花》, 69 notes, pentatonic colors, progression, replay).
+// M3.4 / M3.4b: Level 402 authored song controller (69 notes, pentatonic colors, spring flyover legato, replay).
 import { MARKER, OBJECT, VIEW } from "../core/constants.ts";
 import type { StageObject, World, WorldMod } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
@@ -10,6 +10,14 @@ import {
 import type { CloudMusicPlayer, MusicHost, SongReplayResult, SongScoreData } from "../music/index.ts";
 
 const SIDE4_ROOT = "subpkg_side4";
+const DESIGN_WIDTH = 768;
+const DESIGN_HEIGHT = 1024;
+const SX = DESIGN_WIDTH / VIEW;
+const SY = DESIGN_HEIGHT / VIEW;
+const POPUP_LIFE_TICKS = 22;
+
+/** Stagger interval when multiple main-path clouds are crossed in the same logic tick (DEV_SPEC M3.4b §1). */
+export const SPRING_FLYOVER_STAGGER_SEC = 0.07;
 
 export function loadSongScore(songName: string, host?: MusicHost): SongScoreData {
   const path = `${SIDE4_ROOT}/${songName}.json`;
@@ -17,12 +25,6 @@ export function loadSongScore(songName: string, host?: MusicHost): SongScoreData
   if (!raw) throw new Error(`无法加载曲谱 ${path}`);
   return JSON.parse(raw) as SongScoreData;
 }
-
-const DESIGN_WIDTH = 768;
-const DESIGN_HEIGHT = 1024;
-const SX = DESIGN_WIDTH / VIEW;
-const SY = DESIGN_HEIGHT / VIEW;
-const POPUP_LIFE_TICKS = 22;
 
 export interface SongLevelMeta {
   readonly song?: string;
@@ -41,6 +43,7 @@ interface SolfegePopup {
 interface SongCheckpointSnapshot {
   readonly progress: number;
   readonly hit: readonly number[];
+  readonly flown: readonly number[];
   readonly skipped: readonly number[];
 }
 
@@ -62,7 +65,10 @@ export interface SongPlayController extends WorldMod {
   readonly popups: readonly SolfegePopup[];
   getProgress(): number;
   getHitIndices(): ReadonlySet<number>;
+  getFlownIndices(): ReadonlySet<number>;
+  getPlayedIndices(): Set<number>;
   getSkippedIndices(): ReadonlySet<number>;
+  isFlyoverActive(): boolean;
   getBuiltReplay(): SongReplayResult | null;
 }
 
@@ -74,10 +80,11 @@ export function createSongPlayMod(
   score: SongScoreData,
 ): SongPlayController {
   const meta = (level.side4 ?? {}) as SongLevelMeta;
+  const mainPathRows = meta.mainPathRows ?? [];
   const mainRowToNote = new Map<number, number>();
   const nonMainRows = new Set<number>(meta.nonMainRows ?? []);
-  for (let i = 0; i < (meta.mainPathRows?.length ?? 0); i++) {
-    mainRowToNote.set(meta.mainPathRows![i], i);
+  for (let i = 0; i < mainPathRows.length; i++) {
+    mainRowToNote.set(mainPathRows[i], i);
   }
 
   const objectToRowIndex = new WeakMap<StageObject, number>();
@@ -88,6 +95,7 @@ export function createSongPlayMod(
 
   let progress = -1;
   const hitIndices = new Set<number>();
+  const flownIndices = new Set<number>();
   const skippedIndices = new Set<number>();
   const checkpointSnapshots = new Map<number, SongCheckpointSnapshot>();
   const popups: SolfegePopup[] = [];
@@ -95,8 +103,25 @@ export function createSongPlayMod(
   let builtReplay: SongReplayResult | null = null;
   let repeatStep = 0;
   let nonMainStep = 0;
+  let flyoverActive = false;
+  let lastFlyoverNote: number | null = null;
+  let lastPlayedChord: string | null = null;
 
   const currentNote = () => score.notes[Math.max(0, Math.min(score.notes.length - 1, progress >= 0 ? progress : 0))];
+  const getPlayedIndices = () => new Set<number>([...hitIndices, ...flownIndices]);
+
+  const snapshotCheckpoint = (obj: StageObject) => {
+    if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
+      if (!checkpointSnapshots.has(obj.param)) {
+        checkpointSnapshots.set(obj.param, {
+          progress,
+          hit: [...hitIndices],
+          flown: [...flownIndices],
+          skipped: [...skippedIndices],
+        });
+      }
+    }
+  };
 
   const mod: SongPlayController = {
     score,
@@ -104,19 +129,26 @@ export function createSongPlayMod(
     popups,
     getProgress: () => progress,
     getHitIndices: () => hitIndices,
+    getFlownIndices: () => flownIndices,
+    getPlayedIndices,
     getSkippedIndices: () => skippedIndices,
+    isFlyoverActive: () => flyoverActive,
     getBuiltReplay: () => builtReplay,
 
     onLand(w: World, obj: StageObject) {
+      // Any landing ends the previous spring flyover state.
+      flyoverActive = false;
+
       const rowIndex = objectToRowIndex.get(obj);
       if (rowIndex === undefined) return;
       const enabled = isMusicEnabled();
 
       // Goal row
       if (obj.param === MARKER.goal) {
+        lastFlyoverNote = null;
         if (enabled) {
           replaceLandingJump(w.sounds, true);
-          player.playNote({ midi: 65, db: 0 }); // tonic F4 resolution
+          player.playNote({ midi: 65, db: 0 });
         }
         return;
       }
@@ -126,12 +158,22 @@ export function createSongPlayMod(
       if (noteIdx !== undefined) {
         const spec = score.notes[noteIdx];
         if (!spec) return;
+
+        // Landing on the exact last cloud just played by spring flyover: do not re-sound it.
+        if (noteIdx === progress && lastFlyoverNote === noteIdx) {
+          lastFlyoverNote = null;
+          if (enabled) replaceLandingJump(w.sounds, true);
+          snapshotCheckpoint(obj);
+          return;
+        }
+
+        lastFlyoverNote = null;
         const visual = colorForSongNote(spec.solfege, spec.midi);
         popups.push({ text: spec.solfege, x: obj.x + 12, y: obj.y - 4, color: visual.hex, age: 0 });
 
         if (noteIdx > progress) {
           for (let k = progress + 1; k < noteIdx; k++) {
-            if (!hitIndices.has(k)) skippedIndices.add(k);
+            if (!hitIndices.has(k) && !flownIndices.has(k)) skippedIndices.add(k);
           }
           hitIndices.add(noteIdx);
           skippedIndices.delete(noteIdx);
@@ -145,6 +187,7 @@ export function createSongPlayMod(
               player.playNote({ midi: layer.octaveDouble.midi, db: layer.octaveDouble.db });
             }
             const chord = resolveChordVoicing(spec.chord);
+            lastPlayedChord = spec.chord;
             player.playChord(chord.voicing, ACCOMP_DB);
           }
         } else if (enabled) {
@@ -155,21 +198,16 @@ export function createSongPlayMod(
           player.playNote({ midi, db: 0 });
         }
 
-        // Snapshot progress after landing on a checkpoint cloud so respawn truncates cleanly to this note.
-        if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
-          if (!checkpointSnapshots.has(obj.param)) {
-            checkpointSnapshots.set(obj.param, {
-              progress,
-              hit: [...hitIndices],
-              skipped: [...skippedIndices],
-            });
-          }
-        }
+        snapshotCheckpoint(obj);
         return;
       }
 
-      // Non-main-path cloud (neutral platform or spring): chord tone in C4-C5 avoiding ±2 semitones of melody, -9 dB.
+      // Non-main-path cloud (neutral platform or spring)
       if (nonMainRows.has(rowIndex)) {
+        lastFlyoverNote = null;
+        if (obj.type === OBJECT.spring) {
+          flyoverActive = true;
+        }
         if (enabled) {
           replaceLandingJump(w.sounds, true);
           const cur = currentNote();
@@ -179,10 +217,50 @@ export function createSongPlayMod(
       }
     },
 
-    stepAfter() {
+    stepAfter(w: World) {
       for (let i = popups.length - 1; i >= 0; i--) {
         popups[i].age++;
         if (popups[i].age >= POPUP_LIFE_TICKS) popups.splice(i, 1);
+      }
+
+      if (!flyoverActive) return;
+      if (w.player.vy >= 0 || w.player.state === "dead" || w.player.state === "hurt") {
+        flyoverActive = false;
+        return;
+      }
+
+      // Advance sequentially while player bottom (p.y) is strictly above cloud top (cloud.y).
+      let crossedThisTick = 0;
+      const enabled = isMusicEnabled();
+      while (progress + 1 < score.notes.length) {
+        const nextIdx = progress + 1;
+        const rowIdx = mainPathRows[nextIdx];
+        const cloud = rowIdx !== undefined ? w.objects[rowIdx] : undefined;
+        if (!cloud || w.player.y >= cloud.y) break;
+
+        const spec = score.notes[nextIdx];
+        progress = nextIdx;
+        flownIndices.add(nextIdx);
+        skippedIndices.delete(nextIdx);
+        lastFlyoverNote = nextIdx;
+
+        const visual = colorForSongNote(spec.solfege, spec.midi);
+        popups.push({ text: spec.solfege, x: cloud.x + 12, y: cloud.y - 4, color: visual.hex, age: 0 });
+
+        if (enabled) {
+          const delaySec = crossedThisTick * SPRING_FLYOVER_STAGGER_SEC;
+          const layer = songNoteGain(spec.thickened, spec.midi);
+          player.playNote({ midi: spec.midi, db: layer.melodyDb, delaySec });
+          if (layer.octaveDouble) {
+            player.playNote({ midi: layer.octaveDouble.midi, db: layer.octaveDouble.db, delaySec });
+          }
+          if (spec.chord !== lastPlayedChord) {
+            lastPlayedChord = spec.chord;
+            const chord = resolveChordVoicing(spec.chord);
+            player.playChord(chord.voicing, ACCOMP_DB, delaySec);
+          }
+        }
+        crossedThisTick++;
       }
     },
 
@@ -191,12 +269,17 @@ export function createSongPlayMod(
       popups.length = 0;
       repeatStep = 0;
       nonMainStep = 0;
+      flyoverActive = false;
+      lastFlyoverNote = null;
+      lastPlayedChord = null;
       hitIndices.clear();
+      flownIndices.clear();
       skippedIndices.clear();
       const snap = w.checkpoint === MARKER.start ? undefined : checkpointSnapshots.get(w.checkpoint);
       if (snap) {
         progress = snap.progress;
         for (const h of snap.hit) hitIndices.add(h);
+        for (const f of snap.flown) flownIndices.add(f);
         for (const s of snap.skipped) skippedIndices.add(s);
       } else {
         progress = -1;
@@ -214,7 +297,6 @@ export function createSongPlayMod(
         const spec = score.notes[noteIdx];
         if (!spec) return false;
         const visual = colorForSongNote(spec.solfege, spec.midi);
-        // Never draw solfege text on clouds at rest; solfege pops only on landing.
         spriteArt.sprite(ctx, "plat_normal", x, y, undefined, undefined, visual.rgb);
         return true;
       }
@@ -247,7 +329,7 @@ export function createSongPlayMod(
     },
 
     onClear() {
-      builtReplay = buildSongReplay(score, hitIndices);
+      builtReplay = buildSongReplay(score, getPlayedIndices());
       if (isMusicEnabled()) {
         scheduler.start(builtReplay.notes, builtReplay.totalSec);
       }

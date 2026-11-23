@@ -216,7 +216,7 @@ export function buildSongReplay(score: Readonly<SongScoreData>, hitIndices: Read
     totalSec,
     fadeInSec: 0,
     title: highSkip ? "原曲回放" : "你的演奏",
-    subtitle: highSkip ? `你踩了 ${hitCount}/${totalNotes} 个音` : undefined,
+    subtitle: highSkip ? `你奏出了 ${hitCount}/${totalNotes} 个音` : undefined,
     hitCount,
     totalNotes,
     skipRate,

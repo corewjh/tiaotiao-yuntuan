@@ -13,7 +13,7 @@ import type {
   MusicHost, SongScoreData, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
 } from "../minigame/src/music/index.ts";
 import type { SideLevel } from "../minigame/src/platform/side.ts";
-import { createSongPlayMod } from "../minigame/src/side4/songPlay.ts";
+import { createSongPlayMod, SPRING_FLYOVER_STAGGER_SEC } from "../minigame/src/side4/songPlay.ts";
 import type { SongLevelMeta } from "../minigame/src/side4/songPlay.ts";
 import * as side4 from "../minigame/src/side4/index.ts";
 import {
@@ -275,22 +275,23 @@ test("402 progression handles advance, skip, in-place/backtrack no-advance, non-
   assert.equal(mod.getProgress(), 2);
   assert.equal(fake.voices.length, 1);
 
-  // 5. Land on non-main-path cloud -> progress stays 2, plays avoidance tone in C4-C5 at -9 dB
-  fake.voices.length = 0;
-  landRow(nonMainRows[0]);
-  assert.equal(mod.getProgress(), 2);
-  assert.equal(fake.voices.length, 1);
-  assert.ok(fake.voices[0].midi >= 60 && fake.voices[0].midi <= 72);
-  assert.ok(Math.abs(fake.voices[0].midi - songMoli.notes[2].midi) > 2);
-  assert.ok(Math.abs(fake.voices[0].gain - dbToGain(ACCOMP_DB)) < 1e-6);
-
-  // 6. Advance to bar 2* (note 7, thickened!) -> plays +3 dB + weak high octave
+  // 5. Advance to bar 2* (note 7, thickened!) -> plays +3 dB + weak high octave
   fake.voices.length = 0;
   landRow(mainRows[7]);
   assert.equal(mod.getProgress(), 7);
   assert.equal(songMoli.notes[7].thickened, true);
   assert.ok(fake.voices.some(v => v.midi === songMoli.notes[7].midi && Math.abs(v.gain - dbToGain(ACCENT_DB)) < 1e-6));
   assert.ok(fake.voices.some(v => v.midi === songMoli.notes[7].midi + 12));
+
+  // 6. Land on neutral non-main-path cloud -> progress stays 7, plays avoidance tone in C4-C5 at -9 dB
+  const neutralNonMainRow = nonMainRows.find(idx => level402.rows[idx][2] === OBJECT.platform)!;
+  fake.voices.length = 0;
+  landRow(neutralNonMainRow);
+  assert.equal(mod.getProgress(), 7);
+  assert.equal(fake.voices.length, 1);
+  assert.ok(fake.voices[0].midi >= 60 && fake.voices[0].midi <= 72);
+  assert.ok(Math.abs(fake.voices[0].midi - songMoli.notes[7].midi) > 2);
+  assert.ok(Math.abs(fake.voices[0].gain - dbToGain(ACCOMP_DB)) < 1e-6);
 
   // 7. Land on checkpoint cloud (note 22, MARKER.checkpoint = -2), then advance to note 25, then trigger reset
   landRow(mainRows[22]);
@@ -324,11 +325,145 @@ test("402 replay uses exact 69-note score timings at BPM 100, 0 dB + reverb for 
   // BPM 100: 56 beats * 0.6s = 33.6s
   assert.ok(Math.abs(goodReplay.totalSec - 56 * 0.6) < 1e-9);
 
-  // 41/69 hit -> skip rate = 28/69 = 40.58% > 40% -> "原曲回放" + "你踩了 41/69 个音"
+  // 41/69 played -> skip rate = 28/69 = 40.58% > 40% -> "原曲回放" + "你奏出了 41/69 个音"
   const lowHits = new Set(Array.from({ length: 41 }, (_, i) => i));
   const lowReplay = buildSongReplay(songMoli, lowHits);
   assert.equal(lowReplay.title, "原曲回放");
-  assert.equal(lowReplay.subtitle, "你踩了 41/69 个音");
+  assert.equal(lowReplay.subtitle, "你奏出了 41/69 个音");
+});
+
+test("M3.4b-7: 402 spring flyover plays crossed notes sequentially, staggers same-tick crossings by 70 ms, skips re-sounding on landing, and counts as played in replay", async () => {
+  const fake = createFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  const world = createWorld(level402.rows);
+  const mod = createSongPlayMod(world, level402, player, () => true, songMoli);
+  world.sideMod = mod;
+  const mainRows = meta402.mainPathRows!;
+
+  const landRow = (rowIdx: number) => {
+    const obj = world.objects[rowIdx];
+    world.player.x = obj.x + 8;
+    world.player.y = obj.y + 1;
+    world.player.py = obj.y - 5;
+    world.player.vy = 4;
+    world.player.state = "fall";
+    stepWorld(world, NO_INPUT);
+  };
+
+  // Land on main cloud 5, then jump onto spring #1 (anchored beside main cloud 6)
+  landRow(mainRows[5]);
+  assert.equal(mod.getProgress(), 5);
+  const springRow = meta402.nonMainRows!.find(idx => level402.rows[idx][2] === OBJECT.spring)!;
+  fake.voices.length = 0;
+  fake.setTime(5.0);
+  landRow(springRow);
+  assert.equal(mod.isFlyoverActive(), true);
+
+  // Step through entire spring ascent until vy >= 0
+  const beforeApexVoices: RecordedVoice[] = [];
+  for (let t = 0; t < 30; t++) {
+    fake.setTime(5.0 + (t + 1) * 0.06);
+    const prevLen = fake.voices.length;
+    stepWorld(world, NO_INPUT);
+    beforeApexVoices.push(...fake.voices.slice(prevLen));
+    if (!mod.isFlyoverActive()) break;
+  }
+  assert.equal(mod.isFlyoverActive(), false);
+  const flown = [...mod.getFlownIndices()].sort((a, b) => a - b);
+  assert.ok(flown.length >= 2, `spring #1 should fly over >= 2 notes, got ${flown.length}`);
+  assert.equal(flown[0], 6);
+  for (let i = 1; i < flown.length; i++) {
+    assert.equal(flown[i], flown[i - 1] + 1, "flown notes must advance sequentially");
+  }
+  assert.equal(mod.getProgress(), flown.at(-1)!);
+
+  // Landing on the exact last flown cloud (j === progress) must NOT re-sound it
+  fake.voices.length = 0;
+  landRow(mainRows[mod.getProgress()]);
+  assert.equal(fake.voices.length, 0, "landing on last flown cloud must not repeat its note");
+  assert.ok(!world.sounds.includes("jump"));
+
+  // Replay counts hit + flown as played (0 dB + reverb) and uses "你奏出了 X/69 个音"
+  mod.onClear?.(world);
+  const replay = mod.getBuiltReplay()!;
+  assert.equal(replay.hitCount, 1 + flown.length);
+  assert.equal(replay.subtitle, `你奏出了 ${1 + flown.length}/69 个音`);
+  for (const idx of flown) {
+    assert.equal(replay.notes[idx].db, 0);
+    assert.equal(replay.notes[idx].reverb, true);
+  }
+
+  // Verify 70 ms stagger when 2 main-path clouds are crossed within the same single tick
+  const closeRows = [
+    [52, 240, OBJECT.platform, MARKER.start],
+    [20, 236, OBJECT.spring, 0],
+    [52, 230, OBJECT.platform, 0],
+    [52, 224, OBJECT.platform, 0],
+    [52, 128, OBJECT.platform, MARKER.goal],
+  ];
+  const closeLevel: SideLevel = {
+    id: 402, stage: 2, kind: "climb", rows: closeRows,
+    side4: { song: "song_moli", mainPathRows: [0, 2, 3], nonMainRows: [1] },
+  };
+  const w2 = createWorld(closeRows);
+  const m2 = createSongPlayMod(w2, closeLevel, player, () => true, songMoli);
+  w2.sideMod = m2;
+  // Land on start (0), then land on spring (1), then jump y above both cloud 2 (230) and cloud 3 (224) in one tick
+  w2.player.x = 60; w2.player.y = 241; w2.player.py = 235; w2.player.vy = 4; w2.player.state = "fall";
+  stepWorld(w2, NO_INPUT);
+  fake.voices.length = 0;
+  fake.setTime(10.0);
+  w2.player.x = 28; w2.player.y = 237; w2.player.py = 231; w2.player.vy = 4; w2.player.state = "fall";
+  stepWorld(w2, NO_INPUT);
+  // Spring tick: vy = -13, next step moves y from 241 to 228 -> crosses 230; force a large step crossing both 230 and 224:
+  const w3 = createWorld(closeRows);
+  const m3 = createSongPlayMod(w3, closeLevel, player, () => true, songMoli);
+  w3.sideMod = m3;
+  w3.player.x = 60; w3.player.y = 241; w3.player.py = 235; w3.player.vy = 4; w3.player.state = "fall";
+  stepWorld(w3, NO_INPUT);
+  w3.player.x = 28; w3.player.y = 237; w3.player.py = 231; w3.player.vy = 4; w3.player.state = "fall";
+  stepWorld(w3, NO_INPUT);
+  // Now flyoverActive = true and progress = 0; place feet at y=220 (above both 230 and 224) with vy < 0
+  fake.voices.length = 0;
+  fake.setTime(20.0);
+  w3.player.y = 220;
+  w3.player.vy = -10;
+  m3.stepAfter?.(w3);
+  assert.deepEqual([...m3.getFlownIndices()], [1, 2]);
+  const melodyTimes = fake.voices
+    .filter(v => Math.abs(v.gain - 1) < 1e-6)
+    .map(v => v.startTime);
+  assert.equal(melodyTimes.length, 2);
+  assert.ok(Math.abs((melodyTimes[1] - melodyTimes[0]) - SPRING_FLYOVER_STAGGER_SEC) < 1e-9,
+    `expected 70 ms stagger, got ${melodyTimes[1] - melodyTimes[0]} s`);
+
+  // Verify all 7 springs in 402 fly over >= 2 notes each
+  const springs402 = meta402.nonMainRows!.filter(idx => level402.rows[idx][2] === OBJECT.spring);
+  assert.equal(springs402.length, 7);
+  for (const sRow of springs402) {
+    const sy = level402.rows[sRow][1];
+    // Find the main-path cloud just below this spring (anchorIndex - 1)
+    let belowIdx = 0;
+    for (let i = 0; i < mainRows.length; i++) {
+      if (level402.rows[mainRows[i]][1] > sy) belowIdx = i;
+    }
+    const sw = createWorld(level402.rows);
+    const sm = createSongPlayMod(sw, level402, player, () => true, songMoli);
+    sw.sideMod = sm;
+    // Land on anchor-1 so progress = belowIdx, then bounce off spring
+    const belowObj = sw.objects[mainRows[belowIdx]];
+    sw.player.x = belowObj.x + 8; sw.player.y = belowObj.y + 1; sw.player.py = belowObj.y - 5; sw.player.vy = 4; sw.player.state = "fall";
+    stepWorld(sw, NO_INPUT);
+    const sObj = sw.objects[sRow];
+    sw.player.x = sObj.x + 8; sw.player.y = sObj.y + 1; sw.player.py = sObj.y - 5; sw.player.vy = 4; sw.player.state = "fall";
+    stepWorld(sw, NO_INPUT);
+    for (let t = 0; t < 30 && sm.isFlyoverActive(); t++) stepWorld(sw, NO_INPUT);
+    assert.ok(sm.getFlownIndices().size >= 2, `spring row ${sRow} flew over ${sm.getFlownIndices().size} notes`);
+  }
+
+  player.dispose();
 });
 
 test("M3.4b-6: regenerating moli.song.json matches song_moli.json and 402 level data byte-for-byte", () => {

@@ -871,7 +871,7 @@ function buildSongReplay(score, hitIndices) {
     totalSec,
     fadeInSec: 0,
     title: highSkip ? "\u539F\u66F2\u56DE\u653E" : "\u4F60\u7684\u6F14\u594F",
-    subtitle: highSkip ? `\u4F60\u8E29\u4E86 ${hitCount}/${totalNotes} \u4E2A\u97F3` : void 0,
+    subtitle: highSkip ? `\u4F60\u594F\u51FA\u4E86 ${hitCount}/${totalNotes} \u4E2A\u97F3` : void 0,
     hitCount,
     totalNotes,
     skipRate
@@ -1170,6 +1170,12 @@ function createFreePlayMod(world, level, player, isMusicEnabled) {
 
 // minigame/src/side4/songPlay.ts
 var SIDE4_ROOT = "subpkg_side4";
+var DESIGN_WIDTH = 768;
+var DESIGN_HEIGHT = 1024;
+var SX = DESIGN_WIDTH / VIEW;
+var SY = DESIGN_HEIGHT / VIEW;
+var POPUP_LIFE_TICKS = 22;
+var SPRING_FLYOVER_STAGGER_SEC = 0.07;
 function loadSongScore(songName, host) {
   var _a;
   const path = `${SIDE4_ROOT}/${songName}.json`;
@@ -1177,18 +1183,14 @@ function loadSongScore(songName, host) {
   if (!raw) throw new Error(`\u65E0\u6CD5\u52A0\u8F7D\u66F2\u8C31 ${path}`);
   return JSON.parse(raw);
 }
-var DESIGN_WIDTH = 768;
-var DESIGN_HEIGHT = 1024;
-var SX = DESIGN_WIDTH / VIEW;
-var SY = DESIGN_HEIGHT / VIEW;
-var POPUP_LIFE_TICKS = 22;
 function createSongPlayMod(world, level, player, isMusicEnabled, score) {
-  var _a, _b, _c, _d;
+  var _a, _b, _c;
   const meta = (_a = level.side4) != null ? _a : {};
+  const mainPathRows = (_b = meta.mainPathRows) != null ? _b : [];
   const mainRowToNote = /* @__PURE__ */ new Map();
-  const nonMainRows = new Set((_b = meta.nonMainRows) != null ? _b : []);
-  for (let i = 0; i < ((_d = (_c = meta.mainPathRows) == null ? void 0 : _c.length) != null ? _d : 0); i++) {
-    mainRowToNote.set(meta.mainPathRows[i], i);
+  const nonMainRows = new Set((_c = meta.nonMainRows) != null ? _c : []);
+  for (let i = 0; i < mainPathRows.length; i++) {
+    mainRowToNote.set(mainPathRows[i], i);
   }
   const objectToRowIndex = /* @__PURE__ */ new WeakMap();
   const syncObjectMap = (w) => {
@@ -1197,6 +1199,7 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
   syncObjectMap(world);
   let progress = -1;
   const hitIndices = /* @__PURE__ */ new Set();
+  const flownIndices = /* @__PURE__ */ new Set();
   const skippedIndices = /* @__PURE__ */ new Set();
   const checkpointSnapshots = /* @__PURE__ */ new Map();
   const popups = [];
@@ -1204,20 +1207,41 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
   let builtReplay = null;
   let repeatStep = 0;
   let nonMainStep = 0;
+  let flyoverActive = false;
+  let lastFlyoverNote = null;
+  let lastPlayedChord = null;
   const currentNote = () => score.notes[Math.max(0, Math.min(score.notes.length - 1, progress >= 0 ? progress : 0))];
+  const getPlayedIndices = () => /* @__PURE__ */ new Set([...hitIndices, ...flownIndices]);
+  const snapshotCheckpoint = (obj) => {
+    if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
+      if (!checkpointSnapshots.has(obj.param)) {
+        checkpointSnapshots.set(obj.param, {
+          progress,
+          hit: [...hitIndices],
+          flown: [...flownIndices],
+          skipped: [...skippedIndices]
+        });
+      }
+    }
+  };
   const mod = {
     score,
     scheduler,
     popups,
     getProgress: () => progress,
     getHitIndices: () => hitIndices,
+    getFlownIndices: () => flownIndices,
+    getPlayedIndices,
     getSkippedIndices: () => skippedIndices,
+    isFlyoverActive: () => flyoverActive,
     getBuiltReplay: () => builtReplay,
     onLand(w, obj) {
+      flyoverActive = false;
       const rowIndex = objectToRowIndex.get(obj);
       if (rowIndex === void 0) return;
       const enabled = isMusicEnabled();
       if (obj.param === MARKER.goal) {
+        lastFlyoverNote = null;
         if (enabled) {
           replaceLandingJump(w.sounds, true);
           player.playNote({ midi: 65, db: 0 });
@@ -1228,11 +1252,18 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
       if (noteIdx !== void 0) {
         const spec = score.notes[noteIdx];
         if (!spec) return;
+        if (noteIdx === progress && lastFlyoverNote === noteIdx) {
+          lastFlyoverNote = null;
+          if (enabled) replaceLandingJump(w.sounds, true);
+          snapshotCheckpoint(obj);
+          return;
+        }
+        lastFlyoverNote = null;
         const visual = colorForSongNote(spec.solfege, spec.midi);
         popups.push({ text: spec.solfege, x: obj.x + 12, y: obj.y - 4, color: visual.hex, age: 0 });
         if (noteIdx > progress) {
           for (let k = progress + 1; k < noteIdx; k++) {
-            if (!hitIndices.has(k)) skippedIndices.add(k);
+            if (!hitIndices.has(k) && !flownIndices.has(k)) skippedIndices.add(k);
           }
           hitIndices.add(noteIdx);
           skippedIndices.delete(noteIdx);
@@ -1245,6 +1276,7 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
               player.playNote({ midi: layer.octaveDouble.midi, db: layer.octaveDouble.db });
             }
             const chord = resolveChordVoicing(spec.chord);
+            lastPlayedChord = spec.chord;
             player.playChord(chord.voicing, ACCOMP_DB);
           }
         } else if (enabled) {
@@ -1253,18 +1285,14 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
           const midi = pickRepeatChordTone(cur.chord, repeatStep++);
           player.playNote({ midi, db: 0 });
         }
-        if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
-          if (!checkpointSnapshots.has(obj.param)) {
-            checkpointSnapshots.set(obj.param, {
-              progress,
-              hit: [...hitIndices],
-              skipped: [...skippedIndices]
-            });
-          }
-        }
+        snapshotCheckpoint(obj);
         return;
       }
       if (nonMainRows.has(rowIndex)) {
+        lastFlyoverNote = null;
+        if (obj.type === OBJECT.spring) {
+          flyoverActive = true;
+        }
         if (enabled) {
           replaceLandingJump(w.sounds, true);
           const cur = currentNote();
@@ -1273,10 +1301,44 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
         }
       }
     },
-    stepAfter() {
+    stepAfter(w) {
       for (let i = popups.length - 1; i >= 0; i--) {
         popups[i].age++;
         if (popups[i].age >= POPUP_LIFE_TICKS) popups.splice(i, 1);
+      }
+      if (!flyoverActive) return;
+      if (w.player.vy >= 0 || w.player.state === "dead" || w.player.state === "hurt") {
+        flyoverActive = false;
+        return;
+      }
+      let crossedThisTick = 0;
+      const enabled = isMusicEnabled();
+      while (progress + 1 < score.notes.length) {
+        const nextIdx = progress + 1;
+        const rowIdx = mainPathRows[nextIdx];
+        const cloud = rowIdx !== void 0 ? w.objects[rowIdx] : void 0;
+        if (!cloud || w.player.y >= cloud.y) break;
+        const spec = score.notes[nextIdx];
+        progress = nextIdx;
+        flownIndices.add(nextIdx);
+        skippedIndices.delete(nextIdx);
+        lastFlyoverNote = nextIdx;
+        const visual = colorForSongNote(spec.solfege, spec.midi);
+        popups.push({ text: spec.solfege, x: cloud.x + 12, y: cloud.y - 4, color: visual.hex, age: 0 });
+        if (enabled) {
+          const delaySec = crossedThisTick * SPRING_FLYOVER_STAGGER_SEC;
+          const layer = songNoteGain(spec.thickened, spec.midi);
+          player.playNote({ midi: spec.midi, db: layer.melodyDb, delaySec });
+          if (layer.octaveDouble) {
+            player.playNote({ midi: layer.octaveDouble.midi, db: layer.octaveDouble.db, delaySec });
+          }
+          if (spec.chord !== lastPlayedChord) {
+            lastPlayedChord = spec.chord;
+            const chord = resolveChordVoicing(spec.chord);
+            player.playChord(chord.voicing, ACCOMP_DB, delaySec);
+          }
+        }
+        crossedThisTick++;
       }
     },
     onReset(w) {
@@ -1284,12 +1346,17 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
       popups.length = 0;
       repeatStep = 0;
       nonMainStep = 0;
+      flyoverActive = false;
+      lastFlyoverNote = null;
+      lastPlayedChord = null;
       hitIndices.clear();
+      flownIndices.clear();
       skippedIndices.clear();
       const snap = w.checkpoint === MARKER.start ? void 0 : checkpointSnapshots.get(w.checkpoint);
       if (snap) {
         progress = snap.progress;
         for (const h of snap.hit) hitIndices.add(h);
+        for (const f of snap.flown) flownIndices.add(f);
         for (const s of snap.skipped) skippedIndices.add(s);
       } else {
         progress = -1;
@@ -1333,7 +1400,7 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
       ctx.restore();
     },
     onClear() {
-      builtReplay = buildSongReplay(score, hitIndices);
+      builtReplay = buildSongReplay(score, getPlayedIndices());
       if (isMusicEnabled()) {
         scheduler.start(builtReplay.notes, builtReplay.totalSec);
       }
