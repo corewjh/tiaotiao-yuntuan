@@ -11,6 +11,8 @@ import {
 import type {
   BuiltReplay, CloudMusicPlayer, ReplayPanelArt, ScheduledNoteRecord,
 } from "../music/index.ts";
+import { CloudBeatVisuals, onBeatOctaveDouble } from "./beatVisuals.ts";
+import type { CloudSpriteArt } from "./beatVisuals.ts";
 import { SPRING_FLYOVER_STAGGER_SEC } from "./songPlay.ts";
 
 export function extractLevelVerticalBounds(rows: readonly (readonly number[])[]): {
@@ -62,21 +64,10 @@ interface SlotCheckpointSnapshot {
   readonly recordedLen: number;
 }
 
-interface ArtworkSpriteLike {
-  sprite(
-    ctx: CanvasRenderingContext2D,
-    key: string,
-    x: number,
-    y: number,
-    width?: number,
-    height?: number,
-    effect?: boolean | "gray" | "wet" | readonly [number, number, number],
-  ): void;
-}
-
 export interface LadderPlayController extends WorldMod {
   readonly clock: BeatGridClock;
   readonly accompaniment: LiveAccompaniment;
+  readonly visuals: CloudBeatVisuals;
   readonly recorded: readonly ScheduledNoteRecord[];
   readonly popups: readonly SolfegePopup[];
   readonly scheduler: ReplayScheduler;
@@ -122,6 +113,7 @@ export function createLadderPlayMod(
 
   const clock = new BeatGridClock();
   const accompaniment = new LiveAccompaniment(player);
+  const visuals = new CloudBeatVisuals();
   const recorded: ScheduledNoteRecord[] = [];
   const checkpointSnapshots = new Map<number, SlotCheckpointSnapshot>();
   const popups: SolfegePopup[] = [];
@@ -157,6 +149,7 @@ export function createLadderPlayMod(
     popupX: number,
     popupY: number,
     whenSec?: number,
+    onBeat = false,
   ) => {
     const idx = landingCount++;
     const chordName = player.mode === "webaudio" && whenSec !== undefined
@@ -174,10 +167,11 @@ export function createLadderPlayMod(
       label: outcome.solfege,
       color: outcome.color.hex,
     });
-    if (outcome.octaveDouble) {
+    const doubleVoice = outcome.octaveDouble ?? onBeatOctaveDouble(outcome.midi, onBeat);
+    if (doubleVoice) {
       player.playNote({
-        midi: outcome.octaveDouble.midi,
-        db: outcome.octaveDouble.db,
+        midi: doubleVoice.midi,
+        db: doubleVoice.db,
         whenSec,
       });
     }
@@ -247,6 +241,7 @@ export function createLadderPlayMod(
   const mod: LadderPlayController = {
     clock,
     accompaniment,
+    visuals,
     recorded,
     popups,
     scheduler,
@@ -300,13 +295,16 @@ export function createLadderPlayMod(
         triggerSlotAt(obj.x + 12, obj.y - 4);
       } else {
         const now = player.currentTime;
+        const wasAnchored = clock.anchored;
+        const onBeat = wasAnchored && clock.isOnBeat(now);
         if (enabled) player.playClick(now);
         const q = clock.quantizeLanding(now);
         if (!q.dropped) {
+          if (onBeat) visuals.triggerFlash(obj, now);
           if (enabled && !accompaniment.isActive) {
             accompaniment.startProgression(SLOT_PROGRESSION, q.whenSec);
           }
-          triggerSlotAt(obj.x + 12, obj.y - 4, q.whenSec);
+          triggerSlotAt(obj.x + 12, obj.y - 4, q.whenSec, onBeat);
           if (enabled) accompaniment.pump(now);
         }
       }
@@ -391,19 +389,24 @@ export function createLadderPlayMod(
       }
       clock.reset();
       accompaniment.reset();
+      visuals.clear();
       attachRecorder();
       player.stopAll();
     },
 
+    cloudHighlight(obj: StageObject): boolean {
+      return visuals.isFlashing(obj, player.currentTime);
+    },
+
     drawCloud(ctx: CanvasRenderingContext2D, art: unknown, obj: StageObject, x: number, y: number): boolean {
-      // Only tint ordinary non-goal platforms using precomputed layerColors (visual only).
+      // Only tint ordinary non-goal platforms using precomputed layerColors (visual only), with beat breathing & flash.
       if (obj.type !== OBJECT.platform || obj.param === MARKER.goal || obj.param > 0) return false;
       const rowIndex = objectToRowIndex.get(obj);
       if (rowIndex === undefined) return false;
       const layer = rowToLayer.get(rowIndex);
       if (layer === undefined) return false;
       const rgb = layerColors[layer] ?? colorForLadderNote(60 + (layer % 12)).rgb;
-      (art as ArtworkSpriteLike).sprite(ctx, "plat_normal", x, y, undefined, undefined, rgb);
+      visuals.drawColoredCloud(ctx, art as CloudSpriteArt, obj, x, y, rgb, clock, player.currentTime);
       return true;
     },
 

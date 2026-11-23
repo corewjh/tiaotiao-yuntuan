@@ -6,17 +6,18 @@ import { isPlatform } from "../minigame/src/core/objects.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
 import {
-  ACCOMP_ARP_DB, ACCOMP_ROOT_DB, ACCENT_DB, BEAT_SEC, chordTonesInRange, CloudMusicPlayer,
-  colorForLadderNote, colorForSongNote, dbToGain, drawReplayOverlay, highestChordRootInRange,
-  OCTAVE_DOUBLE_DB, REPLAY_UI, replayActionAt, replayButtonRect, resolveChordVoicing,
-  resolveGoalSlotNote, resolveSlotNote, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, SLOT_CRESCENDO_ARP_DB,
-  SLOT_CRESCENDO_ROOT_DB, SLOT_CYCLE_LENGTH, SLOT_PROGRESSION, SLOT_SEQUENCE,
-  slotAccompanimentLevels,
+  ACCOMP_ARP_DB, ACCOMP_ROOT_DB, ACCENT_DB, BEAT_SEC, BeatGridClock, chordTonesInRange,
+  CloudMusicPlayer, colorForLadderNote, colorForSongNote, dbToGain, drawReplayOverlay,
+  highestChordRootInRange, OCTAVE_DOUBLE_DB, ON_BEAT_TOLERANCE_SEC, REPLAY_UI, replayActionAt,
+  replayButtonRect, resolveChordVoicing, resolveGoalSlotNote, resolveSlotNote, SAMPLE_MAX_MIDI,
+  SAMPLE_MIN_MIDI, SLOT_CRESCENDO_ARP_DB, SLOT_CRESCENDO_ROOT_DB, SLOT_CYCLE_LENGTH,
+  SLOT_PROGRESSION, SLOT_SEQUENCE, slotAccompanimentLevels,
 } from "../minigame/src/music/index.ts";
 import type {
   MusicHost, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
 } from "../minigame/src/music/index.ts";
 import type { SideLevel } from "../minigame/src/platform/side.ts";
+import { CLOUD_BREATH_AMPLITUDE, CLOUD_FLASH_SEC, cloudBreathScale } from "../minigame/src/side4/beatVisuals.ts";
 import { createLadderPlayMod } from "../minigame/src/side4/ladderPlay.ts";
 import type { LadderLevelMeta } from "../minigame/src/side4/ladderPlay.ts";
 import { SPRING_FLYOVER_STAGGER_SEC } from "../minigame/src/side4/songPlay.ts";
@@ -210,11 +211,14 @@ test("M3.4e Chunk 23: 401 slot advances strictly by landing count regardless of 
   };
 
   for (let i = 0; i < landingRows.length; i++) {
-    advanceTo(1.0 + i * 0.6); // 1 landing per beat = 20 beats = 5 full bars (C, Am, F, G, C)
+    // Land at t = 1.0 (anchor), then on half-beats (1.3, 1.9, 2.5, ...) so round-1 vs round-2 doubling is isolated from Chunk 24 on-beat doubling
+    const targetTime = i === 0 ? 1.0 : 1.0 + i * 0.6 - 0.3;
+    advanceTo(targetTime);
     mod.onLand!(world, world.objects[landingRows[i]]);
     mod.stepAfter!(world);
     assert.equal(mod.getLandingCount(), i + 1, "each landing must advance slot by exactly 1 regardless of layer");
   }
+  advanceTo(1.0 + 17 * 0.6); // pump through bar 4 (G) and bar 5 (C)
 
   // Verify accompaniment looped steadily C -> Am -> F -> G -> C without waiting for player
   const barChordsSeen = [0, 4, 8, 12, 16].map(b => mod.accompaniment.beatLog[b]?.chord);
@@ -419,5 +423,92 @@ test("401 retains levels.json layerColors for visual tinting only, keeps functio
   assert.ok(attachedWorld.sideMod, "side4.attach must install sideMod for 401");
   assert.equal((attachedWorld.sideMod as { layerCount?: number }).layerCount, 52);
   side4.dispose();
+  player.dispose();
+});
+
+test("M3.4e Chunk 24: cloud breathing (±3% per beat), on-beat <=150ms boundary, weak high-octave double (<=C6), 150ms white flash, and zero score/star changes (401)", async () => {
+  assert.equal(ON_BEAT_TOLERANCE_SEC, 0.15);
+  assert.equal(CLOUD_BREATH_AMPLITUDE, 0.03);
+  assert.equal(CLOUD_FLASH_SEC, 0.15);
+
+  // 1. Exact boundary checks for BeatGridClock.isOnBeat (origin = 1.0, beat 1 = 1.60)
+  const clock = new BeatGridClock();
+  assert.equal(clock.isOnBeat(1.0), false, "unanchored clock is never on-beat");
+  assert.equal(cloudBreathScale(clock, 1.0), 1, "unanchored clouds do not breathe");
+  clock.anchorAt(1.0);
+  assert.equal(clock.isOnBeat(1.6), true, "0 ms from beat 1 -> on-beat");
+  assert.equal(clock.isOnBeat(1.45), true, "-150 ms from beat 1 -> on-beat (boundary inclusive)");
+  assert.equal(clock.isOnBeat(1.75), true, "+150 ms from beat 1 -> on-beat (boundary inclusive)");
+  assert.equal(clock.isOnBeat(1.449), false, "-151 ms from beat 1 -> off-beat");
+  assert.equal(clock.isOnBeat(1.751), false, "+151 ms from beat 1 -> off-beat");
+  assert.equal(clock.isOnBeat(1.9), false, "half-beat (+300 ms) -> off-beat");
+
+  // Breathing scale peaks at 1.03 on whole beat and dips to 0.97 on half-beat
+  assert.ok(Math.abs(cloudBreathScale(clock, 1.6) - 1.03) < 1e-9);
+  assert.ok(Math.abs(cloudBreathScale(clock, 1.9) - 0.97) < 1e-9);
+  assert.ok(Math.abs(cloudBreathScale(clock, 1.75) - 1.0) < 1e-9);
+
+  // 2. End-to-end 401 landing on-beat vs off-beat: extra high-octave voice, 150 ms white flash, breathing drawCloud, zero score/star/combo change
+  const fake = createFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  const world = createWorld(level401.rows);
+  const mod = createLadderPlayMod(world, level401, player, () => true);
+  world.sideMod = mod;
+  const row0 = meta401.clouds!.find(c => c.layer === 0)!.row;
+  const row1 = meta401.clouds!.find(c => c.layer === 1)!.row;
+  const obj0 = world.objects[row0];
+  const obj1 = world.objects[row1];
+
+  // Anchor at t=1.0
+  fake.setTime(1.0);
+  mod.onLand!(world, obj0);
+
+  // Off-beat landing at t=1.30 (+300 ms from beat 0/1) -> NO extra high-octave double, NO white flash
+  fake.voices.length = 0;
+  fake.setTime(1.3);
+  const scoreBeforeOff = world.score;
+  const medalsBeforeOff = world.medals;
+  mod.onLand!(world, obj1);
+  assert.equal(mod.visuals.isFlashing(obj1, 1.3), false);
+  const offOctaves = fake.voices.filter(v => Math.abs(v.gain - dbToGain(OCTAVE_DOUBLE_DB)) < 1e-5 && v.midi >= 60);
+  assert.equal(offOctaves.length, 0, "off-beat landing in round 0 must not emit high-octave doubling");
+  assert.equal(world.score, scoreBeforeOff);
+  assert.equal(world.medals, medalsBeforeOff);
+
+  // On-beat landing at t=1.60 (0 ms from beat 1) -> emits extra high-octave double (<= C6) + 150 ms white flash, ZERO score/star/combo change
+  fake.voices.length = 0;
+  fake.setTime(1.6);
+  const scoreBeforeOn = world.score;
+  const medalsBeforeOn = world.medals;
+  const comboBeforeOn = world.combo;
+  mod.onLand!(world, obj1);
+  assert.equal(mod.visuals.isFlashing(obj1, 1.6), true, "cloud must flash white on-beat");
+  assert.equal(mod.visuals.isFlashing(obj1, 1.74), true, "flash still active within 150 ms");
+  assert.equal(world.score, scoreBeforeOn, "on-beat must not alter score");
+  assert.equal(world.medals, medalsBeforeOn, "on-beat must not award stars/medals");
+  assert.equal(world.combo, comboBeforeOn, "on-beat must not alter combo");
+
+  // Slot 2 on C chord = G4 (67) -> on-beat adds G5 (79) at OCTAVE_DOUBLE_DB (-9 dB)
+  assert.ok(fake.voices.some(v => v.midi === 67 && Math.abs(v.gain - 1) < 1e-5));
+  assert.ok(fake.voices.some(v => v.midi === 79 && Math.abs(v.gain - dbToGain(OCTAVE_DOUBLE_DB)) < 1e-5));
+
+  // Verify drawCloud applies breathing scale and white highlight pass while flashing
+  const scales: [number, number][] = [];
+  const effects: unknown[] = [];
+  const ctx = canvasMock({ scale(sx, sy) { scales.push([sx, sy]); } });
+  const art = {
+    sprite(_c: unknown, _k: string, _x: number, _y: number, _w?: number, _h?: number, eff?: unknown) {
+      effects.push(eff);
+    },
+  };
+  fake.setTime(1.6); // whole beat -> scale 1.03, flash active!
+  mod.drawCloud!(ctx, art, obj1, 100, 200);
+  assert.equal(scales.length, 1);
+  assert.ok(Math.abs(scales[0][0] - 1.03) < 1e-6);
+  assert.ok(effects.includes(true), "white highlight pass must draw while cloud flash is active");
+  assert.equal(mod.visuals.isFlashing(obj1, 1.76), false, "flash expires after 150 ms");
+
   player.dispose();
 });

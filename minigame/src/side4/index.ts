@@ -17,6 +17,9 @@ import {
   slotAccompanimentLevels, SONG_CHORDS, SONG_SKIP_THRESHOLD,
 } from "../music/index.ts";
 import type { MusicHost, SongScoreData } from "../music/index.ts";
+import {
+  CLOUD_BREATH_AMPLITUDE, CLOUD_FLASH_SEC, CloudBeatVisuals, cloudBreathScale, onBeatOctaveDouble,
+} from "./beatVisuals.ts";
 import { createLadderPlayMod, extractLevelVerticalBounds } from "./ladderPlay.ts";
 import type { LadderLevelMeta } from "./ladderPlay.ts";
 import { createSongPlayMod, loadSongScore, SPRING_FLYOVER_STAGGER_SEC } from "./songPlay.ts";
@@ -28,12 +31,13 @@ export const SAMPLE_DIR = "subpkg_side4/samples";
 export {
   ACCOMP_ARP_DB, ACCOMP_DB, ACCOMP_ROOT_DB, ACCENT_DB, BAR_BEATS, barBeatVoice, BEAT_BPM,
   BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildRecordedReplay, buildSongReplay, chordArpNotes,
-  chordTonesInRange, CLICK_DB, CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CloudMusicPlayer,
+  chordTonesInRange, CLICK_DB, CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CLOUD_BREATH_AMPLITUDE,
+  CLOUD_FLASH_SEC, CloudBeatVisuals, cloudBreathScale, CloudMusicPlayer,
   cMajorSolfege, colorForLadderNote, colorForSongNote, createLadderPlayMod, createSongPlayMod,
   createWxMusicHost, dbToGain, extractLevelVerticalBounds, FALLBACK_POOL_SIZE,
   GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC, handleAudioResume, highestChordRootInRange,
   LADDER_LAYER_MERGE_Y, LiveAccompaniment, loadSongScore, MAX_DEFER_SLOTS, midiToName, nameToMidi,
-  NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB, ON_BEAT_TOLERANCE_SEC, parseChordVoicing,
+  NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB, ON_BEAT_TOLERANCE_SEC, onBeatOctaveDouble, parseChordVoicing,
   pickAvoidanceChordTone, pickRepeatChordTone, replaceLandingJump, ReplayScheduler,
   resolveChordVoicing, resolveGoalSlotNote, resolveSample, resolveSlotNote, SAMPLE_MAX_MIDI,
   SAMPLE_MIN_MIDI, SKIPPED_NOTE_STROKE, SLOT_CRESCENDO_ARP_DB, SLOT_CRESCENDO_ROOT_DB,

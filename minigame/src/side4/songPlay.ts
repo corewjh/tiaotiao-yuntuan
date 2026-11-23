@@ -12,6 +12,8 @@ import {
 import type {
   CloudMusicPlayer, MusicHost, ReplayPanelArt, SongNoteSpec, SongReplayResult, SongScoreData,
 } from "../music/index.ts";
+import { CloudBeatVisuals, onBeatOctaveDouble } from "./beatVisuals.ts";
+import type { CloudSpriteArt } from "./beatVisuals.ts";
 
 const SIDE4_ROOT = "subpkg_side4";
 const DESIGN_WIDTH = 768;
@@ -51,22 +53,11 @@ interface SongCheckpointSnapshot {
   readonly skipped: readonly number[];
 }
 
-interface ArtworkSpriteLike {
-  sprite(
-    ctx: CanvasRenderingContext2D,
-    key: string,
-    x: number,
-    y: number,
-    width?: number,
-    height?: number,
-    effect?: boolean | "gray" | "wet" | readonly [number, number, number],
-  ): void;
-}
-
 export interface SongPlayController extends WorldMod {
   readonly score: SongScoreData;
   readonly clock: BeatGridClock;
   readonly accompaniment: LiveAccompaniment;
+  readonly visuals: CloudBeatVisuals;
   readonly scheduler: ReplayScheduler;
   readonly popups: readonly SolfegePopup[];
   getProgress(): number;
@@ -101,6 +92,7 @@ export function createSongPlayMod(
 
   const clock = new BeatGridClock();
   const accompaniment = new LiveAccompaniment(player);
+  const visuals = new CloudBeatVisuals();
   const tonicChord = score.bars[score.bars.length - 1]?.chords[0] ?? score.key;
   let tonicMidi = 65;
   try {
@@ -132,7 +124,7 @@ export function createSongPlayMod(
   const currentNote = () => score.notes[Math.max(0, Math.min(score.notes.length - 1, progress >= 0 ? progress : 0))];
   const getPlayedIndices = () => new Set<number>([...hitIndices, ...flownIndices]);
 
-  const scheduleMelodySpec = (spec: SongNoteSpec, whenSec?: number) => {
+  const scheduleMelodySpec = (spec: SongNoteSpec, whenSec?: number, onBeat = false) => {
     const visual = colorForSongNote(spec.solfege, spec.midi);
     const layer = songNoteGain(spec.thickened, spec.midi);
     player.playNote({
@@ -142,10 +134,11 @@ export function createSongPlayMod(
       label: spec.solfege,
       color: visual.hex,
     });
-    if (layer.octaveDouble) {
+    const doubleVoice = layer.octaveDouble ?? onBeatOctaveDouble(spec.midi, onBeat);
+    if (doubleVoice) {
       player.playNote({
-        midi: layer.octaveDouble.midi,
-        db: layer.octaveDouble.db,
+        midi: doubleVoice.midi,
+        db: doubleVoice.db,
         whenSec,
       });
     }
@@ -191,6 +184,7 @@ export function createSongPlayMod(
     score,
     clock,
     accompaniment,
+    visuals,
     scheduler,
     popups,
     getProgress: () => progress,
@@ -251,10 +245,13 @@ export function createSongPlayMod(
               scheduleMelodySpec(spec);
             } else {
               const now = player.currentTime;
+              const wasAnchored = clock.anchored;
+              const onBeat = wasAnchored && clock.isOnBeat(now);
               player.playClick(now);
               const q = clock.quantizeLanding(now);
               if (!q.dropped) {
-                scheduleMelodySpec(spec, q.whenSec);
+                if (onBeat) visuals.triggerFlash(obj, now);
+                scheduleMelodySpec(spec, q.whenSec, onBeat);
                 if (activeBar !== spec.bar || !accompaniment.isActive) {
                   activeBar = spec.bar;
                   accompaniment.scheduleSwitch(barChordsFor(spec.bar), q.whenSec, spec.bar);
@@ -272,10 +269,15 @@ export function createSongPlayMod(
             player.playNote({ midi, db: 0 });
           } else {
             const now = player.currentTime;
+            const wasAnchored = clock.anchored;
+            const onBeat = wasAnchored && clock.isOnBeat(now);
             player.playClick(now);
             const q = clock.quantizeLanding(now);
             if (!q.dropped) {
+              if (onBeat) visuals.triggerFlash(obj, now);
               player.playNote({ midi, db: 0, whenSec: q.whenSec });
+              const dbl = onBeatOctaveDouble(midi, onBeat);
+              if (dbl) player.playNote({ midi: dbl.midi, db: dbl.db, whenSec: q.whenSec });
               if (!accompaniment.isActive) {
                 activeBar = cur.bar;
                 accompaniment.scheduleSwitch(barChordsFor(cur.bar), q.whenSec, cur.bar);
@@ -305,10 +307,15 @@ export function createSongPlayMod(
             player.playNote({ midi, db: ACCOMP_DB });
           } else {
             const now = player.currentTime;
+            const wasAnchored = clock.anchored;
+            const onBeat = wasAnchored && clock.isOnBeat(now);
             player.playClick(now);
             const q = clock.quantizeLanding(now);
             if (!q.dropped) {
+              if (onBeat) visuals.triggerFlash(obj, now);
               player.playNote({ midi, db: ACCOMP_DB, whenSec: q.whenSec });
+              const dbl = onBeatOctaveDouble(midi, onBeat);
+              if (dbl) player.playNote({ midi: dbl.midi, db: dbl.db, whenSec: q.whenSec });
               accompaniment.pump(now);
             }
           }
@@ -413,25 +420,31 @@ export function createSongPlayMod(
       }
       clock.reset();
       accompaniment.reset();
+      visuals.clear();
       player.stopAll();
+    },
+
+    cloudHighlight(obj: StageObject): boolean {
+      return visuals.isFlashing(obj, player.currentTime);
     },
 
     drawCloud(ctx: CanvasRenderingContext2D, art: unknown, obj: StageObject, x: number, y: number): boolean {
       const rowIndex = objectToRowIndex.get(obj);
       if (rowIndex === undefined) return false;
-      const spriteArt = art as ArtworkSpriteLike;
+      const spriteArt = art as CloudSpriteArt;
+      const now = player.currentTime;
 
       const noteIdx = mainRowToNote.get(rowIndex);
       if (noteIdx !== undefined) {
         const spec = score.notes[noteIdx];
         if (!spec) return false;
         const visual = colorForSongNote(spec.solfege, spec.midi);
-        spriteArt.sprite(ctx, "plat_normal", x, y, undefined, undefined, visual.rgb);
+        visuals.drawColoredCloud(ctx, spriteArt, obj, x, y, visual.rgb, clock, now);
         return true;
       }
 
       if (nonMainRows.has(rowIndex) && obj.type === OBJECT.platform) {
-        spriteArt.sprite(ctx, "plat_normal", x, y, undefined, undefined, NEUTRAL_CLOUD_COLOR.rgb);
+        visuals.drawColoredCloud(ctx, spriteArt, obj, x, y, NEUTRAL_CLOUD_COLOR.rgb, clock, now);
         return true;
       }
 

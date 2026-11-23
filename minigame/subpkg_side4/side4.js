@@ -32,6 +32,9 @@ __export(index_exports, {
   CLICK_DB: () => CLICK_DB,
   CLICK_DURATION_SEC: () => CLICK_DURATION_SEC,
   CLICK_HIGHPASS_HZ: () => CLICK_HIGHPASS_HZ,
+  CLOUD_BREATH_AMPLITUDE: () => CLOUD_BREATH_AMPLITUDE,
+  CLOUD_FLASH_SEC: () => CLOUD_FLASH_SEC,
+  CloudBeatVisuals: () => CloudBeatVisuals,
   CloudMusicPlayer: () => CloudMusicPlayer,
   FALLBACK_POOL_SIZE: () => FALLBACK_POOL_SIZE,
   GRID_SNAP_TOLERANCE_SEC: () => GRID_SNAP_TOLERANCE_SEC,
@@ -63,6 +66,7 @@ __export(index_exports, {
   cMajorSolfege: () => cMajorSolfege,
   chordArpNotes: () => chordArpNotes,
   chordTonesInRange: () => chordTonesInRange,
+  cloudBreathScale: () => cloudBreathScale,
   colorForLadderNote: () => colorForLadderNote,
   colorForSongNote: () => colorForSongNote,
   createLadderPlayMod: () => createLadderPlayMod,
@@ -76,6 +80,7 @@ __export(index_exports, {
   loadSongScore: () => loadSongScore,
   midiToName: () => midiToName,
   nameToMidi: () => nameToMidi,
+  onBeatOctaveDouble: () => onBeatOctaveDouble,
   parseChordVoicing: () => parseChordVoicing,
   pickAvoidanceChordTone: () => pickAvoidanceChordTone,
   pickRepeatChordTone: () => pickRepeatChordTone,
@@ -1540,6 +1545,57 @@ function createWxMusicHost() {
   };
 }
 
+// minigame/src/side4/beatVisuals.ts
+var CLOUD_BREATH_AMPLITUDE = 0.03;
+var CLOUD_FLASH_SEC = 0.15;
+function cloudBreathScale(clock, nowSec) {
+  if (!clock.anchored) return 1;
+  const phase = clock.beatPhase(nowSec);
+  return 1 + CLOUD_BREATH_AMPLITUDE * Math.cos(2 * Math.PI * phase);
+}
+function onBeatOctaveDouble(midi, onBeat) {
+  if (!onBeat || midi + 12 > SAMPLE_MAX_MIDI) return null;
+  return { midi: midi + 12, db: OCTAVE_DOUBLE_DB };
+}
+var CloudBeatVisuals = class {
+  constructor() {
+    this.flashUntil = /* @__PURE__ */ new Map();
+  }
+  triggerFlash(obj, nowSec) {
+    this.flashUntil.set(obj, nowSec + CLOUD_FLASH_SEC);
+  }
+  flashStrength(obj, nowSec) {
+    const until = this.flashUntil.get(obj);
+    if (until === void 0) return 0;
+    const remaining = until - nowSec;
+    if (remaining <= 0) {
+      this.flashUntil.delete(obj);
+      return 0;
+    }
+    return Math.min(1, remaining / CLOUD_FLASH_SEC);
+  }
+  isFlashing(obj, nowSec) {
+    return this.flashStrength(obj, nowSec) > 0;
+  }
+  clear() {
+    this.flashUntil.clear();
+  }
+  /** Draws a colored cloud with beat breathing (±3% scale) and optional ~150 ms white flash overlay. */
+  drawColoredCloud(ctx, art, obj, x, y, rgb, clock, nowSec) {
+    const scale = cloudBreathScale(clock, nowSec);
+    const flash = this.flashStrength(obj, nowSec);
+    ctx.save();
+    ctx.translate(x, y);
+    if (Math.abs(scale - 1) > 1e-6) ctx.scale(scale, scale);
+    art.sprite(ctx, "plat_normal", 0, 0, void 0, void 0, rgb);
+    if (flash > 0) {
+      ctx.globalAlpha = Math.min(1, 0.85 * flash);
+      art.sprite(ctx, "plat_normal", 0, 0, void 0, void 0, true);
+    }
+    ctx.restore();
+  }
+};
+
 // minigame/src/core/constants.ts
 var VIEW = 128;
 var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
@@ -1682,6 +1738,7 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
   syncObjectMap(world);
   const clock = new BeatGridClock();
   const accompaniment = new LiveAccompaniment(player);
+  const visuals = new CloudBeatVisuals();
   const tonicChord = (_e = (_d = score.bars[score.bars.length - 1]) == null ? void 0 : _d.chords[0]) != null ? _e : score.key;
   let tonicMidi = 65;
   try {
@@ -1711,7 +1768,8 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
   let lastFlyoverNote = null;
   const currentNote = () => score.notes[Math.max(0, Math.min(score.notes.length - 1, progress >= 0 ? progress : 0))];
   const getPlayedIndices = () => /* @__PURE__ */ new Set([...hitIndices, ...flownIndices]);
-  const scheduleMelodySpec = (spec, whenSec) => {
+  const scheduleMelodySpec = (spec, whenSec, onBeat = false) => {
+    var _a2;
     const visual = colorForSongNote(spec.solfege, spec.midi);
     const layer = songNoteGain(spec.thickened, spec.midi);
     player.playNote({
@@ -1721,10 +1779,11 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
       label: spec.solfege,
       color: visual.hex
     });
-    if (layer.octaveDouble) {
+    const doubleVoice = (_a2 = layer.octaveDouble) != null ? _a2 : onBeatOctaveDouble(spec.midi, onBeat);
+    if (doubleVoice) {
       player.playNote({
-        midi: layer.octaveDouble.midi,
-        db: layer.octaveDouble.db,
+        midi: doubleVoice.midi,
+        db: doubleVoice.db,
         whenSec
       });
     }
@@ -1766,6 +1825,7 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
     score,
     clock,
     accompaniment,
+    visuals,
     scheduler,
     popups,
     getProgress: () => progress,
@@ -1815,10 +1875,13 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
               scheduleMelodySpec(spec);
             } else {
               const now = player.currentTime;
+              const wasAnchored = clock.anchored;
+              const onBeat = wasAnchored && clock.isOnBeat(now);
               player.playClick(now);
               const q = clock.quantizeLanding(now);
               if (!q.dropped) {
-                scheduleMelodySpec(spec, q.whenSec);
+                if (onBeat) visuals.triggerFlash(obj, now);
+                scheduleMelodySpec(spec, q.whenSec, onBeat);
                 if (activeBar !== spec.bar || !accompaniment.isActive) {
                   activeBar = spec.bar;
                   accompaniment.scheduleSwitch(barChordsFor(spec.bar), q.whenSec, spec.bar);
@@ -1835,10 +1898,15 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
             player.playNote({ midi, db: 0 });
           } else {
             const now = player.currentTime;
+            const wasAnchored = clock.anchored;
+            const onBeat = wasAnchored && clock.isOnBeat(now);
             player.playClick(now);
             const q = clock.quantizeLanding(now);
             if (!q.dropped) {
+              if (onBeat) visuals.triggerFlash(obj, now);
               player.playNote({ midi, db: 0, whenSec: q.whenSec });
+              const dbl = onBeatOctaveDouble(midi, onBeat);
+              if (dbl) player.playNote({ midi: dbl.midi, db: dbl.db, whenSec: q.whenSec });
               if (!accompaniment.isActive) {
                 activeBar = cur.bar;
                 accompaniment.scheduleSwitch(barChordsFor(cur.bar), q.whenSec, cur.bar);
@@ -1865,10 +1933,15 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
             player.playNote({ midi, db: ACCOMP_DB });
           } else {
             const now = player.currentTime;
+            const wasAnchored = clock.anchored;
+            const onBeat = wasAnchored && clock.isOnBeat(now);
             player.playClick(now);
             const q = clock.quantizeLanding(now);
             if (!q.dropped) {
+              if (onBeat) visuals.triggerFlash(obj, now);
               player.playNote({ midi, db: ACCOMP_DB, whenSec: q.whenSec });
+              const dbl = onBeatOctaveDouble(midi, onBeat);
+              if (dbl) player.playNote({ midi: dbl.midi, db: dbl.db, whenSec: q.whenSec });
               accompaniment.pump(now);
             }
           }
@@ -1959,22 +2032,27 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
       }
       clock.reset();
       accompaniment.reset();
+      visuals.clear();
       player.stopAll();
+    },
+    cloudHighlight(obj) {
+      return visuals.isFlashing(obj, player.currentTime);
     },
     drawCloud(ctx, art, obj, x, y) {
       const rowIndex = objectToRowIndex.get(obj);
       if (rowIndex === void 0) return false;
       const spriteArt = art;
+      const now = player.currentTime;
       const noteIdx = mainRowToNote.get(rowIndex);
       if (noteIdx !== void 0) {
         const spec = score.notes[noteIdx];
         if (!spec) return false;
         const visual = colorForSongNote(spec.solfege, spec.midi);
-        spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, visual.rgb);
+        visuals.drawColoredCloud(ctx, spriteArt, obj, x, y, visual.rgb, clock, now);
         return true;
       }
       if (nonMainRows.has(rowIndex) && obj.type === OBJECT.platform) {
-        spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, NEUTRAL_CLOUD_COLOR.rgb);
+        visuals.drawColoredCloud(ctx, spriteArt, obj, x, y, NEUTRAL_CLOUD_COLOR.rgb, clock, now);
         return true;
       }
       return false;
@@ -2085,6 +2163,7 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
   syncObjectMap(world);
   const clock = new BeatGridClock();
   const accompaniment = new LiveAccompaniment(player);
+  const visuals = new CloudBeatVisuals();
   const recorded = [];
   const checkpointSnapshots = /* @__PURE__ */ new Map();
   const popups = [];
@@ -2113,7 +2192,8 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
   };
   attachRecorder();
   const fallbackChordFor = (idx) => SLOT_PROGRESSION[Math.floor(idx / 4) % SLOT_PROGRESSION.length][0];
-  const triggerSlotAt = (popupX, popupY, whenSec) => {
+  const triggerSlotAt = (popupX, popupY, whenSec, onBeat = false) => {
+    var _a2;
     const idx = landingCount++;
     const chordName = player.mode === "webaudio" && whenSec !== void 0 ? accompaniment.getChordAt(whenSec) : fallbackChordFor(idx);
     const outcome = resolveSlotNote(idx, chordName);
@@ -2127,10 +2207,11 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
       label: outcome.solfege,
       color: outcome.color.hex
     });
-    if (outcome.octaveDouble) {
+    const doubleVoice = (_a2 = outcome.octaveDouble) != null ? _a2 : onBeatOctaveDouble(outcome.midi, onBeat);
+    if (doubleVoice) {
       player.playNote({
-        midi: outcome.octaveDouble.midi,
-        db: outcome.octaveDouble.db,
+        midi: doubleVoice.midi,
+        db: doubleVoice.db,
         whenSec
       });
     }
@@ -2193,6 +2274,7 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
   const mod = {
     clock,
     accompaniment,
+    visuals,
     recorded,
     popups,
     scheduler,
@@ -2238,13 +2320,16 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
         triggerSlotAt(obj.x + 12, obj.y - 4);
       } else {
         const now = player.currentTime;
+        const wasAnchored = clock.anchored;
+        const onBeat = wasAnchored && clock.isOnBeat(now);
         if (enabled) player.playClick(now);
         const q = clock.quantizeLanding(now);
         if (!q.dropped) {
+          if (onBeat) visuals.triggerFlash(obj, now);
           if (enabled && !accompaniment.isActive) {
             accompaniment.startProgression(SLOT_PROGRESSION, q.whenSec);
           }
-          triggerSlotAt(obj.x + 12, obj.y - 4, q.whenSec);
+          triggerSlotAt(obj.x + 12, obj.y - 4, q.whenSec, onBeat);
           if (enabled) accompaniment.pump(now);
         }
       }
@@ -2317,8 +2402,12 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
       }
       clock.reset();
       accompaniment.reset();
+      visuals.clear();
       attachRecorder();
       player.stopAll();
+    },
+    cloudHighlight(obj) {
+      return visuals.isFlashing(obj, player.currentTime);
     },
     drawCloud(ctx, art, obj, x, y) {
       var _a2;
@@ -2328,7 +2417,7 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
       const layer = rowToLayer.get(rowIndex);
       if (layer === void 0) return false;
       const rgb = (_a2 = layerColors[layer]) != null ? _a2 : colorForLadderNote(60 + layer % 12).rgb;
-      art.sprite(ctx, "plat_normal", x, y, void 0, void 0, rgb);
+      visuals.drawColoredCloud(ctx, art, obj, x, y, rgb, clock, player.currentTime);
       return true;
     },
     drawFront(ctx, _art, _w, camera) {

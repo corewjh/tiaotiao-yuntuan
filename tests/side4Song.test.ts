@@ -294,10 +294,10 @@ test("402 progression handles advance, skip, in-place/backtrack no-advance, non-
   assert.ok(fake.voices.some(v => v.midi === songMoli.notes[7].midi + 12));
   assert.equal(mod.accompaniment.switchLog.at(-1)?.barNumber, 2);
 
-  // 6. Land on neutral non-main-path cloud -> progress stays 7, plays avoidance tone in C4-C5 at -9 dB
+  // 6. Land on neutral non-main-path cloud (off-beat at t=3.7) -> progress stays 7, plays avoidance tone in C4-C5 at -9 dB
   const neutralNonMainRow = nonMainRows.find(idx => level402.rows[idx][2] === OBJECT.platform)!;
   fake.voices.length = 0;
-  fake.setTime(3.4);
+  fake.setTime(3.7);
   landRow(neutralNonMainRow);
   assert.equal(mod.getProgress(), 7);
   const nonMainC4C5 = fake.voices.filter(v => v.midi >= 60 && v.midi <= 72 && Math.abs(v.gain - dbToGain(ACCOMP_DB)) < 1e-6);
@@ -796,4 +796,56 @@ test("M3.4e Chunk 22: 402 accompaniment waits for player across fast/slow/errati
   assert.deepEqual(closingBeats.map(b => b.db), [ACCOMP_ROOT_DB, ACCOMP_ARP_DB, ACCOMP_ARP_DB, ACCOMP_ARP_DB]);
   assert.ok(closingBeats.every(b => b.chord === "F"));
   goalRun.player.dispose();
+});
+
+test("M3.4e Chunk 24: 402 on-beat landing adds weak high-octave doubling (<= C6) + 150 ms white flash without changing score/stars", async () => {
+  const fake = createFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  const world = createWorld(level402.rows);
+  const mod = createSongPlayMod(world, level402, player, () => true, songMoli);
+  world.sideMod = mod;
+  const mainRows = meta402.mainPathRows!;
+  const obj0 = world.objects[mainRows[0]];
+  const obj1 = world.objects[mainRows[1]]; // note 1: A4 (69), bar 1 (not thickened)
+  const obj2 = world.objects[mainRows[2]]; // note 2: C5 (72), bar 1 (not thickened) -> +12 = 84 (C6 <= 84!)
+
+  // Anchor at t=1.0
+  fake.setTime(1.0);
+  mod.onLand!(world, obj0);
+
+  // Off-beat landing on note 1 at t=1.30 (+300 ms) -> NO high-octave double, NO flash
+  fake.voices.length = 0;
+  fake.setTime(1.3);
+  mod.onLand!(world, obj1);
+  assert.equal(mod.visuals.isFlashing(obj1, 1.3), false);
+  assert.ok(!fake.voices.some(v => v.midi === songMoli.notes[1].midi + 12));
+
+  // On-beat landing on note 2 (C5=72) at t=1.74 (+140 ms from beat 1 at 1.60 <= 150 ms) -> adds C6 (84) at -9 dB + white flash
+  fake.voices.length = 0;
+  fake.setTime(1.74);
+  const scoreBefore = world.score;
+  const medalsBefore = world.medals;
+  const comboBefore = world.combo;
+  mod.onLand!(world, obj2);
+  assert.equal(mod.visuals.isFlashing(obj2, 1.74), true);
+  assert.equal(mod.visuals.isFlashing(obj2, 1.90), false);
+  assert.ok(fake.voices.some(v => v.midi === 72 && Math.abs(v.gain - 1) < 1e-5));
+  assert.ok(fake.voices.some(v => v.midi === 84 && Math.abs(v.gain - dbToGain(-9)) < 1e-5));
+  assert.equal(world.score, scoreBefore);
+  assert.equal(world.medals, medalsBefore);
+  assert.equal(world.combo, comboBefore);
+
+  // On-beat landing on high note > C5 (e.g. note 3 = D5=74, 74+12=86 > C6) -> flash works, high-octave double omitted!
+  const obj3 = world.objects[mainRows[3]];
+  assert.equal(songMoli.notes[3].midi, 74);
+  assert.equal(songMoli.notes[3].thickened, false);
+  fake.voices.length = 0;
+  fake.setTime(2.2); // exact beat 2
+  mod.onLand!(world, obj3);
+  assert.equal(mod.visuals.isFlashing(obj3, 2.2), true);
+  assert.ok(!fake.voices.some(v => v.midi === 86), "on-beat doubling > C6 (84) must be omitted");
+
+  player.dispose();
 });

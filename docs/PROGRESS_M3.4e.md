@@ -22,3 +22,9 @@
 - 在 `minigame/src/music/replay.ts` 新增 `buildRecordedReplay` 供 401 实录回放使用，并同步更新 `minigame/src/side4/ladderPlay.ts`（每次落地严格推进 1 槽、无关层号；`levels.json` 几何与 `layerColors` 保持原样只作视觉用）与离线工具 `tools/levels/design_side4.ts` 的无害引用。
 - 更新 `tests/side4Ladder.test.ts`：覆盖 16 槽音高合法性、和弦超限截断、落地次数推进、第 2 轮高八度、16 槽渐强、终点最高根音 + 1 小节收尾、150 ms 弹簧连奏和视觉着色。
 - 验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（602 项全过）；主包 `3,431,458 B`（+258 B），`subpkg_side4` `276,365 B`。
+
+## 块 24：云随拍子呼吸与踩拍反馈（完成）
+- 新增 `minigame/src/side4/beatVisuals.ts`：在 `side4` 绘制钩子内实现每拍 `±3%` 云朵缩放呼吸（零改动 core 渲染器、零新增着色缓存），以及踩准反馈（距最近整拍 `≤ 150 ms` 加高八度弱音 `OCTAVE_DOUBLE_DB` 且超 C6 不加、被踩云闪白光 `150 ms`）；完全不碰分数、星星、连击、存档与经济，踩偏无惩罚。
+- 接入 `minigame/src/side4/ladderPlay.ts`（401）与 `minigame/src/side4/songPlay.ts`（402）及 `cloudHighlight` 钩子。
+- 新增测试于 `tests/side4Ladder.test.ts` 与 `tests/side4Song.test.ts`：断言 `±150 ms` 边界（含 `150 ms` 命中 / `151 ms` 未命中）、`±3%` 呼吸缩放、高八度弱音（含超 C6 省略）、150 ms 白光闪烁、分数/星星/连击不变。
+- 验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（604 项全过）；主包 `3,431,458 B`（+258 B），`subpkg_side4` `279,879 B`。
