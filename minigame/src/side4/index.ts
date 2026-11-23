@@ -5,14 +5,14 @@ import type { SideAttachContext, SideLevel } from "../platform/side.ts";
 import {
   ACCOMP_DB, ACCENT_DB, buildFreeReplay, buildSongReplay, CloudMusicPlayer, cMajorDegree,
   cMajorDiatonicToMidi, cMajorSolfege, colorForLadderNote, colorForSongNote, computePassingToneMidi,
-  createWxMusicHost, dbToGain, FALLBACK_POOL_SIZE, FREE_PROGRESSION, goalTonicMidi,
-  LADDER_COMBO_MAX_TICKS, LADDER_COMBO_MIN_STREAK, LADDER_CYCLE_LENGTH, LADDER_DEGREE_CHORD,
-  LADDER_LAYER_MERGE_Y, LADDER_SECTION_START_DEGREE, ladderChordByName, LadderMusicState,
-  ladderNoteForLayer, midiToCMajorDiatonic, midiToName, MUSIC_ENGINE_VERSION, nameToMidi,
-  NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB, parseChordVoicing, PASSING_NOTE_BEATS, PASSING_NOTE_DB,
-  PASSING_NOTE_SEC, pickAvoidanceChordTone, pickRepeatChordTone, replaceLandingJump, ReplayScheduler,
-  resolveChordVoicing, resolveSample, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, selectLadderChord,
-  SKIPPED_NOTE_STROKE, SONG_CHORDS, SONG_SKIP_THRESHOLD,
+  createWxMusicHost, dbToGain, FALLBACK_POOL_SIZE, LADDER_CHORDS, LADDER_COMBO_MAX_TICKS,
+  LADDER_COMBO_MIN_STREAK, LADDER_CYCLE_LENGTH, LADDER_GOAL_MIDI, LADDER_LAYER_MERGE_Y,
+  LADDER_PAIR_CHORDS, LADDER_PHRASES, ladderChordByName, LadderMusicState, ladderNoteForLayer,
+  midiToCMajorDiatonic, midiToName, MUSIC_ENGINE_VERSION, nameToMidi, NEUTRAL_CLOUD_COLOR,
+  OCTAVE_DOUBLE_DB, parseChordVoicing, PASSING_NOTE_BEATS, PASSING_NOTE_DB,
+  PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC, pickAvoidanceChordTone, pickRepeatChordTone,
+  replaceLandingJump, ReplayScheduler, resolveChordVoicing, resolveSample, SAMPLE_MAX_MIDI,
+  SAMPLE_MIN_MIDI, SKIPPED_NOTE_STROKE, SONG_CHORDS, SONG_SKIP_THRESHOLD,
 } from "../music/index.ts";
 import type { MusicHost, SongScoreData } from "../music/index.ts";
 import { createLadderPlayMod, extractLevelVerticalBounds } from "./ladderPlay.ts";
@@ -27,14 +27,14 @@ export {
   ACCOMP_DB, ACCENT_DB, buildFreeReplay, buildSongReplay, CloudMusicPlayer, cMajorDegree,
   cMajorDiatonicToMidi, cMajorSolfege, colorForLadderNote, colorForSongNote, computePassingToneMidi,
   createLadderPlayMod, createSongPlayMod, createWxMusicHost, dbToGain, extractLevelVerticalBounds,
-  FALLBACK_POOL_SIZE, FREE_PROGRESSION, goalTonicMidi, LADDER_COMBO_MAX_TICKS,
-  LADDER_COMBO_MIN_STREAK, LADDER_CYCLE_LENGTH, LADDER_DEGREE_CHORD, LADDER_LAYER_MERGE_Y,
-  LADDER_SECTION_START_DEGREE, ladderChordByName, LadderMusicState, ladderNoteForLayer, loadSongScore,
-  midiToCMajorDiatonic, midiToName, nameToMidi, NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB,
-  parseChordVoicing, PASSING_NOTE_BEATS, PASSING_NOTE_DB, PASSING_NOTE_SEC, pickAvoidanceChordTone,
-  pickRepeatChordTone, replaceLandingJump, ReplayScheduler, resolveChordVoicing, resolveSample,
-  SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, selectLadderChord, SKIPPED_NOTE_STROKE, SONG_CHORDS,
-  SONG_SKIP_THRESHOLD, SPRING_FLYOVER_STAGGER_SEC,
+  FALLBACK_POOL_SIZE, LADDER_CHORDS, LADDER_COMBO_MAX_TICKS, LADDER_COMBO_MIN_STREAK,
+  LADDER_CYCLE_LENGTH, LADDER_GOAL_MIDI, LADDER_LAYER_MERGE_Y, LADDER_PAIR_CHORDS, LADDER_PHRASES,
+  ladderChordByName, LadderMusicState, ladderNoteForLayer, loadSongScore, midiToCMajorDiatonic,
+  midiToName, nameToMidi, NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB, parseChordVoicing,
+  PASSING_NOTE_BEATS, PASSING_NOTE_DB, PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC,
+  pickAvoidanceChordTone, pickRepeatChordTone, replaceLandingJump, ReplayScheduler,
+  resolveChordVoicing, resolveSample, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, SKIPPED_NOTE_STROKE,
+  SONG_CHORDS, SONG_SKIP_THRESHOLD, SPRING_FLYOVER_STAGGER_SEC,
 };
 
 let sharedPlayer: CloudMusicPlayer | null = null;

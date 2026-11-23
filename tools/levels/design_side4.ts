@@ -13,7 +13,8 @@ import { isPlatform, objectBox } from "../../minigame/src/core/objects.ts";
 import { createWorld, stepWorld } from "../../minigame/src/core/world.ts";
 import type { CharacterId, InputSnapshot } from "../../minigame/src/core/types.ts";
 import {
-  LADDER_LAYER_MERGE_Y, midiToName, mulberry32, parseChordVoicing, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI,
+  colorForLadderNote, LADDER_GOAL_MIDI, LADDER_LAYER_MERGE_Y, ladderNoteForLayer, midiToName,
+  mulberry32, parseChordVoicing, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI,
 } from "../../minigame/src/music/index.ts";
 import type { SolfegeName, SongBarSpec, SongNoteSpec, SongScoreData } from "../../minigame/src/music/index.ts";
 import { applyOverlay, designLevelStars } from "./design_extra_stars.ts";
@@ -235,42 +236,68 @@ function readMainlineStage1Rows(): number[][] {
 export interface Side4LadderCloudEntry {
   readonly row: number;
   readonly layer: number;
+  readonly color: string;
 }
 
 export interface Side4LadderLevelMeta {
   readonly mode: "ladder";
   readonly layerCount: number;
   readonly layerYs: readonly number[];
+  readonly layerColors: readonly (readonly [number, number, number])[];
   readonly clouds: readonly Side4LadderCloudEntry[];
 }
 
 /**
- * Offline cloud layering for 401 Scale Ladder (DEV_SPEC M3.4b §4 / M3.4c Chunk 13):
+ * Offline cloud layering and 7-degree coloring for 401 Scale Ladder (DEV_SPEC M3.4b §4 / M3.4c Chunk 14):
  * Sorts all landable platforms bottom-to-top (descending y); clouds within <= 12 units of
- * the current layer merge into the same layer, numbered 0, 1, 2, ... from bottom to top.
+ * the current layer merge into the same layer, numbered 0, 1, 2, ... from bottom to top,
+ * and precomputes each layer's melody color offline into levels.json.
  */
 export function assignCloudLayers(
   rows: readonly (readonly number[])[],
   mergeThreshold = LADDER_LAYER_MERGE_Y,
-): { readonly layerCount: number; readonly layerYs: readonly number[]; readonly clouds: readonly Side4LadderCloudEntry[] } {
-  const landable: { readonly row: number; readonly y: number }[] = [];
+): {
+  readonly layerCount: number;
+  readonly layerYs: readonly number[];
+  readonly layerColors: readonly (readonly [number, number, number])[];
+  readonly clouds: readonly Side4LadderCloudEntry[];
+} {
+  const landable: { readonly row: number; readonly y: number; readonly isGoal: boolean }[] = [];
   for (let i = 0; i < rows.length; i++) {
     if (isPlatform(rows[i][2])) {
-      landable.push({ row: i, y: rows[i][1] });
+      landable.push({ row: i, y: rows[i][1], isGoal: rows[i][3] === MARKER.goal });
     }
   }
   landable.sort((a, b) => b.y - a.y || a.row - b.row);
 
   const layerYs: number[] = [];
-  const byRow: Side4LadderCloudEntry[] = [];
+  const layerIsGoal: boolean[] = [];
+  const assigned: { readonly row: number; readonly layer: number }[] = [];
   for (const item of landable) {
     if (layerYs.length === 0 || Math.abs(item.y - layerYs[layerYs.length - 1]) > mergeThreshold) {
       layerYs.push(item.y);
+      layerIsGoal.push(item.isGoal);
+    } else if (item.isGoal) {
+      layerIsGoal[layerIsGoal.length - 1] = true;
     }
-    byRow.push({ row: item.row, layer: layerYs.length - 1 });
+    assigned.push({ row: item.row, layer: layerYs.length - 1 });
   }
-  byRow.sort((a, b) => a.row - b.row);
-  return { layerCount: layerYs.length, layerYs, clouds: byRow };
+
+  const layerColors: (readonly [number, number, number])[] = [];
+  const layerHexes: string[] = [];
+  for (let layer = 0; layer < layerYs.length; layer++) {
+    const visual = layerIsGoal[layer]
+      ? colorForLadderNote(LADDER_GOAL_MIDI)
+      : ladderNoteForLayer(layer).color;
+    layerColors.push(visual.rgb);
+    layerHexes.push(visual.hex);
+  }
+
+  const clouds: Side4LadderCloudEntry[] = assigned
+    .map(item => ({ row: item.row, layer: item.layer, color: layerHexes[item.layer] }))
+    .sort((a, b) => a.row - b.row);
+
+  return { layerCount: layerYs.length, layerYs, layerColors, clouds };
 }
 
 export function buildLevel401() {
@@ -280,6 +307,7 @@ export function buildLevel401() {
     mode: "ladder",
     layerCount: layered.layerCount,
     layerYs: layered.layerYs,
+    layerColors: layered.layerColors,
     clouds: layered.clouds,
   };
   return {

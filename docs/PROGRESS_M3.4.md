@@ -133,6 +133,14 @@
 - 清理自由谱曲代码：删除 `minigame/src/side4/freePlay.ts` 与 `tests/side4FreePlay.test.ts`；精简 `minigame/src/music/harmony.ts`（删除 `RelativeFreePitcher`、`FREE_CHORD_COLORS` 等仅自由谱曲代码）；`minigame/src/side4/index.ts` 默认将非曲谱关分派到 `createLadderPlayMod`。
 - 存档与测试：更新 `tests/side4Skeleton.test.ts`（断言 `[401, 402]`、`1 · 音阶天梯`、`2 · 茉莉花`，并验证旧存档残留 403 键会被静默忽略）、`tests/musicEngine.test.ts` 与 `tests/side4Ladder.test.ts`（迁入 1-1 原样复制与回放截断/按钮测试）。
 - 验证：600/600 通过，typecheck / build / size 全过；主包 `3,431,200 B`（+3,248 B，本块 -33 B），`subpkg_side4` `247,070 B`。
-## 块 14：天梯模进乐句与层对和弦（待做）
+## 块 14：天梯模进乐句与层对和弦（已完成）
+- `minigame/src/music/ladder.ts` & `harmony.ts`：
+  - 取消三段上移，每 12 层一轮全部从 C4 开始，偶数轮（0/2/4）用乐句 A（三度模进 `1 3 2 4 3 5 4 6 5 7 6 1'`，C4–C5），奇数轮（1/3）用乐句 B（琶音上行 `1 5 3 6 4 1' 5 2' 6 3' 4' 5'`，C4–G5），全部在 C4–C6 采样范围内。
+  - 和弦按层对 `(0,1)..(10,11)` 固定：A = `C、G7、C、F、G、Am`，B = `C、Am、F、G、Am、G7`，取消旧的自动查表规则；两张表 24 个槽位逐个验证均为所属和弦的和弦音。
+  - 落到任意层（跳层/下跳/同层重复）直接用该层音高与该层和弦；循环点（槽位 0 上升）强制换 C 并加厚，终点固定发 `1'`（C5 = 72）、和弦 C 并加厚；换和弦时低音落根音 `-9 dB`。
+  - 二段跳经过音改为仅当两落地音相差纯四度（≥ 5 半音）时插入 1 个 C 大调音阶邻音十六分经过音。
+- 离线配色：`tools/levels/design_side4.ts` 将每层旋律音对应七色离线写入 `levels.json` 的 `side4.layerColors` 与 `side4.clouds[].color`，功能性云不着色。
+- 测试：`tests/side4Ladder.test.ts` 逐个断言 A/B 两张表 24 个音均在 C4–C6 且均为所属和弦音、跳层/下跳/同层重复、循环点与终点 `1'`、≥ 5 半音经过音阈值与离线配色。
+- 验证：599/599 通过，typecheck / build / size 全过；主包 `3,431,200 B`（+3,248 B，本块 +0 B），`subpkg_side4` `255,130 B`。
 ## 块 15：天梯回放固定拍对齐与低音伴奏（待做）
 ## 块 16：文档与更新 PR #38（待做）

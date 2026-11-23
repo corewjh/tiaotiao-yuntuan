@@ -41,12 +41,14 @@ const POPUP_LIFE_TICKS = 22;
 export interface LadderCloudEntry {
   readonly row: number;
   readonly layer: number;
+  readonly color?: string;
 }
 
 export interface LadderLevelMeta {
   readonly mode?: string;
   readonly layerCount?: number;
   readonly layerYs?: readonly number[];
+  readonly layerColors?: readonly (readonly [number, number, number])[];
   readonly clouds?: readonly LadderCloudEntry[];
 }
 
@@ -102,6 +104,7 @@ export function createLadderPlayMod(
   const { startY, goalY } = extractLevelVerticalBounds(level.rows);
   const meta = (level.side4 ?? {}) as LadderLevelMeta;
   const layerYs = meta.layerYs ?? [];
+  const layerColors = meta.layerColors ?? [];
   const layerCount = meta.layerCount ?? layerYs.length;
   const rowToLayer = new Map<number, number>();
   for (const entry of meta.clouds ?? []) {
@@ -116,7 +119,7 @@ export function createLadderPlayMod(
     }
   }
 
-  const music = new LadderMusicState(startY, goalY, layerYs);
+  const music = new LadderMusicState(layerCount);
   const objectToRowIndex = new WeakMap<StageObject, number>();
   const syncObjectMap = (w: World) => {
     for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);
@@ -398,8 +401,8 @@ export function createLadderPlayMod(
       if (rowIndex === undefined) return false;
       const layer = rowToLayer.get(rowIndex);
       if (layer === undefined) return false;
-      const note = music.noteForLayer(layer);
-      (art as ArtworkSpriteLike).sprite(ctx, "plat_normal", x, y, undefined, undefined, note.color.rgb);
+      const rgb = layerColors[layer] ?? music.noteForLayer(layer).color.rgb;
+      (art as ArtworkSpriteLike).sprite(ctx, "plat_normal", x, y, undefined, undefined, rgb);
       return true;
     },
 

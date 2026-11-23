@@ -24,18 +24,20 @@ __export(index_exports, {
   ACCOMP_DB: () => ACCOMP_DB,
   CloudMusicPlayer: () => CloudMusicPlayer,
   FALLBACK_POOL_SIZE: () => FALLBACK_POOL_SIZE,
-  FREE_PROGRESSION: () => FREE_PROGRESSION,
+  LADDER_CHORDS: () => LADDER_CHORDS,
   LADDER_COMBO_MAX_TICKS: () => LADDER_COMBO_MAX_TICKS,
   LADDER_COMBO_MIN_STREAK: () => LADDER_COMBO_MIN_STREAK,
   LADDER_CYCLE_LENGTH: () => LADDER_CYCLE_LENGTH,
-  LADDER_DEGREE_CHORD: () => LADDER_DEGREE_CHORD,
+  LADDER_GOAL_MIDI: () => LADDER_GOAL_MIDI,
   LADDER_LAYER_MERGE_Y: () => LADDER_LAYER_MERGE_Y,
-  LADDER_SECTION_START_DEGREE: () => LADDER_SECTION_START_DEGREE,
+  LADDER_PAIR_CHORDS: () => LADDER_PAIR_CHORDS,
+  LADDER_PHRASES: () => LADDER_PHRASES,
   LadderMusicState: () => LadderMusicState,
   NEUTRAL_CLOUD_COLOR: () => NEUTRAL_CLOUD_COLOR,
   OCTAVE_DOUBLE_DB: () => OCTAVE_DOUBLE_DB,
   PASSING_NOTE_BEATS: () => PASSING_NOTE_BEATS,
   PASSING_NOTE_DB: () => PASSING_NOTE_DB,
+  PASSING_NOTE_MIN_SEMITONES: () => PASSING_NOTE_MIN_SEMITONES,
   PASSING_NOTE_SEC: () => PASSING_NOTE_SEC,
   ReplayScheduler: () => ReplayScheduler,
   SAMPLE_DIR: () => SAMPLE_DIR,
@@ -61,7 +63,6 @@ __export(index_exports, {
   dbToGain: () => dbToGain,
   dispose: () => dispose,
   extractLevelVerticalBounds: () => extractLevelVerticalBounds,
-  goalTonicMidi: () => goalTonicMidi,
   ladderChordByName: () => ladderChordByName,
   ladderNoteForLayer: () => ladderNoteForLayer,
   loadSongScore: () => loadSongScore,
@@ -74,7 +75,6 @@ __export(index_exports, {
   replaceLandingJump: () => replaceLandingJump,
   resolveChordVoicing: () => resolveChordVoicing,
   resolveSample: () => resolveSample,
-  selectLadderChord: () => selectLadderChord,
   version: () => version
 });
 module.exports = __toCommonJS(index_exports);
@@ -443,12 +443,6 @@ var ReplayScheduler = class {
 };
 
 // minigame/src/music/harmony.ts
-var FREE_PROGRESSION = [
-  { name: "C", rootPc: 0, chordPcs: [0, 4, 7], voicing: [48, 60, 64, 67] },
-  { name: "G", rootPc: 7, chordPcs: [7, 11, 2], voicing: [55, 59, 62, 67] },
-  { name: "Am", rootPc: 9, chordPcs: [9, 0, 4], voicing: [57, 60, 64, 69] },
-  { name: "F", rootPc: 5, chordPcs: [5, 9, 0], voicing: [53, 57, 60, 65] }
-];
 var PC_TO_C_SOLFEGE = {
   0: "do",
   2: "re",
@@ -462,14 +456,6 @@ function cMajorSolfege(midi) {
   var _a;
   const pc = (Math.round(midi) % 12 + 12) % 12;
   return (_a = PC_TO_C_SOLFEGE[pc]) != null ? _a : "do";
-}
-function sectionForY(y, startY, goalY) {
-  const span = Math.max(1, startY - goalY);
-  const ratio = Math.max(0, Math.min(0.999999, (startY - y) / span));
-  return Math.min(2, Math.floor(ratio * 3));
-}
-function goalTonicMidi(prevMidi) {
-  return Math.abs(84 - prevMidi) <= Math.abs(72 - prevMidi) ? 84 : 72;
 }
 
 // minigame/src/music/replay.ts
@@ -902,9 +888,11 @@ var LADDER_CYCLE_LENGTH = 12;
 var LADDER_LAYER_MERGE_Y = 12;
 var LADDER_COMBO_MAX_TICKS = 10;
 var LADDER_COMBO_MIN_STREAK = 3;
+var PASSING_NOTE_MIN_SEMITONES = 5;
 var PASSING_NOTE_BEATS = 0.25;
 var PASSING_NOTE_SEC = REPLAY_BEAT_SEC * PASSING_NOTE_BEATS;
 var PASSING_NOTE_DB = -3;
+var LADDER_GOAL_MIDI = 72;
 var C_MAJOR_OFFSETS = [0, 2, 4, 5, 7, 9, 11];
 var PC_TO_DEGREE = {
   0: 1,
@@ -915,24 +903,23 @@ var PC_TO_DEGREE = {
   9: 6,
   11: 7
 };
-var LADDER_SECTION_START_DEGREE = [0, 2, 4];
-var LADDER_DEGREE_CHORD = {
-  1: "C",
-  2: "G",
-  3: "Am",
-  4: "F",
-  5: "C",
-  6: "F",
-  7: "G"
+var LADDER_CHORDS = {
+  C: { name: "C", rootPc: 0, fifthPc: 7, bassRootMidi: 48, bassFifthMidi: 55, chordPcs: [0, 4, 7], voicing: [48, 60, 64, 67] },
+  G: { name: "G", rootPc: 7, fifthPc: 2, bassRootMidi: 55, bassFifthMidi: 62, chordPcs: [7, 11, 2], voicing: [55, 59, 62, 67] },
+  G7: { name: "G7", rootPc: 7, fifthPc: 2, bassRootMidi: 55, bassFifthMidi: 62, chordPcs: [7, 11, 2, 5], voicing: [55, 59, 62, 65] },
+  Am: { name: "Am", rootPc: 9, fifthPc: 4, bassRootMidi: 57, bassFifthMidi: 64, chordPcs: [9, 0, 4], voicing: [57, 60, 64, 69] },
+  F: { name: "F", rootPc: 5, fifthPc: 0, bassRootMidi: 53, bassFifthMidi: 60, chordPcs: [5, 9, 0], voicing: [53, 57, 60, 65] }
 };
-var CHORD_BY_NAME = {
-  C: FREE_PROGRESSION[0],
-  G: FREE_PROGRESSION[1],
-  Am: FREE_PROGRESSION[2],
-  F: FREE_PROGRESSION[3]
+var LADDER_PHRASES = {
+  A: [60, 64, 62, 65, 64, 67, 65, 69, 67, 71, 69, 72],
+  B: [60, 67, 64, 69, 65, 72, 67, 74, 69, 76, 77, 79]
+};
+var LADDER_PAIR_CHORDS = {
+  A: ["C", "G7", "C", "F", "G", "Am"],
+  B: ["C", "Am", "F", "G", "Am", "G7"]
 };
 function ladderChordByName(name) {
-  return CHORD_BY_NAME[name];
+  return LADDER_CHORDS[name];
 }
 function cMajorDiatonicToMidi(step) {
   const oct = Math.floor(step / 7);
@@ -961,39 +948,31 @@ function colorForLadderNote(midi) {
   }
   return colorForSongNote(solfege, midi);
 }
-function ladderNoteForLayer(layer, layerY, startY, goalY) {
-  const section = sectionForY(layerY, startY, goalY);
-  const slot = (layer % LADDER_CYCLE_LENGTH + LADDER_CYCLE_LENGTH) % LADDER_CYCLE_LENGTH;
-  const startStep = LADDER_SECTION_START_DEGREE[section];
-  let midi = cMajorDiatonicToMidi(startStep + slot);
-  while (midi > SAMPLE_MAX_MIDI) midi -= 12;
+function ladderNoteForLayer(layer) {
+  const safeLayer = Math.max(0, Math.floor(layer));
+  const round = Math.floor(safeLayer / LADDER_CYCLE_LENGTH);
+  const slot = safeLayer % LADDER_CYCLE_LENGTH;
+  const variant = round % 2 === 0 ? "A" : "B";
+  const midi = LADDER_PHRASES[variant][slot];
+  const pairIndex = Math.floor(slot / 2);
+  const chord = LADDER_CHORDS[LADDER_PAIR_CHORDS[variant][pairIndex]];
   const degree = cMajorDegree(midi);
   const solfege = cMajorSolfege(midi);
   return {
-    layer,
+    layer: safeLayer,
+    round,
+    variant,
     slot,
-    section,
     midi,
     degree,
     solfege,
+    chord,
     color: colorForLadderNote(midi)
   };
 }
-function selectLadderChord(currentChord, midi, forceC = false) {
-  if (forceC) {
-    const chord = CHORD_BY_NAME.C;
-    return { chord, changed: (currentChord == null ? void 0 : currentChord.name) !== chord.name };
-  }
-  const pc = (Math.round(midi) % 12 + 12) % 12;
-  if (currentChord && currentChord.chordPcs.includes(pc)) {
-    return { chord: currentChord, changed: false };
-  }
-  const degree = cMajorDegree(midi);
-  const next = CHORD_BY_NAME[LADDER_DEGREE_CHORD[degree]];
-  return { chord: next, changed: (currentChord == null ? void 0 : currentChord.name) !== next.name };
-}
 function computePassingToneMidi(prevMidi, targetMidi) {
   if (prevMidi === null) return null;
+  if (Math.abs(targetMidi - prevMidi) < PASSING_NOTE_MIN_SEMITONES) return null;
   const dPrev = midiToCMajorDiatonic(prevMidi);
   const dTarget = midiToCMajorDiatonic(targetMidi);
   const diff = dTarget - dPrev;
@@ -1005,13 +984,11 @@ function computePassingToneMidi(prevMidi, targetMidi) {
   return midi;
 }
 var LadderMusicState = class {
-  constructor(startY, goalY, layerYs) {
+  constructor(layerCount) {
     this.currentChord = null;
     this.lastLayer = null;
     this.lastMidi = null;
-    this.startY = startY;
-    this.goalY = goalY;
-    this.layerYs = layerYs;
+    this.layerCount = Math.max(1, layerCount);
   }
   getChord() {
     return this.currentChord;
@@ -1037,33 +1014,34 @@ var LadderMusicState = class {
       this.lastMidi = null;
       return;
     }
-    this.currentChord = snap.currentChord ? CHORD_BY_NAME[snap.currentChord] : null;
+    this.currentChord = snap.currentChord ? LADDER_CHORDS[snap.currentChord] : null;
     this.lastLayer = snap.lastLayer;
     this.lastMidi = snap.lastMidi;
   }
   noteForLayer(layer) {
-    var _a;
-    const clamped = Math.max(0, Math.min(this.layerYs.length - 1, layer));
-    const layerY = (_a = this.layerYs[clamped]) != null ? _a : this.startY;
-    return ladderNoteForLayer(layer, layerY, this.startY, this.goalY);
+    return ladderNoteForLayer(layer);
   }
   landLayer(layer, doubleJumped = false) {
+    var _a;
     const note = this.noteForLayer(layer);
-    const cycleBoundary = layer > 0 && layer % LADDER_CYCLE_LENGTH === 0 && this.lastLayer !== null && this.lastLayer < layer;
+    const cycleBoundary = layer > 0 && note.slot === 0 && this.lastLayer !== null && this.lastLayer < layer;
     const thickened = cycleBoundary;
-    const { chord, changed } = selectLadderChord(this.currentChord, note.midi, cycleBoundary);
+    const chord = cycleBoundary ? LADDER_CHORDS.C : note.chord;
+    const chordChanged = ((_a = this.currentChord) == null ? void 0 : _a.name) !== chord.name;
     const passingMidi = doubleJumped ? computePassingToneMidi(this.lastMidi, note.midi) : null;
     this.currentChord = chord;
     this.lastLayer = layer;
     this.lastMidi = note.midi;
     return {
       layer,
+      round: note.round,
+      slot: note.slot,
       midi: note.midi,
       degree: note.degree,
       solfege: note.solfege,
       color: note.color,
       chord,
-      chordChanged: changed,
+      chordChanged,
       cycleBoundary,
       thickened,
       melodyDb: thickened ? ACCENT_DB : 0,
@@ -1073,21 +1051,25 @@ var LadderMusicState = class {
   }
   landGoal(doubleJumped = false) {
     var _a;
-    const midi = goalTonicMidi((_a = this.lastMidi) != null ? _a : SAMPLE_MIN_MIDI);
-    const { chord, changed } = selectLadderChord(this.currentChord, midi, true);
+    const midi = LADDER_GOAL_MIDI;
+    const chord = LADDER_CHORDS.C;
+    const chordChanged = ((_a = this.currentChord) == null ? void 0 : _a.name) !== chord.name;
     const passingMidi = doubleJumped ? computePassingToneMidi(this.lastMidi, midi) : null;
     const color = colorForLadderNote(midi);
+    const goalLayer = this.layerCount - 1;
     this.currentChord = chord;
-    this.lastLayer = this.layerYs.length - 1;
+    this.lastLayer = goalLayer;
     this.lastMidi = midi;
     return {
-      layer: this.lastLayer,
+      layer: goalLayer,
+      round: Math.floor(goalLayer / LADDER_CYCLE_LENGTH),
+      slot: goalLayer % LADDER_CYCLE_LENGTH,
       midi,
       degree: 1,
       solfege: "do",
       color,
       chord,
-      chordChanged: changed,
+      chordChanged,
       cycleBoundary: false,
       thickened: true,
       melodyDb: ACCENT_DB,
@@ -1531,13 +1513,14 @@ var SX2 = DESIGN_WIDTH2 / VIEW;
 var SY2 = DESIGN_HEIGHT2 / VIEW;
 var POPUP_LIFE_TICKS2 = 22;
 function createLadderPlayMod(world, level, player, isMusicEnabled) {
-  var _a, _b, _c, _d;
+  var _a, _b, _c, _d, _e;
   const { startY, goalY } = extractLevelVerticalBounds(level.rows);
   const meta = (_a = level.side4) != null ? _a : {};
   const layerYs = (_b = meta.layerYs) != null ? _b : [];
-  const layerCount = (_c = meta.layerCount) != null ? _c : layerYs.length;
+  const layerColors = (_c = meta.layerColors) != null ? _c : [];
+  const layerCount = (_d = meta.layerCount) != null ? _d : layerYs.length;
   const rowToLayer = /* @__PURE__ */ new Map();
-  for (const entry of (_d = meta.clouds) != null ? _d : []) {
+  for (const entry of (_e = meta.clouds) != null ? _e : []) {
     rowToLayer.set(entry.row, entry.layer);
   }
   let goalLayer = layerCount;
@@ -1547,7 +1530,7 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
       if (gl !== void 0 && gl < goalLayer) goalLayer = gl;
     }
   }
-  const music = new LadderMusicState(startY, goalY, layerYs);
+  const music = new LadderMusicState(layerCount);
   const objectToRowIndex = /* @__PURE__ */ new WeakMap();
   const syncObjectMap = (w) => {
     for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);
@@ -1781,13 +1764,14 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
       player.stopAll();
     },
     drawCloud(ctx, art, obj, x, y) {
+      var _a2;
       if (obj.type !== OBJECT.platform || obj.param === MARKER.goal || obj.param > 0) return false;
       const rowIndex = objectToRowIndex.get(obj);
       if (rowIndex === void 0) return false;
       const layer = rowToLayer.get(rowIndex);
       if (layer === void 0) return false;
-      const note = music.noteForLayer(layer);
-      art.sprite(ctx, "plat_normal", x, y, void 0, void 0, note.color.rgb);
+      const rgb = (_a2 = layerColors[layer]) != null ? _a2 : music.noteForLayer(layer).color.rgb;
+      art.sprite(ctx, "plat_normal", x, y, void 0, void 0, rgb);
       return true;
     },
     drawFront(ctx, _art, _w, camera) {

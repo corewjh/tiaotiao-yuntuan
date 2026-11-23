@@ -7,10 +7,11 @@ import { NO_INPUT } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
 import {
   ACCOMP_DB, ACCENT_DB, buildFreeReplay, CloudMusicPlayer, colorForLadderNote, colorForSongNote,
-  computePassingToneMidi, dbToGain, drawReplayOverlay, LADDER_CYCLE_LENGTH, LadderMusicState,
-  ladderNoteForLayer, MAX_RECORDED_NOTES, MAX_REPLAY_SEC, OCTAVE_DOUBLE_DB, PASSING_NOTE_BEATS,
-  PASSING_NOTE_DB, PASSING_NOTE_SEC, REPLAY_BEAT_SEC, REPLAY_UI, replayActionAt, replayButtonRect,
-  SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, selectLadderChord, TRUNCATED_FADE_IN_SEC,
+  computePassingToneMidi, dbToGain, drawReplayOverlay, LADDER_CHORDS, LADDER_CYCLE_LENGTH,
+  LADDER_GOAL_MIDI, LADDER_PAIR_CHORDS, LADDER_PHRASES, LadderMusicState, ladderNoteForLayer,
+  MAX_RECORDED_NOTES, MAX_REPLAY_SEC, OCTAVE_DOUBLE_DB, PASSING_NOTE_BEATS, PASSING_NOTE_DB,
+  PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC, REPLAY_BEAT_SEC, REPLAY_UI, replayActionAt,
+  replayButtonRect, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, TRUNCATED_FADE_IN_SEC,
 } from "../minigame/src/music/index.ts";
 import type {
   MusicHost, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
@@ -94,7 +95,7 @@ function createFakeHost() {
   return { host, voices, setTime(t: number) { now = t; } };
 }
 
-test("401 Scale Ladder copies mainline 1-1 verbatim, removes 403, and has deterministic offline layering (52 layers)", () => {
+test("401 Scale Ladder copies mainline 1-1 verbatim, removes 403, and writes 52 layers + offline colors to levels.json", () => {
   assert.deepEqual(side4Levels.levels.map(l => l.id), [401, 402], "levels.json must contain only 401 and 402");
   assert.equal(level401.id, 401);
   assert.equal(level401.stage, 1);
@@ -104,10 +105,12 @@ test("401 Scale Ladder copies mainline 1-1 verbatim, removes 403, and has determ
   assert.equal(meta401.mode, "ladder");
   assert.equal(meta401.layerCount, 52);
   assert.equal(meta401.layerYs?.length, 52);
+  assert.equal(meta401.layerColors?.length, 52);
 
-  // Offline layering is 100% deterministic and covers every landable cloud.
+  // Offline layering & colors are 100% deterministic and cover every landable cloud.
   const recomputed = assignCloudLayers(level401.rows);
   assert.deepEqual(recomputed.layerYs, meta401.layerYs);
+  assert.deepEqual(recomputed.layerColors, meta401.layerColors);
   assert.deepEqual(recomputed.clouds, meta401.clouds);
   assert.equal(JSON.stringify(buildLevel401()), JSON.stringify(level401));
 
@@ -122,13 +125,14 @@ test("401 Scale Ladder copies mainline 1-1 verbatim, removes 403, and has determ
     assert.ok(ys[i - 1] - ys[i] > 12, `layers ${i - 1} and ${i} should differ by > 12 (got ${ys[i - 1] - ys[i]})`);
   }
 
-  // Same layer clouds always produce the exact same pitch.
+  // Every cloud in the same layer gets identical pitch, chord, and offline color.
   const world = createWorld(level401.rows);
   const fake = createFakeHost();
   const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
   const mod = createLadderPlayMod(world, level401, player, () => true);
   const layerGroups = new Map<number, number[]>();
   for (const c of meta401.clouds!) {
+    assert.equal(typeof c.color, "string");
     const arr = layerGroups.get(c.layer) ?? [];
     arr.push(c.row);
     layerGroups.set(c.layer, arr);
@@ -137,243 +141,214 @@ test("401 Scale Ladder copies mainline 1-1 verbatim, removes 403, and has determ
   for (const [layer, rows] of layerGroups) {
     if (rows.length < 2) continue;
     multiCloudLayersChecked++;
-    const expectedMidi = mod.music.noteForLayer(layer).midi;
+    const expected = mod.music.noteForLayer(layer);
     for (const r of rows) {
       assert.equal(mod.getLayerForRow(r), layer);
-      assert.equal(mod.music.noteForLayer(mod.getLayerForRow(r)!).midi, expectedMidi);
+      assert.equal(mod.music.noteForLayer(mod.getLayerForRow(r)!).midi, expected.midi);
     }
   }
   assert.ok(multiCloudLayersChecked > 10, "1-1 must have many multi-cloud layers verified");
   player.dispose();
 });
 
-test("403 layer mod 12 maps 1..5' in section 0, wraps at layer 12, shifts across 3 sections, and stays <= C6", () => {
-  const startY = 2400;
-  const goalY = 0;
+test("M3.4c-14: alternating A/B phrases every 12 layers starting at C4 (no section shift), fixed layer-pair chords, and every note is a chord tone", () => {
+  const expectedA = [60, 64, 62, 65, 64, 67, 65, 69, 67, 71, 69, 72]; // 1 3 2 4 3 5 4 6 5 7 6 1'
+  const expectedB = [60, 67, 64, 69, 65, 72, 67, 74, 69, 76, 77, 79]; // 1 5 3 6 4 1' 5 2' 6 3' 4' 5'
+  const expectedChordsA = ["C", "G7", "C", "F", "G", "Am"];
+  const expectedChordsB = ["C", "Am", "F", "G", "Am", "G7"];
 
-  // Section 0 (bottom third, y near startY): layers 0..11 -> C4 D4 E4 F4 G4 A4 B4 C5 D5 E5 F5 G5
-  const expectedSec0 = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79];
-  for (let layer = 0; layer < 12; layer++) {
-    const note = ladderNoteForLayer(layer, startY - 10, startY, goalY);
-    assert.equal(note.section, 0);
-    assert.equal(note.slot, layer);
-    assert.equal(note.midi, expectedSec0[layer], `layer ${layer} should be ${expectedSec0[layer]}`);
-  }
-  // Layer 12 wraps back to slot 0 (1 = C4 in section 0)
-  const wrapped = ladderNoteForLayer(12, startY - 10, startY, goalY);
-  assert.equal(wrapped.slot, 0);
-  assert.equal(wrapped.midi, 60);
-  assert.equal(wrapped.degree, 1);
+  assert.deepEqual([...LADDER_PHRASES.A], expectedA);
+  assert.deepEqual([...LADDER_PHRASES.B], expectedB);
+  assert.deepEqual([...LADDER_PAIR_CHORDS.A], expectedChordsA);
+  assert.deepEqual([...LADDER_PAIR_CHORDS.B], expectedChordsB);
 
-  // Section 1 (middle third): starts from E4 (mi)
-  const expectedSec1 = [64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83];
-  for (let slot = 0; slot < 12; slot++) {
-    const note = ladderNoteForLayer(12 + slot, 1200, startY, goalY);
-    assert.equal(note.section, 1);
-    assert.equal(note.midi, expectedSec1[slot], `sec1 slot ${slot} should be ${expectedSec1[slot]}`);
-    assert.ok(note.midi >= SAMPLE_MIN_MIDI && note.midi <= SAMPLE_MAX_MIDI);
-  }
-
-  // Section 2 (top third): starts from G4 (sol); slot 11 (D6=86) drops an octave to D5=74 (<= C6)
-  const expectedSec2 = [67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84, 74];
-  for (let slot = 0; slot < 12; slot++) {
-    const note = ladderNoteForLayer(24 + slot, 200, startY, goalY);
-    assert.equal(note.section, 2);
-    assert.equal(note.midi, expectedSec2[slot], `sec2 slot ${slot} should be ${expectedSec2[slot]}`);
-    assert.ok(note.midi >= SAMPLE_MIN_MIDI && note.midi <= SAMPLE_MAX_MIDI);
-  }
-
-  // Verify every single layer in actual level 401 is within [C4, C6]
-  const music = new LadderMusicState(2288, 92, meta401.layerYs!);
-  for (let l = 0; l < meta401.layerCount!; l++) {
-    const n = music.noteForLayer(l);
-    assert.ok(n.midi >= SAMPLE_MIN_MIDI && n.midi <= SAMPLE_MAX_MIDI, `401 layer ${l} MIDI ${n.midi} out of range`);
-  }
-});
-
-test("403 auto-harmonizer keeps chord when note fits, switches only when needed, and every note is a chord tone", () => {
-  // Exact mapping when no chord active: 1->C, 2->G, 3->Am, 4->F, 5->C, 6->F, 7->G
-  const cases: readonly [number, string][] = [
-    [60, "C"],  // 1
-    [62, "G"],  // 2
-    [64, "Am"], // 3
-    [65, "F"],  // 4
-    [67, "C"],  // 5
-    [69, "F"],  // 6
-    [71, "G"],  // 7
-  ];
-  for (const [midi, expected] of cases) {
-    const res = selectLadderChord(null, midi, false);
-    assert.equal(res.chord.name, expected);
-    assert.equal(res.changed, true);
-    assert.ok(res.chord.chordPcs.includes(midi % 12));
-  }
-
-  // Walking across all 52 layers of 401 (plus random jumps): EVERY note is a chord tone of active chord,
-  // and chord never changes if the previous chord already contained the note.
-  const music = new LadderMusicState(2288, 92, meta401.layerYs!);
-  const sequence: number[] = [];
-  for (let l = 0; l < meta401.layerCount! - 1; l++) sequence.push(l);
-  // Add downward / skipping / repeating movements
-  sequence.push(10, 11, 12, 12, 14, 16, 13, 23, 24, 25, 35, 36, 47, 48, 50);
-
-  for (const layer of sequence) {
-    const prevChord = music.getChord();
-    const out = music.landLayer(layer, false);
-    const pc = out.midi % 12;
-    assert.ok(
-      out.chord.chordPcs.includes(pc),
-      `layer ${layer} midi ${out.midi} (pc ${pc}) must be a chord tone of ${out.chord.name}`,
-    );
-    if (!out.cycleBoundary && prevChord && prevChord.chordPcs.includes(pc)) {
-      assert.equal(out.chord.name, prevChord.name, "chord must NOT change when current chord already contains the note");
-      assert.equal(out.chordChanged, false);
+  // Verify every single slot in BOTH tables (A and B) is inside [C4, C6] AND is a chord tone of its pair chord!
+  for (const variant of ["A", "B"] as const) {
+    const notes = LADDER_PHRASES[variant];
+    const chords = LADDER_PAIR_CHORDS[variant];
+    assert.equal(notes.length, LADDER_CYCLE_LENGTH);
+    assert.equal(chords.length, 6);
+    for (let slot = 0; slot < LADDER_CYCLE_LENGTH; slot++) {
+      const midi = notes[slot];
+      assert.ok(midi >= SAMPLE_MIN_MIDI && midi <= SAMPLE_MAX_MIDI, `${variant}[${slot}] MIDI ${midi} out of C4-C6`);
+      const chordName = chords[Math.floor(slot / 2)];
+      const chord = LADDER_CHORDS[chordName];
+      const pc = midi % 12;
+      assert.ok(
+        chord.chordPcs.includes(pc),
+        `${variant}[${slot}] MIDI ${midi} (pc ${pc}) must be a chord tone of ${chordName}`,
+      );
+      assert.equal(chord.voicing[0] % 12, chord.rootPc, `${chordName} bass must be root`);
     }
-    // Root-bass voicing check
-    assert.equal(out.chord.voicing[0] % 12, out.chord.rootPc);
+  }
+
+  // Rounds 0, 2, 4 -> A; rounds 1, 3 -> B; every round starts at C4 (no 3-section shift!)
+  for (let round = 0; round < 5; round++) {
+    const expectedVariant = round % 2 === 0 ? "A" : "B";
+    const expectedNotes = expectedVariant === "A" ? expectedA : expectedB;
+    const expectedChords = expectedVariant === "A" ? expectedChordsA : expectedChordsB;
+    for (let slot = 0; slot < LADDER_CYCLE_LENGTH; slot++) {
+      const layer = round * LADDER_CYCLE_LENGTH + slot;
+      const n = ladderNoteForLayer(layer);
+      assert.equal(n.round, round);
+      assert.equal(n.variant, expectedVariant);
+      assert.equal(n.slot, slot);
+      assert.equal(n.midi, expectedNotes[slot]);
+      assert.equal(n.chord.name, expectedChords[Math.floor(slot / 2)]);
+    }
   }
 });
 
-test("403 cycle boundary (5' -> 1) forces chord C and thickens; normal layers do not thicken", () => {
-  const layerYs = Array.from({ length: 30 }, (_, i) => 2400 - i * 40);
-  const music = new LadderMusicState(2400, 120, layerYs);
+test("M3.4c-14: landing on any layer uses its fixed note & pair chord (skip/down/repeat), cycle boundary forces C + thicken, goal plays 1' (C5)", () => {
+  const music = new LadderMusicState(meta401.layerCount!);
 
-  // Ascend layers 0..11 (none thickened)
-  for (let l = 0; l <= 11; l++) {
-    const out = music.landLayer(l, false);
-    assert.equal(out.cycleBoundary, false);
-    assert.equal(out.thickened, false);
-    assert.equal(out.melodyDb, 0);
-    assert.equal(out.octaveDouble, null);
-  }
-  // Layer 11 in sec 0 is G5 -> chord may be C or G; move explicitly to layer 10 (F5 -> chord F) then 11? Wait: test from layer 11 -> 12
-  // Also test coming from chord G (layer 1 = D4 -> G) or layer 11 (G5) -> layer 12 (cycle boundary)
-  // First verify layer 11 -> layer 12 triggers cycle boundary, forces C, and thickens!
-  const boundary12 = music.landLayer(12, false);
-  assert.equal(boundary12.cycleBoundary, true);
-  assert.equal(boundary12.thickened, true);
-  assert.equal(boundary12.chord.name, "C");
-  assert.equal(boundary12.melodyDb, ACCENT_DB);
-  assert.deepEqual(boundary12.octaveDouble, { midi: boundary12.midi + 12, db: OCTAVE_DOUBLE_DB });
+  // Skip up from layer 0 (C) directly to layer 2 (D4 -> G7), then jump down to layer 1 (E4 -> C)
+  const l0 = music.landLayer(0, false);
+  assert.equal(l0.midi, 60);
+  assert.equal(l0.chord.name, "C");
+  assert.equal(l0.chordChanged, true);
 
-  // Re-landing on layer 12 (same layer) does NOT re-trigger cycle boundary thickening
-  const repeat12 = music.landLayer(12, false);
-  assert.equal(repeat12.cycleBoundary, false);
-  assert.equal(repeat12.thickened, false);
-  assert.equal(repeat12.midi, boundary12.midi, "same-layer repeat must play the exact same note (no arpeggio)");
+  const l2 = music.landLayer(2, false);
+  assert.equal(l2.midi, 62);
+  assert.equal(l2.chord.name, "G7");
+  assert.equal(l2.chordChanged, true);
 
-  // Crossing from layer 23 (section 1, B5 -> chord G) to layer 24 (section 1/2 slot 0 = E4/G4) forces C and thickens!
-  const on23 = music.landLayer(23, false);
-  assert.equal(on23.chord.name, "G");
-  const boundary24 = music.landLayer(24, false);
-  assert.equal(boundary24.cycleBoundary, true);
-  assert.equal(boundary24.thickened, true);
-  assert.equal(boundary24.chord.name, "C");
-  assert.equal(boundary24.chordChanged, true);
-  assert.ok(boundary24.chord.chordPcs.includes(boundary24.midi % 12));
+  // Layer 3 shares pair (2,3) -> same G7 chord, so chordChanged === false
+  const l3 = music.landLayer(3, false);
+  assert.equal(l3.midi, 65);
+  assert.equal(l3.chord.name, "G7");
+  assert.equal(l3.chordChanged, false);
+
+  // Jump downward to layer 1 (pair 0 -> C) -> immediately switches to layer 1's note & chord
+  const l1 = music.landLayer(1, false);
+  assert.equal(l1.midi, 64);
+  assert.equal(l1.chord.name, "C");
+  assert.equal(l1.chordChanged, true);
+
+  // Repeat layer 1 -> exact same note, no arpeggio, chord unchanged
+  const l1Repeat = music.landLayer(1, false);
+  assert.equal(l1Repeat.midi, 64);
+  assert.equal(l1Repeat.chord.name, "C");
+  assert.equal(l1Repeat.chordChanged, false);
+
+  // Cycle boundary: ascending from layer 11 (A: 1'=C5, chord Am) to layer 12 (B slot 0: C4, chord C) thickens!
+  const l11 = music.landLayer(11, false);
+  assert.equal(l11.chord.name, "Am");
+  assert.equal(l11.thickened, false);
+  const l12 = music.landLayer(12, false);
+  assert.equal(l12.midi, 60);
+  assert.equal(l12.cycleBoundary, true);
+  assert.equal(l12.thickened, true);
+  assert.equal(l12.chord.name, "C");
+  assert.equal(l12.chordChanged, true);
+  assert.equal(l12.melodyDb, ACCENT_DB);
+  assert.deepEqual(l12.octaveDouble, { midi: 72, db: OCTAVE_DOUBLE_DB });
+
+  // Re-landing on layer 12 does NOT re-thicken
+  const l12Repeat = music.landLayer(12, false);
+  assert.equal(l12Repeat.cycleBoundary, false);
+  assert.equal(l12Repeat.thickened, false);
+
+  // Goal always plays 1' (C5 = 72), chord C, thickened
+  const goal = music.landGoal(false);
+  assert.equal(goal.midi, LADDER_GOAL_MIDI);
+  assert.equal(goal.midi, 72);
+  assert.equal(goal.chord.name, "C");
+  assert.equal(goal.thickened, true);
+  assert.equal(goal.melodyDb, ACCENT_DB);
+  assert.deepEqual(goal.octaveDouble, { midi: 84, db: OCTAVE_DOUBLE_DB });
 });
 
-test("403 double-jump passing tone, combo eighth notes, same-layer repeat, and goal tonic C + thickening", async () => {
-  // Pure passing tone checks
-  assert.equal(computePassingToneMidi(64, 67), 65, "3 (E4) -> 5 (G4) passes through 4 (F4)");
-  assert.equal(computePassingToneMidi(67, 64), 65, "5 (G4) -> 3 (E4) passes through 4 (F4)");
-  assert.equal(computePassingToneMidi(64, 65), null, "adjacent 3 -> 4 has no passing tone");
-  assert.equal(computePassingToneMidi(64, 64), null, "same pitch has no passing tone");
+test("M3.4c-14: double-jump passing tone only triggers at >= 5 semitones (perfect 4th+), combo eighth notes, and goal audio", async () => {
+  // Pure passing-tone interval threshold checks (< 5 semitones -> null; >= 5 semitones -> scale neighbor!)
+  assert.equal(PASSING_NOTE_MIN_SEMITONES, 5);
+  assert.equal(computePassingToneMidi(60, 60), null, "unison (0 st) -> no passing tone");
+  assert.equal(computePassingToneMidi(60, 62), null, "major 2nd (2 st) -> no passing tone");
+  assert.equal(computePassingToneMidi(62, 65), null, "minor 3rd (3 st) -> no passing tone");
+  assert.equal(computePassingToneMidi(60, 64), null, "major 3rd (4 st) -> no passing tone");
+  assert.equal(computePassingToneMidi(60, 65), 64, "perfect 4th C4->F4 (5 st) -> E4 scale neighbor");
+  assert.equal(computePassingToneMidi(60, 67), 65, "perfect 5th C4->G4 (7 st) -> F4 scale neighbor");
+  assert.equal(computePassingToneMidi(64, 69), 67, "perfect 4th E4->A4 (5 st) -> G4 scale neighbor");
+  assert.equal(computePassingToneMidi(67, 60), 62, "descending 5th G4->C4 (-7 st) -> D4 scale neighbor");
 
   const fake = createFakeHost();
   const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
   await player.preload();
 
-  // Keep layers 0..6 in section 0 (startY=900, goalY=0 -> bottom third is y in (600, 900]).
+  // Phrase A layers: 0=C4(60), 1=E4(64), 2=D4(62), 3=F4(65), 4=E4(64), 5=G4(67), 6=F4(65), 7=A4(69)
   const rows: number[][] = [
-    [52, 900, OBJECT.platform, MARKER.start], // layer 0 -> C4 (60)
-    [52, 880, OBJECT.platform, 0],            // layer 1 -> D4 (62)
-    [52, 860, OBJECT.platform, 0],            // layer 2 -> E4 (64)
-    [52, 840, OBJECT.platform, 0],            // layer 3 -> F4 (65)
-    [52, 820, OBJECT.platform, 0],            // layer 4 -> G4 (67)
-    [52, 800, OBJECT.platform, 0],            // layer 5 -> A4 (69)
-    [52, 780, OBJECT.platform, 0],            // layer 6 -> B4 (71)
-    [52, 0, OBJECT.platform, MARKER.goal],    // layer 7 (goal)
+    [52, 900, OBJECT.platform, MARKER.start], // layer 0 -> C4 (60, C)
+    [52, 880, OBJECT.platform, 0],            // layer 1 -> E4 (64, C)
+    [52, 860, OBJECT.platform, 0],            // layer 2 -> D4 (62, G7)
+    [52, 840, OBJECT.platform, 0],            // layer 3 -> F4 (65, G7)
+    [52, 820, OBJECT.platform, 0],            // layer 4 -> E4 (64, C)
+    [52, 800, OBJECT.platform, 0],            // layer 5 -> G4 (67, C)
+    [52, 780, OBJECT.platform, 0],            // layer 6 -> F4 (65, F)
+    [52, 0, OBJECT.platform, MARKER.goal],    // layer 7 (goal -> C5=72)
   ];
   const layered = assignCloudLayers(rows);
   const synthLevel: SideLevel = {
-    id: 403, stage: 3, kind: "climb", rows,
+    id: 401, stage: 1, kind: "climb", rows,
     side4: { mode: "ladder", ...layered },
   };
   const world = createWorld(rows);
   const mod = createLadderPlayMod(world, synthLevel, player, () => true);
   world.sideMod = mod;
 
-  // 1. Land on layer 2 (E4 = 3)
+  // 1. Land on layer 0 (C4=60), double-jump to layer 1 (E4=64, 4 semitones < 5) -> NO passing tone!
   world.tick = 10;
-  mod.onLand!(world, world.objects[2]);
-  assert.equal(mod.music.getLastMidi(), 64);
-
-  // 2. Simulate double jump in air, then land on layer 4 (G4 = 5) -> must hear 4 (F4 = 65) then 5 (G4 = 67)
+  mod.onLand!(world, world.objects[0]);
   world.sounds.push("double_jump");
   mod.stepAfter!(world);
   fake.voices.length = 0;
-  fake.setTime(1.0);
-  world.tick = 26; // dt = 16 (> 10, not combo)
-  mod.onLand!(world, world.objects[4]);
-  const passingVoice = fake.voices.find(v => v.midi === 65);
-  const landVoice = fake.voices.find(v => v.midi === 67 && Math.abs(v.gain - dbToGain(0)) < 1e-4);
-  assert.ok(passingVoice, "passing tone F4 (65) must sound on double-jump skip 3 -> 5");
-  assert.ok(landVoice, "landing tone G4 (67) must sound");
-  assert.ok(Math.abs(passingVoice!.gain - dbToGain(PASSING_NOTE_DB)) < 1e-4);
-  assert.ok(
-    Math.abs((landVoice!.startTime - passingVoice!.startTime) - PASSING_NOTE_SEC) < 1e-4,
-    "passing tone must lead landing note by 1 sixteenth note (0.15 s)",
-  );
+  world.tick = 26;
+  mod.onLand!(world, world.objects[1]);
+  assert.ok(!fake.voices.some(v => Math.abs(v.gain - dbToGain(PASSING_NOTE_DB)) < 1e-4), "4 semitones (< 5) must NOT emit passing tone");
 
-  // 3. Double jump to adjacent layer 5 (A4 = 6) -> NO passing tone
+  // 2. Back on layer 0 (C4=60), double-jump to layer 3 (F4=65, 5 semitones >= 5) -> emits E4 (64) passing tone!
+  world.tick = 42;
+  mod.onLand!(world, world.objects[0]);
   world.sounds.push("double_jump");
   mod.stepAfter!(world);
   fake.voices.length = 0;
-  world.tick = 42; // dt = 16
-  mod.onLand!(world, world.objects[5]);
-  assert.ok(!fake.voices.some(v => Math.abs(v.gain - dbToGain(PASSING_NOTE_DB)) < 1e-4), "adjacent step must not emit passing tone");
+  fake.setTime(2.0);
+  world.tick = 58;
+  mod.onLand!(world, world.objects[3]);
+  const passingVoice = fake.voices.find(v => v.midi === 64 && Math.abs(v.gain - dbToGain(PASSING_NOTE_DB)) < 1e-4);
+  const landVoice = fake.voices.find(v => v.midi === 65 && Math.abs(v.gain - dbToGain(0)) < 1e-4);
+  assert.ok(passingVoice, "perfect 4th C4->F4 must emit E4 (64) passing tone");
+  assert.ok(landVoice, "landing tone F4 (65) must sound");
+  assert.ok(Math.abs((landVoice!.startTime - passingVoice!.startTime) - PASSING_NOTE_SEC) < 1e-4);
 
-  // 4. Same-layer repeat: land on layer 5 again -> repeats A4 (69), NO arpeggio!
-  fake.voices.length = 0;
-  world.tick = 58; // dt = 16
-  mod.onLand!(world, world.objects[5]);
-  assert.equal(mod.music.getLastMidi(), 69);
-  assert.ok(fake.voices.some(v => v.midi === 69));
-
-  // 5. Combo jumps: 3 consecutive jumps with dt <= 10 ticks -> all 4 notes in streak recorded as eighth notes (0.5 beats)!
+  // 3. Combo jumps (dt <= 10 ticks, >= 3 consecutive) -> recorded as eighth notes (0.5 beats)
   const comboStartIdx = mod.recorded.length;
-  world.tick = 74; mod.onLand!(world, world.objects[0]); // start of streak (dt = 16 from 58)
-  world.tick = 82; mod.onLand!(world, world.objects[1]); // combo 1 (dt = 8)
-  world.tick = 90; mod.onLand!(world, world.objects[2]); // combo 2 (dt = 8)
-  world.tick = 98; mod.onLand!(world, world.objects[3]); // combo 3 (dt = 8 -> triggers >= 3!)
+  world.tick = 74; mod.onLand!(world, world.objects[0]);
+  world.tick = 82; mod.onLand!(world, world.objects[1]);
+  world.tick = 90; mod.onLand!(world, world.objects[2]);
+  world.tick = 98; mod.onLand!(world, world.objects[3]);
   assert.equal(mod.getComboCount(), 3);
   for (let i = comboStartIdx; i < comboStartIdx + 4; i++) {
-    assert.equal(mod.recorded[i].forcedBeats, 0.5, `combo note ${i} must be recorded as eighth note (0.5 beats)`);
+    assert.equal(mod.recorded[i].forcedBeats, 0.5);
   }
 
-  // 6. Goal landing -> tonic C, chord C, thickened (+3 dB + weak high octave)
+  // 4. Goal landing -> 1' (C5 = 72), chord C, thickened (+3 dB + weak C6=84 + C bass 48 at -9 dB)
   fake.voices.length = 0;
   world.tick = 120;
   mod.onLand!(world, world.objects[7]);
-  const goalMidi = mod.music.getLastMidi()!;
-  assert.equal(goalMidi % 12, 0, "goal must sound tonic C");
-  assert.equal(mod.music.getChord()!.name, "C", "goal must set chord C");
-  assert.ok(fake.voices.some(v => v.midi === goalMidi && Math.abs(v.gain - dbToGain(ACCENT_DB)) < 1e-4));
-  assert.ok(fake.voices.some(v => v.midi === goalMidi + 12 && Math.abs(v.gain - dbToGain(OCTAVE_DOUBLE_DB)) < 1e-4));
+  assert.equal(mod.music.getLastMidi(), 72);
+  assert.equal(mod.music.getChord()!.name, "C");
+  assert.ok(fake.voices.some(v => v.midi === 72 && Math.abs(v.gain - dbToGain(ACCENT_DB)) < 1e-4));
+  assert.ok(fake.voices.some(v => v.midi === 84 && Math.abs(v.gain - dbToGain(OCTAVE_DOUBLE_DB)) < 1e-4));
   assert.ok(fake.voices.some(v => v.midi === 48 && Math.abs(v.gain - dbToGain(ACCOMP_DB)) < 1e-4));
 
-  // 7. Replay verifies passing tone (16th = 0.15 s), combo notes (8th = 0.3 s), and tonic ending
   mod.onClear!(world);
   const replay = mod.getBuiltReplay()!;
   assert.ok(replay.notes.some(n => Math.abs(n.durationSec - PASSING_NOTE_BEATS * REPLAY_BEAT_SEC) < 1e-4));
-  assert.equal(replay.notes.filter(n => Math.abs(n.durationSec - 0.5 * REPLAY_BEAT_SEC) < 1e-4).length, 4);
-  assert.equal(replay.notes[replay.notes.length - 1].midi % 12, 0, "replay must end on tonic C");
-
+  assert.equal(replay.notes[replay.notes.length - 1].midi % 12, 0);
   player.dispose();
 });
 
-test("403 spring flyover plays ascending layers sequentially without re-sounding on landing", async () => {
+test("401 spring flyover plays ascending layers sequentially without re-sounding on landing", async () => {
   const fake = createFakeHost();
   const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
   await player.preload();
@@ -388,14 +363,13 @@ test("403 spring flyover plays ascending layers sequentially without re-sounding
   ];
   const layered = assignCloudLayers(rows);
   const synthLevel: SideLevel = {
-    id: 403, stage: 3, kind: "climb", rows,
+    id: 401, stage: 1, kind: "climb", rows,
     side4: { mode: "ladder", ...layered },
   };
   const world = createWorld(rows);
   const mod = createLadderPlayMod(world, synthLevel, player, () => true);
   world.sideMod = mod;
 
-  // Land on spring at layer 1
   const springObj = world.objects[1];
   world.player.x = springObj.x + 8;
   world.player.y = springObj.y + 1;
@@ -407,7 +381,6 @@ test("403 spring flyover plays ascending layers sequentially without re-sounding
   assert.equal(mod.isFlyoverActive(), true);
   assert.equal(mod.music.getLastLayer(), 1);
 
-  // Step through spring ascent (vy = -13 rises ~94 units -> crosses layers 2, 3, 4!)
   const flownLayers: number[] = [];
   for (let t = 0; t < 20 && mod.isFlyoverActive(); t++) {
     const before = mod.music.getLastLayer()!;
@@ -419,7 +392,6 @@ test("403 spring flyover plays ascending layers sequentially without re-sounding
   }
   assert.deepEqual(flownLayers, [2, 3, 4], "spring must play layers 2, 3, 4 in ascending order");
 
-  // Landing on layer 4 (the exact last flown layer) must NOT re-sound layer 4
   fake.voices.length = 0;
   mod.onLand!(world, world.objects[4]);
   assert.equal(fake.voices.length, 0, "landing on last flown layer must not repeat its note");
@@ -427,40 +399,39 @@ test("403 spring flyover plays ascending layers sequentially without re-sounding
   player.dispose();
 });
 
-test("403 7-degree colors match 402's 5 hues + green fa + purple si, higher octave brighter, functional clouds untinted", () => {
-  // 402's 5 hues preserved identically for octave 4/5 MIDI notes
-  assert.deepEqual(colorForLadderNote(60).rgb, colorForSongNote("do", 60).rgb);  // C4 red
-  assert.deepEqual(colorForLadderNote(62).rgb, colorForSongNote("re", 62).rgb);  // D4 orange
-  assert.deepEqual(colorForLadderNote(64).rgb, colorForSongNote("mi", 64).rgb);  // E4 yellow
-  assert.deepEqual(colorForLadderNote(67).rgb, colorForSongNote("sol", 67).rgb); // G4 cyan
-  assert.deepEqual(colorForLadderNote(69).rgb, colorForSongNote("la", 69).rgb);  // A4 blue
+test("401 7-degree offline colors match phrase melody degrees, higher octave brighter, functional clouds untinted", () => {
+  assert.deepEqual(colorForLadderNote(60).rgb, colorForSongNote("do", 60).rgb);
+  assert.deepEqual(colorForLadderNote(62).rgb, colorForSongNote("re", 62).rgb);
+  assert.deepEqual(colorForLadderNote(64).rgb, colorForSongNote("mi", 64).rgb);
+  assert.deepEqual(colorForLadderNote(67).rgb, colorForSongNote("sol", 67).rgb);
+  assert.deepEqual(colorForLadderNote(69).rgb, colorForSongNote("la", 69).rgb);
 
-  // fa = green (g dominant), si = purple (b and r > g)
   const fa = colorForLadderNote(65);
   assert.ok(fa.rgb[1] > fa.rgb[0] && fa.rgb[1] > fa.rgb[2], "fa must be green");
   const si = colorForLadderNote(71);
   assert.ok(si.rgb[2] > si.rgb[1] && si.rgb[0] > si.rgb[1], "si must be purple");
 
-  // Higher octave strictly brighter for all 7 degrees (including C4 < C5 < C6)
   for (const base of [60, 62, 64, 65, 67, 69, 71]) {
-    assert.ok(
-      colorForLadderNote(base + 12).luminance > colorForLadderNote(base).luminance,
-      `MIDI ${base + 12} must be brighter than ${base}`,
-    );
+    assert.ok(colorForLadderNote(base + 12).luminance > colorForLadderNote(base).luminance);
   }
-  assert.ok(colorForLadderNote(84).luminance > colorForLadderNote(72).luminance, "C6 must be brighter than C5");
+  assert.ok(colorForLadderNote(84).luminance > colorForLadderNote(72).luminance);
 
-  // Functional clouds (spike, vanish, spring, moving, goal) are NOT tinted; ordinary clouds ARE tinted
+  // Offline layerColors in 401 levels.json match phrase A/B notes (and goal = C5)
+  for (let l = 0; l < meta401.layerCount! - 1; l++) {
+    assert.deepEqual(meta401.layerColors![l], ladderNoteForLayer(l).color.rgb);
+  }
+  assert.deepEqual(meta401.layerColors![meta401.layerCount! - 1], colorForLadderNote(LADDER_GOAL_MIDI).rgb);
+
   const rows: number[][] = [
-    [52, 400, OBJECT.platform, MARKER.start], // ordinary -> tinted
-    [52, 360, OBJECT.spring, 0],              // spring -> untinted
-    [52, 320, OBJECT.vanish, 0],              // vanish -> untinted
-    [52, 280, OBJECT.spike, 0],               // spike -> untinted
+    [52, 400, OBJECT.platform, MARKER.start], // layer 0 -> C4 red
+    [52, 360, OBJECT.spring, 0],              // untinted
+    [52, 320, OBJECT.vanish, 0],              // untinted
+    [52, 280, OBJECT.spike, 0],               // untinted
     [20, 240, OBJECT.platform, 90],           // moving -> untinted
     [52, 120, OBJECT.platform, MARKER.goal],  // goal -> untinted
   ];
   const synthLevel: SideLevel = {
-    id: 403, stage: 3, kind: "climb", rows,
+    id: 401, stage: 1, kind: "climb", rows,
     side4: { mode: "ladder", ...assignCloudLayers(rows) },
   };
   const world = createWorld(rows);
@@ -481,7 +452,6 @@ test("403 7-degree colors match 402's 5 hues + green fa + purple si, higher octa
     assert.equal(mod.drawCloud!(ctx, art, world.objects[idx], 0, 0), false, `functional row ${idx} must not be tinted`);
   }
 
-  // Verify side4.attach dispatches 401 to LadderPlayController
   side4.dispose();
   const attachedWorld = createWorld(level401.rows);
   side4.attach(attachedWorld, level401, { isMusicEnabled: () => true, isSfxEnabled: () => true }, fake.host);
@@ -492,7 +462,6 @@ test("403 7-degree colors match 402's 5 hues + green fa + purple si, higher octa
 });
 
 test("401 replay caps at 256, truncates to last 30 s with fade-in, ends on tonic C, and supports skip/replay UI", async () => {
-  // 300 notes -> capped to 256, truncated to 30 s with fade-in, ends on tonic C
   const longRecorded = Array.from({ length: 300 }, (_, i) => ({
     tick: i * 14,
     midi: 64 + (i % 5),
@@ -504,7 +473,6 @@ test("401 replay caps at 256, truncates to last 30 s with fade-in, ends on tonic
   assert.equal(longReplay.fadeInSec, TRUNCATED_FADE_IN_SEC);
   assert.equal(longReplay.notes[longReplay.notes.length - 1].midi % 12, 0);
 
-  // Interactive skip & centered replay button flow on clear screen
   const fake = createFakeHost();
   const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
   await player.preload();
