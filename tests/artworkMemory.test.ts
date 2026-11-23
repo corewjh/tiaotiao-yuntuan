@@ -1,5 +1,6 @@
 // M2.13 §4: Artwork lazy loading, release (Map deletion + image.src = ""), tint cache LRU cap, and memory report.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { canvasMock } from "./helpers/canvas.ts";
 
@@ -13,11 +14,14 @@ interface FakeImage {
 interface FakeEnv {
   images: FakeImage[];
   canvases: { width: number; height: number }[];
+  subpackages: string[];
   failPaths: Set<string>;
 }
 
+const root = new URL("../minigame/", import.meta.url);
+
 function installFakeWx(): FakeEnv {
-  const env: FakeEnv = { images: [], canvases: [], failPaths: new Set() };
+  const env: FakeEnv = { images: [], canvases: [], subpackages: [], failPaths: new Set() };
   const wxMock = {
     createImage() {
       const img: FakeImage = { src: "", history: [] };
@@ -46,6 +50,17 @@ function installFakeWx(): FakeEnv {
       env.canvases.push(canvas);
       return canvas as unknown as HTMLCanvasElement;
     },
+    loadSubpackage(options: { name: string; success?: () => void; fail?: (err?: unknown) => void }) {
+      env.subpackages.push(options.name);
+      queueMicrotask(() => options.success?.());
+    },
+    getFileSystemManager() {
+      return {
+        readFileSync(path: string, encoding: BufferEncoding) {
+          return readFileSync(new URL(path, root), encoding);
+        },
+      };
+    },
   };
   Object.defineProperty(globalThis, "wx", { value: wxMock, configurable: true, writable: true });
   return env;
@@ -59,6 +74,7 @@ const { Artwork, MAX_TONE_BACKGROUNDS, STARTUP_BACKGROUNDS, TINT_CACHE_LIMIT } =
 function resetEnv() {
   env.images.length = 0;
   env.canvases.length = 0;
+  env.subpackages.length = 0;
   env.failPaths.clear();
 }
 
@@ -117,4 +133,39 @@ test("M2.13-C: tint caches (highlights/grays/colors) cap at 64 entries each with
   art.clearTintCaches();
   assert.deepEqual(art.tintCacheSizes(), { highlights: 0, grays: 0, colors: 0 });
   assert.ok(env.canvases.every(c => c.width === 0 && c.height === 0));
+});
+
+test("M2.13-D: boss package preloads without decoding images; loadBoss(id) decodes only that Boss + shared and releases on exit", async () => {
+  resetEnv();
+  const art = new Artwork();
+  await art.load();
+  const startupCount = env.images.length;
+
+  // Preloading the boss subpackage must not decode any images.
+  await art.preloadBossPackage();
+  assert.deepEqual(env.subpackages, ["boss"]);
+  assert.equal(env.images.length, startupCount, "preloadBossPackage must decode zero images");
+
+  // Entering dandelion boss decodes ONLY atlas_boss_shared.png + atlas_boss_dandelion.png.
+  await art.loadBoss("dandelion");
+  const bossImgs = env.images.slice(startupCount).map(img => img.history[0]).sort();
+  assert.deepEqual(bossImgs, ["subpkg_boss/atlas_boss_dandelion.png", "subpkg_boss/atlas_boss_shared.png"]);
+  assert.deepEqual(art.loadedBosses(), ["dandelion"]);
+  assert.equal(art.hasSprite("ui_boss_icon_dandelion"), true);
+  assert.equal(art.hasSprite("ui_boss_icon_conch"), false);
+
+  // Leaving the Boss stage releases dandelion (frames removed + src cleared), while shared stays resident.
+  const dandelionImg = env.images.find(img => img.history[0] === "subpkg_boss/atlas_boss_dandelion.png")!;
+  const sharedImg = env.images.find(img => img.history[0] === "subpkg_boss/atlas_boss_shared.png")!;
+  art.releaseAllBosses();
+  assert.deepEqual(art.loadedBosses(), []);
+  assert.equal(art.hasSprite("ui_boss_icon_dandelion"), false);
+  assert.equal(dandelionImg.src, "", "released Boss atlas must clear image.src");
+  assert.equal(sharedImg.src, "subpkg_boss/atlas_boss_shared.png", "shared Boss atlas stays resident");
+
+  // Entering another Boss decodes only that Boss without re-decoding shared.
+  const beforeConch = env.images.length;
+  await art.loadBoss("conch");
+  assert.deepEqual(env.images.slice(beforeConch).map(img => img.history[0]), ["subpkg_boss/atlas_boss_conch.png"]);
+  assert.deepEqual(art.loadedBosses(), ["conch"]);
 });

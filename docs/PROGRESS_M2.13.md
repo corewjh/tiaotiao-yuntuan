@@ -6,14 +6,14 @@
 
 | 项目 | `main` 基线 (`9f710d6`) | A 音频压缩 | B 图片量化 | C 背景懒加载 + 缓存 | D Boss 按需释放 | E 外传释放 + 告警 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 主包 | 3,674,061 B | 3,417,852 B（−256,209 B） | 3,417,852 B | 3,421,793 B | | |
-| `subpkg_bgm` | 5,964,151 B | 4,473,188 B（−1,490,963 B） | 4,473,188 B | 4,473,188 B | | |
-| `subpkg_boss` | 751,564 B | 751,564 B | 751,564 B | 751,564 B | | |
-| `subpkg_story` | 608,159 B | 608,159 B | 608,159 B | 608,159 B | | |
-| `subpkg_side1` | 1,898,941 B | 1,593,936 B（−305,005 B） | 1,357,199 B（−236,737 B） | 1,357,199 B | | |
-| `subpkg_side2` | 1,564,013 B | 1,272,800 B（−291,213 B） | 1,061,731 B（−211,069 B） | 1,061,731 B | | |
-| `subpkg_side3` | 1,855,212 B | 1,534,951 B（−320,261 B） | 1,314,519 B（−220,432 B） | 1,314,519 B | | |
-| `npm test` | 564 / 0 | 564 / 0 | 564 / 0 | 566 / 0 | | |
+| 主包 | 3,674,061 B | 3,417,852 B（−256,209 B） | 3,417,852 B | 3,421,793 B | 3,424,151 B | |
+| `subpkg_bgm` | 5,964,151 B | 4,473,188 B（−1,490,963 B） | 4,473,188 B | 4,473,188 B | 4,473,188 B | |
+| `subpkg_boss` | 751,564 B | 751,564 B | 751,564 B | 751,564 B | 751,564 B | |
+| `subpkg_story` | 608,159 B | 608,159 B | 608,159 B | 608,159 B | 608,159 B | |
+| `subpkg_side1` | 1,898,941 B | 1,593,936 B（−305,005 B） | 1,357,199 B（−236,737 B） | 1,357,199 B | 1,357,199 B | |
+| `subpkg_side2` | 1,564,013 B | 1,272,800 B（−291,213 B） | 1,061,731 B（−211,069 B） | 1,061,731 B | 1,061,731 B | |
+| `subpkg_side3` | 1,855,212 B | 1,534,951 B（−320,261 B） | 1,314,519 B（−220,432 B） | 1,314,519 B | 1,314,519 B | |
+| `npm test` | 564 / 0 | 564 / 0 | 564 / 0 | 566 / 0 | 567 / 0 | |
 
 ## A. 音频压缩（已完成）
 
@@ -63,3 +63,13 @@
   - 进关（主线/外传/无尽）、回选关与回标题页时调用 `clearTintCaches()` 清空。
 - **测试**：新增 `tests/artworkMemory.test.ts`（`M2.13-C` 覆盖启动仅加载 `title+morning`、2 张 `tone` LRU 淘汰且 `image.src` 置空、64 项着色缓存上限与切场景清空）。
 - **验证**：`npm run build`、`npm run size`、`npm run typecheck`、`npm test`（566/566 通过，旧测试 0 改动）。
+
+## D. Boss 图集按需加载与释放（已完成）
+
+- **`minigame/src/render/artwork.ts`**：
+  - 拆分分包下载 `preloadBossPackage()` 与图片解码 `loadBoss(id)`：选关页翻页（`index.ts`）改为只调 `preloadBossPackage()` 下载 `subpkg_boss` 文件，不解码任何 Boss 图片（避免选关页白白占用 15.79 MiB）。
+  - `loadBoss(id)` 仅解码 `atlas_boss_shared`（常驻 1.00 MiB）与当前关对应的单张 Boss 图集（0.44–5.24 MiB）。
+  - 新增 `releaseBoss(id)` / `releaseAllBosses(keep?)`：从 `frames` Map 移除该 Boss 的全部帧引用并将 `image.src = ""`，保留 `shared`。
+- **`minigame/src/index.ts`**：进下一关（普通关或另一个 Boss）、回选关、回标题、进无尽与进外传时自动调用 `art.releaseAllBosses(keep)` 释放先前 Boss 图集；同关重开复用已解码图集。
+- **测试**：`tests/artworkMemory.test.ts` 新增 `M2.13-D`，验证 `preloadBossPackage()` 0 解码、`loadBoss("dandelion")` 仅解码 `dandelion + shared`、`releaseAllBosses()` 清帧与 `src = ""` 且保留 `shared`、切换 `conch` 不重复解码 `shared`。
+- **验证**：`npm run build`、`npm run size`、`npm run typecheck`、`npm test`（567/567 通过，旧测试 0 改动）。

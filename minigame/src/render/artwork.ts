@@ -8,6 +8,7 @@ import perks from "../../assets/atlas_perks.json" with { type: "json" };
 import parallax from "../../assets/atlas_parallax.json" with { type: "json" };
 import parallaxM2 from "../../assets/atlas_parallax_m2.json" with { type: "json" };
 import { BOSS_ORDER } from "../core/boss/animation.ts";
+import type { BossId } from "../core/boss/animation.ts";
 import type { Appearance, Tint } from "../core/shop.ts";
 import { platform } from "../platform/wx.ts";
 import { sideChapter, sideSky } from "../core/sideChapters.ts";
@@ -68,7 +69,10 @@ export class Artwork {
   private colors = new Map<string, HTMLCanvasElement>();
   private toneOrder: Tone[] = [];
   private toneLoads = new Map<Tone, Promise<void>>();
-  private bossLoad: Promise<void> | undefined;
+  private bossPackageLoad: Promise<void> | undefined;
+  private bossSharedLoad: Promise<void> | undefined;
+  private bossAtlases = new Map<string, { frames: string[]; image: HTMLImageElement }>();
+  private bossAtlasLoads = new Map<string, Promise<void>>();
   private sideLoads = new Map<SideChapter, Promise<void>>();
 
   async load() {
@@ -144,28 +148,88 @@ export class Artwork {
     return { highlights: this.highlights.size, grays: this.grays.size, colors: this.colors.size };
   }
 
-  private async loadAtlases(directory: string, atlases: readonly Atlas[], timeout?: number) {
-    const images = await Promise.all(atlases.map(atlas => image(`${directory}/${atlas.image}`, timeout)));
-    for (const [index, atlas] of atlases.entries()) {
-      for (const [name, frame] of Object.entries(atlas.frames)) this.frames.set(name, { image: images[index], frame });
-    }
+  private async loadAtlas(directory: string, atlas: Atlas, timeout?: number) {
+    const img = await image(`${directory}/${atlas.image}`, timeout);
+    const keys = Object.keys(atlas.frames);
+    for (const [name, frame] of Object.entries(atlas.frames)) this.frames.set(name, { image: img, frame });
+    return { frames: keys, image: img };
   }
 
-  loadBoss() {
-    this.bossLoad ??= new Promise<void>((resolve, reject) => {
+  private async loadAtlases(directory: string, atlases: readonly Atlas[], timeout?: number) {
+    const loaded = await Promise.all(atlases.map(atlas => this.loadAtlas(directory, atlas, timeout)));
+    return loaded;
+  }
+
+  /** Downloads the boss subpackage file without decoding any atlas images. */
+  preloadBossPackage() {
+    this.bossPackageLoad ??= new Promise<void>((resolve, reject) => {
       const fail = () => reject(new Error("Boss 分包加载失败"));
       if (platform.loadSubpackage) loadObservedSubpackage({ name: "boss", success: resolve, fail });
       else fail();
-    }).then(() => {
-      const fs = platform.getFileSystemManager();
-      const atlases: Atlas[] = [...BOSS_ORDER, "shared"].map(id =>
-        JSON.parse(fs.readFileSync(`${BOSS_PACKAGE}/atlas_boss_${id}.json`, "utf8")));
-      return this.loadAtlases(BOSS_PACKAGE, atlases);
     }).catch((error: unknown) => {
-      this.bossLoad = undefined;
+      this.bossPackageLoad = undefined;
       throw error;
     });
-    return this.bossLoad;
+    return this.bossPackageLoad;
+  }
+
+  private loadBossShared() {
+    this.bossSharedLoad ??= Promise.resolve().then(() => {
+      const fs = platform.getFileSystemManager();
+      const atlas: Atlas = JSON.parse(fs.readFileSync(`${BOSS_PACKAGE}/atlas_boss_shared.json`, "utf8"));
+      return this.loadAtlas(BOSS_PACKAGE, atlas);
+    }).then(() => undefined).catch((error: unknown) => {
+      this.bossSharedLoad = undefined;
+      throw error;
+    });
+    return this.bossSharedLoad;
+  }
+
+  private loadSingleBoss(id: string) {
+    if (this.bossAtlases.has(id)) return Promise.resolve();
+    let pending = this.bossAtlasLoads.get(id);
+    if (pending) return pending;
+    pending = Promise.resolve().then(() => {
+      const fs = platform.getFileSystemManager();
+      const atlas: Atlas = JSON.parse(fs.readFileSync(`${BOSS_PACKAGE}/atlas_boss_${id}.json`, "utf8"));
+      return this.loadAtlas(BOSS_PACKAGE, atlas);
+    }).then(entry => {
+      this.bossAtlases.set(id, entry);
+      this.bossAtlasLoads.delete(id);
+    }, (error: unknown) => {
+      this.bossAtlasLoads.delete(id);
+      throw error;
+    });
+    this.bossAtlasLoads.set(id, pending);
+    return pending;
+  }
+
+  /** Decodes only the requested Boss atlas plus the resident shared atlas (M2.13 §3.2). */
+  async loadBoss(id?: BossId) {
+    await this.preloadBossPackage();
+    const jobs: Promise<void>[] = [this.loadBossShared()];
+    if (id) jobs.push(this.loadSingleBoss(id));
+    else for (const bossId of BOSS_ORDER) jobs.push(this.loadSingleBoss(bossId));
+    await Promise.all(jobs);
+  }
+
+  releaseBoss(id: string) {
+    const entry = this.bossAtlases.get(id);
+    this.bossAtlasLoads.delete(id);
+    if (!entry) return;
+    for (const key of entry.frames) this.frames.delete(key);
+    entry.image.src = "";
+    this.bossAtlases.delete(id);
+  }
+
+  releaseAllBosses(keep?: string) {
+    for (const id of [...this.bossAtlases.keys()]) {
+      if (id !== keep) this.releaseBoss(id);
+    }
+  }
+
+  loadedBosses() {
+    return [...this.bossAtlases.keys()];
   }
 
   // M3.2b: side-package effects. The module keeps them; if the textures fail the chapter simply draws no extra effect.

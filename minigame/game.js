@@ -6834,6 +6834,8 @@
       this.colors = /* @__PURE__ */ new Map();
       this.toneOrder = [];
       this.toneLoads = /* @__PURE__ */ new Map();
+      this.bossAtlases = /* @__PURE__ */ new Map();
+      this.bossAtlasLoads = /* @__PURE__ */ new Map();
       this.sideLoads = /* @__PURE__ */ new Map();
     }
     async load() {
@@ -6900,27 +6902,82 @@
     tintCacheSizes() {
       return { highlights: this.highlights.size, grays: this.grays.size, colors: this.colors.size };
     }
-    async loadAtlases(directory, atlases, timeout) {
-      const images = await Promise.all(atlases.map((atlas) => image(`${directory}/${atlas.image}`, timeout)));
-      for (const [index, atlas] of atlases.entries()) {
-        for (const [name, frame2] of Object.entries(atlas.frames)) this.frames.set(name, { image: images[index], frame: frame2 });
-      }
+    async loadAtlas(directory, atlas, timeout) {
+      const img = await image(`${directory}/${atlas.image}`, timeout);
+      const keys = Object.keys(atlas.frames);
+      for (const [name, frame2] of Object.entries(atlas.frames)) this.frames.set(name, { image: img, frame: frame2 });
+      return { frames: keys, image: img };
     }
-    loadBoss() {
+    async loadAtlases(directory, atlases, timeout) {
+      const loaded = await Promise.all(atlases.map((atlas) => this.loadAtlas(directory, atlas, timeout)));
+      return loaded;
+    }
+    /** Downloads the boss subpackage file without decoding any atlas images. */
+    preloadBossPackage() {
       var _a6;
-      (_a6 = this.bossLoad) != null ? _a6 : this.bossLoad = new Promise((resolve, reject) => {
+      (_a6 = this.bossPackageLoad) != null ? _a6 : this.bossPackageLoad = new Promise((resolve, reject) => {
         const fail = () => reject(new Error("Boss \u5206\u5305\u52A0\u8F7D\u5931\u8D25"));
         if (platform.loadSubpackage) loadObservedSubpackage({ name: "boss", success: resolve, fail });
         else fail();
-      }).then(() => {
-        const fs = platform.getFileSystemManager();
-        const atlases = [...BOSS_ORDER, "shared"].map((id) => JSON.parse(fs.readFileSync(`${BOSS_PACKAGE}/atlas_boss_${id}.json`, "utf8")));
-        return this.loadAtlases(BOSS_PACKAGE, atlases);
       }).catch((error) => {
-        this.bossLoad = void 0;
+        this.bossPackageLoad = void 0;
         throw error;
       });
-      return this.bossLoad;
+      return this.bossPackageLoad;
+    }
+    loadBossShared() {
+      var _a6;
+      (_a6 = this.bossSharedLoad) != null ? _a6 : this.bossSharedLoad = Promise.resolve().then(() => {
+        const fs = platform.getFileSystemManager();
+        const atlas = JSON.parse(fs.readFileSync(`${BOSS_PACKAGE}/atlas_boss_shared.json`, "utf8"));
+        return this.loadAtlas(BOSS_PACKAGE, atlas);
+      }).then(() => void 0).catch((error) => {
+        this.bossSharedLoad = void 0;
+        throw error;
+      });
+      return this.bossSharedLoad;
+    }
+    loadSingleBoss(id) {
+      if (this.bossAtlases.has(id)) return Promise.resolve();
+      let pending = this.bossAtlasLoads.get(id);
+      if (pending) return pending;
+      pending = Promise.resolve().then(() => {
+        const fs = platform.getFileSystemManager();
+        const atlas = JSON.parse(fs.readFileSync(`${BOSS_PACKAGE}/atlas_boss_${id}.json`, "utf8"));
+        return this.loadAtlas(BOSS_PACKAGE, atlas);
+      }).then((entry) => {
+        this.bossAtlases.set(id, entry);
+        this.bossAtlasLoads.delete(id);
+      }, (error) => {
+        this.bossAtlasLoads.delete(id);
+        throw error;
+      });
+      this.bossAtlasLoads.set(id, pending);
+      return pending;
+    }
+    /** Decodes only the requested Boss atlas plus the resident shared atlas (M2.13 §3.2). */
+    async loadBoss(id) {
+      await this.preloadBossPackage();
+      const jobs = [this.loadBossShared()];
+      if (id) jobs.push(this.loadSingleBoss(id));
+      else for (const bossId of BOSS_ORDER) jobs.push(this.loadSingleBoss(bossId));
+      await Promise.all(jobs);
+    }
+    releaseBoss(id) {
+      const entry = this.bossAtlases.get(id);
+      this.bossAtlasLoads.delete(id);
+      if (!entry) return;
+      for (const key of entry.frames) this.frames.delete(key);
+      entry.image.src = "";
+      this.bossAtlases.delete(id);
+    }
+    releaseAllBosses(keep) {
+      for (const id of [...this.bossAtlases.keys()]) {
+        if (id !== keep) this.releaseBoss(id);
+      }
+    }
+    loadedBosses() {
+      return [...this.bossAtlases.keys()];
     }
     // M3.2b: side-package effects. The module keeps them; if the textures fail the chapter simply draws no extra effect.
     loadFx(root, files, timeout, mod) {
@@ -10485,24 +10542,26 @@
     }
     scene = "loading";
     art.clearTintCaches();
+    const bossId = selected.kind === "boss" ? BOSS_ORDER[selected.world - 1] : void 0;
+    art.releaseAllBosses(bossId);
     levelSession = new LevelSession(difficulty);
     const tone = backgroundTone(selected.background);
     if (art.hasBackground(tone)) {
       void art.loadTone(tone);
     }
-    if (!art.hasBackground(tone) || selected.kind === "boss") {
+    if (!art.hasBackground(tone) || bossId) {
       try {
         if (!art.hasBackground(tone)) {
           await art.loadTone(tone, LOAD_ABORT_MS);
           if (token !== loadToken) return;
         }
-        if (selected.kind === "boss") {
-          await art.loadBoss();
+        if (bossId) {
+          await art.loadBoss(bossId);
           if (token !== loadToken) return;
         }
       } catch (error) {
         if (token !== loadToken) return;
-        console.warn(selected.kind === "boss" ? "Boss \u7D20\u6750\u52A0\u8F7D\u5931\u8D25" : "\u5173\u5361\u80CC\u666F\u52A0\u8F7D\u5931\u8D25", error);
+        console.warn(bossId ? "Boss \u7D20\u6750\u52A0\u8F7D\u5931\u8D25" : "\u5173\u5361\u80CC\u666F\u52A0\u8F7D\u5931\u8D25", error);
         retryLevel = id;
         scene = "error";
         return;
@@ -10550,6 +10609,7 @@
     controls.reset();
     scene = "loading";
     art.clearTintCaches();
+    art.releaseAllBosses();
     levelSession = new LevelSession(difficulty);
     try {
       const selected = (_a6 = await loadSideLevels(LOAD_ABORT_MS, chapter)) == null ? void 0 : _a6.find((entry) => entry.id === id);
@@ -10671,6 +10731,7 @@
     }, { perks: true, runtimeLayout: true, startingPerk: selectedPerk, rerollTickets: shopItems.reroll > 0 ? 1 : 0 });
     world = run;
     art.clearTintCaches();
+    art.releaseAllBosses();
     void art.loadTone(backgroundTone(LEVELS[(run.endless.world - 1) * 3].background)).catch(() => {
     });
     run.paused = !visible;
@@ -10712,6 +10773,7 @@
     }
     scene = "select";
     art.clearTintCaches();
+    art.releaseAllBosses();
     selection.page = playedThisSession ? level.world - 1 : resumeWorldPage();
     void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {
     });
@@ -10817,6 +10879,7 @@
     } else if (action === "title") {
       scene = "title";
       art.clearTintCaches();
+      art.releaseAllBosses();
       titleTime = 0;
       world = null;
       levelSession = null;
@@ -10858,7 +10921,7 @@
       pageFlip = { time: 0, direction: action === "next" ? 1 : -1 };
       void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {
       });
-      if (LEVELS.some((entry) => entry.kind === "boss" && progress[entry.id].unlocked)) void art.loadBoss().catch(() => {
+      if (LEVELS.some((entry) => entry.kind === "boss" && progress[entry.id].unlocked)) void art.preloadBossPackage().catch(() => {
       });
     } else if (action === "unlockAll") {
       selection.unlockAll = !selection.unlockAll;
