@@ -1,0 +1,329 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { CHARACTER, MARKER, OBJECT, VIEW } from "../minigame/src/core/constants.ts";
+import { isEnemy } from "../minigame/src/core/objects.ts";
+import { NO_INPUT } from "../minigame/src/core/types.ts";
+import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
+import {
+  ACCOMP_DB, ACCENT_DB, buildSongReplay, CloudMusicPlayer, colorForSongNote, dbToGain,
+  pickAvoidanceChordTone, SKIPPED_REPLAY_DB, SONG_CHORDS,
+} from "../minigame/src/music/index.ts";
+import type {
+  MusicHost, SongScoreData, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
+} from "../minigame/src/music/index.ts";
+import type { SideLevel } from "../minigame/src/platform/side.ts";
+import { createSongPlayMod } from "../minigame/src/side4/songPlay.ts";
+import type { SongLevelMeta } from "../minigame/src/side4/songPlay.ts";
+import { verifyNoDoubleJumpRoute } from "../tools/levels/design_side4.ts";
+import { auditLevel } from "../tools/levels/star_reach.ts";
+import { canvasMock } from "./helpers/canvas.ts";
+
+const songMoli = JSON.parse(readFileSync(new URL("../minigame/subpkg_side4/song_moli.json", import.meta.url), "utf8")) as SongScoreData;
+const side4Levels = JSON.parse(readFileSync(new URL("../minigame/subpkg_side4/levels.json", import.meta.url), "utf8")) as {
+  version: number;
+  levels: SideLevel[];
+};
+const level402 = side4Levels.levels.find(entry => entry.id === 402)!;
+const meta402 = level402.side4 as SongLevelMeta;
+
+interface RecordedVoice {
+  midi: number;
+  gain: number;
+  startTime: number;
+}
+
+function createFakeHost() {
+  const voices: RecordedVoice[] = [];
+  let now = 0;
+  const ctx: WebAudioContextLike = {
+    get currentTime() { return now; },
+    state: "running",
+    destination: {},
+    createGain(): WebAudioGainLike {
+      let value = 1;
+      return {
+        gain: {
+          get value() { return value; },
+          set value(v: number) { value = v; },
+          setValueAtTime(v: number) { value = v; },
+        },
+        connect() {},
+        disconnect() {},
+      };
+    },
+    createBufferSource(): WebAudioBufferSourceLike {
+      let gain: WebAudioGainLike | null = null;
+      let rate = 1;
+      const src: WebAudioBufferSourceLike = {
+        buffer: null,
+        playbackRate: {
+          get value() { return rate; },
+          set value(v: number) { rate = v; },
+          setValueAtTime(v: number) { rate = v; },
+        },
+        connect(dest) { gain = dest as WebAudioGainLike; },
+        disconnect() {},
+        start(when = 0) {
+          const base = (src.buffer as { midi: number }).midi;
+          const midi = Math.round(base + 12 * Math.log2(rate));
+          voices.push({ midi, gain: gain?.gain.value ?? 1, startTime: when });
+        },
+        stop() {},
+      };
+      return src;
+    },
+    decodeAudioData(data: ArrayBuffer) {
+      return Promise.resolve({ midi: new Uint8Array(data)[0] });
+    },
+  };
+  const host: MusicHost = {
+    createWebAudioContext: () => ctx,
+    createInnerAudioContext() { throw new Error("unexpected fallback"); },
+    readSampleBinary(path: string) {
+      const m = /n(\d+)\.mp3$/.exec(path);
+      return m ? new Uint8Array([Number(m[1])]).buffer : null;
+    },
+  };
+  return { host, voices, setTime(t: number) { now = t; } };
+}
+
+test("song_moli.json matches DEV_SPEC M3.4 §3 verbatim: 69 notes, C4-F5, ends on C4, exact chord & thickening sequence", () => {
+  assert.equal(songMoli.key, "F");
+  assert.equal(songMoli.timeSignature, "4/4");
+  assert.equal(songMoli.bpm, 100);
+  assert.equal(songMoli.bars.length, 14);
+  assert.equal(songMoli.notes.length, 69);
+
+  const midis = songMoli.notes.map(n => n.midi);
+  assert.equal(Math.min(...midis), 60, "lowest note must be C4 (60)");
+  assert.equal(Math.max(...midis), 77, "highest note must be F5 (77)");
+  assert.equal(songMoli.notes[0].pitch, "A4"); // 3 in 1=F
+  assert.equal(songMoli.notes[68].pitch, "C4"); // last note 5, = C4
+  assert.equal(songMoli.notes[68].midi, 60);
+
+  // Exact bar chord table from M3.4 §3
+  const expectedBars: readonly [number, readonly string[], boolean][] = [
+    [1,  ["F", "Dm"],         false],
+    [2,  ["Bbadd9", "C"],     true],
+    [3,  ["F", "Dm"],         false],
+    [4,  ["Bbadd9", "F"],     false],
+    [5,  ["Bbadd9", "F"],     false],
+    [6,  ["Dm7", "C"],        false],
+    [7,  ["Fadd9", "Am7"],    false],
+    [8,  ["C7sus4", "F"],     false],
+    [9,  ["Fadd9", "Gm7"],    false],
+    [10, ["Dm7", "Bbadd9"],   true],
+    [11, ["Gm7", "Dm7"],      false],
+    [12, ["Bbadd9", "Dm7"],   false],
+    [13, ["Gm7", "C7sus4"],   true],
+    [14, ["F"],               true],
+  ];
+  assert.deepEqual(
+    songMoli.bars.map(b => [b.bar, [...b.chords], b.thickened]),
+    expectedBars,
+  );
+
+  // Total duration = 14 bars * 4 beats = 56 beats, and every note chord matches its bar half
+  let beatSum = 0;
+  for (let i = 0; i < songMoli.notes.length; i++) {
+    const n = songMoli.notes[i];
+    assert.equal(n.index, i);
+    assert.ok(Math.abs(n.beatOffset - beatSum) < 1e-9);
+    beatSum += n.beats;
+    const bar = songMoli.bars[n.bar - 1];
+    const expectedChord = bar.chords.length === 1 ? bar.chords[0] : (n.beatInBar < 2 ? bar.chords[0] : bar.chords[1]);
+    assert.equal(n.chord, expectedChord, `note ${i} chord mismatch`);
+    assert.equal(n.thickened, bar.thickened);
+  }
+  assert.equal(beatSum, 56);
+});
+
+test("402 level layout satisfies spacing 30-38, non-main ratio <= 20%, springs off main path, no-double-jump reachability, and >= 100 reachable stars", () => {
+  assert.ok(level402);
+  assert.equal(level402.stage, 2);
+  assert.equal(level402.kind, "climb");
+  const mainRows = meta402.mainPathRows!;
+  const nonMainRows = meta402.nonMainRows!;
+  assert.equal(mainRows.length, 69);
+
+  // Adjacent vertical gaps in [30, 38], mean around 34, total height around 2350
+  const gaps: number[] = [];
+  for (let i = 0; i < mainRows.length - 1; i++) {
+    const y0 = level402.rows[mainRows[i]][1];
+    const y1 = level402.rows[mainRows[i + 1]][1];
+    const dy = y0 - y1;
+    assert.ok(dy >= 30 && dy <= 38, `gap ${i} -> ${i + 1} is ${dy}, expected 30-38`);
+    gaps.push(dy);
+  }
+  const meanGap = gaps.reduce((s, g) => s + g, 0) / gaps.length;
+  assert.ok(meanGap >= 32 && meanGap <= 36, `mean gap ${meanGap} not near 34`);
+
+  const startY = level402.rows[mainRows[0]][1];
+  const goalRows = level402.rows.filter(r => r[2] === OBJECT.platform && r[3] === MARKER.goal);
+  assert.equal(goalRows.length, 5);
+  assert.deepEqual(goalRows.map(r => r[0]).sort((a, b) => a - b), [4, 28, 52, 76, 100]);
+  const goalY = goalRows[0][1];
+  assert.ok(level402.rows.some(r => r[2] === OBJECT.finishFlag && r[0] === 52 && r[1] === goalY));
+  assert.ok(startY - goalY >= 2200 && startY - goalY <= 2500, `height ${startY - goalY} not near 2350`);
+
+  // Non-main-path clouds <= 20% of main path, all springs exclusively on non-main path
+  assert.ok(nonMainRows.length / mainRows.length <= 0.20, `non-main ratio ${nonMainRows.length}/${mainRows.length} > 20%`);
+  const mainSet = new Set(mainRows);
+  const nonMainSet = new Set(nonMainRows);
+  const springs = level402.rows.map((r, i) => ({ r, i })).filter(({ r }) => r[2] === OBJECT.spring);
+  assert.ok(springs.length >= 6 && springs.length <= 9, `expected ~7-8 springs (every 8-10 main clouds), got ${springs.length}`);
+  for (const { i } of springs) {
+    assert.ok(!mainSet.has(i) && nonMainSet.has(i), `spring row ${i} must be on non-main path only`);
+  }
+
+  // No enemies in starting screen, all enemies patrol (param > 0)
+  const enemies = level402.rows.filter(r => isEnemy(r[2]));
+  for (const e of enemies) {
+    assert.ok(e[1] < startY - VIEW, `enemy at y=${e[1]} must not be in starting screen (startY=${startY})`);
+    assert.ok(e[3] > 0, "enemies must have patrol target > 0");
+  }
+
+  // No-double-jump reachability without falling below camera bottom or taking damage (all 4 characters)
+  for (const ch of [CHARACTER.white, CHARACTER.pink, CHARACTER.lazy, CHARACTER.egg] as const) {
+    const route = verifyNoDoubleJumpRoute(level402.rows, mainRows, ch);
+    assert.equal(route.cleared, true, `char ${ch} failed to clear 402 without double jump (maxVisited=${route.maxVisited})`);
+    assert.equal(route.damageTaken, false);
+    assert.equal(route.fellOut, false);
+  }
+
+  // Star reachability >= 100 and 0 unreachable stars
+  const report = auditLevel({ id: 402, rows: level402.rows });
+  assert.equal(report.goalReachable, true);
+  assert.ok(report.reachable >= 100, `402 reachable stars ${report.reachable} < 100`);
+  assert.equal(report.unreachable.length, 0);
+});
+
+test("402 progression handles advance, skip, in-place/backtrack no-advance, non-main-path avoidance, checkpoint truncation, and pentatonic colors", async () => {
+  const fake = createFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  // Check pentatonic colors: distinct hues & brighter in high octave than low octave
+  assert.ok(colorForSongNote("sol", 72).luminance > colorForSongNote("sol", 60).luminance);
+  assert.ok(colorForSongNote("la", 74).luminance > colorForSongNote("la", 62).luminance);
+  assert.ok(colorForSongNote("do", 77).luminance > colorForSongNote("do", 65).luminance);
+
+  // Check avoidance rule across every chord & melody pitch in song_moli
+  for (const note of songMoli.notes) {
+    const avoid = pickAvoidanceChordTone(note.chord, note.midi, 0);
+    assert.ok(avoid >= 60 && avoid <= 72, `avoidance tone ${avoid} outside C4-C5`);
+    assert.ok(Math.abs(avoid - note.midi) > 2, `avoidance tone ${avoid} within 2 semitones of ${note.midi}`);
+    assert.ok(SONG_CHORDS[note.chord].pcs.includes(avoid % 12), `avoidance tone ${avoid} not in chord ${note.chord}`);
+  }
+
+  const world = createWorld(level402.rows);
+  const mod = createSongPlayMod(world, level402, player, () => true, songMoli);
+  world.sideMod = mod;
+
+  const mainRows = meta402.mainPathRows!;
+  const nonMainRows = meta402.nonMainRows!;
+  const landRow = (rowIdx: number) => {
+    const obj = world.objects[rowIdx];
+    world.player.x = obj.x + 8;
+    world.player.y = obj.y + 1;
+    world.player.py = obj.y - 5;
+    world.player.vy = 4;
+    world.player.state = "fall";
+    stepWorld(world, NO_INPUT);
+  };
+
+  // Clouds draw colored sprite with NO text at rest; landing spawns solfege popup
+  const restTexts: string[] = [];
+  const restCtx = canvasMock({ fillText: t => restTexts.push(t) });
+  const tints: unknown[] = [];
+  mod.drawCloud?.(restCtx, { sprite: (_c: unknown, _k: string, _x: number, _y: number, _w: unknown, _h: unknown, eff: unknown) => tints.push(eff) },
+    world.objects[mainRows[0]], 100, 100);
+  assert.equal(restTexts.length, 0, "clouds must not display solfege text at rest");
+  assert.equal(tints.length, 1);
+
+  // 1. Land on note 0 -> advances progress to 0, plays note 0 + chord accompaniment, pops solfege
+  fake.voices.length = 0;
+  landRow(mainRows[0]);
+  assert.equal(mod.getProgress(), 0);
+  assert.ok(mod.getHitIndices().has(0));
+  assert.equal(mod.getSkippedIndices().size, 0);
+  assert.ok(mod.popups.some(p => p.text === songMoli.notes[0].solfege));
+  assert.ok(fake.voices.some(v => v.midi === songMoli.notes[0].midi && Math.abs(v.gain - 1) < 1e-6));
+  assert.ok(fake.voices.some(v => Math.abs(v.gain - dbToGain(ACCOMP_DB)) < 1e-6));
+
+  // 2. Skip note 1 and land directly on note 2 -> progress = 2, note 1 marked skipped
+  fake.voices.length = 0;
+  landRow(mainRows[2]);
+  assert.equal(mod.getProgress(), 2);
+  assert.ok(mod.getHitIndices().has(2));
+  assert.ok(mod.getSkippedIndices().has(1));
+
+  // 3. Re-land in place on note 2 -> progress stays 2, plays 1 chord tone only (no accompaniment)
+  fake.voices.length = 0;
+  landRow(mainRows[2]);
+  assert.equal(mod.getProgress(), 2);
+  assert.equal(fake.voices.length, 1);
+  assert.ok(SONG_CHORDS[songMoli.notes[2].chord].pcs.includes(fake.voices[0].midi % 12));
+
+  // 4. Step backward to note 0 -> progress stays 2, plays 1 chord tone only
+  fake.voices.length = 0;
+  landRow(mainRows[0]);
+  assert.equal(mod.getProgress(), 2);
+  assert.equal(fake.voices.length, 1);
+
+  // 5. Land on non-main-path cloud -> progress stays 2, plays avoidance tone in C4-C5 at -9 dB
+  fake.voices.length = 0;
+  landRow(nonMainRows[0]);
+  assert.equal(mod.getProgress(), 2);
+  assert.equal(fake.voices.length, 1);
+  assert.ok(fake.voices[0].midi >= 60 && fake.voices[0].midi <= 72);
+  assert.ok(Math.abs(fake.voices[0].midi - songMoli.notes[2].midi) > 2);
+  assert.ok(Math.abs(fake.voices[0].gain - dbToGain(ACCOMP_DB)) < 1e-6);
+
+  // 6. Advance to bar 2* (note 7, thickened!) -> plays +3 dB + weak high octave
+  fake.voices.length = 0;
+  landRow(mainRows[7]);
+  assert.equal(mod.getProgress(), 7);
+  assert.equal(songMoli.notes[7].thickened, true);
+  assert.ok(fake.voices.some(v => v.midi === songMoli.notes[7].midi && Math.abs(v.gain - dbToGain(ACCENT_DB)) < 1e-6));
+  assert.ok(fake.voices.some(v => v.midi === songMoli.notes[7].midi + 12));
+
+  // 7. Land on checkpoint cloud (note 22, MARKER.checkpoint = -2), then advance to note 25, then trigger reset
+  landRow(mainRows[22]);
+  assert.equal(world.checkpoint, MARKER.checkpoint);
+  assert.equal(mod.getProgress(), 22);
+  landRow(mainRows[25]);
+  assert.equal(mod.getProgress(), 25);
+  assert.ok(mod.getHitIndices().has(25));
+
+  // Simulate losing a life -> onReset truncates progress and hits back to checkpoint (22)
+  mod.onReset?.(world);
+  assert.equal(mod.getProgress(), 22);
+  assert.ok(mod.getHitIndices().has(22));
+  assert.ok(!mod.getHitIndices().has(25));
+  assert.ok(!mod.getSkippedIndices().has(24));
+
+  player.dispose();
+});
+
+test("402 replay uses exact 69-note score timings at BPM 100, 0 dB + reverb for hit vs -12 dB dry for skipped, and 40% skip-rate title threshold", () => {
+  // 42/69 hit -> skip rate = 27/69 = 39.13% <= 40% -> "你的演奏"
+  const goodHits = new Set(Array.from({ length: 42 }, (_, i) => i));
+  const goodReplay = buildSongReplay(songMoli, goodHits);
+  assert.equal(goodReplay.notes.length, 69);
+  assert.equal(goodReplay.title, "你的演奏");
+  assert.equal(goodReplay.subtitle, undefined);
+  assert.equal(goodReplay.notes[0].db, 0);
+  assert.equal(goodReplay.notes[0].reverb, true);
+  assert.equal(goodReplay.notes[42].db, SKIPPED_REPLAY_DB);
+  assert.equal(goodReplay.notes[42].reverb, false);
+  // BPM 100: 56 beats * 0.6s = 33.6s
+  assert.ok(Math.abs(goodReplay.totalSec - 56 * 0.6) < 1e-9);
+
+  // 41/69 hit -> skip rate = 28/69 = 40.58% > 40% -> "原曲回放" + "你踩了 41/69 个音"
+  const lowHits = new Set(Array.from({ length: 41 }, (_, i) => i));
+  const lowReplay = buildSongReplay(songMoli, lowHits);
+  assert.equal(lowReplay.title, "原曲回放");
+  assert.equal(lowReplay.subtitle, "你踩了 41/69 个音");
+});

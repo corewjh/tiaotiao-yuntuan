@@ -10,6 +10,7 @@ export * from "./player.ts";
 export * from "./scheduler.ts";
 export * from "./harmony.ts";
 export * from "./replay.ts";
+export * from "./song.ts";
 
 interface WxAudioGlobals {
   createWebAudioContext?(): WebAudioContextLike;
