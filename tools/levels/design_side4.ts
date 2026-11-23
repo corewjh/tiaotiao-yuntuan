@@ -9,11 +9,11 @@ import { pathToFileURL } from "node:url";
 import {
   CHARACTER, LAND_BASE, MARKER, OBJECT, PLATFORM_OFFSET, VIEW,
 } from "../../minigame/src/core/constants.ts";
-import { objectBox } from "../../minigame/src/core/objects.ts";
+import { isPlatform, objectBox } from "../../minigame/src/core/objects.ts";
 import { createWorld, stepWorld } from "../../minigame/src/core/world.ts";
 import type { CharacterId, InputSnapshot } from "../../minigame/src/core/types.ts";
 import {
-  midiToName, mulberry32, parseChordVoicing, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI,
+  LADDER_LAYER_MERGE_Y, midiToName, mulberry32, parseChordVoicing, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI,
 } from "../../minigame/src/music/index.ts";
 import type { SolfegeName, SongBarSpec, SongNoteSpec, SongScoreData } from "../../minigame/src/music/index.ts";
 import { applyOverlay, designLevelStars } from "./design_extra_stars.ts";
@@ -234,6 +234,65 @@ export function buildLevel401() {
     stage: 1,
     kind: "climb" as const,
     rows: stage1.rows.map(row => [...row]),
+  };
+}
+
+export interface Side4LadderCloudEntry {
+  readonly row: number;
+  readonly layer: number;
+}
+
+export interface Side4LadderLevelMeta {
+  readonly mode: "ladder";
+  readonly layerCount: number;
+  readonly layerYs: readonly number[];
+  readonly clouds: readonly Side4LadderCloudEntry[];
+}
+
+/**
+ * Offline cloud layering for 403 Scale Ladder (DEV_SPEC M3.4b §4):
+ * Sorts all landable platforms bottom-to-top (descending y); clouds within <= 12 units of
+ * the current layer merge into the same layer, numbered 0, 1, 2, ... from bottom to top.
+ */
+export function assignCloudLayers(
+  rows: readonly (readonly number[])[],
+  mergeThreshold = LADDER_LAYER_MERGE_Y,
+): { readonly layerCount: number; readonly layerYs: readonly number[]; readonly clouds: readonly Side4LadderCloudEntry[] } {
+  const landable: { readonly row: number; readonly y: number }[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (isPlatform(rows[i][2])) {
+      landable.push({ row: i, y: rows[i][1] });
+    }
+  }
+  landable.sort((a, b) => b.y - a.y || a.row - b.row);
+
+  const layerYs: number[] = [];
+  const byRow: Side4LadderCloudEntry[] = [];
+  for (const item of landable) {
+    if (layerYs.length === 0 || Math.abs(item.y - layerYs[layerYs.length - 1]) > mergeThreshold) {
+      layerYs.push(item.y);
+    }
+    byRow.push({ row: item.row, layer: layerYs.length - 1 });
+  }
+  byRow.sort((a, b) => a.row - b.row);
+  return { layerCount: layerYs.length, layerYs, clouds: byRow };
+}
+
+export function buildLevel403() {
+  const base = buildLevel401();
+  const layered = assignCloudLayers(base.rows);
+  const side4: Side4LadderLevelMeta = {
+    mode: "ladder",
+    layerCount: layered.layerCount,
+    layerYs: layered.layerYs,
+    clouds: layered.clouds,
+  };
+  return {
+    id: 403,
+    stage: 3,
+    kind: "climb" as const,
+    rows: base.rows,
+    side4,
   };
 }
 
@@ -494,6 +553,9 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   if (!singleSlug) {
     const level401 = buildLevel401();
     byId.set(level401.id, level401);
+    const level403 = buildLevel403();
+    byId.set(level403.id, level403);
+    console.log(`Built level 403 (1-1 copy): ${level403.side4.layerCount} layers across ${level403.side4.clouds.length} landable clouds`);
   }
 
   for (const slug of slugs) {

@@ -14,6 +14,10 @@ export interface RecordedLanding {
   readonly midi: number;
   readonly db: number;
   readonly chord?: readonly number[];
+  /** Optional explicit beat duration (e.g. 0.5 for 403 combo eighth notes, 0.25 for 16th passing tones). */
+  forcedBeats?: number;
+  readonly label?: string;
+  readonly color?: string;
 }
 
 export interface BuiltReplay {
@@ -55,9 +59,11 @@ export function buildFreeReplay(recorded: readonly RecordedLanding[]): BuiltRepl
   let cursorSec = 0;
   for (let i = 0; i < capped.length; i++) {
     const cur = capped[i];
-    const beats = i < capped.length - 1
-      ? intervalTicksToBeats(Math.max(1, capped[i + 1].tick - cur.tick))
-      : 1.0;
+    const beats = cur.forcedBeats !== undefined
+      ? cur.forcedBeats
+      : i < capped.length - 1
+        ? intervalTicksToBeats(Math.max(1, capped[i + 1].tick - cur.tick))
+        : 1.0;
     const durationSec = beats * REPLAY_BEAT_SEC;
     raw.push({
       timeSec: cursorSec,
@@ -66,6 +72,8 @@ export function buildFreeReplay(recorded: readonly RecordedLanding[]): BuiltRepl
       db: cur.db,
       hit: true,
       chord: cur.chord,
+      label: cur.label,
+      color: cur.color,
     });
     cursorSec += durationSec;
   }

@@ -566,7 +566,7 @@
     },
     {
       chapter: 4,
-      ids: [401, 402],
+      ids: [401, 402, 403],
       devOnly: true,
       boss: false,
       packageName: "side4",
@@ -574,7 +574,7 @@
       script: "side4.js",
       title: "\u5916\u4F20 4 \xB7 \u4E91\u4E4B\u6B4C",
       unlockHint: "",
-      stageNames: ["\u81EA\u7531\u8C31\u66F2", "\u8309\u8389\u82B1"],
+      stageNames: ["\u81EA\u7531\u8C31\u66F2", "\u8309\u8389\u82B1", "\u97F3\u9636\u5929\u68AF"],
       art: { backgrounds: [] }
     }
   ];

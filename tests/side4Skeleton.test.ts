@@ -27,14 +27,16 @@ function collectTsFiles(dir: string): string[] {
   return out;
 }
 
-test("Side 4 row uses generic devOnly and boss:false flags with ids 401-402 and no unlock gate", () => {
+test("Side 4 row uses generic devOnly and boss:false flags with ids 401-403 and no unlock gate", () => {
   const def = sideChapter(4);
   assert.equal(def.devOnly, true);
   assert.equal(def.boss, false);
-  assert.deepEqual([...sideStageIds(4)], [401, 402]);
+  assert.deepEqual([...sideStageIds(4)], [401, 402, 403]);
   assert.equal(sideChapterForLevel(401), 4);
   assert.equal(sideChapterForLevel(402), 4);
+  assert.equal(sideChapterForLevel(403), 4);
   assert.equal(isSideLevel(401), true);
+  assert.equal(isSideLevel(403), true);
   assert.equal(def.unlockKey, undefined);
   assert.equal(def.mainlineGate, undefined);
   assert.equal(sideMusic(4), null);
@@ -43,9 +45,10 @@ test("Side 4 row uses generic devOnly and boss:false flags with ids 401-402 and 
   assert.equal(buySide(4, wallet, false), null);
 
   const progress = restoreSideProgress({}, 4);
-  assert.deepEqual(Object.keys(progress), ["401", "402"]);
+  assert.deepEqual(Object.keys(progress), ["401", "402", "403"]);
   assert.equal(progress[401].unlocked, true);
   assert.equal(progress[402].unlocked, true);
+  assert.equal(progress[403].unlocked, true);
 });
 
 test("game.json declares subpkg_side4 and side4.js builds as CommonJS without violating layer imports", () => {
@@ -173,7 +176,7 @@ for (const envVersion of ["release", "trial", "develop"] as const) {
         assert.ok(labels.includes("外传 4 · 云之歌"));
         click(384, 681); // hub -> chapter 4 menu
         frame();
-        assert.ok(labels.includes("1 · 自由谱曲") && labels.includes("2 · 茉莉花"));
+        assert.ok(labels.includes("1 · 自由谱曲") && labels.includes("2 · 茉莉花") && labels.includes("3 · 音阶天梯"));
         assert.ok(!labels.includes("3500 星星立即解锁"));
 
         if (envVersion === "trial") {
