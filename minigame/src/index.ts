@@ -30,6 +30,7 @@ import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, 
   saveShopOwned, saveShopPurchase, saveStarWallet } from "./platform/storage.ts";
 import { loadSideProgress, loadSideUnlocked, saveSideProgress } from "./platform/storage.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
+import { showsDevTools } from "./platform/devTools.ts";
 import type { KeyEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { drawJoystick, drawSky, drawWorld, HUD_RIGHT, text } from "./render/renderer.ts";
@@ -76,7 +77,7 @@ const art = new Artwork();
 const controls = new Controller(loadControlScheme(), loadAutoDoubleJump(), loadDragSensitivity());
 const audio = createAudio();
 const devKeyboard = useDevKeyboard();
-const devBuild = platform.getAccountInfoSync?.().miniProgram.envVersion === "develop" || devKeyboard;
+const devBuild = showsDevTools(platform.getAccountInfoSync?.().miniProgram.envVersion, devKeyboard);
 const progress = loadProgress();
 const sideProgress = bySideChapter(loadSideProgress);
 const sideUnlocked = bySideChapter(loadSideUnlocked);

@@ -3933,6 +3933,11 @@
     }
   }
 
+  // minigame/src/platform/devTools.ts
+  function showsDevTools(envVersion, devKeyboard2) {
+    return envVersion === "develop" || envVersion === "trial" || devKeyboard2;
+  }
+
   // minigame/assets/atlas_main.json
   var atlas_main_default = {
     image: "atlas_main.png",
@@ -10176,7 +10181,7 @@
   var audio = createAudio();
   var devKeyboard = useDevKeyboard();
   var _a, _b;
-  var devBuild = ((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion) === "develop" || devKeyboard;
+  var devBuild = showsDevTools((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion, devKeyboard);
   var progress = loadProgress();
   var sideProgress = bySideChapter(loadSideProgress);
   var sideUnlocked = bySideChapter(loadSideUnlocked);
