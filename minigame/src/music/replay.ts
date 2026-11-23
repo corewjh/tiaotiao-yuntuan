@@ -1,6 +1,6 @@
-// M3.4: Clear-screen replay builder (401 free composition + shared cloud-band replay UI).
+// M3.4 / M3.4c: Shared clear-screen replay constants, types, and cloud-band replay UI.
 // Zero runtime imports from core or side*.
-import type { ReplayNote } from "./types.ts";
+import type { ReplayBassEvent, ReplayNote } from "./types.ts";
 import type { ReplayScheduler } from "./scheduler.ts";
 
 export const REPLAY_BPM = 100;
@@ -9,102 +9,13 @@ export const MAX_RECORDED_NOTES = 256;
 export const MAX_REPLAY_SEC = 30;
 export const TRUNCATED_FADE_IN_SEC = 1.5;
 
-export interface RecordedLanding {
-  readonly tick: number;
-  readonly midi: number;
-  readonly db: number;
-  readonly chord?: readonly number[];
-  /** Optional explicit beat duration (e.g. 0.5 for 403 combo eighth notes, 0.25 for 16th passing tones). */
-  forcedBeats?: number;
-  readonly label?: string;
-  readonly color?: string;
-}
-
 export interface BuiltReplay {
   readonly notes: readonly ReplayNote[];
+  readonly bassEvents?: readonly ReplayBassEvent[];
   readonly totalSec: number;
   readonly fadeInSec: number;
   readonly title: string;
   readonly subtitle?: string;
-}
-
-/** Maps a landing interval in 60 ms logic ticks into beats at BPM 100 (eighth / quarter / max 2-beat pause). */
-export function intervalTicksToBeats(dtTicks: number): number {
-  if (dtTicks <= 10) return 0.5; // short interval -> eighth note (0.3 s)
-  if (dtTicks <= 20) return 1.0; // long interval -> quarter note (0.6 s)
-  return Math.min(2.0, Math.round((dtTicks * 0.06 / REPLAY_BEAT_SEC) * 2) / 2); // clamp pause to <= 2 beats
-}
-
-/**
- * Converts recorded 401 landings into a BPM 100 replay timeline:
- * - Caps input to MAX_RECORDED_NOTES (256)
- * - Maps landing intervals to eighth / quarter notes with pauses clamped to 2 beats
- * - Resolves/ends on tonic C (midi % 12 === 0)
- * - Truncates to the last 30 s with fade-in when total duration > 30 s
- */
-export function buildFreeReplay(recorded: readonly RecordedLanding[]): BuiltReplay {
-  const capped = recorded.length > MAX_RECORDED_NOTES
-    ? recorded.slice(recorded.length - MAX_RECORDED_NOTES)
-    : [...recorded];
-  if (capped.length === 0) {
-    return {
-      notes: [{ timeSec: 0, durationSec: REPLAY_BEAT_SEC, midi: 72, db: 0, hit: true }],
-      totalSec: REPLAY_BEAT_SEC,
-      fadeInSec: 0,
-      title: "你的演奏",
-    };
-  }
-
-  const raw: ReplayNote[] = [];
-  let cursorSec = 0;
-  for (let i = 0; i < capped.length; i++) {
-    const cur = capped[i];
-    const beats = cur.forcedBeats !== undefined
-      ? cur.forcedBeats
-      : i < capped.length - 1
-        ? intervalTicksToBeats(Math.max(1, capped[i + 1].tick - cur.tick))
-        : 1.0;
-    const durationSec = beats * REPLAY_BEAT_SEC;
-    raw.push({
-      timeSec: cursorSec,
-      durationSec,
-      midi: cur.midi,
-      db: cur.db,
-      hit: true,
-      chord: cur.chord,
-      label: cur.label,
-      color: cur.color,
-    });
-    cursorSec += durationSec;
-  }
-
-  // Ensure the final note resolves on tonic C (midi % 12 === 0).
-  const last = raw[raw.length - 1];
-  if (((last.midi % 12) + 12) % 12 !== 0) {
-    const tonic = last.midi >= 78 ? 84 : last.midi >= 66 ? 72 : 60;
-    raw.push({
-      timeSec: cursorSec,
-      durationSec: REPLAY_BEAT_SEC * 1.5,
-      midi: tonic,
-      db: 0,
-      hit: true,
-    });
-    cursorSec += REPLAY_BEAT_SEC * 1.5;
-  }
-
-  let notes = raw;
-  let totalSec = cursorSec;
-  let fadeInSec = 0;
-  if (totalSec > MAX_REPLAY_SEC) {
-    const cutoff = totalSec - MAX_REPLAY_SEC;
-    notes = raw
-      .filter(note => note.timeSec >= cutoff - 1e-6)
-      .map(note => ({ ...note, timeSec: Math.max(0, note.timeSec - cutoff) }));
-    totalSec = MAX_REPLAY_SEC;
-    fadeInSec = TRUNCATED_FADE_IN_SEC;
-  }
-
-  return { notes, totalSec, fadeInSec, title: "你的演奏" };
 }
 
 export interface ReplayButtonRect {

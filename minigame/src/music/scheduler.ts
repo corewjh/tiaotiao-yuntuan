@@ -1,7 +1,7 @@
 // M3.4: Lookahead replay scheduler for clear-screen playback (WebAudio clock + fallback stepping).
 import { ACCOMP_DB } from "./theory.ts";
 import type { CloudMusicPlayer } from "./player.ts";
-import type { ReplayNote } from "./types.ts";
+import type { ReplayBassEvent, ReplayNote } from "./types.ts";
 
 /** Schedule WebAudio notes up to 150 ms ahead for jitter-free timing without flooding nodes. */
 export const REPLAY_LOOKAHEAD_SEC = 0.15;
@@ -9,16 +9,19 @@ export const REPLAY_LOOKAHEAD_SEC = 0.15;
 export interface ReplayOptions {
   readonly fadeInSec?: number;
   readonly accompanimentDb?: number;
+  readonly bassEvents?: readonly ReplayBassEvent[];
 }
 
 export class ReplayScheduler {
   private readonly player: CloudMusicPlayer;
   notes: readonly ReplayNote[] = [];
+  bassEvents: readonly ReplayBassEvent[] = [];
   totalSec = 0;
   elapsedSec = 0;
   playing = false;
   finished = false;
   private cursor = 0;
+  private bassCursor = 0;
   private fadeInSec = 0;
   private accompanimentDb = ACCOMP_DB;
 
@@ -29,18 +32,24 @@ export class ReplayScheduler {
   start(notes: readonly ReplayNote[], totalSec: number, options: ReplayOptions = {}) {
     this.player.stopAll();
     this.notes = notes;
+    this.bassEvents = options.bassEvents ?? [];
     this.totalSec = Math.max(0, totalSec);
     this.fadeInSec = Math.max(0, options.fadeInSec ?? 0);
     this.accompanimentDb = options.accompanimentDb ?? ACCOMP_DB;
     this.elapsedSec = 0;
     this.cursor = 0;
+    this.bassCursor = 0;
     this.finished = notes.length === 0 || this.totalSec === 0;
     this.playing = !this.finished;
     if (this.playing) this.flush();
   }
 
   restart() {
-    this.start(this.notes, this.totalSec, { fadeInSec: this.fadeInSec, accompanimentDb: this.accompanimentDb });
+    this.start(this.notes, this.totalSec, {
+      fadeInSec: this.fadeInSec,
+      accompanimentDb: this.accompanimentDb,
+      bassEvents: this.bassEvents,
+    });
   }
 
   skip() {
@@ -49,6 +58,7 @@ export class ReplayScheduler {
     this.finished = true;
     this.elapsedSec = this.totalSec;
     this.cursor = this.notes.length;
+    this.bassCursor = this.bassEvents.length;
   }
 
   stop() {
@@ -61,7 +71,7 @@ export class ReplayScheduler {
     const dt = Math.max(0, elapsedMs) / 1000;
     this.elapsedSec = Math.min(this.totalSec, this.elapsedSec + dt);
     this.flush();
-    if (this.elapsedSec >= this.totalSec && this.cursor >= this.notes.length) {
+    if (this.elapsedSec >= this.totalSec && this.cursor >= this.notes.length && this.bassCursor >= this.bassEvents.length) {
       this.playing = false;
       this.finished = true;
     }
@@ -87,6 +97,19 @@ export class ReplayScheduler {
       if (note.chord && note.chord.length > 0) {
         this.player.playChord(note.chord, this.accompanimentDb + fadeDb, delaySec);
       }
+    }
+    while (this.bassCursor < this.bassEvents.length && this.bassEvents[this.bassCursor].timeSec <= horizon) {
+      const bass = this.bassEvents[this.bassCursor++];
+      const delaySec = this.player.mode === "webaudio" ? Math.max(0, bass.timeSec - this.elapsedSec) : 0;
+      const fadeDb = this.fadeInSec > 0 && bass.timeSec < this.fadeInSec
+        ? -18 * (1 - bass.timeSec / this.fadeInSec)
+        : 0;
+      this.player.playNote({
+        midi: bass.midi,
+        db: bass.db + fadeDb,
+        delaySec,
+        accompaniment: true,
+      });
     }
   }
 }

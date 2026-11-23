@@ -142,5 +142,11 @@
 - 离线配色：`tools/levels/design_side4.ts` 将每层旋律音对应七色离线写入 `levels.json` 的 `side4.layerColors` 与 `side4.clouds[].color`，功能性云不着色。
 - 测试：`tests/side4Ladder.test.ts` 逐个断言 A/B 两张表 24 个音均在 C4–C6 且均为所属和弦音、跳层/下跳/同层重复、循环点与终点 `1'`、≥ 5 半音经过音阈值与离线配色。
 - 验证：599/599 通过，typecheck / build / size 全过；主包 `3,431,200 B`（+3,248 B，本块 +0 B），`subpkg_side4` `255,130 B`。
-## 块 15：天梯回放固定拍对齐与低音伴奏（待做）
+## 块 15：天梯回放固定拍对齐与低音伴奏（已完成）
+- `minigame/src/music/{types,scheduler,replay,ladder}.ts` & `minigame/src/side4/ladderPlay.ts`：
+  - 新增 `buildLadderReplay` 替换旧的真实间隔映射：普通落地 1 拍、连跳（≤ 10 帧连续 3 次及以上）与弹簧飞过 0.5 拍、经过音 0.25 拍从前音时值槽扣出（保持拍点对齐）、每轮末音（槽位 11 / 进下一轮前末音 / 终点）延长至 2 拍。
+  - 同一层连续重复落地最多保留 2 个，超出删掉；往下跳的音完整保留。
+  - 新增 2 拍周期低音伴奏轨道 `bassEvents`：第 1 拍弹当前和弦根音（-9 dB）、第 2 拍弹五音（-12 dB），复用现有八音盒采样、零新增音频文件；`ReplayScheduler` 统一前瞻调度并支持超过 30 秒截取最后 30 秒与 1.5 秒淡入。
+- 测试：`tests/side4Ladder.test.ts` 新增固定拍量化测试（忽长忽短真实间隔仅产出 `{0.25, 0.5, 1, 2}` 拍、同层连踩 5 次保留 2 个、下跳保留、每 2 拍根音 -9 dB / 五音 -12 dB 对齐调度、30 秒截断淡入与按钮交互）。
+- 验证：599/599 通过，typecheck / build / size 全过；主包 `3,431,200 B`（+3,248 B，本块 +0 B），`subpkg_side4` `258,896 B`。
 ## 块 16：文档与更新 PR #38（待做）

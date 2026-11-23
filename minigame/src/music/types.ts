@@ -86,6 +86,14 @@ export interface ReplayNote {
   readonly chord?: readonly number[];
 }
 
+export interface ReplayBassEvent {
+  readonly timeSec: number;
+  readonly midi: number;
+  readonly db: number;
+  readonly role: "root" | "fifth";
+  readonly chord: string;
+}
+
 export interface MusicPlayerOptions {
   readonly sampleDir: string;
   readonly isMusicEnabled: () => boolean;

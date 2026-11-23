@@ -6,15 +6,16 @@ import { isPlatform } from "../minigame/src/core/objects.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
 import {
-  ACCOMP_DB, ACCENT_DB, buildFreeReplay, CloudMusicPlayer, colorForLadderNote, colorForSongNote,
-  computePassingToneMidi, dbToGain, drawReplayOverlay, LADDER_CHORDS, LADDER_CYCLE_LENGTH,
-  LADDER_GOAL_MIDI, LADDER_PAIR_CHORDS, LADDER_PHRASES, LadderMusicState, ladderNoteForLayer,
-  MAX_RECORDED_NOTES, MAX_REPLAY_SEC, OCTAVE_DOUBLE_DB, PASSING_NOTE_BEATS, PASSING_NOTE_DB,
-  PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC, REPLAY_BEAT_SEC, REPLAY_UI, replayActionAt,
-  replayButtonRect, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, TRUNCATED_FADE_IN_SEC,
+  ACCOMP_DB, ACCENT_DB, buildLadderReplay, CloudMusicPlayer, colorForLadderNote, colorForSongNote,
+  computePassingToneMidi, dbToGain, drawReplayOverlay, LADDER_BASS_FIFTH_DB, LADDER_CHORDS,
+  LADDER_CYCLE_LENGTH, LADDER_GOAL_MIDI, LADDER_PAIR_CHORDS, LADDER_PHRASES, LadderMusicState,
+  ladderNoteForLayer, MAX_RECORDED_NOTES, MAX_REPLAY_SEC, OCTAVE_DOUBLE_DB, PASSING_NOTE_BEATS,
+  PASSING_NOTE_DB, PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC, REPLAY_BEAT_SEC, REPLAY_UI,
+  replayActionAt, replayButtonRect, ReplayScheduler, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI,
+  TRUNCATED_FADE_IN_SEC,
 } from "../minigame/src/music/index.ts";
 import type {
-  MusicHost, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
+  LadderRecordedEvent, MusicHost, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
 } from "../minigame/src/music/index.ts";
 import type { SideLevel } from "../minigame/src/platform/side.ts";
 import { createLadderPlayMod } from "../minigame/src/side4/ladderPlay.ts";
@@ -320,7 +321,7 @@ test("M3.4c-14: double-jump passing tone only triggers at >= 5 semitones (perfec
   assert.ok(landVoice, "landing tone F4 (65) must sound");
   assert.ok(Math.abs((landVoice!.startTime - passingVoice!.startTime) - PASSING_NOTE_SEC) < 1e-4);
 
-  // 3. Combo jumps (dt <= 10 ticks, >= 3 consecutive) -> recorded as eighth notes (0.5 beats)
+  // 3. Combo jumps (dt <= 10 ticks, >= 3 consecutive) -> flagged as isCombo (0.5 beat in replay)
   const comboStartIdx = mod.recorded.length;
   world.tick = 74; mod.onLand!(world, world.objects[0]);
   world.tick = 82; mod.onLand!(world, world.objects[1]);
@@ -328,7 +329,7 @@ test("M3.4c-14: double-jump passing tone only triggers at >= 5 semitones (perfec
   world.tick = 98; mod.onLand!(world, world.objects[3]);
   assert.equal(mod.getComboCount(), 3);
   for (let i = comboStartIdx; i < comboStartIdx + 4; i++) {
-    assert.equal(mod.recorded[i].forcedBeats, 0.5);
+    assert.equal(mod.recorded[i].isCombo, true);
   }
 
   // 4. Goal landing -> 1' (C5 = 72), chord C, thickened (+3 dB + weak C6=84 + C bass 48 at -9 dB)
@@ -461,21 +462,119 @@ test("401 7-degree offline colors match phrase melody degrees, higher octave bri
   player.dispose();
 });
 
-test("401 replay caps at 256, truncates to last 30 s with fade-in, ends on tonic C, and supports skip/replay UI", async () => {
-  const longRecorded = Array.from({ length: 300 }, (_, i) => ({
-    tick: i * 14,
-    midi: 64 + (i % 5),
-    db: 0,
-  }));
-  const longReplay = buildFreeReplay(longRecorded);
-  assert.ok(longReplay.notes.length <= MAX_RECORDED_NOTES);
-  assert.equal(longReplay.totalSec, MAX_REPLAY_SEC);
-  assert.equal(longReplay.fadeInSec, TRUNCATED_FADE_IN_SEC);
-  assert.equal(longReplay.notes[longReplay.notes.length - 1].midi % 12, 0);
+test("M3.4c-15: 401 replay quantizes erratic ticks strictly to {0.25, 0.5, 1, 2} beats, caps same-layer repeats at 2, aligns 2-beat root/fifth bass, and truncates to 30 s", async () => {
+  const mkEvent = (
+    tick: number,
+    layer: number,
+    extra: Partial<LadderRecordedEvent> = {},
+  ): LadderRecordedEvent => {
+    const info = ladderNoteForLayer(layer);
+    return {
+      tick,
+      layer,
+      round: info.round,
+      slot: info.slot,
+      midi: info.midi,
+      db: 0,
+      chordName: info.chord.name,
+      label: info.solfege,
+      color: info.color.hex,
+      ...extra,
+    };
+  };
 
+  // 1. Erratic real landing ticks (3, 47, 100, 19, 6, 8, 9, 85, ...) with normal, passing, combo, downward, and round-end notes
+  const erratic: LadderRecordedEvent[] = [
+    mkEvent(5, 0),                                       // 1 beat (C)
+    mkEvent(52, 0, { isPassing: true, midi: 64, db: PASSING_NOTE_DB }), // 0.25 beat deducted from prev note's slot!
+    mkEvent(52, 3),                                      // 1 beat (G7, F4)
+    mkEvent(152, 1),                                     // downward jump kept! 1 beat (C)
+    mkEvent(171, 4, { isCombo: true }),                  // 0.5 beat (C)
+    mkEvent(177, 5, { isCombo: true }),                  // 0.5 beat (C)
+    mkEvent(185, 6, { isCombo: true }),                  // 0.5 beat (F)
+    mkEvent(194, 7, { isCombo: true }),                  // 0.5 beat (F)
+    mkEvent(279, 10),                                    // last note before round 1 -> 2 beats (Am)
+    mkEvent(310, 12),                                    // round 1 slot 0 -> 1 beat (C)
+    mkEvent(395, 23),                                    // round 1 slot 11 -> 2 beats (G7)
+  ];
+
+  const quantized = buildLadderReplay(erratic);
+  const allowedBeats = new Set([0.25, 0.5, 1, 2]);
+  const seenBeats = new Set<number>();
+  for (const n of quantized.notes) {
+    const beats = Math.round((n.durationSec / REPLAY_BEAT_SEC) * 100) / 100;
+    assert.ok(allowedBeats.has(beats), `unexpected beat duration ${beats} (must be in {0.25, 0.5, 1, 2})`);
+    seenBeats.add(beats);
+  }
+  assert.deepEqual([...seenBeats].sort((a, b) => a - b), [0.25, 0.5, 1, 2], "all four quantized durations must appear");
+
+  // Passing tone deducted from previous 1-beat note: starts at beat 0.75, next landing still lands at beat 1.0!
+  const passingNote = quantized.notes.find(n => Math.abs(n.durationSec - 0.25 * REPLAY_BEAT_SEC) < 1e-6)!;
+  assert.ok(Math.abs(passingNote.timeSec - 0.75 * REPLAY_BEAT_SEC) < 1e-6);
+  const afterPassing = quantized.notes[2];
+  assert.ok(Math.abs(afterPassing.timeSec - 1.0 * REPLAY_BEAT_SEC) < 1e-6, "beat grid must stay aligned after passing tone");
+  // Downward jump (layer 3 -> layer 1 = E4=64) preserved at beat 2.0
+  assert.equal(quantized.notes[3].midi, 64);
+  assert.ok(Math.abs(quantized.notes[3].timeSec - 2.0 * REPLAY_BEAT_SEC) < 1e-6);
+
+  // 2. Same-layer consecutive repeats capped at 2 (5 landings on layer 2 -> only 2 notes in replay!)
+  const repeated5 = [
+    mkEvent(10, 2),
+    mkEvent(30, 2),
+    mkEvent(50, 2),
+    mkEvent(70, 2),
+    mkEvent(90, 2),
+  ];
+  const dedupedReplay = buildLadderReplay(repeated5);
+  assert.equal(dedupedReplay.notes.length, 2, "5 consecutive landings on the same layer must keep exactly 2 notes");
+
+  // 3. 2-beat bass accompaniment: every even beat = chord root (-9 dB), every odd beat = chord fifth (-12 dB)
+  const bass = quantized.bassEvents!;
+  assert.ok(bass.length >= 8);
+  for (let b = 0; b < bass.length; b++) {
+    assert.ok(Math.abs(bass[b].timeSec - b * REPLAY_BEAT_SEC) < 1e-6, `bass[${b}] must align on beat ${b}`);
+    const chord = LADDER_CHORDS[bass[b].chord as keyof typeof LADDER_CHORDS];
+    if (b % 2 === 0) {
+      assert.equal(bass[b].role, "root");
+      assert.equal(bass[b].midi, chord.bassRootMidi);
+      assert.equal(bass[b].db, ACCOMP_DB);
+    } else {
+      assert.equal(bass[b].role, "fifth");
+      assert.equal(bass[b].midi, chord.bassFifthMidi);
+      assert.equal(bass[b].db, LADDER_BASS_FIFTH_DB);
+    }
+  }
+
+  // Verify ReplayScheduler actually plays the 2-beat root (-9 dB) and fifth (-12 dB) bass voices
   const fake = createFakeHost();
   const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
   await player.preload();
+  const sched = new ReplayScheduler(player);
+  fake.setTime(0);
+  sched.start(quantized.notes, quantized.totalSec, { fadeInSec: quantized.fadeInSec, bassEvents: quantized.bassEvents });
+  for (let ms = 60; ms <= 2000; ms += 60) {
+    fake.setTime(ms / 1000);
+    sched.step(60);
+  }
+  assert.ok(
+    fake.voices.some(v => Math.abs(v.startTime - 0) < 1e-3 && v.midi === LADDER_CHORDS.C.bassRootMidi && Math.abs(v.gain - dbToGain(ACCOMP_DB)) < 1e-3),
+    "beat 0 must play C bass root at -9 dB",
+  );
+  assert.ok(
+    fake.voices.some(v => Math.abs(v.startTime - REPLAY_BEAT_SEC) < 1e-3 && v.midi === LADDER_CHORDS.G7.bassFifthMidi && Math.abs(v.gain - dbToGain(LADDER_BASS_FIFTH_DB)) < 1e-3),
+    "beat 1 must play active chord G7 fifth at -12 dB",
+  );
+
+  // 4. Long recording (> 30 s) truncates to last 30 s with 1.5 s fade-in and caps at 256 notes
+  const longRecorded = Array.from({ length: 300 }, (_, i) => mkEvent(i * 15, i % 48));
+  const longReplay = buildLadderReplay(longRecorded);
+  assert.ok(longReplay.notes.length <= MAX_RECORDED_NOTES);
+  assert.equal(longReplay.totalSec, MAX_REPLAY_SEC);
+  assert.equal(longReplay.fadeInSec, TRUNCATED_FADE_IN_SEC);
+  assert.ok((longReplay.bassEvents?.length ?? 0) > 0);
+  assert.ok(longReplay.bassEvents!.every(b => b.timeSec >= 0 && b.timeSec <= MAX_REPLAY_SEC + 1e-6));
+
+  // 5. Clear-screen replay UI skip / centered replay button flow
   const world = createWorld(level401.rows);
   const mod = createLadderPlayMod(world, level401, player, () => true);
   world.tick = 10;

@@ -2,16 +2,20 @@
 // Alternating A/B sequence phrases (12 layers per round, all starting at C4), fixed layer-pair chords,
 // cycle-boundary and goal thickening, and perfect-4th+ (5 semitone) double-jump passing tones.
 // Zero runtime imports from core or side*.
-import { ACCENT_DB, OCTAVE_DOUBLE_DB, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI } from "./theory.ts";
+import { ACCOMP_DB, ACCENT_DB, OCTAVE_DOUBLE_DB, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI } from "./theory.ts";
 import { cMajorSolfege } from "./harmony.ts";
-import { REPLAY_BEAT_SEC } from "./replay.ts";
+import { MAX_RECORDED_NOTES, MAX_REPLAY_SEC, REPLAY_BEAT_SEC, TRUNCATED_FADE_IN_SEC } from "./replay.ts";
+import type { BuiltReplay } from "./replay.ts";
 import { colorForSongNote } from "./song.ts";
 import type { NoteVisualColor, SolfegeName } from "./song.ts";
+import type { ReplayBassEvent, ReplayNote } from "./types.ts";
 
 export const LADDER_CYCLE_LENGTH = 12; // slots 0..11 per round
 export const LADDER_LAYER_MERGE_Y = 12;
 export const LADDER_COMBO_MAX_TICKS = 10;
 export const LADDER_COMBO_MIN_STREAK = 3;
+export const LADDER_MAX_SAME_LAYER_REPEAT = 2; // M3.4c Chunk 15
+export const LADDER_BASS_FIFTH_DB = -12; // M3.4c Chunk 15: beat 2 fifth at -12 dB
 export const PASSING_NOTE_MIN_SEMITONES = 5; // perfect 4th or wider (M3.4c Chunk 14)
 export const PASSING_NOTE_BEATS = 0.25; // sixteenth note
 export const PASSING_NOTE_SEC = REPLAY_BEAT_SEC * PASSING_NOTE_BEATS; // 0.15 s at BPM 100
@@ -298,4 +302,177 @@ export class LadderMusicState {
       passingMidi,
     };
   }
+}
+
+export interface LadderRecordedEvent {
+  readonly tick: number;
+  readonly layer: number;
+  readonly round: number;
+  readonly slot: number;
+  readonly midi: number;
+  readonly db: number;
+  readonly chordName: LadderChordName;
+  isCombo?: boolean;
+  readonly isPassing?: boolean;
+  readonly isGoal?: boolean;
+  readonly label?: string;
+  readonly color?: string;
+}
+
+/**
+ * M3.4c Chunk 15: Fixed-beat quantized replay builder for 401 Scale Ladder.
+ * - Ignores real landing tick intervals:
+ *   - Normal landing: 1 beat
+ *   - Combo jump (3+ consecutive within 10 ticks) / spring flyover: 0.5 beat
+ *   - Passing tone: 0.25 beat deducted from the end of the preceding note's slot (keeps beat grid aligned)
+ *   - Round ending (slot 11, last landing before entering a higher round, or goal): 2 beats
+ * - Deduplicates consecutive landings on the same layer to at most 2 (downward jumps kept).
+ * - Generates a 2-beat aligned bass accompaniment timeline: beat 1 = chord root (-9 dB), beat 2 = chord fifth (-12 dB).
+ * - BPM 100, capped at MAX_RECORDED_NOTES (256), truncated to last 30 s with fade-in when longer.
+ */
+export function buildLadderReplay(recorded: readonly LadderRecordedEvent[]): BuiltReplay {
+  // Step 1: Deduplicate consecutive same-layer landings to at most LADDER_MAX_SAME_LAYER_REPEAT (2).
+  // Downward jumps change layer so they are preserved. Passing notes stay paired with their landing.
+  const deduped: LadderRecordedEvent[] = [];
+  let lastLayer: number | null = null;
+  let sameLayerRun = 0;
+  for (let i = 0; i < recorded.length; i++) {
+    const ev = recorded[i];
+    if (ev.isPassing) {
+      // Keep passing note only if a following non-passing landing exists and won't be dropped.
+      const next = recorded[i + 1];
+      if (!next || next.isPassing || (next.layer === lastLayer && sameLayerRun >= LADDER_MAX_SAME_LAYER_REPEAT)) {
+        continue;
+      }
+      deduped.push(ev);
+      continue;
+    }
+    if (ev.layer === lastLayer) {
+      sameLayerRun++;
+      if (sameLayerRun > LADDER_MAX_SAME_LAYER_REPEAT) continue;
+    } else {
+      lastLayer = ev.layer;
+      sameLayerRun = 1;
+    }
+    deduped.push(ev);
+  }
+
+  const capped = deduped.length > MAX_RECORDED_NOTES
+    ? deduped.slice(deduped.length - MAX_RECORDED_NOTES)
+    : deduped;
+
+  if (capped.length === 0) {
+    const rootChord = LADDER_CHORDS.C;
+    return {
+      notes: [{
+        timeSec: 0,
+        durationSec: 2 * REPLAY_BEAT_SEC,
+        midi: LADDER_GOAL_MIDI,
+        db: 0,
+        hit: true,
+        label: "do",
+        color: colorForLadderNote(LADDER_GOAL_MIDI).hex,
+      }],
+      bassEvents: [
+        { timeSec: 0, midi: rootChord.bassRootMidi, db: ACCOMP_DB, role: "root", chord: "C" },
+        { timeSec: REPLAY_BEAT_SEC, midi: rootChord.bassFifthMidi, db: LADDER_BASS_FIFTH_DB, role: "fifth", chord: "C" },
+      ],
+      totalSec: 2 * REPLAY_BEAT_SEC,
+      fadeInSec: 0,
+      title: "你的演奏",
+    };
+  }
+
+  // Helper to locate the next non-passing landing after index `i`.
+  const nextLandingAfter = (idx: number): LadderRecordedEvent | null => {
+    for (let j = idx + 1; j < capped.length; j++) {
+      if (!capped[j].isPassing) return capped[j];
+    }
+    return null;
+  };
+
+  // Step 2: Assign fixed quantized beats (0.25, 0.5, 1, 2) on a strict beat grid.
+  const rawNotes: ReplayNote[] = [];
+  const chordTimeline: { readonly beat: number; readonly chordName: LadderChordName }[] = [];
+  let cursorBeat = 0;
+
+  for (let i = 0; i < capped.length; i++) {
+    const ev = capped[i];
+    if (ev.isPassing) {
+      // Deduct 0.25 beat from the preceding note's time slot so the target landing stays on the beat grid.
+      const startBeat = rawNotes.length > 0 ? Math.max(0, cursorBeat - PASSING_NOTE_BEATS) : cursorBeat;
+      if (rawNotes.length === 0) cursorBeat += PASSING_NOTE_BEATS;
+      rawNotes.push({
+        timeSec: startBeat * REPLAY_BEAT_SEC,
+        durationSec: PASSING_NOTE_BEATS * REPLAY_BEAT_SEC,
+        midi: ev.midi,
+        db: ev.db,
+        hit: true,
+        label: ev.label ?? cMajorSolfege(ev.midi),
+        color: ev.color ?? colorForLadderNote(ev.midi).hex,
+      });
+      continue;
+    }
+
+    const nextLanding = nextLandingAfter(i);
+    const sameLayerFollows = nextLanding !== null && nextLanding.layer === ev.layer;
+    const isRoundEnd = Boolean(ev.isGoal)
+      || (!sameLayerFollows && (ev.slot === LADDER_CYCLE_LENGTH - 1 || (nextLanding !== null && nextLanding.round > ev.round)));
+    const beats = isRoundEnd ? 2 : ev.isCombo ? 0.5 : 1;
+
+    chordTimeline.push({ beat: cursorBeat, chordName: ev.chordName });
+    rawNotes.push({
+      timeSec: cursorBeat * REPLAY_BEAT_SEC,
+      durationSec: beats * REPLAY_BEAT_SEC,
+      midi: ev.midi,
+      db: ev.db,
+      hit: true,
+      label: ev.label ?? cMajorSolfege(ev.midi),
+      color: ev.color ?? colorForLadderNote(ev.midi).hex,
+    });
+    cursorBeat += beats;
+  }
+
+  // Keep melody events sorted chronologically (a passing note placed at cursorBeat - 0.25 sits after its predecessor).
+  rawNotes.sort((a, b) => a.timeSec - b.timeSec);
+
+  // Step 3: Build 2-beat bass accompaniment along the chord timeline:
+  // beat 0, 2, 4... -> current chord root (-9 dB); beat 1, 3, 5... -> current chord fifth (-12 dB).
+  const rawBass: ReplayBassEvent[] = [];
+  const totalBeats = cursorBeat;
+  let chordIdx = 0;
+  for (let beat = 0; beat < totalBeats - 1e-6; beat += 1) {
+    while (chordIdx + 1 < chordTimeline.length && chordTimeline[chordIdx + 1].beat <= beat + 1e-6) {
+      chordIdx++;
+    }
+    const activeChordName = chordTimeline[chordIdx]?.chordName ?? "C";
+    const chord = LADDER_CHORDS[activeChordName];
+    const isRootBeat = beat % 2 === 0;
+    rawBass.push({
+      timeSec: beat * REPLAY_BEAT_SEC,
+      midi: isRootBeat ? chord.bassRootMidi : chord.bassFifthMidi,
+      db: isRootBeat ? ACCOMP_DB : LADDER_BASS_FIFTH_DB,
+      role: isRootBeat ? "root" : "fifth",
+      chord: chord.name,
+    });
+  }
+
+  // Step 4: Truncate to last 30 s with fade-in when total duration > 30 s.
+  let notes = rawNotes;
+  let bassEvents = rawBass;
+  let totalSec = totalBeats * REPLAY_BEAT_SEC;
+  let fadeInSec = 0;
+  if (totalSec > MAX_REPLAY_SEC) {
+    const cutoff = totalSec - MAX_REPLAY_SEC;
+    notes = rawNotes
+      .filter(n => n.timeSec >= cutoff - 1e-6)
+      .map(n => ({ ...n, timeSec: Math.max(0, n.timeSec - cutoff) }));
+    bassEvents = rawBass
+      .filter(b => b.timeSec >= cutoff - 1e-6)
+      .map(b => ({ ...b, timeSec: Math.max(0, b.timeSec - cutoff) }));
+    totalSec = MAX_REPLAY_SEC;
+    fadeInSec = TRUNCATED_FADE_IN_SEC;
+  }
+
+  return { notes, bassEvents, totalSec, fadeInSec, title: "你的演奏" };
 }

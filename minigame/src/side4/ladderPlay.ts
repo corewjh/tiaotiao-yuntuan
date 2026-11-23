@@ -6,13 +6,13 @@ import { MARKER, OBJECT, VIEW } from "../core/constants.ts";
 import type { StageObject, World, WorldMod } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
 import {
-  ACCOMP_DB, buildFreeReplay, cMajorSolfege, colorForLadderNote, drawReplayOverlay,
+  ACCOMP_DB, buildLadderReplay, cMajorSolfege, colorForLadderNote, drawReplayOverlay,
   LADDER_COMBO_MAX_TICKS, LADDER_COMBO_MIN_STREAK, LadderMusicState, MAX_RECORDED_NOTES,
-  PASSING_NOTE_BEATS, PASSING_NOTE_DB, PASSING_NOTE_SEC, replaceLandingJump, replayActionAt,
-  ReplayScheduler,
+  PASSING_NOTE_DB, PASSING_NOTE_SEC, replaceLandingJump, replayActionAt, ReplayScheduler,
 } from "../music/index.ts";
 import type {
-  BuiltReplay, CloudMusicPlayer, LadderLandOutcome, LadderMusicSnapshot, RecordedLanding, ReplayPanelArt,
+  BuiltReplay, CloudMusicPlayer, LadderLandOutcome, LadderMusicSnapshot, LadderRecordedEvent,
+  ReplayPanelArt,
 } from "../music/index.ts";
 import { SPRING_FLYOVER_STAGGER_SEC } from "./songPlay.ts";
 
@@ -82,7 +82,7 @@ interface ArtworkSpriteLike {
 
 export interface LadderPlayController extends WorldMod {
   readonly music: LadderMusicState;
-  readonly recorded: readonly RecordedLanding[];
+  readonly recorded: readonly LadderRecordedEvent[];
   readonly popups: readonly SolfegePopup[];
   readonly scheduler: ReplayScheduler;
   readonly startY: number;
@@ -126,7 +126,7 @@ export function createLadderPlayMod(
   };
   syncObjectMap(world);
 
-  const recorded: RecordedLanding[] = [];
+  const recorded: LadderRecordedEvent[] = [];
   const checkpointSnapshots = new Map<number, LadderCheckpointSnapshot>();
   const popups: SolfegePopup[] = [];
   const scheduler = new ReplayScheduler(player);
@@ -140,8 +140,8 @@ export function createLadderPlayMod(
   let lastFlownLayer: number | null = null;
   let goalSounded = false;
 
-  const pushRecorded = (entry: RecordedLanding): number => {
-    if (recorded.length >= MAX_RECORDED_NOTES) {
+  const pushRecorded = (entry: LadderRecordedEvent): number => {
+    if (recorded.length >= MAX_RECORDED_NOTES * 2) {
       recorded.shift();
       comboIndices = comboIndices.map(i => i - 1).filter(i => i >= 0);
     }
@@ -172,29 +172,39 @@ export function createLadderPlayMod(
     tick: number,
     outcome: LadderLandOutcome,
     isFlyover: boolean,
+    isGoal = false,
   ) => {
+    const layer = outcome.layer ?? 0;
+    const round = outcome.round ?? 0;
+    const slot = outcome.slot ?? 0;
+
     if (outcome.passingMidi !== null) {
       pushRecorded({
         tick,
+        layer,
+        round,
+        slot,
         midi: outcome.passingMidi,
         db: PASSING_NOTE_DB,
-        forcedBeats: PASSING_NOTE_BEATS,
+        chordName: outcome.chord.name,
+        isPassing: true,
         label: cMajorSolfege(outcome.passingMidi),
         color: colorForLadderNote(outcome.passingMidi).hex,
       });
     }
-
-    const chordVoicing = outcome.chordChanged ? outcome.chord.voicing : undefined;
 
     if (isFlyover) {
       comboCount = 0;
       comboIndices = [];
       pushRecorded({
         tick,
+        layer,
+        round,
+        slot,
         midi: outcome.midi,
         db: outcome.melodyDb,
-        chord: chordVoicing,
-        forcedBeats: 0.5,
+        chordName: outcome.chord.name,
+        isCombo: true,
         label: outcome.solfege,
         color: outcome.color.hex,
       });
@@ -202,18 +212,16 @@ export function createLadderPlayMod(
     }
 
     const dtTicks = lastLandTick === null ? null : tick - lastLandTick;
-    // Preserve long pauses (> 20 ticks) on the preceding non-combo note.
-    if (dtTicks !== null && dtTicks > 20 && comboCount < LADDER_COMBO_MIN_STREAK && comboIndices.length > 0) {
-      const prevIdx = comboIndices[comboIndices.length - 1];
-      if (recorded[prevIdx]) recorded[prevIdx].forcedBeats = undefined;
-    }
-
     const noteIdx = pushRecorded({
       tick,
+      layer,
+      round,
+      slot,
       midi: outcome.midi,
       db: outcome.melodyDb,
-      chord: chordVoicing,
-      forcedBeats: 1.0,
+      chordName: outcome.chord.name,
+      isCombo: false,
+      isGoal,
       label: outcome.solfege,
       color: outcome.color.hex,
     });
@@ -223,7 +231,7 @@ export function createLadderPlayMod(
       comboIndices.push(noteIdx);
       if (comboCount >= LADDER_COMBO_MIN_STREAK) {
         for (const ci of comboIndices) {
-          if (recorded[ci]) recorded[ci].forcedBeats = 0.5;
+          if (recorded[ci]) recorded[ci].isCombo = true;
         }
       }
     } else {
@@ -247,7 +255,7 @@ export function createLadderPlayMod(
       replaceLandingJump(w.sounds, true);
       playOutcomeAudio(outcome, 0);
     }
-    recordOutcome(w.tick, outcome, false);
+    recordOutcome(w.tick, outcome, false, true);
   };
 
   const snapshotCheckpoint = (obj: StageObject) => {
@@ -426,9 +434,12 @@ export function createLadderPlayMod(
     },
 
     onClear() {
-      builtReplay = buildFreeReplay(recorded);
+      builtReplay = buildLadderReplay(recorded);
       if (isMusicEnabled()) {
-        scheduler.start(builtReplay.notes, builtReplay.totalSec, { fadeInSec: builtReplay.fadeInSec });
+        scheduler.start(builtReplay.notes, builtReplay.totalSec, {
+          fadeInSec: builtReplay.fadeInSec,
+          bassEvents: builtReplay.bassEvents,
+        });
       }
     },
 
