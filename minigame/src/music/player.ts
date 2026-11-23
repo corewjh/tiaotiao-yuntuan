@@ -1,12 +1,21 @@
-// M3.4: WebAudio sample player with pre-decoded AudioBuffer cache and InnerAudioContext pool fallback (<= 6).
+// M3.4 / M3.4e: WebAudio sample player with pre-decoded AudioBuffer cache, synthesized "嗒" click,
+// absolute WebAudio clock scheduling, interrupt recovery, and InnerAudioContext pool fallback (<= 6).
+import { mulberry32 } from "./harmony.ts";
 import { ACCOMP_DB, dbToGain, resolveSample, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI } from "./theory.ts";
 import type {
-  InnerAudioLike, MusicHost, MusicPlayerOptions, PlayNoteOptions,
-  WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
+  InnerAudioLike, MusicHost, MusicPlayerOptions, PlayNoteOptions, ScheduledNoteRecord,
+  WebAudioBufferLike, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
 } from "./types.ts";
 
 /** Maximum InnerAudioContext pool size when WebAudio is unavailable (DEV_SPEC M3.4 §1: <= 6). */
 export const FALLBACK_POOL_SIZE = 6;
+
+/** Synthesized landing click ("嗒") parameters (DEV_SPEC M3.4e Chunk 21: ~10 ms white noise, 3 kHz HPF, -24 dB). */
+export const CLICK_DURATION_SEC = 0.01;
+export const CLICK_HIGHPASS_HZ = 3000;
+export const CLICK_DB = -24;
+
+const PENDING_EPS = 1e-9;
 
 const REVERB_TAPS = [
   { delaySec: 0.048, db: -10 },
@@ -47,13 +56,16 @@ function decodeBuffer(ctx: WebAudioContextLike, raw: ArrayBuffer): Promise<unkno
 export class CloudMusicPlayer {
   readonly mode: "webaudio" | "fallback";
   readonly sampleDir: string;
+  readonly supportsClick: boolean;
   private readonly host: MusicHost;
   private readonly isMusicEnabled: () => boolean;
   private readonly webCtx: WebAudioContextLike | null;
   private readonly masterGain: WebAudioGainLike | null;
   private readonly buffers = new Map<number, unknown>();
-  private readonly activeSources = new Set<WebAudioBufferSourceLike>();
+  private readonly activeSources = new Map<WebAudioBufferSourceLike, number>();
   private readonly voices: FallbackVoice[] = [];
+  private clickBuffer: WebAudioBufferLike | null = null;
+  private recorder: ((note: ScheduledNoteRecord) => void) | null = null;
   private preloadPromise: Promise<number> | null = null;
   private serial = 0;
   private disposed = false;
@@ -73,12 +85,14 @@ export class CloudMusicPlayer {
     if (ctx) {
       this.mode = "webaudio";
       this.webCtx = ctx;
+      this.supportsClick = typeof ctx.createBuffer === "function" && typeof ctx.createBiquadFilter === "function";
       this.masterGain = ctx.createGain();
       this.masterGain.gain.value = dbToGain(options.masterDb ?? -3.5);
       this.masterGain.connect(ctx.destination);
     } else {
       this.mode = "fallback";
       this.webCtx = null;
+      this.supportsClick = false;
       this.masterGain = null;
       for (let i = 0; i < FALLBACK_POOL_SIZE; i++) {
         const audio = host.createInnerAudioContext();
@@ -88,6 +102,10 @@ export class CloudMusicPlayer {
         this.voices.push(voice);
       }
     }
+  }
+
+  setRecorder(recorder: ((note: ScheduledNoteRecord) => void) | null) {
+    this.recorder = recorder;
   }
 
   get decodedCount(): number {
@@ -164,13 +182,77 @@ export class CloudMusicPlayer {
     gain.gain.setValueAtTime?.(linear, when);
     source.connect(gain);
     gain.connect(this.masterGain ?? ctx.destination);
-    this.activeSources.add(source);
+    this.activeSources.set(source, when);
     source.onended = () => {
       this.activeSources.delete(source);
       source.disconnect?.();
       gain.disconnect?.();
     };
     source.start(when);
+  }
+
+  private ensureClickBuffer(): WebAudioBufferLike | null {
+    if (this.clickBuffer) return this.clickBuffer;
+    if (!this.supportsClick || !this.webCtx?.createBuffer) return null;
+    try {
+      const sampleRate = this.webCtx.sampleRate && this.webCtx.sampleRate > 0 ? this.webCtx.sampleRate : 44100;
+      const length = Math.max(1, Math.round(sampleRate * CLICK_DURATION_SEC));
+      const buffer = this.webCtx.createBuffer(1, length, sampleRate);
+      const data = buffer.getChannelData(0);
+      const rand = mulberry32(0x5da7a1);
+      for (let i = 0; i < length; i++) {
+        const env = 1 - i / length;
+        data[i] = (rand() * 2 - 1) * env;
+      }
+      this.clickBuffer = buffer;
+      return buffer;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Plays an immediate unpitched ~10 ms white-noise click ("嗒") through a 3 kHz high-pass filter at -24 dB.
+   * Gracefully skips if the host lacks createBuffer or createBiquadFilter, or in fallback mode.
+   * Never recorded into replay streams.
+   */
+  playClick(whenSec?: number): boolean {
+    if (this.disposed || !this.isMusicEnabled() || this.mode !== "webaudio" || !this.webCtx) return false;
+    if (!this.supportsClick || !this.webCtx.createBiquadFilter) return false;
+    const buffer = this.ensureClickBuffer();
+    if (!buffer) return false;
+    if (this.webCtx.state === "suspended") void this.webCtx.resume?.();
+
+    try {
+      const ctx = this.webCtx;
+      if (!ctx.createBiquadFilter) return false;
+      const when = whenSec !== undefined ? Math.max(ctx.currentTime, whenSec) : ctx.currentTime;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "highpass";
+      filter.frequency.value = CLICK_HIGHPASS_HZ;
+      filter.frequency.setValueAtTime?.(CLICK_HIGHPASS_HZ, when);
+      const gain = ctx.createGain();
+      const linear = dbToGain(CLICK_DB);
+      gain.gain.value = linear;
+      gain.gain.setValueAtTime?.(linear, when);
+
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain ?? ctx.destination);
+      this.activeSources.set(source, when);
+      source.onended = () => {
+        this.activeSources.delete(source);
+        source.disconnect?.();
+        filter.disconnect?.();
+        gain.disconnect?.();
+      };
+      source.start(when);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   playNote(options: PlayNoteOptions): boolean {
@@ -182,7 +264,9 @@ export class CloudMusicPlayer {
       if (this.webCtx.state === "suspended") void this.webCtx.resume?.();
       const picked = this.pickBuffer(options.midi);
       if (!picked) return false;
-      const when = this.webCtx.currentTime + Math.max(0, options.delaySec ?? 0);
+      const when = options.whenSec !== undefined
+        ? Math.max(this.webCtx.currentTime, options.whenSec)
+        : this.webCtx.currentTime + Math.max(0, options.delaySec ?? 0);
       const endRate = Math.pow(2, (options.midi - picked.sampleMidi) / 12);
       const gliss = options.glissandoSemitones ?? 0;
       const startRate = gliss !== 0 ? Math.pow(2, (options.midi + gliss - picked.sampleMidi) / 12) : endRate;
@@ -193,6 +277,15 @@ export class CloudMusicPlayer {
           this.scheduleWebVoice(picked.buffer, when + tap.delaySec, db + tap.db, endRate, endRate, 0);
         }
       }
+      this.recorder?.({
+        timeSec: when,
+        midi: options.midi,
+        db,
+        accompaniment: Boolean(options.accompaniment),
+        reverb: Boolean(options.reverb),
+        label: options.label,
+        color: options.color,
+      });
       return true;
     }
 
@@ -207,6 +300,15 @@ export class CloudMusicPlayer {
     voice.busy = true;
     voice.order = ++this.serial;
     voice.audio.play();
+    this.recorder?.({
+      timeSec: options.whenSec ?? Date.now() / 1000,
+      midi: options.midi,
+      db,
+      accompaniment: false,
+      reverb: false,
+      label: options.label,
+      color: options.color,
+    });
     return true;
   }
 
@@ -225,8 +327,35 @@ export class CloudMusicPlayer {
     return played;
   }
 
+  /** Cancels and disconnects sources scheduled in the future (unplayed after background/lockscreen). */
+  discardPending(): number {
+    if (!this.webCtx) return 0;
+    const now = this.webCtx.currentTime;
+    let discarded = 0;
+    for (const [source, when] of [...this.activeSources.entries()]) {
+      if (when > now + PENDING_EPS) {
+        try { source.stop?.(0); } catch { /* already ended */ }
+        try { source.disconnect?.(); } catch { /* ignore */ }
+        this.activeSources.delete(source);
+        discarded++;
+      }
+    }
+    return discarded;
+  }
+
+  /** Resumes WebAudio context after background/lockscreen and discards any unplayed scheduled sounds. */
+  resumeContext(): number {
+    if (this.disposed || !this.webCtx) return 0;
+    try {
+      void this.webCtx.resume?.();
+    } catch {
+      // Ignore host resume errors.
+    }
+    return this.discardPending();
+  }
+
   stopAll() {
-    for (const source of [...this.activeSources]) {
+    for (const source of [...this.activeSources.keys()]) {
       try { source.stop?.(0); } catch { /* already ended */ }
       try { source.disconnect?.(); } catch { /* ignore */ }
     }
@@ -242,6 +371,8 @@ export class CloudMusicPlayer {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.recorder = null;
+    this.clickBuffer = null;
     this.stopAll();
     this.buffers.clear();
     for (const voice of this.voices) {

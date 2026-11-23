@@ -139,6 +139,7 @@ export interface WorldMod {
   drawClear?(ctx: CanvasRenderingContext2D, art: unknown): void;
   touchClear?(x: number, y: number): boolean;
   onAudioStop?(): void;
+  onAudioResume?(): void;
 }
 
 export interface World {

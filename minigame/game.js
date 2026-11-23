@@ -10916,7 +10916,7 @@
     (_b6 = (_a6 = world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
   }
   function choose(action) {
-    var _a6, _b6, _c, _d, _e, _f, _g;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     if (action === "toggleDifficulty") {
       difficulty = difficulty === "normal" ? "easy" : "normal";
       saveDifficulty(difficulty);
@@ -10987,6 +10987,7 @@
       controls.reset();
       world.paused = false;
       previousTime = void 0;
+      (_d = (_c = world.sideMod) == null ? void 0 : _c.onAudioResume) == null ? void 0 : _d.call(_c);
       audio.play("ui_tap");
       return;
     }
@@ -11003,7 +11004,7 @@
       art.releaseAllBosses();
       art.releaseAllSides();
       titleTime = 0;
-      (_d = (_c = world == null ? void 0 : world.sideMod) == null ? void 0 : _c.onAudioStop) == null ? void 0 : _d.call(_c);
+      (_f = (_e = world == null ? void 0 : world.sideMod) == null ? void 0 : _e.onAudioStop) == null ? void 0 : _f.call(_e);
       world = null;
       levelSession = null;
       sideLevel = null;
@@ -11017,8 +11018,8 @@
     } else if (action === "retry" && mainLoadFailed) {
       loadMainAssets();
     } else {
-      (_f = (_e = world == null ? void 0 : world.sideMod) == null ? void 0 : _e.onAudioStop) == null ? void 0 : _f.call(_e);
-      const id = action === "retry" ? (_g = retryLevel != null ? retryLevel : sideLevel == null ? void 0 : sideLevel.id) != null ? _g : level.id : action;
+      (_h = (_g = world == null ? void 0 : world.sideMod) == null ? void 0 : _g.onAudioStop) == null ? void 0 : _h.call(_g);
+      const id = action === "retry" ? (_i = retryLevel != null ? retryLevel : sideLevel == null ? void 0 : sideLevel.id) != null ? _i : level.id : action;
       void startLevel(id, action === "retry" ? "retry" : "enter");
     }
   }
@@ -11338,9 +11339,11 @@
     }
   });
   platform.onShow(() => {
+    var _a6, _b6;
     visible = true;
     previousTime = void 0;
     audio.startMusic();
+    (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioResume) == null ? void 0 : _b6.call(_a6);
   });
   function renderVictoryOverlay(tone) {
     if (!victory || !victoryStill) return;

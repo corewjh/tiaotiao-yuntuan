@@ -609,6 +609,7 @@ function choose(action: Action) {
     controls.reset();
     world.paused = false;
     previousTime = undefined;
+    world.sideMod?.onAudioResume?.();
     audio.play("ui_tap");
     return;
   }
@@ -946,6 +947,7 @@ platform.onShow(() => {
   visible = true;
   previousTime = undefined;
   audio.startMusic();
+  world?.sideMod?.onAudioResume?.();
 });
 
 function renderVictoryOverlay(tone: ReturnType<typeof backgroundTone>) {

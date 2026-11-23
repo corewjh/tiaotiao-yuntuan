@@ -22,8 +22,17 @@ var index_exports = {};
 __export(index_exports, {
   ACCENT_DB: () => ACCENT_DB,
   ACCOMP_DB: () => ACCOMP_DB,
+  BEAT_BPM: () => BEAT_BPM,
+  BEAT_LOOKAHEAD_SEC: () => BEAT_LOOKAHEAD_SEC,
+  BEAT_SEC: () => BEAT_SEC,
+  BeatGridClock: () => BeatGridClock,
+  CLICK_DB: () => CLICK_DB,
+  CLICK_DURATION_SEC: () => CLICK_DURATION_SEC,
+  CLICK_HIGHPASS_HZ: () => CLICK_HIGHPASS_HZ,
   CloudMusicPlayer: () => CloudMusicPlayer,
   FALLBACK_POOL_SIZE: () => FALLBACK_POOL_SIZE,
+  GRID_SNAP_TOLERANCE_SEC: () => GRID_SNAP_TOLERANCE_SEC,
+  HALF_BEAT_SEC: () => HALF_BEAT_SEC,
   LADDER_BASS_FIFTH_DB: () => LADDER_BASS_FIFTH_DB,
   LADDER_CHORDS: () => LADDER_CHORDS,
   LADDER_COMBO_MAX_TICKS: () => LADDER_COMBO_MAX_TICKS,
@@ -45,8 +54,10 @@ __export(index_exports, {
   LADDER_ROUND_BREATH_BEATS: () => LADDER_ROUND_BREATH_BEATS,
   LADDER_ROUND_ROTATION: () => LADDER_ROUND_ROTATION,
   LadderMusicState: () => LadderMusicState,
+  MAX_DEFER_SLOTS: () => MAX_DEFER_SLOTS,
   NEUTRAL_CLOUD_COLOR: () => NEUTRAL_CLOUD_COLOR,
   OCTAVE_DOUBLE_DB: () => OCTAVE_DOUBLE_DB,
+  ON_BEAT_TOLERANCE_SEC: () => ON_BEAT_TOLERANCE_SEC,
   PASSING_NOTE_BEATS: () => PASSING_NOTE_BEATS,
   PASSING_NOTE_DB: () => PASSING_NOTE_DB,
   PASSING_NOTE_MIN_SEMITONES: () => PASSING_NOTE_MIN_SEMITONES,
@@ -76,6 +87,7 @@ __export(index_exports, {
   dbToGain: () => dbToGain,
   dispose: () => dispose,
   extractLevelVerticalBounds: () => extractLevelVerticalBounds,
+  handleAudioResume: () => handleAudioResume,
   ladderAccompanimentLevels: () => ladderAccompanimentLevels,
   ladderChordByName: () => ladderChordByName,
   ladderNoteForLayer: () => ladderNoteForLayer,
@@ -154,8 +166,180 @@ function replaceLandingJump(sounds, musicEnabled) {
   return replaced;
 }
 
+// minigame/src/music/clock.ts
+var BEAT_BPM = 100;
+var BEAT_SEC = 60 / BEAT_BPM;
+var HALF_BEAT_SEC = BEAT_SEC / 2;
+var GRID_SNAP_TOLERANCE_SEC = 0.06;
+var MAX_DEFER_SLOTS = 2;
+var BEAT_LOOKAHEAD_SEC = 0.15;
+var ON_BEAT_TOLERANCE_SEC = 0.15;
+var EPS = 1e-9;
+var BeatGridClock = class {
+  constructor() {
+    this.origin = null;
+    this.occupiedSlots = /* @__PURE__ */ new Set();
+  }
+  get anchored() {
+    return this.origin !== null;
+  }
+  get originSec() {
+    return this.origin;
+  }
+  slotTime(slot) {
+    if (this.origin === null) return 0;
+    return this.origin + slot * HALF_BEAT_SEC;
+  }
+  beatTime(beatIndex) {
+    if (this.origin === null) return 0;
+    return this.origin + beatIndex * BEAT_SEC;
+  }
+  /** Explicitly anchors beat 0 / slot 0 at nowSec and clears slot occupancy. */
+  anchorAt(nowSec) {
+    this.origin = nowSec;
+    this.occupiedSlots.clear();
+  }
+  /** Quantizes a normal melody landing onto the BPM 100 half-beat grid. */
+  quantizeLanding(nowSec) {
+    if (this.origin === null || nowSec < this.origin - EPS) {
+      this.origin = nowSec;
+      this.occupiedSlots.clear();
+      this.occupiedSlots.add(0);
+      return {
+        dropped: false,
+        anchoredNow: true,
+        immediate: true,
+        slot: 0,
+        deferredSlots: 0,
+        gridTimeSec: nowSec,
+        whenSec: nowSec
+      };
+    }
+    const elapsed = nowSec - this.origin;
+    const prevSlot = Math.max(0, Math.floor((elapsed + EPS) / HALF_BEAT_SEC));
+    const prevTime = this.origin + prevSlot * HALF_BEAT_SEC;
+    const dtPrev = nowSec - prevTime;
+    const withinSnap = dtPrev <= GRID_SNAP_TOLERANCE_SEC + EPS;
+    const baseSlot = withinSnap ? prevSlot : prevSlot + 1;
+    if (this.occupiedSlots.size > 32) {
+      for (const s of this.occupiedSlots) {
+        if (s < prevSlot - 8) this.occupiedSlots.delete(s);
+      }
+    }
+    for (let defer = 0; defer <= MAX_DEFER_SLOTS; defer++) {
+      const candidate = baseSlot + defer;
+      if (!this.occupiedSlots.has(candidate)) {
+        this.occupiedSlots.add(candidate);
+        const gridTimeSec = this.origin + candidate * HALF_BEAT_SEC;
+        const immediate = defer === 0 && withinSnap;
+        const whenSec = immediate ? nowSec : Math.max(nowSec, gridTimeSec);
+        return {
+          dropped: false,
+          anchoredNow: false,
+          immediate,
+          slot: candidate,
+          deferredSlots: defer,
+          gridTimeSec,
+          whenSec
+        };
+      }
+    }
+    return { dropped: true, anchoredNow: false, baseSlot };
+  }
+  /**
+   * Aligns the start of a spring flyover run to the half-beat grid.
+   * Exempt from the 1-note-per-slot cap (DEV_SPEC M3.4e Chunk 22 #5).
+   */
+  quantizeSpringStart(nowSec) {
+    if (this.origin === null || nowSec < this.origin - EPS) {
+      this.origin = nowSec;
+      this.occupiedSlots.clear();
+      return {
+        anchoredNow: true,
+        slot: 0,
+        gridTimeSec: nowSec,
+        whenSec: nowSec
+      };
+    }
+    const elapsed = nowSec - this.origin;
+    const prevSlot = Math.max(0, Math.floor((elapsed + EPS) / HALF_BEAT_SEC));
+    const prevTime = this.origin + prevSlot * HALF_BEAT_SEC;
+    const dtPrev = nowSec - prevTime;
+    const withinSnap = dtPrev <= GRID_SNAP_TOLERANCE_SEC + EPS;
+    const slot = withinSnap ? prevSlot : prevSlot + 1;
+    const gridTimeSec = this.origin + slot * HALF_BEAT_SEC;
+    const whenSec = withinSnap ? nowSec : Math.max(nowSec, gridTimeSec);
+    return {
+      anchoredNow: false,
+      slot,
+      gridTimeSec,
+      whenSec
+    };
+  }
+  /** Normalized phase [0, 1) within the current whole beat (0 when unanchored). */
+  beatPhase(nowSec) {
+    if (this.origin === null) return 0;
+    const beats = (nowSec - this.origin) / BEAT_SEC;
+    const frac = beats - Math.floor(beats);
+    return frac < 0 ? frac + 1 : frac;
+  }
+  /** Distance in seconds to the nearest whole beat (0 when unanchored). */
+  distanceToNearestBeat(nowSec) {
+    if (this.origin === null) return 0;
+    const beats = (nowSec - this.origin) / BEAT_SEC;
+    const nearest = Math.round(beats);
+    return Math.abs(nowSec - (this.origin + nearest * BEAT_SEC));
+  }
+  /** Returns true when nowSec is within <= 150 ms (1/4 beat) of the nearest whole beat. */
+  isOnBeat(nowSec) {
+    if (this.origin === null) return false;
+    return this.distanceToNearestBeat(nowSec) <= ON_BEAT_TOLERANCE_SEC + EPS;
+  }
+  /** Marks the grid unanchored so the next landing rebuilds from currentTime (background/lockscreen recovery). */
+  suspend() {
+    this.origin = null;
+    this.occupiedSlots.clear();
+  }
+  reset() {
+    this.suspend();
+  }
+};
+function handleAudioResume(player, clock) {
+  clock.suspend();
+  return player.resumeContext();
+}
+
+// minigame/src/music/harmony.ts
+var PC_TO_C_SOLFEGE = {
+  0: "do",
+  2: "re",
+  4: "mi",
+  5: "fa",
+  7: "sol",
+  9: "la",
+  11: "si"
+};
+function cMajorSolfege(midi) {
+  var _a;
+  const pc = (Math.round(midi) % 12 + 12) % 12;
+  return (_a = PC_TO_C_SOLFEGE[pc]) != null ? _a : "do";
+}
+function mulberry32(seed) {
+  let state = (seed | 0) >>> 0;
+  return () => {
+    state = state + 1831565813 >>> 0;
+    let t = Math.imul(state ^ state >>> 15, 1 | state);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
 // minigame/src/music/player.ts
 var FALLBACK_POOL_SIZE = 6;
+var CLICK_DURATION_SEC = 0.01;
+var CLICK_HIGHPASS_HZ = 3e3;
+var CLICK_DB = -24;
+var PENDING_EPS = 1e-9;
 var REVERB_TAPS = [
   { delaySec: 0.048, db: -10 },
   { delaySec: 0.105, db: -16 },
@@ -187,8 +371,10 @@ function decodeBuffer(ctx, raw) {
 var CloudMusicPlayer = class {
   constructor(host, options) {
     this.buffers = /* @__PURE__ */ new Map();
-    this.activeSources = /* @__PURE__ */ new Set();
+    this.activeSources = /* @__PURE__ */ new Map();
     this.voices = [];
+    this.clickBuffer = null;
+    this.recorder = null;
     this.preloadPromise = null;
     this.serial = 0;
     this.disposed = false;
@@ -205,12 +391,14 @@ var CloudMusicPlayer = class {
     if (ctx) {
       this.mode = "webaudio";
       this.webCtx = ctx;
+      this.supportsClick = typeof ctx.createBuffer === "function" && typeof ctx.createBiquadFilter === "function";
       this.masterGain = ctx.createGain();
       this.masterGain.gain.value = dbToGain((_c = options.masterDb) != null ? _c : -3.5);
       this.masterGain.connect(ctx.destination);
     } else {
       this.mode = "fallback";
       this.webCtx = null;
+      this.supportsClick = false;
       this.masterGain = null;
       for (let i = 0; i < FALLBACK_POOL_SIZE; i++) {
         const audio = host.createInnerAudioContext();
@@ -224,6 +412,9 @@ var CloudMusicPlayer = class {
         this.voices.push(voice);
       }
     }
+  }
+  setRecorder(recorder) {
+    this.recorder = recorder;
   }
   get decodedCount() {
     return this.buffers.size;
@@ -287,7 +478,7 @@ var CloudMusicPlayer = class {
     (_b = (_a = gain.gain).setValueAtTime) == null ? void 0 : _b.call(_a, linear, when);
     source.connect(gain);
     gain.connect((_c = this.masterGain) != null ? _c : ctx.destination);
-    this.activeSources.add(source);
+    this.activeSources.set(source, when);
     source.onended = () => {
       var _a2, _b2;
       this.activeSources.delete(source);
@@ -296,8 +487,71 @@ var CloudMusicPlayer = class {
     };
     source.start(when);
   }
+  ensureClickBuffer() {
+    var _a;
+    if (this.clickBuffer) return this.clickBuffer;
+    if (!this.supportsClick || !((_a = this.webCtx) == null ? void 0 : _a.createBuffer)) return null;
+    try {
+      const sampleRate = this.webCtx.sampleRate && this.webCtx.sampleRate > 0 ? this.webCtx.sampleRate : 44100;
+      const length = Math.max(1, Math.round(sampleRate * CLICK_DURATION_SEC));
+      const buffer = this.webCtx.createBuffer(1, length, sampleRate);
+      const data = buffer.getChannelData(0);
+      const rand = mulberry32(6137761);
+      for (let i = 0; i < length; i++) {
+        const env = 1 - i / length;
+        data[i] = (rand() * 2 - 1) * env;
+      }
+      this.clickBuffer = buffer;
+      return buffer;
+    } catch {
+      return null;
+    }
+  }
+  /**
+   * Plays an immediate unpitched ~10 ms white-noise click ("嗒") through a 3 kHz high-pass filter at -24 dB.
+   * Gracefully skips if the host lacks createBuffer or createBiquadFilter, or in fallback mode.
+   * Never recorded into replay streams.
+   */
+  playClick(whenSec) {
+    var _a, _b, _c, _d, _e, _f, _g;
+    if (this.disposed || !this.isMusicEnabled() || this.mode !== "webaudio" || !this.webCtx) return false;
+    if (!this.supportsClick || !this.webCtx.createBiquadFilter) return false;
+    const buffer = this.ensureClickBuffer();
+    if (!buffer) return false;
+    if (this.webCtx.state === "suspended") void ((_b = (_a = this.webCtx).resume) == null ? void 0 : _b.call(_a));
+    try {
+      const ctx = this.webCtx;
+      if (!ctx.createBiquadFilter) return false;
+      const when = whenSec !== void 0 ? Math.max(ctx.currentTime, whenSec) : ctx.currentTime;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "highpass";
+      filter.frequency.value = CLICK_HIGHPASS_HZ;
+      (_d = (_c = filter.frequency).setValueAtTime) == null ? void 0 : _d.call(_c, CLICK_HIGHPASS_HZ, when);
+      const gain = ctx.createGain();
+      const linear = dbToGain(CLICK_DB);
+      gain.gain.value = linear;
+      (_f = (_e = gain.gain).setValueAtTime) == null ? void 0 : _f.call(_e, linear, when);
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect((_g = this.masterGain) != null ? _g : ctx.destination);
+      this.activeSources.set(source, when);
+      source.onended = () => {
+        var _a2, _b2, _c2;
+        this.activeSources.delete(source);
+        (_a2 = source.disconnect) == null ? void 0 : _a2.call(source);
+        (_b2 = filter.disconnect) == null ? void 0 : _b2.call(filter);
+        (_c2 = gain.disconnect) == null ? void 0 : _c2.call(gain);
+      };
+      source.start(when);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   playNote(options) {
-    var _a, _b, _c, _d, _e, _f, _g, _h;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
     if (this.disposed || !this.isMusicEnabled()) return false;
     if (options.accompaniment && this.mode === "fallback") return false;
     const db = (_a = options.db) != null ? _a : 0;
@@ -305,7 +559,7 @@ var CloudMusicPlayer = class {
       if (this.webCtx.state === "suspended") void ((_c = (_b = this.webCtx).resume) == null ? void 0 : _c.call(_b));
       const picked = this.pickBuffer(options.midi);
       if (!picked) return false;
-      const when = this.webCtx.currentTime + Math.max(0, (_d = options.delaySec) != null ? _d : 0);
+      const when = options.whenSec !== void 0 ? Math.max(this.webCtx.currentTime, options.whenSec) : this.webCtx.currentTime + Math.max(0, (_d = options.delaySec) != null ? _d : 0);
       const endRate = Math.pow(2, (options.midi - picked.sampleMidi) / 12);
       const gliss = (_e = options.glissandoSemitones) != null ? _e : 0;
       const startRate = gliss !== 0 ? Math.pow(2, (options.midi + gliss - picked.sampleMidi) / 12) : endRate;
@@ -316,16 +570,34 @@ var CloudMusicPlayer = class {
           this.scheduleWebVoice(picked.buffer, when + tap.delaySec, db + tap.db, endRate, endRate, 0);
         }
       }
+      (_g = this.recorder) == null ? void 0 : _g.call(this, {
+        timeSec: when,
+        midi: options.midi,
+        db,
+        accompaniment: Boolean(options.accompaniment),
+        reverb: Boolean(options.reverb),
+        label: options.label,
+        color: options.color
+      });
       return true;
     }
     const { path } = resolveSample(this.sampleDir, options.midi);
-    const voice = (_h = (_g = this.voices.find((v) => !v.busy && v.audio.src === path)) != null ? _g : this.voices.find((v) => !v.busy)) != null ? _h : this.voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
+    const voice = (_i = (_h = this.voices.find((v) => !v.busy && v.audio.src === path)) != null ? _h : this.voices.find((v) => !v.busy)) != null ? _i : this.voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
     if (voice.busy) voice.audio.stop();
     if (voice.audio.src !== path) voice.audio.src = path;
     voice.audio.volume = Math.max(0, Math.min(1, dbToGain(db)));
     voice.busy = true;
     voice.order = ++this.serial;
     voice.audio.play();
+    (_k = this.recorder) == null ? void 0 : _k.call(this, {
+      timeSec: (_j = options.whenSec) != null ? _j : Date.now() / 1e3,
+      midi: options.midi,
+      db,
+      accompaniment: false,
+      reverb: false,
+      label: options.label,
+      color: options.color
+    });
     return true;
   }
   /** Plays chord accompaniment tones at ACCOMP_DB (-9 dB). No-op in InnerAudio fallback mode. */
@@ -342,9 +614,41 @@ var CloudMusicPlayer = class {
     }
     return played;
   }
+  /** Cancels and disconnects sources scheduled in the future (unplayed after background/lockscreen). */
+  discardPending() {
+    var _a, _b;
+    if (!this.webCtx) return 0;
+    const now = this.webCtx.currentTime;
+    let discarded = 0;
+    for (const [source, when] of [...this.activeSources.entries()]) {
+      if (when > now + PENDING_EPS) {
+        try {
+          (_a = source.stop) == null ? void 0 : _a.call(source, 0);
+        } catch {
+        }
+        try {
+          (_b = source.disconnect) == null ? void 0 : _b.call(source);
+        } catch {
+        }
+        this.activeSources.delete(source);
+        discarded++;
+      }
+    }
+    return discarded;
+  }
+  /** Resumes WebAudio context after background/lockscreen and discards any unplayed scheduled sounds. */
+  resumeContext() {
+    var _a, _b;
+    if (this.disposed || !this.webCtx) return 0;
+    try {
+      void ((_b = (_a = this.webCtx).resume) == null ? void 0 : _b.call(_a));
+    } catch {
+    }
+    return this.discardPending();
+  }
   stopAll() {
     var _a, _b;
-    for (const source of [...this.activeSources]) {
+    for (const source of [...this.activeSources.keys()]) {
       try {
         (_a = source.stop) == null ? void 0 : _a.call(source, 0);
       } catch {
@@ -369,6 +673,8 @@ var CloudMusicPlayer = class {
     var _a, _b, _c, _d;
     if (this.disposed) return;
     this.disposed = true;
+    this.recorder = null;
+    this.clickBuffer = null;
     this.stopAll();
     this.buffers.clear();
     for (const voice of this.voices) {
@@ -485,22 +791,6 @@ var ReplayScheduler = class {
     }
   }
 };
-
-// minigame/src/music/harmony.ts
-var PC_TO_C_SOLFEGE = {
-  0: "do",
-  2: "re",
-  4: "mi",
-  5: "fa",
-  7: "sol",
-  9: "la",
-  11: "si"
-};
-function cMajorSolfege(midi) {
-  var _a;
-  const pc = (Math.round(midi) % 12 + 12) % 12;
-  return (_a = PC_TO_C_SOLFEGE[pc]) != null ? _a : "do";
-}
 
 // minigame/src/music/replay.ts
 var REPLAY_BPM = 100;

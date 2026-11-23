@@ -16,6 +16,18 @@ export interface WebAudioGainLike extends WebAudioNodeLike {
   readonly gain: WebAudioParamLike;
 }
 
+export interface WebAudioBufferLike {
+  readonly length: number;
+  readonly sampleRate: number;
+  getChannelData(channel: number): Float32Array;
+}
+
+export interface WebAudioBiquadFilterLike extends WebAudioNodeLike {
+  type: string;
+  readonly frequency: WebAudioParamLike;
+  readonly Q?: WebAudioParamLike;
+}
+
 export interface WebAudioBufferSourceLike extends WebAudioNodeLike {
   buffer: unknown;
   readonly playbackRate?: WebAudioParamLike;
@@ -27,9 +39,12 @@ export interface WebAudioBufferSourceLike extends WebAudioNodeLike {
 export interface WebAudioContextLike {
   readonly currentTime: number;
   readonly state?: string;
+  readonly sampleRate?: number;
   readonly destination: unknown;
   resume?(): Promise<void> | void;
   close?(): Promise<void> | void;
+  createBuffer?(numberOfChannels: number, length: number, sampleRate: number): WebAudioBufferLike;
+  createBiquadFilter?(): WebAudioBiquadFilterLike;
   createBufferSource(): WebAudioBufferSourceLike;
   createGain(): WebAudioGainLike;
   decodeAudioData(
@@ -61,8 +76,10 @@ export interface PlayNoteOptions {
   readonly midi: number;
   /** Level in dB relative to 0 dB melody reference. */
   readonly db?: number;
-  /** Delay from current audio time in seconds (0 = immediate). */
+  /** Delay from current audio time in seconds (0 = immediate). Ignored when whenSec is set. */
   readonly delaySec?: number;
+  /** Absolute WebAudio context timestamp in seconds (clamped to >= currentTime). */
+  readonly whenSec?: number;
   /** Optional pitch slide starting at midi + glissandoSemitones and arriving at midi over glissandoSec. */
   readonly glissandoSemitones?: number;
   readonly glissandoSec?: number;
@@ -70,6 +87,21 @@ export interface PlayNoteOptions {
   readonly reverb?: boolean;
   /** Accompaniment voice: skipped in InnerAudio fallback mode. */
   readonly accompaniment?: boolean;
+  /** Optional UI label (e.g. solfege) carried into recorded replay notes. */
+  readonly label?: string;
+  /** Optional UI hex color carried into recorded replay notes. */
+  readonly color?: string;
+}
+
+/** Exact note scheduled on the music engine (used for M3.4e verbatim replay; excludes "嗒" clicks). */
+export interface ScheduledNoteRecord {
+  readonly timeSec: number;
+  readonly midi: number;
+  readonly db: number;
+  readonly accompaniment: boolean;
+  readonly reverb: boolean;
+  readonly label?: string;
+  readonly color?: string;
 }
 
 export interface ReplayNote {

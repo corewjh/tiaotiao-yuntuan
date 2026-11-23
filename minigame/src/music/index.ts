@@ -6,6 +6,7 @@ export const MUSIC_ENGINE_VERSION = 1;
 
 export * from "./types.ts";
 export * from "./theory.ts";
+export * from "./clock.ts";
 export * from "./player.ts";
 export * from "./scheduler.ts";
 export * from "./harmony.ts";
