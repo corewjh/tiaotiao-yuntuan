@@ -28,6 +28,8 @@ __export(index_exports, {
   LADDER_CHORDS: () => LADDER_CHORDS,
   LADDER_COMBO_MAX_TICKS: () => LADDER_COMBO_MAX_TICKS,
   LADDER_COMBO_MIN_STREAK: () => LADDER_COMBO_MIN_STREAK,
+  LADDER_CRESCENDO_FIFTH_DB: () => LADDER_CRESCENDO_FIFTH_DB,
+  LADDER_CRESCENDO_ROOT_DB: () => LADDER_CRESCENDO_ROOT_DB,
   LADDER_CYCLE_LENGTH: () => LADDER_CYCLE_LENGTH,
   LADDER_FALL_DECAY1_DB: () => LADDER_FALL_DECAY1_DB,
   LADDER_FALL_DECAY2_DB: () => LADDER_FALL_DECAY2_DB,
@@ -74,6 +76,7 @@ __export(index_exports, {
   dbToGain: () => dbToGain,
   dispose: () => dispose,
   extractLevelVerticalBounds: () => extractLevelVerticalBounds,
+  ladderAccompanimentLevels: () => ladderAccompanimentLevels,
   ladderChordByName: () => ladderChordByName,
   ladderNoteForLayer: () => ladderNoteForLayer,
   ladderVariantForRound: () => ladderVariantForRound,
@@ -456,6 +459,14 @@ var ReplayScheduler = class {
           delaySec,
           reverb: note.reverb
         });
+        if (note.octaveDouble) {
+          this.player.playNote({
+            midi: note.octaveDouble.midi,
+            db: note.octaveDouble.db + fadeDb,
+            delaySec,
+            reverb: note.reverb
+          });
+        }
       }
       if (note.chord && note.chord.length > 0) {
         this.player.playChord(note.chord, this.accompanimentDb + fadeDb, delaySec);
@@ -873,6 +884,8 @@ var LADDER_FALL_DECAY2_DB = -9;
 var LADDER_ROUND_BREATH_BEATS = 1;
 var LADDER_GOAL_BEATS = 2;
 var LADDER_BASS_FIFTH_DB = -12;
+var LADDER_CRESCENDO_ROOT_DB = -6;
+var LADDER_CRESCENDO_FIFTH_DB = -9;
 var PASSING_NOTE_MIN_SEMITONES = 5;
 var PASSING_NOTE_BEATS = 0.25;
 var PASSING_NOTE_SEC = REPLAY_BEAT_SEC * PASSING_NOTE_BEATS;
@@ -1009,6 +1022,12 @@ function computePassingToneMidi(prevMidi, targetMidi) {
   while (midi < SAMPLE_MIN_MIDI) midi += 12;
   return midi;
 }
+function ladderAccompanimentLevels(round, isFinaleOrGoal = false) {
+  if (isFinaleOrGoal || round >= 2) {
+    return { rootDb: LADDER_CRESCENDO_ROOT_DB, fifthDb: LADDER_CRESCENDO_FIFTH_DB };
+  }
+  return { rootDb: ACCOMP_DB, fifthDb: LADDER_BASS_FIFTH_DB };
+}
 var LadderMusicState = class {
   constructor(layerCount, climbLayerCount) {
     this.currentChord = null;
@@ -1056,6 +1075,9 @@ var LadderMusicState = class {
     const chord = note.chord;
     const chordChanged = ((_a = this.currentChord) == null ? void 0 : _a.name) !== chord.name;
     const passingMidi = doubleJumped ? computePassingToneMidi(this.lastMidi, note.midi) : null;
+    const inCrescendoRound = !note.isFinale && !note.isGoal && (note.round === 2 || note.round === 3);
+    const wantsHighOctave = thickened || inCrescendoRound;
+    const accompDb = ladderAccompanimentLevels(note.round, note.isFinale || note.isGoal).rootDb;
     this.currentChord = chord;
     this.lastLayer = layer;
     this.lastMidi = note.midi;
@@ -1072,7 +1094,8 @@ var LadderMusicState = class {
       cycleBoundary,
       thickened,
       melodyDb: thickened ? ACCENT_DB : 0,
-      octaveDouble: thickened && note.midi + 12 <= SAMPLE_MAX_MIDI ? { midi: note.midi + 12, db: OCTAVE_DOUBLE_DB } : null,
+      accompDb,
+      octaveDouble: wantsHighOctave && note.midi + 12 <= SAMPLE_MAX_MIDI ? { midi: note.midi + 12, db: OCTAVE_DOUBLE_DB } : null,
       passingMidi
     };
   }
@@ -1084,6 +1107,7 @@ var LadderMusicState = class {
     const passingMidi = doubleJumped ? computePassingToneMidi(this.lastMidi, midi) : null;
     const color = colorForLadderNote(midi);
     const goalLayer = this.layerCount - 1;
+    const accompDb = ladderAccompanimentLevels(Math.floor(goalLayer / LADDER_CYCLE_LENGTH), true).rootDb;
     this.currentChord = chord;
     this.lastLayer = goalLayer;
     this.lastMidi = midi;
@@ -1100,6 +1124,7 @@ var LadderMusicState = class {
       cycleBoundary: false,
       thickened: true,
       melodyDb: ACCENT_DB,
+      accompDb,
       // Keep octave thickening within C4-C6 sample ceiling (double C5 under C6).
       octaveDouble: { midi: midi - 12, db: OCTAVE_DOUBLE_DB },
       passingMidi
@@ -1118,7 +1143,7 @@ function quantizeOrdinaryBeats(dtTicks, medianTicks) {
   return 2;
 }
 function buildLadderReplay(recorded) {
-  var _a, _b, _c, _d, _e, _f, _g, _h;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i;
   if (recorded.length === 0) {
     const rootChord = LADDER_CHORDS.C;
     return {
@@ -1246,12 +1271,14 @@ function buildLadderReplay(recorded) {
       continue;
     }
     chordTimeline.push({ beat: cursorBeat, chordName: ev.chordName, round: ev.round, isFinale: Boolean(ev.isFinale || ev.isGoal) });
+    const roundOctaveDouble = !ev.isFinale && !ev.isGoal && (ev.round === 2 || ev.round === 3) && ev.midi + 12 <= SAMPLE_MAX_MIDI ? { midi: ev.midi + 12, db: OCTAVE_DOUBLE_DB } : null;
     rawNotes.push({
       timeSec: cursorBeat * REPLAY_BEAT_SEC,
       durationSec: beats * REPLAY_BEAT_SEC,
       midi: ev.midi,
       db,
       hit: true,
+      octaveDouble: roundOctaveDouble,
       label: (_f = ev.label) != null ? _f : cMajorSolfege(ev.midi),
       color: (_g = ev.color) != null ? _g : colorForLadderNote(ev.midi).hex
     });
@@ -1270,11 +1297,12 @@ function buildLadderReplay(recorded) {
     }
     const active = chordTimeline[chordIdx];
     const chord = LADDER_CHORDS[(_h = active == null ? void 0 : active.chordName) != null ? _h : "C"];
+    const levels = ladderAccompanimentLevels((_i = active == null ? void 0 : active.round) != null ? _i : 0, Boolean(active == null ? void 0 : active.isFinale));
     const isRootBeat = beat % 2 === 0;
     rawBass.push({
       timeSec: beat * REPLAY_BEAT_SEC,
       midi: isRootBeat ? chord.bassRootMidi : chord.bassFifthMidi,
-      db: isRootBeat ? ACCOMP_DB : LADDER_BASS_FIFTH_DB,
+      db: isRootBeat ? levels.rootDb : levels.fifthDb,
       role: isRootBeat ? "root" : "fifth",
       chord: chord.name
     });
@@ -1446,7 +1474,7 @@ var DESIGN_HEIGHT = 1024;
 var SX = DESIGN_WIDTH / VIEW;
 var SY = DESIGN_HEIGHT / VIEW;
 var POPUP_LIFE_TICKS = 22;
-var SPRING_FLYOVER_STAGGER_SEC = 0.07;
+var SPRING_FLYOVER_STAGGER_SEC = 0.15;
 function loadSongScore(songName, host) {
   var _a;
   const path = `${SIDE4_ROOT}/${songName}.json`;
@@ -1786,7 +1814,7 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
       });
     }
     if (outcome.chordChanged) {
-      player.playChord(outcome.chord.voicing, ACCOMP_DB, noteDelay);
+      player.playChord(outcome.chord.voicing, outcome.accompDb, noteDelay);
     }
   };
   const recordOutcome = (tick, outcome, isFlyover, isGoal = false) => {

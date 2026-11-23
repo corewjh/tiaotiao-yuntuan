@@ -434,7 +434,7 @@ test("M3.4c-12: 402 skipped notes (5, 6, 20) emit no melody voices, keep accompa
   player.dispose();
 });
 
-test("M3.4b-7: 402 spring flyover plays crossed notes sequentially, staggers same-tick crossings by 70 ms, skips re-sounding on landing, and counts as played in replay", async () => {
+test("M3.4b-7 / M3.4d-19: 402 spring flyover plays crossed notes sequentially, staggers same-tick crossings by 150 ms, skips re-sounding on landing, and counts as played in replay", async () => {
   const fake = createFakeHost();
   const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
   await player.preload();
@@ -497,7 +497,8 @@ test("M3.4b-7: 402 spring flyover plays crossed notes sequentially, staggers sam
     assert.equal(replay.notes[idx].reverb, true);
   }
 
-  // Verify 70 ms stagger when 2 main-path clouds are crossed within the same single tick
+  // Verify 150 ms (sixteenth-note) stagger when 2 main-path clouds are crossed within the same single tick
+  assert.equal(SPRING_FLYOVER_STAGGER_SEC, 0.15);
   const closeRows = [
     [52, 240, OBJECT.platform, MARKER.start],
     [20, 236, OBJECT.spring, 0],
@@ -539,7 +540,7 @@ test("M3.4b-7: 402 spring flyover plays crossed notes sequentially, staggers sam
     .map(v => v.startTime);
   assert.equal(melodyTimes.length, 2);
   assert.ok(Math.abs((melodyTimes[1] - melodyTimes[0]) - SPRING_FLYOVER_STAGGER_SEC) < 1e-9,
-    `expected 70 ms stagger, got ${melodyTimes[1] - melodyTimes[0]} s`);
+    `expected 150 ms stagger, got ${melodyTimes[1] - melodyTimes[0]} s`);
 
   // Verify all 7 springs in 402 fly over >= 2 notes each
   const springs402 = meta402.nonMainRows!.filter(idx => level402.rows[idx][2] === OBJECT.spring);

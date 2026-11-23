@@ -8,13 +8,14 @@ import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
 import {
   ACCOMP_DB, ACCENT_DB, buildLadderReplay, CloudMusicPlayer, colorForLadderNote, colorForSongNote,
   computePassingToneMidi, dbToGain, drawReplayOverlay, LADDER_BASS_FIFTH_DB, LADDER_CHORDS,
-  LADDER_CYCLE_LENGTH, LADDER_FALL_DECAY1_DB, LADDER_FALL_DECAY2_DB, LADDER_FINALE_NOTES,
-  LADDER_GOAL_BEATS, LADDER_GOAL_MIDI, LADDER_PAIR_CHORDS, LADDER_PHRASES,
-  LADDER_REPEAT_ORNAMENT_DB, LADDER_ROUND_BREATH_BEATS, LADDER_ROUND_ROTATION, LadderMusicState,
-  ladderNoteForLayer, ladderVariantForRound, MAX_RECORDED_NOTES, MAX_REPLAY_SEC, OCTAVE_DOUBLE_DB,
-  PASSING_NOTE_BEATS, PASSING_NOTE_DB, PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC,
-  REPLAY_BEAT_SEC, REPLAY_UI, replayActionAt, replayButtonRect, ReplayScheduler, SAMPLE_MAX_MIDI,
-  SAMPLE_MIN_MIDI, TRUNCATED_FADE_IN_SEC,
+  LADDER_CRESCENDO_FIFTH_DB, LADDER_CRESCENDO_ROOT_DB, LADDER_CYCLE_LENGTH, LADDER_FALL_DECAY1_DB,
+  LADDER_FALL_DECAY2_DB, LADDER_FINALE_NOTES, LADDER_GOAL_BEATS, LADDER_GOAL_MIDI,
+  LADDER_PAIR_CHORDS, LADDER_PHRASES, LADDER_REPEAT_ORNAMENT_DB, LADDER_ROUND_BREATH_BEATS,
+  LADDER_ROUND_ROTATION, ladderAccompanimentLevels, LadderMusicState, ladderNoteForLayer,
+  ladderVariantForRound, MAX_RECORDED_NOTES, MAX_REPLAY_SEC, OCTAVE_DOUBLE_DB, PASSING_NOTE_BEATS,
+  PASSING_NOTE_DB, PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC, REPLAY_BEAT_SEC, REPLAY_UI,
+  replayActionAt, replayButtonRect, ReplayScheduler, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI,
+  TRUNCATED_FADE_IN_SEC,
 } from "../minigame/src/music/index.ts";
 import type {
   LadderRecordedEvent, MusicHost, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
@@ -22,6 +23,7 @@ import type {
 import type { SideLevel } from "../minigame/src/platform/side.ts";
 import { createLadderPlayMod } from "../minigame/src/side4/ladderPlay.ts";
 import type { LadderLevelMeta } from "../minigame/src/side4/ladderPlay.ts";
+import { SPRING_FLYOVER_STAGGER_SEC } from "../minigame/src/side4/songPlay.ts";
 import * as side4 from "../minigame/src/side4/index.ts";
 import { assignCloudLayers, buildLevel401 } from "../tools/levels/design_side4.ts";
 import { canvasMock } from "./helpers/canvas.ts";
@@ -376,7 +378,7 @@ test("M3.4c-14: double-jump passing tone only triggers at >= 5 semitones (perfec
     assert.equal(mod.recorded[i].isCombo, true);
   }
 
-  // 4. Goal landing -> 1'' (C6 = 84), chord C, thickened (+3 dB + weak C5=72 + C bass 48 at -9 dB)
+  // 4. Goal landing -> 1'' (C6 = 84), chord C, thickened (+3 dB + weak C5=72 + C bass 48 at finale -6 dB)
   fake.voices.length = 0;
   world.tick = 120;
   mod.onLand!(world, world.objects[7]);
@@ -384,7 +386,7 @@ test("M3.4c-14: double-jump passing tone only triggers at >= 5 semitones (perfec
   assert.equal(mod.music.getChord()!.name, "C");
   assert.ok(fake.voices.some(v => v.midi === 84 && Math.abs(v.gain - dbToGain(ACCENT_DB)) < 1e-4));
   assert.ok(fake.voices.some(v => v.midi === 72 && Math.abs(v.gain - dbToGain(OCTAVE_DOUBLE_DB)) < 1e-4));
-  assert.ok(fake.voices.some(v => v.midi === 48 && Math.abs(v.gain - dbToGain(ACCOMP_DB)) < 1e-4));
+  assert.ok(fake.voices.some(v => v.midi === 48 && Math.abs(v.gain - dbToGain(LADDER_CRESCENDO_ROOT_DB)) < 1e-4));
 
   mod.onClear!(world);
   const replay = mod.getBuiltReplay()!;
@@ -692,5 +694,106 @@ test("M3.4d-18: personal-tempo replay differentiates fast/slow/erratic players, 
   const centered = replayButtonRect(false);
   assert.equal(mod.touchClear?.(centered.x + 10, centered.y + 10), true);
   assert.equal(mod.scheduler.playing, true);
+  player.dispose();
+});
+
+test("M3.4d-19: 150 ms spring stagger, round 2-3 high-octave doubling (<= C6 only), and accompaniment crescendo", async () => {
+  assert.equal(SPRING_FLYOVER_STAGGER_SEC, 0.15, "spring stagger must be 150 ms (sixteenth note)");
+
+  // 1. High-octave doubling in rounds 2 & 3 (B and second C), omitted when midi + 12 > C6 (84); absent in normal rounds 0 & 1
+  const climbLayers = meta401.layerCount! - 1; // 51
+  const music = new LadderMusicState(meta401.layerCount!, climbLayers);
+
+  // Round 0 (layer 1 = E4=64) & Round 1 (layer 13 = A4=69): normal notes -> NO high-octave doubling
+  assert.equal(music.landLayer(1, false).octaveDouble, null);
+  assert.equal(music.landLayer(13, false).octaveDouble, null);
+
+  // Round 2 (B, layers 24..35): midi <= 72 gets OCTAVE_DOUBLE_DB; midi > 72 (74, 76, 77, 79) gets null!
+  for (let slot = 0; slot < LADDER_CYCLE_LENGTH; slot++) {
+    const out = music.landLayer(24 + slot, false);
+    if (out.midi + 12 <= SAMPLE_MAX_MIDI) {
+      assert.deepEqual(out.octaveDouble, { midi: out.midi + 12, db: OCTAVE_DOUBLE_DB }, `round 2 slot ${slot} must double +12`);
+    } else {
+      assert.equal(out.octaveDouble, null, `round 2 slot ${slot} (MIDI ${out.midi}) must NOT exceed C6`);
+    }
+    assert.equal(out.accompDb, LADDER_CRESCENDO_ROOT_DB);
+  }
+
+  // Round 3 (second C, layers 36..47): all 12 notes are <= C5 (72), so ALL 12 get +12 doubling (<= C6)!
+  for (let slot = 0; slot < LADDER_CYCLE_LENGTH; slot++) {
+    const out = music.landLayer(36 + slot, false);
+    assert.deepEqual(out.octaveDouble, { midi: out.midi + 12, db: OCTAVE_DOUBLE_DB }, `round 3 slot ${slot} must double +12`);
+    assert.equal(out.accompDb, LADDER_CRESCENDO_ROOT_DB);
+  }
+
+  // 2. Accompaniment crescendo levels: rounds 0-1 (-9 / -12 dB) vs rounds 2-3 & finale (-6 / -9 dB)
+  assert.deepEqual(ladderAccompanimentLevels(0, false), { rootDb: -9, fifthDb: -12 });
+  assert.deepEqual(ladderAccompanimentLevels(1, false), { rootDb: -9, fifthDb: -12 });
+  assert.deepEqual(ladderAccompanimentLevels(2, false), { rootDb: -6, fifthDb: -9 });
+  assert.deepEqual(ladderAccompanimentLevels(3, false), { rootDb: -6, fifthDb: -9 });
+  assert.deepEqual(ladderAccompanimentLevels(0, true), { rootDb: -6, fifthDb: -9 });
+
+  // Verify replay bass crescendo + round 2/3 octaveDouble in buildLadderReplay
+  const mk = (tick: number, layer: number): LadderRecordedEvent => {
+    const info = ladderNoteForLayer(layer, climbLayers);
+    return {
+      tick, layer, round: info.round, slot: info.slot, midi: info.midi, db: 0,
+      chordName: info.chord.name, isFinale: info.isFinale, isGoal: info.isGoal,
+    };
+  };
+  const crescReplay = buildLadderReplay([
+    mk(0, 0),    // beat 0 (round 0 -> root -9 dB)
+    mk(20, 1),   // beat 1 (round 0 -> fifth -12 dB)
+    mk(40, 24),  // beat 2 (round 2 C4=60 -> octaveDouble C5=72, root -6 dB)
+    mk(60, 31),  // beat 3 (round 2 D5=74 -> octaveDouble null, fifth -9 dB)
+    mk(80, 48),  // beat 4 (finale -> root -6 dB)
+    mk(100, 51), // beat 5..6 (goal -> fifth -9 dB, root -6 dB)
+  ]);
+  assert.equal(crescReplay.notes[0].octaveDouble, null);
+  assert.deepEqual(crescReplay.notes[2].octaveDouble, { midi: 72, db: OCTAVE_DOUBLE_DB });
+  assert.equal(crescReplay.notes[3].octaveDouble, null);
+
+  // Beat 0 & 1 are in round 0 (-9 / -12 dB); beat 2+ are in round 2 / finale (-6 / -9 dB)
+  const bass = crescReplay.bassEvents!;
+  assert.equal(bass[0].db, -9);
+  assert.equal(bass[1].db, -12);
+  const laterBass = bass.filter(b => b.timeSec >= crescReplay.notes[2].timeSec - 1e-6);
+  assert.ok(laterBass.length >= 4);
+  for (const b of laterBass) {
+    assert.equal(b.db, b.role === "root" ? -6 : -9);
+  }
+
+  // 3. Same-tick spring flyover in 401 staggers by 150 ms
+  const fake = createFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+  const rows: number[][] = [
+    [52, 420, OBJECT.platform, MARKER.start],
+    [52, 390, OBJECT.spring, 0],
+    [52, 375, OBJECT.platform, 0], // gap 15 -> crossed in same tick as layer 3!
+    [52, 360, OBJECT.platform, 0],
+    [52, 120, OBJECT.platform, MARKER.goal],
+  ];
+  const synthLevel: SideLevel = {
+    id: 401, stage: 1, kind: "climb", rows,
+    side4: { mode: "ladder", ...assignCloudLayers(rows) },
+  };
+  const world = createWorld(rows);
+  const mod = createLadderPlayMod(world, synthLevel, player, () => true);
+  world.sideMod = mod;
+  mod.onLand!(world, world.objects[1]); // activate spring flyover at layer 1
+  fake.voices.length = 0;
+  fake.setTime(5.0);
+  world.player.y = 350; // strictly above both layer 2 (375) and layer 3 (360) in one tick!
+  world.player.vy = -12;
+  mod.stepAfter!(world);
+  const melodyTimes = fake.voices
+    .filter(v => Math.abs(v.gain - dbToGain(0)) < 1e-4)
+    .map(v => v.startTime);
+  assert.equal(melodyTimes.length, 2);
+  assert.ok(
+    Math.abs((melodyTimes[1] - melodyTimes[0]) - 0.15) < 1e-9,
+    `expected 150 ms spring stagger, got ${melodyTimes[1] - melodyTimes[0]} s`,
+  );
   player.dispose();
 });

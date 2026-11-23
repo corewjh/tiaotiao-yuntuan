@@ -6,7 +6,7 @@ import { MARKER, OBJECT, VIEW } from "../core/constants.ts";
 import type { StageObject, World, WorldMod } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
 import {
-  ACCOMP_DB, buildLadderReplay, cMajorSolfege, colorForLadderNote, drawReplayOverlay,
+  buildLadderReplay, cMajorSolfege, colorForLadderNote, drawReplayOverlay,
   LADDER_COMBO_MAX_TICKS, LADDER_COMBO_MIN_STREAK, LadderMusicState, MAX_RECORDED_NOTES,
   PASSING_NOTE_DB, PASSING_NOTE_SEC, replaceLandingJump, replayActionAt, ReplayScheduler,
 } from "../music/index.ts";
@@ -164,7 +164,7 @@ export function createLadderPlayMod(
       });
     }
     if (outcome.chordChanged) {
-      player.playChord(outcome.chord.voicing, ACCOMP_DB, noteDelay);
+      player.playChord(outcome.chord.voicing, outcome.accompDb, noteDelay);
     }
   };
 
@@ -357,7 +357,7 @@ export function createLadderPlayMod(
         return;
       }
 
-      // Sequentially play each crossed layer upward (scale run) with 70 ms same-tick stagger.
+      // Sequentially play each crossed layer upward (scale run) with 150 ms same-tick stagger.
       let crossedThisTick = 0;
       const enabled = isMusicEnabled();
       while (flyoverLayer + 1 < goalLayer && flyoverLayer + 1 < layerYs.length) {

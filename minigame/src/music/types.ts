@@ -83,6 +83,8 @@ export interface ReplayNote {
   readonly hit?: boolean;
   /** When true, the melody note is silent (rest) while preserving timeline duration and accompaniment. */
   readonly rest?: boolean;
+  /** Optional weak high-octave doubling played alongside the melody note (M3.4d Chunk 19). */
+  readonly octaveDouble?: { readonly midi: number; readonly db: number } | null;
   readonly chord?: readonly number[];
 }
 

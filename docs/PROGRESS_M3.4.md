@@ -171,5 +171,11 @@
   - 2 拍低音伴奏与 BPM 100 / 30 秒截断淡入随新时间线工作。
 - 测试：`tests/side4Ladder.test.ts` 验证快/慢/忽快忽慢三位玩家产出不同时值分布且仅含 `{0.25, 0.5, 1, 2}` 拍与 1 拍呼吸、同层 8 次产出 2 正常 + 4 装饰 + 2 不发声、连续下掉 5 次衰减与上跳恢复、终点 2 拍与低音伴奏对齐。
 - 验证：599/599 通过，typecheck / build / size 全过；主包 `3,431,200 B`（+3,248 B，本块 +0 B），`subpkg_side4` `264,072 B`。
-## 块 19：弹簧 150 ms 连奏与渐强（待做）
+## 块 19：弹簧 150 ms 连奏与渐强（已完成）
+- `minigame/src/side4/songPlay.ts` & `ladderPlay.ts`：`SPRING_FLYOVER_STAGGER_SEC` 从 `0.07` 统一改为 `0.15`（150 ms = 十六分音符），401 天梯与 402 茉莉花同步生效。
+- `minigame/src/music/{types,scheduler,ladder}.ts`：
+  - 第 2、3 轮（乐句 B 与第二个 C）每个旋律音叠加一层高八度弱音（`OCTAVE_DOUBLE_DB`），`midi + 12 > 84`（超过 C6）的不加（现场与回放一致）。
+  - 伴奏音量逐轮渐强：第 0、1 轮根音 `-9 dB` / 五音 `-12 dB`；第 2、3 轮及收尾/终点根音 `-6 dB` / 五音 `-9 dB`（现场和弦伴奏与回放 2 拍低音伴奏同步渐强）。
+- 测试：更新 `tests/side4Song.test.ts` 的 150 ms 弹簧间隔断言；`tests/side4Ladder.test.ts` 新增块 19 专项测试（150 ms 同帧间隔、第 2/3 轮高八度叠加及超 C6 剔除、逐轮伴奏渐强）。
+- 验证：600/600 通过，typecheck / build / size 全过；主包 `3,431,200 B`（+3,248 B，本块 +0 B），`subpkg_side4` `265,618 B`。
 ## 块 20：文档与更新 PR #38（待做）

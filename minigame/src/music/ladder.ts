@@ -22,6 +22,8 @@ export const LADDER_FALL_DECAY2_DB = -9; // 4th+ consecutive downward fall: -9 d
 export const LADDER_ROUND_BREATH_BEATS = 1; // 1-beat breath rest after each round's last note
 export const LADDER_GOAL_BEATS = 2;
 export const LADDER_BASS_FIFTH_DB = -12; // beat 2 fifth at -12 dB (rounds 0-1)
+export const LADDER_CRESCENDO_ROOT_DB = -6; // M3.4d Chunk 19: rounds 2-3 & finale root at -6 dB
+export const LADDER_CRESCENDO_FIFTH_DB = -9; // M3.4d Chunk 19: rounds 2-3 & finale fifth at -9 dB
 export const PASSING_NOTE_MIN_SEMITONES = 5; // perfect 4th or wider (M3.4c Chunk 14)
 export const PASSING_NOTE_BEATS = 0.25; // sixteenth note
 export const PASSING_NOTE_SEC = REPLAY_BEAT_SEC * PASSING_NOTE_BEATS; // 0.15 s at BPM 100
@@ -229,6 +231,17 @@ export function computePassingToneMidi(prevMidi: number | null, targetMidi: numb
   return midi;
 }
 
+/** Returns accompaniment root/fifth dB levels for a round or finale (M3.4d Chunk 19 crescendo). */
+export function ladderAccompanimentLevels(round: number, isFinaleOrGoal = false): {
+  readonly rootDb: number;
+  readonly fifthDb: number;
+} {
+  if (isFinaleOrGoal || round >= 2) {
+    return { rootDb: LADDER_CRESCENDO_ROOT_DB, fifthDb: LADDER_CRESCENDO_FIFTH_DB };
+  }
+  return { rootDb: ACCOMP_DB, fifthDb: LADDER_BASS_FIFTH_DB };
+}
+
 export interface LadderLandOutcome {
   readonly layer: number | null;
   readonly round: number | null;
@@ -242,6 +255,7 @@ export interface LadderLandOutcome {
   readonly cycleBoundary: boolean;
   readonly thickened: boolean;
   readonly melodyDb: number;
+  readonly accompDb: number;
   readonly octaveDouble: { readonly midi: number; readonly db: number } | null;
   readonly passingMidi: number | null;
 }
@@ -314,6 +328,10 @@ export class LadderMusicState {
     const chord = note.chord;
     const chordChanged = this.currentChord?.name !== chord.name;
     const passingMidi = doubleJumped ? computePassingToneMidi(this.lastMidi, note.midi) : null;
+    // M3.4d Chunk 19: rounds 2 & 3 (B and second C) add weak high-octave doubling when <= C6 (84).
+    const inCrescendoRound = !note.isFinale && !note.isGoal && (note.round === 2 || note.round === 3);
+    const wantsHighOctave = thickened || inCrescendoRound;
+    const accompDb = ladderAccompanimentLevels(note.round, note.isFinale || note.isGoal).rootDb;
 
     this.currentChord = chord;
     this.lastLayer = layer;
@@ -332,7 +350,8 @@ export class LadderMusicState {
       cycleBoundary,
       thickened,
       melodyDb: thickened ? ACCENT_DB : 0,
-      octaveDouble: thickened && note.midi + 12 <= SAMPLE_MAX_MIDI
+      accompDb,
+      octaveDouble: wantsHighOctave && note.midi + 12 <= SAMPLE_MAX_MIDI
         ? { midi: note.midi + 12, db: OCTAVE_DOUBLE_DB }
         : null,
       passingMidi,
@@ -346,6 +365,7 @@ export class LadderMusicState {
     const passingMidi = doubleJumped ? computePassingToneMidi(this.lastMidi, midi) : null;
     const color = colorForLadderNote(midi);
     const goalLayer = this.layerCount - 1;
+    const accompDb = ladderAccompanimentLevels(Math.floor(goalLayer / LADDER_CYCLE_LENGTH), true).rootDb;
 
     this.currentChord = chord;
     this.lastLayer = goalLayer;
@@ -364,6 +384,7 @@ export class LadderMusicState {
       cycleBoundary: false,
       thickened: true,
       melodyDb: ACCENT_DB,
+      accompDb,
       // Keep octave thickening within C4-C6 sample ceiling (double C5 under C6).
       octaveDouble: { midi: midi - 12, db: OCTAVE_DOUBLE_DB },
       passingMidi,
@@ -586,12 +607,17 @@ export function buildLadderReplay(recorded: readonly LadderRecordedEvent[]): Bui
     }
 
     chordTimeline.push({ beat: cursorBeat, chordName: ev.chordName, round: ev.round, isFinale: Boolean(ev.isFinale || ev.isGoal) });
+    const roundOctaveDouble = !ev.isFinale && !ev.isGoal && (ev.round === 2 || ev.round === 3)
+      && ev.midi + 12 <= SAMPLE_MAX_MIDI
+      ? { midi: ev.midi + 12, db: OCTAVE_DOUBLE_DB }
+      : null;
     rawNotes.push({
       timeSec: cursorBeat * REPLAY_BEAT_SEC,
       durationSec: beats * REPLAY_BEAT_SEC,
       midi: ev.midi,
       db,
       hit: true,
+      octaveDouble: roundOctaveDouble,
       label: ev.label ?? cMajorSolfege(ev.midi),
       color: ev.color ?? colorForLadderNote(ev.midi).hex,
     });
@@ -603,7 +629,8 @@ export function buildLadderReplay(recorded: readonly LadderRecordedEvent[]): Bui
 
   rawNotes.sort((a, b) => a.timeSec - b.timeSec);
 
-  // Step 4: Build 2-beat bass accompaniment along the chord timeline.
+  // Step 4: Build 2-beat bass accompaniment along the chord timeline with round crescendo:
+  // rounds 0-1: root -9 dB / fifth -12 dB; rounds 2-3 & finale/goal: root -6 dB / fifth -9 dB.
   const rawBass: ReplayBassEvent[] = [];
   const totalBeats = cursorBeat;
   let chordIdx = 0;
@@ -613,11 +640,12 @@ export function buildLadderReplay(recorded: readonly LadderRecordedEvent[]): Bui
     }
     const active = chordTimeline[chordIdx];
     const chord = LADDER_CHORDS[active?.chordName ?? "C"];
+    const levels = ladderAccompanimentLevels(active?.round ?? 0, Boolean(active?.isFinale));
     const isRootBeat = beat % 2 === 0;
     rawBass.push({
       timeSec: beat * REPLAY_BEAT_SEC,
       midi: isRootBeat ? chord.bassRootMidi : chord.bassFifthMidi,
-      db: isRootBeat ? ACCOMP_DB : LADDER_BASS_FIFTH_DB,
+      db: isRootBeat ? levels.rootDb : levels.fifthDb,
       role: isRootBeat ? "root" : "fifth",
       chord: chord.name,
     });

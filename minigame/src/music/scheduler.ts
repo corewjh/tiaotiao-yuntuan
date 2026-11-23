@@ -93,6 +93,14 @@ export class ReplayScheduler {
           delaySec,
           reverb: note.reverb,
         });
+        if (note.octaveDouble) {
+          this.player.playNote({
+            midi: note.octaveDouble.midi,
+            db: note.octaveDouble.db + fadeDb,
+            delaySec,
+            reverb: note.reverb,
+          });
+        }
       }
       if (note.chord && note.chord.length > 0) {
         this.player.playChord(note.chord, this.accompanimentDb + fadeDb, delaySec);

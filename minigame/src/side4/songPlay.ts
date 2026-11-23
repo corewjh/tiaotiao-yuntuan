@@ -16,8 +16,8 @@ const SX = DESIGN_WIDTH / VIEW;
 const SY = DESIGN_HEIGHT / VIEW;
 const POPUP_LIFE_TICKS = 22;
 
-/** Stagger interval when multiple main-path clouds are crossed in the same logic tick (DEV_SPEC M3.4b §1). */
-export const SPRING_FLYOVER_STAGGER_SEC = 0.07;
+/** Stagger interval when multiple clouds are crossed in the same logic tick (DEV_SPEC M3.4d Chunk 19: 150 ms = 16th note). */
+export const SPRING_FLYOVER_STAGGER_SEC = 0.15;
 
 export function loadSongScore(songName: string, host?: MusicHost): SongScoreData {
   const path = `${SIDE4_ROOT}/${songName}.json`;
