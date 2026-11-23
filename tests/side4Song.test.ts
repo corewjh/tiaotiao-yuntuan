@@ -15,7 +15,10 @@ import type {
 import type { SideLevel } from "../minigame/src/platform/side.ts";
 import { createSongPlayMod } from "../minigame/src/side4/songPlay.ts";
 import type { SongLevelMeta } from "../minigame/src/side4/songPlay.ts";
-import { verifyNoDoubleJumpRoute } from "../tools/levels/design_side4.ts";
+import * as side4 from "../minigame/src/side4/index.ts";
+import {
+  buildSongLevel, loadSongSource, parseAndValidateSong, verifyNoDoubleJumpRoute,
+} from "../tools/levels/design_side4.ts";
 import { auditLevel } from "../tools/levels/star_reach.ts";
 import { canvasMock } from "./helpers/canvas.ts";
 
@@ -326,4 +329,76 @@ test("402 replay uses exact 69-note score timings at BPM 100, 0 dB + reverb for 
   const lowReplay = buildSongReplay(songMoli, lowHits);
   assert.equal(lowReplay.title, "原曲回放");
   assert.equal(lowReplay.subtitle, "你踩了 41/69 个音");
+});
+
+test("M3.4b-6: regenerating moli.song.json matches song_moli.json and 402 level data byte-for-byte", () => {
+  const source = loadSongSource("moli");
+  const rebuiltSong = parseAndValidateSong(source);
+  const actualSongText = readFileSync(new URL("../minigame/subpkg_side4/song_moli.json", import.meta.url), "utf8");
+  assert.equal(`${JSON.stringify(rebuiltSong, null, 2)}\n`, actualSongText);
+
+  const { level: rebuilt402 } = buildSongLevel(source, rebuiltSong);
+  assert.equal(JSON.stringify(rebuilt402), JSON.stringify(level402));
+});
+
+test("M3.4b-6: song validator enforces beat count, C4-C6 range, chord parsing, minor-2nd clash with allowClash, and dynamic runtime loading", async () => {
+  const validBase = {
+    slug: "test_tune",
+    title: "测试曲",
+    levelId: 499,
+    key: "C",
+    tonicMidi: 60,
+    bpm: 100,
+    timeSignature: "4/4",
+    melody: "1 3 5 1'",
+    chords: [["C", "C"]],
+    thickenedBars: [],
+  };
+  const ok = parseAndValidateSong(validBase);
+  assert.equal(ok.notes.length, 4);
+
+  // 1. Beat count mismatch
+  assert.throws(() => parseAndValidateSong({ ...validBase, melody: "1 3 5" }), /beats, expected 4/);
+
+  // 2. Out-of-range pitch (< C4 or > C6)
+  assert.throws(() => parseAndValidateSong({ ...validBase, melody: "7, 1 3 5" }), /out of C4-C6/);
+  assert.throws(() => parseAndValidateSong({ ...validBase, melody: "1 3 5 2''" }), /out of C4-C6/);
+
+  // 3. Unparseable chord
+  assert.throws(() => parseAndValidateSong({ ...validBase, chords: [["H#maj99", "C"]] }), /unparseable chord/);
+
+  // 4. Minor-2nd clash on integer beat (F=5 vs E=4 in C major chord) fails unless whitelisted in allowClash
+  assert.throws(() => parseAndValidateSong({ ...validBase, melody: "1 4 5 1'" }), /minor 2nd/);
+  const allowed = parseAndValidateSong({ ...validBase, melody: "1 4 5 1'", allowClash: ["1:2"] });
+  assert.equal(allowed.notes[1].pitch, "F4");
+
+  // 5. Runtime loads any song by level.side4.song dynamically without hardcoding moli
+  side4.dispose();
+  const fake = createFakeHost();
+  const dynamicHost = {
+    ...fake.host,
+    readTextFile(path: string) {
+      if (path === "subpkg_side4/song_test_tune.json") return JSON.stringify(ok);
+      return null;
+    },
+  };
+  const rows = [
+    [52, 240, OBJECT.platform, MARKER.start],
+    [52, 206, OBJECT.platform, 0],
+    [52, 128, OBJECT.platform, MARKER.goal],
+  ];
+  const world = createWorld(rows);
+  side4.attach(world, {
+    id: 499, stage: 99, kind: "climb", rows,
+    side4: { song: "song_test_tune", mainPathRows: [0, 1], nonMainRows: [] },
+  }, { isMusicEnabled: () => true, isSfxEnabled: () => true }, dynamicHost);
+  await new Promise(resolve => setImmediate(resolve));
+  world.player.x = 60;
+  world.player.y = 241;
+  world.player.py = 235;
+  world.player.vy = 4;
+  world.player.state = "fall";
+  stepWorld(world, NO_INPUT);
+  assert.ok(fake.voices.some(v => v.midi === 60), "dynamic song note 0 (C4=60) must play");
+  side4.dispose();
 });

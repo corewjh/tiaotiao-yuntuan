@@ -5,7 +5,7 @@ import { REPLAY_BEAT_SEC } from "./replay.ts";
 import type { BuiltReplay } from "./replay.ts";
 import type { ReplayNote } from "./types.ts";
 
-export type SolfegeName = "do" | "re" | "mi" | "sol" | "la";
+export type SolfegeName = "do" | "re" | "mi" | "fa" | "sol" | "la" | "si";
 
 export interface SongChordVoicing {
   readonly name: string;
@@ -54,6 +54,51 @@ export const SONG_CHORDS: Record<string, SongChordVoicing> = {
   Gm7:    { name: "Gm7",    pcs: [7, 10, 2, 5], voicing: [55, 58, 62, 65] },
 };
 
+const ROOT_PC: Record<string, number> = {
+  C: 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4, F: 5, "F#": 6, Gb: 6,
+  G: 7, "G#": 8, Ab: 8, A: 9, "A#": 10, Bb: 10, B: 11,
+};
+
+const CHORD_INTERVALS: Record<string, readonly number[]> = {
+  "":      [0, 4, 7],
+  m:       [0, 3, 7],
+  "7":     [0, 4, 7, 10],
+  maj7:    [0, 4, 7, 11],
+  m7:      [0, 3, 7, 10],
+  add9:    [0, 4, 7, 2],
+  madd9:   [0, 3, 7, 2],
+  sus4:    [0, 5, 7],
+  "7sus4": [0, 5, 7, 10],
+  sus2:    [0, 2, 7],
+  dim:     [0, 3, 6],
+  dim7:    [0, 3, 6, 9],
+  aug:     [0, 4, 8],
+  "6":     [0, 4, 7, 9],
+  m6:      [0, 3, 7, 9],
+};
+
+/** Parses any standard chord symbol into pitch classes + a root-bass voicing (or null if invalid). */
+export function parseChordVoicing(name: string): SongChordVoicing | null {
+  const preset = SONG_CHORDS[name];
+  if (preset) return preset;
+  const match = /^([A-G][#b]?)(.*)$/.exec(name.trim());
+  if (!match) return null;
+  const rootPc = ROOT_PC[match[1]];
+  const intervals = CHORD_INTERVALS[match[2]];
+  if (rootPc === undefined || !intervals) return null;
+  const pcs = [...new Set(intervals.map(iv => (rootPc + iv) % 12))];
+  const bass = 48 + rootPc; // C3..B3 root bass
+  const upper = pcs.map(pc => {
+    const midi = 60 + pc;
+    return midi <= bass ? midi + 12 : midi;
+  }).sort((a, b) => a - b);
+  return { name, pcs, voicing: [bass, ...upper] };
+}
+
+export function resolveChordVoicing(name: string): SongChordVoicing {
+  return parseChordVoicing(name) ?? SONG_CHORDS.F;
+}
+
 export interface NoteVisualColor {
   readonly rgb: readonly [number, number, number];
   readonly hex: string;
@@ -67,8 +112,8 @@ function rgbToColor(r: number, g: number, b: number): NoteVisualColor {
 }
 
 /**
- * Pentatonic hues (DEV_SPEC M3.4 §3):
- * do = red, re = orange, mi = yellow, sol = cyan, la = blue.
+ * Diatonic hues (DEV_SPEC M3.4 §3 + M3.4b §4):
+ * do = red, re = orange, mi = yellow, fa = green, sol = cyan, la = blue, si = purple.
  * Same degree in different octaves is distinguished by brightness (low octave darker, high octave brighter).
  */
 const PENTATONIC_BASE_RGB: Record<SolfegeName, {
@@ -79,8 +124,10 @@ const PENTATONIC_BASE_RGB: Record<SolfegeName, {
   do:  { low: [178, 52, 66],  mid: [228, 86, 98],  high: [255, 148, 156] }, // red
   re:  { low: [190, 96, 30],  mid: [242, 147, 57], high: [255, 192, 118] }, // orange
   mi:  { low: [192, 154, 28], mid: [245, 207, 66], high: [255, 232, 134] }, // yellow
+  fa:  { low: [50, 148, 86],  mid: [90, 196, 126], high: [152, 234, 178] }, // green
   sol: { low: [34, 139, 153], mid: [72, 198, 208], high: [136, 236, 240] }, // cyan
   la:  { low: [59, 98, 196],  mid: [108, 156, 242], high: [164, 198, 255] }, // blue
+  si:  { low: [122, 74, 186], mid: [166, 118, 226], high: [208, 174, 252] }, // purple
 };
 
 /** Neutral tint for non-main-path clouds (soft cloud-silver). */
@@ -98,7 +145,7 @@ export function colorForSongNote(solfege: SolfegeName, midi: number): NoteVisual
  * Used for non-main-path cloud landings in 402 (DEV_SPEC M3.4 §3: -9 dB, no progress advance).
  */
 export function pickAvoidanceChordTone(chordName: string, melodyMidi: number, stepIndex = 0): number {
-  const chord = SONG_CHORDS[chordName] ?? SONG_CHORDS.F;
+  const chord = resolveChordVoicing(chordName);
   const inOctave: number[] = [];
   for (let midi = 60; midi <= 72; midi++) {
     if (chord.pcs.includes(((midi % 12) + 12) % 12)) inOctave.push(midi);
@@ -110,7 +157,7 @@ export function pickAvoidanceChordTone(chordName: string, melodyMidi: number, st
 
 /** Picks a single tone from the current chord in C4–C5 for re-landing / stepping back (no advance). */
 export function pickRepeatChordTone(chordName: string, stepIndex = 0): number {
-  const chord = SONG_CHORDS[chordName] ?? SONG_CHORDS.F;
+  const chord = resolveChordVoicing(chordName);
   const inOctave: number[] = [];
   for (let midi = 60; midi <= 72; midi++) {
     if (chord.pcs.includes(((midi % 12) + 12) % 12)) inOctave.push(midi);
@@ -141,7 +188,7 @@ export function buildSongReplay(score: Readonly<SongScoreData>, hitIndices: Read
   for (const spec of score.notes) {
     const hit = hitIndices.has(spec.index);
     const halfKey = `${spec.bar}:${spec.beatInBar < 2 ? 0 : 1}`;
-    const chord = halfKey !== prevBarHalf ? (SONG_CHORDS[spec.chord]?.voicing ?? SONG_CHORDS.F.voicing) : undefined;
+    const chord = halfKey !== prevBarHalf ? resolveChordVoicing(spec.chord).voicing : undefined;
     prevBarHalf = halfKey;
     const color = colorForSongNote(spec.solfege, spec.midi).hex;
     notes.push({

@@ -5,12 +5,18 @@ import type { SideLevel } from "../platform/side.ts";
 import {
   ACCOMP_DB, buildSongReplay, colorForSongNote, drawReplayOverlay, NEUTRAL_CLOUD_COLOR,
   pickAvoidanceChordTone, pickRepeatChordTone, replaceLandingJump, replayActionAt,
-  ReplayScheduler, SONG_CHORDS, songNoteGain,
+  ReplayScheduler, resolveChordVoicing, songNoteGain,
 } from "../music/index.ts";
-import type { CloudMusicPlayer, SongReplayResult, SongScoreData } from "../music/index.ts";
-import songMoliRaw from "../../subpkg_side4/song_moli.json" with { type: "json" };
+import type { CloudMusicPlayer, MusicHost, SongReplayResult, SongScoreData } from "../music/index.ts";
 
-export const SONG_MOLI = songMoliRaw as unknown as SongScoreData;
+const SIDE4_ROOT = "subpkg_side4";
+
+export function loadSongScore(songName: string, host?: MusicHost): SongScoreData {
+  const path = `${SIDE4_ROOT}/${songName}.json`;
+  const raw = host?.readTextFile?.(path);
+  if (!raw) throw new Error(`无法加载曲谱 ${path}`);
+  return JSON.parse(raw) as SongScoreData;
+}
 
 const DESIGN_WIDTH = 768;
 const DESIGN_HEIGHT = 1024;
@@ -65,7 +71,7 @@ export function createSongPlayMod(
   level: SideLevel,
   player: CloudMusicPlayer,
   isMusicEnabled: () => boolean,
-  score: SongScoreData = SONG_MOLI,
+  score: SongScoreData,
 ): SongPlayController {
   const meta = (level.side4 ?? {}) as SongLevelMeta;
   const mainRowToNote = new Map<number, number>();
@@ -138,7 +144,7 @@ export function createSongPlayMod(
             if (layer.octaveDouble) {
               player.playNote({ midi: layer.octaveDouble.midi, db: layer.octaveDouble.db });
             }
-            const chord = SONG_CHORDS[spec.chord] ?? SONG_CHORDS.F;
+            const chord = resolveChordVoicing(spec.chord);
             player.playChord(chord.voicing, ACCOMP_DB);
           }
         } else if (enabled) {

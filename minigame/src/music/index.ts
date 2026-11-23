@@ -15,7 +15,10 @@ export * from "./song.ts";
 interface WxAudioGlobals {
   createWebAudioContext?(): WebAudioContextLike;
   createInnerAudioContext(): InnerAudioLike;
-  getFileSystemManager(): { readFileSync(path: string): ArrayBuffer };
+  getFileSystemManager(): {
+    readFileSync(path: string): ArrayBuffer;
+    readFileSync(path: string, encoding: "utf8"): string;
+  };
 }
 
 /** Builds a MusicHost backed by the WeChat Mini Game global `wx` object without importing platform/wx.ts. */
@@ -32,6 +35,14 @@ export function createWxMusicHost(): MusicHost {
       try {
         const raw = getWx()?.getFileSystemManager().readFileSync(path);
         return raw instanceof ArrayBuffer ? raw : null;
+      } catch {
+        return null;
+      }
+    },
+    readTextFile: (path: string) => {
+      try {
+        const raw = getWx()?.getFileSystemManager().readFileSync(path, "utf8");
+        return typeof raw === "string" ? raw : null;
       } catch {
         return null;
       }

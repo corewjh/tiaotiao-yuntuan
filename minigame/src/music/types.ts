@@ -54,6 +54,7 @@ export interface MusicHost {
   createWebAudioContext?(): WebAudioContextLike | null | undefined;
   createInnerAudioContext(): InnerAudioLike;
   readSampleBinary(path: string): ArrayBuffer | null;
+  readTextFile?(path: string): string | null;
 }
 
 export interface PlayNoteOptions {

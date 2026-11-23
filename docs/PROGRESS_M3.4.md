@@ -61,3 +61,17 @@
 - `docs/ASSETS.md`：新增 §4.15，记录 `subpkg_side4` 25 个八音盒采样（单文件 4,388–5,015 B，小计 117,702 B）及分包脚本/数据精确体积（合计 `235,852 B`）。
 - 最终验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（590/590，含回放快照 `tests/fixtures/replay_m33b.json.gz` 零改动全过）；主包 `3,431,200 B`（相对基线 `3,427,952 B` 增量 `+3,248 B` ≤ 5 KB），`subpkg_side4` `235,852 B`。
 - 已创建 Draft PR：「M3.4 外传 4 云之歌原型」。
+
+## 块 6：M3.4b 曲谱文件化（已完成）
+- 新增曲谱源文件 `tools/songs/moli.song.json`（含 `slug`/`title`/`levelId`/`key`/`tonicMidi`/`bpm`/`timeSignature`/`melody`/`chords`/`thickenedBars`/`allowClash: ["11:2"]`）。
+- 通用设计器 `tools/levels/design_side4.ts`：支持 `--song <slug>` 与全量构建；解析简谱字符串并严格校验拍数、C4–C6 音域、通用和弦解析（`parseChordVoicing`）及整拍小二度碰撞（`allowClash` 白名单）。
+- 运行时去硬编码：`minigame/src/side4/songPlay.ts` 与 `index.ts` 按关卡 `side4.song` 字段动态读取 `subpkg_side4/<song>.json`（不再内嵌 `song_moli.json`，`subpkg_side4` 反向缩小约 15 KB）。
+- `docs/AUDIO.md` 新增 §5「加一首歌」四步流程。
+- 测试：新增 2 条回归与校验测试（锁定重跑 `moli.song.json` 后 `song_moli.json` 与 402 逐字节一致、校验器四类报错、动态加载非 moli 曲谱）。
+- 验证：592/592 通过，typecheck / build 通过；主包 `3,431,200 B`（+0 B），`subpkg_side4` `220,975 B`。
+
+## 块 7：402 弹簧飞过连奏（待做）
+## 块 8：401 相对音高与和弦区配色（待做）
+## 块 9：新关 403 音阶天梯（待做）
+## 块 10：回放面板与按钮（待做）
+## 块 11：文档与更新 PR #38（待做）

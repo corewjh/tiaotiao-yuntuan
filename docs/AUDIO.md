@@ -62,3 +62,11 @@
 
 ## 4. 交付
 先交 `sfx_jump`、`sfx_double_jump`、`sfx_medal`、`sfx_enemy_hit`、`sfx_hurt` 和 `bgm_morning` 给需求方试听，确认风格后再做其余。
+
+## 5. 加一首歌（外传 4「云之歌」名曲关流程）
+新增名曲关无需改动引擎或关卡运行时代码，按以下四步执行：
+
+1. **写源文件**：在 `tools/songs/<slug>.song.json` 新建曲谱源文件，填写 `slug`、`title`、`levelId`、`key`、`tonicMidi`（1 的 MIDI，如 F4 = 65）、`bpm`、`timeSignature`、`melody`（简谱字符串：`'` 高八度、`,` 低八度、`_` 八分音符、`-` 延长一拍、`.` 附点、`|` 分小节）、`chords`（每小节半小节和弦数组）、`thickenedBars`，以及确属有意的整拍小二度碰撞白名单 `allowClash`（格式 `"小节:拍"`）。
+2. **跑设计器**：执行 `node tools/levels/design_side4.ts --song <slug>`（不带参数则重建全部歌曲）。设计器会自动校验拍数、C4–C6 音域、和弦解析与整拍小二度冲突，校验通过后生成 `minigame/subpkg_side4/song_<slug>.json` 并更新 `minigame/subpkg_side4/levels.json`（含四角色无二段跳可达检查与 ≥ 100 颗星补星）。
+3. **跑测试**：执行 `npm run build && npm run typecheck && npm run size && npm test`，确认曲谱校验、关卡可达与主包增量全过。
+4. **真机听一遍**：在微信开发者工具上传体验版或真机预览进入新关试玩与听结算回放，核对节奏、和声、唱名配色与延迟表现。

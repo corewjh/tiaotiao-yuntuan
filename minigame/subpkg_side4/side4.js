@@ -36,7 +36,6 @@ __export(index_exports, {
   SECTION_RANGES: () => SECTION_RANGES,
   SKIPPED_REPLAY_DB: () => SKIPPED_REPLAY_DB,
   SONG_CHORDS: () => SONG_CHORDS,
-  SONG_MOLI: () => SONG_MOLI,
   SONG_SKIP_THRESHOLD: () => SONG_SKIP_THRESHOLD,
   assignFreeCloudPitches: () => assignFreeCloudPitches,
   attach: () => attach,
@@ -52,11 +51,14 @@ __export(index_exports, {
   dispose: () => dispose,
   extractCloudPoints: () => extractCloudPoints,
   isThickenedBand: () => isThickenedBand,
+  loadSongScore: () => loadSongScore,
   midiToName: () => midiToName,
   nameToMidi: () => nameToMidi,
+  parseChordVoicing: () => parseChordVoicing,
   pickAvoidanceChordTone: () => pickAvoidanceChordTone,
   pickRepeatChordTone: () => pickRepeatChordTone,
   replaceLandingJump: () => replaceLandingJump,
+  resolveChordVoicing: () => resolveChordVoicing,
   resolveSample: () => resolveSample,
   version: () => version
 });
@@ -734,6 +736,62 @@ var SONG_CHORDS = {
   C7sus4: { name: "C7sus4", pcs: [0, 5, 7, 10], voicing: [48, 58, 65, 67] },
   Gm7: { name: "Gm7", pcs: [7, 10, 2, 5], voicing: [55, 58, 62, 65] }
 };
+var ROOT_PC = {
+  C: 0,
+  "C#": 1,
+  Db: 1,
+  D: 2,
+  "D#": 3,
+  Eb: 3,
+  E: 4,
+  F: 5,
+  "F#": 6,
+  Gb: 6,
+  G: 7,
+  "G#": 8,
+  Ab: 8,
+  A: 9,
+  "A#": 10,
+  Bb: 10,
+  B: 11
+};
+var CHORD_INTERVALS = {
+  "": [0, 4, 7],
+  m: [0, 3, 7],
+  "7": [0, 4, 7, 10],
+  maj7: [0, 4, 7, 11],
+  m7: [0, 3, 7, 10],
+  add9: [0, 4, 7, 2],
+  madd9: [0, 3, 7, 2],
+  sus4: [0, 5, 7],
+  "7sus4": [0, 5, 7, 10],
+  sus2: [0, 2, 7],
+  dim: [0, 3, 6],
+  dim7: [0, 3, 6, 9],
+  aug: [0, 4, 8],
+  "6": [0, 4, 7, 9],
+  m6: [0, 3, 7, 9]
+};
+function parseChordVoicing(name) {
+  const preset = SONG_CHORDS[name];
+  if (preset) return preset;
+  const match = /^([A-G][#b]?)(.*)$/.exec(name.trim());
+  if (!match) return null;
+  const rootPc = ROOT_PC[match[1]];
+  const intervals = CHORD_INTERVALS[match[2]];
+  if (rootPc === void 0 || !intervals) return null;
+  const pcs = [...new Set(intervals.map((iv) => (rootPc + iv) % 12))];
+  const bass = 48 + rootPc;
+  const upper = pcs.map((pc) => {
+    const midi = 60 + pc;
+    return midi <= bass ? midi + 12 : midi;
+  }).sort((a, b) => a - b);
+  return { name, pcs, voicing: [bass, ...upper] };
+}
+function resolveChordVoicing(name) {
+  var _a;
+  return (_a = parseChordVoicing(name)) != null ? _a : SONG_CHORDS.F;
+}
 function rgbToColor(r, g, b) {
   const hex = `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -746,10 +804,14 @@ var PENTATONIC_BASE_RGB = {
   // orange
   mi: { low: [192, 154, 28], mid: [245, 207, 66], high: [255, 232, 134] },
   // yellow
+  fa: { low: [50, 148, 86], mid: [90, 196, 126], high: [152, 234, 178] },
+  // green
   sol: { low: [34, 139, 153], mid: [72, 198, 208], high: [136, 236, 240] },
   // cyan
-  la: { low: [59, 98, 196], mid: [108, 156, 242], high: [164, 198, 255] }
+  la: { low: [59, 98, 196], mid: [108, 156, 242], high: [164, 198, 255] },
   // blue
+  si: { low: [122, 74, 186], mid: [166, 118, 226], high: [208, 174, 252] }
+  // purple
 };
 var NEUTRAL_CLOUD_COLOR = rgbToColor(204, 212, 228);
 function colorForSongNote(solfege, midi) {
@@ -758,8 +820,7 @@ function colorForSongNote(solfege, midi) {
   return rgbToColor(r, g, b);
 }
 function pickAvoidanceChordTone(chordName, melodyMidi, stepIndex = 0) {
-  var _a;
-  const chord = (_a = SONG_CHORDS[chordName]) != null ? _a : SONG_CHORDS.F;
+  const chord = resolveChordVoicing(chordName);
   const inOctave = [];
   for (let midi = 60; midi <= 72; midi++) {
     if (chord.pcs.includes((midi % 12 + 12) % 12)) inOctave.push(midi);
@@ -769,8 +830,7 @@ function pickAvoidanceChordTone(chordName, melodyMidi, stepIndex = 0) {
   return pool[(stepIndex % pool.length + pool.length) % pool.length];
 }
 function pickRepeatChordTone(chordName, stepIndex = 0) {
-  var _a;
-  const chord = (_a = SONG_CHORDS[chordName]) != null ? _a : SONG_CHORDS.F;
+  const chord = resolveChordVoicing(chordName);
   const inOctave = [];
   for (let midi = 60; midi <= 72; midi++) {
     if (chord.pcs.includes((midi % 12 + 12) % 12)) inOctave.push(midi);
@@ -779,14 +839,13 @@ function pickRepeatChordTone(chordName, stepIndex = 0) {
 }
 var SONG_SKIP_THRESHOLD = 0.4;
 function buildSongReplay(score, hitIndices) {
-  var _a, _b;
   const beatSec = 60 / score.bpm || REPLAY_BEAT_SEC;
   const notes = [];
   let prevBarHalf = "";
   for (const spec of score.notes) {
     const hit = hitIndices.has(spec.index);
     const halfKey = `${spec.bar}:${spec.beatInBar < 2 ? 0 : 1}`;
-    const chord = halfKey !== prevBarHalf ? (_b = (_a = SONG_CHORDS[spec.chord]) == null ? void 0 : _a.voicing) != null ? _b : SONG_CHORDS.F.voicing : void 0;
+    const chord = halfKey !== prevBarHalf ? resolveChordVoicing(spec.chord).voicing : void 0;
     prevBarHalf = halfKey;
     const color = colorForSongNote(spec.solfege, spec.midi).hex;
     notes.push({
@@ -842,6 +901,15 @@ function createWxMusicHost() {
       try {
         const raw = (_a = getWx()) == null ? void 0 : _a.getFileSystemManager().readFileSync(path);
         return raw instanceof ArrayBuffer ? raw : null;
+      } catch {
+        return null;
+      }
+    },
+    readTextFile: (path) => {
+      var _a;
+      try {
+        const raw = (_a = getWx()) == null ? void 0 : _a.getFileSystemManager().readFileSync(path, "utf8");
+        return typeof raw === "string" ? raw : null;
       } catch {
         return null;
       }
@@ -1100,1034 +1168,21 @@ function createFreePlayMod(world, level, player, isMusicEnabled) {
   return mod;
 }
 
-// minigame/subpkg_side4/song_moli.json
-var song_moli_default = {
-  title: "\u8309\u8389\u82B1",
-  key: "F",
-  timeSignature: "4/4",
-  bpm: 100,
-  bars: [
-    {
-      bar: 1,
-      chords: [
-        "F",
-        "Dm"
-      ],
-      thickened: false
-    },
-    {
-      bar: 2,
-      chords: [
-        "Bbadd9",
-        "C"
-      ],
-      thickened: true
-    },
-    {
-      bar: 3,
-      chords: [
-        "F",
-        "Dm"
-      ],
-      thickened: false
-    },
-    {
-      bar: 4,
-      chords: [
-        "Bbadd9",
-        "F"
-      ],
-      thickened: false
-    },
-    {
-      bar: 5,
-      chords: [
-        "Bbadd9",
-        "F"
-      ],
-      thickened: false
-    },
-    {
-      bar: 6,
-      chords: [
-        "Dm7",
-        "C"
-      ],
-      thickened: false
-    },
-    {
-      bar: 7,
-      chords: [
-        "Fadd9",
-        "Am7"
-      ],
-      thickened: false
-    },
-    {
-      bar: 8,
-      chords: [
-        "C7sus4",
-        "F"
-      ],
-      thickened: false
-    },
-    {
-      bar: 9,
-      chords: [
-        "Fadd9",
-        "Gm7"
-      ],
-      thickened: false
-    },
-    {
-      bar: 10,
-      chords: [
-        "Dm7",
-        "Bbadd9"
-      ],
-      thickened: true
-    },
-    {
-      bar: 11,
-      chords: [
-        "Gm7",
-        "Dm7"
-      ],
-      thickened: false
-    },
-    {
-      bar: 12,
-      chords: [
-        "Bbadd9",
-        "Dm7"
-      ],
-      thickened: false
-    },
-    {
-      bar: 13,
-      chords: [
-        "Gm7",
-        "C7sus4"
-      ],
-      thickened: true
-    },
-    {
-      bar: 14,
-      chords: [
-        "F"
-      ],
-      thickened: true
-    }
-  ],
-  notes: [
-    {
-      index: 0,
-      bar: 1,
-      beatInBar: 0,
-      beatOffset: 0,
-      degree: "3",
-      solfege: "mi",
-      pitch: "A4",
-      midi: 69,
-      beats: 1,
-      chord: "F",
-      thickened: false
-    },
-    {
-      index: 1,
-      bar: 1,
-      beatInBar: 1,
-      beatOffset: 1,
-      degree: "3",
-      solfege: "mi",
-      pitch: "A4",
-      midi: 69,
-      beats: 0.5,
-      chord: "F",
-      thickened: false
-    },
-    {
-      index: 2,
-      bar: 1,
-      beatInBar: 1.5,
-      beatOffset: 1.5,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 0.5,
-      chord: "F",
-      thickened: false
-    },
-    {
-      index: 3,
-      bar: 1,
-      beatInBar: 2,
-      beatOffset: 2,
-      degree: "6",
-      solfege: "la",
-      pitch: "D5",
-      midi: 74,
-      beats: 0.5,
-      chord: "Dm",
-      thickened: false
-    },
-    {
-      index: 4,
-      bar: 1,
-      beatInBar: 2.5,
-      beatOffset: 2.5,
-      degree: "1'",
-      solfege: "do",
-      pitch: "F5",
-      midi: 77,
-      beats: 0.5,
-      chord: "Dm",
-      thickened: false
-    },
-    {
-      index: 5,
-      bar: 1,
-      beatInBar: 3,
-      beatOffset: 3,
-      degree: "1'",
-      solfege: "do",
-      pitch: "F5",
-      midi: 77,
-      beats: 0.5,
-      chord: "Dm",
-      thickened: false
-    },
-    {
-      index: 6,
-      bar: 1,
-      beatInBar: 3.5,
-      beatOffset: 3.5,
-      degree: "6",
-      solfege: "la",
-      pitch: "D5",
-      midi: 74,
-      beats: 0.5,
-      chord: "Dm",
-      thickened: false
-    },
-    {
-      index: 7,
-      bar: 2,
-      beatInBar: 0,
-      beatOffset: 4,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 1,
-      chord: "Bbadd9",
-      thickened: true
-    },
-    {
-      index: 8,
-      bar: 2,
-      beatInBar: 1,
-      beatOffset: 5,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 0.5,
-      chord: "Bbadd9",
-      thickened: true
-    },
-    {
-      index: 9,
-      bar: 2,
-      beatInBar: 1.5,
-      beatOffset: 5.5,
-      degree: "6",
-      solfege: "la",
-      pitch: "D5",
-      midi: 74,
-      beats: 0.5,
-      chord: "Bbadd9",
-      thickened: true
-    },
-    {
-      index: 10,
-      bar: 2,
-      beatInBar: 2,
-      beatOffset: 6,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 2,
-      chord: "C",
-      thickened: true
-    },
-    {
-      index: 11,
-      bar: 3,
-      beatInBar: 0,
-      beatOffset: 8,
-      degree: "3",
-      solfege: "mi",
-      pitch: "A4",
-      midi: 69,
-      beats: 1,
-      chord: "F",
-      thickened: false
-    },
-    {
-      index: 12,
-      bar: 3,
-      beatInBar: 1,
-      beatOffset: 9,
-      degree: "3",
-      solfege: "mi",
-      pitch: "A4",
-      midi: 69,
-      beats: 0.5,
-      chord: "F",
-      thickened: false
-    },
-    {
-      index: 13,
-      bar: 3,
-      beatInBar: 1.5,
-      beatOffset: 9.5,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 0.5,
-      chord: "F",
-      thickened: false
-    },
-    {
-      index: 14,
-      bar: 3,
-      beatInBar: 2,
-      beatOffset: 10,
-      degree: "6",
-      solfege: "la",
-      pitch: "D5",
-      midi: 74,
-      beats: 0.5,
-      chord: "Dm",
-      thickened: false
-    },
-    {
-      index: 15,
-      bar: 3,
-      beatInBar: 2.5,
-      beatOffset: 10.5,
-      degree: "1'",
-      solfege: "do",
-      pitch: "F5",
-      midi: 77,
-      beats: 0.5,
-      chord: "Dm",
-      thickened: false
-    },
-    {
-      index: 16,
-      bar: 3,
-      beatInBar: 3,
-      beatOffset: 11,
-      degree: "1'",
-      solfege: "do",
-      pitch: "F5",
-      midi: 77,
-      beats: 0.5,
-      chord: "Dm",
-      thickened: false
-    },
-    {
-      index: 17,
-      bar: 3,
-      beatInBar: 3.5,
-      beatOffset: 11.5,
-      degree: "6",
-      solfege: "la",
-      pitch: "D5",
-      midi: 74,
-      beats: 0.5,
-      chord: "Dm",
-      thickened: false
-    },
-    {
-      index: 18,
-      bar: 4,
-      beatInBar: 0,
-      beatOffset: 12,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 1,
-      chord: "Bbadd9",
-      thickened: false
-    },
-    {
-      index: 19,
-      bar: 4,
-      beatInBar: 1,
-      beatOffset: 13,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 0.5,
-      chord: "Bbadd9",
-      thickened: false
-    },
-    {
-      index: 20,
-      bar: 4,
-      beatInBar: 1.5,
-      beatOffset: 13.5,
-      degree: "6",
-      solfege: "la",
-      pitch: "D5",
-      midi: 74,
-      beats: 0.5,
-      chord: "Bbadd9",
-      thickened: false
-    },
-    {
-      index: 21,
-      bar: 4,
-      beatInBar: 2,
-      beatOffset: 14,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 2,
-      chord: "F",
-      thickened: false
-    },
-    {
-      index: 22,
-      bar: 5,
-      beatInBar: 0,
-      beatOffset: 16,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 1,
-      chord: "Bbadd9",
-      thickened: false
-    },
-    {
-      index: 23,
-      bar: 5,
-      beatInBar: 1,
-      beatOffset: 17,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 1,
-      chord: "Bbadd9",
-      thickened: false
-    },
-    {
-      index: 24,
-      bar: 5,
-      beatInBar: 2,
-      beatOffset: 18,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 1,
-      chord: "F",
-      thickened: false
-    },
-    {
-      index: 25,
-      bar: 5,
-      beatInBar: 3,
-      beatOffset: 19,
-      degree: "3",
-      solfege: "mi",
-      pitch: "A4",
-      midi: 69,
-      beats: 0.5,
-      chord: "F",
-      thickened: false
-    },
-    {
-      index: 26,
-      bar: 5,
-      beatInBar: 3.5,
-      beatOffset: 19.5,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 0.5,
-      chord: "F",
-      thickened: false
-    },
-    {
-      index: 27,
-      bar: 6,
-      beatInBar: 0,
-      beatOffset: 20,
-      degree: "6",
-      solfege: "la",
-      pitch: "D5",
-      midi: 74,
-      beats: 1,
-      chord: "Dm7",
-      thickened: false
-    },
-    {
-      index: 28,
-      bar: 6,
-      beatInBar: 1,
-      beatOffset: 21,
-      degree: "6",
-      solfege: "la",
-      pitch: "D5",
-      midi: 74,
-      beats: 0.5,
-      chord: "Dm7",
-      thickened: false
-    },
-    {
-      index: 29,
-      bar: 6,
-      beatInBar: 1.5,
-      beatOffset: 21.5,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 0.5,
-      chord: "Dm7",
-      thickened: false
-    },
-    {
-      index: 30,
-      bar: 6,
-      beatInBar: 2,
-      beatOffset: 22,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 2,
-      chord: "C",
-      thickened: false
-    },
-    {
-      index: 31,
-      bar: 7,
-      beatInBar: 0,
-      beatOffset: 24,
-      degree: "3",
-      solfege: "mi",
-      pitch: "A4",
-      midi: 69,
-      beats: 1,
-      chord: "Fadd9",
-      thickened: false
-    },
-    {
-      index: 32,
-      bar: 7,
-      beatInBar: 1,
-      beatOffset: 25,
-      degree: "2",
-      solfege: "re",
-      pitch: "G4",
-      midi: 67,
-      beats: 0.5,
-      chord: "Fadd9",
-      thickened: false
-    },
-    {
-      index: 33,
-      bar: 7,
-      beatInBar: 1.5,
-      beatOffset: 25.5,
-      degree: "3",
-      solfege: "mi",
-      pitch: "A4",
-      midi: 69,
-      beats: 0.5,
-      chord: "Fadd9",
-      thickened: false
-    },
-    {
-      index: 34,
-      bar: 7,
-      beatInBar: 2,
-      beatOffset: 26,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 1,
-      chord: "Am7",
-      thickened: false
-    },
-    {
-      index: 35,
-      bar: 7,
-      beatInBar: 3,
-      beatOffset: 27,
-      degree: "3",
-      solfege: "mi",
-      pitch: "A4",
-      midi: 69,
-      beats: 0.5,
-      chord: "Am7",
-      thickened: false
-    },
-    {
-      index: 36,
-      bar: 7,
-      beatInBar: 3.5,
-      beatOffset: 27.5,
-      degree: "2",
-      solfege: "re",
-      pitch: "G4",
-      midi: 67,
-      beats: 0.5,
-      chord: "Am7",
-      thickened: false
-    },
-    {
-      index: 37,
-      bar: 8,
-      beatInBar: 0,
-      beatOffset: 28,
-      degree: "1",
-      solfege: "do",
-      pitch: "F4",
-      midi: 65,
-      beats: 1,
-      chord: "C7sus4",
-      thickened: false
-    },
-    {
-      index: 38,
-      bar: 8,
-      beatInBar: 1,
-      beatOffset: 29,
-      degree: "1",
-      solfege: "do",
-      pitch: "F4",
-      midi: 65,
-      beats: 0.5,
-      chord: "C7sus4",
-      thickened: false
-    },
-    {
-      index: 39,
-      bar: 8,
-      beatInBar: 1.5,
-      beatOffset: 29.5,
-      degree: "2",
-      solfege: "re",
-      pitch: "G4",
-      midi: 67,
-      beats: 0.5,
-      chord: "C7sus4",
-      thickened: false
-    },
-    {
-      index: 40,
-      bar: 8,
-      beatInBar: 2,
-      beatOffset: 30,
-      degree: "1",
-      solfege: "do",
-      pitch: "F4",
-      midi: 65,
-      beats: 2,
-      chord: "F",
-      thickened: false
-    },
-    {
-      index: 41,
-      bar: 9,
-      beatInBar: 0,
-      beatOffset: 32,
-      degree: "3",
-      solfege: "mi",
-      pitch: "A4",
-      midi: 69,
-      beats: 0.5,
-      chord: "Fadd9",
-      thickened: false
-    },
-    {
-      index: 42,
-      bar: 9,
-      beatInBar: 0.5,
-      beatOffset: 32.5,
-      degree: "2",
-      solfege: "re",
-      pitch: "G4",
-      midi: 67,
-      beats: 0.5,
-      chord: "Fadd9",
-      thickened: false
-    },
-    {
-      index: 43,
-      bar: 9,
-      beatInBar: 1,
-      beatOffset: 33,
-      degree: "1",
-      solfege: "do",
-      pitch: "F4",
-      midi: 65,
-      beats: 0.5,
-      chord: "Fadd9",
-      thickened: false
-    },
-    {
-      index: 44,
-      bar: 9,
-      beatInBar: 1.5,
-      beatOffset: 33.5,
-      degree: "3",
-      solfege: "mi",
-      pitch: "A4",
-      midi: 69,
-      beats: 0.5,
-      chord: "Fadd9",
-      thickened: false
-    },
-    {
-      index: 45,
-      bar: 9,
-      beatInBar: 2,
-      beatOffset: 34,
-      degree: "2",
-      solfege: "re",
-      pitch: "G4",
-      midi: 67,
-      beats: 1.5,
-      chord: "Gm7",
-      thickened: false
-    },
-    {
-      index: 46,
-      bar: 9,
-      beatInBar: 3.5,
-      beatOffset: 35.5,
-      degree: "3",
-      solfege: "mi",
-      pitch: "A4",
-      midi: 69,
-      beats: 0.5,
-      chord: "Gm7",
-      thickened: false
-    },
-    {
-      index: 47,
-      bar: 10,
-      beatInBar: 0,
-      beatOffset: 36,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 1,
-      chord: "Dm7",
-      thickened: true
-    },
-    {
-      index: 48,
-      bar: 10,
-      beatInBar: 1,
-      beatOffset: 37,
-      degree: "6",
-      solfege: "la",
-      pitch: "D5",
-      midi: 74,
-      beats: 0.5,
-      chord: "Dm7",
-      thickened: true
-    },
-    {
-      index: 49,
-      bar: 10,
-      beatInBar: 1.5,
-      beatOffset: 37.5,
-      degree: "1'",
-      solfege: "do",
-      pitch: "F5",
-      midi: 77,
-      beats: 0.5,
-      chord: "Dm7",
-      thickened: true
-    },
-    {
-      index: 50,
-      bar: 10,
-      beatInBar: 2,
-      beatOffset: 38,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 2,
-      chord: "Bbadd9",
-      thickened: true
-    },
-    {
-      index: 51,
-      bar: 11,
-      beatInBar: 0,
-      beatOffset: 40,
-      degree: "2",
-      solfege: "re",
-      pitch: "G4",
-      midi: 67,
-      beats: 1,
-      chord: "Gm7",
-      thickened: false
-    },
-    {
-      index: 52,
-      bar: 11,
-      beatInBar: 1,
-      beatOffset: 41,
-      degree: "3",
-      solfege: "mi",
-      pitch: "A4",
-      midi: 69,
-      beats: 0.5,
-      chord: "Gm7",
-      thickened: false
-    },
-    {
-      index: 53,
-      bar: 11,
-      beatInBar: 1.5,
-      beatOffset: 41.5,
-      degree: "5",
-      solfege: "sol",
-      pitch: "C5",
-      midi: 72,
-      beats: 0.5,
-      chord: "Gm7",
-      thickened: false
-    },
-    {
-      index: 54,
-      bar: 11,
-      beatInBar: 2,
-      beatOffset: 42,
-      degree: "2",
-      solfege: "re",
-      pitch: "G4",
-      midi: 67,
-      beats: 0.5,
-      chord: "Dm7",
-      thickened: false
-    },
-    {
-      index: 55,
-      bar: 11,
-      beatInBar: 2.5,
-      beatOffset: 42.5,
-      degree: "3",
-      solfege: "mi",
-      pitch: "A4",
-      midi: 69,
-      beats: 0.5,
-      chord: "Dm7",
-      thickened: false
-    },
-    {
-      index: 56,
-      bar: 11,
-      beatInBar: 3,
-      beatOffset: 43,
-      degree: "1",
-      solfege: "do",
-      pitch: "F4",
-      midi: 65,
-      beats: 0.5,
-      chord: "Dm7",
-      thickened: false
-    },
-    {
-      index: 57,
-      bar: 11,
-      beatInBar: 3.5,
-      beatOffset: 43.5,
-      degree: "6,",
-      solfege: "la",
-      pitch: "D4",
-      midi: 62,
-      beats: 0.5,
-      chord: "Dm7",
-      thickened: false
-    },
-    {
-      index: 58,
-      bar: 12,
-      beatInBar: 0,
-      beatOffset: 44,
-      degree: "5,",
-      solfege: "sol",
-      pitch: "C4",
-      midi: 60,
-      beats: 2,
-      chord: "Bbadd9",
-      thickened: false
-    },
-    {
-      index: 59,
-      bar: 12,
-      beatInBar: 2,
-      beatOffset: 46,
-      degree: "6,",
-      solfege: "la",
-      pitch: "D4",
-      midi: 62,
-      beats: 1,
-      chord: "Dm7",
-      thickened: false
-    },
-    {
-      index: 60,
-      bar: 12,
-      beatInBar: 3,
-      beatOffset: 47,
-      degree: "6,",
-      solfege: "la",
-      pitch: "D4",
-      midi: 62,
-      beats: 0.5,
-      chord: "Dm7",
-      thickened: false
-    },
-    {
-      index: 61,
-      bar: 12,
-      beatInBar: 3.5,
-      beatOffset: 47.5,
-      degree: "1",
-      solfege: "do",
-      pitch: "F4",
-      midi: 65,
-      beats: 0.5,
-      chord: "Dm7",
-      thickened: false
-    },
-    {
-      index: 62,
-      bar: 13,
-      beatInBar: 0,
-      beatOffset: 48,
-      degree: "2",
-      solfege: "re",
-      pitch: "G4",
-      midi: 67,
-      beats: 1.5,
-      chord: "Gm7",
-      thickened: true
-    },
-    {
-      index: 63,
-      bar: 13,
-      beatInBar: 1.5,
-      beatOffset: 49.5,
-      degree: "3",
-      solfege: "mi",
-      pitch: "A4",
-      midi: 69,
-      beats: 0.5,
-      chord: "Gm7",
-      thickened: true
-    },
-    {
-      index: 64,
-      bar: 13,
-      beatInBar: 2,
-      beatOffset: 50,
-      degree: "1",
-      solfege: "do",
-      pitch: "F4",
-      midi: 65,
-      beats: 0.5,
-      chord: "C7sus4",
-      thickened: true
-    },
-    {
-      index: 65,
-      bar: 13,
-      beatInBar: 2.5,
-      beatOffset: 50.5,
-      degree: "2",
-      solfege: "re",
-      pitch: "G4",
-      midi: 67,
-      beats: 0.5,
-      chord: "C7sus4",
-      thickened: true
-    },
-    {
-      index: 66,
-      bar: 13,
-      beatInBar: 3,
-      beatOffset: 51,
-      degree: "1",
-      solfege: "do",
-      pitch: "F4",
-      midi: 65,
-      beats: 0.5,
-      chord: "C7sus4",
-      thickened: true
-    },
-    {
-      index: 67,
-      bar: 13,
-      beatInBar: 3.5,
-      beatOffset: 51.5,
-      degree: "6,",
-      solfege: "la",
-      pitch: "D4",
-      midi: 62,
-      beats: 0.5,
-      chord: "C7sus4",
-      thickened: true
-    },
-    {
-      index: 68,
-      bar: 14,
-      beatInBar: 0,
-      beatOffset: 52,
-      degree: "5,",
-      solfege: "sol",
-      pitch: "C4",
-      midi: 60,
-      beats: 4,
-      chord: "F",
-      thickened: true
-    }
-  ]
-};
-
 // minigame/src/side4/songPlay.ts
-var SONG_MOLI = song_moli_default;
+var SIDE4_ROOT = "subpkg_side4";
+function loadSongScore(songName, host) {
+  var _a;
+  const path = `${SIDE4_ROOT}/${songName}.json`;
+  const raw = (_a = host == null ? void 0 : host.readTextFile) == null ? void 0 : _a.call(host, path);
+  if (!raw) throw new Error(`\u65E0\u6CD5\u52A0\u8F7D\u66F2\u8C31 ${path}`);
+  return JSON.parse(raw);
+}
 var DESIGN_WIDTH = 768;
 var DESIGN_HEIGHT = 1024;
 var SX = DESIGN_WIDTH / VIEW;
 var SY = DESIGN_HEIGHT / VIEW;
 var POPUP_LIFE_TICKS = 22;
-function createSongPlayMod(world, level, player, isMusicEnabled, score = SONG_MOLI) {
+function createSongPlayMod(world, level, player, isMusicEnabled, score) {
   var _a, _b, _c, _d;
   const meta = (_a = level.side4) != null ? _a : {};
   const mainRowToNote = /* @__PURE__ */ new Map();
@@ -2159,7 +1214,6 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score = SONG_MO
     getSkippedIndices: () => skippedIndices,
     getBuiltReplay: () => builtReplay,
     onLand(w, obj) {
-      var _a2;
       const rowIndex = objectToRowIndex.get(obj);
       if (rowIndex === void 0) return;
       const enabled = isMusicEnabled();
@@ -2190,7 +1244,7 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score = SONG_MO
             if (layer.octaveDouble) {
               player.playNote({ midi: layer.octaveDouble.midi, db: layer.octaveDouble.db });
             }
-            const chord = (_a2 = SONG_CHORDS[spec.chord]) != null ? _a2 : SONG_CHORDS.F;
+            const chord = resolveChordVoicing(spec.chord);
             player.playChord(chord.voicing, ACCOMP_DB);
           }
         } else if (enabled) {
@@ -2320,27 +1374,32 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score = SONG_MO
 var version = MUSIC_ENGINE_VERSION;
 var SAMPLE_DIR = "subpkg_side4/samples";
 var sharedPlayer = null;
+var sharedHost = null;
 var musicEnabledFn = () => true;
 function getPlayer(host) {
+  var _a;
+  const activeHost = (_a = host != null ? host : sharedHost) != null ? _a : createWxMusicHost();
+  sharedHost = activeHost;
   if (!sharedPlayer) {
-    sharedPlayer = new CloudMusicPlayer(host != null ? host : createWxMusicHost(), {
+    sharedPlayer = new CloudMusicPlayer(activeHost, {
       sampleDir: SAMPLE_DIR,
       isMusicEnabled: () => musicEnabledFn()
     });
     void sharedPlayer.preload();
   }
-  return sharedPlayer;
+  return { player: sharedPlayer, host: activeHost };
 }
 function bossClass(_level) {
   return null;
 }
-function attach(world, level, context, host) {
+function attach(world, level, context, host, preloadedScore) {
   var _a;
   musicEnabledFn = (_a = context == null ? void 0 : context.isMusicEnabled) != null ? _a : (() => true);
-  const player = getPlayer(host);
+  const { player, host: activeHost } = getPlayer(host);
   const meta = level.side4;
-  if ((meta == null ? void 0 : meta.song) === "song_moli" && Array.isArray(meta.mainPathRows)) {
-    world.sideMod = createSongPlayMod(world, level, player, () => musicEnabledFn(), SONG_MOLI);
+  if ((meta == null ? void 0 : meta.song) && Array.isArray(meta.mainPathRows)) {
+    const score = preloadedScore != null ? preloadedScore : loadSongScore(meta.song, activeHost);
+    world.sideMod = createSongPlayMod(world, level, player, () => musicEnabledFn(), score);
   } else {
     world.sideMod = createFreePlayMod(world, level, player, () => musicEnabledFn());
   }
@@ -2348,4 +1407,5 @@ function attach(world, level, context, host) {
 function dispose() {
   sharedPlayer == null ? void 0 : sharedPlayer.dispose();
   sharedPlayer = null;
+  sharedHost = null;
 }
