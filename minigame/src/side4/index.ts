@@ -1,18 +1,20 @@
-// M3.4 / M3.4c: Side 4 (Cloud Song prototype) gameplay module, bundled into minigame/subpkg_side4/side4.js.
+// M3.4 / M3.4d: Side 4 (Cloud Song prototype) gameplay module, bundled into minigame/subpkg_side4/side4.js.
 import type { BossClass } from "../core/boss/arena.ts";
 import type { World } from "../core/types.ts";
 import type { SideAttachContext, SideLevel } from "../platform/side.ts";
 import {
   ACCOMP_DB, ACCENT_DB, buildLadderReplay, buildSongReplay, CloudMusicPlayer, cMajorDegree,
-  cMajorDiatonicToMidi, cMajorSolfege, colorForLadderNote, colorForSongNote, computePassingToneMidi,
-  createWxMusicHost, dbToGain, FALLBACK_POOL_SIZE, LADDER_BASS_FIFTH_DB, LADDER_CHORDS,
-  LADDER_COMBO_MAX_TICKS, LADDER_COMBO_MIN_STREAK, LADDER_CYCLE_LENGTH, LADDER_FINALE_NOTES,
-  LADDER_GOAL_MIDI, LADDER_LAYER_MERGE_Y, LADDER_MAX_SAME_LAYER_REPEAT, LADDER_PAIR_CHORDS,
-  LADDER_PHRASES, LADDER_ROUND_ROTATION, ladderChordByName, LadderMusicState, ladderNoteForLayer,
-  ladderVariantForRound, midiToCMajorDiatonic, midiToName,
-  MUSIC_ENGINE_VERSION, nameToMidi, NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB, parseChordVoicing,
-  PASSING_NOTE_BEATS, PASSING_NOTE_DB, PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC,
-  pickAvoidanceChordTone, pickRepeatChordTone, replaceLandingJump, ReplayScheduler,
+  cMajorDiatonicToMidi, cMajorSolfege, colorForLadderNote, colorForSongNote, computeMedian,
+  computePassingToneMidi, createWxMusicHost, dbToGain, FALLBACK_POOL_SIZE, LADDER_BASS_FIFTH_DB,
+  LADDER_CHORDS, LADDER_COMBO_MAX_TICKS, LADDER_COMBO_MIN_STREAK, LADDER_CYCLE_LENGTH,
+  LADDER_FALL_DECAY1_DB, LADDER_FALL_DECAY2_DB, LADDER_FINALE_NOTES, LADDER_GOAL_BEATS,
+  LADDER_GOAL_MIDI, LADDER_LAYER_MERGE_Y, LADDER_PAIR_CHORDS, LADDER_PHRASES,
+  LADDER_REPEAT_NORMAL_MAX, LADDER_REPEAT_ORNAMENT_DB, LADDER_REPEAT_ORNAMENT_MAX,
+  LADDER_ROUND_BREATH_BEATS, LADDER_ROUND_ROTATION, ladderChordByName, LadderMusicState,
+  ladderNoteForLayer, ladderVariantForRound, midiToCMajorDiatonic, midiToName, MUSIC_ENGINE_VERSION,
+  nameToMidi, NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB, parseChordVoicing, PASSING_NOTE_BEATS,
+  PASSING_NOTE_DB, PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC, pickAvoidanceChordTone,
+  pickRepeatChordTone, quantizeOrdinaryBeats, replaceLandingJump, ReplayScheduler,
   resolveChordVoicing, resolveSample, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, SKIPPED_NOTE_STROKE,
   SONG_CHORDS, SONG_SKIP_THRESHOLD,
 } from "../music/index.ts";
@@ -27,16 +29,18 @@ export const SAMPLE_DIR = "subpkg_side4/samples";
 
 export {
   ACCOMP_DB, ACCENT_DB, buildLadderReplay, buildSongReplay, CloudMusicPlayer, cMajorDegree,
-  cMajorDiatonicToMidi, cMajorSolfege, colorForLadderNote, colorForSongNote, computePassingToneMidi,
-  createLadderPlayMod, createSongPlayMod, createWxMusicHost, dbToGain, extractLevelVerticalBounds,
-  FALLBACK_POOL_SIZE, LADDER_BASS_FIFTH_DB, LADDER_CHORDS, LADDER_COMBO_MAX_TICKS,
-  LADDER_COMBO_MIN_STREAK, LADDER_CYCLE_LENGTH, LADDER_FINALE_NOTES, LADDER_GOAL_MIDI,
-  LADDER_LAYER_MERGE_Y, LADDER_MAX_SAME_LAYER_REPEAT, LADDER_PAIR_CHORDS, LADDER_PHRASES,
+  cMajorDiatonicToMidi, cMajorSolfege, colorForLadderNote, colorForSongNote, computeMedian,
+  computePassingToneMidi, createLadderPlayMod, createSongPlayMod, createWxMusicHost, dbToGain,
+  extractLevelVerticalBounds, FALLBACK_POOL_SIZE, LADDER_BASS_FIFTH_DB, LADDER_CHORDS,
+  LADDER_COMBO_MAX_TICKS, LADDER_COMBO_MIN_STREAK, LADDER_CYCLE_LENGTH, LADDER_FALL_DECAY1_DB,
+  LADDER_FALL_DECAY2_DB, LADDER_FINALE_NOTES, LADDER_GOAL_BEATS, LADDER_GOAL_MIDI,
+  LADDER_LAYER_MERGE_Y, LADDER_PAIR_CHORDS, LADDER_PHRASES, LADDER_REPEAT_NORMAL_MAX,
+  LADDER_REPEAT_ORNAMENT_DB, LADDER_REPEAT_ORNAMENT_MAX, LADDER_ROUND_BREATH_BEATS,
   LADDER_ROUND_ROTATION, ladderChordByName, LadderMusicState, ladderNoteForLayer,
-  ladderVariantForRound, loadSongScore, midiToCMajorDiatonic, midiToName,
-  nameToMidi, NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB, parseChordVoicing, PASSING_NOTE_BEATS,
-  PASSING_NOTE_DB, PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC, pickAvoidanceChordTone,
-  pickRepeatChordTone, replaceLandingJump, ReplayScheduler, resolveChordVoicing, resolveSample,
+  ladderVariantForRound, loadSongScore, midiToCMajorDiatonic, midiToName, nameToMidi,
+  NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB, parseChordVoicing, PASSING_NOTE_BEATS, PASSING_NOTE_DB,
+  PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC, pickAvoidanceChordTone, pickRepeatChordTone,
+  quantizeOrdinaryBeats, replaceLandingJump, ReplayScheduler, resolveChordVoicing, resolveSample,
   SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, SKIPPED_NOTE_STROKE, SONG_CHORDS, SONG_SKIP_THRESHOLD,
   SPRING_FLYOVER_STAGGER_SEC,
 };

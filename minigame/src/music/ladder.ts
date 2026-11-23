@@ -14,8 +14,14 @@ export const LADDER_CYCLE_LENGTH = 12; // slots 0..11 per round
 export const LADDER_LAYER_MERGE_Y = 12;
 export const LADDER_COMBO_MAX_TICKS = 10;
 export const LADDER_COMBO_MIN_STREAK = 3;
-export const LADDER_MAX_SAME_LAYER_REPEAT = 2; // M3.4c Chunk 15
-export const LADDER_BASS_FIFTH_DB = -12; // M3.4c Chunk 15: beat 2 fifth at -12 dB
+export const LADDER_REPEAT_NORMAL_MAX = 2; // 1st-2nd same-layer landings: normal
+export const LADDER_REPEAT_ORNAMENT_MAX = 6; // 3rd-6th: 0.25 beat, -6 dB ornament; 7th+: silent in replay
+export const LADDER_REPEAT_ORNAMENT_DB = -6;
+export const LADDER_FALL_DECAY1_DB = -6; // 2nd-3rd consecutive downward fall: -6 dB, 0.5 beat
+export const LADDER_FALL_DECAY2_DB = -9; // 4th+ consecutive downward fall: -9 dB, 0.25 beat
+export const LADDER_ROUND_BREATH_BEATS = 1; // 1-beat breath rest after each round's last note
+export const LADDER_GOAL_BEATS = 2;
+export const LADDER_BASS_FIFTH_DB = -12; // beat 2 fifth at -12 dB (rounds 0-1)
 export const PASSING_NOTE_MIN_SEMITONES = 5; // perfect 4th or wider (M3.4c Chunk 14)
 export const PASSING_NOTE_BEATS = 0.25; // sixteenth note
 export const PASSING_NOTE_SEC = REPLAY_BEAT_SEC * PASSING_NOTE_BEATS; // 0.15 s at BPM 100
@@ -374,60 +380,48 @@ export interface LadderRecordedEvent {
   readonly db: number;
   readonly chordName: LadderChordName;
   isCombo?: boolean;
+  readonly isFlyover?: boolean;
   readonly isPassing?: boolean;
+  readonly isFinale?: boolean;
   readonly isGoal?: boolean;
   readonly label?: string;
   readonly color?: string;
 }
 
+/** Computes the median of a non-empty numeric array, or null when empty. */
+export function computeMedian(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/** Quantizes an ordinary landing interval against the player's median interval `m` (M3.4d Chunk 18). */
+export function quantizeOrdinaryBeats(dtTicks: number, medianTicks: number): 0.5 | 1 | 2 {
+  if (dtTicks < 0.75 * medianTicks) return 0.5;
+  if (dtTicks < 1.5 * medianTicks) return 1;
+  return 2;
+}
+
 /**
- * M3.4c Chunk 15: Fixed-beat quantized replay builder for 401 Scale Ladder.
- * - Ignores real landing tick intervals:
- *   - Normal landing: 1 beat
- *   - Combo jump (3+ consecutive within 10 ticks) / spring flyover: 0.5 beat
- *   - Passing tone: 0.25 beat deducted from the end of the preceding note's slot (keeps beat grid aligned)
- *   - Round ending (slot 11, last landing before entering a higher round, or goal): 2 beats
- * - Deduplicates consecutive landings on the same layer to at most 2 (downward jumps kept).
- * - Generates a 2-beat aligned bass accompaniment timeline: beat 1 = chord root (-9 dB), beat 2 = chord fifth (-12 dB).
- * - BPM 100, capped at MAX_RECORDED_NOTES (256), truncated to last 30 s with fade-in when longer.
+ * M3.4d Chunk 18: Personal-tempo quantized replay builder for 401 Scale Ladder.
+ * - Computes median interval `m` of ordinary landings (excluding combo, passing, spring flyover).
+ *   Ordinary landing duration: < 0.75m -> 0.5 beat, < 1.5m -> 1 beat, >= 1.5m -> 2 beats.
+ * - Combo jumps & spring flyovers -> 0.5 beat; passing tones -> 0.25 beat deducted from preceding note slot.
+ * - Does not pad to full bars; inserts a 1-beat breath rest after each round's final note.
+ * - Same-layer consecutive repeats: 1st–2nd normal, 3rd–6th -> 0.25 beat / -6 dB ornament, 7th+ silent in replay.
+ * - Consecutive downward falls (layer < prevLayer): 2nd–3rd -> -6 dB / 0.5 beat, 4th+ -> -9 dB / 0.25 beat;
+ *   resets to normal once climbing upward.
+ * - Goal note -> 2 beats.
+ * - 2-beat bass accompaniment (beat 1 root, beat 2 fifth); BPM 100, cap 256 notes, max 30 s with fade-in.
  */
 export function buildLadderReplay(recorded: readonly LadderRecordedEvent[]): BuiltReplay {
-  // Step 1: Deduplicate consecutive same-layer landings to at most LADDER_MAX_SAME_LAYER_REPEAT (2).
-  // Downward jumps change layer so they are preserved. Passing notes stay paired with their landing.
-  const deduped: LadderRecordedEvent[] = [];
-  let lastLayer: number | null = null;
-  let sameLayerRun = 0;
-  for (let i = 0; i < recorded.length; i++) {
-    const ev = recorded[i];
-    if (ev.isPassing) {
-      // Keep passing note only if a following non-passing landing exists and won't be dropped.
-      const next = recorded[i + 1];
-      if (!next || next.isPassing || (next.layer === lastLayer && sameLayerRun >= LADDER_MAX_SAME_LAYER_REPEAT)) {
-        continue;
-      }
-      deduped.push(ev);
-      continue;
-    }
-    if (ev.layer === lastLayer) {
-      sameLayerRun++;
-      if (sameLayerRun > LADDER_MAX_SAME_LAYER_REPEAT) continue;
-    } else {
-      lastLayer = ev.layer;
-      sameLayerRun = 1;
-    }
-    deduped.push(ev);
-  }
-
-  const capped = deduped.length > MAX_RECORDED_NOTES
-    ? deduped.slice(deduped.length - MAX_RECORDED_NOTES)
-    : deduped;
-
-  if (capped.length === 0) {
+  if (recorded.length === 0) {
     const rootChord = LADDER_CHORDS.C;
     return {
       notes: [{
         timeSec: 0,
-        durationSec: 2 * REPLAY_BEAT_SEC,
+        durationSec: LADDER_GOAL_BEATS * REPLAY_BEAT_SEC,
         midi: LADDER_GOAL_MIDI,
         db: 0,
         hit: true,
@@ -438,36 +432,152 @@ export function buildLadderReplay(recorded: readonly LadderRecordedEvent[]): Bui
         { timeSec: 0, midi: rootChord.bassRootMidi, db: ACCOMP_DB, role: "root", chord: "C" },
         { timeSec: REPLAY_BEAT_SEC, midi: rootChord.bassFifthMidi, db: LADDER_BASS_FIFTH_DB, role: "fifth", chord: "C" },
       ],
-      totalSec: 2 * REPLAY_BEAT_SEC,
+      totalSec: LADDER_GOAL_BEATS * REPLAY_BEAT_SEC,
       fadeInSec: 0,
       title: "你的演奏",
     };
   }
 
-  // Helper to locate the next non-passing landing after index `i`.
-  const nextLandingAfter = (idx: number): LadderRecordedEvent | null => {
-    for (let j = idx + 1; j < capped.length; j++) {
-      if (!capped[j].isPassing) return capped[j];
+  // Step 1: Collect consecutive landing intervals for median calculation (excluding combo, passing, spring flyover).
+  const landingIndices: number[] = [];
+  for (let i = 0; i < recorded.length; i++) {
+    if (!recorded[i].isPassing) landingIndices.push(i);
+  }
+  const landingDtByIndex = new Map<number, number>();
+  const ordinaryIntervals: number[] = [];
+  for (let k = 0; k < landingIndices.length - 1; k++) {
+    const curIdx = landingIndices[k];
+    const nextIdx = landingIndices[k + 1];
+    const cur = recorded[curIdx];
+    const next = recorded[nextIdx];
+    const dt = Math.max(1, next.tick - cur.tick);
+    landingDtByIndex.set(curIdx, dt);
+    if (!cur.isCombo && !cur.isFlyover && !cur.isPassing) {
+      ordinaryIntervals.push(dt);
     }
-    return null;
-  };
+  }
+  const medianTicks = computeMedian(ordinaryIntervals) ?? 15;
 
-  // Step 2: Assign fixed quantized beats (0.25, 0.5, 1, 2) on a strict beat grid.
+  // Step 2: Classify every event (same-layer repeat ornament/silence, consecutive fall decay, quantized beats).
+  interface PreparedItem {
+    readonly ev: LadderRecordedEvent;
+    readonly beats: number;
+    readonly db: number;
+    readonly addBreathAfter: boolean;
+  }
+
+  const prepared: PreparedItem[] = [];
+  let lastLandingLayer: number | null = null;
+  let sameLayerRun = 0;
+  let fallStreak = 0;
+
+  // Pre-compute next kept non-passing landing lookahead by running classification first on landings.
+  interface ClassifiedLanding {
+    readonly index: number;
+    readonly ev: LadderRecordedEvent;
+    readonly beats: number;
+    readonly db: number;
+    readonly silent: boolean;
+  }
+  const classifiedByIndex = new Map<number, ClassifiedLanding>();
+  const soundingLandings: ClassifiedLanding[] = [];
+
+  for (const idx of landingIndices) {
+    const ev = recorded[idx];
+    if (lastLandingLayer === null) {
+      sameLayerRun = 1;
+      fallStreak = 0;
+    } else if (ev.layer === lastLandingLayer) {
+      sameLayerRun++;
+    } else if (ev.layer < lastLandingLayer) {
+      sameLayerRun = 1;
+      fallStreak++;
+    } else {
+      sameLayerRun = 1;
+      fallStreak = 0;
+    }
+    lastLandingLayer = ev.layer;
+
+    // Same-layer 7th+ landing: silent in replay.
+    if (sameLayerRun > LADDER_REPEAT_ORNAMENT_MAX) {
+      classifiedByIndex.set(idx, { index: idx, ev, beats: 0, db: ev.db, silent: true });
+      continue;
+    }
+
+    let beats: number;
+    let db = ev.db;
+
+    if (ev.isGoal) {
+      beats = LADDER_GOAL_BEATS;
+    } else if (sameLayerRun > LADDER_REPEAT_NORMAL_MAX) {
+      // 3rd-6th same-layer repeat: 1/4 beat, -6 dB ornament
+      beats = 0.25;
+      db = ev.db + LADDER_REPEAT_ORNAMENT_DB;
+    } else if (fallStreak >= 4) {
+      // 4th+ consecutive downward fall: -9 dB, 1/4 beat
+      beats = 0.25;
+      db = ev.db + LADDER_FALL_DECAY2_DB;
+    } else if (fallStreak >= 2) {
+      // 2nd-3rd consecutive downward fall: -6 dB, 1/2 beat
+      beats = 0.5;
+      db = ev.db + LADDER_FALL_DECAY1_DB;
+    } else if (ev.isCombo || ev.isFlyover) {
+      beats = 0.5;
+    } else {
+      const dt = landingDtByIndex.get(idx);
+      beats = dt !== undefined ? quantizeOrdinaryBeats(dt, medianTicks) : 1;
+    }
+
+    const item: ClassifiedLanding = { index: idx, ev, beats, db, silent: false };
+    classifiedByIndex.set(idx, item);
+    soundingLandings.push(item);
+  }
+
+  // Map each sounding landing index to the next sounding landing (for round-end 1-beat breath detection).
+  const nextSoundingByIndex = new Map<number, ClassifiedLanding | null>();
+  for (let k = 0; k < soundingLandings.length; k++) {
+    nextSoundingByIndex.set(soundingLandings[k].index, soundingLandings[k + 1] ?? null);
+  }
+
+  for (let i = 0; i < recorded.length; i++) {
+    const ev = recorded[i];
+    if (ev.isPassing) {
+      const nextLanding = classifiedByIndex.get(i + 1);
+      if (!nextLanding || nextLanding.silent) continue;
+      prepared.push({ ev, beats: PASSING_NOTE_BEATS, db: ev.db, addBreathAfter: false });
+      continue;
+    }
+    const cls = classifiedByIndex.get(i);
+    if (!cls || cls.silent) continue;
+    const nextSound = nextSoundingByIndex.get(i) ?? null;
+    const sameLayerFollows = nextSound !== null && nextSound.ev.layer === ev.layer;
+    const addBreathAfter = !ev.isGoal
+      && !ev.isFinale
+      && nextSound !== null
+      && !sameLayerFollows
+      && (ev.slot === LADDER_CYCLE_LENGTH - 1 || nextSound.ev.round > ev.round || Boolean(nextSound.ev.isFinale));
+    prepared.push({ ev, beats: cls.beats, db: cls.db, addBreathAfter });
+  }
+
+  const capped = prepared.length > MAX_RECORDED_NOTES
+    ? prepared.slice(prepared.length - MAX_RECORDED_NOTES)
+    : prepared;
+
+  // Step 3: Lay out notes on beat timeline (passing notes deducted from preceding slot; 1-beat breath after round end).
   const rawNotes: ReplayNote[] = [];
-  const chordTimeline: { readonly beat: number; readonly chordName: LadderChordName }[] = [];
+  const chordTimeline: { readonly beat: number; readonly chordName: LadderChordName; readonly round: number; readonly isFinale: boolean }[] = [];
   let cursorBeat = 0;
 
-  for (let i = 0; i < capped.length; i++) {
-    const ev = capped[i];
+  for (const item of capped) {
+    const { ev, beats, db, addBreathAfter } = item;
     if (ev.isPassing) {
-      // Deduct 0.25 beat from the preceding note's time slot so the target landing stays on the beat grid.
       const startBeat = rawNotes.length > 0 ? Math.max(0, cursorBeat - PASSING_NOTE_BEATS) : cursorBeat;
       if (rawNotes.length === 0) cursorBeat += PASSING_NOTE_BEATS;
       rawNotes.push({
         timeSec: startBeat * REPLAY_BEAT_SEC,
         durationSec: PASSING_NOTE_BEATS * REPLAY_BEAT_SEC,
         midi: ev.midi,
-        db: ev.db,
+        db,
         hit: true,
         label: ev.label ?? cMajorSolfege(ev.midi),
         color: ev.color ?? colorForLadderNote(ev.midi).hex,
@@ -475,30 +585,25 @@ export function buildLadderReplay(recorded: readonly LadderRecordedEvent[]): Bui
       continue;
     }
 
-    const nextLanding = nextLandingAfter(i);
-    const sameLayerFollows = nextLanding !== null && nextLanding.layer === ev.layer;
-    const isRoundEnd = Boolean(ev.isGoal)
-      || (!sameLayerFollows && (ev.slot === LADDER_CYCLE_LENGTH - 1 || (nextLanding !== null && nextLanding.round > ev.round)));
-    const beats = isRoundEnd ? 2 : ev.isCombo ? 0.5 : 1;
-
-    chordTimeline.push({ beat: cursorBeat, chordName: ev.chordName });
+    chordTimeline.push({ beat: cursorBeat, chordName: ev.chordName, round: ev.round, isFinale: Boolean(ev.isFinale || ev.isGoal) });
     rawNotes.push({
       timeSec: cursorBeat * REPLAY_BEAT_SEC,
       durationSec: beats * REPLAY_BEAT_SEC,
       midi: ev.midi,
-      db: ev.db,
+      db,
       hit: true,
       label: ev.label ?? cMajorSolfege(ev.midi),
       color: ev.color ?? colorForLadderNote(ev.midi).hex,
     });
     cursorBeat += beats;
+    if (addBreathAfter) {
+      cursorBeat += LADDER_ROUND_BREATH_BEATS;
+    }
   }
 
-  // Keep melody events sorted chronologically (a passing note placed at cursorBeat - 0.25 sits after its predecessor).
   rawNotes.sort((a, b) => a.timeSec - b.timeSec);
 
-  // Step 3: Build 2-beat bass accompaniment along the chord timeline:
-  // beat 0, 2, 4... -> current chord root (-9 dB); beat 1, 3, 5... -> current chord fifth (-12 dB).
+  // Step 4: Build 2-beat bass accompaniment along the chord timeline.
   const rawBass: ReplayBassEvent[] = [];
   const totalBeats = cursorBeat;
   let chordIdx = 0;
@@ -506,8 +611,8 @@ export function buildLadderReplay(recorded: readonly LadderRecordedEvent[]): Bui
     while (chordIdx + 1 < chordTimeline.length && chordTimeline[chordIdx + 1].beat <= beat + 1e-6) {
       chordIdx++;
     }
-    const activeChordName = chordTimeline[chordIdx]?.chordName ?? "C";
-    const chord = LADDER_CHORDS[activeChordName];
+    const active = chordTimeline[chordIdx];
+    const chord = LADDER_CHORDS[active?.chordName ?? "C"];
     const isRootBeat = beat % 2 === 0;
     rawBass.push({
       timeSec: beat * REPLAY_BEAT_SEC,
@@ -518,7 +623,7 @@ export function buildLadderReplay(recorded: readonly LadderRecordedEvent[]): Bui
     });
   }
 
-  // Step 4: Truncate to last 30 s with fade-in when total duration > 30 s.
+  // Step 5: Truncate to last 30 s with fade-in when total duration > 30 s.
   let notes = rawNotes;
   let bassEvents = rawBass;
   let totalSec = totalBeats * REPLAY_BEAT_SEC;

@@ -204,7 +204,8 @@ export function createLadderPlayMod(
         midi: outcome.midi,
         db: outcome.melodyDb,
         chordName: outcome.chord.name,
-        isCombo: true,
+        isFlyover: true,
+        isFinale: layer >= goalLayer - 3 && layer < goalLayer,
         label: outcome.solfege,
         color: outcome.color.hex,
       });
@@ -221,6 +222,7 @@ export function createLadderPlayMod(
       db: outcome.melodyDb,
       chordName: outcome.chord.name,
       isCombo: false,
+      isFinale: !isGoal && layer >= goalLayer - 3 && layer < goalLayer,
       isGoal,
       label: outcome.solfege,
       color: outcome.color.hex,

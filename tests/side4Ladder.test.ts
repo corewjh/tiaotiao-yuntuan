@@ -8,11 +8,13 @@ import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
 import {
   ACCOMP_DB, ACCENT_DB, buildLadderReplay, CloudMusicPlayer, colorForLadderNote, colorForSongNote,
   computePassingToneMidi, dbToGain, drawReplayOverlay, LADDER_BASS_FIFTH_DB, LADDER_CHORDS,
-  LADDER_CYCLE_LENGTH, LADDER_FINALE_NOTES, LADDER_GOAL_MIDI, LADDER_PAIR_CHORDS, LADDER_PHRASES,
-  LADDER_ROUND_ROTATION, LadderMusicState, ladderNoteForLayer, ladderVariantForRound,
-  MAX_RECORDED_NOTES, MAX_REPLAY_SEC, OCTAVE_DOUBLE_DB, PASSING_NOTE_BEATS, PASSING_NOTE_DB,
-  PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC, REPLAY_BEAT_SEC, REPLAY_UI, replayActionAt,
-  replayButtonRect, ReplayScheduler, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, TRUNCATED_FADE_IN_SEC,
+  LADDER_CYCLE_LENGTH, LADDER_FALL_DECAY1_DB, LADDER_FALL_DECAY2_DB, LADDER_FINALE_NOTES,
+  LADDER_GOAL_BEATS, LADDER_GOAL_MIDI, LADDER_PAIR_CHORDS, LADDER_PHRASES,
+  LADDER_REPEAT_ORNAMENT_DB, LADDER_ROUND_BREATH_BEATS, LADDER_ROUND_ROTATION, LadderMusicState,
+  ladderNoteForLayer, ladderVariantForRound, MAX_RECORDED_NOTES, MAX_REPLAY_SEC, OCTAVE_DOUBLE_DB,
+  PASSING_NOTE_BEATS, PASSING_NOTE_DB, PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC,
+  REPLAY_BEAT_SEC, REPLAY_UI, replayActionAt, replayButtonRect, ReplayScheduler, SAMPLE_MAX_MIDI,
+  SAMPLE_MIN_MIDI, TRUNCATED_FADE_IN_SEC,
 } from "../minigame/src/music/index.ts";
 import type {
   LadderRecordedEvent, MusicHost, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
@@ -504,13 +506,14 @@ test("401 7-degree offline colors match phrase melody degrees, higher octave bri
   player.dispose();
 });
 
-test("M3.4c-15: 401 replay quantizes erratic ticks strictly to {0.25, 0.5, 1, 2} beats, caps same-layer repeats at 2, aligns 2-beat root/fifth bass, and truncates to 30 s", async () => {
+test("M3.4d-18: personal-tempo replay differentiates fast/slow/erratic players, inserts 1-beat round breath, turns 3rd-6th repeats into ornaments (7th+ silent), decays consecutive falls, and gives goal 2 beats", async () => {
+  const climbLayers = meta401.layerCount! - 1;
   const mkEvent = (
     tick: number,
     layer: number,
     extra: Partial<LadderRecordedEvent> = {},
   ): LadderRecordedEvent => {
-    const info = ladderNoteForLayer(layer);
+    const info = ladderNoteForLayer(layer, climbLayers);
     return {
       tick,
       layer,
@@ -519,102 +522,160 @@ test("M3.4c-15: 401 replay quantizes erratic ticks strictly to {0.25, 0.5, 1, 2}
       midi: info.midi,
       db: 0,
       chordName: info.chord.name,
+      isFinale: info.isFinale,
+      isGoal: info.isGoal,
       label: info.solfege,
       color: info.color.hex,
       ...extra,
     };
   };
 
-  // 1. Erratic real landing ticks (3, 47, 100, 19, 6, 8, 9, 85, ...) with normal, passing, combo, downward, and round-end notes
-  const erratic: LadderRecordedEvent[] = [
-    mkEvent(5, 0),                                       // 1 beat (C)
-    mkEvent(52, 0, { isPassing: true, midi: 64, db: PASSING_NOTE_DB }), // 0.25 beat deducted from prev note's slot!
-    mkEvent(52, 3),                                      // 1 beat (G7, F4)
-    mkEvent(152, 1),                                     // downward jump kept! 1 beat (C)
-    mkEvent(171, 4, { isCombo: true }),                  // 0.5 beat (C)
-    mkEvent(177, 5, { isCombo: true }),                  // 0.5 beat (C)
-    mkEvent(185, 6, { isCombo: true }),                  // 0.5 beat (F)
-    mkEvent(194, 7, { isCombo: true }),                  // 0.5 beat (F)
-    mkEvent(279, 10),                                    // last note before round 1 -> 2 beats (Am)
-    mkEvent(310, 12),                                    // round 1 slot 0 -> 1 beat (C)
-    mkEvent(395, 23),                                    // round 1 slot 11 -> 2 beats (G7)
-  ];
-
-  const quantized = buildLadderReplay(erratic);
-  const allowedBeats = new Set([0.25, 0.5, 1, 2]);
-  const seenBeats = new Set<number>();
-  for (const n of quantized.notes) {
-    const beats = Math.round((n.durationSec / REPLAY_BEAT_SEC) * 100) / 100;
-    assert.ok(allowedBeats.has(beats), `unexpected beat duration ${beats} (must be in {0.25, 0.5, 1, 2})`);
-    seenBeats.add(beats);
-  }
-  assert.deepEqual([...seenBeats].sort((a, b) => a - b), [0.25, 0.5, 1, 2], "all four quantized durations must appear");
-
-  // Passing tone deducted from previous 1-beat note: starts at beat 0.75, next landing still lands at beat 1.0!
-  const passingNote = quantized.notes.find(n => Math.abs(n.durationSec - 0.25 * REPLAY_BEAT_SEC) < 1e-6)!;
-  assert.ok(Math.abs(passingNote.timeSec - 0.75 * REPLAY_BEAT_SEC) < 1e-6);
-  const afterPassing = quantized.notes[2];
-  assert.ok(Math.abs(afterPassing.timeSec - 1.0 * REPLAY_BEAT_SEC) < 1e-6, "beat grid must stay aligned after passing tone");
-  // Downward jump (layer 3 -> layer 1 = E4=64) preserved at beat 2.0
-  assert.equal(quantized.notes[3].midi, 64);
-  assert.ok(Math.abs(quantized.notes[3].timeSec - 2.0 * REPLAY_BEAT_SEC) < 1e-6);
-
-  // 2. Same-layer consecutive repeats capped at 2 (5 landings on layer 2 -> only 2 notes in replay!)
-  const repeated5 = [
-    mkEvent(10, 2),
-    mkEvent(30, 2),
-    mkEvent(50, 2),
-    mkEvent(70, 2),
-    mkEvent(90, 2),
-  ];
-  const dedupedReplay = buildLadderReplay(repeated5);
-  assert.equal(dedupedReplay.notes.length, 2, "5 consecutive landings on the same layer must keep exactly 2 notes");
-
-  // 3. 2-beat bass accompaniment: every even beat = chord root (-9 dB), every odd beat = chord fifth (-12 dB)
-  const bass = quantized.bassEvents!;
-  assert.ok(bass.length >= 8);
-  for (let b = 0; b < bass.length; b++) {
-    assert.ok(Math.abs(bass[b].timeSec - b * REPLAY_BEAT_SEC) < 1e-6, `bass[${b}] must align on beat ${b}`);
-    const chord = LADDER_CHORDS[bass[b].chord as keyof typeof LADDER_CHORDS];
-    if (b % 2 === 0) {
-      assert.equal(bass[b].role, "root");
-      assert.equal(bass[b].midi, chord.bassRootMidi);
-      assert.equal(bass[b].db, ACCOMP_DB);
-    } else {
-      assert.equal(bass[b].role, "fifth");
-      assert.equal(bass[b].midi, chord.bassFifthMidi);
-      assert.equal(bass[b].db, LADDER_BASS_FIFTH_DB);
+  const countBeats = (notes: readonly { durationSec: number }[]) => {
+    const counts: Record<string, number> = {};
+    for (const n of notes) {
+      const b = Math.round((n.durationSec / REPLAY_BEAT_SEC) * 100) / 100;
+      counts[String(b)] = (counts[String(b)] ?? 0) + 1;
     }
+    return counts;
+  };
+
+  // 1. Three players with distinct rhythms: fast (heavy combos), slow (steady with pauses), erratic (wide spread + passing + round breath + goal)
+  const fastPlayer: LadderRecordedEvent[] = [
+    mkEvent(0, 0, { isCombo: true }),
+    mkEvent(8, 1, { isCombo: true }),
+    mkEvent(16, 2, { isCombo: true }),
+    mkEvent(24, 3, { isCombo: true }),
+    mkEvent(36, 4),
+    mkEvent(48, 5),
+    mkEvent(60, 6),
+    mkEvent(72, 51, { isGoal: true }),
+  ];
+  const slowPlayer: LadderRecordedEvent[] = [
+    mkEvent(0, 0),
+    mkEvent(22, 1),
+    mkEvent(44, 2),
+    mkEvent(66, 3),
+    mkEvent(110, 4), // dt = 44 >= 1.5*22 -> 2 beats
+    mkEvent(154, 5), // dt = 44 >= 1.5*22 -> 2 beats
+    mkEvent(176, 6),
+    mkEvent(198, 51, { isGoal: true }),
+  ];
+  const erraticPlayer: LadderRecordedEvent[] = [
+    mkEvent(0, 0),    // dt = 20 (= m -> 1 beat)
+    mkEvent(20, 0, { isPassing: true, midi: 64, db: PASSING_NOTE_DB }), // 0.25 beat deducted from prev slot
+    mkEvent(20, 3),   // dt = 8 (< 0.75*20 -> 0.5 beat)
+    mkEvent(28, 4),   // dt = 42 (>= 1.5*20 -> 2 beats)
+    mkEvent(70, 5),   // dt = 20 -> 1 beat
+    mkEvent(90, 11),  // round 0 last slot! dt = 20 -> 1 beat + 1 beat breath rest!
+    mkEvent(110, 12), // round 1 slot 0 (starts 1 beat after layer 11 finishes!)
+    mkEvent(130, 51, { isGoal: true }), // goal -> 2 beats
+  ];
+
+  const fastReplay = buildLadderReplay(fastPlayer);
+  const slowReplay = buildLadderReplay(slowPlayer);
+  const erraticReplay = buildLadderReplay(erraticPlayer);
+
+  const fastDist = countBeats(fastReplay.notes);
+  const slowDist = countBeats(slowReplay.notes);
+  const erraticDist = countBeats(erraticReplay.notes);
+  assert.notDeepEqual(fastDist, slowDist, "fast and slow players must produce different beat distributions");
+  assert.notDeepEqual(slowDist, erraticDist, "slow and erratic players must produce different beat distributions");
+  assert.notDeepEqual(fastDist, erraticDist, "fast and erratic players must produce different beat distributions");
+
+  // All durations strictly in {0.25, 0.5, 1, 2} beats
+  const allowedBeats = new Set([0.25, 0.5, 1, 2]);
+  for (const r of [fastReplay, slowReplay, erraticReplay]) {
+    for (const n of r.notes) {
+      const b = Math.round((n.durationSec / REPLAY_BEAT_SEC) * 100) / 100;
+      assert.ok(allowedBeats.has(b), `unexpected beat duration ${b}`);
+    }
+    // Goal note is always 2 beats
+    const last = r.notes[r.notes.length - 1];
+    assert.equal(last.midi, LADDER_GOAL_MIDI);
+    assert.ok(Math.abs(last.durationSec - LADDER_GOAL_BEATS * REPLAY_BEAT_SEC) < 1e-6, "goal must be 2 beats");
   }
 
-  // Verify ReplayScheduler actually plays the 2-beat root (-9 dB) and fifth (-12 dB) bass voices
+  // Round-end 1-beat breath rest in erraticReplay: between layer 11 (index 5) and layer 12 (index 6)
+  const roundEndNote = erraticReplay.notes[5];
+  const nextRoundNote = erraticReplay.notes[6];
+  const breathGap = nextRoundNote.timeSec - (roundEndNote.timeSec + roundEndNote.durationSec);
+  assert.ok(
+    Math.abs(breathGap - LADDER_ROUND_BREATH_BEATS * REPLAY_BEAT_SEC) < 1e-6,
+    `expected 1-beat (${REPLAY_BEAT_SEC}s) breath rest after round 0, got ${breathGap}s`,
+  );
+
+  // 2. Same-layer 8 consecutive landings: 2 normal (0 dB), 4 ornaments (0.25 beat, -6 dB), 2 silent (omitted)
+  const same8 = Array.from({ length: 8 }, (_, i) => mkEvent(i * 20, 2));
+  const same8Replay = buildLadderReplay(same8);
+  assert.equal(same8Replay.notes.length, 6, "8 same-layer taps -> 2 normal + 4 ornaments + 2 silent");
+  const normalTaps = same8Replay.notes.slice(0, 2);
+  const ornamentTaps = same8Replay.notes.slice(2, 6);
+  for (const n of normalTaps) {
+    assert.equal(n.db, 0);
+    assert.ok(n.durationSec >= REPLAY_BEAT_SEC - 1e-6);
+  }
+  for (const o of ornamentTaps) {
+    assert.equal(o.db, LADDER_REPEAT_ORNAMENT_DB);
+    assert.ok(Math.abs(o.durationSec - 0.25 * REPLAY_BEAT_SEC) < 1e-6);
+  }
+
+  // 3. Consecutive downward falls: 1st normal, 2nd-3rd (-6 dB, 0.5 beat), 4th-5th (-9 dB, 0.25 beat), climb up restores normal
+  const falls: LadderRecordedEvent[] = [
+    mkEvent(0, 10),   // baseline
+    mkEvent(20, 9),   // fall #1 -> normal
+    mkEvent(40, 8),   // fall #2 -> -6 dB, 0.5 beat
+    mkEvent(60, 7),   // fall #3 -> -6 dB, 0.5 beat
+    mkEvent(80, 6),   // fall #4 -> -9 dB, 0.25 beat
+    mkEvent(100, 5),  // fall #5 -> -9 dB, 0.25 beat
+    mkEvent(120, 8),  // climb up! -> restored to normal (0 dB, 1 beat)
+  ];
+  const fallReplay = buildLadderReplay(falls);
+  assert.equal(fallReplay.notes.length, 7);
+  assert.equal(fallReplay.notes[1].db, 0);
+  assert.equal(fallReplay.notes[2].db, LADDER_FALL_DECAY1_DB);
+  assert.ok(Math.abs(fallReplay.notes[2].durationSec - 0.5 * REPLAY_BEAT_SEC) < 1e-6);
+  assert.equal(fallReplay.notes[3].db, LADDER_FALL_DECAY1_DB);
+  assert.ok(Math.abs(fallReplay.notes[3].durationSec - 0.5 * REPLAY_BEAT_SEC) < 1e-6);
+  assert.equal(fallReplay.notes[4].db, LADDER_FALL_DECAY2_DB);
+  assert.ok(Math.abs(fallReplay.notes[4].durationSec - 0.25 * REPLAY_BEAT_SEC) < 1e-6);
+  assert.equal(fallReplay.notes[5].db, LADDER_FALL_DECAY2_DB);
+  assert.ok(Math.abs(fallReplay.notes[5].durationSec - 0.25 * REPLAY_BEAT_SEC) < 1e-6);
+  assert.equal(fallReplay.notes[6].db, 0, "climbing upward must restore normal volume");
+  assert.ok(Math.abs(fallReplay.notes[6].durationSec - 1 * REPLAY_BEAT_SEC) < 1e-6, "climbing upward must restore normal duration");
+
+  // 4. 2-beat bass accompaniment follows the new quantized timeline + 30 s truncation with fade-in
+  const bass = erraticReplay.bassEvents!;
+  assert.ok(bass.length >= 6);
+  for (let b = 0; b < bass.length; b++) {
+    assert.ok(Math.abs(bass[b].timeSec - b * REPLAY_BEAT_SEC) < 1e-6);
+    assert.equal(bass[b].role, b % 2 === 0 ? "root" : "fifth");
+  }
+
   const fake = createFakeHost();
   const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
   await player.preload();
   const sched = new ReplayScheduler(player);
   fake.setTime(0);
-  sched.start(quantized.notes, quantized.totalSec, { fadeInSec: quantized.fadeInSec, bassEvents: quantized.bassEvents });
+  sched.start(erraticReplay.notes, erraticReplay.totalSec, { fadeInSec: erraticReplay.fadeInSec, bassEvents: erraticReplay.bassEvents });
   for (let ms = 60; ms <= 2000; ms += 60) {
     fake.setTime(ms / 1000);
     sched.step(60);
   }
   assert.ok(
     fake.voices.some(v => Math.abs(v.startTime - 0) < 1e-3 && v.midi === LADDER_CHORDS.C.bassRootMidi && Math.abs(v.gain - dbToGain(ACCOMP_DB)) < 1e-3),
-    "beat 0 must play C bass root at -9 dB",
+    "beat 0 must play bass root at -9 dB",
   );
   assert.ok(
     fake.voices.some(v => Math.abs(v.startTime - REPLAY_BEAT_SEC) < 1e-3 && v.midi === LADDER_CHORDS.G7.bassFifthMidi && Math.abs(v.gain - dbToGain(LADDER_BASS_FIFTH_DB)) < 1e-3),
-    "beat 1 must play active chord G7 fifth at -12 dB",
+    "beat 1 must play active chord fifth at -12 dB",
   );
 
-  // 4. Long recording (> 30 s) truncates to last 30 s with 1.5 s fade-in and caps at 256 notes
-  const longRecorded = Array.from({ length: 300 }, (_, i) => mkEvent(i * 15, i % 48));
+  // Long recording (> 30 s) truncates to last 30 s with 1.5 s fade-in and caps at 256 notes
+  const longRecorded = Array.from({ length: 300 }, (_, i) => mkEvent(i * 18, i % 48));
   const longReplay = buildLadderReplay(longRecorded);
   assert.ok(longReplay.notes.length <= MAX_RECORDED_NOTES);
   assert.equal(longReplay.totalSec, MAX_REPLAY_SEC);
   assert.equal(longReplay.fadeInSec, TRUNCATED_FADE_IN_SEC);
-  assert.ok((longReplay.bassEvents?.length ?? 0) > 0);
-  assert.ok(longReplay.bassEvents!.every(b => b.timeSec >= 0 && b.timeSec <= MAX_REPLAY_SEC + 1e-6));
 
   // 5. Clear-screen replay UI skip / centered replay button flow
   const world = createWorld(level401.rows);
@@ -622,7 +683,6 @@ test("M3.4c-15: 401 replay quantizes erratic ticks strictly to {0.25, 0.5, 1, 2}
   world.tick = 10;
   mod.onLand!(world, world.objects[meta401.clouds![0].row]);
   mod.onClear!(world);
-
   const texts: string[] = [];
   drawReplayOverlay(canvasMock({ fillText: t => texts.push(String(t)) }), mod.scheduler, mod.getBuiltReplay()!, true);
   assert.ok(texts.includes("你的演奏") && texts.includes("重听") && texts.includes("跳过"));

@@ -29,12 +29,18 @@ __export(index_exports, {
   LADDER_COMBO_MAX_TICKS: () => LADDER_COMBO_MAX_TICKS,
   LADDER_COMBO_MIN_STREAK: () => LADDER_COMBO_MIN_STREAK,
   LADDER_CYCLE_LENGTH: () => LADDER_CYCLE_LENGTH,
+  LADDER_FALL_DECAY1_DB: () => LADDER_FALL_DECAY1_DB,
+  LADDER_FALL_DECAY2_DB: () => LADDER_FALL_DECAY2_DB,
   LADDER_FINALE_NOTES: () => LADDER_FINALE_NOTES,
+  LADDER_GOAL_BEATS: () => LADDER_GOAL_BEATS,
   LADDER_GOAL_MIDI: () => LADDER_GOAL_MIDI,
   LADDER_LAYER_MERGE_Y: () => LADDER_LAYER_MERGE_Y,
-  LADDER_MAX_SAME_LAYER_REPEAT: () => LADDER_MAX_SAME_LAYER_REPEAT,
   LADDER_PAIR_CHORDS: () => LADDER_PAIR_CHORDS,
   LADDER_PHRASES: () => LADDER_PHRASES,
+  LADDER_REPEAT_NORMAL_MAX: () => LADDER_REPEAT_NORMAL_MAX,
+  LADDER_REPEAT_ORNAMENT_DB: () => LADDER_REPEAT_ORNAMENT_DB,
+  LADDER_REPEAT_ORNAMENT_MAX: () => LADDER_REPEAT_ORNAMENT_MAX,
+  LADDER_ROUND_BREATH_BEATS: () => LADDER_ROUND_BREATH_BEATS,
   LADDER_ROUND_ROTATION: () => LADDER_ROUND_ROTATION,
   LadderMusicState: () => LadderMusicState,
   NEUTRAL_CLOUD_COLOR: () => NEUTRAL_CLOUD_COLOR,
@@ -60,6 +66,7 @@ __export(index_exports, {
   cMajorSolfege: () => cMajorSolfege,
   colorForLadderNote: () => colorForLadderNote,
   colorForSongNote: () => colorForSongNote,
+  computeMedian: () => computeMedian,
   computePassingToneMidi: () => computePassingToneMidi,
   createLadderPlayMod: () => createLadderPlayMod,
   createSongPlayMod: () => createSongPlayMod,
@@ -77,6 +84,7 @@ __export(index_exports, {
   parseChordVoicing: () => parseChordVoicing,
   pickAvoidanceChordTone: () => pickAvoidanceChordTone,
   pickRepeatChordTone: () => pickRepeatChordTone,
+  quantizeOrdinaryBeats: () => quantizeOrdinaryBeats,
   replaceLandingJump: () => replaceLandingJump,
   resolveChordVoicing: () => resolveChordVoicing,
   resolveSample: () => resolveSample,
@@ -857,7 +865,13 @@ var LADDER_CYCLE_LENGTH = 12;
 var LADDER_LAYER_MERGE_Y = 12;
 var LADDER_COMBO_MAX_TICKS = 10;
 var LADDER_COMBO_MIN_STREAK = 3;
-var LADDER_MAX_SAME_LAYER_REPEAT = 2;
+var LADDER_REPEAT_NORMAL_MAX = 2;
+var LADDER_REPEAT_ORNAMENT_MAX = 6;
+var LADDER_REPEAT_ORNAMENT_DB = -6;
+var LADDER_FALL_DECAY1_DB = -6;
+var LADDER_FALL_DECAY2_DB = -9;
+var LADDER_ROUND_BREATH_BEATS = 1;
+var LADDER_GOAL_BEATS = 2;
 var LADDER_BASS_FIFTH_DB = -12;
 var PASSING_NOTE_MIN_SEMITONES = 5;
 var PASSING_NOTE_BEATS = 0.25;
@@ -1092,37 +1106,25 @@ var LadderMusicState = class {
     };
   }
 };
+function computeMedian(values) {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+function quantizeOrdinaryBeats(dtTicks, medianTicks) {
+  if (dtTicks < 0.75 * medianTicks) return 0.5;
+  if (dtTicks < 1.5 * medianTicks) return 1;
+  return 2;
+}
 function buildLadderReplay(recorded) {
-  var _a, _b, _c, _d, _e, _f;
-  const deduped = [];
-  let lastLayer = null;
-  let sameLayerRun = 0;
-  for (let i = 0; i < recorded.length; i++) {
-    const ev = recorded[i];
-    if (ev.isPassing) {
-      const next = recorded[i + 1];
-      if (!next || next.isPassing || next.layer === lastLayer && sameLayerRun >= LADDER_MAX_SAME_LAYER_REPEAT) {
-        continue;
-      }
-      deduped.push(ev);
-      continue;
-    }
-    if (ev.layer === lastLayer) {
-      sameLayerRun++;
-      if (sameLayerRun > LADDER_MAX_SAME_LAYER_REPEAT) continue;
-    } else {
-      lastLayer = ev.layer;
-      sameLayerRun = 1;
-    }
-    deduped.push(ev);
-  }
-  const capped = deduped.length > MAX_RECORDED_NOTES ? deduped.slice(deduped.length - MAX_RECORDED_NOTES) : deduped;
-  if (capped.length === 0) {
+  var _a, _b, _c, _d, _e, _f, _g, _h;
+  if (recorded.length === 0) {
     const rootChord = LADDER_CHORDS.C;
     return {
       notes: [{
         timeSec: 0,
-        durationSec: 2 * REPLAY_BEAT_SEC,
+        durationSec: LADDER_GOAL_BEATS * REPLAY_BEAT_SEC,
         midi: LADDER_GOAL_MIDI,
         db: 0,
         hit: true,
@@ -1133,22 +1135,102 @@ function buildLadderReplay(recorded) {
         { timeSec: 0, midi: rootChord.bassRootMidi, db: ACCOMP_DB, role: "root", chord: "C" },
         { timeSec: REPLAY_BEAT_SEC, midi: rootChord.bassFifthMidi, db: LADDER_BASS_FIFTH_DB, role: "fifth", chord: "C" }
       ],
-      totalSec: 2 * REPLAY_BEAT_SEC,
+      totalSec: LADDER_GOAL_BEATS * REPLAY_BEAT_SEC,
       fadeInSec: 0,
       title: "\u4F60\u7684\u6F14\u594F"
     };
   }
-  const nextLandingAfter = (idx) => {
-    for (let j = idx + 1; j < capped.length; j++) {
-      if (!capped[j].isPassing) return capped[j];
+  const landingIndices = [];
+  for (let i = 0; i < recorded.length; i++) {
+    if (!recorded[i].isPassing) landingIndices.push(i);
+  }
+  const landingDtByIndex = /* @__PURE__ */ new Map();
+  const ordinaryIntervals = [];
+  for (let k = 0; k < landingIndices.length - 1; k++) {
+    const curIdx = landingIndices[k];
+    const nextIdx = landingIndices[k + 1];
+    const cur = recorded[curIdx];
+    const next = recorded[nextIdx];
+    const dt = Math.max(1, next.tick - cur.tick);
+    landingDtByIndex.set(curIdx, dt);
+    if (!cur.isCombo && !cur.isFlyover && !cur.isPassing) {
+      ordinaryIntervals.push(dt);
     }
-    return null;
-  };
+  }
+  const medianTicks = (_a = computeMedian(ordinaryIntervals)) != null ? _a : 15;
+  const prepared = [];
+  let lastLandingLayer = null;
+  let sameLayerRun = 0;
+  let fallStreak = 0;
+  const classifiedByIndex = /* @__PURE__ */ new Map();
+  const soundingLandings = [];
+  for (const idx of landingIndices) {
+    const ev = recorded[idx];
+    if (lastLandingLayer === null) {
+      sameLayerRun = 1;
+      fallStreak = 0;
+    } else if (ev.layer === lastLandingLayer) {
+      sameLayerRun++;
+    } else if (ev.layer < lastLandingLayer) {
+      sameLayerRun = 1;
+      fallStreak++;
+    } else {
+      sameLayerRun = 1;
+      fallStreak = 0;
+    }
+    lastLandingLayer = ev.layer;
+    if (sameLayerRun > LADDER_REPEAT_ORNAMENT_MAX) {
+      classifiedByIndex.set(idx, { index: idx, ev, beats: 0, db: ev.db, silent: true });
+      continue;
+    }
+    let beats;
+    let db = ev.db;
+    if (ev.isGoal) {
+      beats = LADDER_GOAL_BEATS;
+    } else if (sameLayerRun > LADDER_REPEAT_NORMAL_MAX) {
+      beats = 0.25;
+      db = ev.db + LADDER_REPEAT_ORNAMENT_DB;
+    } else if (fallStreak >= 4) {
+      beats = 0.25;
+      db = ev.db + LADDER_FALL_DECAY2_DB;
+    } else if (fallStreak >= 2) {
+      beats = 0.5;
+      db = ev.db + LADDER_FALL_DECAY1_DB;
+    } else if (ev.isCombo || ev.isFlyover) {
+      beats = 0.5;
+    } else {
+      const dt = landingDtByIndex.get(idx);
+      beats = dt !== void 0 ? quantizeOrdinaryBeats(dt, medianTicks) : 1;
+    }
+    const item = { index: idx, ev, beats, db, silent: false };
+    classifiedByIndex.set(idx, item);
+    soundingLandings.push(item);
+  }
+  const nextSoundingByIndex = /* @__PURE__ */ new Map();
+  for (let k = 0; k < soundingLandings.length; k++) {
+    nextSoundingByIndex.set(soundingLandings[k].index, (_b = soundingLandings[k + 1]) != null ? _b : null);
+  }
+  for (let i = 0; i < recorded.length; i++) {
+    const ev = recorded[i];
+    if (ev.isPassing) {
+      const nextLanding = classifiedByIndex.get(i + 1);
+      if (!nextLanding || nextLanding.silent) continue;
+      prepared.push({ ev, beats: PASSING_NOTE_BEATS, db: ev.db, addBreathAfter: false });
+      continue;
+    }
+    const cls = classifiedByIndex.get(i);
+    if (!cls || cls.silent) continue;
+    const nextSound = (_c = nextSoundingByIndex.get(i)) != null ? _c : null;
+    const sameLayerFollows = nextSound !== null && nextSound.ev.layer === ev.layer;
+    const addBreathAfter = !ev.isGoal && !ev.isFinale && nextSound !== null && !sameLayerFollows && (ev.slot === LADDER_CYCLE_LENGTH - 1 || nextSound.ev.round > ev.round || Boolean(nextSound.ev.isFinale));
+    prepared.push({ ev, beats: cls.beats, db: cls.db, addBreathAfter });
+  }
+  const capped = prepared.length > MAX_RECORDED_NOTES ? prepared.slice(prepared.length - MAX_RECORDED_NOTES) : prepared;
   const rawNotes = [];
   const chordTimeline = [];
   let cursorBeat = 0;
-  for (let i = 0; i < capped.length; i++) {
-    const ev = capped[i];
+  for (const item of capped) {
+    const { ev, beats, db, addBreathAfter } = item;
     if (ev.isPassing) {
       const startBeat = rawNotes.length > 0 ? Math.max(0, cursorBeat - PASSING_NOTE_BEATS) : cursorBeat;
       if (rawNotes.length === 0) cursorBeat += PASSING_NOTE_BEATS;
@@ -1156,28 +1238,27 @@ function buildLadderReplay(recorded) {
         timeSec: startBeat * REPLAY_BEAT_SEC,
         durationSec: PASSING_NOTE_BEATS * REPLAY_BEAT_SEC,
         midi: ev.midi,
-        db: ev.db,
+        db,
         hit: true,
-        label: (_a = ev.label) != null ? _a : cMajorSolfege(ev.midi),
-        color: (_b = ev.color) != null ? _b : colorForLadderNote(ev.midi).hex
+        label: (_d = ev.label) != null ? _d : cMajorSolfege(ev.midi),
+        color: (_e = ev.color) != null ? _e : colorForLadderNote(ev.midi).hex
       });
       continue;
     }
-    const nextLanding = nextLandingAfter(i);
-    const sameLayerFollows = nextLanding !== null && nextLanding.layer === ev.layer;
-    const isRoundEnd = Boolean(ev.isGoal) || !sameLayerFollows && (ev.slot === LADDER_CYCLE_LENGTH - 1 || nextLanding !== null && nextLanding.round > ev.round);
-    const beats = isRoundEnd ? 2 : ev.isCombo ? 0.5 : 1;
-    chordTimeline.push({ beat: cursorBeat, chordName: ev.chordName });
+    chordTimeline.push({ beat: cursorBeat, chordName: ev.chordName, round: ev.round, isFinale: Boolean(ev.isFinale || ev.isGoal) });
     rawNotes.push({
       timeSec: cursorBeat * REPLAY_BEAT_SEC,
       durationSec: beats * REPLAY_BEAT_SEC,
       midi: ev.midi,
-      db: ev.db,
+      db,
       hit: true,
-      label: (_c = ev.label) != null ? _c : cMajorSolfege(ev.midi),
-      color: (_d = ev.color) != null ? _d : colorForLadderNote(ev.midi).hex
+      label: (_f = ev.label) != null ? _f : cMajorSolfege(ev.midi),
+      color: (_g = ev.color) != null ? _g : colorForLadderNote(ev.midi).hex
     });
     cursorBeat += beats;
+    if (addBreathAfter) {
+      cursorBeat += LADDER_ROUND_BREATH_BEATS;
+    }
   }
   rawNotes.sort((a, b) => a.timeSec - b.timeSec);
   const rawBass = [];
@@ -1187,8 +1268,8 @@ function buildLadderReplay(recorded) {
     while (chordIdx + 1 < chordTimeline.length && chordTimeline[chordIdx + 1].beat <= beat + 1e-6) {
       chordIdx++;
     }
-    const activeChordName = (_f = (_e = chordTimeline[chordIdx]) == null ? void 0 : _e.chordName) != null ? _f : "C";
-    const chord = LADDER_CHORDS[activeChordName];
+    const active = chordTimeline[chordIdx];
+    const chord = LADDER_CHORDS[(_h = active == null ? void 0 : active.chordName) != null ? _h : "C"];
     const isRootBeat = beat % 2 === 0;
     rawBass.push({
       timeSec: beat * REPLAY_BEAT_SEC,
@@ -1738,7 +1819,8 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
         midi: outcome.midi,
         db: outcome.melodyDb,
         chordName: outcome.chord.name,
-        isCombo: true,
+        isFlyover: true,
+        isFinale: layer >= goalLayer - 3 && layer < goalLayer,
         label: outcome.solfege,
         color: outcome.color.hex
       });
@@ -1754,6 +1836,7 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
       db: outcome.melodyDb,
       chordName: outcome.chord.name,
       isCombo: false,
+      isFinale: !isGoal && layer >= goalLayer - 3 && layer < goalLayer,
       isGoal,
       label: outcome.solfege,
       color: outcome.color.hex
