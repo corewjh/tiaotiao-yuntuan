@@ -120,7 +120,13 @@ for (const envVersion of ["release", "trial", "develop"] as const) {
     let tap!: (event: TouchEvent) => void;
     let render!: (now: number) => void;
     let now = 0;
-    const ctx = canvasMock({ fillText: line => labels.push(line) });
+    const ctx = canvasMock({
+      fillText: line => labels.push(line),
+      getImageData: (_x: number, _y: number, w: number, h: number) => ({
+        data: new Uint8ClampedArray(w * h * 4), width: w, height: h, colorSpace: "srgb" as const,
+      }),
+      putImageData() {},
+    });
     for (const k of Object.keys(mockWx)) delete mockWx[k];
     Object.assign(mockWx, {
       createCanvas: () => ({ getContext: () => ctx }),

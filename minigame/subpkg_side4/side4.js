@@ -24,11 +24,14 @@ __export(index_exports, {
   ACCOMP_DB: () => ACCOMP_DB,
   CloudMusicPlayer: () => CloudMusicPlayer,
   FALLBACK_POOL_SIZE: () => FALLBACK_POOL_SIZE,
+  FIRST_NOTE_TARGET_MIDI: () => FIRST_NOTE_TARGET_MIDI,
   FREE_BAND_HEIGHT: () => FREE_BAND_HEIGHT,
+  FREE_CHORD_COLORS: () => FREE_CHORD_COLORS,
   FREE_PROGRESSION: () => FREE_PROGRESSION,
-  GOAL_TONIC_MIDI: () => GOAL_TONIC_MIDI,
+  MAX_SAME_BAND_SEMITONES: () => MAX_SAME_BAND_SEMITONES,
   NEUTRAL_CLOUD_COLOR: () => NEUTRAL_CLOUD_COLOR,
   OCTAVE_DOUBLE_DB: () => OCTAVE_DOUBLE_DB,
+  RelativeFreePitcher: () => RelativeFreePitcher,
   ReplayScheduler: () => ReplayScheduler,
   SAMPLE_DIR: () => SAMPLE_DIR,
   SAMPLE_MAX_MIDI: () => SAMPLE_MAX_MIDI,
@@ -37,19 +40,25 @@ __export(index_exports, {
   SKIPPED_REPLAY_DB: () => SKIPPED_REPLAY_DB,
   SONG_CHORDS: () => SONG_CHORDS,
   SONG_SKIP_THRESHOLD: () => SONG_SKIP_THRESHOLD,
-  assignFreeCloudPitches: () => assignFreeCloudPitches,
+  SPRING_FLYOVER_STAGGER_SEC: () => SPRING_FLYOVER_STAGGER_SEC,
+  arpeggioFromPitch: () => arpeggioFromPitch,
   attach: () => attach,
+  bandIndexForY: () => bandIndexForY,
+  bandLadder: () => bandLadder,
   bossClass: () => bossClass,
   buildFreeReplay: () => buildFreeReplay,
   buildSongReplay: () => buildSongReplay,
-  cloudArpeggio: () => cloudArpeggio,
+  cMajorSolfege: () => cMajorSolfege,
+  chordBandColor: () => chordBandColor,
+  chordForBand: () => chordForBand,
   colorForSongNote: () => colorForSongNote,
   createFreePlayMod: () => createFreePlayMod,
   createSongPlayMod: () => createSongPlayMod,
   createWxMusicHost: () => createWxMusicHost,
   dbToGain: () => dbToGain,
   dispose: () => dispose,
-  extractCloudPoints: () => extractCloudPoints,
+  extractLevelVerticalBounds: () => extractLevelVerticalBounds,
+  goalTonicMidi: () => goalTonicMidi,
   isThickenedBand: () => isThickenedBand,
   loadSongScore: () => loadSongScore,
   midiToName: () => midiToName,
@@ -429,6 +438,8 @@ var ReplayScheduler = class {
 // minigame/src/music/harmony.ts
 var FREE_BAND_HEIGHT = 320;
 var THICKEN_EVERY_BANDS = 3;
+var FIRST_NOTE_TARGET_MIDI = 64;
+var MAX_SAME_BAND_SEMITONES = 7;
 var FREE_PROGRESSION = [
   { name: "C", rootPc: 0, chordPcs: [0, 4, 7], neighborPcs: [2, 9], voicing: [48, 60, 64, 67] },
   { name: "G", rootPc: 7, chordPcs: [7, 11, 2], neighborPcs: [0, 4, 9], voicing: [55, 59, 62, 67] },
@@ -443,15 +454,39 @@ var SECTION_RANGES = [
   [67, 84]
   // Section 2: G4 - C6
 ];
-var GOAL_TONIC_MIDI = 84;
-function mulberry32(seed) {
-  let state = (seed | 0) >>> 0;
-  return () => {
-    state = state + 1831565813 >>> 0;
-    let t = Math.imul(state ^ state >>> 15, 1 | state);
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
+function makeBandColor(r, g, b) {
+  const rr = Math.min(255, Math.round(r));
+  const gg = Math.min(255, Math.round(g));
+  const bb = Math.min(255, Math.round(b));
+  const hex = `#${[rr, gg, bb].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+  return { rgb: [rr, gg, bb], hex, luminance: 0.2126 * rr + 0.7152 * gg + 0.0722 * bb };
+}
+var FREE_CHORD_COLORS = {
+  C: { normal: makeBandColor(232, 222, 204), thickened: makeBandColor(255, 245, 226) },
+  // warm white
+  G: { normal: makeBandColor(186, 212, 236), thickened: makeBandColor(206, 234, 255) },
+  // light blue
+  Am: { normal: makeBandColor(210, 194, 232), thickened: makeBandColor(232, 215, 254) },
+  // light purple
+  F: { normal: makeBandColor(188, 226, 200), thickened: makeBandColor(208, 248, 221) }
+  // light green
+};
+function chordBandColor(chordName, thickened) {
+  return thickened ? FREE_CHORD_COLORS[chordName].thickened : FREE_CHORD_COLORS[chordName].normal;
+}
+var PC_TO_C_SOLFEGE = {
+  0: "do",
+  2: "re",
+  4: "mi",
+  5: "fa",
+  7: "sol",
+  9: "la",
+  11: "si"
+};
+function cMajorSolfege(midi) {
+  var _a;
+  const pc = (Math.round(midi) % 12 + 12) % 12;
+  return (_a = PC_TO_C_SOLFEGE[pc]) != null ? _a : "do";
 }
 function bandIndexForY(y, startY) {
   return Math.floor(Math.max(0, startY - y) / FREE_BAND_HEIGHT);
@@ -475,96 +510,197 @@ function pitchesInRange(pcs, lo, hi) {
   }
   return out;
 }
-function nearestAtOrAbove(sorted, target, floor) {
-  const eligible = sorted.filter((m) => m >= floor);
-  const pool = eligible.length > 0 ? eligible : sorted;
-  let best = pool[0];
+function bandLadder(chord, section) {
+  const [lo, hi] = SECTION_RANGES[section];
+  return pitchesInRange([...chord.chordPcs, ...chord.neighborPcs], lo, hi);
+}
+function nearestPreferHigher(sorted, target) {
+  let best = sorted[0];
   let bestDist = Math.abs(best - target);
-  for (const m of pool) {
-    const dist = Math.abs(m - target);
-    if (dist < bestDist) {
-      best = m;
+  for (let i = 1; i < sorted.length; i++) {
+    const dist = Math.abs(sorted[i] - target);
+    if (dist < bestDist || dist === bestDist && sorted[i] > best) {
+      best = sorted[i];
       bestDist = dist;
     }
   }
   return best;
 }
-function assignFreeCloudPitches(clouds, startY, goalY, seed) {
-  const rng = mulberry32(seed);
-  const result = /* @__PURE__ */ new Map();
-  const groups = /* @__PURE__ */ new Map();
-  for (const cloud of clouds) {
-    const bandIndex = bandIndexForY(cloud.y, startY);
-    const section = sectionForY(cloud.y, startY, goalY);
-    const chord = chordForBand(bandIndex);
-    if (cloud.isGoal) {
-      result.set(cloud.index, {
-        index: cloud.index,
-        midi: GOAL_TONIC_MIDI,
-        bandIndex,
-        section,
-        chord,
-        isChordTone: chord.chordPcs.includes(0),
-        isGoal: true,
-        thickened: isThickenedBand(bandIndex)
-      });
-      continue;
-    }
-    const key = `${bandIndex}:${section}`;
-    let group = groups.get(key);
-    if (!group) {
-      group = { bandIndex, section, items: [] };
-      groups.set(key, group);
-    }
-    group.items.push(cloud);
+function goalTonicMidi(prevMidi) {
+  const candidates = [72, 84];
+  return nearestPreferHigher(candidates, prevMidi);
+}
+function arpeggioFromPitch(chord, baseMidi, section) {
+  const [, sectionHi] = SECTION_RANGES[section];
+  const hi = Math.max(sectionHi, SAMPLE_MAX_MIDI);
+  const above = pitchesInRange(chord.chordPcs, baseMidi + 1, hi);
+  return [baseMidi, ...above];
+}
+var RelativeFreePitcher = class {
+  constructor(startY, goalY) {
+    this.currentMidi = null;
+    this.lastCloudKey = null;
+    this.lastX = 0;
+    this.lastY = 0;
+    this.lastBand = null;
+    this.lastSection = null;
+    this.prevWasNeighbor = false;
+    this.chordRun = 0;
+    this.repeatBaseMidi = null;
+    this.repeatStep = 0;
+    this.startY = startY;
+    this.goalY = goalY;
   }
-  const orderedGroups = [...groups.values()].sort((a, b) => a.bandIndex - b.bandIndex || a.section - b.section);
-  for (const group of orderedGroups) {
-    const { bandIndex, section, items } = group;
+  snapshot() {
+    return {
+      currentMidi: this.currentMidi,
+      lastCloudKey: this.lastCloudKey,
+      lastX: this.lastX,
+      lastY: this.lastY,
+      lastBand: this.lastBand,
+      lastSection: this.lastSection,
+      prevWasNeighbor: this.prevWasNeighbor,
+      chordRun: this.chordRun,
+      repeatBaseMidi: this.repeatBaseMidi,
+      repeatStep: this.repeatStep
+    };
+  }
+  restore(snap) {
+    if (!snap) {
+      this.currentMidi = null;
+      this.lastCloudKey = null;
+      this.lastX = 0;
+      this.lastY = 0;
+      this.lastBand = null;
+      this.lastSection = null;
+      this.prevWasNeighbor = false;
+      this.chordRun = 0;
+      this.repeatBaseMidi = null;
+      this.repeatStep = 0;
+      return;
+    }
+    this.currentMidi = snap.currentMidi;
+    this.lastCloudKey = snap.lastCloudKey;
+    this.lastX = snap.lastX;
+    this.lastY = snap.lastY;
+    this.lastBand = snap.lastBand;
+    this.lastSection = snap.lastSection;
+    this.prevWasNeighbor = snap.prevWasNeighbor;
+    this.chordRun = snap.chordRun;
+    this.repeatBaseMidi = snap.repeatBaseMidi;
+    this.repeatStep = snap.repeatStep;
+  }
+  land(input) {
+    var _a, _b;
+    const bandIndex = bandIndexForY(input.y, this.startY);
+    const section = sectionForY(input.y, this.startY, this.goalY);
     const chord = chordForBand(bandIndex);
     const [lo, hi] = SECTION_RANGES[section];
     const chordTones = pitchesInRange(chord.chordPcs, lo, hi);
-    const neighborTones = pitchesInRange(chord.neighborPcs, lo, hi);
+    const ladder = bandLadder(chord, section);
     const thickened = isThickenedBand(bandIndex);
-    const sorted = [...items].sort((a, b) => b.y - a.y || a.x - b.x || a.index - b.index);
-    const count = sorted.length;
-    let prevMidi = lo;
-    let chordCount = 0;
-    for (let i = 0; i < count; i++) {
-      const cloud = sorted[i];
-      const u = count > 1 ? i / (count - 1) : 0.5;
-      const target = lo + u * (hi - lo);
-      const remaining = count - i;
-      const needed = Math.ceil(count * 0.65) - chordCount;
-      const forceChord = needed >= remaining;
-      const wantChord = forceChord || neighborTones.length === 0 || rng() < 0.72;
-      const primary = wantChord ? chordTones : neighborTones;
-      const eligible = primary.filter((m) => m >= prevMidi);
-      const chosen = eligible.length > 0 ? nearestAtOrAbove(primary, target, prevMidi) : nearestAtOrAbove(chordTones, target, prevMidi);
-      const isChordTone = chord.chordPcs.includes((chosen % 12 + 12) % 12);
-      if (isChordTone) chordCount++;
-      prevMidi = chosen;
-      result.set(cloud.index, {
-        index: cloud.index,
-        midi: chosen,
-        bandIndex,
-        section,
-        chord,
-        isChordTone,
-        isGoal: false,
-        thickened
-      });
+    const bandChanged = this.lastBand !== bandIndex;
+    let chosenMidi;
+    if (input.isGoal) {
+      const ref = (_a = this.currentMidi) != null ? _a : FIRST_NOTE_TARGET_MIDI;
+      chosenMidi = goalTonicMidi(ref);
+      this.repeatBaseMidi = null;
+      this.repeatStep = 0;
+    } else if (this.currentMidi === null) {
+      chosenMidi = nearestPreferHigher(chordTones, FIRST_NOTE_TARGET_MIDI);
+      this.repeatBaseMidi = chosenMidi;
+      this.repeatStep = 0;
+    } else if (this.lastCloudKey === input.cloudKey) {
+      const base = (_b = this.repeatBaseMidi) != null ? _b : this.currentMidi;
+      const arp = arpeggioFromPitch(chord, base, section).filter((m) => m >= lo && m <= hi);
+      const safeArp = arp.length > 0 ? arp : chordTones;
+      this.repeatStep = (this.repeatStep + 1) % safeArp.length;
+      chosenMidi = safeArp[this.repeatStep];
+    } else {
+      let refMidi = this.currentMidi;
+      if (this.lastSection !== null && section !== this.lastSection) {
+        while (refMidi < lo) refMidi += 12;
+        while (refMidi > hi) refMidi -= 12;
+      }
+      if (bandChanged) {
+        chosenMidi = nearestPreferHigher(chordTones, refMidi);
+      } else {
+        const dy = this.lastY - input.y;
+        const absDy = Math.abs(dy);
+        let steps;
+        let dir;
+        if (absDy < 12) {
+          steps = 1;
+          dir = input.x >= this.lastX ? 1 : -1;
+        } else if (absDy < 50) {
+          steps = 1;
+          dir = dy >= 0 ? 1 : -1;
+        } else if (absDy < 100) {
+          steps = 2;
+          dir = dy >= 0 ? 1 : -1;
+        } else {
+          steps = 3;
+          dir = dy >= 0 ? 1 : -1;
+        }
+        const nearestIdx = ladder.reduce(
+          (best, m, i) => Math.abs(m - refMidi) < Math.abs(ladder[best] - refMidi) ? i : best,
+          0
+        );
+        let effDir = dir;
+        let targetIdx = nearestIdx + effDir * steps;
+        if (effDir > 0 && targetIdx >= ladder.length) {
+          effDir = -1;
+          targetIdx = Math.max(0, nearestIdx - steps);
+        } else if (effDir < 0 && targetIdx < 0) {
+          effDir = 1;
+          targetIdx = Math.min(ladder.length - 1, nearestIdx + steps);
+        }
+        const candidate = ladder[targetIdx];
+        const candidateIsChord = chord.chordPcs.includes((candidate % 12 + 12) % 12);
+        const allowNeighbor = steps === 1 && !this.prevWasNeighbor && this.chordRun >= 3;
+        if (candidateIsChord && Math.abs(candidate - refMidi) <= MAX_SAME_BAND_SEMITONES) {
+          chosenMidi = candidate;
+        } else if (allowNeighbor && Math.abs(candidate - refMidi) <= MAX_SAME_BAND_SEMITONES) {
+          chosenMidi = candidate;
+        } else {
+          const pickChord = (direction, preferClosestToRef) => {
+            const dirPool = chordTones.filter(
+              (m) => (direction > 0 ? m > refMidi : m < refMidi) && Math.abs(m - refMidi) <= MAX_SAME_BAND_SEMITONES
+            );
+            if (dirPool.length === 0) return null;
+            return preferClosestToRef ? nearestPreferHigher(dirPool, refMidi) : nearestPreferHigher(dirPool, candidate);
+          };
+          const preferNearestRef = this.prevWasNeighbor || steps === 1;
+          const primary = pickChord(effDir, preferNearestRef);
+          const bounced = primary != null ? primary : pickChord(effDir === 1 ? -1 : 1, preferNearestRef);
+          const fallbackPool = chordTones.filter((m) => Math.abs(m - refMidi) <= MAX_SAME_BAND_SEMITONES);
+          chosenMidi = bounced != null ? bounced : nearestPreferHigher(fallbackPool.length ? fallbackPool : chordTones, refMidi);
+        }
+      }
+      this.repeatBaseMidi = chosenMidi;
+      this.repeatStep = 0;
     }
+    const isChordTone = chord.chordPcs.includes((chosenMidi % 12 + 12) % 12);
+    this.currentMidi = chosenMidi;
+    this.lastCloudKey = input.cloudKey;
+    this.lastX = input.x;
+    this.lastY = input.y;
+    this.lastBand = bandIndex;
+    this.lastSection = section;
+    this.prevWasNeighbor = !isChordTone;
+    this.chordRun = isChordTone ? this.chordRun + 1 : 0;
+    return {
+      midi: chosenMidi,
+      bandIndex,
+      section,
+      chord,
+      isChordTone,
+      bandChanged,
+      thickened,
+      solfege: cMajorSolfege(chosenMidi)
+    };
   }
-  return result;
-}
-function cloudArpeggio(assignment) {
-  if (assignment.isGoal) return [assignment.midi];
-  const [, sectionHi] = SECTION_RANGES[assignment.section];
-  const hi = Math.max(sectionHi, SAMPLE_MAX_MIDI);
-  const above = pitchesInRange(assignment.chord.chordPcs, assignment.midi + 1, hi);
-  return [assignment.midi, ...above];
-}
+};
 function ornamentMidiForChord(chord, referenceMidi) {
   var _a;
   const candidates = pitchesInRange(chord.chordPcs, referenceMidi + 2, SAMPLE_MAX_MIDI);
@@ -1029,90 +1165,104 @@ var PERKS = {
 };
 
 // minigame/src/side4/freePlay.ts
-function isPlatformType(type) {
-  return type === OBJECT.platform || type === OBJECT.vanish || type === OBJECT.spike || type === OBJECT.spring || type === OBJECT.flipCloud;
-}
-function extractCloudPoints(rows) {
+var DESIGN_WIDTH = 768;
+var DESIGN_HEIGHT = 1024;
+var SX = DESIGN_WIDTH / VIEW;
+var SY = DESIGN_HEIGHT / VIEW;
+var POPUP_LIFE_TICKS = 22;
+function extractLevelVerticalBounds(rows) {
   let startY = 0;
   let goalY = Infinity;
-  const clouds = [];
-  for (let i = 0; i < rows.length; i++) {
-    const [x, y, type, param] = rows[i];
-    if (!isPlatformType(type)) continue;
+  let minY = Infinity;
+  for (const [, y, type, param] of rows) {
     if (type === OBJECT.platform && param === MARKER.start) startY = y;
-    const isGoal = param === MARKER.goal;
-    if (isGoal && y < goalY) goalY = y;
-    clouds.push({ index: i, x, y, isGoal });
+    if (param === MARKER.goal && y < goalY) goalY = y;
+    if (y < minY) minY = y;
   }
-  if (!Number.isFinite(goalY)) goalY = Math.min(...clouds.map((c) => c.y));
-  return { clouds, startY, goalY };
+  if (!Number.isFinite(goalY)) goalY = minY;
+  return { startY, goalY };
 }
 function createFreePlayMod(world, level, player, isMusicEnabled) {
-  const { clouds, startY, goalY } = extractCloudPoints(level.rows);
-  const assignments = assignFreeCloudPitches(clouds, startY, goalY, level.id);
+  const { startY, goalY } = extractLevelVerticalBounds(level.rows);
+  const pitcher = new RelativeFreePitcher(startY, goalY);
   const objectToRowIndex = /* @__PURE__ */ new WeakMap();
   const syncObjectMap = (w) => {
     for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);
   };
   syncObjectMap(world);
   const recorded = [];
-  const checkpointRecordLen = /* @__PURE__ */ new Map();
+  const checkpointSnapshots = /* @__PURE__ */ new Map();
+  const popups = [];
   const scheduler = new ReplayScheduler(player);
   let builtReplay = null;
   let currentBand = null;
-  let lastCloud = null;
-  let repeatStep = 0;
-  let lastPitchMidi = 72;
+  let lastPitchMidi = 64;
   const mod = {
-    assignments,
+    pitcher,
     recorded,
+    popups,
     scheduler,
+    startY,
+    goalY,
     getBuiltReplay: () => builtReplay,
     onLand(w, obj) {
-      if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
-        if (!checkpointRecordLen.has(obj.param)) checkpointRecordLen.set(obj.param, recorded.length);
-      }
       const rowIndex = objectToRowIndex.get(obj);
-      const info = rowIndex !== void 0 ? assignments.get(rowIndex) : void 0;
-      if (!info) return;
-      const enabled = isMusicEnabled();
-      if (!enabled) return;
-      replaceLandingJump(w.sounds, true);
-      let baseMidi = info.midi;
-      if (lastCloud === obj) {
-        const arp = cloudArpeggio(info);
-        repeatStep = (repeatStep + 1) % arp.length;
-        baseMidi = arp[repeatStep];
-      } else {
-        lastCloud = obj;
-        repeatStep = 0;
-      }
-      let bandChord;
-      if (currentBand !== info.bandIndex) {
-        currentBand = info.bandIndex;
-        bandChord = info.chord.voicing;
-        player.playChord(bandChord, ACCOMP_DB);
-      }
-      const layer = thickeningLayer(info.thickened, baseMidi);
-      const isSpring = obj.type === OBJECT.spring;
-      const playMidi = isSpring ? baseMidi + 12 : baseMidi;
-      player.playNote({
-        midi: playMidi,
-        db: layer.melodyDb,
-        glissandoSemitones: isSpring ? -5 : 0,
-        glissandoSec: isSpring ? 0.09 : 0
+      if (rowIndex === void 0) return;
+      const outcome = pitcher.land({
+        cloudKey: rowIndex,
+        x: obj.x,
+        y: obj.y,
+        isGoal: obj.param === MARKER.goal
       });
-      if (layer.octaveDouble) {
+      const bandColor = chordBandColor(outcome.chord.name, outcome.thickened);
+      popups.push({ text: outcome.solfege, x: obj.x + 12, y: obj.y - 4, color: bandColor.hex, age: 0 });
+      const enabled = isMusicEnabled();
+      if (enabled) {
+        replaceLandingJump(w.sounds, true);
+        let bandChord;
+        if (currentBand !== outcome.bandIndex) {
+          currentBand = outcome.bandIndex;
+          bandChord = outcome.chord.voicing;
+          player.playChord(bandChord, ACCOMP_DB);
+        }
+        const layer = thickeningLayer(outcome.thickened, outcome.midi);
+        const isSpring = obj.type === OBJECT.spring;
+        const playMidi = isSpring ? outcome.midi + 12 : outcome.midi;
         player.playNote({
-          midi: isSpring ? layer.octaveDouble.midi + 12 : layer.octaveDouble.midi,
-          db: layer.octaveDouble.db
+          midi: playMidi,
+          db: layer.melodyDb,
+          glissandoSemitones: isSpring ? -5 : 0,
+          glissandoSec: isSpring ? 0.09 : 0
         });
+        if (layer.octaveDouble) {
+          player.playNote({
+            midi: isSpring ? layer.octaveDouble.midi + 12 : layer.octaveDouble.midi,
+            db: layer.octaveDouble.db
+          });
+        }
+        lastPitchMidi = playMidi;
+        if (recorded.length >= MAX_RECORDED_NOTES) recorded.shift();
+        recorded.push({ tick: w.tick, midi: playMidi, db: layer.melodyDb, chord: bandChord });
+      } else {
+        currentBand = outcome.bandIndex;
+        lastPitchMidi = outcome.midi;
       }
-      lastPitchMidi = playMidi;
-      if (recorded.length >= MAX_RECORDED_NOTES) recorded.shift();
-      recorded.push({ tick: w.tick, midi: playMidi, db: layer.melodyDb, chord: bandChord });
+      if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
+        if (!checkpointSnapshots.has(obj.param)) {
+          checkpointSnapshots.set(obj.param, {
+            recordLen: recorded.length,
+            pitcher: pitcher.snapshot(),
+            currentBand,
+            lastPitchMidi
+          });
+        }
+      }
     },
     stepAfter(w) {
+      for (let i = popups.length - 1; i >= 0; i--) {
+        popups[i].age++;
+        if (popups[i].age >= POPUP_LIFE_TICKS) popups.splice(i, 1);
+      }
       if (!isMusicEnabled()) return;
       if (w.sounds.includes("double_jump")) {
         const chord = chordForBand(currentBand != null ? currentBand : 0);
@@ -1121,14 +1271,47 @@ function createFreePlayMod(world, level, player, isMusicEnabled) {
       }
     },
     onReset(w) {
-      var _a;
       syncObjectMap(w);
-      currentBand = null;
-      lastCloud = null;
-      repeatStep = 0;
-      const keep = w.checkpoint === MARKER.start ? 0 : (_a = checkpointRecordLen.get(w.checkpoint)) != null ? _a : 0;
-      if (recorded.length > keep) recorded.length = keep;
+      popups.length = 0;
+      const snap = w.checkpoint === MARKER.start ? void 0 : checkpointSnapshots.get(w.checkpoint);
+      if (snap) {
+        pitcher.restore(snap.pitcher);
+        currentBand = snap.currentBand;
+        lastPitchMidi = snap.lastPitchMidi;
+        if (recorded.length > snap.recordLen) recorded.length = snap.recordLen;
+      } else {
+        pitcher.restore();
+        currentBand = null;
+        lastPitchMidi = 64;
+        recorded.length = 0;
+      }
       player.stopAll();
+    },
+    drawCloud(ctx, art, obj, x, y) {
+      if (obj.type !== OBJECT.platform || obj.param === MARKER.goal || obj.param > 0) return false;
+      const band = bandIndexForY(obj.y, startY);
+      const chord = chordForBand(band);
+      const color = chordBandColor(chord.name, isThickenedBand(band));
+      art.sprite(ctx, "plat_normal", x, y, void 0, void 0, color.rgb);
+      return true;
+    },
+    drawFront(ctx, _art, _w, camera) {
+      if (popups.length === 0) return;
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 28px sans-serif";
+      for (const p of popups) {
+        const t = p.age / POPUP_LIFE_TICKS;
+        const sx = p.x * SX;
+        const sy = (p.y - camera) * SY - t * 44;
+        ctx.globalAlpha = Math.max(0, 1 - t * t);
+        ctx.fillStyle = "#171c44";
+        ctx.fillText(p.text, sx + 2, sy + 2);
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.text, sx, sy);
+      }
+      ctx.restore();
     },
     onClear() {
       builtReplay = buildFreeReplay(recorded);
@@ -1170,11 +1353,11 @@ function createFreePlayMod(world, level, player, isMusicEnabled) {
 
 // minigame/src/side4/songPlay.ts
 var SIDE4_ROOT = "subpkg_side4";
-var DESIGN_WIDTH = 768;
-var DESIGN_HEIGHT = 1024;
-var SX = DESIGN_WIDTH / VIEW;
-var SY = DESIGN_HEIGHT / VIEW;
-var POPUP_LIFE_TICKS = 22;
+var DESIGN_WIDTH2 = 768;
+var DESIGN_HEIGHT2 = 1024;
+var SX2 = DESIGN_WIDTH2 / VIEW;
+var SY2 = DESIGN_HEIGHT2 / VIEW;
+var POPUP_LIFE_TICKS2 = 22;
 var SPRING_FLYOVER_STAGGER_SEC = 0.07;
 function loadSongScore(songName, host) {
   var _a;
@@ -1304,7 +1487,7 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
     stepAfter(w) {
       for (let i = popups.length - 1; i >= 0; i--) {
         popups[i].age++;
-        if (popups[i].age >= POPUP_LIFE_TICKS) popups.splice(i, 1);
+        if (popups[i].age >= POPUP_LIFE_TICKS2) popups.splice(i, 1);
       }
       if (!flyoverActive) return;
       if (w.player.vy >= 0 || w.player.state === "dead" || w.player.state === "hurt") {
@@ -1388,9 +1571,9 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
       ctx.textBaseline = "middle";
       ctx.font = "bold 28px sans-serif";
       for (const p of popups) {
-        const t = p.age / POPUP_LIFE_TICKS;
-        const sx = p.x * SX;
-        const sy = (p.y - camera) * SY - t * 44;
+        const t = p.age / POPUP_LIFE_TICKS2;
+        const sx = p.x * SX2;
+        const sy = (p.y - camera) * SY2 - t * 44;
         ctx.globalAlpha = Math.max(0, 1 - t * t);
         ctx.fillStyle = "#171c44";
         ctx.fillText(p.text, sx + 2, sy + 2);
