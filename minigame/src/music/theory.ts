@@ -9,8 +9,6 @@ export const ACCOMP_DB = -9;
 export const ACCENT_DB = 3;
 /** Weak octave doubling level used on accented sections. */
 export const OCTAVE_DOUBLE_DB = -9;
-/** Skipped melody note level during 402 replay (DEV_SPEC M3.4 §4: -12 dB). */
-export const SKIPPED_REPLAY_DB = -12;
 
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
 const NAME_TO_SEMITONE: Record<string, number> = {

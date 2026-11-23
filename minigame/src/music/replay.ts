@@ -118,6 +118,7 @@ export interface ReplayPanelArt {
   panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, key?: string): void;
 }
 
+export const SKIPPED_NOTE_STROKE = "#9AA3B5";
 const REPLAY_INK = "#171c44";
 const DEGREE_FALLBACK_HEX: Readonly<Record<number, readonly [string, string, string]>> = {
   0:  ["#b23442", "#e45662", "#ff949c"], // do (red)
@@ -328,12 +329,21 @@ export function drawReplayOverlay(
     if (nx < ribbon.x - 24 || nx > ribbon.x + ribbon.w + 24) continue;
     const norm = Math.max(0, Math.min(1, (note.midi - 60) / 24));
     const ny = ribbon.y + ribbon.h - 14 - norm * (ribbon.h - 28);
-    const active = Math.abs(note.timeSec - elapsed) < 0.14 && scheduler.playing;
+    const skipped = note.rest === true || note.hit === false;
+    const active = !skipped && Math.abs(note.timeSec - elapsed) < 0.14 && scheduler.playing;
     const radius = active ? 11 : 7;
-    ctx.globalAlpha = note.hit === false ? 0.35 : active ? 1 : 0.88;
-    ctx.fillStyle = note.color ?? fallbackDegreeColor(note.midi);
     ctx.beginPath();
     ctx.arc(nx, ny, radius, 0, Math.PI * 2);
+    if (skipped) {
+      // M3.4c Chunk 12: skipped notes render as gray hollow circles (#9AA3B5, 2 px stroke).
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = SKIPPED_NOTE_STROKE;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      continue;
+    }
+    ctx.globalAlpha = active ? 1 : 0.88;
+    ctx.fillStyle = note.color ?? fallbackDegreeColor(note.midi);
     ctx.fill();
     if (active) {
       ctx.strokeStyle = "#ffffff";

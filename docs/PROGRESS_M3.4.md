@@ -119,3 +119,15 @@
 - `docs/ASSETS.md` §4.15 更新 `subpkg_side4` 最终明细与总计（`283,082 B`，新增图片解码内存 `0 B`）。
 - 最终验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（603/603，回放快照 `tests/fixtures/replay_m33b.json.gz` 零改动）；M3.4 + M3.4b 合计主包 `3,431,233 B`（相对基线 `3,427,952 B` 净增 `+3,281 B` ≤ 5 KB），`subpkg_side4` `283,082 B`。
 - 已更新 Draft PR #38 描述（补充 402 7 个弹簧各自飞过音数、1-1 离线分层 52 层、主包与分包最新统计及 M3.4b 改动说明），保持 draft 状态。
+
+## 块 12：M3.4c 402 跳过音改为空拍（已完成）
+- `minigame/src/music/{types,theory,song,scheduler,replay}.ts`：
+  - 删除 `SKIPPED_REPLAY_DB`，`ReplayNote` 新增 `rest?: boolean`。
+  - `buildSongReplay` 将跳过音标记为 `rest: true, hit: false`（原谱时值与 `totalSec` 不变），`ReplayScheduler.flush` 对空拍不发旋律音但照常播和弦伴奏。
+  - `drawReplayOverlay` 将跳过音绘为灰色空心圆（`#9AA3B5`，描边 `2 px`，无填充），已奏出（含弹簧飞过）音保持原色实心圆；跳过率 > 40% 副标题「你奏出了 X/69 个音」保留。
+- 测试：`tests/side4Song.test.ts` 更新回放断言，新增跳过第 5、6、20 音测试（零旋律发音、伴奏照常、总长不变、灰色空心圆绘制）。
+- 验证：604/604 通过，typecheck / build / size 全过；主包 `3,431,233 B`（+3,281 B，本块 +0 B）。
+## 块 13：删掉 401 自由谱曲，403 音阶天梯改为 401（待做）
+## 块 14：天梯模进乐句与层对和弦（待做）
+## 块 15：天梯回放固定拍对齐与低音伴奏（待做）
+## 块 16：文档与更新 PR #38（待做）

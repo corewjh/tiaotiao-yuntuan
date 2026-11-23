@@ -14,7 +14,7 @@ import {
   parseChordVoicing, PASSING_NOTE_BEATS, PASSING_NOTE_DB, PASSING_NOTE_SEC, pickAvoidanceChordTone,
   pickRepeatChordTone, RelativeFreePitcher, replaceLandingJump, ReplayScheduler, resolveChordVoicing,
   resolveSample, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, SECTION_RANGES, selectLadderChord,
-  SKIPPED_REPLAY_DB, SONG_CHORDS, SONG_SKIP_THRESHOLD,
+  SKIPPED_NOTE_STROKE, SONG_CHORDS, SONG_SKIP_THRESHOLD,
 } from "../music/index.ts";
 import type { MusicHost, SongScoreData } from "../music/index.ts";
 import { createFreePlayMod, extractLevelVerticalBounds } from "./freePlay.ts";
@@ -39,7 +39,7 @@ export {
   parseChordVoicing, PASSING_NOTE_BEATS, PASSING_NOTE_DB, PASSING_NOTE_SEC, pickAvoidanceChordTone,
   pickRepeatChordTone, RelativeFreePitcher, replaceLandingJump, ReplayScheduler, resolveChordVoicing,
   resolveSample, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, SECTION_RANGES, selectLadderChord,
-  SKIPPED_REPLAY_DB, SONG_CHORDS, SONG_SKIP_THRESHOLD, SPRING_FLYOVER_STAGGER_SEC,
+  SKIPPED_NOTE_STROKE, SONG_CHORDS, SONG_SKIP_THRESHOLD, SPRING_FLYOVER_STAGGER_SEC,
 };
 
 let sharedPlayer: CloudMusicPlayer | null = null;

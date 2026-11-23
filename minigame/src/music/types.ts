@@ -81,6 +81,8 @@ export interface ReplayNote {
   readonly label?: string;
   readonly color?: string;
   readonly hit?: boolean;
+  /** When true, the melody note is silent (rest) while preserving timeline duration and accompaniment. */
+  readonly rest?: boolean;
   readonly chord?: readonly number[];
 }
 

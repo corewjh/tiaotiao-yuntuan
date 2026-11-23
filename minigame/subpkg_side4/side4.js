@@ -47,7 +47,7 @@ __export(index_exports, {
   SAMPLE_MAX_MIDI: () => SAMPLE_MAX_MIDI,
   SAMPLE_MIN_MIDI: () => SAMPLE_MIN_MIDI,
   SECTION_RANGES: () => SECTION_RANGES,
-  SKIPPED_REPLAY_DB: () => SKIPPED_REPLAY_DB,
+  SKIPPED_NOTE_STROKE: () => SKIPPED_NOTE_STROKE,
   SONG_CHORDS: () => SONG_CHORDS,
   SONG_SKIP_THRESHOLD: () => SONG_SKIP_THRESHOLD,
   SPRING_FLYOVER_STAGGER_SEC: () => SPRING_FLYOVER_STAGGER_SEC,
@@ -98,7 +98,6 @@ var SAMPLE_MAX_MIDI = 84;
 var ACCOMP_DB = -9;
 var ACCENT_DB = 3;
 var OCTAVE_DOUBLE_DB = -9;
-var SKIPPED_REPLAY_DB = -12;
 var NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 var NAME_TO_SEMITONE = {
   C: 0,
@@ -441,12 +440,14 @@ var ReplayScheduler = class {
       const note = this.notes[this.cursor++];
       const delaySec = this.player.mode === "webaudio" ? Math.max(0, note.timeSec - this.elapsedSec) : 0;
       const fadeDb = this.fadeInSec > 0 && note.timeSec < this.fadeInSec ? -18 * (1 - note.timeSec / this.fadeInSec) : 0;
-      this.player.playNote({
-        midi: note.midi,
-        db: note.db + fadeDb,
-        delaySec,
-        reverb: note.reverb
-      });
+      if (!note.rest && note.hit !== false) {
+        this.player.playNote({
+          midi: note.midi,
+          db: note.db + fadeDb,
+          delaySec,
+          reverb: note.reverb
+        });
+      }
       if (note.chord && note.chord.length > 0) {
         this.player.playChord(note.chord, this.accompanimentDb + fadeDb, delaySec);
       }
@@ -795,6 +796,7 @@ function buildFreeReplay(recorded) {
   }
   return { notes, totalSec, fadeInSec, title: "\u4F60\u7684\u6F14\u594F" };
 }
+var SKIPPED_NOTE_STROKE = "#9AA3B5";
 var REPLAY_INK = "#171c44";
 var DEGREE_FALLBACK_HEX = {
   0: ["#b23442", "#e45662", "#ff949c"],
@@ -963,12 +965,20 @@ function drawReplayOverlay(ctx, scheduler, meta, musicEnabled, art) {
     if (nx < ribbon.x - 24 || nx > ribbon.x + ribbon.w + 24) continue;
     const norm = Math.max(0, Math.min(1, (note.midi - 60) / 24));
     const ny = ribbon.y + ribbon.h - 14 - norm * (ribbon.h - 28);
-    const active = Math.abs(note.timeSec - elapsed) < 0.14 && scheduler.playing;
+    const skipped = note.rest === true || note.hit === false;
+    const active = !skipped && Math.abs(note.timeSec - elapsed) < 0.14 && scheduler.playing;
     const radius = active ? 11 : 7;
-    ctx.globalAlpha = note.hit === false ? 0.35 : active ? 1 : 0.88;
-    ctx.fillStyle = (_b = note.color) != null ? _b : fallbackDegreeColor(note.midi);
     ctx.beginPath();
     ctx.arc(nx, ny, radius, 0, Math.PI * 2);
+    if (skipped) {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = SKIPPED_NOTE_STROKE;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      continue;
+    }
+    ctx.globalAlpha = active ? 1 : 0.88;
+    ctx.fillStyle = (_b = note.color) != null ? _b : fallbackDegreeColor(note.midi);
     ctx.fill();
     if (active) {
       ctx.strokeStyle = "#ffffff";
@@ -1118,11 +1128,12 @@ function buildSongReplay(score, hitIndices) {
       timeSec: spec.beatOffset * beatSec,
       durationSec: spec.beats * beatSec,
       midi: spec.midi,
-      db: hit ? 0 : SKIPPED_REPLAY_DB,
+      db: 0,
       reverb: hit,
       label: spec.solfege,
       color,
       hit,
+      rest: !hit,
       chord
     });
   }

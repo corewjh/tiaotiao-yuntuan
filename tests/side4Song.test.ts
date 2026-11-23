@@ -7,7 +7,7 @@ import { NO_INPUT } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
 import {
   ACCOMP_DB, ACCENT_DB, buildSongReplay, CloudMusicPlayer, colorForSongNote, dbToGain,
-  pickAvoidanceChordTone, SKIPPED_REPLAY_DB, SONG_CHORDS,
+  drawReplayOverlay, pickAvoidanceChordTone, ReplayScheduler, SKIPPED_NOTE_STROKE, SONG_CHORDS,
 } from "../minigame/src/music/index.ts";
 import type {
   MusicHost, SongScoreData, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
@@ -311,7 +311,7 @@ test("402 progression handles advance, skip, in-place/backtrack no-advance, non-
   player.dispose();
 });
 
-test("402 replay uses exact 69-note score timings at BPM 100, 0 dB + reverb for hit vs -12 dB dry for skipped, and 40% skip-rate title threshold", () => {
+test("402 replay uses exact 69-note score timings at BPM 100, silent rests for skipped notes, and 40% skip-rate title threshold", () => {
   // 42/69 hit -> skip rate = 27/69 = 39.13% <= 40% -> "你的演奏"
   const goodHits = new Set(Array.from({ length: 42 }, (_, i) => i));
   const goodReplay = buildSongReplay(songMoli, goodHits);
@@ -320,7 +320,9 @@ test("402 replay uses exact 69-note score timings at BPM 100, 0 dB + reverb for 
   assert.equal(goodReplay.subtitle, undefined);
   assert.equal(goodReplay.notes[0].db, 0);
   assert.equal(goodReplay.notes[0].reverb, true);
-  assert.equal(goodReplay.notes[42].db, SKIPPED_REPLAY_DB);
+  assert.equal(goodReplay.notes[0].rest, false);
+  assert.equal(goodReplay.notes[42].hit, false);
+  assert.equal(goodReplay.notes[42].rest, true);
   assert.equal(goodReplay.notes[42].reverb, false);
   // BPM 100: 56 beats * 0.6s = 33.6s
   assert.ok(Math.abs(goodReplay.totalSec - 56 * 0.6) < 1e-9);
@@ -330,6 +332,106 @@ test("402 replay uses exact 69-note score timings at BPM 100, 0 dB + reverb for 
   const lowReplay = buildSongReplay(songMoli, lowHits);
   assert.equal(lowReplay.title, "原曲回放");
   assert.equal(lowReplay.subtitle, "你奏出了 41/69 个音");
+});
+
+test("M3.4c-12: 402 skipped notes (5, 6, 20) emit no melody voices, keep accompaniment & totalSec, and draw hollow gray circles", async () => {
+  const skippedIndices = new Set([4, 5, 19]); // 5th, 6th, 20th notes (1-based)
+  const fullHits = new Set(Array.from({ length: 69 }, (_, i) => i));
+  const partialHits = new Set(Array.from({ length: 69 }, (_, i) => i).filter(i => !skippedIndices.has(i)));
+
+  const fullReplay = buildSongReplay(songMoli, fullHits);
+  const partialReplay = buildSongReplay(songMoli, partialHits);
+  assert.equal(partialReplay.totalSec, fullReplay.totalSec, "total timeline duration must stay identical");
+
+  // Play full replay via ReplayScheduler and verify the 3 skipped note timestamps emit zero melody voices
+  // while any chord accompaniment at a skipped note still plays!
+  const fake = createFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+  const scheduler = new ReplayScheduler(player);
+  const melodyGain = dbToGain(0);
+  const accompGain = dbToGain(ACCOMP_DB);
+
+  fake.setTime(0);
+  scheduler.start(partialReplay.notes, partialReplay.totalSec);
+  for (let ms = 60; ms <= Math.ceil(partialReplay.totalSec * 1000) + 200; ms += 60) {
+    fake.setTime(ms / 1000);
+    scheduler.step(60);
+  }
+
+  // Verify all 3 skipped notes (5th, 6th, 20th) emit zero melody voices
+  for (const idx of skippedIndices) {
+    const spec = partialReplay.notes[idx];
+    assert.equal(spec.rest, true);
+    assert.equal(spec.hit, false);
+    const melodyAtTime = fake.voices.filter(
+      v => Math.abs(v.startTime - spec.timeSec) < 1e-3 && Math.abs(v.gain - melodyGain) < 1e-3,
+    );
+    assert.equal(melodyAtTime.length, 0, `skipped note index ${idx} at ${spec.timeSec}s must emit zero melody voices`);
+  }
+
+  // Also verify a skipped note on a chord boundary (index 7 = bar 2 beat 0, Bbadd9) still plays chord accompaniment!
+  const chordBoundaryHits = new Set(Array.from({ length: 69 }, (_, i) => i).filter(i => i !== 7));
+  const boundaryReplay = buildSongReplay(songMoli, chordBoundaryHits);
+  assert.ok(boundaryReplay.notes[7].chord && boundaryReplay.notes[7].chord.length > 0);
+  fake.voices.length = 0;
+  fake.setTime(0);
+  scheduler.start(boundaryReplay.notes, boundaryReplay.totalSec);
+  for (let ms = 60; ms <= Math.ceil(boundaryReplay.notes[7].timeSec * 1000) + 300; ms += 60) {
+    fake.setTime(ms / 1000);
+    scheduler.step(60);
+  }
+  const t7 = boundaryReplay.notes[7].timeSec;
+  assert.equal(
+    fake.voices.filter(v => Math.abs(v.startTime - t7) < 1e-3 && Math.abs(v.gain - melodyGain) < 1e-3).length,
+    0,
+    "skipped note on chord boundary must emit zero melody voices",
+  );
+  assert.ok(
+    fake.voices.filter(v => Math.abs(v.startTime - t7) < 1e-3 && Math.abs(v.gain - accompGain) < 1e-3).length
+      >= boundaryReplay.notes[7].chord!.length,
+    "skipped note on chord boundary must still play its chord accompaniment",
+  );
+
+  // Verify ribbon rendering draws skipped notes as hollow gray circles (#9AA3B5, 2 px stroke, no fill)
+  // and played notes as filled circles.
+  const drawOps: { kind: "fill" | "stroke"; strokeStyle: string; lineWidth: number; fillStyle: string; lastArcR: number }[] = [];
+  let lastArcR = 0;
+  const ctx = canvasMock({
+    arc(_x, _y, r) { lastArcR = r; },
+    fill() {
+      drawOps.push({
+        kind: "fill",
+        strokeStyle: String(this.strokeStyle),
+        lineWidth: this.lineWidth ?? 0,
+        fillStyle: String(this.fillStyle),
+        lastArcR,
+      });
+    },
+    stroke() {
+      drawOps.push({
+        kind: "stroke",
+        strokeStyle: String(this.strokeStyle),
+        lineWidth: this.lineWidth ?? 0,
+        fillStyle: String(this.fillStyle),
+        lastArcR,
+      });
+    },
+  });
+  // Position scheduler right over notes 4 & 5 so both skipped and played notes are visible inside the ribbon
+  scheduler.start(partialReplay.notes, partialReplay.totalSec);
+  scheduler.elapsedSec = partialReplay.notes[4].timeSec;
+  drawReplayOverlay(ctx, scheduler, partialReplay, true);
+
+  const grayHollowStrokes = drawOps.filter(
+    op => op.kind === "stroke" && op.strokeStyle.toUpperCase() === SKIPPED_NOTE_STROKE && op.lineWidth === 2 && op.lastArcR === 7,
+  );
+  assert.ok(grayHollowStrokes.length >= 2, "visible skipped notes #5 and #6 must render as #9AA3B5 2px hollow circles");
+  assert.ok(
+    drawOps.some(op => op.kind === "fill" && (op.lastArcR === 7 || op.lastArcR === 11)),
+    "played notes must still render as filled colored circles",
+  );
+  player.dispose();
 });
 
 test("M3.4b-7: 402 spring flyover plays crossed notes sequentially, staggers same-tick crossings by 70 ms, skips re-sounding on landing, and counts as played in replay", async () => {

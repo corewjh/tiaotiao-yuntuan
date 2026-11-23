@@ -76,12 +76,14 @@ export class ReplayScheduler {
       const fadeDb = this.fadeInSec > 0 && note.timeSec < this.fadeInSec
         ? -18 * (1 - note.timeSec / this.fadeInSec)
         : 0;
-      this.player.playNote({
-        midi: note.midi,
-        db: note.db + fadeDb,
-        delaySec,
-        reverb: note.reverb,
-      });
+      if (!note.rest && note.hit !== false) {
+        this.player.playNote({
+          midi: note.midi,
+          db: note.db + fadeDb,
+          delaySec,
+          reverb: note.reverb,
+        });
+      }
       if (note.chord && note.chord.length > 0) {
         this.player.playChord(note.chord, this.accompanimentDb + fadeDb, delaySec);
       }

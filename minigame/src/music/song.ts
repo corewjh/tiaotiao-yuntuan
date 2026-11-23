@@ -1,6 +1,6 @@
 // M3.4 §3–4: Generic authored-song helpers (pentatonic colors, chord voicings, avoidance pitch, song replay).
 // Zero runtime imports from core or side*.
-import { ACCENT_DB, OCTAVE_DOUBLE_DB, SKIPPED_REPLAY_DB } from "./theory.ts";
+import { ACCENT_DB, OCTAVE_DOUBLE_DB } from "./theory.ts";
 import { REPLAY_BEAT_SEC } from "./replay.ts";
 import type { BuiltReplay } from "./replay.ts";
 import type { ReplayNote } from "./types.ts";
@@ -175,9 +175,9 @@ export interface SongReplayResult extends BuiltReplay {
 
 /**
  * Builds the 402 clear-screen replay strictly in original score durations at BPM 100:
- * - Hit notes: 0 dB + short reverb
- * - Skipped notes: -12 dB, no reverb
- * - Skip rate > 40% -> title "原曲回放", subtitle "你踩了 X/69 个音"
+ * - Hit / spring-flown notes: 0 dB + short reverb
+ * - Skipped notes: silent rest (melody omitted, duration preserved, chord accompaniment plays normally)
+ * - Skip rate > 40% -> title "原曲回放", subtitle "你奏出了 X/69 个音"
  * - Otherwise -> title "你的演奏"
  */
 export function buildSongReplay(score: Readonly<SongScoreData>, hitIndices: ReadonlySet<number>): SongReplayResult {
@@ -195,11 +195,12 @@ export function buildSongReplay(score: Readonly<SongScoreData>, hitIndices: Read
       timeSec: spec.beatOffset * beatSec,
       durationSec: spec.beats * beatSec,
       midi: spec.midi,
-      db: hit ? 0 : SKIPPED_REPLAY_DB,
+      db: 0,
       reverb: hit,
       label: spec.solfege,
       color,
       hit,
+      rest: !hit,
       chord,
     });
   }
