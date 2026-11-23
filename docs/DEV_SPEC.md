@@ -1288,3 +1288,48 @@ fbShield 已在 M2.10c 删除，清掉残留：
 - 旧测试：需求方 01:03 授权，凡是按旧时间表写死的断言都可以改，包括 flipBeast.test.ts 中的时间表、巡航、easy 缩放、M3.3e-3 固定云用例，以及 sideBossClimb.test.ts 的 204 不掉星用例。可以重录 side-204-boss 和 side-204-boss-late。PR 里逐条列出改动。其他旧测试失败就停下来问。
 - 可躲性：重跑翻云兽的可躲性测试，所有已有的可躲性条件都必须成立。
 - 同步修改 GAME_RULES §16。
+
+## M2.13 上线前瘦身：资源压缩与内存（2026-11-23 16:02 需求方定，Neon 做，分支 neon/m2-13-slim）
+
+背景：上线自查（2026-11-23）。现状实测于 main dce065f：
+- BGM 10 首，全是 128 kbps 立体声 MP3，每首 1.0–1.3 MB，合计约 11 MB；bgm_morning（1,024,879 B）在主包。
+- 图片解码后（宽×高×4）：启动时就加载主包 8 张图集 39.5 MB + 9 张天空背景 JPG 约 27 MB，合计约 66 MB；只要解锁过任意 Boss 关，就会在选关页预载全部 8 个 Boss 图集（index.ts:633），再加 15.8 MB；外传图集、背景、风贴图、特效贴图进入后常驻，从不释放；Artwork 的 highlights/grays/colors 着色缓存只增不减；onMemoryWarning 只打日志（index.ts:1161）。
+- 音频没有泄漏：一个 BGM 上下文复用 + SFX 池，不用改。
+
+### 0. 硬性限制
+- 只改资源文件和加载/释放逻辑（render/artwork.ts、index.ts 的加载调用点、platform/audio.ts 不动结构），不改 core 物理、判定、存档键、关卡数据。回放快照 tests/fixtures/replay_m33b.json.gz 必须一致，永不重生成。
+- 主包只许变小；core 不 import 任何 side* 目录；新内容照旧进分包。
+- 旧测试只在用户授权的位置修改；需要改时先停下问，PR 里列出改了哪些。
+- 画面不允许有肉眼可见的变化（色带、发糊、错帧）。拿不准的图保持原样并在 PR 里列出。
+
+### 1. 音频压缩
+- 全部 BGM 重编码：MP3 CBR 96 kbps、44.1 kHz、立体声，用 ffmpeg（libmp3lame）。时长与原文件相差 ≤ 30 ms；BGM 是 loop 播放，循环接缝不能出现新的停顿或爆音。
+- SFX 已经很小，不动。
+- 脚本提交为 tools/audio/compress_bgm.sh（可重复执行，输入原文件、输出覆盖），PR 里列出每首压缩前后的字节数。
+- 本机没有 ffmpeg 就停下问，不要换别的编码器。
+- 合并前由需求方真机听一遍音质；不过关就退回 128 kbps，只保留脚本。
+
+### 2. 图片压缩
+- RGBA PNG 图集（主包 atlas_ui，各 Boss 图集、外传图集等）尝试调色板量化（Pillow quantize，保留 alpha，256 色）。逐张算原图和量化图的 RGBA 平均绝对误差：≤ 1.5 且无单通道误差 > 24 的像素超过 0.5% 才替换，否则保持原样。脚本提交为 tools/art/quantize_atlas.py，PR 里列出每张图的前后字节数、误差，以及哪些没换。
+- JPG 背景不重压。
+- 量化不改变图片尺寸和图集 JSON 坐标。
+
+### 3. 内存：按需加载、离开即释放
+目标：启动后图片解码占用 ≤ 46 MB（约 −20 MB）；任何时刻 ≤ 启动值 + 当前场景所需（一个 Boss 图集 + shared，或一个外传的全部图）。
+1. 天空背景懒加载：启动只加载 title 和 morning；进入关卡时加载该关的 tone（走现有加载遮罩，加载失败按现有分包失败流程处理），最多常驻 2 张非 title 天空背景，超出时释放最久未用的。
+2. Boss 图集按需：去掉选关页预载全部 Boss 图集（index.ts:633 那行改为只预载 boss 分包文件，不解码图片）；进 Boss 关时只解码该 Boss 和 shared 的图集；离开 Boss 关（回选关、进下一关）时释放该 Boss 图集。shared 可常驻。
+3. 外传：离开外传（回到外传总览或主线选关）时释放该外传的图集、背景、windImages 和特效贴图，sideLoads 删掉对应条目；下次进入重新加载。外传模块持有的特效贴图要能被释放（给 SideModule 加可选的 dispose，没有就跳过）。
+4. 释放的做法：从 frames/backgrounds Map 删除引用，并把 image.src 置空（小游戏里这样才会尽快回收纹理）。
+5. 着色缓存（highlights/grays/colors）：每个最多 64 项，超出淘汰最久未用；切场景（进关、回选关）时清空。
+6. onMemoryWarning：清空三个着色缓存，并释放当前场景用不到的天空背景、Boss 和外传图集；日志保留。
+7. 视差图集（atlas_parallax、atlas_parallax_m2，各 1536×2048）本里程碑不缩小，只在 PR 里报告它们的占用。
+
+### 4. 测试
+- 新增 tests/artworkMemory.test.ts：用假的 platform（记录 createImage 次数和 src 置空）验证上面 1–6 条：启动只加载 title+morning；进 Boss 关只解码一个 Boss；离开后释放；外传进出后引用清空；着色缓存上限 64；内存告警清理。
+- 新增 tools/memory_report.ts（或测试内统计）：按「启动 / 普通关 / Boss 关 / 每个外传」输出图片解码字节数，启动值 ≤ 46 MB 写成断言。
+- npm test、typecheck、build 全过；报告主包和各分包前后字节数。
+
+### 5. 流程
+- 分块：A 音频压缩；B 图片量化；C 背景懒加载 + 着色缓存上限；D Boss 按需与释放；E 外传释放 + 内存告警。每块测完就 commit + push，进度写 docs/PROGRESS_M2.13.md。
+- 不试玩、不截图；PR 开 draft，标题「M2.13 上线前瘦身：资源压缩与内存」。
+- 修两次还不过、要动旧测试、或量化/压缩效果拿不准，就停下问。
