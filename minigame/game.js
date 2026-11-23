@@ -563,10 +563,23 @@
           "fx3_shadow"
         ]
       }
+    },
+    {
+      chapter: 4,
+      ids: [401, 402],
+      devOnly: true,
+      boss: false,
+      packageName: "side4",
+      root: "subpkg_side4",
+      script: "side4.js",
+      title: "\u5916\u4F20 4 \xB7 \u4E91\u4E4B\u6B4C",
+      unlockHint: "",
+      stageNames: ["\u81EA\u7531\u8C31\u66F2", "\u8309\u8389\u82B1"],
+      art: { backgrounds: [] }
     }
   ];
   var SIDE_CHAPTER_LIST = SIDE_CHAPTER_DEFS.map((def) => def.chapter);
-  var SIDE_UNLOCK_KEYS = SIDE_CHAPTER_DEFS.map((def) => def.unlockKey);
+  var SIDE_UNLOCK_KEYS = SIDE_CHAPTER_DEFS.map((def) => "unlockKey" in def ? def.unlockKey : void 0).filter((key) => key !== void 0);
   function sideChapter(chapter) {
     const def = SIDE_CHAPTER_DEFS.find((entry) => entry.chapter === chapter);
     if (!def) throw new RangeError(`no side ${chapter}`);
@@ -580,23 +593,32 @@
   var isSideLevel = (id) => sideChapterForLevel(id) !== null;
   function sideSky(chapter, stage = Infinity) {
     const { backgrounds } = sideChapter(chapter).art;
+    if (!backgrounds.length) return "morning";
     return backgrounds[Math.min(stage, backgrounds.length) - 1][0];
   }
+  function sideMusic(chapter) {
+    var _a6;
+    return (_a6 = sideChapter(chapter).music) != null ? _a6 : null;
+  }
   function canEnterSide(chapter, progress2, savedUnlock) {
-    return savedUnlock || progress2[sideChapter(chapter).mainlineGate].cleared;
+    const gate = sideChapter(chapter).mainlineGate;
+    if (gate === void 0) return true;
+    return savedUnlock || progress2[gate].cleared;
   }
   function buySide(chapter, wallet, unlocked) {
-    if (unlocked || wallet.balance < SIDE_UNLOCK_PRICE) return null;
-    return { wallet: { ...wallet, balance: wallet.balance - SIDE_UNLOCK_PRICE }, [sideChapter(chapter).unlockKey]: true };
+    const key = sideChapter(chapter).unlockKey;
+    if (!key || unlocked || wallet.balance < SIDE_UNLOCK_PRICE) return null;
+    return { wallet: { ...wallet, balance: wallet.balance - SIDE_UNLOCK_PRICE }, [key]: true };
   }
   function restoreSideProgress(saved, chapter = 1) {
     const entries = saved && typeof saved === "object" ? saved : {};
     const progress2 = {};
-    const ids = sideStageIds(chapter);
+    const def = sideChapter(chapter);
+    const ids = def.ids;
     for (const [index, id] of ids.entries()) {
       const previous = index > 0 ? progress2[ids[index - 1]] : null;
       const entry = restoreStage(entries[id], previous === null);
-      entry.unlocked = previous === null || previous.unlocked && previous.cleared;
+      entry.unlocked = def.devOnly === true || previous === null || previous.unlocked && previous.cleared;
       progress2[id] = entry;
     }
     return progress2;
@@ -3505,8 +3527,8 @@
           track = next;
           if (bgm.src) bgm.stop();
         }
-        if (!musicEnabled || !foreground) return;
-        const side = SIDE_CHAPTER_DEFS.find((def) => def.music === next);
+        if (!next || !musicEnabled || !foreground) return;
+        const side = SIDE_CHAPTER_DEFS.find((def) => "music" in def && def.music === next);
         if (next !== "morning" && !side) {
           if (!await loadBgmPackage()) return;
         }
@@ -3597,7 +3619,8 @@
     const raw = platform.getFileSystemManager().readFileSync(`${sideRoot(chapter)}/levels.json`, "utf8");
     const data = JSON.parse(raw);
     if (data.version !== 1 || !Array.isArray(data.levels) || data.levels.length !== ids.length) return null;
-    const valid = data.levels.every((level2, i) => (level2 == null ? void 0 : level2.id) === ids[i] && level2.stage === i + 1 && level2.kind === (i === ids.length - 1 ? "boss" : "climb") && Array.isArray(level2.rows) && level2.rows.every((row) => Array.isArray(row) && row.length === 4 && row.every(Number.isFinite) && (row[2] === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[row[2]] !== void 0)) && level2.rows.some((row) => row[2] === OBJECT.platform && row[3] === MARKER.start) && level2.rows.some((row) => row[2] === OBJECT.platform && row[3] === MARKER.goal));
+    const hasBoss = sideChapter(chapter).boss !== false;
+    const valid = data.levels.every((level2, i) => (level2 == null ? void 0 : level2.id) === ids[i] && level2.stage === i + 1 && level2.kind === (hasBoss && i === ids.length - 1 ? "boss" : "climb") && Array.isArray(level2.rows) && level2.rows.every((row) => Array.isArray(row) && row.length === 4 && row.every(Number.isFinite) && (row[2] === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[row[2]] !== void 0)) && level2.rows.some((row) => row[2] === OBJECT.platform && row[3] === MARKER.start) && level2.rows.some((row) => row[2] === OBJECT.platform && row[3] === MARKER.goal));
     return valid ? data.levels : null;
   }
   var packageLoads = /* @__PURE__ */ new Map();
@@ -3669,8 +3692,10 @@
     }
   }
   function loadSideUnlocked(chapter = 1) {
+    const key = sideChapter(chapter).unlockKey;
+    if (!key) return false;
     try {
-      return platform.getStorageSync(sideChapter(chapter).unlockKey) === true;
+      return platform.getStorageSync(key) === true;
     } catch {
       return false;
     }
@@ -7026,14 +7051,19 @@
       };
       this.sideResources.set(chapter, record);
       load = Promise.resolve().then(async () => {
-        var _a6;
+        var _a6, _b6;
         const fs = platform.getFileSystemManager();
-        const atlas = JSON.parse(fs.readFileSync(`${root}/${art2.atlas}.json`, "utf8"));
-        if (!art2.requiredFrames.every((frame2) => {
-          var _a7, _b6;
-          return (_b6 = (_a7 = atlas.frames) == null ? void 0 : _a7[frame2]) == null ? void 0 : _b6.rect;
-        })) throw new Error(`\u5916\u4F20 ${chapter} \u56FE\u96C6\u4E0D\u5B8C\u6574`);
-        const loose = ((_a6 = art2.looseSprites) != null ? _a6 : []).map(({ image: image2, name, frame: frame2 }) => ({ image: image2, frames: { [name]: frame2 } }));
+        const atlases = [];
+        if (art2.atlas) {
+          const atlas = JSON.parse(fs.readFileSync(`${root}/${art2.atlas}.json`, "utf8"));
+          if (!((_a6 = art2.requiredFrames) != null ? _a6 : []).every((frame2) => {
+            var _a7, _b7;
+            return (_b7 = (_a7 = atlas.frames) == null ? void 0 : _a7[frame2]) == null ? void 0 : _b7.rect;
+          })) throw new Error(`\u5916\u4F20 ${chapter} \u56FE\u96C6\u4E0D\u5B8C\u6574`);
+          atlases.push(atlas);
+        }
+        const loose = ((_b6 = art2.looseSprites) != null ? _b6 : []).map(({ image: image2, name, frame: frame2 }) => ({ image: image2, frames: { [name]: frame2 } }));
+        atlases.push(...loose);
         const wind = art2.windImages;
         const [, , loadedAtlases] = await Promise.all([
           wind ? Promise.all(wind.map((name) => image(`${root}/${name}.png`, timeout))).then((images) => {
@@ -7050,7 +7080,7 @@
             this.backgrounds.set(bg, img);
             record.backgrounds.push(bg);
           })),
-          this.loadAtlases(root, [atlas, ...loose], timeout)
+          atlases.length ? this.loadAtlases(root, atlases, timeout) : Promise.resolve([])
         ]);
         for (const item of loadedAtlases) {
           record.frames.push(...item.frames);
@@ -10320,7 +10350,10 @@
   }
 
   // minigame/src/scenes/side.ts
-  var SIDE_CHAPTERS = SIDE_CHAPTER_DEFS;
+  var SIDE_CHAPTERS = SIDE_CHAPTER_DEFS.filter((def) => !("devOnly" in def && def.devOnly));
+  function visibleSideChapters(showDevOnly = false) {
+    return showDevOnly ? SIDE_CHAPTER_DEFS : SIDE_CHAPTERS;
+  }
   var STAGE_LABEL = { x: 243, size: 30 };
   var BACK4 = { x: 250, y: 778, w: 268, h: 74 };
   var BUY = { x: 164, y: 506, w: 440, h: 90 };
@@ -10328,19 +10361,19 @@
   function inside4(x, y, box) {
     return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
   }
-  function sideHubActionAt(x, y) {
+  function sideHubActionAt(x, y, showDevOnly = false) {
     var _a6;
     if (inside4(x, y, BACK4)) return "back";
-    return (_a6 = SIDE_CHAPTERS.find((_, i) => inside4(x, y, rowBox2(i)))) == null ? void 0 : _a6.chapter;
+    return (_a6 = visibleSideChapters(showDevOnly).find((_, i) => inside4(x, y, rowBox2(i)))) == null ? void 0 : _a6.chapter;
   }
-  function drawSideHub(ctx2, art2, chapterState) {
+  function drawSideHub(ctx2, art2, chapterState, showDevOnly = false) {
     ctx2.fillStyle = "rgba(23,28,68,0.50)";
     ctx2.fillRect(-1e3, -1e3, 2768, 3024);
     art2.panel(ctx2, 56, 176, 656, 706);
     text(ctx2, "\u5916\u4F20", 384, 231, 43);
     art2.panel(ctx2, BACK4.x, BACK4.y, BACK4.w, BACK4.h, "ui_btn_secondary");
     text(ctx2, "\u8FD4\u56DE\u9009\u5173", 384, 815, 30);
-    for (const [index, meta] of SIDE_CHAPTERS.entries()) {
+    for (const [index, meta] of visibleSideChapters(showDevOnly).entries()) {
       const { unlocked, progress: progress2 } = chapterState(meta.chapter);
       const box = rowBox2(index);
       const cy = box.y + 49;
@@ -10676,6 +10709,7 @@
   }
   async function startSideLevel(id, chapter) {
     var _a6, _b6, _c, _d, _e;
+    if (sideChapter(chapter).devOnly && !devBuild) return;
     if (!sideAccess(chapter) || !sideStageOpen(chapter, id)) return;
     const token = ++loadToken;
     sideHub = false;
@@ -10703,7 +10737,7 @@
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;
-      void audio.setMusic(sideChapter(chapter).music);
+      void audio.setMusic(sideMusic(chapter));
       if (visible) audio.play("jump");
     } catch (error) {
       if (token !== loadToken) return;
@@ -11030,7 +11064,7 @@
     return walletOnDay(starWallet, localWalletDay());
   }
   function touchSideHub(x, y) {
-    const action = sideHubActionAt(x, y);
+    const action = sideHubActionAt(x, y, devBuild);
     if (action === void 0) return;
     if (action === "back") {
       sideHub = false;
@@ -11425,7 +11459,7 @@
       if (sideMenu) {
         drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu);
       } else if (sideHub) {
-        drawSideHub(context, art, (chapter) => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }));
+        drawSideHub(context, art, (chapter) => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }), devBuild);
       } else if (shopView) {
         context.fillStyle = "rgba(23,28,68,0.38)";
         context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);

@@ -47,7 +47,9 @@ export function saveSideProgress(progress: CampaignProgress) {
 }
 
 export function loadSideUnlocked(chapter: SideChapter = 1) {
-  try { return platform.getStorageSync(sideChapter(chapter).unlockKey) === true; }
+  const key = sideChapter(chapter).unlockKey;
+  if (!key) return false;
+  try { return platform.getStorageSync(key) === true; }
   catch { return false; }
 }
 

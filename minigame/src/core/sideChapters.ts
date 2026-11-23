@@ -15,13 +15,13 @@ export interface SideFrame {
 }
 
 export interface SideArtSpec {
-  /** Boss atlas JSON/PNG basename inside the package root. */
-  readonly atlas: string;
+  /** Boss atlas JSON/PNG basename inside the package root; omitted when the chapter has no custom atlas. */
+  readonly atlas?: string;
   /** Boss portrait drawn over the story banner when available. */
-  readonly bossPortrait: string;
+  readonly bossPortrait?: string;
   /** Frames that must exist in the atlas before the chapter can start. */
-  readonly requiredFrames: readonly string[];
-  /** [background key, file] pairs, one per stage in order; later stages reuse the last one, the story banner too. */
+  readonly requiredFrames?: readonly string[];
+  /** [background key, file] pairs, one per stage in order; empty reuses the main package morning sky. */
   readonly backgrounds: readonly (readonly [string, string])[];
   /** Loose PNGs registered as one-frame atlases. */
   readonly looseSprites?: readonly { readonly image: string; readonly name: string; readonly frame: SideFrame }[];
@@ -34,9 +34,14 @@ export interface SideArtSpec {
 export interface SideChapterDef {
   readonly chapter: number;
   readonly ids: readonly number[];
-  readonly mainlineGate: number;
-  /** Storage key of the 3500-star early unlock. */
-  readonly unlockKey: string;
+  /** Mainline stage id that unlocks the chapter; omitted for free chapters. */
+  readonly mainlineGate?: number;
+  /** Storage key of the 3500-star early unlock; omitted for non-purchasable chapters. */
+  readonly unlockKey?: string;
+  /** When true, hidden in release builds and directly enterable in develop/trial builds. */
+  readonly devOnly?: boolean;
+  /** Defaults to true (last stage is a Boss stage); false means all stages are climb stages. */
+  readonly boss?: boolean;
   readonly packageName: string;
   readonly root: string;
   /** Gameplay module inside the package root (built from src/<packageName>/index.ts), loaded with require(). */
@@ -50,8 +55,8 @@ export interface SideChapterDef {
   readonly stageNames: readonly string[];
   /** Chapter-page stage label position and size (default x243, 30 px). */
   readonly stageLabel?: { readonly x: number; readonly size: number };
-  /** BGM track name; the file is `<root>/bgm_<music>.mp3`. */
-  readonly music: string;
+  /** BGM track name (`<root>/bgm_<music>.mp3`); omitted when the chapter plays no BGM. */
+  readonly music?: string;
   readonly art: SideArtSpec;
 }
 
@@ -101,18 +106,28 @@ export const SIDE_CHAPTER_DEFS = [
         "fx3_mote", "fx3_spark", "fx3_streak", "fx3_shadow"],
     },
   },
+  {
+    chapter: 4, ids: [401, 402], devOnly: true, boss: false,
+    packageName: "side4", root: "subpkg_side4", script: "side4.js",
+    title: "外传 4 · 云之歌", unlockHint: "",
+    stageNames: ["自由谱曲", "茉莉花"],
+    art: { backgrounds: [] },
+  },
 ] as const satisfies readonly SideChapterDef[];
 
 type Def = typeof SIDE_CHAPTER_DEFS[number];
 export type SideChapter = Def["chapter"];
-export type SideUnlockKey = Def["unlockKey"];
-export type SideMusic = Def["music"];
+export type SidePackageName = Def["packageName"];
+export type SideUnlockKey = Extract<Def, { readonly unlockKey: string }>["unlockKey"];
+export type SideMusic = Extract<Def, { readonly music: string }>["music"];
 export type SideSky = Def["art"]["backgrounds"][number][0];
 
 export const SIDE_CHAPTER_LIST: readonly SideChapter[] = SIDE_CHAPTER_DEFS.map(def => def.chapter);
-export const SIDE_UNLOCK_KEYS: readonly SideUnlockKey[] = SIDE_CHAPTER_DEFS.map(def => def.unlockKey);
+export const SIDE_UNLOCK_KEYS: readonly SideUnlockKey[] = SIDE_CHAPTER_DEFS
+  .map(def => ("unlockKey" in def ? def.unlockKey : undefined))
+  .filter((key): key is SideUnlockKey => key !== undefined);
 
-export function sideChapter(chapter: SideChapter): SideChapterDef & Def {
+export function sideChapter(chapter: SideChapter): SideChapterDef & { readonly packageName: SidePackageName } {
   const def = SIDE_CHAPTER_DEFS.find(entry => entry.chapter === chapter);
   if (!def) throw new RangeError(`no side ${chapter}`);
   return def;
@@ -126,32 +141,42 @@ export function sideChapterForLevel(id: number): SideChapter | null {
 
 export const isSideLevel = (id: number) => sideChapterForLevel(id) !== null;
 
-/** The background a side stage draws behind the world (stage numbers past the table reuse the last sky). */
-export function sideSky(chapter: SideChapter, stage = Infinity) {
+/** The background a side stage draws behind the world (empty list falls back to main morning sky). */
+export function sideSky(chapter: SideChapter, stage = Infinity): SideSky | "morning" {
   const { backgrounds } = sideChapter(chapter).art;
+  if (!backgrounds.length) return "morning";
   return backgrounds[Math.min(stage, backgrounds.length) - 1][0] as SideSky;
 }
 
+/** The chapter's BGM track name, or null when the chapter runs without BGM. */
+export function sideMusic(chapter: SideChapter): SideMusic | null {
+  return (sideChapter(chapter).music as SideMusic | undefined) ?? null;
+}
+
 export function canEnterSide(chapter: SideChapter, progress: CampaignProgress, savedUnlock: boolean) {
+  const gate = sideChapter(chapter).mainlineGate;
+  if (gate === undefined) return true;
   // M2.9 can grant access through the same saved unlock.
-  return savedUnlock || progress[sideChapter(chapter).mainlineGate].cleared;
+  return savedUnlock || progress[gate].cleared;
 }
 
 export type SidePurchase = { wallet: StarWallet } & { [key in SideUnlockKey]?: true };
 
 export function buySide(chapter: SideChapter, wallet: StarWallet, unlocked: boolean): SidePurchase | null {
-  if (unlocked || wallet.balance < SIDE_UNLOCK_PRICE) return null;
-  return { wallet: { ...wallet, balance: wallet.balance - SIDE_UNLOCK_PRICE }, [sideChapter(chapter).unlockKey]: true };
+  const key = sideChapter(chapter).unlockKey;
+  if (!key || unlocked || wallet.balance < SIDE_UNLOCK_PRICE) return null;
+  return { wallet: { ...wallet, balance: wallet.balance - SIDE_UNLOCK_PRICE }, [key]: true };
 }
 
 export function restoreSideProgress(saved?: unknown, chapter: SideChapter = 1): CampaignProgress {
   const entries = saved && typeof saved === "object" ? saved as Record<number, Parameters<typeof restoreStage>[0]> : {};
   const progress: CampaignProgress = {};
-  const ids = sideStageIds(chapter);
+  const def = sideChapter(chapter);
+  const ids = def.ids;
   for (const [index, id] of ids.entries()) {
     const previous = index > 0 ? progress[ids[index - 1]] : null;
     const entry = restoreStage(entries[id], previous === null);
-    entry.unlocked = previous === null || previous.unlocked && previous.cleared;
+    entry.unlocked = def.devOnly === true || previous === null || previous.unlocked && previous.cleared;
     progress[id] = entry;
   }
   return progress;

@@ -6,7 +6,7 @@ import { grantCrownMilestones } from "./core/crownMilestones.ts";
 import { canPlayEndless, newEndlessBest, nextEndlessSeed } from "./core/endlessProgress.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
 import { buySide, bySideChapter, canEnterSide, isSideLevel, nextSideLevel, recordSideClear, sideChapter,
-  sideChapterForLevel, sideSky, sideStageIds } from "./core/sideChapters.ts";
+  sideChapterForLevel, sideMusic, sideSky, sideStageIds } from "./core/sideChapters.ts";
 import type { SideChapter } from "./core/sideChapters.ts";
 import type { UpgradePerkId } from "./core/perks.ts";
 import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
@@ -331,6 +331,7 @@ function sideAccess(chapter: SideChapter) {
 }
 
 async function startSideLevel(id: number, chapter: SideChapter) {
+  if (sideChapter(chapter).devOnly && !devBuild) return;
   if (!sideAccess(chapter) || !sideStageOpen(chapter, id)) return;
   const token = ++loadToken;
   sideHub = false;
@@ -358,7 +359,7 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
-    void audio.setMusic(sideChapter(chapter).music);
+    void audio.setMusic(sideMusic(chapter));
     if (visible) audio.play("jump");
   } catch (error) {
     if (token !== loadToken) return;
@@ -689,7 +690,7 @@ function purchaseWallet() {
 }
 
 function touchSideHub(x: number, y: number) {
-  const action = sideHubActionAt(x, y);
+  const action = sideHubActionAt(x, y, devBuild);
   if (action === undefined) return;
   if (action === "back") {
     sideHub = false;
@@ -1030,7 +1031,7 @@ function render(alpha: number) {
     if (sideMenu) {
       drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu);
     } else if (sideHub) {
-      drawSideHub(context, art, chapter => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }));
+      drawSideHub(context, art, chapter => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }), devBuild);
     } else if (shopView) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);

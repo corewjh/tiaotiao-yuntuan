@@ -290,9 +290,14 @@ export class Artwork {
     this.sideResources.set(chapter, record);
     load = Promise.resolve().then(async () => {
       const fs = platform.getFileSystemManager();
-      const atlas: Atlas = JSON.parse(fs.readFileSync(`${root}/${art.atlas}.json`, "utf8"));
-      if (!art.requiredFrames.every(frame => atlas.frames?.[frame]?.rect)) throw new Error(`外传 ${chapter} 图集不完整`);
+      const atlases: Atlas[] = [];
+      if (art.atlas) {
+        const atlas: Atlas = JSON.parse(fs.readFileSync(`${root}/${art.atlas}.json`, "utf8"));
+        if (!(art.requiredFrames ?? []).every(frame => atlas.frames?.[frame]?.rect)) throw new Error(`外传 ${chapter} 图集不完整`);
+        atlases.push(atlas);
+      }
       const loose = (art.looseSprites ?? []).map(({ image, name, frame }): Atlas => ({ image, frames: { [name]: frame } }));
+      atlases.push(...loose);
       const wind = art.windImages;
       const [, , loadedAtlases] = await Promise.all([
         wind
@@ -311,7 +316,7 @@ export class Artwork {
           this.backgrounds.set(bg, img);
           record.backgrounds.push(bg);
         })),
-        this.loadAtlases(root, [atlas, ...loose], timeout),
+        atlases.length ? this.loadAtlases(root, atlases, timeout) : Promise.resolve([]),
       ]);
       for (const item of loadedAtlases) {
         record.frames.push(...item.frames);

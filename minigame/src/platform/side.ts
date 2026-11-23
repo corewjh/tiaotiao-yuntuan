@@ -18,6 +18,7 @@ export interface SideLevel {
   hint?: { x: number; y: number };
   bossLines?: readonly [string, string];
   side3?: unknown;
+  side4?: unknown;
 }
 
 /** The shape every side gameplay module exports, bundled or shipped as `<root>/<script>`. */
@@ -49,8 +50,9 @@ function readLevels(chapter: SideChapter) {
   const raw = platform.getFileSystemManager().readFileSync(`${sideRoot(chapter)}/levels.json`, "utf8");
   const data = JSON.parse(raw) as { version: number; levels: SideLevel[] };
   if (data.version !== 1 || !Array.isArray(data.levels) || data.levels.length !== ids.length) return null;
+  const hasBoss = sideChapter(chapter).boss !== false;
   const valid = data.levels.every((level, i) => level?.id === ids[i] && level.stage === i + 1
-    && level.kind === (i === ids.length - 1 ? "boss" : "climb") && Array.isArray(level.rows)
+    && level.kind === (hasBoss && i === ids.length - 1 ? "boss" : "climb") && Array.isArray(level.rows)
     && level.rows.every(row => Array.isArray(row) && row.length === 4 && row.every(Number.isFinite)
       && (row[2] === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[row[2]] !== undefined))
     && level.rows.some(row => row[2] === OBJECT.platform && row[3] === MARKER.start)

@@ -50,20 +50,20 @@ export function createAudio() {
   };
   let musicEnabled = readFlag(MUSIC_KEY);
   let sfxEnabled = readFlag(SFX_KEY);
-  let track: Track = "title";
+  let track: Track | null = "title";
   let foreground = true;
   bgm.onError(() => {});
 
-  async function setMusic(next: Track) {
+  async function setMusic(next: Track | null) {
     try {
       if (track !== next) {
         track = next;
         if (bgm.src) bgm.stop();
       }
-      if (!musicEnabled || !foreground) return;
+      if (!next || !musicEnabled || !foreground) return;
       // TODO(verify): Check subpackage BGM playback and silent entry after a download failure on device.
       // Side chapters keep their music in their own package (core/sideChapters.ts).
-      const side = SIDE_CHAPTER_DEFS.find(def => def.music === next);
+      const side = SIDE_CHAPTER_DEFS.find(def => "music" in def && def.music === next);
       if (next !== "morning" && !side) {
         if (!await loadBgmPackage()) return;
       }
