@@ -223,18 +223,13 @@ export function listSongSlugs(): string[] {
     .sort();
 }
 
-export function buildLevel401() {
+function readMainlineStage1Rows(): number[][] {
   const data = JSON.parse(readFileSync(LEVELS24, "utf8")) as {
     levels: { id: number; rows: number[][] }[];
   };
   const stage1 = data.levels.find(entry => entry.id === 1);
   if (!stage1) throw new Error("Missing mainline level 1-1 in data/levels24.json");
-  return {
-    id: 401,
-    stage: 1,
-    kind: "climb" as const,
-    rows: stage1.rows.map(row => [...row]),
-  };
+  return stage1.rows.map(row => [...row]);
 }
 
 export interface Side4LadderCloudEntry {
@@ -250,7 +245,7 @@ export interface Side4LadderLevelMeta {
 }
 
 /**
- * Offline cloud layering for 403 Scale Ladder (DEV_SPEC M3.4b §4):
+ * Offline cloud layering for 401 Scale Ladder (DEV_SPEC M3.4b §4 / M3.4c Chunk 13):
  * Sorts all landable platforms bottom-to-top (descending y); clouds within <= 12 units of
  * the current layer merge into the same layer, numbered 0, 1, 2, ... from bottom to top.
  */
@@ -278,9 +273,9 @@ export function assignCloudLayers(
   return { layerCount: layerYs.length, layerYs, clouds: byRow };
 }
 
-export function buildLevel403() {
-  const base = buildLevel401();
-  const layered = assignCloudLayers(base.rows);
+export function buildLevel401() {
+  const rows = readMainlineStage1Rows();
+  const layered = assignCloudLayers(rows);
   const side4: Side4LadderLevelMeta = {
     mode: "ladder",
     layerCount: layered.layerCount,
@@ -288,10 +283,10 @@ export function buildLevel403() {
     clouds: layered.clouds,
   };
   return {
-    id: 403,
-    stage: 3,
+    id: 401,
+    stage: 1,
     kind: "climb" as const,
-    rows: base.rows,
+    rows,
     side4,
   };
 }
@@ -551,11 +546,10 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const byId = new Map(existing.levels.map(l => [l.id, l]));
 
   if (!singleSlug) {
+    byId.delete(403);
     const level401 = buildLevel401();
     byId.set(level401.id, level401);
-    const level403 = buildLevel403();
-    byId.set(level403.id, level403);
-    console.log(`Built level 403 (1-1 copy): ${level403.side4.layerCount} layers across ${level403.side4.clouds.length} landable clouds`);
+    console.log(`Built level 401 Scale Ladder (1-1 copy): ${level401.side4.layerCount} layers across ${level401.side4.clouds.length} landable clouds`);
   }
 
   for (const slug of slugs) {

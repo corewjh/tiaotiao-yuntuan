@@ -340,7 +340,15 @@ test("side4 onLand replaces jump when music is ON, keeps jump when music is OFF,
     [52, 112, OBJECT.platform, -5],
   ];
   const world = createWorld(rows);
-  side4.attach(world, { id: 401, stage: 1, kind: "climb", rows }, {
+  side4.attach(world, {
+    id: 401, stage: 1, kind: "climb", rows,
+    side4: {
+      mode: "ladder",
+      layerCount: 3,
+      layerYs: [240, 200, 112],
+      clouds: [{ row: 0, layer: 0 }, { row: 1, layer: 1 }, { row: 2, layer: 2 }],
+    },
+  }, {
     isMusicEnabled: () => musicEnabled,
     isSfxEnabled: () => sfxEnabled,
   }, fake.host);

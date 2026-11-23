@@ -127,7 +127,12 @@
   - `drawReplayOverlay` 将跳过音绘为灰色空心圆（`#9AA3B5`，描边 `2 px`，无填充），已奏出（含弹簧飞过）音保持原色实心圆；跳过率 > 40% 副标题「你奏出了 X/69 个音」保留。
 - 测试：`tests/side4Song.test.ts` 更新回放断言，新增跳过第 5、6、20 音测试（零旋律发音、伴奏照常、总长不变、灰色空心圆绘制）。
 - 验证：604/604 通过，typecheck / build / size 全过；主包 `3,431,233 B`（+3,281 B，本块 +0 B）。
-## 块 13：删掉 401 自由谱曲，403 音阶天梯改为 401（待做）
+## 块 13：删掉 401 自由谱曲，403 音阶天梯改为 401（已完成）
+- 章节表：`minigame/src/core/sideChapters.ts` 第 4 行改为 `ids: [401, 402]`、`stageNames: ["音阶天梯", "茉莉花"]`（仍为 `devOnly: true, boss: false`，主包反而减少 33 B 回到 `3,431,200 B`）。
+- 关卡与设计器：`tools/levels/design_side4.ts` 改为直接生成 401（音阶天梯，复制 1-1，52 层离线分层）与 402（《茉莉花》），`minigame/subpkg_side4/levels.json` 仅保留 `[401, 402]` 并删除 403。
+- 清理自由谱曲代码：删除 `minigame/src/side4/freePlay.ts` 与 `tests/side4FreePlay.test.ts`；精简 `minigame/src/music/harmony.ts`（删除 `RelativeFreePitcher`、`FREE_CHORD_COLORS` 等仅自由谱曲代码）；`minigame/src/side4/index.ts` 默认将非曲谱关分派到 `createLadderPlayMod`。
+- 存档与测试：更新 `tests/side4Skeleton.test.ts`（断言 `[401, 402]`、`1 · 音阶天梯`、`2 · 茉莉花`，并验证旧存档残留 403 键会被静默忽略）、`tests/musicEngine.test.ts` 与 `tests/side4Ladder.test.ts`（迁入 1-1 原样复制与回放截断/按钮测试）。
+- 验证：600/600 通过，typecheck / build / size 全过；主包 `3,431,200 B`（+3,248 B，本块 -33 B），`subpkg_side4` `247,070 B`。
 ## 块 14：天梯模进乐句与层对和弦（待做）
 ## 块 15：天梯回放固定拍对齐与低音伴奏（待做）
 ## 块 16：文档与更新 PR #38（待做）

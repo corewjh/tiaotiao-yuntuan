@@ -6,10 +6,11 @@ import { isPlatform } from "../minigame/src/core/objects.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
 import {
-  ACCOMP_DB, ACCENT_DB, CloudMusicPlayer, colorForLadderNote, colorForSongNote,
-  computePassingToneMidi, dbToGain, LADDER_CYCLE_LENGTH, LadderMusicState, ladderNoteForLayer,
-  OCTAVE_DOUBLE_DB, PASSING_NOTE_BEATS, PASSING_NOTE_DB, PASSING_NOTE_SEC, REPLAY_BEAT_SEC,
-  SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, selectLadderChord,
+  ACCOMP_DB, ACCENT_DB, buildFreeReplay, CloudMusicPlayer, colorForLadderNote, colorForSongNote,
+  computePassingToneMidi, dbToGain, drawReplayOverlay, LADDER_CYCLE_LENGTH, LadderMusicState,
+  ladderNoteForLayer, MAX_RECORDED_NOTES, MAX_REPLAY_SEC, OCTAVE_DOUBLE_DB, PASSING_NOTE_BEATS,
+  PASSING_NOTE_DB, PASSING_NOTE_SEC, REPLAY_BEAT_SEC, REPLAY_UI, replayActionAt, replayButtonRect,
+  SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, selectLadderChord, TRUNCATED_FADE_IN_SEC,
 } from "../minigame/src/music/index.ts";
 import type {
   MusicHost, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
@@ -18,16 +19,19 @@ import type { SideLevel } from "../minigame/src/platform/side.ts";
 import { createLadderPlayMod } from "../minigame/src/side4/ladderPlay.ts";
 import type { LadderLevelMeta } from "../minigame/src/side4/ladderPlay.ts";
 import * as side4 from "../minigame/src/side4/index.ts";
-import { assignCloudLayers, buildLevel403 } from "../tools/levels/design_side4.ts";
+import { assignCloudLayers, buildLevel401 } from "../tools/levels/design_side4.ts";
 import { canvasMock } from "./helpers/canvas.ts";
 
+const mainline24 = JSON.parse(readFileSync(new URL("../data/levels24.json", import.meta.url), "utf8")) as {
+  levels: { id: number; rows: number[][] }[];
+};
+const mainline1_1 = mainline24.levels.find(entry => entry.id === 1)!;
 const side4Levels = JSON.parse(readFileSync(new URL("../minigame/subpkg_side4/levels.json", import.meta.url), "utf8")) as {
   version: number;
   levels: SideLevel[];
 };
 const level401 = side4Levels.levels.find(entry => entry.id === 401)!;
-const level403 = side4Levels.levels.find(entry => entry.id === 403)!;
-const meta403 = level403.side4 as LadderLevelMeta;
+const meta401 = level401.side4 as LadderLevelMeta;
 
 interface RecordedVoice {
   midi: number;
@@ -90,40 +94,41 @@ function createFakeHost() {
   return { host, voices, setTime(t: number) { now = t; } };
 }
 
-test("403 copies 1-1 layout identically to 401 and has deterministic offline layering (52 layers)", () => {
-  assert.equal(level403.id, 403);
-  assert.equal(level403.stage, 3);
-  assert.equal(level403.kind, "climb");
-  assert.deepEqual(level403.rows, level401.rows, "403 must share the exact 1-1 layout with 401");
+test("401 Scale Ladder copies mainline 1-1 verbatim, removes 403, and has deterministic offline layering (52 layers)", () => {
+  assert.deepEqual(side4Levels.levels.map(l => l.id), [401, 402], "levels.json must contain only 401 and 402");
+  assert.equal(level401.id, 401);
+  assert.equal(level401.stage, 1);
+  assert.equal(level401.kind, "climb");
+  assert.deepEqual(level401.rows, mainline1_1.rows, "401 must copy mainline 1-1 verbatim (clouds, enemies, stars)");
 
-  assert.equal(meta403.mode, "ladder");
-  assert.equal(meta403.layerCount, 52);
-  assert.equal(meta403.layerYs?.length, 52);
+  assert.equal(meta401.mode, "ladder");
+  assert.equal(meta401.layerCount, 52);
+  assert.equal(meta401.layerYs?.length, 52);
 
   // Offline layering is 100% deterministic and covers every landable cloud.
-  const recomputed = assignCloudLayers(level403.rows);
-  assert.deepEqual(recomputed.layerYs, meta403.layerYs);
-  assert.deepEqual(recomputed.clouds, meta403.clouds);
-  assert.equal(JSON.stringify(buildLevel403()), JSON.stringify(level403));
+  const recomputed = assignCloudLayers(level401.rows);
+  assert.deepEqual(recomputed.layerYs, meta401.layerYs);
+  assert.deepEqual(recomputed.clouds, meta401.clouds);
+  assert.equal(JSON.stringify(buildLevel401()), JSON.stringify(level401));
 
-  const landableRows = level403.rows
+  const landableRows = level401.rows
     .map((r, i) => ({ r, i }))
     .filter(({ r }) => isPlatform(r[2]));
-  assert.equal(meta403.clouds?.length, landableRows.length);
+  assert.equal(meta401.clouds?.length, landableRows.length);
 
   // Layer y values strictly descend from bottom (layer 0) to top (layer 51) with inter-layer gap > 12.
-  const ys = meta403.layerYs!;
+  const ys = meta401.layerYs!;
   for (let i = 1; i < ys.length; i++) {
     assert.ok(ys[i - 1] - ys[i] > 12, `layers ${i - 1} and ${i} should differ by > 12 (got ${ys[i - 1] - ys[i]})`);
   }
 
   // Same layer clouds always produce the exact same pitch.
-  const world = createWorld(level403.rows);
+  const world = createWorld(level401.rows);
   const fake = createFakeHost();
   const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
-  const mod = createLadderPlayMod(world, level403, player, () => true);
+  const mod = createLadderPlayMod(world, level401, player, () => true);
   const layerGroups = new Map<number, number[]>();
-  for (const c of meta403.clouds!) {
+  for (const c of meta401.clouds!) {
     const arr = layerGroups.get(c.layer) ?? [];
     arr.push(c.row);
     layerGroups.set(c.layer, arr);
@@ -178,11 +183,11 @@ test("403 layer mod 12 maps 1..5' in section 0, wraps at layer 12, shifts across
     assert.ok(note.midi >= SAMPLE_MIN_MIDI && note.midi <= SAMPLE_MAX_MIDI);
   }
 
-  // Verify every single layer in actual level 403 is within [C4, C6]
-  const music = new LadderMusicState(2288, 92, meta403.layerYs!);
-  for (let l = 0; l < meta403.layerCount!; l++) {
+  // Verify every single layer in actual level 401 is within [C4, C6]
+  const music = new LadderMusicState(2288, 92, meta401.layerYs!);
+  for (let l = 0; l < meta401.layerCount!; l++) {
     const n = music.noteForLayer(l);
-    assert.ok(n.midi >= SAMPLE_MIN_MIDI && n.midi <= SAMPLE_MAX_MIDI, `403 layer ${l} MIDI ${n.midi} out of range`);
+    assert.ok(n.midi >= SAMPLE_MIN_MIDI && n.midi <= SAMPLE_MAX_MIDI, `401 layer ${l} MIDI ${n.midi} out of range`);
   }
 });
 
@@ -204,11 +209,11 @@ test("403 auto-harmonizer keeps chord when note fits, switches only when needed,
     assert.ok(res.chord.chordPcs.includes(midi % 12));
   }
 
-  // Walking across all 52 layers of 403 (plus random jumps): EVERY note is a chord tone of active chord,
+  // Walking across all 52 layers of 401 (plus random jumps): EVERY note is a chord tone of active chord,
   // and chord never changes if the previous chord already contained the note.
-  const music = new LadderMusicState(2288, 92, meta403.layerYs!);
+  const music = new LadderMusicState(2288, 92, meta401.layerYs!);
   const sequence: number[] = [];
-  for (let l = 0; l < meta403.layerCount! - 1; l++) sequence.push(l);
+  for (let l = 0; l < meta401.layerCount! - 1; l++) sequence.push(l);
   // Add downward / skipping / repeating movements
   sequence.push(10, 11, 12, 12, 14, 16, 13, 23, 24, 25, 35, 36, 47, 48, 50);
 
@@ -476,12 +481,47 @@ test("403 7-degree colors match 402's 5 hues + green fa + purple si, higher octa
     assert.equal(mod.drawCloud!(ctx, art, world.objects[idx], 0, 0), false, `functional row ${idx} must not be tinted`);
   }
 
-  // Verify side4.attach dispatches 403 to LadderPlayController
+  // Verify side4.attach dispatches 401 to LadderPlayController
   side4.dispose();
-  const attachedWorld = createWorld(level403.rows);
-  side4.attach(attachedWorld, level403, { isMusicEnabled: () => true, isSfxEnabled: () => true }, fake.host);
-  assert.ok(attachedWorld.sideMod, "side4.attach must install sideMod for 403");
+  const attachedWorld = createWorld(level401.rows);
+  side4.attach(attachedWorld, level401, { isMusicEnabled: () => true, isSfxEnabled: () => true }, fake.host);
+  assert.ok(attachedWorld.sideMod, "side4.attach must install sideMod for 401");
   assert.equal((attachedWorld.sideMod as { layerCount?: number }).layerCount, 52);
   side4.dispose();
+  player.dispose();
+});
+
+test("401 replay caps at 256, truncates to last 30 s with fade-in, ends on tonic C, and supports skip/replay UI", async () => {
+  // 300 notes -> capped to 256, truncated to 30 s with fade-in, ends on tonic C
+  const longRecorded = Array.from({ length: 300 }, (_, i) => ({
+    tick: i * 14,
+    midi: 64 + (i % 5),
+    db: 0,
+  }));
+  const longReplay = buildFreeReplay(longRecorded);
+  assert.ok(longReplay.notes.length <= MAX_RECORDED_NOTES);
+  assert.equal(longReplay.totalSec, MAX_REPLAY_SEC);
+  assert.equal(longReplay.fadeInSec, TRUNCATED_FADE_IN_SEC);
+  assert.equal(longReplay.notes[longReplay.notes.length - 1].midi % 12, 0);
+
+  // Interactive skip & centered replay button flow on clear screen
+  const fake = createFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+  const world = createWorld(level401.rows);
+  const mod = createLadderPlayMod(world, level401, player, () => true);
+  world.tick = 10;
+  mod.onLand!(world, world.objects[meta401.clouds![0].row]);
+  mod.onClear!(world);
+
+  const texts: string[] = [];
+  drawReplayOverlay(canvasMock({ fillText: t => texts.push(String(t)) }), mod.scheduler, mod.getBuiltReplay()!, true);
+  assert.ok(texts.includes("你的演奏") && texts.includes("重听") && texts.includes("跳过"));
+  assert.equal(replayActionAt(REPLAY_UI.skipBtn.x + 10, REPLAY_UI.skipBtn.y + 10, true), "skip");
+  assert.equal(mod.touchClear?.(REPLAY_UI.skipBtn.x + 10, REPLAY_UI.skipBtn.y + 10), true);
+  assert.equal(mod.scheduler.playing, false);
+  const centered = replayButtonRect(false);
+  assert.equal(mod.touchClear?.(centered.x + 10, centered.y + 10), true);
+  assert.equal(mod.scheduler.playing, true);
   player.dispose();
 });
