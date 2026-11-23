@@ -21,13 +21,18 @@ export interface SideLevel {
   side4?: unknown;
 }
 
+export interface SideAttachContext {
+  readonly isMusicEnabled: () => boolean;
+  readonly isSfxEnabled: () => boolean;
+}
+
 /** The shape every side gameplay module exports, bundled or shipped as `<root>/<script>`. */
 export interface SideModule {
   readonly version: number;
   /** The Boss class for this stage, or null for climbing stages. */
   bossClass?(level: SideLevel): BossClass | null;
   /** Installs the chapter's mechanics (weather, gravity flip, portals...) on a freshly created world. */
-  attach?(world: World, level: SideLevel): void;
+  attach?(world: World, level: SideLevel, context?: SideAttachContext): void;
   /** Optional effects built from the chapter's `art.fxFiles` textures; failures only drop the effects. */
   create?(images: readonly HTMLImageElement[]): unknown;
   /** Optional cleanup releasing references to effect textures created by create(). */

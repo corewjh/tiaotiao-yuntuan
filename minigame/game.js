@@ -10733,7 +10733,7 @@
       sideLevel = { ...selected, chapter };
       const character = (_b6 = selection.devCharacter) != null ? _b6 : characters.character;
       world = createWorld(selected.rows, void 0, (_d = (_c = sideModule.bossClass) == null ? void 0 : _c.call(sideModule, selected)) != null ? _d : null, character, levelSession);
-      (_e = sideModule.attach) == null ? void 0 : _e.call(sideModule, world, selected);
+      (_e = sideModule.attach) == null ? void 0 : _e.call(sideModule, world, selected, { isMusicEnabled: () => audio.musicEnabled, isSfxEnabled: () => audio.sfxEnabled });
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;
@@ -10768,7 +10768,7 @@
     return createWalletCapsule(deposit.wallet, deposit.receipt, firstClear, medals);
   }
   function finishLevel() {
-    var _a6;
+    var _a6, _b6, _c;
     if (scene !== "playing" || !world || world.result !== "clear" && world.result !== "gameover") return;
     const endless = (_a6 = world.endless) == null ? void 0 : _a6.result;
     walletCapsule = endless ? depositStars(endless.medals) : void 0;
@@ -10796,6 +10796,7 @@
       }
     }
     scene = endless ? "endlessResult" : world.result;
+    if (scene === "clear" && !victory) (_c = (_b6 = world.sideMod) == null ? void 0 : _b6.onClear) == null ? void 0 : _c.call(_b6, world);
     powerHint = null;
     controls.reset();
     accumulator = 0;
@@ -10877,6 +10878,7 @@
     return next.world - 1;
   }
   async function openLevelSelect(showFinalRequirements) {
+    var _a6, _b6;
     loadToken++;
     retryLevel = null;
     const ending = scene === "clear" && !sideLevel ? storyAfterClear(level.id, storySeen) : void 0;
@@ -10900,18 +10902,21 @@
     sideLevel = null;
     sideHub = false;
     sideNotice = null;
+    (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
     world = null;
     levelSession = null;
     void audio.setMusic("title");
   }
   function pauseGame() {
+    var _a6, _b6;
     if (scene !== "playing" || !world) return;
     world.paused = true;
     controls.reset();
     audio.stopEffects();
+    (_b6 = (_a6 = world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
   }
   function choose(action) {
-    var _a6;
+    var _a6, _b6, _c, _d, _e, _f, _g;
     if (action === "toggleDifficulty") {
       difficulty = difficulty === "normal" ? "easy" : "normal";
       saveDifficulty(difficulty);
@@ -10966,8 +10971,10 @@
       return;
     }
     if (action === "toggleMusic" || action === "toggleSfx") {
-      if (action === "toggleMusic") audio.toggleMusic();
-      else audio.toggleSfx();
+      if (action === "toggleMusic") {
+        audio.toggleMusic();
+        if (!audio.musicEnabled) (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
+      } else audio.toggleSfx();
       audio.play("ui_tap");
       return;
     }
@@ -10996,6 +11003,7 @@
       art.releaseAllBosses();
       art.releaseAllSides();
       titleTime = 0;
+      (_d = (_c = world == null ? void 0 : world.sideMod) == null ? void 0 : _c.onAudioStop) == null ? void 0 : _d.call(_c);
       world = null;
       levelSession = null;
       sideLevel = null;
@@ -11009,7 +11017,8 @@
     } else if (action === "retry" && mainLoadFailed) {
       loadMainAssets();
     } else {
-      const id = action === "retry" ? (_a6 = retryLevel != null ? retryLevel : sideLevel == null ? void 0 : sideLevel.id) != null ? _a6 : level.id : action;
+      (_f = (_e = world == null ? void 0 : world.sideMod) == null ? void 0 : _e.onAudioStop) == null ? void 0 : _f.call(_e);
+      const id = action === "retry" ? (_g = retryLevel != null ? retryLevel : sideLevel == null ? void 0 : sideLevel.id) != null ? _g : level.id : action;
       void startLevel(id, action === "retry" ? "retry" : "enter");
     }
   }
@@ -11183,7 +11192,7 @@
     }
   }
   platform.onTouchStart(({ changedTouches }) => {
-    var _a6;
+    var _a6, _b6, _c;
     const pressedAt = Date.now();
     const active = activeScene();
     if (resultTapBlocked(active, sceneAge)) return;
@@ -11259,6 +11268,10 @@
         }
         return;
       }
+      if (active === "clear" && ((_c = (_b6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _b6.touchClear) == null ? void 0 : _c.call(_b6, x / screen.scale, y / screen.scale))) {
+        audio.play("ui_tap");
+        return;
+      }
       const action = actionAt(
         active,
         x / screen.scale,
@@ -11314,11 +11327,15 @@
     }
   }
   platform.onHide(() => {
+    var _a6, _b6;
     visible = false;
     previousTime = void 0;
     audio.suspendMusic();
     if (scene === "playing" && !victory) pauseGame();
-    else audio.stopEffects();
+    else {
+      audio.stopEffects();
+      (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
+    }
   });
   platform.onShow(() => {
     visible = true;
@@ -11340,7 +11357,7 @@
     context.restore();
   }
   function render(alpha) {
-    var _a6, _b6, _c, _d, _e, _f, _g;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const active = activeScene();
@@ -11493,21 +11510,24 @@
         world.character
       );
       if (!pop.done) context.restore();
-    } else drawMenu(
-      context,
-      art,
-      active,
-      titleTime,
-      clearMenu(),
-      controls.scheme,
-      controls.autoDoubleJump,
-      difficulty,
-      controls.dragSensitivity,
-      !!(world == null ? void 0 : world.endless),
-      { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale },
-      entranceTime(),
-      world == null ? void 0 : world.character
-    );
+    } else {
+      drawMenu(
+        context,
+        art,
+        active,
+        titleTime,
+        clearMenu(),
+        controls.scheme,
+        controls.autoDoubleJump,
+        difficulty,
+        controls.dragSensitivity,
+        !!(world == null ? void 0 : world.endless),
+        { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale },
+        entranceTime(),
+        world == null ? void 0 : world.character
+      );
+      if (active === "clear") (_i = (_h = world == null ? void 0 : world.sideMod) == null ? void 0 : _h.drawClear) == null ? void 0 : _i.call(_h, context, art);
+    }
     if (endlessEntryOpen) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
@@ -11541,7 +11561,7 @@
     context.restore();
   }
   function frame(now) {
-    var _a6, _b6, _c, _d, _e;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     requestAnimationFrame(frame);
     if (!visible) return;
     const elapsed = previousTime === void 0 ? 0 : Math.max(0, now - previousTime);
@@ -11607,9 +11627,10 @@
       victory = null;
       victoryStill = null;
       if (resultFx) resultFx.cloudEntrance = true;
-      showSideBossLine(1, "clear");
+      if (!showSideBossLine(1, "clear")) (_g = (_f = world.sideMod) == null ? void 0 : _f.onClear) == null ? void 0 : _g.call(_f, world);
     }
     if (scene === "clear" && (world == null ? void 0 : world.settlement) && resultFx && !victory) {
+      (_i = (_h = world.sideMod) == null ? void 0 : _h.stepClear) == null ? void 0 : _i.call(_h, resultWasVisible ? elapsed : 0);
       for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);
       if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
         audio.play("new_friend");

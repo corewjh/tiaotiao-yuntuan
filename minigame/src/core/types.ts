@@ -133,6 +133,12 @@ export interface WorldMod {
              playerX: number, playerY: number): void;
   /** After the HUD, before the Boss health bar (warnings). */
   drawHud?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>): void;
+  /** Optional clear-screen replay hooks (used by Side 4 Cloud Song). */
+  onClear?(world: World): void;
+  stepClear?(elapsedMs: number): void;
+  drawClear?(ctx: CanvasRenderingContext2D, art: unknown): void;
+  touchClear?(x: number, y: number): boolean;
+  onAudioStop?(): void;
 }
 
 export interface World {

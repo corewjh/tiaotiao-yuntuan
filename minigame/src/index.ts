@@ -355,7 +355,7 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     sideLevel = { ...selected, chapter };
     const character = selection.devCharacter ?? characters.character;
     world = createWorld(selected.rows, undefined, sideModule.bossClass?.(selected) ?? null, character, levelSession);
-    sideModule.attach?.(world, selected);
+    sideModule.attach?.(world, selected, { isMusicEnabled: () => audio.musicEnabled, isSfxEnabled: () => audio.sfxEnabled });
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
@@ -421,6 +421,7 @@ function finishLevel() {
     }
   }
   scene = endless ? "endlessResult" : world.result;
+  if (scene === "clear" && !victory) world.sideMod?.onClear?.(world);
   powerHint = null; // M2.8f G19: never carry a frozen banner or glow onto a result page.
   controls.reset();
   accumulator = 0;
@@ -523,6 +524,7 @@ async function openLevelSelect(showFinalRequirements: boolean) {
   sideLevel = null;
   sideHub = false;
   sideNotice = null;
+  world?.sideMod?.onAudioStop?.();
   world = null;
   levelSession = null;
   void audio.setMusic("title");
@@ -533,6 +535,7 @@ function pauseGame() {
   world.paused = true;
   controls.reset();
   audio.stopEffects();
+  world.sideMod?.onAudioStop?.();
 }
 
 function choose(action: Action) {
@@ -590,8 +593,10 @@ function choose(action: Action) {
     return;
   }
   if (action === "toggleMusic" || action === "toggleSfx") {
-    if (action === "toggleMusic") audio.toggleMusic();
-    else audio.toggleSfx();
+    if (action === "toggleMusic") {
+      audio.toggleMusic();
+      if (!audio.musicEnabled) world?.sideMod?.onAudioStop?.();
+    } else audio.toggleSfx();
     audio.play("ui_tap");
     return;
   }
@@ -620,6 +625,7 @@ function choose(action: Action) {
     art.releaseAllBosses();
     art.releaseAllSides();
     titleTime = 0;
+    world?.sideMod?.onAudioStop?.();
     world = null;
     levelSession = null;
     sideLevel = null;
@@ -633,6 +639,7 @@ function choose(action: Action) {
   } else if (action === "retry" && mainLoadFailed) {
     loadMainAssets();
   } else {
+    world?.sideMod?.onAudioStop?.();
     const id = action === "retry" ? retryLevel ?? sideLevel?.id ?? level.id : action;
     void startLevel(id, action === "retry" ? "retry" : "enter");
   }
@@ -874,6 +881,10 @@ platform.onTouchStart(({ changedTouches }) => {
       }
       return;
     }
+    if (active === "clear" && world?.sideMod?.touchClear?.(x / screen.scale, y / screen.scale)) {
+      audio.play("ui_tap");
+      return;
+    }
     const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
       retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless, soundPanel, canLeaveLoad(),
       isSideLevel(retryLevel ?? 0));
@@ -926,7 +937,10 @@ platform.onHide(() => {
   previousTime = undefined;
   audio.suspendMusic();
   if (scene === "playing" && !victory) pauseGame();
-  else audio.stopEffects();
+  else {
+    audio.stopEffects();
+    world?.sideMod?.onAudioStop?.();
+  }
 });
 platform.onShow(() => {
   visible = true;
@@ -1051,9 +1065,12 @@ function render(alpha: number) {
       walletCapsule, world.character);
     if (!pop.done) context.restore();
   }
-  else drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,
-    difficulty, controls.dragSensitivity, !!world?.endless,
-    { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale }, entranceTime(), world?.character);
+  else {
+    drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,
+      difficulty, controls.dragSensitivity, !!world?.endless,
+      { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale }, entranceTime(), world?.character);
+    if (active === "clear") world?.sideMod?.drawClear?.(context, art);
+  }
   if (endlessEntryOpen) {
     context.fillStyle = "rgba(23,28,68,0.38)";
     context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
@@ -1145,9 +1162,10 @@ function frame(now: number) {
     victory = null;
     victoryStill = null;
     if (resultFx) resultFx.cloudEntrance = true;
-    showSideBossLine(1, "clear");
+    if (!showSideBossLine(1, "clear")) world.sideMod?.onClear?.(world);
   }
   if (scene === "clear" && world?.settlement && resultFx && !victory) {
+    world.sideMod?.stepClear?.(resultWasVisible ? elapsed : 0);
     for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);
     if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
       audio.play("new_friend");

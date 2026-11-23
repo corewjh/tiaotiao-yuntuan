@@ -23,7 +23,16 @@
   - 新增 `tests/side4Skeleton.test.ts`（6 条：通用字段、层级 import 隔离、release 隐藏/dev+trial 显示、加载失败重试、无 BGM 进入）。
 - 验证：576/576 通过，typecheck / build 通过；主包 `3,429,382 B`（+1,430 B），`subpkg_side4` `1,961 B`。
 
-## 块 2：音乐引擎（待做）
+## 块 2：音乐引擎（已完成）
+- 采样生成脚本：`tools/audio/gen_cloud_song_samples.py`（纯 Python 标准库 + ffmpeg，零外部依赖，确定性合成），选用**八音盒（Music Box）**音色，生成 C4–C6（MIDI 60–84）共 25 个单音 MP3（单声道 22.05 kHz CBR 48 kbps）至 `minigame/subpkg_side4/samples/n60.mp3..n84.mp3`；单文件最大 `5,015 B`（≤ 6 KB），总计 `117,702 B`（≤ 200 KB）。
+- 通用音乐引擎 `minigame/src/music/`（不 import `side*`，仅 type-import `core/types.ts`）：
+  - `types.ts`、`theory.ts`：`dbToGain` 统一按 dB 换算增益（伴奏 `-9 dB`、加厚 `+3 dB`、跳过音 `-12 dB`）、`resolveSample`、`replaceLandingJump`。
+  - `player.ts`：`CloudMusicPlayer` 首选 `wx.createWebAudioContext()`，进关异步预解码 25 个 `AudioBuffer` 常驻内存，落地时直接 `source.start(ctx.currentTime)` 零磁盘 IO 调度（预计延迟 ~10–25 ms ≤ 50 ms），支持 `playbackRate` 移调、滑音、多抽头短混响、`-9 dB` 和弦伴奏；WebAudio 不可用时自动降级到 `InnerAudioContext` 6 路池（不加伴奏）。受「音乐」开关控制，不受「音效」开关影响。
+  - `scheduler.ts`：`ReplayScheduler` 基于 150 ms 前瞻窗口调度结算回放，支持淡入、跳过、重听、停止。
+  - `index.ts`：统一导出与 `createWxMusicHost()`。
+- 主包最小钩子：`core/types.ts`（纯类型：`WorldMod` 补结算回放与停音钩子）、`platform/side.ts`（`SideAttachContext`）、`index.ts`（传入开关查询、结算回放/停音钩子，主包增量控制在 5 KB 内）。
+- 测试：新增 `tests/musicEngine.test.ts`（6 条：25 个采样体积与格式、dB 换算与 jump 替换、假 WebAudio 调度/滑音/混响/伴奏/开关、InnerAudio 6 路降级与无伴奏、ReplayScheduler 前瞻与跳过重听、`side4.attach` 落地集成）。
+- 验证：582/582 通过，typecheck / build 通过；主包 `3,431,200 B`（+3,248 B），`subpkg_side4` `137,330 B`。
 ## 块 3：401 自由谱曲（待做）
 ## 块 4：402 茉莉花（待做）
 ## 块 5：文档与 Draft PR（待做）
