@@ -23,6 +23,10 @@ export function create(images: readonly HTMLImageElement[]): Side2Hooks {
   return fx;
 }
 
+export function dispose() {
+  fx = undefined;
+}
+
 export function bossClass(level: Side2Level): BossClass | null {
   return level.kind === "boss" ? FlipBeast : null;
 }

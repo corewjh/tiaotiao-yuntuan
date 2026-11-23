@@ -19,6 +19,10 @@ export function create(images: readonly HTMLImageElement[]): Side3Fx {
   fx = createFx(images);
   return fx;
 }
+
+export function dispose() {
+  fx = undefined;
+}
 export {
   PORTAL, PortalController, movingPortalPeriod, movingPortalX,
   drawPortalBehind, drawPortalFront, portalFlashAlpha,

@@ -8,6 +8,7 @@ import perks from "../../assets/atlas_perks.json" with { type: "json" };
 import parallax from "../../assets/atlas_parallax.json" with { type: "json" };
 import parallaxM2 from "../../assets/atlas_parallax_m2.json" with { type: "json" };
 import { BOSS_ORDER } from "../core/boss/animation.ts";
+import type { BossId } from "../core/boss/animation.ts";
 import type { Appearance, Tint } from "../core/shop.ts";
 import { platform } from "../platform/wx.ts";
 import { sideChapter, sideSky } from "../core/sideChapters.ts";
@@ -27,8 +28,20 @@ export const DESIGN_WIDTH = 768;
 export const DESIGN_HEIGHT = 1024;
 const ATLASES: Atlas[] = [main, enemies, parallax, parallaxM2, ui, characters, fx, perks];
 export type Background = Tone | "title" | typeof SIDE_CHAPTER_DEFS[number]["art"]["backgrounds"][number][0];
-const BACKGROUNDS: Background[] = [...TONES, "title"];
+export const STARTUP_BACKGROUNDS: readonly Background[] = ["title", "morning"];
+export const MAX_TONE_BACKGROUNDS = 2;
+export const TINT_CACHE_LIMIT = 64;
 const BOSS_PACKAGE = "subpkg_boss";
+
+function isTone(name: Background): name is Tone {
+  return (TONES as readonly string[]).includes(name);
+}
+
+function disposeCanvas(canvas: HTMLCanvasElement | undefined) {
+  if (!canvas) return;
+  canvas.width = 0;
+  canvas.height = 0;
+}
 
 export function backgroundTone(name: string): Tone {
   return TONES.find(tone => tone === name) ?? "morning";
@@ -46,6 +59,16 @@ function image(path: string, timeout = 0): Promise<HTMLImageElement> {
   });
 }
 
+interface LoadedSideResources {
+  frames: string[];
+  atlasImages: HTMLImageElement[];
+  backgrounds: Background[];
+  windImages: HTMLImageElement[];
+  fxImages: HTMLImageElement[];
+  mod?: SideModule;
+  disposed: boolean;
+}
+
 export class Artwork {
   windImages: HTMLImageElement[] = [];
   appearance: Appearance = {};
@@ -54,45 +77,200 @@ export class Artwork {
   private highlights = new Map<string, HTMLCanvasElement>();
   private grays = new Map<string, HTMLCanvasElement>();
   private colors = new Map<string, HTMLCanvasElement>();
-  private bossLoad: Promise<void> | undefined;
+  private toneOrder: Tone[] = [];
+  private toneLoads = new Map<Tone, Promise<void>>();
+  private bossPackageLoad: Promise<void> | undefined;
+  private bossSharedLoad: Promise<void> | undefined;
+  private bossAtlases = new Map<string, { frames: string[]; image: HTMLImageElement }>();
+  private bossAtlasLoads = new Map<string, Promise<void>>();
   private sideLoads = new Map<SideChapter, Promise<void>>();
+  private sideResources = new Map<SideChapter, LoadedSideResources>();
 
   async load() {
-    const backgroundJobs = BACKGROUNDS.map(async name => {
-      const file = name === "title" ? "ui_title_bg.jpg" : `bg_${name}_sky.jpg`;
-      this.backgrounds.set(name, await image(`assets/${file}`));
+    const backgroundJobs = STARTUP_BACKGROUNDS.map(async name => {
+      if (isTone(name)) return this.loadTone(name);
+      this.backgrounds.set(name, await image("assets/ui_title_bg.jpg"));
     });
     await Promise.all([this.loadAtlases("assets", ATLASES), ...backgroundJobs]);
   }
 
-  private async loadAtlases(directory: string, atlases: readonly Atlas[], timeout?: number) {
-    const images = await Promise.all(atlases.map(atlas => image(`${directory}/${atlas.image}`, timeout)));
-    for (const [index, atlas] of atlases.entries()) {
-      for (const [name, frame] of Object.entries(atlas.frames)) this.frames.set(name, { image: images[index], frame });
+  private touchTone(tone: Tone) {
+    const idx = this.toneOrder.indexOf(tone);
+    if (idx >= 0) this.toneOrder.splice(idx, 1);
+    this.toneOrder.push(tone);
+  }
+
+  private releaseBackground(name: Background) {
+    const img = this.backgrounds.get(name);
+    if (isTone(name)) {
+      const idx = this.toneOrder.indexOf(name);
+      if (idx >= 0) this.toneOrder.splice(idx, 1);
+    }
+    if (!img) return;
+    this.backgrounds.delete(name);
+    img.src = "";
+  }
+
+  loadTone(tone: Tone, timeout = 0): Promise<void> {
+    if (this.backgrounds.has(tone)) {
+      this.touchTone(tone);
+      return Promise.resolve();
+    }
+    let pending = this.toneLoads.get(tone);
+    if (pending) return pending;
+    pending = image(`assets/bg_${tone}_sky.jpg`, timeout).then(img => {
+      this.backgrounds.set(tone, img);
+      this.touchTone(tone);
+      while (this.toneOrder.length > MAX_TONE_BACKGROUNDS) {
+        const oldest = this.toneOrder.shift()!;
+        this.releaseBackground(oldest);
+      }
+      this.toneLoads.delete(tone);
+    }, (error: unknown) => {
+      this.toneLoads.delete(tone);
+      throw error;
+    });
+    this.toneLoads.set(tone, pending);
+    return pending;
+  }
+
+  releaseUnusedTones(keep?: Tone) {
+    for (const tone of [...this.toneOrder]) {
+      if (tone !== keep) this.releaseBackground(tone);
     }
   }
 
-  loadBoss() {
-    this.bossLoad ??= new Promise<void>((resolve, reject) => {
+  hasBackground(name: Background) {
+    return this.backgrounds.has(name);
+  }
+
+  loadedBackgrounds(): Background[] {
+    return [...this.backgrounds.keys()];
+  }
+
+  clearTintCaches() {
+    for (const cache of [this.highlights, this.grays, this.colors]) {
+      for (const canvas of cache.values()) disposeCanvas(canvas);
+      cache.clear();
+    }
+  }
+
+  tintCacheSizes() {
+    return { highlights: this.highlights.size, grays: this.grays.size, colors: this.colors.size };
+  }
+
+  private async loadAtlas(directory: string, atlas: Atlas, timeout?: number) {
+    const img = await image(`${directory}/${atlas.image}`, timeout);
+    const keys = Object.keys(atlas.frames);
+    for (const [name, frame] of Object.entries(atlas.frames)) this.frames.set(name, { image: img, frame });
+    return { frames: keys, image: img };
+  }
+
+  private async loadAtlases(directory: string, atlases: readonly Atlas[], timeout?: number) {
+    const loaded = await Promise.all(atlases.map(atlas => this.loadAtlas(directory, atlas, timeout)));
+    return loaded;
+  }
+
+  /** Downloads the boss subpackage file without decoding any atlas images. */
+  preloadBossPackage() {
+    this.bossPackageLoad ??= new Promise<void>((resolve, reject) => {
       const fail = () => reject(new Error("Boss 分包加载失败"));
       if (platform.loadSubpackage) loadObservedSubpackage({ name: "boss", success: resolve, fail });
       else fail();
-    }).then(() => {
-      const fs = platform.getFileSystemManager();
-      const atlases: Atlas[] = [...BOSS_ORDER, "shared"].map(id =>
-        JSON.parse(fs.readFileSync(`${BOSS_PACKAGE}/atlas_boss_${id}.json`, "utf8")));
-      return this.loadAtlases(BOSS_PACKAGE, atlases);
     }).catch((error: unknown) => {
-      this.bossLoad = undefined;
+      this.bossPackageLoad = undefined;
       throw error;
     });
-    return this.bossLoad;
+    return this.bossPackageLoad;
+  }
+
+  private loadBossShared() {
+    this.bossSharedLoad ??= Promise.resolve().then(() => {
+      const fs = platform.getFileSystemManager();
+      const atlas: Atlas = JSON.parse(fs.readFileSync(`${BOSS_PACKAGE}/atlas_boss_shared.json`, "utf8"));
+      return this.loadAtlas(BOSS_PACKAGE, atlas);
+    }).then(() => undefined).catch((error: unknown) => {
+      this.bossSharedLoad = undefined;
+      throw error;
+    });
+    return this.bossSharedLoad;
+  }
+
+  private loadSingleBoss(id: string) {
+    if (this.bossAtlases.has(id)) return Promise.resolve();
+    let pending = this.bossAtlasLoads.get(id);
+    if (pending) return pending;
+    pending = Promise.resolve().then(() => {
+      const fs = platform.getFileSystemManager();
+      const atlas: Atlas = JSON.parse(fs.readFileSync(`${BOSS_PACKAGE}/atlas_boss_${id}.json`, "utf8"));
+      return this.loadAtlas(BOSS_PACKAGE, atlas);
+    }).then(entry => {
+      this.bossAtlases.set(id, entry);
+      this.bossAtlasLoads.delete(id);
+    }, (error: unknown) => {
+      this.bossAtlasLoads.delete(id);
+      throw error;
+    });
+    this.bossAtlasLoads.set(id, pending);
+    return pending;
+  }
+
+  /** Decodes only the requested Boss atlas plus the resident shared atlas (M2.13 §3.2). */
+  async loadBoss(id?: BossId) {
+    await this.preloadBossPackage();
+    const jobs: Promise<void>[] = [this.loadBossShared()];
+    if (id) jobs.push(this.loadSingleBoss(id));
+    else for (const bossId of BOSS_ORDER) jobs.push(this.loadSingleBoss(bossId));
+    await Promise.all(jobs);
+  }
+
+  releaseBoss(id: string) {
+    const entry = this.bossAtlases.get(id);
+    this.bossAtlasLoads.delete(id);
+    if (!entry) return;
+    for (const key of entry.frames) this.frames.delete(key);
+    entry.image.src = "";
+    this.bossAtlases.delete(id);
+  }
+
+  releaseAllBosses(keep?: string) {
+    for (const id of [...this.bossAtlases.keys()]) {
+      if (id !== keep) this.releaseBoss(id);
+    }
+  }
+
+  loadedBosses() {
+    return [...this.bossAtlases.keys()];
   }
 
   // M3.2b: side-package effects. The module keeps them; if the textures fail the chapter simply draws no extra effect.
-  private loadFx(root: string, files: readonly string[], timeout: number, mod: SideModule) {
-    return Promise.all(files.map(name => image(`${root}/${name}.png`, timeout))).then(images => { mod.create?.(images); })
-      .catch(() => undefined);
+  private loadFx(root: string, files: readonly string[], timeout: number, mod: SideModule, record: LoadedSideResources) {
+    return Promise.all(files.map(name => image(`${root}/${name}.png`, timeout))).then(images => {
+      if (record.disposed) {
+        for (const img of images) img.src = "";
+        return;
+      }
+      record.fxImages = images;
+      mod.create?.(images);
+    }).catch(() => undefined);
+  }
+
+  private disposeSideRecord(record: LoadedSideResources) {
+    record.disposed = true;
+    for (const key of record.frames) this.frames.delete(key);
+    for (const img of record.atlasImages) img.src = "";
+    for (const bg of record.backgrounds) this.releaseBackground(bg);
+    if (record.windImages.length) {
+      for (const img of record.windImages) img.src = "";
+      if (this.windImages === record.windImages) this.windImages = [];
+    }
+    record.mod?.dispose?.();
+    for (const img of record.fxImages) img.src = "";
+    record.frames = [];
+    record.atlasImages = [];
+    record.backgrounds = [];
+    record.windImages = [];
+    record.fxImages = [];
   }
 
   /** Loads a side chapter's atlas, backgrounds and loose sprites from its package (core/sideChapters.ts). */
@@ -100,31 +278,103 @@ export class Artwork {
     let load = this.sideLoads.get(chapter);
     if (load) return load;
     const { root, art } = sideChapter(chapter);
+    const record: LoadedSideResources = {
+      frames: [],
+      atlasImages: [],
+      backgrounds: [],
+      windImages: [],
+      fxImages: [],
+      mod,
+      disposed: false,
+    };
+    this.sideResources.set(chapter, record);
     load = Promise.resolve().then(async () => {
       const fs = platform.getFileSystemManager();
       const atlas: Atlas = JSON.parse(fs.readFileSync(`${root}/${art.atlas}.json`, "utf8"));
       if (!art.requiredFrames.every(frame => atlas.frames?.[frame]?.rect)) throw new Error(`外传 ${chapter} 图集不完整`);
       const loose = (art.looseSprites ?? []).map(({ image, name, frame }): Atlas => ({ image, frames: { [name]: frame } }));
       const wind = art.windImages;
-      await Promise.all([
-        wind && Promise.all(wind.map(name => image(`${root}/${name}.png`, timeout))).then(images => { this.windImages = images; }),
-        ...art.backgrounds.map(async ([key, file]) => this.backgrounds.set(key as Background, await image(`${root}/${file}`, timeout))),
+      const [, , loadedAtlases] = await Promise.all([
+        wind
+          ? Promise.all(wind.map(name => image(`${root}/${name}.png`, timeout))).then(images => {
+            record.windImages = images;
+            if (!record.disposed) this.windImages = images;
+          })
+          : undefined,
+        Promise.all(art.backgrounds.map(async ([key, file]) => {
+          const bg = key as Background;
+          const img = await image(`${root}/${file}`, timeout);
+          if (record.disposed) {
+            img.src = "";
+            return;
+          }
+          this.backgrounds.set(bg, img);
+          record.backgrounds.push(bg);
+        })),
         this.loadAtlases(root, [atlas, ...loose], timeout),
       ]);
+      for (const item of loadedAtlases) {
+        record.frames.push(...item.frames);
+        record.atlasImages.push(item.image);
+      }
+      if (record.disposed) {
+        this.disposeSideRecord(record);
+        return;
+      }
       // Not awaited: effects never delay or fail the chapter.
-      if (mod?.create && art.fxFiles) void this.loadFx(root, art.fxFiles, timeout, mod);
+      if (mod?.create && art.fxFiles) void this.loadFx(root, art.fxFiles, timeout, mod, record);
     }).catch((error: unknown) => {
       this.sideLoads.delete(chapter);
+      if (this.sideResources.get(chapter) === record) this.sideResources.delete(chapter);
+      this.disposeSideRecord(record);
       throw error;
     });
     this.sideLoads.set(chapter, load);
     return load;
   }
 
+  releaseSide(chapter: SideChapter) {
+    this.sideLoads.delete(chapter);
+    const record = this.sideResources.get(chapter);
+    if (!record) return;
+    this.sideResources.delete(chapter);
+    this.disposeSideRecord(record);
+  }
+
+  releaseAllSides(keep?: SideChapter) {
+    const chapters = new Set<SideChapter>([...this.sideResources.keys(), ...this.sideLoads.keys()]);
+    for (const chapter of chapters) {
+      if (chapter !== keep) this.releaseSide(chapter);
+    }
+  }
+
+  loadedSides(): SideChapter[] {
+    return [...this.sideResources.keys()];
+  }
+
+  handleMemoryWarning(keep: { tone?: Tone; boss?: string; side?: SideChapter } = {}) {
+    this.clearTintCaches();
+    this.releaseUnusedTones(keep.tone);
+    this.releaseAllBosses(keep.boss);
+    this.releaseAllSides(keep.side);
+  }
+
   loadSide1(timeout: number) { return this.loadSide(1, timeout); }
 
   background(ctx: CanvasRenderingContext2D, name: Background, x: number, y: number, w: number, h: number) {
-    ctx.drawImage(this.backgrounds.get(name)!, x, y, w, h);
+    const img = this.backgrounds.get(name);
+    if (img) {
+      if (isTone(name)) this.touchTone(name);
+      ctx.drawImage(img, x, y, w, h);
+      return;
+    }
+    if (isTone(name)) void this.loadTone(name).catch(() => {});
+    const fallback = this.backgrounds.get("morning") ?? this.backgrounds.get("title");
+    if (fallback) ctx.drawImage(fallback, x, y, w, h);
+    else {
+      ctx.fillStyle = "#c8ebff";
+      ctx.fillRect(x, y, w, h);
+    }
   }
 
   sideStoryImage(chapter: SideChapter = 1) {
@@ -168,7 +418,10 @@ export class Artwork {
     const variants = color ? this.colors : effect === "gray" ? this.grays : this.highlights;
     const variantKey = color ? `${key}:${color.join(",")}` : effect === "wet" ? `${key}:wet` : key;
     let variant = variants.get(variantKey);
-    if (!variant) {
+    if (variant) {
+      variants.delete(variantKey);
+      variants.set(variantKey, variant);
+    } else {
       variant = platform.createCanvas();
       variant.width = rect.w;
       variant.height = rect.h;
@@ -194,6 +447,13 @@ export class Artwork {
         tint.fillRect(0, 0, rect.w, rect.h);
       }
       variants.set(variantKey, variant);
+      if (variants.size > TINT_CACHE_LIMIT) {
+        const oldest = variants.keys().next().value;
+        if (oldest !== undefined) {
+          disposeCanvas(variants.get(oldest));
+          variants.delete(oldest);
+        }
+      }
     }
     ctx.drawImage(variant, left, top, w, h);
   }

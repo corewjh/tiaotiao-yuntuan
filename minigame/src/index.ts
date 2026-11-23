@@ -272,18 +272,32 @@ async function startLevel(id: number, entry: "enter" | "retry") {
     if (token !== loadToken) return;
   }
   scene = "loading";
+  art.clearTintCaches();
+  const bossId = selected.kind === "boss" ? BOSS_ORDER[selected.world - 1] : undefined;
+  art.releaseAllBosses(bossId);
+  art.releaseAllSides();
   levelSession = new LevelSession(difficulty);
-  if (selected.kind === "boss") {
+  const tone = backgroundTone(selected.background);
+  if (art.hasBackground(tone)) {
+    void art.loadTone(tone); // touch LRU synchronously without yielding when already resident
+  }
+  if (!art.hasBackground(tone) || bossId) {
     try {
-      await art.loadBoss();
+      if (!art.hasBackground(tone)) {
+        await art.loadTone(tone, LOAD_ABORT_MS);
+        if (token !== loadToken) return;
+      }
+      if (bossId) {
+        await art.loadBoss(bossId);
+        if (token !== loadToken) return;
+      }
     } catch (error) {
       if (token !== loadToken) return;
-      console.warn("Boss 素材加载失败", error);
+      console.warn(bossId ? "Boss 素材加载失败" : "关卡背景加载失败", error);
       retryLevel = id;
       scene = "error";
       return;
     }
-    if (token !== loadToken) return;
   }
   void audio.setMusic(musicForWorld(selected.world));
   level = selected;
@@ -326,6 +340,9 @@ async function startSideLevel(id: number, chapter: SideChapter) {
   retryLevel = null;
   controls.reset();
   scene = "loading";
+  art.clearTintCaches();
+  art.releaseAllBosses();
+  art.releaseAllSides(chapter);
   levelSession = new LevelSession(difficulty);
   try {
     const selected = (await loadSideLevels(LOAD_ABORT_MS, chapter))?.find(entry => entry.id === id);
@@ -452,6 +469,10 @@ function startEndless() {
     }
   }, { perks: true, runtimeLayout: true, startingPerk: selectedPerk, rerollTickets: shopItems.reroll > 0 ? 1 : 0 });
   world = run;
+  art.clearTintCaches();
+  art.releaseAllBosses();
+  art.releaseAllSides();
+  void art.loadTone(backgroundTone(LEVELS[(run.endless!.world - 1) * 3].background)).catch(() => {});
   run.paused = !visible;
   scene = "playing";
   previousTime = undefined;
@@ -486,8 +507,12 @@ async function openLevelSelect(showFinalRequirements: boolean) {
     await playUnseenStories([ending], storySeen, showStory);
   }
   scene = "select";
+  art.clearTintCaches();
+  art.releaseAllBosses();
+  if (!sideMenu) art.releaseAllSides();
   // M2.8f G7: before any level this session, open on the world of the stage after the furthest clear.
   selection.page = playedThisSession ? level.world - 1 : resumeWorldPage();
+  void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {});
   selection.showFinalRequirements = showFinalRequirements;
   selection.lockedLevelHint = null;
   selection.lockedCharacterHint = null;
@@ -590,6 +615,9 @@ function choose(action: Action) {
     scene = "storyList";
   } else if (action === "title") {
     scene = "title";
+    art.clearTintCaches();
+    art.releaseAllBosses();
+    art.releaseAllSides();
     titleTime = 0;
     world = null;
     levelSession = null;
@@ -630,8 +658,9 @@ function chooseStage(action: SelectAction) {
   } else if (action === "previous" || action === "next") {
     selection.page += action === "next" ? 1 : -1;
     pageFlip = { time: 0, direction: action === "next" ? 1 : -1 };
-    // Only warm the campaign portraits after navigating the campaign, so opening a side chapter stays isolated.
-    if (LEVELS.some(entry => entry.kind === "boss" && progress[entry.id].unlocked)) void art.loadBoss().catch(() => {});
+    void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {});
+    // M2.13 §3.2: preload only the boss subpackage file on level select; never decode Boss atlas images early.
+    if (LEVELS.some(entry => entry.kind === "boss" && progress[entry.id].unlocked)) void art.preloadBossPackage().catch(() => {});
   } else if (action === "unlockAll") {
     selection.unlockAll = !selection.unlockAll;
     if (!selection.unlockAll) selection.devCharacter = null;
@@ -664,6 +693,7 @@ function touchSideHub(x: number, y: number) {
   if (action === undefined) return;
   if (action === "back") {
     sideHub = false;
+    art.releaseAllSides();
   } else {
     sideHub = false;
     sideMenu = action;
@@ -680,6 +710,7 @@ function touchSide(x: number, y: number, chapter: SideChapter) {
   if (action === "back") {
     sideMenu = null;
     sideHub = true;
+    art.releaseSide(chapter);
   } else if (action === "buy") {
     const purchase = buySide(chapter, purchaseWallet(), unlocked);
     if (!purchase) sideNotice = "星星余额不足";
@@ -1080,6 +1111,7 @@ function frame(now: number) {
       if (!sideLevel && fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
       if (!wasFighting && fighting && world.session.bossHp === null && showSideBossLine(0, "playing")) break;
       if (world.endless && world.endless.world !== previousEndlessWorld) {
+        void art.loadTone(backgroundTone(LEVELS[(world.endless.world - 1) * 3].background)).catch(() => {});
         void audio.setMusic(musicForWorld(world.endless.world));
       }
       const power = powerHintEvent(world);
@@ -1158,5 +1190,20 @@ loadMainAssets();
 // M2.8f G15: calls/alarms can interrupt audio without onHide; resume the BGM when they end.
 platform.onAudioInterruptionBegin?.(() => audio.stopEffects());
 platform.onAudioInterruptionEnd?.(() => { if (visible) audio.startMusic(); });
-// M2.8f G17: log memory pressure so device tests can correlate it with atlas warm-up.
-platform.onMemoryWarning?.(result => console.warn("内存告警", result?.level));
+// M2.8f G17 + M2.13 §3.6: log memory pressure and drop caches plus textures unused by the current scene.
+platform.onMemoryWarning?.(result => {
+  console.warn("内存告警", result?.level);
+  const activeSide = sideLevel?.chapter ?? sideMenu ?? undefined;
+  const inCampaignStage = !sideLevel && (scene === "playing" || scene === "clear" || scene === "gameover"
+    || scene === "endlessResult" || victory !== null);
+  const endlessWorld = world?.endless?.world;
+  const keepTone = inCampaignStage
+    ? backgroundTone(endlessWorld === undefined ? level.background : LEVELS[(endlessWorld - 1) * 3].background)
+    : scene === "select" && !sideHub && !sideMenu
+      ? backgroundTone(LEVELS[selection.page * 3].background)
+      : undefined;
+  const keepBoss = !sideLevel && inCampaignStage && level.kind === "boss" && !world?.endless
+    ? BOSS_ORDER[level.world - 1]
+    : undefined;
+  art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
+});
