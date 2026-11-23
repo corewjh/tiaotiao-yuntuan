@@ -1,13 +1,17 @@
-// M3.4 / M3.4b: Level 402 authored song controller (69 notes, pentatonic colors, spring flyover legato, replay).
+// M3.4 / M3.4e Chunk 22: Level 402 authored song controller ("伴奏等玩家", BPM 100 half-beat grid,
+// live music-box accompaniment looping per bar until the next bar's first melody note sounds,
+// spring flyover 150 ms legato, and tonic closing bar).
 import { MARKER, OBJECT, VIEW } from "../core/constants.ts";
 import type { StageObject, World, WorldMod } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
 import {
-  ACCOMP_DB, buildSongReplay, colorForSongNote, drawReplayOverlay, NEUTRAL_CLOUD_COLOR,
-  pickAvoidanceChordTone, pickRepeatChordTone, replaceLandingJump, replayActionAt,
-  ReplayScheduler, resolveChordVoicing, songNoteGain,
+  ACCOMP_DB, BeatGridClock, buildSongReplay, colorForSongNote, drawReplayOverlay,
+  handleAudioResume, LiveAccompaniment, nameToMidi, NEUTRAL_CLOUD_COLOR, pickAvoidanceChordTone,
+  pickRepeatChordTone, replaceLandingJump, replayActionAt, ReplayScheduler, songNoteGain,
 } from "../music/index.ts";
-import type { CloudMusicPlayer, MusicHost, ReplayPanelArt, SongReplayResult, SongScoreData } from "../music/index.ts";
+import type {
+  CloudMusicPlayer, MusicHost, ReplayPanelArt, SongNoteSpec, SongReplayResult, SongScoreData,
+} from "../music/index.ts";
 
 const SIDE4_ROOT = "subpkg_side4";
 const DESIGN_WIDTH = 768;
@@ -16,7 +20,7 @@ const SX = DESIGN_WIDTH / VIEW;
 const SY = DESIGN_HEIGHT / VIEW;
 const POPUP_LIFE_TICKS = 22;
 
-/** Stagger interval when multiple clouds are crossed in the same logic tick (DEV_SPEC M3.4d Chunk 19: 150 ms = 16th note). */
+/** Stagger interval for spring flyover legato notes (150 ms = sixteenth note at BPM 100). */
 export const SPRING_FLYOVER_STAGGER_SEC = 0.15;
 
 export function loadSongScore(songName: string, host?: MusicHost): SongScoreData {
@@ -61,6 +65,8 @@ interface ArtworkSpriteLike {
 
 export interface SongPlayController extends WorldMod {
   readonly score: SongScoreData;
+  readonly clock: BeatGridClock;
+  readonly accompaniment: LiveAccompaniment;
   readonly scheduler: ReplayScheduler;
   readonly popups: readonly SolfegePopup[];
   getProgress(): number;
@@ -93,7 +99,22 @@ export function createSongPlayMod(
   };
   syncObjectMap(world);
 
+  const clock = new BeatGridClock();
+  const accompaniment = new LiveAccompaniment(player);
+  const tonicChord = score.bars[score.bars.length - 1]?.chords[0] ?? score.key;
+  let tonicMidi = 65;
+  try {
+    tonicMidi = nameToMidi(`${score.key}4`);
+  } catch {
+    tonicMidi = 65;
+  }
+
+  const barChordsFor = (barNum: number): readonly string[] =>
+    score.bars[barNum - 1]?.chords ?? [tonicChord];
+
   let progress = -1;
+  let activeBar: number | null = null;
+  let goalSounded = false;
   const hitIndices = new Set<number>();
   const flownIndices = new Set<number>();
   const skippedIndices = new Set<number>();
@@ -104,11 +125,54 @@ export function createSongPlayMod(
   let repeatStep = 0;
   let nonMainStep = 0;
   let flyoverActive = false;
+  let flyoverBaseWhen: number | null = null;
+  let flyoverCount = 0;
   let lastFlyoverNote: number | null = null;
-  let lastPlayedChord: string | null = null;
 
   const currentNote = () => score.notes[Math.max(0, Math.min(score.notes.length - 1, progress >= 0 ? progress : 0))];
   const getPlayedIndices = () => new Set<number>([...hitIndices, ...flownIndices]);
+
+  const scheduleMelodySpec = (spec: SongNoteSpec, whenSec?: number) => {
+    const visual = colorForSongNote(spec.solfege, spec.midi);
+    const layer = songNoteGain(spec.thickened, spec.midi);
+    player.playNote({
+      midi: spec.midi,
+      db: layer.melodyDb,
+      whenSec,
+      label: spec.solfege,
+      color: visual.hex,
+    });
+    if (layer.octaveDouble) {
+      player.playNote({
+        midi: layer.octaveDouble.midi,
+        db: layer.octaveDouble.db,
+        whenSec,
+      });
+    }
+  };
+
+  const handleGoalLanding = (w: World) => {
+    if (goalSounded) return;
+    goalSounded = true;
+    flyoverActive = false;
+    flyoverBaseWhen = null;
+    flyoverCount = 0;
+    lastFlyoverNote = null;
+
+    if (!isMusicEnabled()) return;
+    replaceLandingJump(w.sounds, true);
+    if (player.mode === "fallback") {
+      player.playNote({ midi: tonicMidi, db: 0 });
+      return;
+    }
+    const now = player.currentTime;
+    player.playClick(now);
+    const q = clock.quantizeLanding(now);
+    const whenSec = q.dropped ? now : q.whenSec;
+    player.playNote({ midi: tonicMidi, db: 0, whenSec });
+    accompaniment.playClosingBar([tonicChord], whenSec);
+    accompaniment.pump(now);
+  };
 
   const snapshotCheckpoint = (obj: StageObject) => {
     if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
@@ -125,6 +189,8 @@ export function createSongPlayMod(
 
   const mod: SongPlayController = {
     score,
+    clock,
+    accompaniment,
     scheduler,
     popups,
     getProgress: () => progress,
@@ -136,8 +202,9 @@ export function createSongPlayMod(
     getBuiltReplay: () => builtReplay,
 
     onLand(w: World, obj: StageObject) {
-      // Any landing ends the previous spring flyover state.
       flyoverActive = false;
+      flyoverBaseWhen = null;
+      flyoverCount = 0;
 
       const rowIndex = objectToRowIndex.get(obj);
       if (rowIndex === undefined) return;
@@ -145,11 +212,7 @@ export function createSongPlayMod(
 
       // Goal row
       if (obj.param === MARKER.goal) {
-        lastFlyoverNote = null;
-        if (enabled) {
-          replaceLandingJump(w.sounds, true);
-          player.playNote({ midi: 65, db: 0 });
-        }
+        handleGoalLanding(w);
         return;
       }
 
@@ -159,10 +222,13 @@ export function createSongPlayMod(
         const spec = score.notes[noteIdx];
         if (!spec) return;
 
-        // Landing on the exact last cloud just played by spring flyover: do not re-sound it.
+        // Landing on the exact last cloud just played by spring flyover: do not re-sound melody.
         if (noteIdx === progress && lastFlyoverNote === noteIdx) {
           lastFlyoverNote = null;
-          if (enabled) replaceLandingJump(w.sounds, true);
+          if (enabled) {
+            replaceLandingJump(w.sounds, true);
+            if (player.mode === "webaudio") player.playClick(player.currentTime);
+          }
           snapshotCheckpoint(obj);
           return;
         }
@@ -181,21 +247,42 @@ export function createSongPlayMod(
 
           if (enabled) {
             replaceLandingJump(w.sounds, true);
-            const layer = songNoteGain(spec.thickened, spec.midi);
-            player.playNote({ midi: spec.midi, db: layer.melodyDb });
-            if (layer.octaveDouble) {
-              player.playNote({ midi: layer.octaveDouble.midi, db: layer.octaveDouble.db });
+            if (player.mode === "fallback") {
+              scheduleMelodySpec(spec);
+            } else {
+              const now = player.currentTime;
+              player.playClick(now);
+              const q = clock.quantizeLanding(now);
+              if (!q.dropped) {
+                scheduleMelodySpec(spec, q.whenSec);
+                if (activeBar !== spec.bar || !accompaniment.isActive) {
+                  activeBar = spec.bar;
+                  accompaniment.scheduleSwitch(barChordsFor(spec.bar), q.whenSec, spec.bar);
+                }
+                accompaniment.pump(now);
+              }
             }
-            const chord = resolveChordVoicing(spec.chord);
-            lastPlayedChord = spec.chord;
-            player.playChord(chord.voicing, ACCOMP_DB);
           }
         } else if (enabled) {
-          // Re-landing in place or stepping backward: play one tone of the current chord, do not advance.
+          // Re-landing in place or stepping backward: play one tone of the current chord, do not advance bar.
           replaceLandingJump(w.sounds, true);
           const cur = currentNote();
           const midi = pickRepeatChordTone(cur.chord, repeatStep++);
-          player.playNote({ midi, db: 0 });
+          if (player.mode === "fallback") {
+            player.playNote({ midi, db: 0 });
+          } else {
+            const now = player.currentTime;
+            player.playClick(now);
+            const q = clock.quantizeLanding(now);
+            if (!q.dropped) {
+              player.playNote({ midi, db: 0, whenSec: q.whenSec });
+              if (!accompaniment.isActive) {
+                activeBar = cur.bar;
+                accompaniment.scheduleSwitch(barChordsFor(cur.bar), q.whenSec, cur.bar);
+              }
+              accompaniment.pump(now);
+            }
+          }
         }
 
         snapshotCheckpoint(obj);
@@ -207,12 +294,24 @@ export function createSongPlayMod(
         lastFlyoverNote = null;
         if (obj.type === OBJECT.spring) {
           flyoverActive = true;
+          flyoverBaseWhen = null;
+          flyoverCount = 0;
         }
         if (enabled) {
           replaceLandingJump(w.sounds, true);
           const cur = currentNote();
           const midi = pickAvoidanceChordTone(cur.chord, cur.midi, nonMainStep++);
-          player.playNote({ midi, db: ACCOMP_DB });
+          if (player.mode === "fallback") {
+            player.playNote({ midi, db: ACCOMP_DB });
+          } else {
+            const now = player.currentTime;
+            player.playClick(now);
+            const q = clock.quantizeLanding(now);
+            if (!q.dropped) {
+              player.playNote({ midi, db: ACCOMP_DB, whenSec: q.whenSec });
+              accompaniment.pump(now);
+            }
+          }
         }
       }
     },
@@ -223,44 +322,69 @@ export function createSongPlayMod(
         if (popups[i].age >= POPUP_LIFE_TICKS) popups.splice(i, 1);
       }
 
-      if (!flyoverActive) return;
-      if (w.player.vy >= 0 || w.player.state === "dead" || w.player.state === "hurt") {
-        flyoverActive = false;
-        return;
+      const enabled = isMusicEnabled();
+
+      // collide.ts returns before onLand on goal landing (result === "finishing"), so catch it here too.
+      if (w.result === "finishing" && !goalSounded) {
+        handleGoalLanding(w);
       }
 
-      // Advance sequentially while player bottom (p.y) is strictly above cloud top (cloud.y).
-      let crossedThisTick = 0;
-      const enabled = isMusicEnabled();
-      while (progress + 1 < score.notes.length) {
-        const nextIdx = progress + 1;
-        const rowIdx = mainPathRows[nextIdx];
-        const cloud = rowIdx !== undefined ? w.objects[rowIdx] : undefined;
-        if (!cloud || w.player.y >= cloud.y) break;
+      if (flyoverActive) {
+        if (w.player.vy >= 0 || w.player.state === "dead" || w.player.state === "hurt" || w.result !== "playing") {
+          flyoverActive = false;
+          flyoverBaseWhen = null;
+          flyoverCount = 0;
+        } else {
+          // Advance sequentially while player bottom (p.y) is strictly above cloud top (cloud.y).
+          const now = player.currentTime;
+          let lastCrossedSpec: SongNoteSpec | null = null;
+          let lastCrossedWhen = now;
+          let crossedThisTick = 0;
 
-        const spec = score.notes[nextIdx];
-        progress = nextIdx;
-        flownIndices.add(nextIdx);
-        skippedIndices.delete(nextIdx);
-        lastFlyoverNote = nextIdx;
+          while (progress + 1 < score.notes.length) {
+            const nextIdx = progress + 1;
+            const rowIdx = mainPathRows[nextIdx];
+            const cloud = rowIdx !== undefined ? w.objects[rowIdx] : undefined;
+            if (!cloud || w.player.y >= cloud.y) break;
 
-        const visual = colorForSongNote(spec.solfege, spec.midi);
-        popups.push({ text: spec.solfege, x: cloud.x + 12, y: cloud.y - 4, color: visual.hex, age: 0 });
+            const spec = score.notes[nextIdx];
+            progress = nextIdx;
+            flownIndices.add(nextIdx);
+            skippedIndices.delete(nextIdx);
+            lastFlyoverNote = nextIdx;
 
-        if (enabled) {
-          const delaySec = crossedThisTick * SPRING_FLYOVER_STAGGER_SEC;
-          const layer = songNoteGain(spec.thickened, spec.midi);
-          player.playNote({ midi: spec.midi, db: layer.melodyDb, delaySec });
-          if (layer.octaveDouble) {
-            player.playNote({ midi: layer.octaveDouble.midi, db: layer.octaveDouble.db, delaySec });
+            const visual = colorForSongNote(spec.solfege, spec.midi);
+            popups.push({ text: spec.solfege, x: cloud.x + 12, y: cloud.y - 4, color: visual.hex, age: 0 });
+
+            if (enabled) {
+              if (player.mode === "fallback") {
+                scheduleMelodySpec(spec);
+              } else {
+                if (flyoverBaseWhen === null) {
+                  flyoverBaseWhen = clock.quantizeSpringStart(now).whenSec;
+                }
+                const whenSec = Math.max(now, flyoverBaseWhen + flyoverCount * SPRING_FLYOVER_STAGGER_SEC);
+                scheduleMelodySpec(spec, whenSec);
+                lastCrossedSpec = spec;
+                lastCrossedWhen = whenSec;
+                flyoverCount++;
+              }
+            }
+            crossedThisTick++;
           }
-          if (spec.chord !== lastPlayedChord) {
-            lastPlayedChord = spec.chord;
-            const chord = resolveChordVoicing(spec.chord);
-            player.playChord(chord.voicing, ACCOMP_DB, delaySec);
+
+          // Switch accompaniment once to the last flown note's bar (Chunk 22 #5).
+          if (enabled && player.mode === "webaudio" && crossedThisTick > 0 && lastCrossedSpec) {
+            if (activeBar !== lastCrossedSpec.bar || !accompaniment.isActive) {
+              activeBar = lastCrossedSpec.bar;
+              accompaniment.scheduleSwitch(barChordsFor(lastCrossedSpec.bar), lastCrossedWhen, lastCrossedSpec.bar);
+            }
           }
         }
-        crossedThisTick++;
+      }
+
+      if (enabled && player.mode === "webaudio" && accompaniment.isActive) {
+        accompaniment.pump(player.currentTime);
       }
     },
 
@@ -270,8 +394,11 @@ export function createSongPlayMod(
       repeatStep = 0;
       nonMainStep = 0;
       flyoverActive = false;
+      flyoverBaseWhen = null;
+      flyoverCount = 0;
       lastFlyoverNote = null;
-      lastPlayedChord = null;
+      activeBar = null;
+      goalSounded = false;
       hitIndices.clear();
       flownIndices.clear();
       skippedIndices.clear();
@@ -284,6 +411,8 @@ export function createSongPlayMod(
       } else {
         progress = -1;
       }
+      clock.reset();
+      accompaniment.reset();
       player.stopAll();
     },
 
@@ -329,6 +458,7 @@ export function createSongPlayMod(
     },
 
     onClear() {
+      accompaniment.suspend();
       builtReplay = buildSongReplay(score, getPlayedIndices());
       if (isMusicEnabled()) {
         scheduler.start(builtReplay.notes, builtReplay.totalSec);
@@ -364,7 +494,14 @@ export function createSongPlayMod(
 
     onAudioStop() {
       scheduler.stop();
+      accompaniment.suspend();
+      clock.suspend();
       player.stopAll();
+    },
+
+    onAudioResume() {
+      accompaniment.suspend();
+      handleAudioResume(player, clock);
     },
   };
 

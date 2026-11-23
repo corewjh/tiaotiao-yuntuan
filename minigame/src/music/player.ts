@@ -62,10 +62,11 @@ export class CloudMusicPlayer {
   private readonly webCtx: WebAudioContextLike | null;
   private readonly masterGain: WebAudioGainLike | null;
   private readonly buffers = new Map<number, unknown>();
-  private readonly activeSources = new Map<WebAudioBufferSourceLike, number>();
+  private readonly activeSources = new Map<WebAudioBufferSourceLike, { when: number; accompaniment: boolean }>();
   private readonly voices: FallbackVoice[] = [];
   private clickBuffer: WebAudioBufferLike | null = null;
   private recorder: ((note: ScheduledNoteRecord) => void) | null = null;
+  private cancelRecorder: ((fromSec: number) => void) | null = null;
   private preloadPromise: Promise<number> | null = null;
   private serial = 0;
   private disposed = false;
@@ -104,8 +105,12 @@ export class CloudMusicPlayer {
     }
   }
 
-  setRecorder(recorder: ((note: ScheduledNoteRecord) => void) | null) {
+  setRecorder(
+    recorder: ((note: ScheduledNoteRecord) => void) | null,
+    onCancelAccompaniment?: ((fromSec: number) => void) | null,
+  ) {
     this.recorder = recorder;
+    this.cancelRecorder = onCancelAccompaniment ?? null;
   }
 
   get decodedCount(): number {
@@ -163,6 +168,7 @@ export class CloudMusicPlayer {
     startRate: number,
     endRate: number,
     glissandoSec: number,
+    accompaniment: boolean,
   ) {
     const ctx = this.webCtx!;
     const source = ctx.createBufferSource();
@@ -182,7 +188,7 @@ export class CloudMusicPlayer {
     gain.gain.setValueAtTime?.(linear, when);
     source.connect(gain);
     gain.connect(this.masterGain ?? ctx.destination);
-    this.activeSources.set(source, when);
+    this.activeSources.set(source, { when, accompaniment });
     source.onended = () => {
       this.activeSources.delete(source);
       source.disconnect?.();
@@ -241,7 +247,7 @@ export class CloudMusicPlayer {
       source.connect(filter);
       filter.connect(gain);
       gain.connect(this.masterGain ?? ctx.destination);
-      this.activeSources.set(source, when);
+      this.activeSources.set(source, { when, accompaniment: false });
       source.onended = () => {
         this.activeSources.delete(source);
         source.disconnect?.();
@@ -259,6 +265,7 @@ export class CloudMusicPlayer {
     if (this.disposed || !this.isMusicEnabled()) return false;
     if (options.accompaniment && this.mode === "fallback") return false;
     const db = options.db ?? 0;
+    const accompaniment = Boolean(options.accompaniment);
 
     if (this.mode === "webaudio" && this.webCtx) {
       if (this.webCtx.state === "suspended") void this.webCtx.resume?.();
@@ -271,17 +278,17 @@ export class CloudMusicPlayer {
       const gliss = options.glissandoSemitones ?? 0;
       const startRate = gliss !== 0 ? Math.pow(2, (options.midi + gliss - picked.sampleMidi) / 12) : endRate;
       const glissSec = gliss !== 0 ? (options.glissandoSec ?? 0.09) : 0;
-      this.scheduleWebVoice(picked.buffer, when, db, startRate, endRate, glissSec);
+      this.scheduleWebVoice(picked.buffer, when, db, startRate, endRate, glissSec, accompaniment);
       if (options.reverb) {
         for (const tap of REVERB_TAPS) {
-          this.scheduleWebVoice(picked.buffer, when + tap.delaySec, db + tap.db, endRate, endRate, 0);
+          this.scheduleWebVoice(picked.buffer, when + tap.delaySec, db + tap.db, endRate, endRate, 0, accompaniment);
         }
       }
       this.recorder?.({
         timeSec: when,
         midi: options.midi,
         db,
-        accompaniment: Boolean(options.accompaniment),
+        accompaniment,
         reverb: Boolean(options.reverb),
         label: options.label,
         color: options.color,
@@ -327,13 +334,29 @@ export class CloudMusicPlayer {
     return played;
   }
 
+  /** Cancels pre-scheduled accompaniment voices at or after fromSec (used on live bar switch). */
+  cancelAccompanimentFrom(fromSec: number): number {
+    if (!this.webCtx) return 0;
+    let cancelled = 0;
+    for (const [source, info] of [...this.activeSources.entries()]) {
+      if (info.accompaniment && info.when >= fromSec - PENDING_EPS) {
+        try { source.stop?.(0); } catch { /* already ended */ }
+        try { source.disconnect?.(); } catch { /* ignore */ }
+        this.activeSources.delete(source);
+        cancelled++;
+      }
+    }
+    this.cancelRecorder?.(fromSec);
+    return cancelled;
+  }
+
   /** Cancels and disconnects sources scheduled in the future (unplayed after background/lockscreen). */
   discardPending(): number {
     if (!this.webCtx) return 0;
     const now = this.webCtx.currentTime;
     let discarded = 0;
-    for (const [source, when] of [...this.activeSources.entries()]) {
-      if (when > now + PENDING_EPS) {
+    for (const [source, info] of [...this.activeSources.entries()]) {
+      if (info.when > now + PENDING_EPS) {
         try { source.stop?.(0); } catch { /* already ended */ }
         try { source.disconnect?.(); } catch { /* ignore */ }
         this.activeSources.delete(source);
@@ -372,6 +395,7 @@ export class CloudMusicPlayer {
     if (this.disposed) return;
     this.disposed = true;
     this.recorder = null;
+    this.cancelRecorder = null;
     this.clickBuffer = null;
     this.stopAll();
     this.buffers.clear();

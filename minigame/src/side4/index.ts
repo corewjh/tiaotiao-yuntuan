@@ -3,9 +3,9 @@ import type { BossClass } from "../core/boss/arena.ts";
 import type { World } from "../core/types.ts";
 import type { SideAttachContext, SideLevel } from "../platform/side.ts";
 import {
-  ACCOMP_DB, ACCENT_DB, BEAT_BPM, BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock,
-  buildLadderReplay, buildSongReplay, CLICK_DB, CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ,
-  CloudMusicPlayer, cMajorDegree,
+  ACCOMP_ARP_DB, ACCOMP_DB, ACCOMP_ROOT_DB, ACCENT_DB, BAR_BEATS, barBeatVoice, BEAT_BPM,
+  BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildLadderReplay, buildSongReplay, chordArpNotes,
+  CLICK_DB, CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CloudMusicPlayer, cMajorDegree,
   cMajorDiatonicToMidi, cMajorSolfege, colorForLadderNote, colorForSongNote, computeMedian,
   computePassingToneMidi, createWxMusicHost, dbToGain, FALLBACK_POOL_SIZE, GRID_SNAP_TOLERANCE_SEC,
   HALF_BEAT_SEC, handleAudioResume, LADDER_BASS_FIFTH_DB,
@@ -15,7 +15,7 @@ import {
   LADDER_PAIR_CHORDS, LADDER_PHRASES, LADDER_REPEAT_NORMAL_MAX, LADDER_REPEAT_ORNAMENT_DB,
   LADDER_REPEAT_ORNAMENT_MAX, LADDER_ROUND_BREATH_BEATS, LADDER_ROUND_ROTATION,
   ladderAccompanimentLevels, ladderChordByName, LadderMusicState,
-  ladderNoteForLayer, ladderVariantForRound, MAX_DEFER_SLOTS, midiToCMajorDiatonic, midiToName,
+  ladderNoteForLayer, ladderVariantForRound, LiveAccompaniment, MAX_DEFER_SLOTS, midiToCMajorDiatonic, midiToName,
   MUSIC_ENGINE_VERSION, nameToMidi, NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB, ON_BEAT_TOLERANCE_SEC,
   parseChordVoicing, PASSING_NOTE_BEATS, PASSING_NOTE_DB, PASSING_NOTE_MIN_SEMITONES,
   PASSING_NOTE_SEC, pickAvoidanceChordTone, pickRepeatChordTone, quantizeOrdinaryBeats,
@@ -32,9 +32,9 @@ export const version = MUSIC_ENGINE_VERSION;
 export const SAMPLE_DIR = "subpkg_side4/samples";
 
 export {
-  ACCOMP_DB, ACCENT_DB, BEAT_BPM, BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock,
-  buildLadderReplay, buildSongReplay, CLICK_DB, CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ,
-  CloudMusicPlayer, cMajorDegree,
+  ACCOMP_ARP_DB, ACCOMP_DB, ACCOMP_ROOT_DB, ACCENT_DB, BAR_BEATS, barBeatVoice, BEAT_BPM,
+  BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildLadderReplay, buildSongReplay, chordArpNotes,
+  CLICK_DB, CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CloudMusicPlayer, cMajorDegree,
   cMajorDiatonicToMidi, cMajorSolfege, colorForLadderNote, colorForSongNote, computeMedian,
   computePassingToneMidi, createLadderPlayMod, createSongPlayMod, createWxMusicHost, dbToGain,
   extractLevelVerticalBounds, FALLBACK_POOL_SIZE, GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC,
@@ -45,7 +45,7 @@ export {
   LADDER_LAYER_MERGE_Y, LADDER_PAIR_CHORDS, LADDER_PHRASES, LADDER_REPEAT_NORMAL_MAX,
   LADDER_REPEAT_ORNAMENT_DB, LADDER_REPEAT_ORNAMENT_MAX, LADDER_ROUND_BREATH_BEATS,
   LADDER_ROUND_ROTATION, ladderAccompanimentLevels, ladderChordByName, LadderMusicState, ladderNoteForLayer,
-  ladderVariantForRound, loadSongScore, MAX_DEFER_SLOTS, midiToCMajorDiatonic, midiToName, nameToMidi,
+  ladderVariantForRound, LiveAccompaniment, loadSongScore, MAX_DEFER_SLOTS, midiToCMajorDiatonic, midiToName, nameToMidi,
   NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB, ON_BEAT_TOLERANCE_SEC, parseChordVoicing,
   PASSING_NOTE_BEATS, PASSING_NOTE_DB, PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC,
   pickAvoidanceChordTone, pickRepeatChordTone, quantizeOrdinaryBeats, replaceLandingJump,

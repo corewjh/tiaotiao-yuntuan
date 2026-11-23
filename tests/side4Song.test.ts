@@ -6,8 +6,9 @@ import { isEnemy } from "../minigame/src/core/objects.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
 import {
-  ACCOMP_DB, ACCENT_DB, buildSongReplay, CloudMusicPlayer, colorForSongNote, dbToGain,
-  drawReplayOverlay, pickAvoidanceChordTone, ReplayScheduler, SKIPPED_NOTE_STROKE, SONG_CHORDS,
+  ACCOMP_ARP_DB, ACCOMP_DB, ACCOMP_ROOT_DB, ACCENT_DB, BEAT_SEC, buildSongReplay,
+  CloudMusicPlayer, colorForSongNote, dbToGain, drawReplayOverlay, GRID_SNAP_TOLERANCE_SEC,
+  HALF_BEAT_SEC, pickAvoidanceChordTone, ReplayScheduler, SKIPPED_NOTE_STROKE, SONG_CHORDS,
 } from "../minigame/src/music/index.ts";
 import type {
   MusicHost, SongScoreData, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
@@ -245,8 +246,9 @@ test("402 progression handles advance, skip, in-place/backtrack no-advance, non-
   assert.equal(restTexts.length, 0, "clouds must not display solfege text at rest");
   assert.equal(tints.length, 1);
 
-  // 1. Land on note 0 -> advances progress to 0, plays note 0 + chord accompaniment, pops solfege
+  // 1. Land on note 0 -> advances progress to 0, plays note 0 + bar 1 accompaniment beat 0, pops solfege
   fake.voices.length = 0;
+  fake.setTime(1.0);
   landRow(mainRows[0]);
   assert.equal(mod.getProgress(), 0);
   assert.ok(mod.getHitIndices().has(0));
@@ -257,46 +259,57 @@ test("402 progression handles advance, skip, in-place/backtrack no-advance, non-
 
   // 2. Skip note 1 and land directly on note 2 -> progress = 2, note 1 marked skipped
   fake.voices.length = 0;
+  fake.setTime(1.6);
   landRow(mainRows[2]);
   assert.equal(mod.getProgress(), 2);
   assert.ok(mod.getHitIndices().has(2));
   assert.ok(mod.getSkippedIndices().has(1));
 
-  // 3. Re-land in place on note 2 -> progress stays 2, plays 1 chord tone only (no accompaniment)
+  // 3. Re-land in place on note 2 -> progress stays 2, plays 1 chord tone melody without switching bar
   fake.voices.length = 0;
+  fake.setTime(1.9);
   landRow(mainRows[2]);
   assert.equal(mod.getProgress(), 2);
-  assert.equal(fake.voices.length, 1);
-  assert.ok(SONG_CHORDS[songMoli.notes[2].chord].pcs.includes(fake.voices[0].midi % 12));
+  const repeatVoices = fake.voices.filter(v => Math.abs(v.gain - 1) < 1e-6);
+  assert.equal(repeatVoices.length, 1);
+  assert.ok(SONG_CHORDS[songMoli.notes[2].chord].pcs.includes(repeatVoices[0].midi % 12));
+  assert.equal(mod.accompaniment.switchLog.length, 1);
 
-  // 4. Step backward to note 0 -> progress stays 2, plays 1 chord tone only
+  // 4. Step backward to note 0 -> progress stays 2, plays 1 chord tone melody without switching bar
   fake.voices.length = 0;
+  fake.setTime(2.5);
   landRow(mainRows[0]);
   assert.equal(mod.getProgress(), 2);
-  assert.equal(fake.voices.length, 1);
+  const backVoices = fake.voices.filter(v => Math.abs(v.gain - 1) < 1e-6);
+  assert.equal(backVoices.length, 1);
+  assert.equal(mod.accompaniment.switchLog.length, 1);
 
-  // 5. Advance to bar 2* (note 7, thickened!) -> plays +3 dB + weak high octave
+  // 5. Advance to bar 2* (note 7, thickened!) -> plays +3 dB + weak high octave and switches accompaniment to bar 2
   fake.voices.length = 0;
+  fake.setTime(3.1);
   landRow(mainRows[7]);
   assert.equal(mod.getProgress(), 7);
   assert.equal(songMoli.notes[7].thickened, true);
   assert.ok(fake.voices.some(v => v.midi === songMoli.notes[7].midi && Math.abs(v.gain - dbToGain(ACCENT_DB)) < 1e-6));
   assert.ok(fake.voices.some(v => v.midi === songMoli.notes[7].midi + 12));
+  assert.equal(mod.accompaniment.switchLog.at(-1)?.barNumber, 2);
 
   // 6. Land on neutral non-main-path cloud -> progress stays 7, plays avoidance tone in C4-C5 at -9 dB
   const neutralNonMainRow = nonMainRows.find(idx => level402.rows[idx][2] === OBJECT.platform)!;
   fake.voices.length = 0;
+  fake.setTime(3.4);
   landRow(neutralNonMainRow);
   assert.equal(mod.getProgress(), 7);
-  assert.equal(fake.voices.length, 1);
-  assert.ok(fake.voices[0].midi >= 60 && fake.voices[0].midi <= 72);
-  assert.ok(Math.abs(fake.voices[0].midi - songMoli.notes[7].midi) > 2);
-  assert.ok(Math.abs(fake.voices[0].gain - dbToGain(ACCOMP_DB)) < 1e-6);
+  const nonMainC4C5 = fake.voices.filter(v => v.midi >= 60 && v.midi <= 72 && Math.abs(v.gain - dbToGain(ACCOMP_DB)) < 1e-6);
+  assert.equal(nonMainC4C5.length, 1);
+  assert.ok(Math.abs(nonMainC4C5[0].midi - songMoli.notes[7].midi) > 2);
 
   // 7. Land on checkpoint cloud (note 22, MARKER.checkpoint = -2), then advance to note 25, then trigger reset
+  fake.setTime(4.0);
   landRow(mainRows[22]);
   assert.equal(world.checkpoint, MARKER.checkpoint);
   assert.equal(mod.getProgress(), 22);
+  fake.setTime(4.6);
   landRow(mainRows[25]);
   assert.equal(mod.getProgress(), 25);
   assert.ok(mod.getHitIndices().has(25));
@@ -639,4 +652,148 @@ test("M3.4b-6: song validator enforces beat count, C4-C6 range, chord parsing, m
   stepWorld(world, NO_INPUT);
   assert.ok(fake.voices.some(v => v.midi === 60), "dynamic song note 0 (C4=60) must play");
   side4.dispose();
+});
+
+test("M3.4e Chunk 22: 402 accompaniment waits for player across fast/slow/erratic tempos, aligns melodies to half-beat grid, skips without rests, and closes with 1 tonic bar", async () => {
+  const mainRows = meta402.mainPathRows!;
+  const isOnHalfBeatGrid = (origin: number, whenSec: number) => {
+    const slot = Math.floor((whenSec - origin + 1e-9) / HALF_BEAT_SEC);
+    const prevGrid = origin + slot * HALF_BEAT_SEC;
+    const distPrev = Math.abs(whenSec - prevGrid);
+    const distNext = Math.abs(whenSec - (prevGrid + HALF_BEAT_SEC));
+    return distPrev <= GRID_SNAP_TOLERANCE_SEC + 1e-6 || distNext <= 1e-6;
+  };
+
+  // Helper to simulate a player landing on specified note indices at specified audio timestamps
+  const simulatePlayer = async (schedule: readonly { noteIdx: number; timeSec: number }[], tailSec = 0) => {
+    const fake = createFakeHost();
+    const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+    await player.preload();
+    const melodyEvents: { noteIdx: number; bar: number; whenSec: number; midi: number }[] = [];
+    player.setRecorder(rec => {
+      if (!rec.accompaniment && rec.label) {
+        melodyEvents.push({
+          noteIdx: mod.getProgress(),
+          bar: songMoli.notes[mod.getProgress()].bar,
+          whenSec: rec.timeSec,
+          midi: rec.midi,
+        });
+      }
+    });
+
+    const world = createWorld(level402.rows);
+    const mod = createSongPlayMod(world, level402, player, () => true, songMoli);
+    world.sideMod = mod;
+
+    let clockNow = 0;
+    const advanceTo = (targetSec: number) => {
+      while (clockNow + 0.06 < targetSec) {
+        clockNow += 0.06;
+        fake.setTime(clockNow);
+        mod.stepAfter?.(world);
+      }
+      clockNow = targetSec;
+      fake.setTime(clockNow);
+    };
+
+    for (const step of schedule) {
+      advanceTo(step.timeSec);
+      const obj = world.objects[mainRows[step.noteIdx]];
+      world.player.x = obj.x + 8;
+      world.player.y = obj.y + 1;
+      world.player.py = obj.y - 5;
+      world.player.vy = 4;
+      world.player.state = "fall";
+      stepWorld(world, NO_INPUT);
+    }
+
+    if (tailSec > 0) advanceTo(clockNow + tailSec);
+    return { fake, player, world, mod, melodyEvents, advanceTo, getNow: () => clockNow };
+  };
+
+  // Three players crossing bars 1 -> 2 -> 3 -> 4 (notes 0..20):
+  // Bar 1: notes 0..6, Bar 2: notes 7..11, Bar 3: notes 12..18, Bar 4: notes 19..22
+  const noteIndices = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+  const fastSchedule = noteIndices.map((noteIdx, i) => ({ noteIdx, timeSec: 1.0 + i * 0.37 }));
+  const slowSchedule = noteIndices.map((noteIdx, i) => ({ noteIdx, timeSec: 1.0 + i * 1.13 }));
+  const erraticGaps = [0, 0.32, 1.45, 0.41, 0.35, 1.80, 0.55, 0.33, 0.92, 0.48, 1.61, 0.38, 0.44, 1.27, 0.31, 0.89, 0.36, 1.52, 0.42, 0.77];
+  let acc = 1.0;
+  const erraticSchedule = noteIndices.map((noteIdx, i) => {
+    acc += erraticGaps[i];
+    return { noteIdx, timeSec: acc };
+  });
+
+  for (const [label, sched] of [["fast", fastSchedule], ["slow", slowSchedule], ["erratic", erraticSchedule]] as const) {
+    const run = await simulatePlayer(sched, 0.6);
+    const origin = run.mod.clock.originSec!;
+    assert.ok(origin !== null);
+    assert.ok(run.melodyEvents.length === noteIndices.length, `${label}: all notes must sound`);
+
+    // Every melody note falls on the half-beat grid (exact or within 60 ms snap window)
+    for (const ev of run.melodyEvents) {
+      assert.ok(isOnHalfBeatGrid(origin, ev.whenSec), `${label}: note ${ev.noteIdx} at ${ev.whenSec} not on half-beat grid`);
+    }
+
+    // Every bar switch timestamp equals the exact sounding timestamp of that bar's first melody note
+    const firstNoteByBar = new Map<number, number>();
+    for (const ev of run.melodyEvents) {
+      if (!firstNoteByBar.has(ev.bar)) firstNoteByBar.set(ev.bar, ev.whenSec);
+    }
+    assert.equal(run.mod.accompaniment.switchLog.length, 4, `${label}: must switch once per bar 1..4`);
+    for (const sw of run.mod.accompaniment.switchLog) {
+      assert.ok(sw.barNumber !== undefined);
+      const expectedWhen = firstNoteByBar.get(sw.barNumber!)!;
+      assert.ok(Math.abs(sw.atSec - expectedWhen) < 1e-6,
+        `${label}: bar ${sw.barNumber} switch at ${sw.atSec} != first melody note at ${expectedWhen}`);
+      // And beat 0 (bass root -9 dB) of the new bar fires at that exact timestamp
+      const beat0 = run.mod.accompaniment.beatLog.find(
+        b => Math.abs(b.whenSec - expectedWhen) < 1e-6 && b.beatInBar === 0 && b.role === "root",
+      );
+      assert.ok(beat0, `${label}: bar ${sw.barNumber} must restart pattern on beat 0 at ${expectedWhen}`);
+      assert.equal(beat0.db, ACCOMP_ROOT_DB);
+    }
+    run.player.dispose();
+  }
+
+  // Slow player staying in bar 1 loops bar 1's chords ("F", "Dm") repeatedly without advancing to bar 2
+  const slowBar1 = await simulatePlayer([{ noteIdx: 0, timeSec: 1.0 }], 5.0);
+  const bar1Beats = slowBar1.mod.accompaniment.beatLog;
+  assert.ok(bar1Beats.length >= 8, `expected >= 2 full 4-beat loops of bar 1, got ${bar1Beats.length}`);
+  for (const b of bar1Beats) {
+    assert.ok(b.chord === "F" || b.chord === "Dm", `slow player in bar 1 must loop F/Dm, got ${b.chord}`);
+  }
+  assert.equal(bar1Beats[0].beatInBar, 0);
+  assert.equal(bar1Beats[4].beatInBar, 0);
+  assert.ok(Math.abs(bar1Beats[4].whenSec - (bar1Beats[0].whenSec + 4 * BEAT_SEC)) < 1e-6);
+  slowBar1.player.dispose();
+
+  // Skipped notes (4, 5, 6 -> jump straight from note 3 in bar 1 to note 7 in bar 2): no rests, chord switches straight to bar 2
+  const skippedRun = await simulatePlayer([
+    { noteIdx: 0, timeSec: 1.0 },
+    { noteIdx: 3, timeSec: 1.6 },
+    { noteIdx: 7, timeSec: 2.2 }, // skipped notes 4, 5, 6 (all bar 1) -> enters bar 2 immediately with no rest
+    { noteIdx: 12, timeSec: 2.8 }, // skipped notes 8..11 -> enters bar 3 immediately
+  ], 0.3);
+  assert.deepEqual(skippedRun.melodyEvents.map(e => e.noteIdx), [0, 3, 7, 12]);
+  assert.deepEqual(skippedRun.mod.accompaniment.switchLog.map(s => s.barNumber), [1, 2, 3]);
+  // No extra delay/rest between note 3 (1.6) and note 7 (2.2)
+  assert.ok(Math.abs(skippedRun.melodyEvents[2].whenSec - 2.2) < 1e-6);
+  skippedRun.player.dispose();
+
+  // Goal landing plays 1 closing bar (exactly 4 beats on tonic F: root -9 dB, 3rd -12 dB, 5th -12 dB, 3rd -12 dB) then stops
+  const goalRun = await simulatePlayer([{ noteIdx: 68, timeSec: 1.0 }], 0.2);
+  const goalRow = level402.rows.findIndex(r => r[2] === OBJECT.platform && r[3] === MARKER.goal);
+  goalRun.advanceTo(2.2);
+  const goalObj = goalRun.world.objects[goalRow];
+  goalRun.mod.onLand?.(goalRun.world, goalObj);
+  goalRun.advanceTo(6.0); // > 6 beats later — must stop after exactly 4 beats!
+  const closingSwitch = goalRun.mod.accompaniment.switchLog.at(-1)!;
+  assert.equal(closingSwitch.closing, true);
+  assert.deepEqual(closingSwitch.chords, ["F"]);
+  const closingBeats = goalRun.mod.accompaniment.beatLog.filter(b => b.whenSec >= closingSwitch.atSec - 1e-6);
+  assert.equal(closingBeats.length, 4, "closing bar must play exactly 4 beats then stop");
+  assert.deepEqual(closingBeats.map(b => b.role), ["root", "third", "fifth", "third"]);
+  assert.deepEqual(closingBeats.map(b => b.db), [ACCOMP_ROOT_DB, ACCOMP_ARP_DB, ACCOMP_ARP_DB, ACCOMP_ARP_DB]);
+  assert.ok(closingBeats.every(b => b.chord === "F"));
+  goalRun.player.dispose();
 });
