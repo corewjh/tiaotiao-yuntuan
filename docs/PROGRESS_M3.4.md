@@ -149,4 +149,7 @@
   - 新增 2 拍周期低音伴奏轨道 `bassEvents`：第 1 拍弹当前和弦根音（-9 dB）、第 2 拍弹五音（-12 dB），复用现有八音盒采样、零新增音频文件；`ReplayScheduler` 统一前瞻调度并支持超过 30 秒截取最后 30 秒与 1.5 秒淡入。
 - 测试：`tests/side4Ladder.test.ts` 新增固定拍量化测试（忽长忽短真实间隔仅产出 `{0.25, 0.5, 1, 2}` 拍、同层连踩 5 次保留 2 个、下跳保留、每 2 拍根音 -9 dB / 五音 -12 dB 对齐调度、30 秒截断淡入与按钮交互）。
 - 验证：599/599 通过，typecheck / build / size 全过；主包 `3,431,200 B`（+3,248 B，本块 +0 B），`subpkg_side4` `258,896 B`。
-## 块 16：文档与更新 PR #38（待做）
+## 块 16：文档与更新 PR #38（已完成）
+- 同步更新 `docs/GAME_RULES.md` §18、`docs/AUDIO.md` §5、`docs/ASSETS.md` §4.15 与 `docs/PROGRESS_M3.4.md`。
+- 最终验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（599/599，回放快照 `tests/fixtures/replay_m33b.json.gz` 零改动，未提交 `project.config.json`）；M3.4 + M3.4b + M3.4c 合计主包 `3,431,200 B`（相对基线 `3,427,952 B` 净增 `+3,248 B` ≤ 5 KB，余 `1,872 B`），`subpkg_side4` `258,896 B`。
+- 已更新 Draft PR #38 描述（补充 M3.4c 全部改动、新增/修改/删除的 PR 测试清单、主包与分包最新大小），保持 draft 状态。

@@ -249,9 +249,9 @@ M3.3b：两个 `fx.js` 删除，代码并入玩法模块 `subpkg_side1/side1.js`
 | `fx3_shadow.png` | 128 × 48 | 2,229 B | 门环兽门影预告 |
 | 合计 | | 92,977 B | 分包增量（贴图 + side3.js 增长 11,916 B）104,893 B ≤ 150 KB |
 
-### 4.15 M3.4 / M3.4b 外传 4「云之歌」分包资源（`subpkg_side4`）
+### 4.15 M3.4 / M3.4b / M3.4c 外传 4「云之歌」分包资源（`subpkg_side4`）
 
-本原型不出新图（背景复用主包 `morning`，彩色云用主包 `plat_normal` 实时着色，回放面板复用主包 `ui_panel`/`ui_btn_primary`/`ui_btn_secondary`，图标、圆角音符条带与唱名气泡由 Canvas 绘制）。音频采样由 `python3 tools/audio/gen_cloud_song_samples.py`（纯 Python 标准库 + ffmpeg）离线确定性合成，选用**八音盒（Music Box）**音色，单声道 22.05 kHz CBR 48 kbps MP3，覆盖 C4–C6 全部 25 个半音，单文件 ≤ 6 KB，采样合计 ≤ 200 KB。
+本原型不出新图（背景复用主包 `morning`，彩色云用主包 `plat_normal` 实时着色，回放面板复用主包 `ui_panel`/`ui_btn_primary`/`ui_btn_secondary`，图标、圆角音符条带、跳过空心圆与唱名气泡由 Canvas 绘制）。音频采样由 `python3 tools/audio/gen_cloud_song_samples.py`（纯 Python 标准库 + ffmpeg）离线确定性合成，选用**八音盒（Music Box）**音色，单声道 22.05 kHz CBR 48 kbps MP3，覆盖 C4–C6 全部 25 个半音，单文件 ≤ 6 KB，采样合计 ≤ 200 KB（401 回放根音/五音低音伴奏亦复用此批采样，零新增音频文件）。
 
 | 文件 | 规格 | 大小 | 说明 |
 |---|---|---:|---|
@@ -261,8 +261,8 @@ M3.3b：两个 `fx.js` 删除，代码并入玩法模块 `subpkg_side1/side1.js`
 | `samples/n75.mp3` – `samples/n80.mp3` | Eb5–Ab5（6 音），22.05 kHz 单声道 48 kbps | 各 4,545 B | 中高音区 6 个半音 |
 | `samples/n81.mp3` – `samples/n84.mp3` | A5–C6（4 音），22.05 kHz 单声道 48 kbps | 各 4,388 B | 高音区 4 个半音 |
 | 采样小计（25 音） | C4–C6 全半音 | 117,702 B | 单音最大 5,015 B ≤ 6 KB；总计 ≤ 200 KB |
-| `side4.js` | CommonJS（含 `src/music/` + `src/side4/`） | 79,280 B | 音乐引擎 + 401/402/403 玩法与回放（`npm run build` 生成） |
-| `levels.json` | JSON | 67,469 B | 401（1-1 复制）、402（《茉莉花》地形）与 403（1-1 复制 + 52 层离线分层） |
+| `side4.js` | CommonJS（含 `src/music/` + `src/side4/`） | 66,960 B | 音乐引擎 + 401 音阶天梯 / 402 茉莉花与回放（`npm run build` 生成） |
+| `levels.json` | JSON | 55,603 B | 401（1-1 复制 + 52 层离线分层与配色）与 402（《茉莉花》地形） |
 | `song_moli.json` | JSON | 18,580 B | 《茉莉花》1=F 69 音与 14 小节和声曲谱（运行时按 `side4.song` 动态加载） |
 | `game.js` | JS | 51 B | 分包入口 |
-| `subpkg_side4` 合计 | — | 283,082 B | 全部进分包，新增图片解码占用 0 B |
+| `subpkg_side4` 合计 | — | 258,896 B | 全部进分包，新增图片解码占用 0 B |
