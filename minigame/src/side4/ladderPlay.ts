@@ -1,18 +1,15 @@
-// M3.4b §4: Level 403 "Scale Ladder" (音阶天梯) controller.
-// Uses offline cloud layers from level.side4 (no runtime layering), C-major 12-layer cycle,
-// 3-section register shift, auto-harmonizer, cycle-boundary thickening, double-jump passing tone,
-// combo eighth notes, spring flyover scale run, 7-degree colors, solfege popups, and BPM 100 replay.
+// M3.4e Chunk 23: Level 401 controller — 16-slot chord-tone melody sequence over steady C-Am-F-G accompaniment.
+// Keeps levels.json geometry & layerColors untouched (visual only); replaces Scale Ladder pitch rules.
 import { MARKER, OBJECT, VIEW } from "../core/constants.ts";
 import type { StageObject, World, WorldMod } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
 import {
-  buildLadderReplay, cMajorSolfege, colorForLadderNote, drawReplayOverlay,
-  LADDER_COMBO_MAX_TICKS, LADDER_COMBO_MIN_STREAK, LadderMusicState, MAX_RECORDED_NOTES,
-  PASSING_NOTE_DB, PASSING_NOTE_SEC, replaceLandingJump, replayActionAt, ReplayScheduler,
+  BeatGridClock, buildRecordedReplay, colorForLadderNote, drawReplayOverlay, handleAudioResume,
+  LiveAccompaniment, replaceLandingJump, replayActionAt, ReplayScheduler, resolveGoalSlotNote,
+  resolveSlotNote, SLOT_PROGRESSION,
 } from "../music/index.ts";
 import type {
-  BuiltReplay, CloudMusicPlayer, LadderLandOutcome, LadderMusicSnapshot, LadderRecordedEvent,
-  ReplayPanelArt,
+  BuiltReplay, CloudMusicPlayer, ReplayPanelArt, ScheduledNoteRecord,
 } from "../music/index.ts";
 import { SPRING_FLYOVER_STAGGER_SEC } from "./songPlay.ts";
 
@@ -60,12 +57,9 @@ interface SolfegePopup {
   age: number;
 }
 
-interface LadderCheckpointSnapshot {
-  readonly recordLen: number;
-  readonly music: LadderMusicSnapshot;
-  readonly lastLandTick: number | null;
-  readonly comboCount: number;
-  readonly comboIndices: readonly number[];
+interface SlotCheckpointSnapshot {
+  readonly landingCount: number;
+  readonly recordedLen: number;
 }
 
 interface ArtworkSpriteLike {
@@ -81,17 +75,18 @@ interface ArtworkSpriteLike {
 }
 
 export interface LadderPlayController extends WorldMod {
-  readonly music: LadderMusicState;
-  readonly recorded: readonly LadderRecordedEvent[];
+  readonly clock: BeatGridClock;
+  readonly accompaniment: LiveAccompaniment;
+  readonly recorded: readonly ScheduledNoteRecord[];
   readonly popups: readonly SolfegePopup[];
   readonly scheduler: ReplayScheduler;
   readonly startY: number;
   readonly goalY: number;
   readonly layerCount: number;
   readonly layerYs: readonly number[];
+  getLandingCount(): number;
   getLayerForRow(rowIndex: number): number | undefined;
   isFlyoverActive(): boolean;
-  getComboCount(): number;
   getBuiltReplay(): BuiltReplay | null;
 }
 
@@ -119,163 +114,139 @@ export function createLadderPlayMod(
     }
   }
 
-  const music = new LadderMusicState(layerCount, goalLayer);
   const objectToRowIndex = new WeakMap<StageObject, number>();
   const syncObjectMap = (w: World) => {
     for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);
   };
   syncObjectMap(world);
 
-  const recorded: LadderRecordedEvent[] = [];
-  const checkpointSnapshots = new Map<number, LadderCheckpointSnapshot>();
+  const clock = new BeatGridClock();
+  const accompaniment = new LiveAccompaniment(player);
+  const recorded: ScheduledNoteRecord[] = [];
+  const checkpointSnapshots = new Map<number, SlotCheckpointSnapshot>();
   const popups: SolfegePopup[] = [];
   const scheduler = new ReplayScheduler(player);
+
   let builtReplay: BuiltReplay | null = null;
-  let doubleJumpedSinceLastLand = false;
-  let lastLandTick: number | null = null;
-  let comboCount = 0;
-  let comboIndices: number[] = [];
+  let landingCount = 0;
   let flyoverActive = false;
   let flyoverLayer = -1;
+  let flyoverBaseWhen: number | null = null;
+  let flyoverCount = 0;
   let lastFlownLayer: number | null = null;
   let goalSounded = false;
 
-  const pushRecorded = (entry: LadderRecordedEvent): number => {
-    if (recorded.length >= MAX_RECORDED_NOTES * 2) {
-      recorded.shift();
-      comboIndices = comboIndices.map(i => i - 1).filter(i => i >= 0);
-    }
-    recorded.push(entry);
-    return recorded.length - 1;
+  const attachRecorder = () => {
+    player.setRecorder(
+      note => { recorded.push(note); },
+      fromSec => {
+        for (let i = recorded.length - 1; i >= 0; i--) {
+          if (recorded[i].accompaniment && recorded[i].timeSec >= fromSec - 1e-9) {
+            recorded.splice(i, 1);
+          }
+        }
+      },
+    );
   };
+  attachRecorder();
 
-  const playOutcomeAudio = (outcome: LadderLandOutcome, baseDelaySec: number) => {
-    let noteDelay = baseDelaySec;
-    if (outcome.passingMidi !== null) {
-      player.playNote({ midi: outcome.passingMidi, db: PASSING_NOTE_DB, delaySec: baseDelaySec });
-      noteDelay = baseDelaySec + PASSING_NOTE_SEC;
-    }
-    player.playNote({ midi: outcome.midi, db: outcome.melodyDb, delaySec: noteDelay });
+  const fallbackChordFor = (idx: number): string =>
+    SLOT_PROGRESSION[Math.floor(idx / 4) % SLOT_PROGRESSION.length][0];
+
+  const triggerSlotAt = (
+    popupX: number,
+    popupY: number,
+    whenSec?: number,
+  ) => {
+    const idx = landingCount++;
+    const chordName = player.mode === "webaudio" && whenSec !== undefined
+      ? accompaniment.getChordAt(whenSec)
+      : fallbackChordFor(idx);
+    const outcome = resolveSlotNote(idx, chordName);
+    accompaniment.setLevels(outcome.levels.rootDb, outcome.levels.arpDb);
+    popups.push({ text: outcome.solfege, x: popupX, y: popupY, color: outcome.color.hex, age: 0 });
+
+    if (!isMusicEnabled()) return;
+    player.playNote({
+      midi: outcome.midi,
+      db: outcome.melodyDb,
+      whenSec,
+      label: outcome.solfege,
+      color: outcome.color.hex,
+    });
     if (outcome.octaveDouble) {
       player.playNote({
         midi: outcome.octaveDouble.midi,
         db: outcome.octaveDouble.db,
-        delaySec: noteDelay,
+        whenSec,
       });
     }
-    if (outcome.chordChanged) {
-      player.playChord(outcome.chord.voicing, outcome.accompDb, noteDelay);
-    }
-  };
-
-  const recordOutcome = (
-    tick: number,
-    outcome: LadderLandOutcome,
-    isFlyover: boolean,
-    isGoal = false,
-  ) => {
-    const layer = outcome.layer ?? 0;
-    const round = outcome.round ?? 0;
-    const slot = outcome.slot ?? 0;
-
-    if (outcome.passingMidi !== null) {
-      pushRecorded({
-        tick,
-        layer,
-        round,
-        slot,
-        midi: outcome.passingMidi,
-        db: PASSING_NOTE_DB,
-        chordName: outcome.chord.name,
-        isPassing: true,
-        label: cMajorSolfege(outcome.passingMidi),
-        color: colorForLadderNote(outcome.passingMidi).hex,
-      });
-    }
-
-    if (isFlyover) {
-      comboCount = 0;
-      comboIndices = [];
-      pushRecorded({
-        tick,
-        layer,
-        round,
-        slot,
-        midi: outcome.midi,
-        db: outcome.melodyDb,
-        chordName: outcome.chord.name,
-        isFlyover: true,
-        isFinale: layer >= goalLayer - 3 && layer < goalLayer,
-        label: outcome.solfege,
-        color: outcome.color.hex,
-      });
-      return;
-    }
-
-    const dtTicks = lastLandTick === null ? null : tick - lastLandTick;
-    const noteIdx = pushRecorded({
-      tick,
-      layer,
-      round,
-      slot,
-      midi: outcome.midi,
-      db: outcome.melodyDb,
-      chordName: outcome.chord.name,
-      isCombo: false,
-      isFinale: !isGoal && layer >= goalLayer - 3 && layer < goalLayer,
-      isGoal,
-      label: outcome.solfege,
-      color: outcome.color.hex,
-    });
-
-    if (dtTicks !== null && dtTicks <= LADDER_COMBO_MAX_TICKS) {
-      comboCount++;
-      comboIndices.push(noteIdx);
-      if (comboCount >= LADDER_COMBO_MIN_STREAK) {
-        for (const ci of comboIndices) {
-          if (recorded[ci]) recorded[ci].isCombo = true;
-        }
-      }
-    } else {
-      comboCount = 0;
-      comboIndices = [noteIdx];
-    }
-    lastLandTick = tick;
   };
 
   const handleGoalLanding = (w: World, popupX: number, popupY: number) => {
     if (goalSounded) return;
     goalSounded = true;
     flyoverActive = false;
+    flyoverBaseWhen = null;
+    flyoverCount = 0;
     lastFlownLayer = null;
 
-    const outcome = music.landGoal(doubleJumpedSinceLastLand);
-    doubleJumpedSinceLastLand = false;
-    popups.push({ text: outcome.solfege, x: popupX, y: popupY, color: outcome.color.hex, age: 0 });
+    const enabled = isMusicEnabled();
+    if (enabled) replaceLandingJump(w.sounds, true);
 
-    if (isMusicEnabled()) {
-      replaceLandingJump(w.sounds, true);
-      playOutcomeAudio(outcome, 0);
+    if (player.mode === "fallback") {
+      const goal = resolveGoalSlotNote(fallbackChordFor(landingCount));
+      popups.push({ text: goal.solfege, x: popupX, y: popupY, color: goal.color.hex, age: 0 });
+      if (enabled) {
+        player.playNote({ midi: goal.midi, db: goal.melodyDb, label: goal.solfege, color: goal.color.hex });
+      }
+      return;
     }
-    recordOutcome(w.tick, outcome, false, true);
+
+    const now = player.currentTime;
+    if (enabled) player.playClick(now);
+    const q = clock.quantizeLanding(now);
+    const whenSec = q.dropped ? now : q.whenSec;
+    if (!accompaniment.isActive) {
+      accompaniment.startProgression(SLOT_PROGRESSION, whenSec);
+    }
+    const chordName = accompaniment.getChordAt(whenSec);
+    const goal = resolveGoalSlotNote(chordName);
+    popups.push({ text: goal.solfege, x: popupX, y: popupY, color: goal.color.hex, age: 0 });
+
+    if (enabled) {
+      accompaniment.setLevels(goal.levels.rootDb, goal.levels.arpDb);
+      player.playNote({
+        midi: goal.midi,
+        db: goal.melodyDb,
+        whenSec,
+        label: goal.solfege,
+        color: goal.color.hex,
+      });
+      player.playNote({
+        midi: goal.octaveDouble.midi,
+        db: goal.octaveDouble.db,
+        whenSec,
+      });
+      accompaniment.playClosingBar([chordName], whenSec);
+      accompaniment.pump(now);
+    }
   };
 
   const snapshotCheckpoint = (obj: StageObject) => {
     if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
       if (!checkpointSnapshots.has(obj.param)) {
         checkpointSnapshots.set(obj.param, {
-          recordLen: recorded.length,
-          music: music.snapshot(),
-          lastLandTick,
-          comboCount,
-          comboIndices: [...comboIndices],
+          landingCount,
+          recordedLen: recorded.length,
         });
       }
     }
   };
 
   const mod: LadderPlayController = {
-    music,
+    clock,
+    accompaniment,
     recorded,
     popups,
     scheduler,
@@ -283,13 +254,15 @@ export function createLadderPlayMod(
     goalY,
     layerCount,
     layerYs,
+    getLandingCount: () => landingCount,
     getLayerForRow: (rowIndex: number) => rowToLayer.get(rowIndex),
     isFlyoverActive: () => flyoverActive,
-    getComboCount: () => comboCount,
     getBuiltReplay: () => builtReplay,
 
     onLand(w: World, obj: StageObject) {
       flyoverActive = false;
+      flyoverBaseWhen = null;
+      flyoverCount = 0;
 
       const rowIndex = objectToRowIndex.get(obj);
       if (rowIndex === undefined) return;
@@ -305,31 +278,44 @@ export function createLadderPlayMod(
       // Landing on the exact last layer just played during spring flyover: do not re-sound it.
       if (layer === lastFlownLayer) {
         lastFlownLayer = null;
-        doubleJumpedSinceLastLand = false;
-        if (isMusicEnabled()) replaceLandingJump(w.sounds, true);
+        if (isMusicEnabled()) {
+          replaceLandingJump(w.sounds, true);
+          if (player.mode === "webaudio") player.playClick(player.currentTime);
+        }
         if (obj.type === OBJECT.spring) {
           flyoverActive = true;
           flyoverLayer = layer;
+          flyoverBaseWhen = null;
+          flyoverCount = 0;
         }
         snapshotCheckpoint(obj);
         return;
       }
 
       lastFlownLayer = null;
-      const outcome = music.landLayer(layer, doubleJumpedSinceLastLand);
-      doubleJumpedSinceLastLand = false;
+      const enabled = isMusicEnabled();
+      if (enabled) replaceLandingJump(w.sounds, true);
 
-      popups.push({ text: outcome.solfege, x: obj.x + 12, y: obj.y - 4, color: outcome.color.hex, age: 0 });
-
-      if (isMusicEnabled()) {
-        replaceLandingJump(w.sounds, true);
-        playOutcomeAudio(outcome, 0);
+      if (player.mode === "fallback") {
+        triggerSlotAt(obj.x + 12, obj.y - 4);
+      } else {
+        const now = player.currentTime;
+        if (enabled) player.playClick(now);
+        const q = clock.quantizeLanding(now);
+        if (!q.dropped) {
+          if (enabled && !accompaniment.isActive) {
+            accompaniment.startProgression(SLOT_PROGRESSION, q.whenSec);
+          }
+          triggerSlotAt(obj.x + 12, obj.y - 4, q.whenSec);
+          if (enabled) accompaniment.pump(now);
+        }
       }
-      recordOutcome(w.tick, outcome, false);
 
       if (obj.type === OBJECT.spring) {
         flyoverActive = true;
         flyoverLayer = layer;
+        flyoverBaseWhen = null;
+        flyoverCount = 0;
       }
 
       snapshotCheckpoint(obj);
@@ -341,77 +327,82 @@ export function createLadderPlayMod(
         if (popups[i].age >= POPUP_LIFE_TICKS) popups.splice(i, 1);
       }
 
-      if (w.sounds.includes("double_jump")) {
-        doubleJumpedSinceLastLand = true;
-      }
+      const enabled = isMusicEnabled();
 
       // collide.ts returns before onLand on goal landing (result === "finishing"), so catch it here too.
       if (w.result === "finishing" && !goalSounded) {
         handleGoalLanding(w, w.player.x, w.player.y - 8);
-        return;
       }
 
-      if (!flyoverActive) return;
-      if (w.player.vy >= 0 || w.player.state === "dead" || w.player.state === "hurt" || w.result !== "playing") {
-        flyoverActive = false;
-        return;
-      }
+      if (flyoverActive) {
+        if (w.player.vy >= 0 || w.player.state === "dead" || w.player.state === "hurt" || w.result !== "playing") {
+          flyoverActive = false;
+          flyoverBaseWhen = null;
+          flyoverCount = 0;
+        } else {
+          // Sequentially advance 1 slot per crossed layer upward with 150 ms stagger from aligned grid point.
+          const now = player.currentTime;
+          while (flyoverLayer + 1 < goalLayer && flyoverLayer + 1 < layerYs.length) {
+            const nextLayer = flyoverLayer + 1;
+            const nextY = layerYs[nextLayer];
+            if (w.player.y >= nextY) break;
 
-      // Sequentially play each crossed layer upward (scale run) with 150 ms same-tick stagger.
-      let crossedThisTick = 0;
-      const enabled = isMusicEnabled();
-      while (flyoverLayer + 1 < goalLayer && flyoverLayer + 1 < layerYs.length) {
-        const nextLayer = flyoverLayer + 1;
-        const nextY = layerYs[nextLayer];
-        if (w.player.y >= nextY) break;
-
-        flyoverLayer = nextLayer;
-        lastFlownLayer = nextLayer;
-        const outcome = music.landLayer(nextLayer, false);
-        popups.push({ text: outcome.solfege, x: w.player.x, y: nextY - 4, color: outcome.color.hex, age: 0 });
-
-        if (enabled) {
-          playOutcomeAudio(outcome, crossedThisTick * SPRING_FLYOVER_STAGGER_SEC);
+            flyoverLayer = nextLayer;
+            lastFlownLayer = nextLayer;
+            if (player.mode === "fallback") {
+              triggerSlotAt(w.player.x, nextY - 4);
+            } else {
+              if (flyoverBaseWhen === null) {
+                flyoverBaseWhen = clock.quantizeSpringStart(now).whenSec;
+                if (enabled && !accompaniment.isActive) {
+                  accompaniment.startProgression(SLOT_PROGRESSION, flyoverBaseWhen);
+                }
+              }
+              const whenSec = Math.max(now, flyoverBaseWhen + flyoverCount * SPRING_FLYOVER_STAGGER_SEC);
+              triggerSlotAt(w.player.x, nextY - 4, whenSec);
+              flyoverCount++;
+            }
+          }
         }
-        recordOutcome(w.tick, outcome, true);
-        crossedThisTick++;
+      }
+
+      if (enabled && player.mode === "webaudio" && accompaniment.isActive) {
+        accompaniment.pump(player.currentTime);
       }
     },
 
     onReset(w: World) {
       syncObjectMap(w);
       popups.length = 0;
-      doubleJumpedSinceLastLand = false;
       flyoverActive = false;
       flyoverLayer = -1;
+      flyoverBaseWhen = null;
+      flyoverCount = 0;
       lastFlownLayer = null;
       goalSounded = false;
 
       const snap = w.checkpoint === MARKER.start ? undefined : checkpointSnapshots.get(w.checkpoint);
       if (snap) {
-        music.restore(snap.music);
-        lastLandTick = snap.lastLandTick;
-        comboCount = snap.comboCount;
-        comboIndices = [...snap.comboIndices];
-        if (recorded.length > snap.recordLen) recorded.length = snap.recordLen;
+        landingCount = snap.landingCount;
+        if (recorded.length > snap.recordedLen) recorded.length = snap.recordedLen;
       } else {
-        music.restore();
-        lastLandTick = null;
-        comboCount = 0;
-        comboIndices = [];
+        landingCount = 0;
         recorded.length = 0;
       }
+      clock.reset();
+      accompaniment.reset();
+      attachRecorder();
       player.stopAll();
     },
 
     drawCloud(ctx: CanvasRenderingContext2D, art: unknown, obj: StageObject, x: number, y: number): boolean {
-      // Only tint ordinary non-goal platforms; keep spike/vanish/spring/moving/goal clouds recognizable.
+      // Only tint ordinary non-goal platforms using precomputed layerColors (visual only).
       if (obj.type !== OBJECT.platform || obj.param === MARKER.goal || obj.param > 0) return false;
       const rowIndex = objectToRowIndex.get(obj);
       if (rowIndex === undefined) return false;
       const layer = rowToLayer.get(rowIndex);
       if (layer === undefined) return false;
-      const rgb = layerColors[layer] ?? music.noteForLayer(layer).color.rgb;
+      const rgb = layerColors[layer] ?? colorForLadderNote(60 + (layer % 12)).rgb;
       (art as ArtworkSpriteLike).sprite(ctx, "plat_normal", x, y, undefined, undefined, rgb);
       return true;
     },
@@ -436,7 +427,9 @@ export function createLadderPlayMod(
     },
 
     onClear() {
-      builtReplay = buildLadderReplay(recorded);
+      accompaniment.suspend();
+      player.setRecorder(null);
+      builtReplay = buildRecordedReplay(recorded);
       if (isMusicEnabled()) {
         scheduler.start(builtReplay.notes, builtReplay.totalSec, {
           fadeInSec: builtReplay.fadeInSec,
@@ -474,7 +467,14 @@ export function createLadderPlayMod(
 
     onAudioStop() {
       scheduler.stop();
+      accompaniment.suspend();
+      clock.suspend();
       player.stopAll();
+    },
+
+    onAudioResume() {
+      accompaniment.suspend();
+      handleAudioResume(player, clock);
     },
   };
 

@@ -1,6 +1,6 @@
 // M3.4 / M3.4c: Shared clear-screen replay constants, types, and cloud-band replay UI.
 // Zero runtime imports from core or side*.
-import type { ReplayBassEvent, ReplayNote } from "./types.ts";
+import type { ReplayBassEvent, ReplayNote, ScheduledNoteRecord } from "./types.ts";
 import type { ReplayScheduler } from "./scheduler.ts";
 
 export const REPLAY_BPM = 100;
@@ -16,6 +16,61 @@ export interface BuiltReplay {
   readonly fadeInSec: number;
   readonly title: string;
   readonly subtitle?: string;
+}
+
+/**
+ * Builds a verbatim replay from the actual melody & accompaniment notes scheduled during play
+ * (DEV_SPEC M3.4e Chunk 25: excludes "嗒" clicks, truncates to last 30 s with fade-in).
+ */
+export function buildRecordedReplay(
+  records: readonly ScheduledNoteRecord[],
+  options: { readonly title?: string; readonly subtitle?: string; readonly tailSec?: number } = {},
+): BuiltReplay {
+  const title = options.title ?? "你的演奏";
+  const subtitle = options.subtitle;
+  if (records.length === 0) {
+    return { notes: [], bassEvents: [], totalSec: 0, fadeInSec: 0, title, subtitle };
+  }
+
+  const tailSec = Math.max(0.3, options.tailSec ?? REPLAY_BEAT_SEC);
+  const sorted = [...records].sort((a, b) => a.timeSec - b.timeSec);
+  const firstSec = sorted[0].timeSec;
+  const lastSec = sorted[sorted.length - 1].timeSec;
+  const rawTotal = (lastSec - firstSec) + tailSec;
+  const truncated = rawTotal > MAX_REPLAY_SEC;
+  const windowStart = truncated ? (lastSec + tailSec) - MAX_REPLAY_SEC : firstSec;
+  const totalSec = truncated ? MAX_REPLAY_SEC : rawTotal;
+  const fadeInSec = truncated ? TRUNCATED_FADE_IN_SEC : Math.min(0.3, totalSec * 0.15);
+
+  const notes: ReplayNote[] = [];
+  const bassEvents: ReplayBassEvent[] = [];
+
+  for (const rec of sorted) {
+    if (rec.timeSec < windowStart - 1e-6) continue;
+    const timeSec = Math.max(0, rec.timeSec - windowStart);
+    if (rec.accompaniment) {
+      bassEvents.push({
+        timeSec,
+        midi: rec.midi,
+        db: rec.db,
+        role: rec.midi < 60 ? "root" : "fifth",
+        chord: "",
+      });
+    } else {
+      notes.push({
+        timeSec,
+        durationSec: 0.3,
+        midi: rec.midi,
+        db: rec.db,
+        reverb: rec.reverb,
+        hit: true,
+        label: rec.label,
+        color: rec.color,
+      });
+    }
+  }
+
+  return { notes, bassEvents, totalSec, fadeInSec, title, subtitle };
 }
 
 export interface ReplayButtonRect {

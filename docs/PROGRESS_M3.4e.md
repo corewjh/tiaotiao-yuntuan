@@ -16,3 +16,9 @@
 - 更新 `minigame/src/side4/songPlay.ts`：主路径落地接入 `BeatGridClock` 对齐与立即「嗒」声；「伴奏等玩家」按实际发声旋律所在小节切换并在本小节循环；跳过音不留空拍；弹簧飞过自对齐后第一个网格点起按 150 ms 连奏、不受同格 1 音上限限制并按最后一个飞过音的小节换和弦；终点在主和弦 `F` 上再走 1 小节（4 拍）收住；InnerAudio 兜底保持无伴奏无对齐立即发声。
 - 更新 `tests/side4Song.test.ts`：调整旧进展用例适应实时节拍网格时钟，新增快/慢/忽快忽慢三位玩家、慢玩家循环、跳过不留空拍、弹簧 150 ms 与终点收尾 4 拍断言。
 - 验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（604 项全过）；主包 `3,431,458 B`（+258 B），`subpkg_side4` `289,431 B`。
+
+## 块 23：401 槽位序列与稳定伴奏（完成）
+- 重写 `minigame/src/music/ladder.ts`：改为 16 槽循环序列（`0 1 2 3 | 2 3 4 5 | 4 5 6 5 | 4 3 2 1`）+ 4 小节 `C–Am–F–G` 稳定伴奏，音高按发声时刻当前和弦在 `[C4, C6]` 内的排序和弦音取第 `r` 音（超出取最高音）；第 2 轮起（第 17 个槽位）旋律加高八度弱音（`OCTAVE_DOUBLE_DB`，超 C6 不加）；每 16 槽一轮渐强（0–1 轮 `-9/-12 dB`，2 轮起及终点 `-6/-9 dB`）；终点取当前和弦 ≤ C6 的最高根音加厚并走 1 小节收尾。彻底删除 M3.4c/M3.4d 的乐句 A/B/C、轮换、收尾、经过音和个人节奏量化死代码。
+- 在 `minigame/src/music/replay.ts` 新增 `buildRecordedReplay` 供 401 实录回放使用，并同步更新 `minigame/src/side4/ladderPlay.ts`（每次落地严格推进 1 槽、无关层号；`levels.json` 几何与 `layerColors` 保持原样只作视觉用）与离线工具 `tools/levels/design_side4.ts` 的无害引用。
+- 更新 `tests/side4Ladder.test.ts`：覆盖 16 槽音高合法性、和弦超限截断、落地次数推进、第 2 轮高八度、16 槽渐强、终点最高根音 + 1 小节收尾、150 ms 弹簧连奏和视觉着色。
+- 验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（602 项全过）；主包 `3,431,458 B`（+258 B），`subpkg_side4` `276,365 B`。

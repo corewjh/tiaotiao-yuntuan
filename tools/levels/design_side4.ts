@@ -13,8 +13,8 @@ import { isPlatform, objectBox } from "../../minigame/src/core/objects.ts";
 import { createWorld, stepWorld } from "../../minigame/src/core/world.ts";
 import type { CharacterId, InputSnapshot } from "../../minigame/src/core/types.ts";
 import {
-  colorForLadderNote, LADDER_GOAL_MIDI, LADDER_LAYER_MERGE_Y, ladderNoteForLayer, midiToName,
-  mulberry32, parseChordVoicing, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI,
+  colorForLadderNote, LADDER_LAYER_MERGE_Y, midiToName, mulberry32, parseChordVoicing,
+  SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI,
 } from "../../minigame/src/music/index.ts";
 import type { SolfegeName, SongBarSpec, SongNoteSpec, SongScoreData } from "../../minigame/src/music/index.ts";
 import { applyOverlay, designLevelStars } from "./design_extra_stars.ts";
@@ -283,14 +283,13 @@ export function assignCloudLayers(
     assigned.push({ row: item.row, layer: layerYs.length - 1 });
   }
 
-  const firstGoalLayer = layerIsGoal.findIndex(Boolean);
-  const climbLayerCount = firstGoalLayer >= 0 ? firstGoalLayer : layerYs.length;
   const layerColors: (readonly [number, number, number])[] = [];
   const layerHexes: string[] = [];
+  const DIATONIC_VISUAL_MIDI = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79];
   for (let layer = 0; layer < layerYs.length; layer++) {
     const visual = layerIsGoal[layer]
-      ? colorForLadderNote(LADDER_GOAL_MIDI)
-      : ladderNoteForLayer(layer, climbLayerCount).color;
+      ? colorForLadderNote(SAMPLE_MAX_MIDI)
+      : colorForLadderNote(DIATONIC_VISUAL_MIDI[layer % DIATONIC_VISUAL_MIDI.length]);
     layerColors.push(visual.rgb);
     layerHexes.push(visual.hex);
   }
