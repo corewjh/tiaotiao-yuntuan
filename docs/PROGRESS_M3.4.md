@@ -114,4 +114,8 @@
 - `minigame/src/side4/{freePlay,songPlay,ladderPlay}.ts`：将主包已传入的 `art` 透传给 `drawReplayOverlay`（主包零改动，+0 B），并为 401 回放音符补上音级颜色与唱名。
 - 测试：更新 `tests/side4FreePlay.test.ts` 的居中重听点击位置；新增 `tests/side4ReplayUi.test.ts`（2 条：验证 `ui_panel` / `ui_btn_primary` / `ui_btn_secondary`、按钮尺寸与间距、图标路径、播完居中、圆角条带与白描边当前音，以及 375×667 和 414×896（含安全区）下与结算面板星星/分数/按钮零相交）。
 - 验证：603/603 通过，typecheck / build 通过；主包 `3,431,233 B`（+3,281 B，本块 +0 B），`subpkg_side4` `283,082 B`。
-## 块 11：文档与更新 PR #38（待做）
+## 块 11：文档与更新 PR #38（已完成）
+- `docs/GAME_RULES.md` §18 同步更新 M3.4b 全部规则（3 关 401/402/403、401 相对音高与和弦区着色、402 曲谱文件化与弹簧飞过连奏、403 音阶天梯 52 层离线分层与自动配和弦、三关共用回放面板）。
+- `docs/ASSETS.md` §4.15 更新 `subpkg_side4` 最终明细与总计（`283,082 B`，新增图片解码内存 `0 B`）。
+- 最终验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（603/603，回放快照 `tests/fixtures/replay_m33b.json.gz` 零改动）；M3.4 + M3.4b 合计主包 `3,431,233 B`（相对基线 `3,427,952 B` 净增 `+3,281 B` ≤ 5 KB），`subpkg_side4` `283,082 B`。
+- 已更新 Draft PR #38 描述（补充 402 7 个弹簧各自飞过音数、1-1 离线分层 52 层、主包与分包最新统计及 M3.4b 改动说明），保持 draft 状态。
