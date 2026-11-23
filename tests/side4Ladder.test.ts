@@ -8,11 +8,11 @@ import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
 import {
   ACCOMP_DB, ACCENT_DB, buildLadderReplay, CloudMusicPlayer, colorForLadderNote, colorForSongNote,
   computePassingToneMidi, dbToGain, drawReplayOverlay, LADDER_BASS_FIFTH_DB, LADDER_CHORDS,
-  LADDER_CYCLE_LENGTH, LADDER_GOAL_MIDI, LADDER_PAIR_CHORDS, LADDER_PHRASES, LadderMusicState,
-  ladderNoteForLayer, MAX_RECORDED_NOTES, MAX_REPLAY_SEC, OCTAVE_DOUBLE_DB, PASSING_NOTE_BEATS,
-  PASSING_NOTE_DB, PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC, REPLAY_BEAT_SEC, REPLAY_UI,
-  replayActionAt, replayButtonRect, ReplayScheduler, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI,
-  TRUNCATED_FADE_IN_SEC,
+  LADDER_CYCLE_LENGTH, LADDER_FINALE_NOTES, LADDER_GOAL_MIDI, LADDER_PAIR_CHORDS, LADDER_PHRASES,
+  LADDER_ROUND_ROTATION, LadderMusicState, ladderNoteForLayer, ladderVariantForRound,
+  MAX_RECORDED_NOTES, MAX_REPLAY_SEC, OCTAVE_DOUBLE_DB, PASSING_NOTE_BEATS, PASSING_NOTE_DB,
+  PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC, REPLAY_BEAT_SEC, REPLAY_UI, replayActionAt,
+  replayButtonRect, ReplayScheduler, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, TRUNCATED_FADE_IN_SEC,
 } from "../minigame/src/music/index.ts";
 import type {
   LadderRecordedEvent, MusicHost, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
@@ -152,19 +152,24 @@ test("401 Scale Ladder copies mainline 1-1 verbatim, removes 403, and writes 52 
   player.dispose();
 });
 
-test("M3.4c-14: alternating A/B phrases every 12 layers starting at C4 (no section shift), fixed layer-pair chords, and every note is a chord tone", () => {
+test("M3.4d-17: A/B/C phrases all chord tones in C4-C6, A->C->B->C rotation, round seams, finale 1' 3' 5', and C6 goal", () => {
   const expectedA = [60, 64, 62, 65, 64, 67, 65, 69, 67, 71, 69, 72]; // 1 3 2 4 3 5 4 6 5 7 6 1'
   const expectedB = [60, 67, 64, 69, 65, 72, 67, 74, 69, 76, 77, 79]; // 1 5 3 6 4 1' 5 2' 6 3' 4' 5'
+  const expectedC = [72, 69, 67, 64, 65, 62, 64, 60, 62, 71, 60, 64]; // 1' 6 5 3 4 2 3 1 2 7 1 3
   const expectedChordsA = ["C", "G7", "C", "F", "G", "Am"];
   const expectedChordsB = ["C", "Am", "F", "G", "Am", "G7"];
+  const expectedChordsC = ["Am", "C", "G7", "C", "G", "C"];
 
   assert.deepEqual([...LADDER_PHRASES.A], expectedA);
   assert.deepEqual([...LADDER_PHRASES.B], expectedB);
+  assert.deepEqual([...LADDER_PHRASES.C], expectedC);
   assert.deepEqual([...LADDER_PAIR_CHORDS.A], expectedChordsA);
   assert.deepEqual([...LADDER_PAIR_CHORDS.B], expectedChordsB);
+  assert.deepEqual([...LADDER_PAIR_CHORDS.C], expectedChordsC);
+  assert.deepEqual([...LADDER_ROUND_ROTATION], ["A", "C", "B", "C"]);
 
-  // Verify every single slot in BOTH tables (A and B) is inside [C4, C6] AND is a chord tone of its pair chord!
-  for (const variant of ["A", "B"] as const) {
+  // Verify every single slot in A, B, and C (36 slots) is inside [C4, C6] AND is a chord tone of its pair chord!
+  for (const variant of ["A", "B", "C"] as const) {
     const notes = LADDER_PHRASES[variant];
     const chords = LADDER_PAIR_CHORDS[variant];
     assert.equal(notes.length, LADDER_CYCLE_LENGTH);
@@ -183,24 +188,53 @@ test("M3.4c-14: alternating A/B phrases every 12 layers starting at C4 (no secti
     }
   }
 
-  // Rounds 0, 2, 4 -> A; rounds 1, 3 -> B; every round starts at C4 (no 3-section shift!)
-  for (let round = 0; round < 5; round++) {
-    const expectedVariant = round % 2 === 0 ? "A" : "B";
-    const expectedNotes = expectedVariant === "A" ? expectedA : expectedB;
-    const expectedChords = expectedVariant === "A" ? expectedChordsA : expectedChordsB;
+  // Rotation across 4 rounds (layers 0..47): 0->A, 1->C, 2->B, 3->C
+  const climbLayers = meta401.layerCount! - 1; // 51
+  assert.equal(climbLayers, 51);
+  for (let round = 0; round < 4; round++) {
+    const expectedVariant = ladderVariantForRound(round);
+    const expectedNotes = LADDER_PHRASES[expectedVariant];
+    const expectedChords = LADDER_PAIR_CHORDS[expectedVariant];
     for (let slot = 0; slot < LADDER_CYCLE_LENGTH; slot++) {
       const layer = round * LADDER_CYCLE_LENGTH + slot;
-      const n = ladderNoteForLayer(layer);
+      const n = ladderNoteForLayer(layer, climbLayers);
       assert.equal(n.round, round);
       assert.equal(n.variant, expectedVariant);
       assert.equal(n.slot, slot);
       assert.equal(n.midi, expectedNotes[slot]);
       assert.equal(n.chord.name, expectedChords[Math.floor(slot / 2)]);
+      assert.equal(n.isFinale, false);
     }
   }
+
+  // Required round seams (DEV_SPEC M3.4d Chunk 17 #5):
+  // A -> C: C5(72) -> C5(72); C -> B: E4(64) -> C4(60); B -> C: G5(79) -> C5(72); round 3 C -> finale: E4(64) -> C5(72)
+  assert.deepEqual([ladderNoteForLayer(11, climbLayers).midi, ladderNoteForLayer(12, climbLayers).midi], [72, 72]);
+  assert.deepEqual([ladderNoteForLayer(23, climbLayers).midi, ladderNoteForLayer(24, climbLayers).midi], [64, 60]);
+  assert.deepEqual([ladderNoteForLayer(35, climbLayers).midi, ladderNoteForLayer(36, climbLayers).midi], [79, 72]);
+  assert.deepEqual([ladderNoteForLayer(47, climbLayers).midi, ladderNoteForLayer(48, climbLayers).midi], [64, 72]);
+
+  // Finale layers 48, 49, 50 = 1' 3' 5' (72, 76, 79) with chord C; Goal layer 51 = 1'' (C6 = 84) with chord C
+  assert.deepEqual([...LADDER_FINALE_NOTES], [72, 76, 79]);
+  for (const [idx, layer] of [48, 49, 50].entries()) {
+    const fn = ladderNoteForLayer(layer, climbLayers);
+    assert.equal(fn.isFinale, true);
+    assert.equal(fn.midi, LADDER_FINALE_NOTES[idx]);
+    assert.equal(fn.chord.name, "C");
+  }
+  const goalNote = ladderNoteForLayer(51, climbLayers);
+  assert.equal(goalNote.isGoal, true);
+  assert.equal(goalNote.midi, 84);
+  assert.equal(goalNote.chord.name, "C");
+
+  // Non-51 climb layer count (e.g., 20 climb layers + 1 goal) still assigns finale to last 3 climb layers (17, 18, 19)
+  assert.equal(ladderNoteForLayer(17, 20).midi, 72);
+  assert.equal(ladderNoteForLayer(18, 20).midi, 76);
+  assert.equal(ladderNoteForLayer(19, 20).midi, 79);
+  assert.equal(ladderNoteForLayer(20, 20).midi, 84);
 });
 
-test("M3.4c-14: landing on any layer uses its fixed note & pair chord (skip/down/repeat), cycle boundary forces C + thicken, goal plays 1' (C5)", () => {
+test("M3.4d-17: cycle boundary uses variant first chord (C variant -> Am) and still thickens; goal plays C6 thickened", () => {
   const music = new LadderMusicState(meta401.layerCount!);
 
   // Skip up from layer 0 (C) directly to layer 2 (D4 -> G7), then jump down to layer 1 (E4 -> C)
@@ -232,32 +266,40 @@ test("M3.4c-14: landing on any layer uses its fixed note & pair chord (skip/down
   assert.equal(l1Repeat.chord.name, "C");
   assert.equal(l1Repeat.chordChanged, false);
 
-  // Cycle boundary: ascending from layer 11 (A: 1'=C5, chord Am) to layer 12 (B slot 0: C4, chord C) thickens!
-  const l11 = music.landLayer(11, false);
-  assert.equal(l11.chord.name, "Am");
-  assert.equal(l11.thickened, false);
+  // Cycle boundary at layer 12 (round 1 = C variant, slot 0 = C5=72, variant first chord = Am!):
+  // No longer forced to C; keeps Am, and still thickens (+3 dB + weak C6=84)!
+  const l10 = music.landLayer(10, false);
+  assert.equal(l10.chord.name, "Am");
   const l12 = music.landLayer(12, false);
-  assert.equal(l12.midi, 60);
+  assert.equal(l12.midi, 72);
   assert.equal(l12.cycleBoundary, true);
   assert.equal(l12.thickened, true);
-  assert.equal(l12.chord.name, "C");
-  assert.equal(l12.chordChanged, true);
+  assert.equal(l12.chord.name, "Am", "C variant cycle boundary must use its own first chord Am");
   assert.equal(l12.melodyDb, ACCENT_DB);
-  assert.deepEqual(l12.octaveDouble, { midi: 72, db: OCTAVE_DOUBLE_DB });
+  assert.deepEqual(l12.octaveDouble, { midi: 84, db: OCTAVE_DOUBLE_DB });
 
-  // Re-landing on layer 12 does NOT re-thicken
-  const l12Repeat = music.landLayer(12, false);
-  assert.equal(l12Repeat.cycleBoundary, false);
-  assert.equal(l12Repeat.thickened, false);
+  // Cycle boundary at layer 24 (round 2 = B variant, slot 0 = C4=60, variant first chord = C)
+  const l23 = music.landLayer(23, false);
+  assert.equal(l23.midi, 64);
+  const l24 = music.landLayer(24, false);
+  assert.equal(l24.midi, 60);
+  assert.equal(l24.cycleBoundary, true);
+  assert.equal(l24.thickened, true);
+  assert.equal(l24.chord.name, "C");
 
-  // Goal always plays 1' (C5 = 72), chord C, thickened
+  // Re-landing on layer 24 does NOT re-thicken
+  const l24Repeat = music.landLayer(24, false);
+  assert.equal(l24Repeat.cycleBoundary, false);
+  assert.equal(l24Repeat.thickened, false);
+
+  // Goal always plays 1'' (C6 = 84), chord C, thickened
   const goal = music.landGoal(false);
   assert.equal(goal.midi, LADDER_GOAL_MIDI);
-  assert.equal(goal.midi, 72);
+  assert.equal(goal.midi, 84);
   assert.equal(goal.chord.name, "C");
   assert.equal(goal.thickened, true);
   assert.equal(goal.melodyDb, ACCENT_DB);
-  assert.deepEqual(goal.octaveDouble, { midi: 84, db: OCTAVE_DOUBLE_DB });
+  assert.deepEqual(goal.octaveDouble, { midi: 72, db: OCTAVE_DOUBLE_DB });
 });
 
 test("M3.4c-14: double-jump passing tone only triggers at >= 5 semitones (perfect 4th+), combo eighth notes, and goal audio", async () => {
@@ -332,14 +374,14 @@ test("M3.4c-14: double-jump passing tone only triggers at >= 5 semitones (perfec
     assert.equal(mod.recorded[i].isCombo, true);
   }
 
-  // 4. Goal landing -> 1' (C5 = 72), chord C, thickened (+3 dB + weak C6=84 + C bass 48 at -9 dB)
+  // 4. Goal landing -> 1'' (C6 = 84), chord C, thickened (+3 dB + weak C5=72 + C bass 48 at -9 dB)
   fake.voices.length = 0;
   world.tick = 120;
   mod.onLand!(world, world.objects[7]);
-  assert.equal(mod.music.getLastMidi(), 72);
+  assert.equal(mod.music.getLastMidi(), 84);
   assert.equal(mod.music.getChord()!.name, "C");
-  assert.ok(fake.voices.some(v => v.midi === 72 && Math.abs(v.gain - dbToGain(ACCENT_DB)) < 1e-4));
-  assert.ok(fake.voices.some(v => v.midi === 84 && Math.abs(v.gain - dbToGain(OCTAVE_DOUBLE_DB)) < 1e-4));
+  assert.ok(fake.voices.some(v => v.midi === 84 && Math.abs(v.gain - dbToGain(ACCENT_DB)) < 1e-4));
+  assert.ok(fake.voices.some(v => v.midi === 72 && Math.abs(v.gain - dbToGain(OCTAVE_DOUBLE_DB)) < 1e-4));
   assert.ok(fake.voices.some(v => v.midi === 48 && Math.abs(v.gain - dbToGain(ACCOMP_DB)) < 1e-4));
 
   mod.onClear!(world);
@@ -417,11 +459,11 @@ test("401 7-degree offline colors match phrase melody degrees, higher octave bri
   }
   assert.ok(colorForLadderNote(84).luminance > colorForLadderNote(72).luminance);
 
-  // Offline layerColors in 401 levels.json match phrase A/B notes (and goal = C5)
-  for (let l = 0; l < meta401.layerCount! - 1; l++) {
-    assert.deepEqual(meta401.layerColors![l], ladderNoteForLayer(l).color.rgb);
+  // Offline layerColors in 401 levels.json match A->C->B->C + finale + C6 goal
+  const climbLayers = meta401.layerCount! - 1;
+  for (let l = 0; l < meta401.layerCount!; l++) {
+    assert.deepEqual(meta401.layerColors![l], ladderNoteForLayer(l, climbLayers).color.rgb);
   }
-  assert.deepEqual(meta401.layerColors![meta401.layerCount! - 1], colorForLadderNote(LADDER_GOAL_MIDI).rgb);
 
   const rows: number[][] = [
     [52, 400, OBJECT.platform, MARKER.start], // layer 0 -> C4 red

@@ -29,11 +29,13 @@ __export(index_exports, {
   LADDER_COMBO_MAX_TICKS: () => LADDER_COMBO_MAX_TICKS,
   LADDER_COMBO_MIN_STREAK: () => LADDER_COMBO_MIN_STREAK,
   LADDER_CYCLE_LENGTH: () => LADDER_CYCLE_LENGTH,
+  LADDER_FINALE_NOTES: () => LADDER_FINALE_NOTES,
   LADDER_GOAL_MIDI: () => LADDER_GOAL_MIDI,
   LADDER_LAYER_MERGE_Y: () => LADDER_LAYER_MERGE_Y,
   LADDER_MAX_SAME_LAYER_REPEAT: () => LADDER_MAX_SAME_LAYER_REPEAT,
   LADDER_PAIR_CHORDS: () => LADDER_PAIR_CHORDS,
   LADDER_PHRASES: () => LADDER_PHRASES,
+  LADDER_ROUND_ROTATION: () => LADDER_ROUND_ROTATION,
   LadderMusicState: () => LadderMusicState,
   NEUTRAL_CLOUD_COLOR: () => NEUTRAL_CLOUD_COLOR,
   OCTAVE_DOUBLE_DB: () => OCTAVE_DOUBLE_DB,
@@ -67,6 +69,7 @@ __export(index_exports, {
   extractLevelVerticalBounds: () => extractLevelVerticalBounds,
   ladderChordByName: () => ladderChordByName,
   ladderNoteForLayer: () => ladderNoteForLayer,
+  ladderVariantForRound: () => ladderVariantForRound,
   loadSongScore: () => loadSongScore,
   midiToCMajorDiatonic: () => midiToCMajorDiatonic,
   midiToName: () => midiToName,
@@ -860,7 +863,8 @@ var PASSING_NOTE_MIN_SEMITONES = 5;
 var PASSING_NOTE_BEATS = 0.25;
 var PASSING_NOTE_SEC = REPLAY_BEAT_SEC * PASSING_NOTE_BEATS;
 var PASSING_NOTE_DB = -3;
-var LADDER_GOAL_MIDI = 72;
+var LADDER_FINALE_NOTES = [72, 76, 79];
+var LADDER_GOAL_MIDI = 84;
 var C_MAJOR_OFFSETS = [0, 2, 4, 5, 7, 9, 11];
 var PC_TO_DEGREE = {
   0: 1,
@@ -880,12 +884,19 @@ var LADDER_CHORDS = {
 };
 var LADDER_PHRASES = {
   A: [60, 64, 62, 65, 64, 67, 65, 69, 67, 71, 69, 72],
-  B: [60, 67, 64, 69, 65, 72, 67, 74, 69, 76, 77, 79]
+  B: [60, 67, 64, 69, 65, 72, 67, 74, 69, 76, 77, 79],
+  C: [72, 69, 67, 64, 65, 62, 64, 60, 62, 71, 60, 64]
 };
 var LADDER_PAIR_CHORDS = {
   A: ["C", "G7", "C", "F", "G", "Am"],
-  B: ["C", "Am", "F", "G", "Am", "G7"]
+  B: ["C", "Am", "F", "G", "Am", "G7"],
+  C: ["Am", "C", "G7", "C", "G", "C"]
 };
+var LADDER_ROUND_ROTATION = ["A", "C", "B", "C"];
+function ladderVariantForRound(round) {
+  const idx = (Math.floor(round) % LADDER_ROUND_ROTATION.length + LADDER_ROUND_ROTATION.length) % LADDER_ROUND_ROTATION.length;
+  return LADDER_ROUND_ROTATION[idx];
+}
 function ladderChordByName(name) {
   return LADDER_CHORDS[name];
 }
@@ -916,26 +927,59 @@ function colorForLadderNote(midi) {
   }
   return colorForSongNote(solfege, midi);
 }
-function ladderNoteForLayer(layer) {
+function ladderNoteForLayer(layer, climbLayerCount) {
   const safeLayer = Math.max(0, Math.floor(layer));
   const round = Math.floor(safeLayer / LADDER_CYCLE_LENGTH);
   const slot = safeLayer % LADDER_CYCLE_LENGTH;
-  const variant = round % 2 === 0 ? "A" : "B";
+  const variant = ladderVariantForRound(round);
+  if (climbLayerCount !== void 0 && safeLayer >= climbLayerCount) {
+    const midi2 = LADDER_GOAL_MIDI;
+    return {
+      layer: safeLayer,
+      round,
+      variant,
+      slot,
+      midi: midi2,
+      degree: 1,
+      solfege: "do",
+      chord: LADDER_CHORDS.C,
+      color: colorForLadderNote(midi2),
+      isFinale: false,
+      isGoal: true
+    };
+  }
+  if (climbLayerCount !== void 0 && climbLayerCount >= 3 && safeLayer >= climbLayerCount - 3) {
+    const finaleIdx = safeLayer - (climbLayerCount - 3);
+    const midi2 = LADDER_FINALE_NOTES[finaleIdx];
+    return {
+      layer: safeLayer,
+      round,
+      variant,
+      slot,
+      midi: midi2,
+      degree: cMajorDegree(midi2),
+      solfege: cMajorSolfege(midi2),
+      chord: LADDER_CHORDS.C,
+      color: colorForLadderNote(midi2),
+      isFinale: true,
+      isGoal: false
+    };
+  }
   const midi = LADDER_PHRASES[variant][slot];
   const pairIndex = Math.floor(slot / 2);
   const chord = LADDER_CHORDS[LADDER_PAIR_CHORDS[variant][pairIndex]];
-  const degree = cMajorDegree(midi);
-  const solfege = cMajorSolfege(midi);
   return {
     layer: safeLayer,
     round,
     variant,
     slot,
     midi,
-    degree,
-    solfege,
+    degree: cMajorDegree(midi),
+    solfege: cMajorSolfege(midi),
     chord,
-    color: colorForLadderNote(midi)
+    color: colorForLadderNote(midi),
+    isFinale: false,
+    isGoal: false
   };
 }
 function computePassingToneMidi(prevMidi, targetMidi) {
@@ -952,11 +996,12 @@ function computePassingToneMidi(prevMidi, targetMidi) {
   return midi;
 }
 var LadderMusicState = class {
-  constructor(layerCount) {
+  constructor(layerCount, climbLayerCount) {
     this.currentChord = null;
     this.lastLayer = null;
     this.lastMidi = null;
     this.layerCount = Math.max(1, layerCount);
+    this.climbLayerCount = climbLayerCount != null ? climbLayerCount : Math.max(0, this.layerCount - 1);
   }
   getChord() {
     return this.currentChord;
@@ -987,14 +1032,14 @@ var LadderMusicState = class {
     this.lastMidi = snap.lastMidi;
   }
   noteForLayer(layer) {
-    return ladderNoteForLayer(layer);
+    return ladderNoteForLayer(layer, this.climbLayerCount);
   }
   landLayer(layer, doubleJumped = false) {
     var _a;
     const note = this.noteForLayer(layer);
-    const cycleBoundary = layer > 0 && note.slot === 0 && this.lastLayer !== null && this.lastLayer < layer;
+    const cycleBoundary = !note.isFinale && !note.isGoal && layer > 0 && note.slot === 0 && this.lastLayer !== null && this.lastLayer < layer;
     const thickened = cycleBoundary;
-    const chord = cycleBoundary ? LADDER_CHORDS.C : note.chord;
+    const chord = note.chord;
     const chordChanged = ((_a = this.currentChord) == null ? void 0 : _a.name) !== chord.name;
     const passingMidi = doubleJumped ? computePassingToneMidi(this.lastMidi, note.midi) : null;
     this.currentChord = chord;
@@ -1013,7 +1058,7 @@ var LadderMusicState = class {
       cycleBoundary,
       thickened,
       melodyDb: thickened ? ACCENT_DB : 0,
-      octaveDouble: thickened ? { midi: note.midi + 12, db: OCTAVE_DOUBLE_DB } : null,
+      octaveDouble: thickened && note.midi + 12 <= SAMPLE_MAX_MIDI ? { midi: note.midi + 12, db: OCTAVE_DOUBLE_DB } : null,
       passingMidi
     };
   }
@@ -1041,7 +1086,8 @@ var LadderMusicState = class {
       cycleBoundary: false,
       thickened: true,
       melodyDb: ACCENT_DB,
-      octaveDouble: { midi: midi + 12, db: OCTAVE_DOUBLE_DB },
+      // Keep octave thickening within C4-C6 sample ceiling (double C5 under C6).
+      octaveDouble: { midi: midi - 12, db: OCTAVE_DOUBLE_DB },
       passingMidi
     };
   }
@@ -1617,7 +1663,7 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
       if (gl !== void 0 && gl < goalLayer) goalLayer = gl;
     }
   }
-  const music = new LadderMusicState(layerCount);
+  const music = new LadderMusicState(layerCount, goalLayer);
   const objectToRowIndex = /* @__PURE__ */ new WeakMap();
   const syncObjectMap = (w) => {
     for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);

@@ -1722,74 +1722,29 @@
             156
           ],
           [
-            178,
-            52,
-            66
-          ],
-          [
-            72,
-            198,
-            208
-          ],
-          [
-            192,
-            154,
-            28
-          ],
-          [
-            108,
-            156,
-            242
-          ],
-          [
-            90,
-            196,
-            126
-          ],
-          [
             255,
             148,
             156
           ],
           [
-            72,
-            198,
-            208
-          ],
-          [
-            255,
-            192,
-            118
-          ],
-          [
             108,
             156,
             242
           ],
           [
-            255,
-            232,
-            134
-          ],
-          [
-            152,
-            234,
-            178
-          ],
-          [
-            136,
-            236,
-            240
-          ],
-          [
-            178,
-            52,
-            66
+            72,
+            198,
+            208
           ],
           [
             192,
             154,
             28
+          ],
+          [
+            90,
+            196,
+            126
           ],
           [
             190,
@@ -1797,34 +1752,19 @@
             30
           ],
           [
-            90,
-            196,
-            126
-          ],
-          [
             192,
             154,
             28
           ],
           [
-            72,
-            198,
-            208
+            178,
+            52,
+            66
           ],
           [
-            90,
-            196,
-            126
-          ],
-          [
-            108,
-            156,
-            242
-          ],
-          [
-            72,
-            198,
-            208
+            190,
+            96,
+            30
           ],
           [
             166,
@@ -1832,14 +1772,14 @@
             226
           ],
           [
-            108,
-            156,
-            242
+            178,
+            52,
+            66
           ],
           [
-            255,
-            148,
-            156
+            192,
+            154,
+            28
           ],
           [
             178,
@@ -1902,6 +1842,56 @@
             240
           ],
           [
+            255,
+            148,
+            156
+          ],
+          [
+            108,
+            156,
+            242
+          ],
+          [
+            72,
+            198,
+            208
+          ],
+          [
+            192,
+            154,
+            28
+          ],
+          [
+            90,
+            196,
+            126
+          ],
+          [
+            190,
+            96,
+            30
+          ],
+          [
+            192,
+            154,
+            28
+          ],
+          [
+            178,
+            52,
+            66
+          ],
+          [
+            190,
+            96,
+            30
+          ],
+          [
+            166,
+            118,
+            226
+          ],
+          [
             178,
             52,
             66
@@ -1912,14 +1902,24 @@
             28
           ],
           [
-            190,
-            96,
-            30
-          ],
-          [
             255,
             148,
             156
+          ],
+          [
+            255,
+            232,
+            134
+          ],
+          [
+            136,
+            236,
+            240
+          ],
+          [
+            255,
+            188,
+            194
           ]
         ],
         "clouds": [
@@ -2071,77 +2071,77 @@
           {
             "row": 51,
             "layer": 12,
-            "color": "#b23442"
+            "color": "#ff949c"
           },
           {
             "row": 52,
             "layer": 12,
-            "color": "#b23442"
+            "color": "#ff949c"
           },
           {
             "row": 53,
             "layer": 12,
-            "color": "#b23442"
+            "color": "#ff949c"
           },
           {
             "row": 54,
             "layer": 12,
-            "color": "#b23442"
+            "color": "#ff949c"
           },
           {
             "row": 55,
             "layer": 12,
-            "color": "#b23442"
+            "color": "#ff949c"
           },
           {
             "row": 60,
             "layer": 13,
-            "color": "#48c6d0"
+            "color": "#6c9cf2"
           },
           {
             "row": 61,
             "layer": 13,
-            "color": "#48c6d0"
+            "color": "#6c9cf2"
           },
           {
             "row": 63,
             "layer": 14,
-            "color": "#c09a1c"
+            "color": "#48c6d0"
           },
           {
             "row": 64,
             "layer": 14,
-            "color": "#c09a1c"
+            "color": "#48c6d0"
           },
           {
             "row": 65,
             "layer": 14,
-            "color": "#c09a1c"
+            "color": "#48c6d0"
           },
           {
             "row": 67,
             "layer": 15,
-            "color": "#6c9cf2"
+            "color": "#c09a1c"
           },
           {
             "row": 68,
             "layer": 15,
-            "color": "#6c9cf2"
+            "color": "#c09a1c"
           },
           {
             "row": 69,
             "layer": 15,
-            "color": "#6c9cf2"
+            "color": "#c09a1c"
           },
           {
             "row": 70,
             "layer": 15,
-            "color": "#6c9cf2"
+            "color": "#c09a1c"
           },
           {
             "row": 71,
             "layer": 15,
-            "color": "#6c9cf2"
+            "color": "#c09a1c"
           },
           {
             "row": 72,
@@ -2156,92 +2156,92 @@
           {
             "row": 74,
             "layer": 17,
-            "color": "#ff949c"
+            "color": "#be601e"
           },
           {
             "row": 75,
             "layer": 17,
-            "color": "#ff949c"
+            "color": "#be601e"
           },
           {
             "row": 76,
             "layer": 17,
-            "color": "#ff949c"
+            "color": "#be601e"
           },
           {
             "row": 86,
             "layer": 18,
-            "color": "#48c6d0"
+            "color": "#c09a1c"
           },
           {
             "row": 87,
             "layer": 18,
-            "color": "#48c6d0"
+            "color": "#c09a1c"
           },
           {
             "row": 93,
             "layer": 19,
-            "color": "#ffc076"
+            "color": "#b23442"
           },
           {
             "row": 94,
             "layer": 19,
-            "color": "#ffc076"
+            "color": "#b23442"
           },
           {
             "row": 120,
             "layer": 20,
-            "color": "#6c9cf2"
+            "color": "#be601e"
           },
           {
             "row": 121,
             "layer": 20,
-            "color": "#6c9cf2"
+            "color": "#be601e"
           },
           {
             "row": 122,
             "layer": 20,
-            "color": "#6c9cf2"
+            "color": "#be601e"
           },
           {
             "row": 123,
             "layer": 20,
-            "color": "#6c9cf2"
+            "color": "#be601e"
           },
           {
             "row": 124,
             "layer": 20,
-            "color": "#6c9cf2"
+            "color": "#be601e"
           },
           {
             "row": 127,
             "layer": 21,
-            "color": "#ffe886"
+            "color": "#a676e2"
           },
           {
             "row": 128,
             "layer": 21,
-            "color": "#ffe886"
+            "color": "#a676e2"
           },
           {
             "row": 133,
             "layer": 22,
-            "color": "#98eab2"
+            "color": "#b23442"
           },
           {
             "row": 135,
             "layer": 22,
-            "color": "#98eab2"
+            "color": "#b23442"
           },
           {
             "row": 136,
             "layer": 23,
-            "color": "#88ecf0"
+            "color": "#c09a1c"
           },
           {
             "row": 137,
             "layer": 23,
-            "color": "#88ecf0"
+            "color": "#c09a1c"
           },
           {
             "row": 139,
@@ -2251,182 +2251,182 @@
           {
             "row": 140,
             "layer": 25,
-            "color": "#c09a1c"
+            "color": "#48c6d0"
           },
           {
             "row": 141,
             "layer": 25,
-            "color": "#c09a1c"
+            "color": "#48c6d0"
           },
           {
             "row": 145,
             "layer": 26,
-            "color": "#be601e"
+            "color": "#c09a1c"
           },
           {
             "row": 146,
             "layer": 26,
-            "color": "#be601e"
+            "color": "#c09a1c"
           },
           {
             "row": 147,
             "layer": 26,
-            "color": "#be601e"
+            "color": "#c09a1c"
           },
           {
             "row": 148,
             "layer": 26,
-            "color": "#be601e"
+            "color": "#c09a1c"
           },
           {
             "row": 149,
             "layer": 26,
-            "color": "#be601e"
+            "color": "#c09a1c"
           },
           {
             "row": 150,
             "layer": 27,
-            "color": "#5ac47e"
+            "color": "#6c9cf2"
           },
           {
             "row": 151,
             "layer": 28,
-            "color": "#c09a1c"
+            "color": "#5ac47e"
           },
           {
             "row": 152,
             "layer": 28,
-            "color": "#c09a1c"
+            "color": "#5ac47e"
           },
           {
             "row": 154,
             "layer": 29,
-            "color": "#48c6d0"
+            "color": "#ff949c"
           },
           {
             "row": 155,
             "layer": 29,
-            "color": "#48c6d0"
+            "color": "#ff949c"
           },
           {
             "row": 156,
             "layer": 29,
-            "color": "#48c6d0"
+            "color": "#ff949c"
           },
           {
             "row": 161,
             "layer": 30,
-            "color": "#5ac47e"
+            "color": "#48c6d0"
           },
           {
             "row": 162,
             "layer": 30,
-            "color": "#5ac47e"
+            "color": "#48c6d0"
           },
           {
             "row": 165,
             "layer": 31,
-            "color": "#6c9cf2"
+            "color": "#ffc076"
           },
           {
             "row": 166,
             "layer": 31,
-            "color": "#6c9cf2"
+            "color": "#ffc076"
           },
           {
             "row": 167,
             "layer": 31,
-            "color": "#6c9cf2"
+            "color": "#ffc076"
           },
           {
             "row": 171,
             "layer": 32,
-            "color": "#48c6d0"
+            "color": "#6c9cf2"
           },
           {
             "row": 172,
             "layer": 32,
-            "color": "#48c6d0"
+            "color": "#6c9cf2"
           },
           {
             "row": 178,
             "layer": 33,
-            "color": "#a676e2"
+            "color": "#ffe886"
           },
           {
             "row": 179,
             "layer": 33,
-            "color": "#a676e2"
+            "color": "#ffe886"
           },
           {
             "row": 180,
             "layer": 33,
-            "color": "#a676e2"
+            "color": "#ffe886"
           },
           {
             "row": 183,
             "layer": 34,
-            "color": "#6c9cf2"
+            "color": "#98eab2"
           },
           {
             "row": 184,
             "layer": 34,
-            "color": "#6c9cf2"
+            "color": "#98eab2"
           },
           {
             "row": 185,
             "layer": 35,
-            "color": "#ff949c"
+            "color": "#88ecf0"
           },
           {
             "row": 186,
             "layer": 35,
-            "color": "#ff949c"
+            "color": "#88ecf0"
           },
           {
             "row": 190,
             "layer": 36,
-            "color": "#b23442"
+            "color": "#ff949c"
           },
           {
             "row": 191,
             "layer": 36,
-            "color": "#b23442"
+            "color": "#ff949c"
           },
           {
             "row": 192,
             "layer": 36,
-            "color": "#b23442"
+            "color": "#ff949c"
           },
           {
             "row": 193,
             "layer": 36,
-            "color": "#b23442"
+            "color": "#ff949c"
           },
           {
             "row": 195,
             "layer": 37,
-            "color": "#48c6d0"
+            "color": "#6c9cf2"
           },
           {
             "row": 196,
             "layer": 37,
-            "color": "#48c6d0"
+            "color": "#6c9cf2"
           },
           {
             "row": 197,
             "layer": 38,
-            "color": "#c09a1c"
+            "color": "#48c6d0"
           },
           {
             "row": 201,
             "layer": 39,
-            "color": "#6c9cf2"
+            "color": "#c09a1c"
           },
           {
             "row": 202,
             "layer": 39,
-            "color": "#6c9cf2"
+            "color": "#c09a1c"
           },
           {
             "row": 207,
@@ -2441,182 +2441,182 @@
           {
             "row": 209,
             "layer": 41,
-            "color": "#ff949c"
+            "color": "#be601e"
           },
           {
             "row": 210,
             "layer": 41,
-            "color": "#ff949c"
+            "color": "#be601e"
           },
           {
             "row": 211,
             "layer": 41,
-            "color": "#ff949c"
+            "color": "#be601e"
           },
           {
             "row": 212,
             "layer": 41,
-            "color": "#ff949c"
+            "color": "#be601e"
           },
           {
             "row": 213,
             "layer": 41,
-            "color": "#ff949c"
+            "color": "#be601e"
           },
           {
             "row": 214,
             "layer": 42,
-            "color": "#48c6d0"
+            "color": "#c09a1c"
           },
           {
             "row": 215,
             "layer": 43,
-            "color": "#ffc076"
+            "color": "#b23442"
           },
           {
             "row": 216,
             "layer": 43,
-            "color": "#ffc076"
+            "color": "#b23442"
           },
           {
             "row": 217,
             "layer": 44,
-            "color": "#6c9cf2"
+            "color": "#be601e"
           },
           {
             "row": 218,
             "layer": 44,
-            "color": "#6c9cf2"
+            "color": "#be601e"
           },
           {
             "row": 219,
             "layer": 44,
-            "color": "#6c9cf2"
+            "color": "#be601e"
           },
           {
             "row": 224,
             "layer": 45,
-            "color": "#ffe886"
+            "color": "#a676e2"
           },
           {
             "row": 225,
             "layer": 45,
-            "color": "#ffe886"
+            "color": "#a676e2"
           },
           {
             "row": 226,
             "layer": 45,
-            "color": "#ffe886"
+            "color": "#a676e2"
           },
           {
             "row": 231,
             "layer": 46,
-            "color": "#98eab2"
+            "color": "#b23442"
           },
           {
             "row": 232,
             "layer": 46,
-            "color": "#98eab2"
+            "color": "#b23442"
           },
           {
             "row": 233,
             "layer": 46,
-            "color": "#98eab2"
+            "color": "#b23442"
           },
           {
             "row": 235,
             "layer": 47,
-            "color": "#88ecf0"
+            "color": "#c09a1c"
           },
           {
             "row": 236,
             "layer": 47,
-            "color": "#88ecf0"
+            "color": "#c09a1c"
           },
           {
             "row": 237,
             "layer": 47,
-            "color": "#88ecf0"
+            "color": "#c09a1c"
           },
           {
             "row": 238,
             "layer": 47,
-            "color": "#88ecf0"
+            "color": "#c09a1c"
           },
           {
             "row": 239,
             "layer": 47,
-            "color": "#88ecf0"
+            "color": "#c09a1c"
           },
           {
             "row": 246,
             "layer": 48,
-            "color": "#b23442"
+            "color": "#ff949c"
           },
           {
             "row": 247,
             "layer": 48,
-            "color": "#b23442"
+            "color": "#ff949c"
           },
           {
             "row": 248,
             "layer": 48,
-            "color": "#b23442"
+            "color": "#ff949c"
           },
           {
             "row": 249,
             "layer": 48,
-            "color": "#b23442"
+            "color": "#ff949c"
           },
           {
             "row": 252,
             "layer": 49,
-            "color": "#c09a1c"
+            "color": "#ffe886"
           },
           {
             "row": 253,
             "layer": 49,
-            "color": "#c09a1c"
+            "color": "#ffe886"
           },
           {
             "row": 254,
             "layer": 49,
-            "color": "#c09a1c"
+            "color": "#ffe886"
           },
           {
             "row": 257,
             "layer": 50,
-            "color": "#be601e"
+            "color": "#88ecf0"
           },
           {
             "row": 259,
             "layer": 51,
-            "color": "#ff949c"
+            "color": "#ffbcc2"
           },
           {
             "row": 260,
             "layer": 51,
-            "color": "#ff949c"
+            "color": "#ffbcc2"
           },
           {
             "row": 261,
             "layer": 51,
-            "color": "#ff949c"
+            "color": "#ffbcc2"
           },
           {
             "row": 262,
             "layer": 51,
-            "color": "#ff949c"
+            "color": "#ffbcc2"
           },
           {
             "row": 263,
             "layer": 51,
-            "color": "#ff949c"
+            "color": "#ffbcc2"
           },
           {
             "row": 264,
             "layer": 51,
-            "color": "#ff949c"
+            "color": "#ffbcc2"
           }
         ]
       }

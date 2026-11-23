@@ -119,7 +119,7 @@ export function createLadderPlayMod(
     }
   }
 
-  const music = new LadderMusicState(layerCount);
+  const music = new LadderMusicState(layerCount, goalLayer);
   const objectToRowIndex = new WeakMap<StageObject, number>();
   const syncObjectMap = (w: World) => {
     for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);

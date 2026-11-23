@@ -283,12 +283,14 @@ export function assignCloudLayers(
     assigned.push({ row: item.row, layer: layerYs.length - 1 });
   }
 
+  const firstGoalLayer = layerIsGoal.findIndex(Boolean);
+  const climbLayerCount = firstGoalLayer >= 0 ? firstGoalLayer : layerYs.length;
   const layerColors: (readonly [number, number, number])[] = [];
   const layerHexes: string[] = [];
   for (let layer = 0; layer < layerYs.length; layer++) {
     const visual = layerIsGoal[layer]
       ? colorForLadderNote(LADDER_GOAL_MIDI)
-      : ladderNoteForLayer(layer).color;
+      : ladderNoteForLayer(layer, climbLayerCount).color;
     layerColors.push(visual.rgb);
     layerHexes.push(visual.hex);
   }

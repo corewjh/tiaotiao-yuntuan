@@ -20,14 +20,15 @@ export const PASSING_NOTE_MIN_SEMITONES = 5; // perfect 4th or wider (M3.4c Chun
 export const PASSING_NOTE_BEATS = 0.25; // sixteenth note
 export const PASSING_NOTE_SEC = REPLAY_BEAT_SEC * PASSING_NOTE_BEATS; // 0.15 s at BPM 100
 export const PASSING_NOTE_DB = -3;
-export const LADDER_GOAL_MIDI = 72; // 1' (C5)
+export const LADDER_FINALE_NOTES: readonly [number, number, number] = [72, 76, 79]; // 1' 3' 5' (C5, E5, G5)
+export const LADDER_GOAL_MIDI = 84; // 1'' (C6) (M3.4d Chunk 17)
 
 const C_MAJOR_OFFSETS = [0, 2, 4, 5, 7, 9, 11] as const;
 const PC_TO_DEGREE: Record<number, 1 | 2 | 3 | 4 | 5 | 6 | 7> = {
   0: 1, 2: 2, 4: 3, 5: 4, 7: 5, 9: 6, 11: 7,
 };
 
-export type LadderVariant = "A" | "B";
+export type LadderVariant = "A" | "B" | "C";
 export type LadderChordName = "C" | "G" | "G7" | "Am" | "F";
 
 export interface LadderChordDef {
@@ -55,20 +56,32 @@ export const LADDER_CHORDS: Readonly<Record<LadderChordName, LadderChordDef>> = 
 };
 
 /**
- * M3.4c Chunk 14 alternating 12-slot phrases in C major (1 = C4 = 60, 1' = C5 = 72):
- * - A (3rds sequence, rounds 0, 2, 4...): 1 3 2 4 3 5 4 6 5 7 6 1'
- * - B (arpeggio rise, rounds 1, 3, 5...): 1 5 3 6 4 1' 5 2' 6 3' 4' 5'
+ * M3.4d Chunk 17 three 12-slot phrases in C major (1 = C4 = 60, 1' = C5 = 72, 1'' = C6 = 84):
+ * - A (3rds sequence):  1 3 | 2 4 | 3 5 | 4 6 | 5 7 | 6 1'
+ * - B (arpeggio rise):  1 5 | 3 6 | 4 1' | 5 2' | 6 3' | 4' 5'
+ * - C (descending):     1' 6 | 5 3 | 4 2 | 3 1 | 2 7 | 1 3
  */
 export const LADDER_PHRASES: Readonly<Record<LadderVariant, readonly number[]>> = {
   A: [60, 64, 62, 65, 64, 67, 65, 69, 67, 71, 69, 72],
   B: [60, 67, 64, 69, 65, 72, 67, 74, 69, 76, 77, 79],
+  C: [72, 69, 67, 64, 65, 62, 64, 60, 62, 71, 60, 64],
 };
 
 /** Fixed layer-pair chords for slots (0,1), (2,3), (4,5), (6,7), (8,9), (10,11). */
 export const LADDER_PAIR_CHORDS: Readonly<Record<LadderVariant, readonly LadderChordName[]>> = {
   A: ["C", "G7", "C", "F", "G", "Am"],
   B: ["C", "Am", "F", "G", "Am", "G7"],
+  C: ["Am", "C", "G7", "C", "G", "C"],
 };
+
+/** Round rotation order (M3.4d Chunk 17): round 0 -> A, 1 -> C, 2 -> B, 3 -> C. */
+export const LADDER_ROUND_ROTATION: readonly LadderVariant[] = ["A", "C", "B", "C"];
+
+export function ladderVariantForRound(round: number): LadderVariant {
+  const idx = ((Math.floor(round) % LADDER_ROUND_ROTATION.length) + LADDER_ROUND_ROTATION.length)
+    % LADDER_ROUND_ROTATION.length;
+  return LADDER_ROUND_ROTATION[idx];
+}
 
 export function ladderChordByName(name: LadderChordName): LadderChordDef {
   return LADDER_CHORDS[name];
@@ -121,33 +134,73 @@ export interface LadderLayerNote {
   readonly solfege: SolfegeName;
   readonly chord: LadderChordDef;
   readonly color: NoteVisualColor;
+  readonly isFinale: boolean;
+  readonly isGoal: boolean;
 }
 
 /**
- * Computes the deterministic pitch, chord, and color for a cloud layer (M3.4c Chunk 14):
- * - round = floor(layer / 12): even rounds use phrase A, odd rounds use phrase B (no section shift).
- * - slot = layer mod 12 reads the phrase note; pair = floor(slot / 2) selects the fixed layer-pair chord.
+ * Computes the deterministic pitch, chord, and color for a cloud layer (M3.4d Chunk 17):
+ * - If `climbLayerCount` is provided (default 51 for 1-1's 52 layers):
+ *   - The last 3 climb layers (`climbLayerCount - 3 .. climbLayerCount - 1`) play finale 1' 3' 5' (C5, E5, G5) with chord C.
+ *   - Layer >= `climbLayerCount` (goal) plays 1'' (C6 = 84) with chord C.
+ * - Earlier layers rotate rounds as A -> C -> B -> C (12 layers per round, slots 0..11, pair chords).
  */
-export function ladderNoteForLayer(layer: number): LadderLayerNote {
+export function ladderNoteForLayer(layer: number, climbLayerCount?: number): LadderLayerNote {
   const safeLayer = Math.max(0, Math.floor(layer));
   const round = Math.floor(safeLayer / LADDER_CYCLE_LENGTH);
   const slot = safeLayer % LADDER_CYCLE_LENGTH;
-  const variant: LadderVariant = round % 2 === 0 ? "A" : "B";
+  const variant = ladderVariantForRound(round);
+
+  if (climbLayerCount !== undefined && safeLayer >= climbLayerCount) {
+    const midi = LADDER_GOAL_MIDI;
+    return {
+      layer: safeLayer,
+      round,
+      variant,
+      slot,
+      midi,
+      degree: 1,
+      solfege: "do",
+      chord: LADDER_CHORDS.C,
+      color: colorForLadderNote(midi),
+      isFinale: false,
+      isGoal: true,
+    };
+  }
+
+  if (climbLayerCount !== undefined && climbLayerCount >= 3 && safeLayer >= climbLayerCount - 3) {
+    const finaleIdx = safeLayer - (climbLayerCount - 3);
+    const midi = LADDER_FINALE_NOTES[finaleIdx];
+    return {
+      layer: safeLayer,
+      round,
+      variant,
+      slot,
+      midi,
+      degree: cMajorDegree(midi),
+      solfege: cMajorSolfege(midi),
+      chord: LADDER_CHORDS.C,
+      color: colorForLadderNote(midi),
+      isFinale: true,
+      isGoal: false,
+    };
+  }
+
   const midi = LADDER_PHRASES[variant][slot];
   const pairIndex = Math.floor(slot / 2);
   const chord = LADDER_CHORDS[LADDER_PAIR_CHORDS[variant][pairIndex]];
-  const degree = cMajorDegree(midi);
-  const solfege = cMajorSolfege(midi);
   return {
     layer: safeLayer,
     round,
     variant,
     slot,
     midi,
-    degree,
-    solfege,
+    degree: cMajorDegree(midi),
+    solfege: cMajorSolfege(midi),
     chord,
     color: colorForLadderNote(midi),
+    isFinale: false,
+    isGoal: false,
   };
 }
 
@@ -196,12 +249,14 @@ export interface LadderMusicSnapshot {
 /** Stateful music logic for 401 Scale Ladder (deterministic, checkpoint-restorable). */
 export class LadderMusicState {
   private readonly layerCount: number;
+  private readonly climbLayerCount: number;
   private currentChord: LadderChordDef | null = null;
   private lastLayer: number | null = null;
   private lastMidi: number | null = null;
 
-  constructor(layerCount: number) {
+  constructor(layerCount: number, climbLayerCount?: number) {
     this.layerCount = Math.max(1, layerCount);
+    this.climbLayerCount = climbLayerCount ?? Math.max(0, this.layerCount - 1);
   }
 
   getChord(): LadderChordDef | null {
@@ -237,17 +292,20 @@ export class LadderMusicState {
   }
 
   noteForLayer(layer: number): LadderLayerNote {
-    return ladderNoteForLayer(layer);
+    return ladderNoteForLayer(layer, this.climbLayerCount);
   }
 
   landLayer(layer: number, doubleJumped = false): LadderLandOutcome {
     const note = this.noteForLayer(layer);
-    const cycleBoundary = layer > 0
+    const cycleBoundary = !note.isFinale
+      && !note.isGoal
+      && layer > 0
       && note.slot === 0
       && this.lastLayer !== null
       && this.lastLayer < layer;
     const thickened = cycleBoundary;
-    const chord = cycleBoundary ? LADDER_CHORDS.C : note.chord;
+    // M3.4d Chunk 17: cycle boundaries use their variant's first chord (e.g. Am for C), still thickened.
+    const chord = note.chord;
     const chordChanged = this.currentChord?.name !== chord.name;
     const passingMidi = doubleJumped ? computePassingToneMidi(this.lastMidi, note.midi) : null;
 
@@ -268,13 +326,15 @@ export class LadderMusicState {
       cycleBoundary,
       thickened,
       melodyDb: thickened ? ACCENT_DB : 0,
-      octaveDouble: thickened ? { midi: note.midi + 12, db: OCTAVE_DOUBLE_DB } : null,
+      octaveDouble: thickened && note.midi + 12 <= SAMPLE_MAX_MIDI
+        ? { midi: note.midi + 12, db: OCTAVE_DOUBLE_DB }
+        : null,
       passingMidi,
     };
   }
 
   landGoal(doubleJumped = false): LadderLandOutcome {
-    const midi = LADDER_GOAL_MIDI; // 1' (C5 = 72)
+    const midi = LADDER_GOAL_MIDI; // 1'' (C6 = 84)
     const chord = LADDER_CHORDS.C;
     const chordChanged = this.currentChord?.name !== chord.name;
     const passingMidi = doubleJumped ? computePassingToneMidi(this.lastMidi, midi) : null;
@@ -298,7 +358,8 @@ export class LadderMusicState {
       cycleBoundary: false,
       thickened: true,
       melodyDb: ACCENT_DB,
-      octaveDouble: { midi: midi + 12, db: OCTAVE_DOUBLE_DB },
+      // Keep octave thickening within C4-C6 sample ceiling (double C5 under C6).
+      octaveDouble: { midi: midi - 12, db: OCTAVE_DOUBLE_DB },
       passingMidi,
     };
   }

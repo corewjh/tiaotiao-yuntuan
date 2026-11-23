@@ -153,3 +153,16 @@
 - 同步更新 `docs/GAME_RULES.md` §18、`docs/AUDIO.md` §5、`docs/ASSETS.md` §4.15 与 `docs/PROGRESS_M3.4.md`。
 - 最终验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（599/599，回放快照 `tests/fixtures/replay_m33b.json.gz` 零改动，未提交 `project.config.json`）；M3.4 + M3.4b + M3.4c 合计主包 `3,431,200 B`（相对基线 `3,427,952 B` 净增 `+3,248 B` ≤ 5 KB，余 `1,872 B`），`subpkg_side4` `258,896 B`。
 - 已更新 Draft PR #38 描述（补充 M3.4c 全部改动、新增/修改/删除的 PR 测试清单、主包与分包最新大小），保持 draft 状态。
+
+## 块 17：M3.4d 乐句 C、A→C→B→C 轮换与 C6 收尾（已完成）
+- `minigame/src/music/ladder.ts`：
+  - 新增回落型乐句 C（`1' 6 | 5 3 | 4 2 | 3 1 | 2 7 | 1 3`，层对和弦 `Am、C、G7、C、G、C`），A/B 保持不变，36 个槽位全部在 C4–C6 采样范围内且均为所属和弦的和弦音。
+  - 轮换顺序改为 `A → C → B → C`（第 0 轮 A、第 1 轮 C、第 2 轮 B、第 3 轮 C）。
+  - 1-1 实际 51 攀爬层 + 1 终点层无冲突：最后 3 攀爬层（48/49/50）固定发 `1' 3' 5'`（C5/E5/G5，和弦 C），终点层（51）固定发 `1''`（C6=84，和弦 C，加厚，回放 2 拍）；非 51 攀爬层亦按最后 3 层 + 终点自适应。
+  - 循环点（每轮槽位 0）废除强制换 C，改按各变体首个和弦（C 变体为 `Am`）并保持加厚。
+- `tools/levels/design_side4.ts`：重算并写入 401 离线 `layerColors` 与 `clouds[].color`。
+- 测试：`tests/side4Ladder.test.ts` 逐个断言 A/B/C 共 36 槽位和弦音、4 处换轮接缝（A→C `C5→C5`、C→B `E4→C4`、B→C `G5→C5`、第 3 轮 C→收尾 `E4→C5`）、C 变体循环点用 `Am` 加厚、最后 3 层 `1' 3' 5'` 与终点 `C6`。
+- 验证：599/599 通过，typecheck / build / size 全过；主包 `3,431,200 B`（+3,248 B，本块 +0 B），`subpkg_side4` `260,592 B`。
+## 块 18：回放按个人节奏量化、装饰音与下掉衰减（待做）
+## 块 19：弹簧 150 ms 连奏与渐强（待做）
+## 块 20：文档与更新 PR #38（待做）
