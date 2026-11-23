@@ -6,14 +6,14 @@
 
 | 项目 | `main` 基线 (`9f710d6`) | A 音频压缩 | B 图片量化 | C 背景懒加载 + 缓存 | D Boss 按需释放 | E 外传释放 + 告警 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 主包 | 3,674,061 B | 3,417,852 B（−256,209 B） | | | | |
-| `subpkg_bgm` | 5,964,151 B | 4,473,188 B（−1,490,963 B） | | | | |
-| `subpkg_boss` | 751,564 B | 751,564 B | | | | |
-| `subpkg_story` | 608,159 B | 608,159 B | | | | |
-| `subpkg_side1` | 1,898,941 B | 1,593,936 B（−305,005 B） | | | | |
-| `subpkg_side2` | 1,564,013 B | 1,272,800 B（−291,213 B） | | | | |
-| `subpkg_side3` | 1,855,212 B | 1,534,951 B（−320,261 B） | | | | |
-| `npm test` | 564 / 0 | 564 / 0 | | | | |
+| 主包 | 3,674,061 B | 3,417,852 B（−256,209 B） | 3,417,852 B | | | |
+| `subpkg_bgm` | 5,964,151 B | 4,473,188 B（−1,490,963 B） | 4,473,188 B | | | |
+| `subpkg_boss` | 751,564 B | 751,564 B | 751,564 B | | | |
+| `subpkg_story` | 608,159 B | 608,159 B | 608,159 B | | | |
+| `subpkg_side1` | 1,898,941 B | 1,593,936 B（−305,005 B） | 1,357,199 B（−236,737 B） | | | |
+| `subpkg_side2` | 1,564,013 B | 1,272,800 B（−291,213 B） | 1,061,731 B（−211,069 B） | | | |
+| `subpkg_side3` | 1,855,212 B | 1,534,951 B（−320,261 B） | 1,314,519 B（−220,432 B） | | | |
+| `npm test` | 564 / 0 | 564 / 0 | 564 / 0 | | | |
 
 ## A. 音频压缩（已完成）
 
@@ -34,3 +34,20 @@
 | **合计** | **10,655,005** | **7,991,354** | **−2,663,651** | — |
 
 - 验证：`npm run build`、`npm run size`、`npm run typecheck`、`npm test`（564/564 通过）。待合并前需求方真机复听音质。
+
+## B. 图片量化（已完成）
+
+- 脚本：`tools/art/quantize_atlas.py`（依赖 Pillow 11.3.0，使用临时 `/tmp/m213` venv，不入库；对全透明像素清零不可见 RGB 后执行 `FASTOCTREE` 256 色保留 alpha 量化，仅当 RGBA 平均绝对误差 ≤ 1.5、单通道误差 > 24 像素占比 ≤ 0.5% 且体积更小时替换；不改尺寸与图集 JSON 坐标）。
+- 盘点：20 张图集中 16 张原已为 8-bit 调色板 PNG；仅 4 张为 RGBA PNG，其中 `minigame/assets/atlas_ui.png`（被 `tests/fxAssets.test.ts` 与 `tests/logoTypeset.test.ts` 锁死 `colorType === 6` 及逐像素 SHA-256）和 `minigame/subpkg_side3/fx3_*.png`（被 `tests/side3Fx.test.ts` 逐像素锁定）按需求方确认保持原样，不动任何旧测试。
+- 3 张外传 Boss 图集全部通过阈值并替换：
+
+| 文件 | 压缩前 (B) | 压缩后 (B) | 变化 (B) | RGBA MAE | >24 像素占比 | 状态 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `minigame/subpkg_side1/atlas_boss_thunder_cloud.png` | 283,024 | 46,287 | −236,737 | 0.844 | 0.084% | 已替换（FASTOCTREE/none） |
+| `minigame/subpkg_side2/atlas_boss_flip_beast.png` | 250,090 | 39,021 | −211,069 | 1.082 | 0.048% | 已替换（FASTOCTREE/none） |
+| `minigame/subpkg_side3/atlas_boss_ring_beast.png` | 266,646 | 46,214 | −220,432 | 0.741 | 0.227% | 已替换（FASTOCTREE/none） |
+| `minigame/assets/atlas_ui.png` | 527,108 | 527,108 | 0 | — | — | 未处理（被 `fxAssets`/`logoTypeset` 锁定） |
+| `minigame/subpkg_side3/fx3_*.png` | — | — | 0 | — | — | 未处理（被 `side3Fx` 逐像素锁定） |
+| **3 张外传 Boss 合计** | **799,760** | **131,522** | **−668,238** | — | — | — |
+
+- 验证：`npm run build`、`npm run size`、`npm run typecheck`、`npm test`（564/564 通过，旧测试 0 改动）。
