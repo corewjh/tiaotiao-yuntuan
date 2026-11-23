@@ -272,18 +272,29 @@ async function startLevel(id: number, entry: "enter" | "retry") {
     if (token !== loadToken) return;
   }
   scene = "loading";
+  art.clearTintCaches();
   levelSession = new LevelSession(difficulty);
-  if (selected.kind === "boss") {
+  const tone = backgroundTone(selected.background);
+  if (art.hasBackground(tone)) {
+    void art.loadTone(tone); // touch LRU synchronously without yielding when already resident
+  }
+  if (!art.hasBackground(tone) || selected.kind === "boss") {
     try {
-      await art.loadBoss();
+      if (!art.hasBackground(tone)) {
+        await art.loadTone(tone, LOAD_ABORT_MS);
+        if (token !== loadToken) return;
+      }
+      if (selected.kind === "boss") {
+        await art.loadBoss();
+        if (token !== loadToken) return;
+      }
     } catch (error) {
       if (token !== loadToken) return;
-      console.warn("Boss 素材加载失败", error);
+      console.warn(selected.kind === "boss" ? "Boss 素材加载失败" : "关卡背景加载失败", error);
       retryLevel = id;
       scene = "error";
       return;
     }
-    if (token !== loadToken) return;
   }
   void audio.setMusic(musicForWorld(selected.world));
   level = selected;
@@ -326,6 +337,7 @@ async function startSideLevel(id: number, chapter: SideChapter) {
   retryLevel = null;
   controls.reset();
   scene = "loading";
+  art.clearTintCaches();
   levelSession = new LevelSession(difficulty);
   try {
     const selected = (await loadSideLevels(LOAD_ABORT_MS, chapter))?.find(entry => entry.id === id);
@@ -452,6 +464,8 @@ function startEndless() {
     }
   }, { perks: true, runtimeLayout: true, startingPerk: selectedPerk, rerollTickets: shopItems.reroll > 0 ? 1 : 0 });
   world = run;
+  art.clearTintCaches();
+  void art.loadTone(backgroundTone(LEVELS[(run.endless!.world - 1) * 3].background)).catch(() => {});
   run.paused = !visible;
   scene = "playing";
   previousTime = undefined;
@@ -486,8 +500,10 @@ async function openLevelSelect(showFinalRequirements: boolean) {
     await playUnseenStories([ending], storySeen, showStory);
   }
   scene = "select";
+  art.clearTintCaches();
   // M2.8f G7: before any level this session, open on the world of the stage after the furthest clear.
   selection.page = playedThisSession ? level.world - 1 : resumeWorldPage();
+  void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {});
   selection.showFinalRequirements = showFinalRequirements;
   selection.lockedLevelHint = null;
   selection.lockedCharacterHint = null;
@@ -590,6 +606,7 @@ function choose(action: Action) {
     scene = "storyList";
   } else if (action === "title") {
     scene = "title";
+    art.clearTintCaches();
     titleTime = 0;
     world = null;
     levelSession = null;
@@ -630,6 +647,7 @@ function chooseStage(action: SelectAction) {
   } else if (action === "previous" || action === "next") {
     selection.page += action === "next" ? 1 : -1;
     pageFlip = { time: 0, direction: action === "next" ? 1 : -1 };
+    void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {});
     // Only warm the campaign portraits after navigating the campaign, so opening a side chapter stays isolated.
     if (LEVELS.some(entry => entry.kind === "boss" && progress[entry.id].unlocked)) void art.loadBoss().catch(() => {});
   } else if (action === "unlockAll") {
@@ -1080,6 +1098,7 @@ function frame(now: number) {
       if (!sideLevel && fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
       if (!wasFighting && fighting && world.session.bossHp === null && showSideBossLine(0, "playing")) break;
       if (world.endless && world.endless.world !== previousEndlessWorld) {
+        void art.loadTone(backgroundTone(LEVELS[(world.endless.world - 1) * 3].background)).catch(() => {});
         void audio.setMusic(musicForWorld(world.endless.world));
       }
       const power = powerHintEvent(world);

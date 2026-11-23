@@ -27,8 +27,20 @@ export const DESIGN_WIDTH = 768;
 export const DESIGN_HEIGHT = 1024;
 const ATLASES: Atlas[] = [main, enemies, parallax, parallaxM2, ui, characters, fx, perks];
 export type Background = Tone | "title" | typeof SIDE_CHAPTER_DEFS[number]["art"]["backgrounds"][number][0];
-const BACKGROUNDS: Background[] = [...TONES, "title"];
+export const STARTUP_BACKGROUNDS: readonly Background[] = ["title", "morning"];
+export const MAX_TONE_BACKGROUNDS = 2;
+export const TINT_CACHE_LIMIT = 64;
 const BOSS_PACKAGE = "subpkg_boss";
+
+function isTone(name: Background): name is Tone {
+  return (TONES as readonly string[]).includes(name);
+}
+
+function disposeCanvas(canvas: HTMLCanvasElement | undefined) {
+  if (!canvas) return;
+  canvas.width = 0;
+  canvas.height = 0;
+}
 
 export function backgroundTone(name: string): Tone {
   return TONES.find(tone => tone === name) ?? "morning";
@@ -54,15 +66,82 @@ export class Artwork {
   private highlights = new Map<string, HTMLCanvasElement>();
   private grays = new Map<string, HTMLCanvasElement>();
   private colors = new Map<string, HTMLCanvasElement>();
+  private toneOrder: Tone[] = [];
+  private toneLoads = new Map<Tone, Promise<void>>();
   private bossLoad: Promise<void> | undefined;
   private sideLoads = new Map<SideChapter, Promise<void>>();
 
   async load() {
-    const backgroundJobs = BACKGROUNDS.map(async name => {
-      const file = name === "title" ? "ui_title_bg.jpg" : `bg_${name}_sky.jpg`;
-      this.backgrounds.set(name, await image(`assets/${file}`));
+    const backgroundJobs = STARTUP_BACKGROUNDS.map(async name => {
+      if (isTone(name)) return this.loadTone(name);
+      this.backgrounds.set(name, await image("assets/ui_title_bg.jpg"));
     });
     await Promise.all([this.loadAtlases("assets", ATLASES), ...backgroundJobs]);
+  }
+
+  private touchTone(tone: Tone) {
+    const idx = this.toneOrder.indexOf(tone);
+    if (idx >= 0) this.toneOrder.splice(idx, 1);
+    this.toneOrder.push(tone);
+  }
+
+  private releaseBackground(name: Background) {
+    const img = this.backgrounds.get(name);
+    if (isTone(name)) {
+      const idx = this.toneOrder.indexOf(name);
+      if (idx >= 0) this.toneOrder.splice(idx, 1);
+    }
+    if (!img) return;
+    this.backgrounds.delete(name);
+    img.src = "";
+  }
+
+  loadTone(tone: Tone, timeout = 0): Promise<void> {
+    if (this.backgrounds.has(tone)) {
+      this.touchTone(tone);
+      return Promise.resolve();
+    }
+    let pending = this.toneLoads.get(tone);
+    if (pending) return pending;
+    pending = image(`assets/bg_${tone}_sky.jpg`, timeout).then(img => {
+      this.backgrounds.set(tone, img);
+      this.touchTone(tone);
+      while (this.toneOrder.length > MAX_TONE_BACKGROUNDS) {
+        const oldest = this.toneOrder.shift()!;
+        this.releaseBackground(oldest);
+      }
+      this.toneLoads.delete(tone);
+    }, (error: unknown) => {
+      this.toneLoads.delete(tone);
+      throw error;
+    });
+    this.toneLoads.set(tone, pending);
+    return pending;
+  }
+
+  releaseUnusedTones(keep?: Tone) {
+    for (const tone of [...this.toneOrder]) {
+      if (tone !== keep) this.releaseBackground(tone);
+    }
+  }
+
+  hasBackground(name: Background) {
+    return this.backgrounds.has(name);
+  }
+
+  loadedBackgrounds(): Background[] {
+    return [...this.backgrounds.keys()];
+  }
+
+  clearTintCaches() {
+    for (const cache of [this.highlights, this.grays, this.colors]) {
+      for (const canvas of cache.values()) disposeCanvas(canvas);
+      cache.clear();
+    }
+  }
+
+  tintCacheSizes() {
+    return { highlights: this.highlights.size, grays: this.grays.size, colors: this.colors.size };
   }
 
   private async loadAtlases(directory: string, atlases: readonly Atlas[], timeout?: number) {
@@ -124,7 +203,19 @@ export class Artwork {
   loadSide1(timeout: number) { return this.loadSide(1, timeout); }
 
   background(ctx: CanvasRenderingContext2D, name: Background, x: number, y: number, w: number, h: number) {
-    ctx.drawImage(this.backgrounds.get(name)!, x, y, w, h);
+    const img = this.backgrounds.get(name);
+    if (img) {
+      if (isTone(name)) this.touchTone(name);
+      ctx.drawImage(img, x, y, w, h);
+      return;
+    }
+    if (isTone(name)) void this.loadTone(name).catch(() => {});
+    const fallback = this.backgrounds.get("morning") ?? this.backgrounds.get("title");
+    if (fallback) ctx.drawImage(fallback, x, y, w, h);
+    else {
+      ctx.fillStyle = "#c8ebff";
+      ctx.fillRect(x, y, w, h);
+    }
   }
 
   sideStoryImage(chapter: SideChapter = 1) {
@@ -168,7 +259,10 @@ export class Artwork {
     const variants = color ? this.colors : effect === "gray" ? this.grays : this.highlights;
     const variantKey = color ? `${key}:${color.join(",")}` : effect === "wet" ? `${key}:wet` : key;
     let variant = variants.get(variantKey);
-    if (!variant) {
+    if (variant) {
+      variants.delete(variantKey);
+      variants.set(variantKey, variant);
+    } else {
       variant = platform.createCanvas();
       variant.width = rect.w;
       variant.height = rect.h;
@@ -194,6 +288,13 @@ export class Artwork {
         tint.fillRect(0, 0, rect.w, rect.h);
       }
       variants.set(variantKey, variant);
+      if (variants.size > TINT_CACHE_LIMIT) {
+        const oldest = variants.keys().next().value;
+        if (oldest !== undefined) {
+          disposeCanvas(variants.get(oldest));
+          variants.delete(oldest);
+        }
+      }
     }
     ctx.drawImage(variant, left, top, w, h);
   }

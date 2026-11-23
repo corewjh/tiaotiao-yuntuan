@@ -6791,8 +6791,18 @@
   var DESIGN_WIDTH = 768;
   var DESIGN_HEIGHT = 1024;
   var ATLASES = [atlas_main_default, atlas_enemies_default, atlas_parallax_default, atlas_parallax_m2_default, atlas_ui_default, atlas_chars_default, atlas_fx_default, atlas_perks_default];
-  var BACKGROUNDS = [...TONES, "title"];
+  var STARTUP_BACKGROUNDS = ["title", "morning"];
+  var MAX_TONE_BACKGROUNDS = 2;
+  var TINT_CACHE_LIMIT = 64;
   var BOSS_PACKAGE = "subpkg_boss";
+  function isTone(name) {
+    return TONES.includes(name);
+  }
+  function disposeCanvas(canvas2) {
+    if (!canvas2) return;
+    canvas2.width = 0;
+    canvas2.height = 0;
+  }
   function backgroundTone(name) {
     var _a6;
     return (_a6 = TONES.find((tone) => tone === name)) != null ? _a6 : "morning";
@@ -6822,14 +6832,73 @@
       this.highlights = /* @__PURE__ */ new Map();
       this.grays = /* @__PURE__ */ new Map();
       this.colors = /* @__PURE__ */ new Map();
+      this.toneOrder = [];
+      this.toneLoads = /* @__PURE__ */ new Map();
       this.sideLoads = /* @__PURE__ */ new Map();
     }
     async load() {
-      const backgroundJobs = BACKGROUNDS.map(async (name) => {
-        const file = name === "title" ? "ui_title_bg.jpg" : `bg_${name}_sky.jpg`;
-        this.backgrounds.set(name, await image(`assets/${file}`));
+      const backgroundJobs = STARTUP_BACKGROUNDS.map(async (name) => {
+        if (isTone(name)) return this.loadTone(name);
+        this.backgrounds.set(name, await image("assets/ui_title_bg.jpg"));
       });
       await Promise.all([this.loadAtlases("assets", ATLASES), ...backgroundJobs]);
+    }
+    touchTone(tone) {
+      const idx = this.toneOrder.indexOf(tone);
+      if (idx >= 0) this.toneOrder.splice(idx, 1);
+      this.toneOrder.push(tone);
+    }
+    releaseBackground(name) {
+      const img = this.backgrounds.get(name);
+      if (isTone(name)) {
+        const idx = this.toneOrder.indexOf(name);
+        if (idx >= 0) this.toneOrder.splice(idx, 1);
+      }
+      if (!img) return;
+      this.backgrounds.delete(name);
+      img.src = "";
+    }
+    loadTone(tone, timeout = 0) {
+      if (this.backgrounds.has(tone)) {
+        this.touchTone(tone);
+        return Promise.resolve();
+      }
+      let pending = this.toneLoads.get(tone);
+      if (pending) return pending;
+      pending = image(`assets/bg_${tone}_sky.jpg`, timeout).then((img) => {
+        this.backgrounds.set(tone, img);
+        this.touchTone(tone);
+        while (this.toneOrder.length > MAX_TONE_BACKGROUNDS) {
+          const oldest = this.toneOrder.shift();
+          this.releaseBackground(oldest);
+        }
+        this.toneLoads.delete(tone);
+      }, (error) => {
+        this.toneLoads.delete(tone);
+        throw error;
+      });
+      this.toneLoads.set(tone, pending);
+      return pending;
+    }
+    releaseUnusedTones(keep) {
+      for (const tone of [...this.toneOrder]) {
+        if (tone !== keep) this.releaseBackground(tone);
+      }
+    }
+    hasBackground(name) {
+      return this.backgrounds.has(name);
+    }
+    loadedBackgrounds() {
+      return [...this.backgrounds.keys()];
+    }
+    clearTintCaches() {
+      for (const cache of [this.highlights, this.grays, this.colors]) {
+        for (const canvas2 of cache.values()) disposeCanvas(canvas2);
+        cache.clear();
+      }
+    }
+    tintCacheSizes() {
+      return { highlights: this.highlights.size, grays: this.grays.size, colors: this.colors.size };
     }
     async loadAtlases(directory, atlases, timeout) {
       const images = await Promise.all(atlases.map((atlas) => image(`${directory}/${atlas.image}`, timeout)));
@@ -6894,7 +6963,21 @@
       return this.loadSide(1, timeout);
     }
     background(ctx2, name, x, y, w, h) {
-      ctx2.drawImage(this.backgrounds.get(name), x, y, w, h);
+      var _a6;
+      const img = this.backgrounds.get(name);
+      if (img) {
+        if (isTone(name)) this.touchTone(name);
+        ctx2.drawImage(img, x, y, w, h);
+        return;
+      }
+      if (isTone(name)) void this.loadTone(name).catch(() => {
+      });
+      const fallback = (_a6 = this.backgrounds.get("morning")) != null ? _a6 : this.backgrounds.get("title");
+      if (fallback) ctx2.drawImage(fallback, x, y, w, h);
+      else {
+        ctx2.fillStyle = "#c8ebff";
+        ctx2.fillRect(x, y, w, h);
+      }
     }
     sideStoryImage(chapter = 1) {
       return this.backgrounds.get(sideSky(chapter));
@@ -6933,7 +7016,10 @@
       const variants = color ? this.colors : effect === "gray" ? this.grays : this.highlights;
       const variantKey = color ? `${key}:${color.join(",")}` : effect === "wet" ? `${key}:wet` : key;
       let variant = variants.get(variantKey);
-      if (!variant) {
+      if (variant) {
+        variants.delete(variantKey);
+        variants.set(variantKey, variant);
+      } else {
         variant = platform.createCanvas();
         variant.width = rect.w;
         variant.height = rect.h;
@@ -6958,6 +7044,13 @@
           tint.fillRect(0, 0, rect.w, rect.h);
         }
         variants.set(variantKey, variant);
+        if (variants.size > TINT_CACHE_LIMIT) {
+          const oldest = variants.keys().next().value;
+          if (oldest !== void 0) {
+            disposeCanvas(variants.get(oldest));
+            variants.delete(oldest);
+          }
+        }
       }
       ctx2.drawImage(variant, left, top, w, h);
     }
@@ -10391,18 +10484,29 @@
       if (token !== loadToken) return;
     }
     scene = "loading";
+    art.clearTintCaches();
     levelSession = new LevelSession(difficulty);
-    if (selected.kind === "boss") {
+    const tone = backgroundTone(selected.background);
+    if (art.hasBackground(tone)) {
+      void art.loadTone(tone);
+    }
+    if (!art.hasBackground(tone) || selected.kind === "boss") {
       try {
-        await art.loadBoss();
+        if (!art.hasBackground(tone)) {
+          await art.loadTone(tone, LOAD_ABORT_MS);
+          if (token !== loadToken) return;
+        }
+        if (selected.kind === "boss") {
+          await art.loadBoss();
+          if (token !== loadToken) return;
+        }
       } catch (error) {
         if (token !== loadToken) return;
-        console.warn("Boss \u7D20\u6750\u52A0\u8F7D\u5931\u8D25", error);
+        console.warn(selected.kind === "boss" ? "Boss \u7D20\u6750\u52A0\u8F7D\u5931\u8D25" : "\u5173\u5361\u80CC\u666F\u52A0\u8F7D\u5931\u8D25", error);
         retryLevel = id;
         scene = "error";
         return;
       }
-      if (token !== loadToken) return;
     }
     void audio.setMusic(musicForWorld(selected.world));
     level = selected;
@@ -10445,6 +10549,7 @@
     retryLevel = null;
     controls.reset();
     scene = "loading";
+    art.clearTintCaches();
     levelSession = new LevelSession(difficulty);
     try {
       const selected = (_a6 = await loadSideLevels(LOAD_ABORT_MS, chapter)) == null ? void 0 : _a6.find((entry) => entry.id === id);
@@ -10565,6 +10670,9 @@
       }
     }, { perks: true, runtimeLayout: true, startingPerk: selectedPerk, rerollTickets: shopItems.reroll > 0 ? 1 : 0 });
     world = run;
+    art.clearTintCaches();
+    void art.loadTone(backgroundTone(LEVELS[(run.endless.world - 1) * 3].background)).catch(() => {
+    });
     run.paused = !visible;
     scene = "playing";
     previousTime = void 0;
@@ -10603,7 +10711,10 @@
       await playUnseenStories([ending], storySeen, showStory);
     }
     scene = "select";
+    art.clearTintCaches();
     selection.page = playedThisSession ? level.world - 1 : resumeWorldPage();
+    void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {
+    });
     selection.showFinalRequirements = showFinalRequirements;
     selection.lockedLevelHint = null;
     selection.lockedCharacterHint = null;
@@ -10705,6 +10816,7 @@
       scene = "storyList";
     } else if (action === "title") {
       scene = "title";
+      art.clearTintCaches();
       titleTime = 0;
       world = null;
       levelSession = null;
@@ -10744,6 +10856,8 @@
     } else if (action === "previous" || action === "next") {
       selection.page += action === "next" ? 1 : -1;
       pageFlip = { time: 0, direction: action === "next" ? 1 : -1 };
+      void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {
+      });
       if (LEVELS.some((entry) => entry.kind === "boss" && progress[entry.id].unlocked)) void art.loadBoss().catch(() => {
       });
     } else if (action === "unlockAll") {
@@ -11277,6 +11391,8 @@
         if (!sideLevel && fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
         if (!wasFighting && fighting && world.session.bossHp === null && showSideBossLine(0, "playing")) break;
         if (world.endless && world.endless.world !== previousEndlessWorld) {
+          void art.loadTone(backgroundTone(LEVELS[(world.endless.world - 1) * 3].background)).catch(() => {
+          });
           void audio.setMusic(musicForWorld(world.endless.world));
         }
         const power = powerHintEvent(world);
