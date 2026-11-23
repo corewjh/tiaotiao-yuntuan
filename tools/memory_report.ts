@@ -89,24 +89,25 @@ export function computeMemoryReport() {
   const bossStageMaxBytes = normalStageBytes + bossShared.decodedBytes + largestBoss.entry.decodedBytes;
   const bossStageMinBytes = normalStageBytes + bossShared.decodedBytes + smallestBoss.entry.decodedBytes;
 
-  const sides = SIDE_CHAPTER_DEFS.map(raw => {
+  const sides = SIDE_CHAPTER_DEFS.flatMap(raw => {
     const def = sideChapter(raw.chapter);
     const files: string[] = [
-      `${def.root}/${def.art.atlas}.png`,
+      ...(def.art.atlas ? [`${def.root}/${def.art.atlas}.png`] : []),
       ...def.art.backgrounds.map(([, file]) => `${def.root}/${file}`),
       ...(def.art.looseSprites ?? []).map(item => `${def.root}/${item.image}`),
       ...(def.art.windImages ?? []).map(name => `${def.root}/${name}.png`),
       ...(def.art.fxFiles ?? []).map(name => `${def.root}/${name}.png`),
     ];
+    if (!files.length) return [];
     const entries = files.map(measure);
     const chapterBytes = sum(entries);
-    return {
+    return [{
       chapter: def.chapter,
       title: def.title,
       files: entries,
       chapterBytes,
       totalBytes: startupBytes + chapterBytes,
-    };
+    }];
   });
 
   return {

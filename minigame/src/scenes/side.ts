@@ -11,7 +11,11 @@ export interface SideChapterMeta {
   readonly unlockHint: string;
 }
 
-export const SIDE_CHAPTERS: readonly SideChapterMeta[] = SIDE_CHAPTER_DEFS;
+export const SIDE_CHAPTERS: readonly SideChapterMeta[] = SIDE_CHAPTER_DEFS.filter(def => !("devOnly" in def && def.devOnly));
+
+export function visibleSideChapters(showDevOnly = false): readonly SideChapterMeta[] {
+  return showDevOnly ? SIDE_CHAPTER_DEFS : SIDE_CHAPTERS;
+}
 
 export type SideHubAction = SideChapter | "back";
 const STAGE_LABEL = { x: 243, size: 30 };
@@ -23,15 +27,16 @@ function inside(x: number, y: number, box: ReturnType<typeof rowBox>) {
   return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
 }
 
-export function sideHubActionAt(x: number, y: number): SideHubAction | undefined {
+export function sideHubActionAt(x: number, y: number, showDevOnly = false): SideHubAction | undefined {
   if (inside(x, y, BACK)) return "back";
-  return SIDE_CHAPTERS.find((_, i) => inside(x, y, rowBox(i)))?.chapter;
+  return visibleSideChapters(showDevOnly).find((_, i) => inside(x, y, rowBox(i)))?.chapter;
 }
 
 export function drawSideHub(
   ctx: CanvasRenderingContext2D,
   art: Artwork,
   chapterState: (chapter: SideChapter) => { unlocked: boolean; progress: CampaignProgress },
+  showDevOnly = false,
 ) {
   ctx.fillStyle = "rgba(23,28,68,0.50)";
   ctx.fillRect(-1000, -1000, 2768, 3024);
@@ -39,7 +44,7 @@ export function drawSideHub(
   text(ctx, "外传", 384, 231, 43);
   art.panel(ctx, BACK.x, BACK.y, BACK.w, BACK.h, "ui_btn_secondary");
   text(ctx, "返回选关", 384, 815, 30);
-  for (const [index, meta] of SIDE_CHAPTERS.entries()) {
+  for (const [index, meta] of visibleSideChapters(showDevOnly).entries()) {
     const { unlocked, progress } = chapterState(meta.chapter);
     const box = rowBox(index);
     const cy = box.y + 49;
