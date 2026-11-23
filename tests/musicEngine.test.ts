@@ -6,10 +6,11 @@ import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { WorldSound } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
 import {
-  ACCOMP_DB, BEAT_BPM, BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, CLICK_DB, CLICK_DURATION_SEC,
-  CLICK_HIGHPASS_HZ, CloudMusicPlayer, dbToGain, FALLBACK_POOL_SIZE, GRID_SNAP_TOLERANCE_SEC,
-  HALF_BEAT_SEC, handleAudioResume, MAX_DEFER_SLOTS, midiToName, nameToMidi, replaceLandingJump,
-  ReplayScheduler, resolveSample, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI,
+  ACCOMP_DB, BEAT_BPM, BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildRecordedReplay,
+  CLICK_DB, CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CloudMusicPlayer, dbToGain, FALLBACK_POOL_SIZE,
+  GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC, handleAudioResume, MAX_DEFER_SLOTS, MAX_REPLAY_SEC,
+  midiToName, nameToMidi, replaceLandingJump, ReplayScheduler, resolveSample, SAMPLE_MAX_MIDI,
+  SAMPLE_MIN_MIDI, TRUNCATED_FADE_IN_SEC,
 } from "../minigame/src/music/index.ts";
 import type {
   InnerAudioLike, MusicHost, ScheduledNoteRecord, WebAudioBiquadFilterLike, WebAudioBufferLike,
@@ -620,4 +621,43 @@ test("M3.4e Chunk 21: music/ and side4/ never use setTimeout or setInterval for 
       assert.ok(!/\bsetInterval\s*\(/.test(src), `${dir}${file} must not call setInterval`);
     }
   }
+});
+
+test("M3.4e Chunk 25: buildRecordedReplay replays exact scheduled melody & accompaniment timestamps/dB, truncates >30s with fade-in, and excludes clicks", () => {
+  // Short run (<= 30 s): preserves exact relative timestamps & dB for both melody and accompaniment
+  const shortRecords: ScheduledNoteRecord[] = [
+    { timeSec: 10.0, midi: 48, db: -9, accompaniment: true, reverb: false },
+    { timeSec: 10.0, midi: 60, db: 0, accompaniment: false, reverb: false, label: "do", color: "#b23442" },
+    { timeSec: 10.6, midi: 64, db: -12, accompaniment: true, reverb: false },
+    { timeSec: 10.9, midi: 67, db: 3, accompaniment: false, reverb: false, label: "sol", color: "#48c6d0" },
+  ];
+  const shortReplay = buildRecordedReplay(shortRecords);
+  assert.equal(shortReplay.notes.length, 2);
+  assert.equal(shortReplay.bassEvents?.length, 2);
+  assert.ok(Math.abs(shortReplay.notes[0].timeSec - 0) < 1e-9);
+  assert.ok(Math.abs(shortReplay.notes[1].timeSec - 0.9) < 1e-9);
+  assert.equal(shortReplay.notes[1].db, 3);
+  assert.ok(Math.abs(shortReplay.bassEvents![0].timeSec - 0) < 1e-9);
+  assert.equal(shortReplay.bassEvents![0].db, -9);
+  assert.ok(Math.abs(shortReplay.bassEvents![1].timeSec - 0.6) < 1e-9);
+  assert.equal(shortReplay.bassEvents![1].db, -12);
+  assert.ok(shortReplay.fadeInSec > 0);
+
+  // Long run (45 s > 30 s): truncates strictly to last 30 s with 1.5 s fade-in
+  const longRecords: ScheduledNoteRecord[] = [];
+  for (let i = 0; i < 90; i++) {
+    longRecords.push({
+      timeSec: 5.0 + i * 0.5,
+      midi: i % 2 === 0 ? 60 : 48,
+      db: i % 2 === 0 ? 0 : -9,
+      accompaniment: i % 2 === 1,
+      reverb: false,
+    });
+  }
+  const longReplay = buildRecordedReplay(longRecords);
+  assert.equal(longReplay.totalSec, MAX_REPLAY_SEC);
+  assert.equal(longReplay.fadeInSec, TRUNCATED_FADE_IN_SEC);
+  assert.ok(longReplay.notes.every(n => n.timeSec >= 0 && n.timeSec <= MAX_REPLAY_SEC));
+  assert.ok(longReplay.bassEvents!.every(b => b.timeSec >= 0 && b.timeSec <= MAX_REPLAY_SEC));
+  assert.ok(longReplay.notes.length < 45, "earlier notes beyond last 30 s must be truncated");
 });

@@ -4,7 +4,7 @@ import type { World } from "../core/types.ts";
 import type { SideAttachContext, SideLevel } from "../platform/side.ts";
 import {
   ACCOMP_ARP_DB, ACCOMP_DB, ACCOMP_ROOT_DB, ACCENT_DB, BAR_BEATS, barBeatVoice, BEAT_BPM,
-  BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildRecordedReplay, buildSongReplay, chordArpNotes,
+  BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildRecordedReplay, chordArpNotes,
   chordTonesInRange, CLICK_DB, CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CloudMusicPlayer,
   cMajorSolfege, colorForLadderNote, colorForSongNote, createWxMusicHost, dbToGain,
   FALLBACK_POOL_SIZE, GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC, handleAudioResume,
@@ -14,7 +14,7 @@ import {
   ReplayScheduler, resolveChordVoicing, resolveGoalSlotNote, resolveSample, resolveSlotNote,
   SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, SKIPPED_NOTE_STROKE, SLOT_CRESCENDO_ARP_DB,
   SLOT_CRESCENDO_ROOT_DB, SLOT_CYCLE_LENGTH, SLOT_PROGRESSION, SLOT_SEQUENCE,
-  slotAccompanimentLevels, SONG_CHORDS, SONG_SKIP_THRESHOLD,
+  slotAccompanimentLevels, SONG_CHORDS,
 } from "../music/index.ts";
 import type { MusicHost, SongScoreData } from "../music/index.ts";
 import {
@@ -30,7 +30,7 @@ export const SAMPLE_DIR = "subpkg_side4/samples";
 
 export {
   ACCOMP_ARP_DB, ACCOMP_DB, ACCOMP_ROOT_DB, ACCENT_DB, BAR_BEATS, barBeatVoice, BEAT_BPM,
-  BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildRecordedReplay, buildSongReplay, chordArpNotes,
+  BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildRecordedReplay, chordArpNotes,
   chordTonesInRange, CLICK_DB, CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CLOUD_BREATH_AMPLITUDE,
   CLOUD_FLASH_SEC, CloudBeatVisuals, cloudBreathScale, CloudMusicPlayer,
   cMajorSolfege, colorForLadderNote, colorForSongNote, createLadderPlayMod, createSongPlayMod,
@@ -42,7 +42,7 @@ export {
   resolveChordVoicing, resolveGoalSlotNote, resolveSample, resolveSlotNote, SAMPLE_MAX_MIDI,
   SAMPLE_MIN_MIDI, SKIPPED_NOTE_STROKE, SLOT_CRESCENDO_ARP_DB, SLOT_CRESCENDO_ROOT_DB,
   SLOT_CYCLE_LENGTH, SLOT_PROGRESSION, SLOT_SEQUENCE, slotAccompanimentLevels, SONG_CHORDS,
-  SONG_SKIP_THRESHOLD, SPRING_FLYOVER_STAGGER_SEC,
+  SPRING_FLYOVER_STAGGER_SEC,
 };
 
 let sharedPlayer: CloudMusicPlayer | null = null;

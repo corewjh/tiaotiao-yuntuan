@@ -56,13 +56,11 @@ __export(index_exports, {
   SLOT_PROGRESSION: () => SLOT_PROGRESSION,
   SLOT_SEQUENCE: () => SLOT_SEQUENCE,
   SONG_CHORDS: () => SONG_CHORDS,
-  SONG_SKIP_THRESHOLD: () => SONG_SKIP_THRESHOLD,
   SPRING_FLYOVER_STAGGER_SEC: () => SPRING_FLYOVER_STAGGER_SEC,
   attach: () => attach,
   barBeatVoice: () => barBeatVoice,
   bossClass: () => bossClass,
   buildRecordedReplay: () => buildRecordedReplay,
-  buildSongReplay: () => buildSongReplay,
   cMajorSolfege: () => cMajorSolfege,
   chordArpNotes: () => chordArpNotes,
   chordTonesInRange: () => chordTonesInRange,
@@ -704,259 +702,6 @@ var CloudMusicPlayer = class {
   }
 };
 
-// minigame/src/music/replay.ts
-var REPLAY_BPM = 100;
-var REPLAY_BEAT_SEC = 60 / REPLAY_BPM;
-var MAX_REPLAY_SEC = 30;
-var TRUNCATED_FADE_IN_SEC = 1.5;
-function buildRecordedReplay(records, options = {}) {
-  var _a, _b;
-  const title = (_a = options.title) != null ? _a : "\u4F60\u7684\u6F14\u594F";
-  const subtitle = options.subtitle;
-  if (records.length === 0) {
-    return { notes: [], bassEvents: [], totalSec: 0, fadeInSec: 0, title, subtitle };
-  }
-  const tailSec = Math.max(0.3, (_b = options.tailSec) != null ? _b : REPLAY_BEAT_SEC);
-  const sorted = [...records].sort((a, b) => a.timeSec - b.timeSec);
-  const firstSec = sorted[0].timeSec;
-  const lastSec = sorted[sorted.length - 1].timeSec;
-  const rawTotal = lastSec - firstSec + tailSec;
-  const truncated = rawTotal > MAX_REPLAY_SEC;
-  const windowStart = truncated ? lastSec + tailSec - MAX_REPLAY_SEC : firstSec;
-  const totalSec = truncated ? MAX_REPLAY_SEC : rawTotal;
-  const fadeInSec = truncated ? TRUNCATED_FADE_IN_SEC : Math.min(0.3, totalSec * 0.15);
-  const notes = [];
-  const bassEvents = [];
-  for (const rec of sorted) {
-    if (rec.timeSec < windowStart - 1e-6) continue;
-    const timeSec = Math.max(0, rec.timeSec - windowStart);
-    if (rec.accompaniment) {
-      bassEvents.push({
-        timeSec,
-        midi: rec.midi,
-        db: rec.db,
-        role: rec.midi < 60 ? "root" : "fifth",
-        chord: ""
-      });
-    } else {
-      notes.push({
-        timeSec,
-        durationSec: 0.3,
-        midi: rec.midi,
-        db: rec.db,
-        reverb: rec.reverb,
-        hit: true,
-        label: rec.label,
-        color: rec.color
-      });
-    }
-  }
-  return { notes, bassEvents, totalSec, fadeInSec, title, subtitle };
-}
-var SKIPPED_NOTE_STROKE = "#9AA3B5";
-var REPLAY_INK = "#171c44";
-var DEGREE_FALLBACK_HEX = {
-  0: ["#b23442", "#e45662", "#ff949c"],
-  // do (red)
-  2: ["#be601e", "#f29339", "#ffc076"],
-  // re (orange)
-  4: ["#c09a1c", "#f5cf42", "#ffe886"],
-  // mi (yellow)
-  5: ["#329456", "#5ac47e", "#98eab2"],
-  // fa (green)
-  7: ["#228b99", "#48c6d0", "#88ecf0"],
-  // sol (cyan)
-  9: ["#3b62c4", "#6c9cf2", "#a4c6ff"],
-  // la (blue)
-  11: ["#7a4aba", "#a676e2", "#d0aefc"]
-  // si (purple)
-};
-function fallbackDegreeColor(midi) {
-  var _a;
-  const pc = (Math.round(midi) % 12 + 12) % 12;
-  const entry = (_a = DEGREE_FALLBACK_HEX[pc]) != null ? _a : DEGREE_FALLBACK_HEX[0];
-  return midi < 65 ? entry[0] : midi >= 72 ? entry[2] : entry[1];
-}
-var REPLAY_UI = {
-  box: { x: 61, y: 8, w: 646, h: 190 },
-  ribbon: { x: 87, y: 52, w: 594, h: 62, radius: 14 },
-  playheadX: 172,
-  pxPerSec: 145,
-  buttonGap: 32,
-  replayBtn: { x: 208, y: 122, w: 160, h: 64 },
-  skipBtn: { x: 400, y: 122, w: 160, h: 64 },
-  replayBtnCentered: { x: 304, y: 122, w: 160, h: 64 }
-};
-function replayButtonRect(playing) {
-  return playing ? REPLAY_UI.replayBtn : REPLAY_UI.replayBtnCentered;
-}
-function skipButtonRect(playing) {
-  return playing ? REPLAY_UI.skipBtn : null;
-}
-function insideRect(x, y, r) {
-  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
-}
-function replayActionAt(x, y, playing) {
-  const skip = skipButtonRect(playing);
-  if (skip && insideRect(x, y, skip)) return "skip";
-  if (insideRect(x, y, replayButtonRect(playing))) return "replay";
-  return null;
-}
-function roundedRectPath(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.lineTo(x + w - rad, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-  ctx.lineTo(x + w, y + h - rad);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-  ctx.lineTo(x + rad, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-  ctx.lineTo(x, y + rad);
-  ctx.quadraticCurveTo(x, y, x + rad, y);
-  ctx.closePath();
-}
-function drawLoopIcon(ctx, cx, cy) {
-  const r = 9;
-  ctx.save();
-  ctx.strokeStyle = REPLAY_INK;
-  ctx.fillStyle = REPLAY_INK;
-  ctx.lineWidth = 3;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, -Math.PI * 0.65, Math.PI * 0.85, false);
-  ctx.stroke();
-  const tipX = cx + Math.cos(-Math.PI * 0.65) * r;
-  const tipY = cy + Math.sin(-Math.PI * 0.65) * r;
-  ctx.beginPath();
-  ctx.moveTo(tipX - 3, tipY - 5);
-  ctx.lineTo(tipX + 6, tipY - 1);
-  ctx.lineTo(tipX - 1, tipY + 5);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-function drawSkipIcon(ctx, cx, cy) {
-  ctx.save();
-  ctx.fillStyle = REPLAY_INK;
-  for (const dx of [-9, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(cx + dx, cy - 8);
-    ctx.lineTo(cx + dx + 9, cy);
-    ctx.lineTo(cx + dx, cy + 8);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-}
-function drawReplayButton(ctx, art, rect, label, kind) {
-  const primary = kind === "replay";
-  if (art) {
-    art.panel(ctx, rect.x, rect.y, rect.w, rect.h, primary ? "ui_btn_primary" : "ui_btn_secondary");
-  } else {
-    roundedRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 16);
-    ctx.fillStyle = primary ? "#ffe694" : "#e7eefc";
-    ctx.fill();
-    ctx.strokeStyle = "#2b3566";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
-  const cx = rect.x + rect.w / 2;
-  const cy = rect.y + rect.h / 2;
-  if (kind === "replay") drawLoopIcon(ctx, cx - 34, cy);
-  else drawSkipIcon(ctx, cx - 34, cy);
-  ctx.save();
-  ctx.font = "bold 28px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.lineJoin = "round";
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-  ctx.strokeText(label, cx + 16, cy);
-  ctx.fillStyle = REPLAY_INK;
-  ctx.fillText(label, cx + 16, cy);
-  ctx.restore();
-}
-function drawReplayOverlay(ctx, scheduler, meta, musicEnabled, art) {
-  var _a, _b;
-  const { box, ribbon, playheadX, pxPerSec } = REPLAY_UI;
-  ctx.save();
-  if (art) {
-    art.panel(ctx, box.x, box.y, box.w, box.h, "ui_panel");
-  } else {
-    roundedRectPath(ctx, box.x, box.y, box.w, box.h, 18);
-    ctx.fillStyle = "rgba(255, 252, 245, 0.94)";
-    ctx.fill();
-    ctx.strokeStyle = "#2b3566";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-  }
-  ctx.fillStyle = REPLAY_INK;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.font = "bold 24px sans-serif";
-  ctx.fillText(meta.title, box.x + 26, box.y + 24);
-  if (meta.subtitle || !musicEnabled) {
-    ctx.fillStyle = meta.subtitle ? "#4d5c88" : "#6c7694";
-    ctx.textAlign = "right";
-    ctx.font = "bold 20px sans-serif";
-    ctx.fillText((_a = meta.subtitle) != null ? _a : "\u97F3\u4E50\u5DF2\u5173\u95ED", box.x + box.w - 26, box.y + 24);
-  }
-  ctx.save();
-  roundedRectPath(ctx, ribbon.x, ribbon.y, ribbon.w, ribbon.h, ribbon.radius);
-  ctx.fillStyle = "rgba(186, 224, 255, 0.42)";
-  ctx.fill();
-  ctx.strokeStyle = "rgba(63, 108, 214, 0.35)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.clip();
-  ctx.strokeStyle = "rgba(63, 108, 214, 0.72)";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(playheadX, ribbon.y + 4);
-  ctx.lineTo(playheadX, ribbon.y + ribbon.h - 4);
-  ctx.stroke();
-  const elapsed = scheduler.elapsedSec;
-  for (const note of scheduler.notes) {
-    const nx = playheadX + (note.timeSec - elapsed) * pxPerSec;
-    if (nx < ribbon.x - 24 || nx > ribbon.x + ribbon.w + 24) continue;
-    const norm = Math.max(0, Math.min(1, (note.midi - 60) / 24));
-    const ny = ribbon.y + ribbon.h - 14 - norm * (ribbon.h - 28);
-    const skipped = note.rest === true || note.hit === false;
-    const active = !skipped && Math.abs(note.timeSec - elapsed) < 0.14 && scheduler.playing;
-    const radius = active ? 11 : 7;
-    ctx.beginPath();
-    ctx.arc(nx, ny, radius, 0, Math.PI * 2);
-    if (skipped) {
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = SKIPPED_NOTE_STROKE;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      continue;
-    }
-    ctx.globalAlpha = active ? 1 : 0.88;
-    ctx.fillStyle = (_b = note.color) != null ? _b : fallbackDegreeColor(note.midi);
-    ctx.fill();
-    if (active) {
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      if (note.label) {
-        ctx.fillStyle = REPLAY_INK;
-        ctx.font = "bold 17px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(note.label, nx, Math.max(ribbon.y + 12, ny - 16));
-      }
-    }
-  }
-  ctx.restore();
-  const replayRect = replayButtonRect(scheduler.playing);
-  drawReplayButton(ctx, art, replayRect, "\u91CD\u542C", "replay");
-  const skipRect = skipButtonRect(scheduler.playing);
-  if (skipRect) drawReplayButton(ctx, art, skipRect, "\u8DF3\u8FC7", "skip");
-  ctx.restore();
-}
-
 // minigame/src/music/song.ts
 var SONG_CHORDS = {
   F: { name: "F", pcs: [5, 9, 0], voicing: [53, 60, 65, 69] },
@@ -1069,47 +814,6 @@ function pickRepeatChordTone(chordName, stepIndex = 0) {
     if (chord.pcs.includes((midi % 12 + 12) % 12)) inOctave.push(midi);
   }
   return inOctave[(stepIndex % inOctave.length + inOctave.length) % inOctave.length];
-}
-var SONG_SKIP_THRESHOLD = 0.4;
-function buildSongReplay(score, hitIndices) {
-  const beatSec = 60 / score.bpm || REPLAY_BEAT_SEC;
-  const notes = [];
-  let prevBarHalf = "";
-  for (const spec of score.notes) {
-    const hit = hitIndices.has(spec.index);
-    const halfKey = `${spec.bar}:${spec.beatInBar < 2 ? 0 : 1}`;
-    const chord = halfKey !== prevBarHalf ? resolveChordVoicing(spec.chord).voicing : void 0;
-    prevBarHalf = halfKey;
-    const color = colorForSongNote(spec.solfege, spec.midi).hex;
-    notes.push({
-      timeSec: spec.beatOffset * beatSec,
-      durationSec: spec.beats * beatSec,
-      midi: spec.midi,
-      db: 0,
-      reverb: hit,
-      label: spec.solfege,
-      color,
-      hit,
-      rest: !hit,
-      chord
-    });
-  }
-  const last = score.notes[score.notes.length - 1];
-  const totalSec = last ? (last.beatOffset + last.beats) * beatSec : 0;
-  const totalNotes = score.notes.length;
-  const hitCount = score.notes.filter((n) => hitIndices.has(n.index)).length;
-  const skipRate = totalNotes > 0 ? (totalNotes - hitCount) / totalNotes : 0;
-  const highSkip = skipRate > SONG_SKIP_THRESHOLD;
-  return {
-    notes,
-    totalSec,
-    fadeInSec: 0,
-    title: highSkip ? "\u539F\u66F2\u56DE\u653E" : "\u4F60\u7684\u6F14\u594F",
-    subtitle: highSkip ? `\u4F60\u594F\u51FA\u4E86 ${hitCount}/${totalNotes} \u4E2A\u97F3` : void 0,
-    hitCount,
-    totalNotes,
-    skipRate
-  };
 }
 function songNoteGain(thickened, midi) {
   if (!thickened) return { melodyDb: 0, octaveDouble: null };
@@ -1417,6 +1121,259 @@ var ReplayScheduler = class {
     }
   }
 };
+
+// minigame/src/music/replay.ts
+var REPLAY_BPM = 100;
+var REPLAY_BEAT_SEC = 60 / REPLAY_BPM;
+var MAX_REPLAY_SEC = 30;
+var TRUNCATED_FADE_IN_SEC = 1.5;
+function buildRecordedReplay(records, options = {}) {
+  var _a, _b;
+  const title = (_a = options.title) != null ? _a : "\u4F60\u7684\u6F14\u594F";
+  const subtitle = options.subtitle;
+  if (records.length === 0) {
+    return { notes: [], bassEvents: [], totalSec: 0, fadeInSec: 0, title, subtitle };
+  }
+  const tailSec = Math.max(0.3, (_b = options.tailSec) != null ? _b : REPLAY_BEAT_SEC);
+  const sorted = [...records].sort((a, b) => a.timeSec - b.timeSec);
+  const firstSec = sorted[0].timeSec;
+  const lastSec = sorted[sorted.length - 1].timeSec;
+  const rawTotal = lastSec - firstSec + tailSec;
+  const truncated = rawTotal > MAX_REPLAY_SEC;
+  const windowStart = truncated ? lastSec + tailSec - MAX_REPLAY_SEC : firstSec;
+  const totalSec = truncated ? MAX_REPLAY_SEC : rawTotal;
+  const fadeInSec = truncated ? TRUNCATED_FADE_IN_SEC : Math.min(0.3, totalSec * 0.15);
+  const notes = [];
+  const bassEvents = [];
+  for (const rec of sorted) {
+    if (rec.timeSec < windowStart - 1e-6) continue;
+    const timeSec = Math.max(0, rec.timeSec - windowStart);
+    if (rec.accompaniment) {
+      bassEvents.push({
+        timeSec,
+        midi: rec.midi,
+        db: rec.db,
+        role: rec.midi < 60 ? "root" : "fifth",
+        chord: ""
+      });
+    } else {
+      notes.push({
+        timeSec,
+        durationSec: 0.3,
+        midi: rec.midi,
+        db: rec.db,
+        reverb: rec.reverb,
+        hit: true,
+        label: rec.label,
+        color: rec.color
+      });
+    }
+  }
+  return { notes, bassEvents, totalSec, fadeInSec, title, subtitle };
+}
+var SKIPPED_NOTE_STROKE = "#9AA3B5";
+var REPLAY_INK = "#171c44";
+var DEGREE_FALLBACK_HEX = {
+  0: ["#b23442", "#e45662", "#ff949c"],
+  // do (red)
+  2: ["#be601e", "#f29339", "#ffc076"],
+  // re (orange)
+  4: ["#c09a1c", "#f5cf42", "#ffe886"],
+  // mi (yellow)
+  5: ["#329456", "#5ac47e", "#98eab2"],
+  // fa (green)
+  7: ["#228b99", "#48c6d0", "#88ecf0"],
+  // sol (cyan)
+  9: ["#3b62c4", "#6c9cf2", "#a4c6ff"],
+  // la (blue)
+  11: ["#7a4aba", "#a676e2", "#d0aefc"]
+  // si (purple)
+};
+function fallbackDegreeColor(midi) {
+  var _a;
+  const pc = (Math.round(midi) % 12 + 12) % 12;
+  const entry = (_a = DEGREE_FALLBACK_HEX[pc]) != null ? _a : DEGREE_FALLBACK_HEX[0];
+  return midi < 65 ? entry[0] : midi >= 72 ? entry[2] : entry[1];
+}
+var REPLAY_UI = {
+  box: { x: 61, y: 8, w: 646, h: 190 },
+  ribbon: { x: 87, y: 52, w: 594, h: 62, radius: 14 },
+  playheadX: 172,
+  pxPerSec: 145,
+  buttonGap: 32,
+  replayBtn: { x: 208, y: 122, w: 160, h: 64 },
+  skipBtn: { x: 400, y: 122, w: 160, h: 64 },
+  replayBtnCentered: { x: 304, y: 122, w: 160, h: 64 }
+};
+function replayButtonRect(playing) {
+  return playing ? REPLAY_UI.replayBtn : REPLAY_UI.replayBtnCentered;
+}
+function skipButtonRect(playing) {
+  return playing ? REPLAY_UI.skipBtn : null;
+}
+function insideRect(x, y, r) {
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+function replayActionAt(x, y, playing) {
+  const skip = skipButtonRect(playing);
+  if (skip && insideRect(x, y, skip)) return "skip";
+  if (insideRect(x, y, replayButtonRect(playing))) return "replay";
+  return null;
+}
+function roundedRectPath(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+function drawLoopIcon(ctx, cx, cy) {
+  const r = 9;
+  ctx.save();
+  ctx.strokeStyle = REPLAY_INK;
+  ctx.fillStyle = REPLAY_INK;
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, -Math.PI * 0.65, Math.PI * 0.85, false);
+  ctx.stroke();
+  const tipX = cx + Math.cos(-Math.PI * 0.65) * r;
+  const tipY = cy + Math.sin(-Math.PI * 0.65) * r;
+  ctx.beginPath();
+  ctx.moveTo(tipX - 3, tipY - 5);
+  ctx.lineTo(tipX + 6, tipY - 1);
+  ctx.lineTo(tipX - 1, tipY + 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+function drawSkipIcon(ctx, cx, cy) {
+  ctx.save();
+  ctx.fillStyle = REPLAY_INK;
+  for (const dx of [-9, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx, cy - 8);
+    ctx.lineTo(cx + dx + 9, cy);
+    ctx.lineTo(cx + dx, cy + 8);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+function drawReplayButton(ctx, art, rect, label, kind) {
+  const primary = kind === "replay";
+  if (art) {
+    art.panel(ctx, rect.x, rect.y, rect.w, rect.h, primary ? "ui_btn_primary" : "ui_btn_secondary");
+  } else {
+    roundedRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 16);
+    ctx.fillStyle = primary ? "#ffe694" : "#e7eefc";
+    ctx.fill();
+    ctx.strokeStyle = "#2b3566";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  const cx = rect.x + rect.w / 2;
+  const cy = rect.y + rect.h / 2;
+  if (kind === "replay") drawLoopIcon(ctx, cx - 34, cy);
+  else drawSkipIcon(ctx, cx - 34, cy);
+  ctx.save();
+  ctx.font = "bold 28px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+  ctx.strokeText(label, cx + 16, cy);
+  ctx.fillStyle = REPLAY_INK;
+  ctx.fillText(label, cx + 16, cy);
+  ctx.restore();
+}
+function drawReplayOverlay(ctx, scheduler, meta, musicEnabled, art) {
+  var _a, _b;
+  const { box, ribbon, playheadX, pxPerSec } = REPLAY_UI;
+  ctx.save();
+  if (art) {
+    art.panel(ctx, box.x, box.y, box.w, box.h, "ui_panel");
+  } else {
+    roundedRectPath(ctx, box.x, box.y, box.w, box.h, 18);
+    ctx.fillStyle = "rgba(255, 252, 245, 0.94)";
+    ctx.fill();
+    ctx.strokeStyle = "#2b3566";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+  ctx.fillStyle = REPLAY_INK;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 24px sans-serif";
+  ctx.fillText(meta.title, box.x + 26, box.y + 24);
+  if (meta.subtitle || !musicEnabled) {
+    ctx.fillStyle = meta.subtitle ? "#4d5c88" : "#6c7694";
+    ctx.textAlign = "right";
+    ctx.font = "bold 20px sans-serif";
+    ctx.fillText((_a = meta.subtitle) != null ? _a : "\u97F3\u4E50\u5DF2\u5173\u95ED", box.x + box.w - 26, box.y + 24);
+  }
+  ctx.save();
+  roundedRectPath(ctx, ribbon.x, ribbon.y, ribbon.w, ribbon.h, ribbon.radius);
+  ctx.fillStyle = "rgba(186, 224, 255, 0.42)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(63, 108, 214, 0.35)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.clip();
+  ctx.strokeStyle = "rgba(63, 108, 214, 0.72)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(playheadX, ribbon.y + 4);
+  ctx.lineTo(playheadX, ribbon.y + ribbon.h - 4);
+  ctx.stroke();
+  const elapsed = scheduler.elapsedSec;
+  for (const note of scheduler.notes) {
+    const nx = playheadX + (note.timeSec - elapsed) * pxPerSec;
+    if (nx < ribbon.x - 24 || nx > ribbon.x + ribbon.w + 24) continue;
+    const norm = Math.max(0, Math.min(1, (note.midi - 60) / 24));
+    const ny = ribbon.y + ribbon.h - 14 - norm * (ribbon.h - 28);
+    const skipped = note.rest === true || note.hit === false;
+    const active = !skipped && Math.abs(note.timeSec - elapsed) < 0.14 && scheduler.playing;
+    const radius = active ? 11 : 7;
+    ctx.beginPath();
+    ctx.arc(nx, ny, radius, 0, Math.PI * 2);
+    if (skipped) {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = SKIPPED_NOTE_STROKE;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      continue;
+    }
+    ctx.globalAlpha = active ? 1 : 0.88;
+    ctx.fillStyle = (_b = note.color) != null ? _b : fallbackDegreeColor(note.midi);
+    ctx.fill();
+    if (active) {
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      if (note.label) {
+        ctx.fillStyle = REPLAY_INK;
+        ctx.font = "bold 17px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(note.label, nx, Math.max(ribbon.y + 12, ny - 16));
+      }
+    }
+  }
+  ctx.restore();
+  const replayRect = replayButtonRect(scheduler.playing);
+  drawReplayButton(ctx, art, replayRect, "\u91CD\u542C", "replay");
+  const skipRect = skipButtonRect(scheduler.playing);
+  if (skipRect) drawReplayButton(ctx, art, skipRect, "\u8DF3\u8FC7", "skip");
+  ctx.restore();
+}
 
 // minigame/src/music/ladder.ts
 var LADDER_LAYER_MERGE_Y = 12;
@@ -1739,6 +1696,7 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
   const clock = new BeatGridClock();
   const accompaniment = new LiveAccompaniment(player);
   const visuals = new CloudBeatVisuals();
+  const recorded = [];
   const tonicChord = (_e = (_d = score.bars[score.bars.length - 1]) == null ? void 0 : _d.chords[0]) != null ? _e : score.key;
   let tonicMidi = 65;
   try {
@@ -1750,6 +1708,21 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
     var _a2, _b2;
     return (_b2 = (_a2 = score.bars[barNum - 1]) == null ? void 0 : _a2.chords) != null ? _b2 : [tonicChord];
   };
+  const attachRecorder = () => {
+    player.setRecorder(
+      (note) => {
+        recorded.push(note);
+      },
+      (fromSec) => {
+        for (let i = recorded.length - 1; i >= 0; i--) {
+          if (recorded[i].accompaniment && recorded[i].timeSec >= fromSec - 1e-9) {
+            recorded.splice(i, 1);
+          }
+        }
+      }
+    );
+  };
+  attachRecorder();
   let progress = -1;
   let activeBar = null;
   let goalSounded = false;
@@ -1816,7 +1789,8 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
           progress,
           hit: [...hitIndices],
           flown: [...flownIndices],
-          skipped: [...skippedIndices]
+          skipped: [...skippedIndices],
+          recordedLen: recorded.length
         });
       }
     }
@@ -1826,6 +1800,7 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
     clock,
     accompaniment,
     visuals,
+    recorded,
     scheduler,
     popups,
     getProgress: () => progress,
@@ -2027,12 +2002,15 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
         for (const h of snap.hit) hitIndices.add(h);
         for (const f of snap.flown) flownIndices.add(f);
         for (const s of snap.skipped) skippedIndices.add(s);
+        if (recorded.length > snap.recordedLen) recorded.length = snap.recordedLen;
       } else {
         progress = -1;
+        recorded.length = 0;
       }
       clock.reset();
       accompaniment.reset();
       visuals.clear();
+      attachRecorder();
       player.stopAll();
     },
     cloudHighlight(obj) {
@@ -2077,9 +2055,18 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
     },
     onClear() {
       accompaniment.suspend();
-      builtReplay = buildSongReplay(score, getPlayedIndices());
+      player.setRecorder(null);
+      const playedCount = getPlayedIndices().size;
+      const totalNotes = score.notes.length;
+      builtReplay = buildRecordedReplay(recorded, {
+        title: "\u4F60\u7684\u6F14\u594F",
+        subtitle: `\u4F60\u594F\u51FA\u4E86 ${playedCount}/${totalNotes} \u4E2A\u97F3`
+      });
       if (isMusicEnabled()) {
-        scheduler.start(builtReplay.notes, builtReplay.totalSec);
+        scheduler.start(builtReplay.notes, builtReplay.totalSec, {
+          fadeInSec: builtReplay.fadeInSec,
+          bassEvents: builtReplay.bassEvents
+        });
       }
     },
     stepClear(elapsedMs) {

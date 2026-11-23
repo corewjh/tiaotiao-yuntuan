@@ -28,3 +28,9 @@
 - 接入 `minigame/src/side4/ladderPlay.ts`（401）与 `minigame/src/side4/songPlay.ts`（402）及 `cloudHighlight` 钩子。
 - 新增测试于 `tests/side4Ladder.test.ts` 与 `tests/side4Song.test.ts`：断言 `±150 ms` 边界（含 `150 ms` 命中 / `151 ms` 未命中）、`±3%` 呼吸缩放、高八度弱音（含超 C6 省略）、150 ms 白光闪烁、分数/星星/连击不变。
 - 验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（604 项全过）；主包 `3,431,458 B`（+258 B），`subpkg_side4` `279,879 B`。
+
+## 块 25：实录回放、文档与 Draft PR（完成）
+- `minigame/src/side4/songPlay.ts` 与 `ladderPlay.ts` 均切换为 `buildRecordedReplay` 实录回放：通过 `player.setRecorder` 记录本局实际排程发出的旋律与伴奏（精确时刻与音量，取消旧伴奏时同步裁除，不录「嗒」），结算时断开录制并原样重放最后 30 秒且加淡入（402 副标题保留「你奏出了 X/69 个音」）。移除已被取代的 `buildSongReplay` / `SONG_SKIP_THRESHOLD`。
+- 更新 `tests/side4Song.test.ts` 与 `tests/musicEngine.test.ts`：删除被取代的 2 条 M3.4/M3.4c 402 原谱空拍回放测试，新增实录回放（含 30 秒截断淡入、伴奏同步、不录「嗒」、回放期间不二次录制）测试。
+- 同步更新 `docs/GAME_RULES.md` §18、`docs/AUDIO.md` §5、`docs/ASSETS.md` §4.15 与 `docs/PROGRESS_M3.4e.md`。
+- 最终验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（604 项全过）；主包 `3,431,458 B`（相对 `3,431,200 B` 增量 `+258 B`，≤ 1 KB），`subpkg_side4` `279,322 B`，`levels.json` 与 `replay_m33b.json.gz` 零改动。

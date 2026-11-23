@@ -1,9 +1,6 @@
-// M3.4 §3–4: Generic authored-song helpers (pentatonic colors, chord voicings, avoidance pitch, song replay).
+// M3.4 / M3.4e: Generic authored-song helpers (pentatonic colors, chord voicings, avoidance pitch, thickening).
 // Zero runtime imports from core or side*.
 import { ACCENT_DB, OCTAVE_DOUBLE_DB } from "./theory.ts";
-import { REPLAY_BEAT_SEC } from "./replay.ts";
-import type { BuiltReplay } from "./replay.ts";
-import type { ReplayNote } from "./types.ts";
 
 export type SolfegeName = "do" | "re" | "mi" | "fa" | "sol" | "la" | "si";
 
@@ -163,65 +160,6 @@ export function pickRepeatChordTone(chordName: string, stepIndex = 0): number {
     if (chord.pcs.includes(((midi % 12) + 12) % 12)) inOctave.push(midi);
   }
   return inOctave[((stepIndex % inOctave.length) + inOctave.length) % inOctave.length];
-}
-
-export const SONG_SKIP_THRESHOLD = 0.4;
-
-export interface SongReplayResult extends BuiltReplay {
-  readonly hitCount: number;
-  readonly totalNotes: number;
-  readonly skipRate: number;
-}
-
-/**
- * Builds the 402 clear-screen replay strictly in original score durations at BPM 100:
- * - Hit / spring-flown notes: 0 dB + short reverb
- * - Skipped notes: silent rest (melody omitted, duration preserved, chord accompaniment plays normally)
- * - Skip rate > 40% -> title "原曲回放", subtitle "你奏出了 X/69 个音"
- * - Otherwise -> title "你的演奏"
- */
-export function buildSongReplay(score: Readonly<SongScoreData>, hitIndices: ReadonlySet<number>): SongReplayResult {
-  const beatSec = 60 / score.bpm || REPLAY_BEAT_SEC;
-  const notes: ReplayNote[] = [];
-  let prevBarHalf = "";
-
-  for (const spec of score.notes) {
-    const hit = hitIndices.has(spec.index);
-    const halfKey = `${spec.bar}:${spec.beatInBar < 2 ? 0 : 1}`;
-    const chord = halfKey !== prevBarHalf ? resolveChordVoicing(spec.chord).voicing : undefined;
-    prevBarHalf = halfKey;
-    const color = colorForSongNote(spec.solfege, spec.midi).hex;
-    notes.push({
-      timeSec: spec.beatOffset * beatSec,
-      durationSec: spec.beats * beatSec,
-      midi: spec.midi,
-      db: 0,
-      reverb: hit,
-      label: spec.solfege,
-      color,
-      hit,
-      rest: !hit,
-      chord,
-    });
-  }
-
-  const last = score.notes[score.notes.length - 1];
-  const totalSec = last ? (last.beatOffset + last.beats) * beatSec : 0;
-  const totalNotes = score.notes.length;
-  const hitCount = score.notes.filter(n => hitIndices.has(n.index)).length;
-  const skipRate = totalNotes > 0 ? (totalNotes - hitCount) / totalNotes : 0;
-  const highSkip = skipRate > SONG_SKIP_THRESHOLD;
-
-  return {
-    notes,
-    totalSec,
-    fadeInSec: 0,
-    title: highSkip ? "原曲回放" : "你的演奏",
-    subtitle: highSkip ? `你奏出了 ${hitCount}/${totalNotes} 个音` : undefined,
-    hitCount,
-    totalNotes,
-    skipRate,
-  };
 }
 
 /** Thickening helper for * bars in 402 (+3 dB + weak high octave). */

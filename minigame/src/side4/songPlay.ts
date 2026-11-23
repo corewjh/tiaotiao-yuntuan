@@ -5,12 +5,13 @@ import { MARKER, OBJECT, VIEW } from "../core/constants.ts";
 import type { StageObject, World, WorldMod } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
 import {
-  ACCOMP_DB, BeatGridClock, buildSongReplay, colorForSongNote, drawReplayOverlay,
+  ACCOMP_DB, BeatGridClock, buildRecordedReplay, colorForSongNote, drawReplayOverlay,
   handleAudioResume, LiveAccompaniment, nameToMidi, NEUTRAL_CLOUD_COLOR, pickAvoidanceChordTone,
   pickRepeatChordTone, replaceLandingJump, replayActionAt, ReplayScheduler, songNoteGain,
 } from "../music/index.ts";
 import type {
-  CloudMusicPlayer, MusicHost, ReplayPanelArt, SongNoteSpec, SongReplayResult, SongScoreData,
+  BuiltReplay, CloudMusicPlayer, MusicHost, ReplayPanelArt, ScheduledNoteRecord, SongNoteSpec,
+  SongScoreData,
 } from "../music/index.ts";
 import { CloudBeatVisuals, onBeatOctaveDouble } from "./beatVisuals.ts";
 import type { CloudSpriteArt } from "./beatVisuals.ts";
@@ -51,6 +52,7 @@ interface SongCheckpointSnapshot {
   readonly hit: readonly number[];
   readonly flown: readonly number[];
   readonly skipped: readonly number[];
+  readonly recordedLen: number;
 }
 
 export interface SongPlayController extends WorldMod {
@@ -58,6 +60,7 @@ export interface SongPlayController extends WorldMod {
   readonly clock: BeatGridClock;
   readonly accompaniment: LiveAccompaniment;
   readonly visuals: CloudBeatVisuals;
+  readonly recorded: readonly ScheduledNoteRecord[];
   readonly scheduler: ReplayScheduler;
   readonly popups: readonly SolfegePopup[];
   getProgress(): number;
@@ -66,7 +69,7 @@ export interface SongPlayController extends WorldMod {
   getPlayedIndices(): Set<number>;
   getSkippedIndices(): ReadonlySet<number>;
   isFlyoverActive(): boolean;
-  getBuiltReplay(): SongReplayResult | null;
+  getBuiltReplay(): BuiltReplay | null;
 }
 
 export function createSongPlayMod(
@@ -93,6 +96,7 @@ export function createSongPlayMod(
   const clock = new BeatGridClock();
   const accompaniment = new LiveAccompaniment(player);
   const visuals = new CloudBeatVisuals();
+  const recorded: ScheduledNoteRecord[] = [];
   const tonicChord = score.bars[score.bars.length - 1]?.chords[0] ?? score.key;
   let tonicMidi = 65;
   try {
@@ -104,6 +108,20 @@ export function createSongPlayMod(
   const barChordsFor = (barNum: number): readonly string[] =>
     score.bars[barNum - 1]?.chords ?? [tonicChord];
 
+  const attachRecorder = () => {
+    player.setRecorder(
+      note => { recorded.push(note); },
+      fromSec => {
+        for (let i = recorded.length - 1; i >= 0; i--) {
+          if (recorded[i].accompaniment && recorded[i].timeSec >= fromSec - 1e-9) {
+            recorded.splice(i, 1);
+          }
+        }
+      },
+    );
+  };
+  attachRecorder();
+
   let progress = -1;
   let activeBar: number | null = null;
   let goalSounded = false;
@@ -113,7 +131,7 @@ export function createSongPlayMod(
   const checkpointSnapshots = new Map<number, SongCheckpointSnapshot>();
   const popups: SolfegePopup[] = [];
   const scheduler = new ReplayScheduler(player);
-  let builtReplay: SongReplayResult | null = null;
+  let builtReplay: BuiltReplay | null = null;
   let repeatStep = 0;
   let nonMainStep = 0;
   let flyoverActive = false;
@@ -175,6 +193,7 @@ export function createSongPlayMod(
           hit: [...hitIndices],
           flown: [...flownIndices],
           skipped: [...skippedIndices],
+          recordedLen: recorded.length,
         });
       }
     }
@@ -185,6 +204,7 @@ export function createSongPlayMod(
     clock,
     accompaniment,
     visuals,
+    recorded,
     scheduler,
     popups,
     getProgress: () => progress,
@@ -415,12 +435,15 @@ export function createSongPlayMod(
         for (const h of snap.hit) hitIndices.add(h);
         for (const f of snap.flown) flownIndices.add(f);
         for (const s of snap.skipped) skippedIndices.add(s);
+        if (recorded.length > snap.recordedLen) recorded.length = snap.recordedLen;
       } else {
         progress = -1;
+        recorded.length = 0;
       }
       clock.reset();
       accompaniment.reset();
       visuals.clear();
+      attachRecorder();
       player.stopAll();
     },
 
@@ -472,9 +495,18 @@ export function createSongPlayMod(
 
     onClear() {
       accompaniment.suspend();
-      builtReplay = buildSongReplay(score, getPlayedIndices());
+      player.setRecorder(null);
+      const playedCount = getPlayedIndices().size;
+      const totalNotes = score.notes.length;
+      builtReplay = buildRecordedReplay(recorded, {
+        title: "你的演奏",
+        subtitle: `你奏出了 ${playedCount}/${totalNotes} 个音`,
+      });
       if (isMusicEnabled()) {
-        scheduler.start(builtReplay.notes, builtReplay.totalSec);
+        scheduler.start(builtReplay.notes, builtReplay.totalSec, {
+          fadeInSec: builtReplay.fadeInSec,
+          bassEvents: builtReplay.bassEvents,
+        });
       }
     },
 
