@@ -178,4 +178,7 @@
   - 伴奏音量逐轮渐强：第 0、1 轮根音 `-9 dB` / 五音 `-12 dB`；第 2、3 轮及收尾/终点根音 `-6 dB` / 五音 `-9 dB`（现场和弦伴奏与回放 2 拍低音伴奏同步渐强）。
 - 测试：更新 `tests/side4Song.test.ts` 的 150 ms 弹簧间隔断言；`tests/side4Ladder.test.ts` 新增块 19 专项测试（150 ms 同帧间隔、第 2/3 轮高八度叠加及超 C6 剔除、逐轮伴奏渐强）。
 - 验证：600/600 通过，typecheck / build / size 全过；主包 `3,431,200 B`（+3,248 B，本块 +0 B），`subpkg_side4` `265,618 B`。
-## 块 20：文档与更新 PR #38（待做）
+## 块 20：文档与更新 PR #38（已完成）
+- 同步更新 `docs/GAME_RULES.md` §18、`docs/AUDIO.md` §5、`docs/ASSETS.md` §4.15 与 `docs/PROGRESS_M3.4.md`。
+- 最终验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（600/600，回放快照 `tests/fixtures/replay_m33b.json.gz` 零改动，未提交 `project.config.json`）；M3.4 + M3.4b + M3.4c + M3.4d 合计主包 `3,431,200 B`（相对基线 `3,427,952 B` 净增 `+3,248 B` ≤ 5 KB，余 `1,872 B`），`subpkg_side4` `265,618 B`。
+- 已更新 Draft PR #38 描述（补充 M3.4d 全部改动、测试变动清单与最新包体统计），保持 draft 状态。
