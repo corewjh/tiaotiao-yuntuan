@@ -39,7 +39,8 @@ import { buildLevel401, buildLevel402, buildLevel403, verifyNoDoubleJumpRoute } 
 import { auditLevel } from "../tools/levels/star_reach.ts";
 import { canvasMock } from "./helpers/canvas.ts";
 
-Object.defineProperty(globalThis, "wx", { value: {}, configurable: true });
+const topWx: Record<string, unknown> = {};
+Object.defineProperty(globalThis, "wx", { value: topWx, configurable: true });
 const { drawSideHub, drawSideMenu, sideActionAt, visibleSideChapters } = await import("../minigame/src/scenes/side.ts");
 Reflect.deleteProperty(globalThis, "wx");
 
@@ -1456,5 +1457,138 @@ test("M3.4h Chunk 37: compact clear panel integrates above settlement card (no o
 
   mod.disposeBgm();
   player.dispose();
+  resetMusicBoxSessionSettings();
+});
+
+
+test("M3.5 Chunk 43: clear panel '设为 BGM' saves exact notes (<=104 & <=2KB), enables BGM, switches label to '已设为 BGM', and requires replace confirmation when BGM already exists", async () => {
+  resetMusicBoxSessionSettings();
+  const { CUSTOM_BGM_MAX_BYTES, deserializeCustomBgmNotes, serializeCustomBgm } = await import("../minigame/src/music/index.ts");
+
+  // 1. Overlong sequence (200 notes) truncates to tail 104 notes and stays <= 2 KB JSON
+  const seq200: MusicBoxRecordedNote[] = Array.from({ length: 200 }, (_, i) => ({
+    midi: MUSIC_BOX_PENTATONIC_MUSE[i % MUSIC_BOX_PENTATONIC_MUSE.length],
+    noteName: "C4",
+    octave: 4,
+    cloudKind: i % 5 === 1 ? "vanish" : i % 5 === 2 ? "spring" : "normal",
+    landTimeSec: i * 0.3,
+    startTimeSec: i * 0.3,
+    delayMs: 0,
+    heightUnits: i * 10,
+    short: i % 5 === 1,
+    onBeat: i % 3 === 0,
+  }));
+  const payload200 = serializeCustomBgm(seq200, 403, 1700000000000);
+  assert.equal(payload200.levelId, 403);
+  assert.equal(payload200.savedAt, 1700000000000);
+  assert.equal(payload200.notes.length, MUSIC_BOX_SONG_MAX_NOTES);
+  assert.ok(JSON.stringify({ enabled: true, ...payload200 }).length <= CUSTOM_BGM_MAX_BYTES);
+  const restored200 = deserializeCustomBgmNotes(payload200.notes);
+  assert.equal(restored200.length, MUSIC_BOX_SONG_MAX_NOTES);
+  for (let i = 0; i < MUSIC_BOX_SONG_MAX_NOTES; i++) {
+    const orig = seq200[200 - MUSIC_BOX_SONG_MAX_NOTES + i];
+    assert.equal(restored200[i].midi, orig.midi);
+    assert.equal(restored200[i].cloudKind, orig.cloudKind);
+    assert.equal(Boolean(restored200[i].onBeat), Boolean(orig.onBeat));
+  }
+  // Tight custom maxBytes cap further trims oldest notes to stay within limit
+  const tight = serializeCustomBgm(seq200, 401, 1700000000000, 220);
+  assert.ok(JSON.stringify({ enabled: true, ...tight }).length <= 220);
+
+  // 2. Clear panel integration: no saved BGM -> "设为 BGM" saves immediately & enables BGM; existing BGM -> "替换 BGM" confirms first
+  const storage = new Map<string, unknown>();
+  Object.assign(topWx, {
+    getStorageSync: (k: string) => storage.get(k),
+    setStorageSync: (k: string, v: unknown) => storage.set(k, structuredClone(v)),
+    createInnerAudioContext: () => ({ src: "", paused: true, volume: 1, play() {}, pause() {}, stop() {}, onEnded() {}, onError() {} }),
+  });
+  const { createAudio, CUSTOM_BGM_KEY } = await import("../minigame/src/platform/audio.ts");
+  try {
+    const audio = createAudio();
+    assert.equal(audio.hasCustomBgm, false);
+    assert.equal(audio.bgmEnabled, false);
+
+    const fake = createMusicBoxFakeHost();
+    const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+    await player.preload();
+
+    // Run 1 (no existing BGM): level 401
+    const world1 = createWorld(level401.rows);
+    const mod1 = createMusicBoxPlayMod(world1, level401, player, () => true, true, fake.host, {
+      hasCustomBgm: () => audio.hasCustomBgm,
+      onSaveCustomBgm: rec => audio.saveCustomBgm(rec),
+    });
+    const m401 = level401.side4 as MusicBoxLevelMeta;
+    fake.setTime(1.0);
+    mod1.onLand!(world1, world1.objects[m401.mainPathRows![0]]);
+    fake.setTime(1.0 + 4 * MUSIC_BOX_16TH_SEC + 0.01);
+    mod1.onLand!(world1, world1.objects[m401.mainPathRows![1]]);
+    mod1.onClear!(world1);
+
+    const labelsBefore: string[] = [];
+    mod1.drawClear!(canvasMock({ fillText: t => labelsBefore.push(String(t)) }), null);
+    assert.ok(labelsBefore.includes("设为 BGM"));
+
+    // Tap "设为 BGM"
+    assert.equal(mod1.touchClear!(MUSIC_BOX_CLEAR_UI.setBgmBtn.x + 20, MUSIC_BOX_CLEAR_UI.setBgmBtn.y + 20), true);
+    assert.equal(audio.hasCustomBgm, true);
+    assert.equal(audio.bgmEnabled, true, "saving BGM must automatically enable BGM switch");
+    const saved1 = storage.get(CUSTOM_BGM_KEY) as { enabled: boolean; levelId: number; notes: readonly [number, number, number][] };
+    assert.equal(saved1.enabled, true);
+    assert.equal(saved1.levelId, 401);
+    assert.deepEqual(saved1.notes.map(n => n[0]), mod1.recordedNotes.map(n => n.midi));
+
+    const labelsAfter: string[] = [];
+    mod1.drawClear!(canvasMock({ fillText: t => labelsAfter.push(String(t)) }), null);
+    assert.ok(labelsAfter.includes("已设为 BGM"));
+    assert.ok(labelsAfter.includes("已设为游戏 BGM"), "must show short confirmation notice");
+
+    // Run 2 (BGM already exists): button reads "替换 BGM", first tap shows "替换当前 BGM？" without overwriting
+    const world2 = createWorld(level402.rows);
+    const mod2 = createMusicBoxPlayMod(world2, level402, player, () => true, true, fake.host, {
+      hasCustomBgm: () => audio.hasCustomBgm,
+      onSaveCustomBgm: rec => audio.saveCustomBgm(rec),
+    });
+    const m402 = level402.side4 as MusicBoxLevelMeta;
+    fake.setTime(5.0);
+    mod2.onLand!(world2, world2.objects[m402.mainPathRows![0]]);
+    fake.setTime(5.5);
+    mod2.onLand!(world2, world2.objects[m402.sections!.vanishChainRows![0]]);
+    mod2.onClear!(world2);
+
+    const labelsRun2: string[] = [];
+    mod2.drawClear!(canvasMock({ fillText: t => labelsRun2.push(String(t)) }), null);
+    assert.ok(labelsRun2.includes("替换 BGM"));
+
+    // First tap opens confirmation, does NOT overwrite saved1 yet
+    assert.equal(mod2.touchClear!(MUSIC_BOX_CLEAR_UI.setBgmBtn.x + 20, MUSIC_BOX_CLEAR_UI.setBgmBtn.y + 20), true);
+    assert.equal(mod2.getClearUiSnapshot().confirmingReplace, true);
+    assert.equal((storage.get(CUSTOM_BGM_KEY) as { levelId: number }).levelId, 401);
+
+    const confirmLabels: string[] = [];
+    mod2.drawClear!(canvasMock({ fillText: t => confirmLabels.push(String(t)) }), null);
+    assert.ok(confirmLabels.includes("替换当前 BGM？"));
+
+    // Tap Cancel -> closes dialog, still level 401
+    assert.equal(mod2.touchClear!(MUSIC_BOX_CLEAR_UI.confirmNoBtn.x + 20, MUSIC_BOX_CLEAR_UI.confirmNoBtn.y + 20), true);
+    assert.equal(mod2.getClearUiSnapshot().confirmingReplace, false);
+    assert.equal((storage.get(CUSTOM_BGM_KEY) as { levelId: number }).levelId, 401);
+
+    // Tap "替换 BGM" again, then Confirm -> overwrites with level 402 & re-enables BGM
+    audio.toggleBgm();
+    assert.equal(audio.bgmEnabled, false);
+    mod2.touchClear!(MUSIC_BOX_CLEAR_UI.setBgmBtn.x + 20, MUSIC_BOX_CLEAR_UI.setBgmBtn.y + 20);
+    mod2.touchClear!(MUSIC_BOX_CLEAR_UI.confirmYesBtn.x + 20, MUSIC_BOX_CLEAR_UI.confirmYesBtn.y + 20);
+    assert.equal(mod2.getClearUiSnapshot().confirmingReplace, false);
+    assert.equal(mod2.getClearUiSnapshot().bgmSaved, true);
+    assert.equal(audio.bgmEnabled, true);
+    const saved2 = storage.get(CUSTOM_BGM_KEY) as { levelId: number; notes: readonly [number, number, number][] };
+    assert.equal(saved2.levelId, 402);
+    assert.deepEqual(saved2.notes.map(n => n[0]), mod2.recordedNotes.map(n => n.midi));
+
+    player.dispose();
+  } finally {
+    for (const k of Object.keys(topWx)) delete topWx[k];
+  }
   resetMusicBoxSessionSettings();
 });

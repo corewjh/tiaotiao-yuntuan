@@ -668,3 +668,74 @@ export function buildMusicBoxSong(
     melodyNoteCount: slice.length,
   };
 }
+
+
+/** M3.5 Chunk 43: max serialized byte size for customBgm storage record (~2 KB). TODO(verify) */
+export const CUSTOM_BGM_MAX_BYTES = 2048;
+
+export type CustomBgmTuple = readonly [number, 0 | 1 | 2, 0 | 1];
+
+export interface SerializedCustomBgm {
+  readonly levelId: number;
+  readonly savedAt: number;
+  readonly notes: readonly CustomBgmTuple[];
+}
+
+function encodeCloudKind(kind: MusicBoxCloudKind): 0 | 1 | 2 {
+  return kind === "vanish" ? 1 : kind === "spring" ? 2 : 0;
+}
+
+function decodeCloudKind(code: number): MusicBoxCloudKind {
+  return code === 1 ? "vanish" : code === 2 ? "spring" : "normal";
+}
+
+/**
+ * Serializes a run's recorded melody into a compact customBgm payload:
+ * keeps up to the last MUSIC_BOX_SONG_MAX_NOTES (104) notes and enforces JSON size <= CUSTOM_BGM_MAX_BYTES (2 KB).
+ * TODO(verify)
+ */
+export function serializeCustomBgm(
+  recorded: readonly MusicBoxRecordedNote[],
+  levelId: number,
+  savedAt = Date.now(),
+  maxBytes = CUSTOM_BGM_MAX_BYTES,
+): SerializedCustomBgm {
+  const sliced = recorded.length > MUSIC_BOX_SONG_MAX_NOTES
+    ? recorded.slice(recorded.length - MUSIC_BOX_SONG_MAX_NOTES)
+    : recorded;
+  const tuples: CustomBgmTuple[] = sliced.map(rec => [
+    Math.round(rec.midi),
+    encodeCloudKind(rec.cloudKind),
+    rec.onBeat ? 1 : 0,
+  ]);
+  while (tuples.length > 1 && JSON.stringify({ enabled: true, levelId, savedAt, notes: tuples }).length > maxBytes) {
+    tuples.shift();
+  }
+  return { levelId, savedAt, notes: tuples };
+}
+
+/** Reconstructs MusicBoxRecordedNote[] from a saved customBgm tuple array so buildMusicBoxSong can rebuild the 2-pass piece. */
+export function deserializeCustomBgmNotes(tuples: readonly CustomBgmTuple[]): MusicBoxRecordedNote[] {
+  const out: MusicBoxRecordedNote[] = [];
+  for (let i = 0; i < tuples.length; i++) {
+    const entry = tuples[i];
+    if (!Array.isArray(entry) || typeof entry[0] !== "number") continue;
+    const midi = Math.round(entry[0]);
+    const cloudKind = decodeCloudKind(entry[1]);
+    const onBeat = entry[2] === 1;
+    const desc = describeMusicBoxPitch(midi);
+    out.push({
+      midi,
+      noteName: desc.noteName,
+      octave: desc.octave,
+      cloudKind,
+      landTimeSec: i * MUSIC_BOX_EIGHTH_SEC,
+      startTimeSec: i * MUSIC_BOX_EIGHTH_SEC,
+      delayMs: 0,
+      heightUnits: 0,
+      short: cloudKind === "vanish",
+      onBeat,
+    });
+  }
+  return out;
+}

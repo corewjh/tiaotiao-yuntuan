@@ -354,7 +354,10 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     sideLevel = { ...selected, chapter };
     const character = selection.devCharacter ?? characters.character;
     world = createWorld(selected.rows, undefined, sideModule.bossClass?.(selected) ?? null, character, levelSession);
-    sideModule.attach?.(world, selected, { isMusicEnabled: () => audio.musicEnabled, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild });
+    sideModule.attach?.(world, selected, {
+      isMusicEnabled: () => audio.musicEnabled, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild,
+      hasCustomBgm: () => audio.hasCustomBgm, onSaveCustomBgm: record => audio.saveCustomBgm(record),
+    });
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;

@@ -6,6 +6,7 @@ import { sideChapter, sideStageIds } from "../core/sideChapters.ts";
 import type { SideChapter } from "../core/sideChapters.ts";
 import type { World } from "../core/types.ts";
 import type { WeatherOptions } from "../core/weather.ts";
+import type { CustomBgmRecord } from "./audio.ts";
 import { loadObservedSubpackage } from "./diagnostics.ts";
 import { platform } from "./wx.ts";
 
@@ -25,6 +26,8 @@ export interface SideAttachContext {
   readonly isMusicEnabled: () => boolean;
   readonly isSfxEnabled: () => boolean;
   readonly showDevTools?: boolean;
+  readonly hasCustomBgm?: () => boolean;
+  readonly onSaveCustomBgm?: (record: Omit<CustomBgmRecord, "enabled">) => void;
 }
 
 /** The shape every side gameplay module exports, bundled or shipped as `<root>/<script>`. */

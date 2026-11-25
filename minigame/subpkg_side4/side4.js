@@ -34,6 +34,7 @@ __export(index_exports, {
   CLOUD_SONG_TOAST_FADE_MS: () => CLOUD_SONG_TOAST_FADE_MS,
   CLOUD_SONG_TOAST_MS: () => CLOUD_SONG_TOAST_MS,
   CLOUD_SONG_TOAST_TEXT: () => CLOUD_SONG_TOAST_TEXT,
+  CUSTOM_BGM_MAX_BYTES: () => CUSTOM_BGM_MAX_BYTES,
   CloudMusicPlayer: () => CloudMusicPlayer,
   DEBUG_PANEL_UI: () => DEBUG_PANEL_UI,
   FALLBACK_POOL_SIZE: () => FALLBACK_POOL_SIZE,
@@ -90,6 +91,7 @@ __export(index_exports, {
   SAMPLE_DIR: () => SAMPLE_DIR,
   SAMPLE_MAX_MIDI: () => SAMPLE_MAX_MIDI,
   SAMPLE_MIN_MIDI: () => SAMPLE_MIN_MIDI,
+  SET_BGM_NOTICE_MS: () => SET_BGM_NOTICE_MS,
   assignMuseCloudDegrees: () => assignMuseCloudDegrees,
   attach: () => attach,
   bossClass: () => bossClass,
@@ -105,6 +107,7 @@ __export(index_exports, {
   dbToGain: () => dbToGain,
   debugSwitchOptionRect: () => debugSwitchOptionRect,
   describeMusicBoxPitch: () => describeMusicBoxPitch,
+  deserializeCustomBgmNotes: () => deserializeCustomBgmNotes,
   dismissToast: () => dismissToast,
   dispose: () => dispose,
   drawToast: () => drawToast,
@@ -128,6 +131,7 @@ __export(index_exports, {
   resolvePentatonicThird: () => resolvePentatonicThird,
   resolveSample: () => resolveSample,
   resolveSpringArpeggio: () => resolveSpringArpeggio,
+  serializeCustomBgm: () => serializeCustomBgm,
   showToast: () => showToast,
   stepToast: () => stepToast,
   version: () => version
@@ -1750,6 +1754,49 @@ function buildMusicBoxSong(recorded, options = {}) {
     melodyNoteCount: slice.length
   };
 }
+var CUSTOM_BGM_MAX_BYTES = 2048;
+function encodeCloudKind(kind) {
+  return kind === "vanish" ? 1 : kind === "spring" ? 2 : 0;
+}
+function decodeCloudKind(code) {
+  return code === 1 ? "vanish" : code === 2 ? "spring" : "normal";
+}
+function serializeCustomBgm(recorded, levelId, savedAt = Date.now(), maxBytes = CUSTOM_BGM_MAX_BYTES) {
+  const sliced = recorded.length > MUSIC_BOX_SONG_MAX_NOTES ? recorded.slice(recorded.length - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
+  const tuples = sliced.map((rec) => [
+    Math.round(rec.midi),
+    encodeCloudKind(rec.cloudKind),
+    rec.onBeat ? 1 : 0
+  ]);
+  while (tuples.length > 1 && JSON.stringify({ enabled: true, levelId, savedAt, notes: tuples }).length > maxBytes) {
+    tuples.shift();
+  }
+  return { levelId, savedAt, notes: tuples };
+}
+function deserializeCustomBgmNotes(tuples) {
+  const out = [];
+  for (let i = 0; i < tuples.length; i++) {
+    const entry = tuples[i];
+    if (!Array.isArray(entry) || typeof entry[0] !== "number") continue;
+    const midi = Math.round(entry[0]);
+    const cloudKind = decodeCloudKind(entry[1]);
+    const onBeat = entry[2] === 1;
+    const desc = describeMusicBoxPitch(midi);
+    out.push({
+      midi,
+      noteName: desc.noteName,
+      octave: desc.octave,
+      cloudKind,
+      landTimeSec: i * MUSIC_BOX_EIGHTH_SEC,
+      startTimeSec: i * MUSIC_BOX_EIGHTH_SEC,
+      delayMs: 0,
+      heightUnits: 0,
+      short: cloudKind === "vanish",
+      onBeat
+    });
+  }
+  return out;
+}
 
 // minigame/src/music/index.ts
 var MUSIC_ENGINE_VERSION = 1;
@@ -1787,6 +1834,7 @@ function createWxMusicHost() {
 }
 
 // minigame/src/side4/musicBoxClearUi.ts
+var SET_BGM_NOTICE_MS = 2e3;
 var MUSIC_BOX_CLEAR_UI = {
   box: { x: 61, y: 2, w: 646, h: 200 },
   pitchStrip: { x: 82, y: 12, w: 604, h: 100 },
@@ -1800,8 +1848,11 @@ var MUSIC_BOX_CLEAR_UI = {
   // A6 = 100% of available height, TODO(verify)
   playBar: { x: 194, y: 121, w: 382, h: 8 },
   progressRowY: 125,
-  replayBtn: { x: 174, y: 138, w: 192, h: 56 },
-  pauseBtn: { x: 402, y: 138, w: 192, h: 56 }
+  replayBtn: { x: 82, y: 138, w: 188, h: 56 },
+  pauseBtn: { x: 290, y: 138, w: 188, h: 56 },
+  setBgmBtn: { x: 498, y: 138, w: 188, h: 56 },
+  confirmYesBtn: { x: 176, y: 138, w: 184, h: 56 },
+  confirmNoBtn: { x: 408, y: 138, w: 184, h: 56 }
 };
 var REPLAY_INK = "#171c44";
 var INK_MUTED = "#4d5c88";
@@ -1924,7 +1975,8 @@ function drawPlayIcon(ctx, cx, cy) {
 }
 function drawStyledButton(ctx, art, rect, label, kind, dimmed = false) {
   var _a;
-  const primary = kind === "replay";
+  const primary = kind === "replay" || kind === "plainPrimary";
+  const hasIcon = kind === "replay" || kind === "pause" || kind === "resume";
   ctx.save();
   if (dimmed) ctx.globalAlpha *= 0.55;
   if (art) {
@@ -1940,11 +1992,13 @@ function drawStyledButton(ctx, art, rect, label, kind, dimmed = false) {
   const cx = rect.x + rect.w / 2;
   const cy = rect.y + rect.h / 2;
   const compact = label.length > 2;
-  const iconX = compact ? rect.x + 24 : cx - 34;
-  const textX = compact ? cx + 12 : cx + 16;
-  if (kind === "replay") drawLoopIcon(ctx, iconX, cy);
-  else if (kind === "pause") drawPauseIcon(ctx, iconX, cy);
-  else drawPlayIcon(ctx, iconX, cy);
+  const textX = hasIcon ? compact ? cx + 12 : cx + 16 : cx;
+  if (hasIcon) {
+    const iconX = compact ? rect.x + 24 : cx - 34;
+    if (kind === "replay") drawLoopIcon(ctx, iconX, cy);
+    else if (kind === "pause") drawPauseIcon(ctx, iconX, cy);
+    else drawPlayIcon(ctx, iconX, cy);
+  }
   ctx.font = compact ? "bold 22px sans-serif" : "bold 26px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -1957,7 +2011,18 @@ function drawStyledButton(ctx, art, rect, label, kind, dimmed = false) {
   ctx.restore();
 }
 var MusicBoxClearUi = class {
+  constructor() {
+    this.bgmSaved = false;
+    this.confirmingReplace = false;
+    this.noticeMs = 0;
+  }
   reset() {
+    this.bgmSaved = false;
+    this.confirmingReplace = false;
+    this.noticeMs = 0;
+  }
+  step(elapsedMs) {
+    if (this.noticeMs > 0) this.noticeMs = Math.max(0, this.noticeMs - Math.max(0, elapsedMs));
   }
   snapshot(song, scheduler) {
     const cursor = song ? resolveMusicBoxPlaybackCursor(song, scheduler.elapsedSec, scheduler.finished) : { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, inGap: false, inEnding: false };
@@ -1965,12 +2030,30 @@ var MusicBoxClearUi = class {
       playing: scheduler.playing,
       paused: scheduler.paused,
       finished: scheduler.finished,
+      bgmSaved: this.bgmSaved,
+      confirmingReplace: this.confirmingReplace,
+      noticeMs: this.noticeMs,
       cursor,
       box: MUSIC_BOX_CLEAR_UI.box
     };
   }
   touch(x, y, song, scheduler, actions) {
     if (!song) return false;
+    if (this.confirmingReplace) {
+      if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.confirmYesBtn)) {
+        this.confirmingReplace = false;
+        if (actions.saveAsBgm()) {
+          this.bgmSaved = true;
+          this.noticeMs = SET_BGM_NOTICE_MS;
+        }
+        return true;
+      }
+      if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.confirmNoBtn)) {
+        this.confirmingReplace = false;
+        return true;
+      }
+      return hitRect(x, y, MUSIC_BOX_CLEAR_UI.box);
+    }
     if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.replayBtn)) {
       actions.restartSong();
       return true;
@@ -1980,9 +2063,20 @@ var MusicBoxClearUi = class {
       else if (scheduler.paused) actions.resumeSong();
       return true;
     }
+    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.setBgmBtn)) {
+      if (!this.bgmSaved && song.melodyNoteCount > 0) {
+        if (actions.hasCustomBgm()) {
+          this.confirmingReplace = true;
+        } else if (actions.saveAsBgm()) {
+          this.bgmSaved = true;
+          this.noticeMs = SET_BGM_NOTICE_MS;
+        }
+      }
+      return true;
+    }
     return hitRect(x, y, MUSIC_BOX_CLEAR_UI.box);
   }
-  draw(ctx, art, song, scheduler, musicEnabled) {
+  draw(ctx, art, song, scheduler, musicEnabled, hasCustomBgm = false) {
     const { box, playBar, progressRowY } = MUSIC_BOX_CLEAR_UI;
     const snap = this.snapshot(song, scheduler);
     ctx.save();
@@ -1996,11 +2090,22 @@ var MusicBoxClearUi = class {
       ctx.lineWidth = 3;
       ctx.stroke();
     }
+    if (this.confirmingReplace) {
+      ctx.fillStyle = REPLAY_INK;
+      ctx.font = "bold 28px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("\u66FF\u6362\u5F53\u524D BGM\uFF1F", box.x + box.w / 2, box.y + 68);
+      drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmYesBtn, "\u786E\u8BA4\u66FF\u6362", "plainPrimary");
+      drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmNoBtn, "\u53D6\u6D88", "plainSecondary");
+      ctx.restore();
+      return;
+    }
     this.drawPitchStrip(ctx, song, snap.cursor);
     const totalCount = song.melodyNoteCount;
     const playedCount = snap.cursor.playedCount;
-    const passLabel = !musicEnabled ? "\u97F3\u4E50\u5DF2\u5173" : scheduler.paused ? snap.cursor.pass === 2 ? "\u5DF2\u6682\u505C \xB7 \u7B2C 2/2 \u904D" : "\u5DF2\u6682\u505C" : snap.cursor.pass === 2 ? "\u7B2C 2/2 \u904D" : "\u7B2C 1/2 \u904D";
-    ctx.fillStyle = snap.cursor.pass === 2 ? PINK_ACTIVE : INK_MUTED;
+    const passLabel = this.noticeMs > 0 ? "\u5DF2\u8BBE\u4E3A\u6E38\u620F BGM" : !musicEnabled ? "\u97F3\u4E50\u5DF2\u5173" : scheduler.paused ? snap.cursor.pass === 2 ? "\u5DF2\u6682\u505C \xB7 \u7B2C 2/2 \u904D" : "\u5DF2\u6682\u505C" : snap.cursor.pass === 2 ? "\u7B2C 2/2 \u904D" : "\u7B2C 1/2 \u904D";
+    ctx.fillStyle = this.noticeMs > 0 ? "#239d78" : snap.cursor.pass === 2 ? PINK_ACTIVE : INK_MUTED;
     ctx.font = "bold 17px sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
@@ -2021,14 +2126,7 @@ var MusicBoxClearUi = class {
       ctx.fillStyle = snap.cursor.pass === 2 ? PINK_ACTIVE : "#56CCF2";
       ctx.fill();
     }
-    drawStyledButton(
-      ctx,
-      art,
-      MUSIC_BOX_CLEAR_UI.replayBtn,
-      "\u91CD\u64AD",
-      "replay",
-      !musicEnabled
-    );
+    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.replayBtn, "\u91CD\u64AD", "replay", !musicEnabled);
     const pauseKind = scheduler.paused ? "resume" : "pause";
     const pauseLabel = scheduler.paused ? "\u7EE7\u7EED" : "\u6682\u505C";
     drawStyledButton(
@@ -2038,6 +2136,15 @@ var MusicBoxClearUi = class {
       pauseLabel,
       pauseKind,
       !musicEnabled || !scheduler.playing && !scheduler.paused
+    );
+    const bgmLabel = this.bgmSaved ? "\u5DF2\u8BBE\u4E3A BGM" : hasCustomBgm ? "\u66FF\u6362 BGM" : "\u8BBE\u4E3A BGM";
+    drawStyledButton(
+      ctx,
+      art,
+      MUSIC_BOX_CLEAR_UI.setBgmBtn,
+      bgmLabel,
+      "plainSecondary",
+      this.bgmSaved || song.melodyNoteCount === 0
     );
     ctx.restore();
   }
@@ -2478,7 +2585,7 @@ var sessionSettings = createDefaultMusicBoxSettings();
 function resetMusicBoxSessionSettings() {
   Object.assign(sessionSettings, createDefaultMusicBoxSettings());
 }
-function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTools = false, _host) {
+function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTools = false, _host, bgmHooks) {
   var _a, _b, _c;
   const meta = (_a = level.side4) != null ? _a : {};
   const fallbackBounds = extractLevelVerticalBounds(level.rows);
@@ -2833,6 +2940,7 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
       }
     },
     stepClear(elapsedMs) {
+      clearUi.step(elapsedMs);
       if (!isMusicEnabled()) {
         if (scheduler.playing || scheduler.paused) scheduler.stop();
         return;
@@ -2840,8 +2948,16 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
       scheduler.step(elapsedMs);
     },
     drawClear(ctx, art) {
+      var _a2;
       if (!builtSong) return;
-      clearUi.draw(ctx, art, builtSong, scheduler, isMusicEnabled());
+      clearUi.draw(
+        ctx,
+        art,
+        builtSong,
+        scheduler,
+        isMusicEnabled(),
+        Boolean((_a2 = bgmHooks == null ? void 0 : bgmHooks.hasCustomBgm) == null ? void 0 : _a2.call(bgmHooks))
+      );
     },
     touchClear(x, y) {
       if (!builtSong) return false;
@@ -2854,6 +2970,15 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
         },
         resumeSong: () => {
           if (isMusicEnabled()) scheduler.resume();
+        },
+        hasCustomBgm: () => {
+          var _a2;
+          return Boolean((_a2 = bgmHooks == null ? void 0 : bgmHooks.hasCustomBgm) == null ? void 0 : _a2.call(bgmHooks));
+        },
+        saveAsBgm: () => {
+          if (recordedNotes.length === 0 || !(bgmHooks == null ? void 0 : bgmHooks.onSaveCustomBgm)) return false;
+          bgmHooks.onSaveCustomBgm(serializeCustomBgm(recordedNotes, level.id));
+          return true;
         }
       });
     },
@@ -2945,7 +3070,8 @@ function attach(world, level, context, host) {
     player,
     () => musicEnabledFn(),
     Boolean(context == null ? void 0 : context.showDevTools),
-    activeHost
+    activeHost,
+    { hasCustomBgm: context == null ? void 0 : context.hasCustomBgm, onSaveCustomBgm: context == null ? void 0 : context.onSaveCustomBgm }
   );
 }
 function dispose() {

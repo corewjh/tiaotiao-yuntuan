@@ -8,7 +8,7 @@ import {
   BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildMusicBoxSong, buildRecordedReplay, CLICK_DB,
   CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CloudMusicPlayer, cMajorSolfege, colorForMusicBoxRow,
   colorForSongNote, computeMusicBoxSnap, createDefaultMusicBoxSettings, createWxMusicHost,
-  dbToGain, describeMusicBoxPitch, FALLBACK_POOL_SIZE, GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC,
+  CUSTOM_BGM_MAX_BYTES, dbToGain, describeMusicBoxPitch, deserializeCustomBgmNotes, FALLBACK_POOL_SIZE, GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC,
   handleAudioResume, hashRowToPentatonicDegree, isMusicBoxOnBeat, isPentatonicInRange,
   isPentatonicPc, MAX_DEFER_SLOTS, midiToName, MUSE_DEGREE_COLORS, MUSE_MAX_MIDI_A6,
   MUSE_MAX_MIDI_C6, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_16TH_SEC, MUSIC_BOX_32ND_SEC, MUSIC_BOX_BANDS,
@@ -25,10 +25,12 @@ import {
   museColorForDegree, museColorForMidi, nameToMidi, NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB,
   PENTATONIC_PCS, replaceLandingJump, ReplayScheduler, resolveMusicBoxPitch, resolveMusicBoxRepeat,
   resolvePentatonicThird, resolveSample, resolveSpringArpeggio, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI,
+  serializeCustomBgm,
 } from "../music/index.ts";
 import type { MusicHost } from "../music/index.ts";
 import {
   MUSIC_BOX_CLEAR_UI, MusicBoxClearUi, pitchBarHeightPx, resolveMusicBoxPlaybackCursor,
+  SET_BGM_NOTICE_MS,
 } from "./musicBoxClearUi.ts";
 import { DEBUG_PANEL_UI, debugSwitchOptionRect, MusicBoxDebugPanel } from "./musicBoxPanel.ts";
 import {
@@ -48,7 +50,8 @@ export {
   CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CLOUD_SONG_TOAST_FADE_MS, CLOUD_SONG_TOAST_MS,
   CLOUD_SONG_TOAST_TEXT, CloudMusicPlayer, cMajorSolfege, colorForMusicBoxRow, colorForSongNote,
   computeMusicBoxSnap, createDefaultMusicBoxSettings, createMusicBoxPlayMod, createWxMusicHost,
-  dbToGain, DEBUG_PANEL_UI, debugSwitchOptionRect, describeMusicBoxPitch, dismissToast, drawToast,
+  CUSTOM_BGM_MAX_BYTES, dbToGain, DEBUG_PANEL_UI, debugSwitchOptionRect, describeMusicBoxPitch,
+  deserializeCustomBgmNotes, dismissToast, drawToast,
   extractLevelVerticalBounds, FALLBACK_POOL_SIZE, getToastRemainingMs, GRID_SNAP_TOLERANCE_SEC,
   HALF_BEAT_SEC, handleAudioResume, hashRowToPentatonicDegree, isMusicBoxOnBeat,
   isPentatonicInRange, isPentatonicPc, MAX_DEFER_SLOTS, midiToName, MUSE_DEGREE_COLORS,
@@ -67,7 +70,7 @@ export {
   OCTAVE_DOUBLE_DB, PENTATONIC_PCS, pitchBarHeightPx, replaceLandingJump, ReplayScheduler,
   resetMusicBoxSessionSettings, resolveMusicBoxPitch, resolveMusicBoxPlaybackCursor,
   resolveMusicBoxRepeat, resolvePentatonicThird, resolveSample, resolveSpringArpeggio,
-  SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, showToast, stepToast,
+  SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, serializeCustomBgm, SET_BGM_NOTICE_MS, showToast, stepToast,
 };
 
 let sharedPlayer: CloudMusicPlayer | null = null;
@@ -103,6 +106,7 @@ export function attach(
   player.setDronePad(false);
   world.sideMod = createMusicBoxPlayMod(
     world, level, player, () => musicEnabledFn(), Boolean(context?.showDevTools), activeHost,
+    { hasCustomBgm: context?.hasCustomBgm, onSaveCustomBgm: context?.onSaveCustomBgm },
   );
 }
 

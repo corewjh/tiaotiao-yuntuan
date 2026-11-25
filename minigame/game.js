@@ -10768,7 +10768,13 @@
       sideLevel = { ...selected, chapter };
       const character = (_b6 = selection.devCharacter) != null ? _b6 : characters.character;
       world = createWorld(selected.rows, void 0, (_d = (_c = sideModule.bossClass) == null ? void 0 : _c.call(sideModule, selected)) != null ? _d : null, character, levelSession);
-      (_e = sideModule.attach) == null ? void 0 : _e.call(sideModule, world, selected, { isMusicEnabled: () => audio.musicEnabled, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild });
+      (_e = sideModule.attach) == null ? void 0 : _e.call(sideModule, world, selected, {
+        isMusicEnabled: () => audio.musicEnabled,
+        isSfxEnabled: () => audio.sfxEnabled,
+        showDevTools: devBuild,
+        hasCustomBgm: () => audio.hasCustomBgm,
+        onSaveCustomBgm: (record) => audio.saveCustomBgm(record)
+      });
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;

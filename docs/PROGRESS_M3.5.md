@@ -42,3 +42,11 @@
 - **三关统一玩法与存档**：三关均运行 M3.4g/h 音乐盒引擎与紧凑结算面板，开发版/体验版全部直接开放；`restoreSideProgress(..., 4)` 在无 `side4Rev: 2` 标记时清除旧 401/402 成绩，保存新成绩时写入同一 `sideProgress.v1` 键（不新增存档键）。
 - **验证**：`npm run build`、`npm run typecheck`、`npm test`（598/598）、`npm run size` 全过。
   - 主包：`2,666,534 B`（`minigame/game.js`: `656,522 B` → **`656,821 B`**，块 42 主包新增 `+299 B`，累计 `5,291 B / 8,192 B`）；`subpkg_side4`：`355,993 B` → **`226,852 B`**（−129,141 B）。
+
+## 块 43：结算面板「设为 BGM」（已完成）
+- **按钮与二次确认（全在 `subpkg_side4`）**：`minigame/src/side4/musicBoxClearUi.ts` 在成曲面板底部并排放置三枚统一风格按钮（「重播」「暂停 / 继续」「设为 BGM」`ui_btn_secondary`），不遮挡结算卡。无存档时显示「设为 BGM」，点击直接保存并自动开启 BGM 开关、按钮变为「已设为 BGM」并在进度行弹出 2 秒短提示「已设为游戏 BGM」（`SET_BGM_NOTICE_MS = 2000`, `TODO(verify)`）；已有存档时显示「替换 BGM」，首次点击弹出面板内二次确认「替换当前 BGM？」（确认替换 / 取消）。
+- **紧凑序列化与上限**：`minigame/src/music/musicBox.ts` 新增 `serializeCustomBgm` 与 `deserializeCustomBgmNotes`（三元组 `[midi, kind, onBeat]` + `levelId` + `savedAt`，截取末 `104` 音并强校验 JSON `≤ 2048 B`，`CUSTOM_BGM_MAX_BYTES = 2048`, `TODO(verify)`），复用块 41 的 `customBgm` 键（不新增额外存档键）。
+- **主包最小桥接**：`minigame/src/platform/side.ts` 与 `index.ts` 仅透传 `hasCustomBgm` / `onSaveCustomBgm` 回调。
+- **测试**：在 `tests/side4MusicBox.test.ts` 新增块 43 断言（录制序列还原一致、200 音截取末 104 音且 `≤ 2 KB`、紧上限再裁剪、首次保存自动开 BGM 开关、已有 BGM 时取消不覆盖、确认后覆盖并重开 BGM 开关）。
+- **验证**：`npm test`（599/599）、`npm run typecheck`、`npm run build`、`npm run size` 全过。
+  - 主包：`2,666,678 B`（`minigame/game.js`: `656,821 B` → **`656,965 B`**，块 43 主包新增 **`+144 B`**，累计 `5,435 B / 8,192 B`）；`subpkg_side4` `231,799 B`。

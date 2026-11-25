@@ -18,12 +18,12 @@ import {
   MUSIC_BOX_VANISH_FADE_SEC, MUSIC_BOX_VANISH_ONBEAT_FADE_SEC, museColorForDegree,
   NEUTRAL_CLOUD_COLOR, recordPlayDrop, replaceLandingJump, ReplayScheduler, resolveMusicBoxPitch,
   resolveMusicBoxProgress, resolveMusicBoxRepeat, resolveMusicBoxSegment, resolvePentatonicThird,
-  resolveSpringArpeggio,
+  resolveSpringArpeggio, serializeCustomBgm,
 } from "../music/index.ts";
 import type {
   BuiltMusicBoxSong, CloudMusicPlayer, MusicBoxBgmMode, MusicBoxCloudKind,
   MusicBoxIvBassMode, MusicBoxOctaveCap, MusicBoxPitchMode, MusicBoxRecordedNote, MusicBoxSettings,
-  MusicBoxSnapMode, MusicHost, PlayDropCounts, PlayNoteOptions, ReplayPanelArt,
+  MusicBoxSnapMode, MusicHost, PlayDropCounts, PlayNoteOptions, ReplayPanelArt, SerializedCustomBgm,
 } from "../music/index.ts";
 import { MusicBoxClearUi } from "./musicBoxClearUi.ts";
 import type { MusicBoxClearUiSnapshot } from "./musicBoxClearUi.ts";
@@ -113,6 +113,11 @@ export function resetMusicBoxSessionSettings() {
   Object.assign(sessionSettings, createDefaultMusicBoxSettings());
 }
 
+export interface MusicBoxBgmHooks {
+  readonly hasCustomBgm?: () => boolean;
+  readonly onSaveCustomBgm?: (record: SerializedCustomBgm) => void;
+}
+
 export function createMusicBoxPlayMod(
   world: World,
   level: SideLevel,
@@ -120,6 +125,7 @@ export function createMusicBoxPlayMod(
   isMusicEnabled: () => boolean,
   showDevTools = false,
   _host?: MusicHost,
+  bgmHooks?: MusicBoxBgmHooks,
 ): MusicBoxPlayController {
   const meta = (level.side4 ?? {}) as MusicBoxLevelMeta;
   const fallbackBounds = extractLevelVerticalBounds(level.rows);
@@ -527,6 +533,7 @@ export function createMusicBoxPlayMod(
     },
 
     stepClear(elapsedMs: number) {
+      clearUi.step(elapsedMs);
       if (!isMusicEnabled()) {
         if (scheduler.playing || scheduler.paused) scheduler.stop();
         return;
@@ -536,7 +543,14 @@ export function createMusicBoxPlayMod(
 
     drawClear(ctx: CanvasRenderingContext2D, art: unknown) {
       if (!builtSong) return;
-      clearUi.draw(ctx, art as ReplayPanelArt | undefined, builtSong, scheduler, isMusicEnabled());
+      clearUi.draw(
+        ctx,
+        art as ReplayPanelArt | undefined,
+        builtSong,
+        scheduler,
+        isMusicEnabled(),
+        Boolean(bgmHooks?.hasCustomBgm?.()),
+      );
     },
 
     touchClear(x: number, y: number): boolean {
@@ -550,6 +564,12 @@ export function createMusicBoxPlayMod(
         },
         resumeSong: () => {
           if (isMusicEnabled()) scheduler.resume();
+        },
+        hasCustomBgm: () => Boolean(bgmHooks?.hasCustomBgm?.()),
+        saveAsBgm: () => {
+          if (recordedNotes.length === 0 || !bgmHooks?.onSaveCustomBgm) return false;
+          bgmHooks.onSaveCustomBgm(serializeCustomBgm(recordedNotes, level.id));
+          return true;
         },
       });
     },
