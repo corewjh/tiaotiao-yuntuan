@@ -3,7 +3,7 @@
 // 116 BPM 16th-note snap, dotted-8th DelayNode + multi-tap reverb, C3 tonic drone (-18 dB),
 // per-layer C3 root pluck (-15 dB short), <= 40 ms on-beat reward (+3 dB + upper pentatonic 3rd -6 dB),
 // vanish short+click, spring 4-note arpeggio tracking bounce height, same-cloud anti-noise, and muted BGM default.
-import { MARKER, OBJECT, VIEW } from "../core/constants.ts";
+import { MARKER, OBJECT, VANISH_TICKS, VIEW } from "../core/constants.ts";
 import type { StageObject, World, WorldMod } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
 import {
@@ -479,15 +479,10 @@ export function createMusicBoxPlayMod(
         if (settings.pitchMode !== "M") return false;
         const deg = cloudDegrees.get(rowIndex) ?? 0;
         const visual = museColorForDegree(deg);
+        const frame = obj.vanish ? `plat_vanish_${VANISH_TICKS - obj.vanish}` : "plat_vanish";
         ctx.save();
         ctx.globalAlpha = obj.vanish > 0 ? 0.35 : 0.72;
-        spriteArt.sprite(ctx, "plat_normal", x, y, undefined, undefined, visual.rgb);
-        // Preserve dashed fragile appearance on top of the Muse tint
-        ctx.strokeStyle = visual.hex;
-        ctx.lineWidth = 3;
-        ctx.setLineDash?.([8, 6]);
-        ctx.strokeRect(x - 66, y + 2, 132, 46);
-        ctx.setLineDash?.([]);
+        spriteArt.sprite(ctx, frame, x, y, undefined, undefined, visual.rgb);
         ctx.restore();
         return true;
       }

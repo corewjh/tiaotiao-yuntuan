@@ -2544,6 +2544,7 @@ var OBJECT_BOX_PIXELS = {
   [OBJECT.thinCloud]: CLOUD_BOX_PIXELS,
   [OBJECT.flipCloud]: CLOUD_BOX_PIXELS
 };
+var VANISH_TICKS = 49;
 var INVINCIBLE_TICKS = 160;
 var HURT_RUN = RUN / 2;
 var MEDAL_LOSS = 10;
@@ -4162,27 +4163,23 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
       });
     },
     drawCloud(ctx, art, obj, x, y) {
-      var _a2, _b2, _c2, _d, _e;
+      var _a2, _b2, _c2;
       const spriteArt = art;
       const rowIndex = (_a2 = objectToRowIndex.get(obj)) != null ? _a2 : 0;
       if (obj.type === OBJECT.vanish) {
         if (settings.pitchMode !== "M") return false;
         const deg = (_b2 = cloudDegrees.get(rowIndex)) != null ? _b2 : 0;
         const visual = museColorForDegree(deg);
+        const frame = obj.vanish ? `plat_vanish_${VANISH_TICKS - obj.vanish}` : "plat_vanish";
         ctx.save();
         ctx.globalAlpha = obj.vanish > 0 ? 0.35 : 0.72;
-        spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, visual.rgb);
-        ctx.strokeStyle = visual.hex;
-        ctx.lineWidth = 3;
-        (_c2 = ctx.setLineDash) == null ? void 0 : _c2.call(ctx, [8, 6]);
-        ctx.strokeRect(x - 66, y + 2, 132, 46);
-        (_d = ctx.setLineDash) == null ? void 0 : _d.call(ctx, []);
+        spriteArt.sprite(ctx, frame, x, y, void 0, void 0, visual.rgb);
         ctx.restore();
         return true;
       }
       if (obj.type !== OBJECT.platform) return false;
       if (settings.pitchMode === "M") {
-        const deg = (_e = cloudDegrees.get(rowIndex)) != null ? _e : 0;
+        const deg = (_c2 = cloudDegrees.get(rowIndex)) != null ? _c2 : 0;
         const visual = museColorForDegree(deg);
         spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, visual.rgb);
         return true;

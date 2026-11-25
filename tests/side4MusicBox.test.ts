@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { CHARACTER, MARKER, OBJECT } from "../minigame/src/core/constants.ts";
+import { CHARACTER, MARKER, OBJECT, VANISH_TICKS } from "../minigame/src/core/constants.ts";
 import { isEnemy } from "../minigame/src/core/objects.ts";
 import {
   isDevOnlySideStage, nextSideLevel, recordSideClear, restoreSideProgress, visibleSideStageIds,
@@ -1070,18 +1070,39 @@ test("M3.4g Chunk 33: Muse Mode M assigns distinct adjacent colors, covers octav
   assert.ok(fake.voices.some(v => v.midi === expectedMidi2 && Math.abs(v.gain - 1) < 1e-5));
   assert.ok(fake.voices.some(v => v.midi === MUSIC_BOX_LAYER_ROOT_MIDI));
 
-  // Vanishing cloud draws with its Muse color + dashed outline in Mode M
-  const vanishObj = world.objects[meta403.sections!.vanishChainRows![0]];
+  // M3.4h Chunk 38: Vanishing cloud uses plat_vanish / plat_vanish_N frames with Muse tint, never strokeRect or setLineDash
+  const vanishRowIdx = meta403.sections!.vanishChainRows![0];
+  const vanishObj = world.objects[vanishRowIdx];
   let dashedCalls = 0;
-  const vanishTints: unknown[] = [];
-  const drewVanish = mod.drawCloud!(
-    canvasMock({ setLineDash(d) { if (Array.from(d).length > 0) dashedCalls++; } }),
-    { sprite: (_c: unknown, _k: string, _x: number, _y: number, _w: unknown, _h: unknown, eff: unknown) => vanishTints.push(eff) },
-    vanishObj, 120, 200,
-  );
+  let strokeRectCalls = 0;
+  const vanishDrawn: { key: string; eff: unknown }[] = [];
+  const drawSpyCtx = canvasMock({
+    setLineDash() { dashedCalls++; },
+    strokeRect() { strokeRectCalls++; },
+  });
+  const drawSpyArt = {
+    sprite: (_c: unknown, k: string, _x: number, _y: number, _w: unknown, _h: unknown, eff: unknown) => {
+      vanishDrawn.push({ key: k, eff });
+    },
+  };
+
+  vanishObj.vanish = 0;
+  const drewVanish = mod.drawCloud!(drawSpyCtx, drawSpyArt, vanishObj, 120, 200);
   assert.equal(drewVanish, true);
-  assert.ok(dashedCalls >= 1, "vanishing cloud must keep dashed outline in Mode M");
-  assert.deepEqual(vanishTints, [museColorForDegree(mod.cloudDegrees.get(meta403.sections!.vanishChainRows![0])!).rgb]);
+  vanishObj.vanish = VANISH_TICKS - 1;
+  mod.drawCloud!(drawSpyCtx, drawSpyArt, vanishObj, 120, 200);
+  vanishObj.vanish = VANISH_TICKS - 2;
+  mod.drawCloud!(drawSpyCtx, drawSpyArt, vanishObj, 120, 200);
+  vanishObj.vanish = 0;
+
+  assert.equal(dashedCalls, 0, "403 drawCloud must not call setLineDash");
+  assert.equal(strokeRectCalls, 0, "403 drawCloud must not call strokeRect");
+  const expectedVanishRgb = museColorForDegree(mod.cloudDegrees.get(vanishRowIdx)!).rgb;
+  assert.deepEqual(vanishDrawn, [
+    { key: "plat_vanish", eff: expectedVanishRgb },
+    { key: "plat_vanish_1", eff: expectedVanishRgb },
+    { key: "plat_vanish_2", eff: expectedVanishRgb },
+  ]);
 
   // Spring arpeggio crossing octave boundary lands last note in apex octave
   const crossArp = resolveSpringArpeggio(60, "A6", 5); // starts C4 (oct 4), apex in oct 5 -> reaches >= C5 (72)
