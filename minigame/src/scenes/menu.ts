@@ -18,7 +18,7 @@ import { resultEntrance, resultLayout } from "./resultCelebration.ts";
 import { clamp01, DEFAULT_FX_VIEW, drawCloudCurtain, easeOutBack } from "../render/celebration.ts";
 import type { FxViewport } from "../render/celebration.ts";
 import { soundSettingsActionAt } from "./soundSettings.ts";
-import type { SoundAction } from "./soundSettings.ts";
+import type { SoundAction, SoundSettingsOptions } from "./soundSettings.ts";
 import { PAUSE_TOUCH_SCALE } from "./endlessHud.ts";
 import { drawWalletCapsule, WALLET_CAPSULE } from "./walletCapsule.ts";
 import type { WalletCapsule } from "./walletCapsule.ts";
@@ -146,7 +146,7 @@ function sensitivityAt(x: number, y: number, rowY: number) {
 
 export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubbles, controlPanel: boolean,
                          canRetryLoad = false, clear: ClearMenu | null = null,
-                         scheme: ControlScheme = "drag", endless = false, soundPanel = false,
+                         scheme: ControlScheme = "drag", endless = false, soundPanel: boolean | SoundSettingsOptions = false,
                          canLeaveLoad = false, sideError = false): Action | undefined {
   if (scene === "clear" && clear) {
     const { settlement } = clear;
@@ -154,7 +154,7 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
       : shownCrowns(settlement) < settlement.crowns)) return "skipSettlement";
   }
   if (scene === "title") {
-    if (soundPanel) return soundSettingsActionAt(x, y);
+    if (soundPanel) return soundSettingsActionAt(x, y, typeof soundPanel === "object" ? soundPanel : undefined);
     if (controlPanel) {
       if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
       const sensitivity = scheme === "drag" ? sensitivityAt(x, y, TITLE_SENSITIVITY_Y) : undefined;

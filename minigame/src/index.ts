@@ -21,7 +21,7 @@ import { createEndlessWorld, createWorld, isWorldFrozen } from "./core/world.ts"
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio } from "./platform/audio.ts";
-import { loadSideLevels, loadSideModule } from "./platform/side.ts";
+import { ensureSide4Module, getLoadedSide4, loadSideLevels, loadSideModule } from "./platform/side.ts";
 import type { SideLevel } from "./platform/side.ts";
 import { loadStoryImage, playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
 import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadDragSensitivity, loadEndlessBest, loadProgress,
@@ -591,11 +591,18 @@ function choose(action: Action) {
     audio.play("ui_back");
     return;
   }
-  if (action === "toggleMusic" || action === "toggleSfx") {
+  if (action === "toggleMusic" || action === "toggleSfx" || action === "toggleBgm" || action === "enterCloudSong") {
     if (action === "toggleMusic") {
+      const wasOff = !audio.musicEnabled;
       audio.toggleMusic();
-      if (!audio.musicEnabled) world?.sideMod?.onAudioStop?.();
-    } else audio.toggleSfx();
+      if (wasOff && audio.musicEnabled && devBuild) {
+        soundPanel = false; scene = "select"; sideHub = false; sideMenu = 4; sideNotice = null;
+        void ensureSide4Module().then(mod => { if (sideMenu === 4) mod?.showToast?.(); });
+      } else if (!audio.musicEnabled) world?.sideMod?.onAudioStop?.();
+    } else if (action === "enterCloudSong" && devBuild) {
+      soundPanel = false; scene = "select"; sideHub = false; sideMenu = 4; sideNotice = null;
+    } else if (action === "toggleBgm") audio.toggleBgm();
+    else audio.toggleSfx();
     audio.play("ui_tap");
     return;
   }
@@ -716,7 +723,8 @@ function touchSide(x: number, y: number, chapter: SideChapter) {
   sideNotice = null;
   if (action === "back") {
     sideMenu = null;
-    sideHub = true;
+    if (chapter === 4) scene = "title";
+    else sideHub = true;
     art.releaseSide(chapter);
   } else if (action === "buy") {
     const purchase = buySide(chapter, purchaseWallet(), unlocked);
@@ -838,6 +846,7 @@ platform.onTouchStart(({ changedTouches }) => {
     }
     if (active === "select") {
       if (sideMenu) {
+        if (sideMenu === 4) getLoadedSide4()?.dismissToast?.();
         touchSide(x / screen.scale, y / screen.scale, sideMenu);
         return;
       }
@@ -885,8 +894,9 @@ platform.onTouchStart(({ changedTouches }) => {
       return;
     }
     const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
-      retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless, soundPanel, canLeaveLoad(),
-      isSideLevel(retryLevel ?? 0));
+      retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless,
+      soundPanel ? { showCloudSong: devBuild, music: audio.musicEnabled, hasBgm: audio.hasCustomBgm, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
+      canLeaveLoad(), isSideLevel(retryLevel ?? 0));
     if (active === "clear") skipWalletCapsule(walletCapsule);
     if (action) {
       choose(action);
@@ -1048,6 +1058,7 @@ function render(alpha: number) {
     const open = characterIntro.open;
     if (sideMenu) {
       drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu, devBuild);
+      if (sideMenu === 4) getLoadedSide4()?.drawToast?.(context, art);
     } else if (sideHub) {
       drawSideHub(context, art, chapter => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }), devBuild);
     } else if (shopView) {
@@ -1083,7 +1094,7 @@ function render(alpha: number) {
       { count: shopItems.starter, selected: startingPerk, saveError: startingPerkSaveError });
   }
   if (active === "title") {
-    drawBubble(context, art, music, soundBubbleIcon(audio.musicEnabled, audio.sfxEnabled));
+    drawBubble(context, art, music, soundBubbleIcon(devBuild && audio.musicEnabled, audio.sfxEnabled, devBuild && audio.bgmEnabled));
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
     art.sprite(context, "txt_controls", control.x, control.y);
     art.sprite(context, "ui_bubble", screen.story.x, screen.story.y, screen.story.size);
@@ -1097,7 +1108,7 @@ function render(alpha: number) {
     if (soundPanel) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-      drawSoundSettings(context, art, audio.musicEnabled, audio.sfxEnabled);
+      drawSoundSettings(context, art, audio.musicEnabled, audio.sfxEnabled, audio.hasCustomBgm, audio.bgmEnabled, devBuild);
     }
   }
   context.restore();
@@ -1116,6 +1127,7 @@ function frame(now: number) {
   }
   if (victory && world) advanceVictory(victory, elapsed, world);
   if (scene === "title") titleTime += elapsed;
+  if (sideMenu === 4) getLoadedSide4()?.stepToast?.(elapsed);
   if (scene === "story" && story) {
     accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
     const ticks = Math.floor(accumulator / TICK_MS);

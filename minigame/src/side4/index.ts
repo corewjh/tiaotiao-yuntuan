@@ -45,6 +45,10 @@ import { createMusicBoxPlayMod, resetMusicBoxSessionSettings } from "./musicBoxP
 import type { MusicBoxLevelMeta } from "./musicBoxPlay.ts";
 import { createSongPlayMod, loadSongScore, SPRING_FLYOVER_STAGGER_SEC } from "./songPlay.ts";
 import type { SongLevelMeta } from "./songPlay.ts";
+import {
+  CLOUD_SONG_TOAST_FADE_MS, CLOUD_SONG_TOAST_MS, CLOUD_SONG_TOAST_TEXT, dismissToast, drawToast,
+  getToastRemainingMs, showToast, stepToast,
+} from "./toast.ts";
 
 export const version = MUSIC_ENGINE_VERSION;
 export const SAMPLE_DIR = "subpkg_side4/samples";
@@ -53,12 +57,13 @@ export {
   ACCOMP_ARP_DB, ACCOMP_DB, ACCOMP_ROOT_DB, ACCENT_DB, assignMuseCloudDegrees, BAR_BEATS,
   barBeatVoice, BEAT_BPM, BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildMusicBoxSong,
   buildRecordedReplay, buildSongReplay, chordArpNotes, chordTonesInRange, CLICK_DB,
-  CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CLOUD_BREATH_AMPLITUDE, CLOUD_FLASH_SEC, CloudBeatVisuals,
+  CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CLOUD_BREATH_AMPLITUDE, CLOUD_FLASH_SEC,
+  CLOUD_SONG_TOAST_FADE_MS, CLOUD_SONG_TOAST_MS, CLOUD_SONG_TOAST_TEXT, CloudBeatVisuals,
   cloudBreathScale, CloudMusicPlayer, cMajorSolfege, colorForLadderNote, colorForMusicBoxRow,
   colorForSongNote, computeMusicBoxSnap, createDefaultMusicBoxSettings, createLadderPlayMod,
   createMusicBoxPlayMod, createSongPlayMod, createWxMusicHost, dbToGain, DEBUG_PANEL_UI,
-  debugSwitchOptionRect, describeMusicBoxPitch, extractLevelVerticalBounds, FALLBACK_POOL_SIZE,
-  GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC, handleAudioResume,
+  debugSwitchOptionRect, describeMusicBoxPitch, dismissToast, drawToast, extractLevelVerticalBounds,
+  FALLBACK_POOL_SIZE, getToastRemainingMs, GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC, handleAudioResume,
   hashRowToPentatonicDegree, highestChordRootInRange, isMusicBoxOnBeat, isPentatonicInRange,
   isPentatonicPc, LADDER_LAYER_MERGE_Y, LiveAccompaniment, loadSongScore, MAX_DEFER_SLOTS,
   midiToName, MUSE_DEGREE_COLORS, MUSE_MAX_MIDI_A6, MUSE_MAX_MIDI_C6, MUSE_OCTAVE_SEGMENTS,
@@ -82,8 +87,8 @@ export {
   resolveMusicBoxRepeat, resolvePentatonicThird, resolveSample, resolveSlotNote,
   resolveSpringArpeggio, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI,
   SKIPPED_NOTE_STROKE, SLOT_CRESCENDO_ARP_DB, SLOT_CRESCENDO_ROOT_DB, SLOT_CYCLE_LENGTH,
-  SLOT_PROGRESSION, SLOT_SEQUENCE, slotAccompanimentLevels, SONG_CHORDS, SONG_SKIP_THRESHOLD,
-  SPRING_FLYOVER_STAGGER_SEC,
+  SLOT_PROGRESSION, SLOT_SEQUENCE, showToast, slotAccompanimentLevels, SONG_CHORDS,
+  SONG_SKIP_THRESHOLD, SPRING_FLYOVER_STAGGER_SEC, stepToast,
 };
 
 let sharedPlayer: CloudMusicPlayer | null = null;

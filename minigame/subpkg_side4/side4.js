@@ -34,6 +34,9 @@ __export(index_exports, {
   CLICK_HIGHPASS_HZ: () => CLICK_HIGHPASS_HZ,
   CLOUD_BREATH_AMPLITUDE: () => CLOUD_BREATH_AMPLITUDE,
   CLOUD_FLASH_SEC: () => CLOUD_FLASH_SEC,
+  CLOUD_SONG_TOAST_FADE_MS: () => CLOUD_SONG_TOAST_FADE_MS,
+  CLOUD_SONG_TOAST_MS: () => CLOUD_SONG_TOAST_MS,
+  CLOUD_SONG_TOAST_TEXT: () => CLOUD_SONG_TOAST_TEXT,
   CloudBeatVisuals: () => CloudBeatVisuals,
   CloudMusicPlayer: () => CloudMusicPlayer,
   DEBUG_PANEL_UI: () => DEBUG_PANEL_UI,
@@ -126,8 +129,11 @@ __export(index_exports, {
   dbToGain: () => dbToGain,
   debugSwitchOptionRect: () => debugSwitchOptionRect,
   describeMusicBoxPitch: () => describeMusicBoxPitch,
+  dismissToast: () => dismissToast,
   dispose: () => dispose,
+  drawToast: () => drawToast,
   extractLevelVerticalBounds: () => extractLevelVerticalBounds,
+  getToastRemainingMs: () => getToastRemainingMs,
   handleAudioResume: () => handleAudioResume,
   hashRowToPentatonicDegree: () => hashRowToPentatonicDegree,
   highestChordRootInRange: () => highestChordRootInRange,
@@ -155,7 +161,9 @@ __export(index_exports, {
   resolveSample: () => resolveSample,
   resolveSlotNote: () => resolveSlotNote,
   resolveSpringArpeggio: () => resolveSpringArpeggio,
+  showToast: () => showToast,
   slotAccompanimentLevels: () => slotAccompanimentLevels,
+  stepToast: () => stepToast,
   version: () => version
 });
 module.exports = __toCommonJS(index_exports);
@@ -4231,6 +4239,43 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
     }
   };
   return mod;
+}
+
+// minigame/src/side4/toast.ts
+var CLOUD_SONG_TOAST_MS = 3e3;
+var CLOUD_SONG_TOAST_FADE_MS = 600;
+var CLOUD_SONG_TOAST_TEXT = "\u81EA\u5DF1\u6765\u521B\u9020\u4E00\u9996 BGM \u5427";
+var remainingMs = 0;
+function showToast() {
+  remainingMs = CLOUD_SONG_TOAST_MS;
+}
+function dismissToast() {
+  remainingMs = 0;
+}
+function getToastRemainingMs() {
+  return remainingMs;
+}
+function stepToast(elapsedMs) {
+  if (remainingMs > 0) remainingMs = Math.max(0, remainingMs - Math.max(0, elapsedMs));
+}
+function drawToast(ctx, art) {
+  if (remainingMs <= 0) return;
+  const alpha = Math.min(1, remainingMs / CLOUD_SONG_TOAST_FADE_MS);
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  const panelArt = art;
+  if (panelArt && typeof panelArt.panel === "function") {
+    panelArt.panel(ctx, 114, 96, 540, 62, "ui_btn_primary");
+  } else {
+    ctx.fillStyle = "#ffe694";
+    ctx.fillRect(114, 96, 540, 62);
+  }
+  ctx.fillStyle = "#171c44";
+  ctx.font = "bold 28px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(CLOUD_SONG_TOAST_TEXT, 384, 127);
+  ctx.restore();
 }
 
 // minigame/src/side4/index.ts

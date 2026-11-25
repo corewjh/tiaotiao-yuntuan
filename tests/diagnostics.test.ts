@@ -52,5 +52,5 @@ test("fixed BGM package is removed and toggling music/sfx never requests subpkg_
   audio.startMusic();
   assert.equal(loads.length, before);
   audio.toggleMusic();
-  assert.equal(audio.musicEnabled, false);
+  assert.equal(audio.musicEnabled, true);
 });

@@ -1,4 +1,5 @@
-// M3.5 Chunk 40: Fixed BGM tracks & subpkg_bgm removed; retains SFX pool & sound preference flags.
+// M3.5 Chunks 40–41: Fixed BGM removed; cloudSongEnabled defaults off (ignores legacy musicEnabled);
+// customBgm stores saved melody + BGM switch state (only 2 new storage keys in M3.5). TODO(verify)
 import type { CharacterId, WorldSound } from "../core/types.ts";
 import { platform } from "./wx.ts";
 import type { AudioContext } from "./wx.ts";
@@ -6,8 +7,19 @@ import type { AudioContext } from "./wx.ts";
 type Sound = WorldSound | "ui_tap" | "ui_back" | "medal_1" | "medal_2" | "medal_3";
 const SFX_POOL_SIZE = 8;
 const MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"] as const;
-const MUSIC_KEY = "musicEnabled";
+export const CLOUD_SONG_KEY = "cloudSongEnabled";
+export const CUSTOM_BGM_KEY = "customBgm";
 const SFX_KEY = "sfxEnabled";
+
+/** Compact saved note tuple: [midi, cloudKind (0=normal, 1=vanish, 2=spring), onBeat (0|1)]. TODO(verify) */
+export type CustomBgmNoteTuple = readonly [number, 0 | 1 | 2, 0 | 1];
+
+export interface CustomBgmRecord {
+  readonly enabled: boolean;
+  readonly levelId: number;
+  readonly savedAt: number;
+  readonly notes: readonly CustomBgmNoteTuple[];
+}
 
 interface Voice {
   audio: AudioContext;
@@ -15,14 +27,35 @@ interface Voice {
   order: number;
 }
 
+function readCustomBgm(): CustomBgmRecord | null {
+  try {
+    const raw = platform.getStorageSync(CUSTOM_BGM_KEY) as Partial<CustomBgmRecord> | null | undefined;
+    if (!raw || typeof raw !== "object" || !Array.isArray(raw.notes) || raw.notes.length === 0) return null;
+    return {
+      enabled: raw.enabled !== false,
+      levelId: typeof raw.levelId === "number" ? raw.levelId : 403,
+      savedAt: typeof raw.savedAt === "number" ? raw.savedAt : 0,
+      notes: raw.notes,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function createAudio() {
-  // M2.8f G26: storage can throw on some clients; fall back to default and keep playing.
-  const readFlag = (key: string) => { try { return platform.getStorageSync(key) !== false; } catch { return true; } };
-  const writeFlag = (key: string, value: boolean) => {
+  // M3.5 Chunk 41: cloudSongEnabled defaults false (never reads legacy musicEnabled); sfxEnabled defaults true.
+  const readBool = (key: string, fallback: boolean) => {
+    try {
+      const v = platform.getStorageSync(key);
+      return typeof v === "boolean" ? v : fallback;
+    } catch { return fallback; }
+  };
+  const write = (key: string, value: unknown) => {
     try { platform.setStorageSync(key, value); } catch (error) { console.warn("保存声音设置失败", error); }
   };
-  let musicEnabled = readFlag(MUSIC_KEY);
-  let sfxEnabled = readFlag(SFX_KEY);
+  let musicEnabled = readBool(CLOUD_SONG_KEY, false);
+  let sfxEnabled = readBool(SFX_KEY, true);
+  let customBgm: CustomBgmRecord | null = readCustomBgm();
 
   const voices = Array.from({ length: SFX_POOL_SIZE }, (): Voice => {
     const audio = platform.createInnerAudioContext();
@@ -44,15 +77,27 @@ export function createAudio() {
   return {
     get musicEnabled() { return musicEnabled; },
     get sfxEnabled() { return sfxEnabled; },
+    get hasCustomBgm() { return customBgm !== null; },
+    get bgmEnabled() { return customBgm !== null && customBgm.enabled; },
+    get customBgm() { return customBgm; },
     startMusic() {},
     suspendMusic() {},
     toggleMusic() {
       musicEnabled = !musicEnabled;
-      writeFlag(MUSIC_KEY, musicEnabled);
+      write(CLOUD_SONG_KEY, musicEnabled);
+    },
+    toggleBgm() {
+      if (!customBgm) return;
+      customBgm = { ...customBgm, enabled: !customBgm.enabled };
+      write(CUSTOM_BGM_KEY, customBgm);
+    },
+    saveCustomBgm(record: Omit<CustomBgmRecord, "enabled">) {
+      customBgm = { ...record, enabled: true };
+      write(CUSTOM_BGM_KEY, customBgm);
     },
     toggleSfx() {
       sfxEnabled = !sfxEnabled;
-      writeFlag(SFX_KEY, sfxEnabled);
+      write(SFX_KEY, sfxEnabled);
       if (!sfxEnabled) stopEffects();
     },
     stopEffects,

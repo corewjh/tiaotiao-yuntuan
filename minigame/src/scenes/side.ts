@@ -79,7 +79,7 @@ export function drawSideMenu(ctx: CanvasRenderingContext2D, art: Artwork, unlock
   const meta = sideChapter(chapter);
   text(ctx, meta.menuTitle ?? meta.title, 384, 231, 43);
   art.panel(ctx, BACK.x, BACK.y, BACK.w, BACK.h, "ui_btn_secondary");
-  text(ctx, "返回外传", 384, 815, 30);
+  text(ctx, chapter === 4 ? "返回首页" : "返回外传", 384, 815, 30);
   if (!unlocked) {
     art.sprite(ctx, "ui_lock", 384, 362, 82);
     text(ctx, meta.unlockHint, 384, 455, 32);

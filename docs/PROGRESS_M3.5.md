@@ -20,3 +20,14 @@
 - **验证**：`npm test`（616/616）、`npm run typecheck`、`npm run build`、`npm run size` 全过。
   - 主包：`3,432,439 B` → **`2,661,243 B`**（`minigame/game.js`: `654,013 B` → **`651,530 B`**，块 40 新增主包代码 `0 B`）
   - 分包：`subpkg_bgm` 已删；`subpkg_side1` `442,202 B`；`subpkg_side2` `188,112 B`；`subpkg_side3` `353,756 B`；`subpkg_side4` `354,568 B`。
+
+## 块 41：声音设置（已完成）
+- **新存档键与默认值**：`minigame/src/platform/audio.ts` 将音乐开关迁至新键 `cloudSongEnabled`（默认 `false`，不读旧 `musicEnabled`）；新增 `customBgm` 存档读写与 `hasCustomBgm` / `bgmEnabled` / `toggleBgm()` / `saveCustomBgm()`（BGM 开关存入 `customBgm.enabled`，保证 M3.5 仅新增两个存档键，默认设完即开）。`sfxEnabled` 保持不变。
+- **动态声音设置面板**：`minigame/src/scenes/soundSettings.ts` 与 `menu.ts` 复用统一行渲染逻辑，按状态动态生成行并自适应面板高度：
+  - 开发版/体验版：显示「音乐 开/关」、音乐开时其下方显示「进入云之歌」小按钮、有自创 BGM 存档时在「音乐」与「音效」之间显示「BGM 开/关」、末行「音效 开/关」。
+  - 正式版（`!devBuild`）：仅显示「音效 开/关」。
+  - 声音气泡图标在音乐、BGM、音效任一为开时显示 `ui_icon_music_on`。
+- **跳转与提示迁入 `subpkg_side4`**：`minigame/src/side4/toast.ts` 实现「自己来创造一首 BGM 吧」提示的绘制、3 秒淡出（`CLOUD_SONG_TOAST_MS = 3000`, `TODO(verify)`）与点击消失；主包 `platform/side.ts` 提供共用的 `ensureSide4Module()` / `getLoadedSide4()` 懒加载钩子（后续块 44 复用），`index.ts` 在「音乐」由关切开时关闭声音设置并跳转云之歌关卡页、异步通知 `side4.showToast()`；音乐由开切关不跳页仅停音。
+- **测试**：改写授权范围内的 `tests/soundSettings.test.ts`、`tests/globalPolishB9.test.ts`、`tests/diagnostics.test.ts`（适配音乐默认关与 `cloudSongEnabled`），新增块 41 完整断言（默认值、忽略旧 `musicEnabled`、BGM 行显隐、正式版仅音效、三态图标、开音乐跳页与 `subpkg_side4` 提示 3 秒/点消、关音乐不跳页）。
+- **验证**：`npm test`（616/616）、`npm run typecheck`、`npm run build`、`npm run size` 全过。
+  - 主包：`2,666,235 B`（`minigame/game.js`: `651,530 B` → **`656,522 B`**，块 41 主包新增 `+4,992 B`，含块 44 复用的 `ensureSide4Module` 懒加载钩子，累计 `4,992 B / 8,192 B` 预算内）；`subpkg_side4` `355,993 B`。
