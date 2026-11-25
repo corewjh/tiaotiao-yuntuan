@@ -1,8 +1,11 @@
 // M3.4f Chunk 28: Level 403 "音乐盒" realtime pentatonic rules, snap grid, cloud signatures, and anti-noise.
 // Zero runtime imports from core or side*. All numeric parameters are design proposals: TODO(verify).
+import { ACCOMP_ARP_DB, ACCOMP_ROOT_DB } from "./accompaniment.ts";
 import { colorForSongNote } from "./song.ts";
 import type { NoteVisualColor, SolfegeName } from "./song.ts";
-import { midiToName, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI } from "./theory.ts";
+import type { BuiltReplay } from "./replay.ts";
+import { ACCENT_DB, midiToName, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI } from "./theory.ts";
+import type { ReplayBassEvent, ReplayNote } from "./types.ts";
 
 /** C major pentatonic locked strictly to C4–C6 (11 pitches: C4 D4 E4 G4 A4 C5 D5 E5 G5 A5 C6). TODO(verify) */
 export const MUSIC_BOX_PENTATONIC: readonly number[] = [60, 62, 64, 67, 69, 72, 74, 76, 79, 81, 84];
@@ -231,5 +234,137 @@ export function describeMusicBoxPitch(midi: number): { readonly noteName: string
   return {
     noteName: full,
     octave: match ? Number(match[2]) : 4,
+  };
+}
+
+/** End-of-run composition constants (DEV_SPEC M3.4f Chunk 29). All design proposals: TODO(verify). */
+export const MUSIC_BOX_SONG_SLOTS_PER_BAR = 8; // 8 eighth notes = 4 beats per bar
+export const MUSIC_BOX_SONG_MAX_NOTES = 112;   // 14 bars (~29 s + ending chord ≈ 30 s schedule cap)
+export const MUSIC_BOX_SONG_CHORDS = ["C", "Am", "F", "G"] as const;
+export const MUSIC_BOX_ENDING_CHORD: readonly number[] = [60, 64, 67, 72]; // C4 E4 G4 C5
+export const MUSIC_BOX_ENDING_TAIL_SLOTS = 4;  // 2 beats at 116 BPM (~1.03 s)
+export const MUSIC_BOX_ENDING_FADE_DURATION_SEC = 1.4;
+export const MUSIC_BOX_ENDING_FADE_TAIL_SEC = 0.7;
+
+const MUSIC_BOX_BASS_VOICING: Readonly<Record<typeof MUSIC_BOX_SONG_CHORDS[number], {
+  readonly root: number;
+  readonly fifth: number;
+}>> = {
+  C:  { root: 48, fifth: 55 }, // C3, G3 (low octave pitch-down)
+  Am: { root: 57, fifth: 52 }, // A3, E3 (low octave pitch-down)
+  F:  { root: 53, fifth: 48 }, // F3, C3 (low octave pitch-down)
+  G:  { root: 55, fifth: 50 }, // G3, D3 (low octave pitch-down)
+};
+
+export interface BuiltMusicBoxSong extends BuiltReplay {
+  readonly bpm: number;
+  readonly eighthSec: number;
+  readonly barChords: readonly string[];
+  readonly endingChord: readonly number[];
+  readonly endingTimeSec: number;
+  readonly truncated: boolean;
+  readonly sourceNoteCount: number;
+  readonly melodyNoteCount: number;
+}
+
+/**
+ * Synthesizes the end-of-run 403 music-box song (DEV_SPEC M3.4f Chunk 29):
+ * - Places recorded notes sequentially (ignoring original landing timestamps) onto the 116 BPM eighth-note grid
+ * - 8 eighth notes per bar; chords cycle C, Am, F, G
+ * - Beat 1 (slot 0) plays low-octave root; beat 3 (slot 4) plays low-octave fifth
+ * - First melody note of each bar gets +3 dB accent; vanishing-cloud notes stay truncated (short: true)
+ * - Ends on a C major triad + octave (C4 E4 G4 C5) with fade-out
+ * - Caps very long runs (e.g. 200+ notes) to the last MUSIC_BOX_SONG_MAX_NOTES notes with fade-in
+ */
+export function buildMusicBoxSong(recorded: readonly MusicBoxRecordedNote[]): BuiltMusicBoxSong {
+  const sourceNoteCount = recorded.length;
+  const truncated = sourceNoteCount > MUSIC_BOX_SONG_MAX_NOTES;
+  const slice = truncated ? recorded.slice(sourceNoteCount - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
+  const eighthSec = MUSIC_BOX_EIGHTH_SEC;
+
+  const notes: ReplayNote[] = [];
+  const bassEvents: ReplayBassEvent[] = [];
+  const barChords: string[] = [];
+
+  for (let i = 0; i < slice.length; i++) {
+    const rec = slice[i];
+    const barIndex = Math.floor(i / MUSIC_BOX_SONG_SLOTS_PER_BAR);
+    const slotInBar = i % MUSIC_BOX_SONG_SLOTS_PER_BAR;
+    const chordName = MUSIC_BOX_SONG_CHORDS[barIndex % MUSIC_BOX_SONG_CHORDS.length];
+    const timeSec = i * eighthSec;
+
+    if (slotInBar === 0) {
+      barChords.push(chordName);
+      bassEvents.push({
+        timeSec,
+        midi: MUSIC_BOX_BASS_VOICING[chordName].root,
+        db: ACCOMP_ROOT_DB,
+        role: "root",
+        chord: chordName,
+      });
+    } else if (slotInBar === 4) {
+      bassEvents.push({
+        timeSec,
+        midi: MUSIC_BOX_BASS_VOICING[chordName].fifth,
+        db: ACCOMP_ARP_DB,
+        role: "fifth",
+        chord: chordName,
+      });
+    }
+
+    const solfege = musicBoxSolfege(rec.midi);
+    const color = colorForSongNote(solfege, rec.midi).hex;
+    notes.push({
+      timeSec,
+      durationSec: eighthSec,
+      midi: rec.midi,
+      db: slotInBar === 0 ? ACCENT_DB : 0,
+      reverb: !rec.short,
+      label: solfege,
+      color,
+      hit: true,
+      short: rec.short,
+      shortDurationSec: rec.short ? MUSIC_BOX_VANISH_DURATION_SEC : undefined,
+      fadeOutSec: rec.short ? MUSIC_BOX_VANISH_FADE_SEC : undefined,
+    });
+  }
+
+  // Final C major chord (C4 E4 G4 C5) on the next eighth-note grid point, fading out smoothly.
+  const endingTimeSec = slice.length * eighthSec;
+  notes.push({
+    timeSec: endingTimeSec,
+    durationSec: MUSIC_BOX_ENDING_TAIL_SLOTS * eighthSec,
+    midi: MUSIC_BOX_ENDING_CHORD[3], // C5 top voice
+    db: 0,
+    reverb: true,
+    label: "do",
+    color: colorForSongNote("do", MUSIC_BOX_ENDING_CHORD[3]).hex,
+    hit: true,
+    short: true,
+    shortDurationSec: MUSIC_BOX_ENDING_FADE_DURATION_SEC,
+    fadeOutSec: MUSIC_BOX_ENDING_FADE_TAIL_SEC,
+    chord: MUSIC_BOX_ENDING_CHORD.slice(0, 3), // C4, E4, G4
+    chordDb: -3,
+  });
+
+  const totalSec = endingTimeSec + MUSIC_BOX_ENDING_TAIL_SLOTS * eighthSec;
+  const fadeInSec = truncated ? 1.0 : 0;
+
+  return {
+    notes,
+    bassEvents,
+    totalSec,
+    fadeInSec,
+    title: "音乐盒成曲",
+    subtitle: truncated ? `末 ${slice.length}/${sourceNoteCount} 个音` : `共 ${slice.length} 个音`,
+    replayLabel: "重播这首",
+    bpm: MUSIC_BOX_BPM,
+    eighthSec,
+    barChords,
+    endingChord: MUSIC_BOX_ENDING_CHORD,
+    endingTimeSec,
+    truncated,
+    sourceNoteCount,
+    melodyNoteCount: slice.length,
   };
 }

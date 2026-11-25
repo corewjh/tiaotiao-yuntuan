@@ -133,9 +133,13 @@ export interface ReplayNote {
   readonly short?: boolean;
   /** Optional explicit truncation duration in seconds when short is true. */
   readonly shortDurationSec?: number;
+  /** Optional fade-out tail in seconds when short/truncated playback is active. */
+  readonly fadeOutSec?: number;
   /** Optional weak high-octave doubling played alongside the melody note (M3.4d Chunk 19). */
   readonly octaveDouble?: { readonly midi: number; readonly db: number } | null;
   readonly chord?: readonly number[];
+  /** Optional override gain in dB for chord voices attached to this ReplayNote. */
+  readonly chordDb?: number;
 }
 
 export interface ReplayBassEvent {

@@ -2,20 +2,22 @@
 // Realtime C-major pentatonic C4–C6 playback, 3 pitch modes (A/B/C), optional 116 BPM snap (off/32nd/16th),
 // 3 cloud signatures (normal / short vanish + click / 4-note spring arpeggio), same-cloud anti-noise,
 // and in-memory debug switches (BGM original/-12dB/mute, C3-G3 drone pad, dotted-8th DelayNode echo).
-import { OBJECT, VIEW } from "../core/constants.ts";
+import { MARKER, OBJECT, VIEW } from "../core/constants.ts";
 import type { StageObject, World, WorldMod } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
 import {
-  colorForMusicBoxRow, computeMusicBoxSnap, createDefaultMusicBoxSettings, dbToGain,
-  describeMusicBoxPitch, MUSIC_BOX_BGM_ATTEN_DB, MUSIC_BOX_BGM_BASE_VOL, MUSIC_BOX_DELAY_FEEDBACK,
-  MUSIC_BOX_DELAY_SEC, MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_DRONE_MIDIS,
-  MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_VANISH_DB, MUSIC_BOX_VANISH_DURATION_SEC,
-  MUSIC_BOX_VANISH_FADE_SEC, NEUTRAL_CLOUD_COLOR, replaceLandingJump, resolveMusicBoxPitch,
-  resolveMusicBoxRepeat, resolveSpringArpeggio,
+  buildMusicBoxSong, colorForMusicBoxRow, computeMusicBoxSnap, createDefaultMusicBoxSettings,
+  dbToGain, describeMusicBoxPitch, drawReplayOverlay, MUSIC_BOX_BGM_ATTEN_DB,
+  MUSIC_BOX_BGM_BASE_VOL, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC, MUSIC_BOX_DELAY_WET_DB,
+  MUSIC_BOX_DRONE_DB, MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_VANISH_DB,
+  MUSIC_BOX_VANISH_DURATION_SEC, MUSIC_BOX_VANISH_FADE_SEC, NEUTRAL_CLOUD_COLOR,
+  replaceLandingJump, replayActionAt, ReplayScheduler, resolveMusicBoxPitch, resolveMusicBoxRepeat,
+  resolveSpringArpeggio,
 } from "../music/index.ts";
 import type {
-  CloudMusicPlayer, InnerAudioLike, MusicBoxBgmMode, MusicBoxCloudKind, MusicBoxPitchMode,
-  MusicBoxRecordedNote, MusicBoxSettings, MusicBoxSnapMode, MusicHost,
+  BuiltMusicBoxSong, CloudMusicPlayer, InnerAudioLike, MusicBoxBgmMode, MusicBoxCloudKind,
+  MusicBoxPitchMode, MusicBoxRecordedNote, MusicBoxSettings, MusicBoxSnapMode, MusicHost,
+  ReplayPanelArt,
 } from "../music/index.ts";
 import { extractLevelVerticalBounds } from "./ladderPlay.ts";
 
@@ -57,9 +59,11 @@ export interface MusicBoxPlayController extends WorldMod {
   readonly levelId: number;
   readonly showDevTools: boolean;
   readonly settings: MusicBoxSettings;
+  readonly scheduler: ReplayScheduler;
   readonly recordedNotes: readonly MusicBoxRecordedNote[];
   readonly recentNotes: readonly MusicBoxRecordedNote[];
   readonly stats: Readonly<MusicBoxStats>;
+  getBuiltSong(): BuiltMusicBoxSong | null;
   setPitchMode(mode: MusicBoxPitchMode): void;
   setSnapMode(mode: MusicBoxSnapMode): void;
   setBgmMode(mode: MusicBoxBgmMode): void;
@@ -98,8 +102,10 @@ export function createMusicBoxPlayMod(
 
   // Local settings instance backed by in-memory session state
   const settings: MusicBoxSettings = sessionSettings;
+  const scheduler = new ReplayScheduler(player);
   const recordedNotes: MusicBoxRecordedNote[] = [];
   const recentNotes: MusicBoxRecordedNote[] = [];
+  const checkpointLengths = new Map<number, number>();
   const stats: MusicBoxStats = {
     totalNotes: 0,
     springCount: 0,
@@ -107,6 +113,7 @@ export function createMusicBoxPlayMod(
     maxSameCloudStreak: 0,
   };
 
+  let builtSong: BuiltMusicBoxSong | null = null;
   let snapAnchorSec: number | null = null;
   let lastCloudObj: StageObject | null = null;
   let sameCloudStreak = 0;
@@ -203,9 +210,11 @@ export function createMusicBoxPlayMod(
     levelId: level.id,
     showDevTools,
     settings,
+    scheduler,
     recordedNotes,
     recentNotes,
     stats,
+    getBuiltSong: () => builtSong,
 
     setPitchMode(mode: MusicBoxPitchMode) {
       settings.pitchMode = mode;
@@ -240,6 +249,10 @@ export function createMusicBoxPlayMod(
         : obj.type === OBJECT.spring
           ? "spring"
           : "normal";
+
+      if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
+        if (!checkpointLengths.has(obj.param)) checkpointLengths.set(obj.param, recordedNotes.length);
+      }
 
       // Anti-noise repeat tracking (same cloud object increments streak; any other cloud resets)
       if (obj === lastCloudObj) {
@@ -373,6 +386,19 @@ export function createMusicBoxPlayMod(
       snapAnchorSec = null;
       lastCloudObj = null;
       sameCloudStreak = 0;
+      builtSong = null;
+      scheduler.stop();
+      const cpLen = w.checkpoint === MARKER.start ? undefined : checkpointLengths.get(w.checkpoint);
+      if (cpLen !== undefined && recordedNotes.length > cpLen) {
+        recordedNotes.length = cpLen;
+      } else if (w.checkpoint === MARKER.start) {
+        recordedNotes.length = 0;
+        recentNotes.length = 0;
+        stats.totalNotes = 0;
+        stats.springCount = 0;
+        stats.vanishCount = 0;
+        stats.maxSameCloudStreak = 0;
+      }
       player.stopAll();
       applyDelay();
       applyDrone();
@@ -382,9 +408,44 @@ export function createMusicBoxPlayMod(
     onClear() {
       pauseBgm();
       player.setDronePad(false);
+      builtSong = buildMusicBoxSong(recordedNotes);
+      if (isMusicEnabled()) {
+        scheduler.start(builtSong.notes, builtSong.totalSec, {
+          fadeInSec: builtSong.fadeInSec,
+          bassEvents: builtSong.bassEvents,
+        });
+      }
+    },
+
+    stepClear(elapsedMs: number) {
+      if (!isMusicEnabled()) {
+        if (scheduler.playing) scheduler.stop();
+        return;
+      }
+      scheduler.step(elapsedMs);
+    },
+
+    drawClear(ctx: CanvasRenderingContext2D, art?: unknown) {
+      if (!builtSong) return;
+      drawReplayOverlay(ctx, scheduler, builtSong, isMusicEnabled(), art as ReplayPanelArt | undefined);
+    },
+
+    touchClear(x: number, y: number): boolean {
+      if (!builtSong) return false;
+      const action = replayActionAt(x, y, scheduler.playing);
+      if (action === "skip") {
+        scheduler.skip();
+        return true;
+      }
+      if (action === "replay") {
+        if (isMusicEnabled()) scheduler.restart();
+        return true;
+      }
+      return false;
     },
 
     onAudioStop() {
+      scheduler.stop();
       pauseBgm();
       player.setDronePad(false);
       player.stopAll();

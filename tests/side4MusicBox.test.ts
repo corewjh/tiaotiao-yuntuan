@@ -8,15 +8,17 @@ import {
 } from "../minigame/src/core/sideChapters.ts";
 import { createWorld } from "../minigame/src/core/world.ts";
 import {
-  CloudMusicPlayer, computeMusicBoxSnap, dbToGain, isPentatonicInRange, MUSIC_BOX_16TH_SEC,
-  MUSIC_BOX_32ND_SEC, MUSIC_BOX_BGM_ATTEN_DB, MUSIC_BOX_BGM_BASE_VOL, MUSIC_BOX_BPM,
-  MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC, MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB,
-  MUSIC_BOX_PENTATONIC, MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_VANISH_DB,
-  MUSIC_BOX_VANISH_DURATION_SEC, NEUTRAL_CLOUD_COLOR, resolveMusicBoxPitch, resolveMusicBoxRepeat,
-  resolveSpringArpeggio,
+  ACCENT_DB, buildMusicBoxSong, CloudMusicPlayer, computeMusicBoxSnap, dbToGain,
+  isPentatonicInRange, MUSIC_BOX_16TH_SEC, MUSIC_BOX_32ND_SEC, MUSIC_BOX_BGM_ATTEN_DB,
+  MUSIC_BOX_BGM_BASE_VOL, MUSIC_BOX_BPM, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC,
+  MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_EIGHTH_SEC, MUSIC_BOX_ENDING_CHORD,
+  MUSIC_BOX_PENTATONIC, MUSIC_BOX_SONG_CHORDS, MUSIC_BOX_SONG_MAX_NOTES,
+  MUSIC_BOX_SONG_SLOTS_PER_BAR, MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_VANISH_DB,
+  MUSIC_BOX_VANISH_DURATION_SEC, NEUTRAL_CLOUD_COLOR, REPLAY_UI, replayButtonRect,
+  resolveMusicBoxPitch, resolveMusicBoxRepeat, resolveSpringArpeggio,
 } from "../minigame/src/music/index.ts";
 import type {
-  InnerAudioLike, MusicHost, WebAudioBiquadFilterLike, WebAudioBufferLike,
+  InnerAudioLike, MusicBoxRecordedNote, MusicHost, WebAudioBiquadFilterLike, WebAudioBufferLike,
   WebAudioBufferSourceLike, WebAudioContextLike, WebAudioDelayLike, WebAudioGainLike,
 } from "../minigame/src/music/index.ts";
 import { showsDevTools } from "../minigame/src/platform/devTools.ts";
@@ -509,6 +511,149 @@ test("M3.4f Chunk 28: default 0 ms latency, 32nd/16th snap wait <= grid length, 
   );
   assert.equal(modeCTints.length, 1);
   assert.notDeepEqual(modeCTints[0], NEUTRAL_CLOUD_COLOR.rgb);
+
+  mod.disposeBgm();
+  player.dispose();
+  resetMusicBoxSessionSettings();
+});
+
+test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cycles C-Am-F-G with beat 1 root / beat 3 fifth, accents bar downbeats +3 dB, preserves short vanish notes, ends on C4-E4-G4-C5, and handles 200+ notes cleanly", async () => {
+  resetMusicBoxSessionSettings();
+  const makeRec = (idx: number, midi: number, kind: "normal" | "vanish" | "spring" = "normal"): MusicBoxRecordedNote => ({
+    midi,
+    noteName: "C4",
+    octave: 4,
+    cloudKind: kind,
+    // Intentionally chaotic original landing timestamps to prove song ignores original timing
+    landTimeSec: idx * 0.73 + (idx % 3) * 0.41,
+    startTimeSec: idx * 0.73 + (idx % 3) * 0.41,
+    delayMs: 0,
+    heightUnits: idx * 30,
+    short: kind === "vanish",
+  });
+
+  // 1. 40 notes = 5 full bars (C, Am, F, G, C), including vanish & spring notes
+  const seq40: MusicBoxRecordedNote[] = Array.from({ length: 40 }, (_, i) => {
+    const midi = MUSIC_BOX_PENTATONIC[i % MUSIC_BOX_PENTATONIC.length];
+    const kind = i % 7 === 3 ? "vanish" : i % 11 === 5 ? "spring" : "normal";
+    return makeRec(i, midi, kind);
+  });
+
+  const song = buildMusicBoxSong(seq40);
+  assert.equal(song.bpm, 116);
+  assert.equal(song.melodyNoteCount, 40);
+  assert.equal(song.notes.length, 41); // 40 melody + 1 ending chord carrier
+  assert.equal(song.truncated, false);
+  assert.equal(song.replayLabel, "重播这首");
+  assert.deepEqual([...song.barChords], ["C", "Am", "F", "G", "C"]);
+  assert.deepEqual([...song.endingChord], [60, 64, 67, 72]);
+
+  // Every note (including ending chord) lies strictly on the 116 BPM eighth-note grid
+  for (let i = 0; i < song.notes.length; i++) {
+    const expectedTime = i * MUSIC_BOX_EIGHTH_SEC;
+    assert.ok(Math.abs(song.notes[i].timeSec - expectedTime) < 1e-9,
+      `note ${i} time ${song.notes[i].timeSec} not on 8th-note grid ${expectedTime}`);
+  }
+
+  // First melody note of each 8-slot bar gets +3 dB; others 0 dB; vanish notes keep short: true
+  for (let i = 0; i < 40; i++) {
+    const expectedDb = i % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0 ? ACCENT_DB : 0;
+    assert.equal(song.notes[i].db, expectedDb, `note ${i} db mismatch`);
+    assert.equal(Boolean(song.notes[i].short), seq40[i].short, `note ${i} short flag mismatch`);
+  }
+
+  // Bass events: 5 bars * 2 events/bar (beat 1 = slot 0 root, beat 3 = slot 4 fifth), all low octave (< 60)
+  const bass = song.bassEvents!;
+  assert.equal(bass.length, 10);
+  const expectedChordCycle = MUSIC_BOX_SONG_CHORDS;
+  const expectedRootPc: Record<string, number> = { C: 0, Am: 9, F: 5, G: 7 };
+  const expectedFifthPc: Record<string, number> = { C: 7, Am: 4, F: 0, G: 2 };
+  for (let b = 0; b < 5; b++) {
+    const chord = expectedChordCycle[b % 4];
+    const evRoot = bass[b * 2];
+    const evFifth = bass[b * 2 + 1];
+    assert.equal(evRoot.chord, chord);
+    assert.equal(evRoot.role, "root");
+    assert.ok(evRoot.midi < 60, `bass root ${evRoot.midi} must be low octave`);
+    assert.equal(evRoot.midi % 12, expectedRootPc[chord]);
+    assert.ok(Math.abs(evRoot.timeSec - (b * 8) * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
+
+    assert.equal(evFifth.chord, chord);
+    assert.equal(evFifth.role, "fifth");
+    assert.ok(evFifth.midi < 60, `bass fifth ${evFifth.midi} must be low octave`);
+    assert.equal(evFifth.midi % 12, expectedFifthPc[chord]);
+    assert.ok(Math.abs(evFifth.timeSec - (b * 8 + 4) * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
+  }
+
+  // Ending chord note carries C4-E4-G4-C5 with fadeout
+  const ending = song.notes[40];
+  assert.deepEqual([ending.midi, ...(ending.chord ?? [])].sort((a, b) => a - b), [...MUSIC_BOX_ENDING_CHORD]);
+  assert.ok(ending.short && (ending.fadeOutSec ?? 0) > 0);
+
+  // 2. Super-long sequence (200 notes) caps cleanly to MUSIC_BOX_SONG_MAX_NOTES, schedules smoothly via ReplayScheduler
+  const seq200 = Array.from({ length: 200 }, (_, i) => makeRec(i, MUSIC_BOX_PENTATONIC[i % 11], i % 5 === 0 ? "vanish" : "normal"));
+  const t0 = performance.now();
+  const capped = buildMusicBoxSong(seq200);
+  const buildMs = performance.now() - t0;
+  assert.ok(buildMs < 50, `building 200-note song took ${buildMs} ms`);
+  assert.equal(capped.truncated, true);
+  assert.equal(capped.sourceNoteCount, 200);
+  assert.equal(capped.melodyNoteCount, MUSIC_BOX_SONG_MAX_NOTES);
+  assert.ok(capped.totalSec <= 32, `capped song duration ${capped.totalSec}s exceeds safe replay ceiling`);
+  assert.ok(capped.fadeInSec > 0);
+
+  // 3. Full controller clear-screen integration: auto-play, "重播这首" button reuse, vanish truncation, and ending chord voices
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+  const world = createWorld(level403.rows);
+  const mod = createMusicBoxPlayMod(world, level403, player, () => true, true, fake.host);
+  world.sideMod = mod;
+
+  // Land on a normal cloud, a vanish cloud, and a spring cloud (records 1 + 1 + 4 = 6 notes)
+  fake.setTime(1.0);
+  world.player.x = 12;
+  mod.onLand!(world, world.objects[meta403.mainPathRows![0]]);
+  fake.setTime(1.5);
+  mod.onLand!(world, world.objects[meta403.sections!.vanishChainRows![0]]);
+  fake.setTime(2.0);
+  mod.onLand!(world, world.objects[meta403.sections!.springChainRows![0]]);
+  assert.ok(mod.recordedNotes.length >= 4);
+
+  fake.voices.length = 0;
+  fake.setTime(5.0);
+  mod.onClear!(world);
+  const built = mod.getBuiltSong()!;
+  assert.ok(built);
+  assert.equal(mod.scheduler.playing, true, "end-of-run song must auto-play once on clear");
+
+  // Clear-screen overlay renders "重播这首" using M3.4b replay button rect
+  const clearLabels: string[] = [];
+  const clearPanels: { key?: string; x: number; y: number; w: number; h: number }[] = [];
+  mod.drawClear!(
+    canvasMock({ fillText: t => clearLabels.push(String(t)) }),
+    { panel: (_c: unknown, x: number, y: number, w: number, h: number, key?: string) => clearPanels.push({ key, x, y, w, h }) },
+  );
+  assert.ok(clearLabels.includes("重播这首"), "clear overlay must show 重播这首 button");
+  assert.deepEqual(clearPanels[1], { key: "ui_btn_primary", ...replayButtonRect(true) });
+
+  // Step through full playback and verify ending C4-E4-G4-C5 chord voices play
+  for (let ms = 60; ms <= Math.ceil(built.totalSec * 1000) + 180; ms += 60) {
+    fake.setTime(5.0 + ms / 1000);
+    mod.stepClear!(60);
+  }
+  assert.equal(mod.scheduler.finished, true);
+  const endVoices = fake.voices.filter(v => v.midi !== null && Math.abs(v.startTime - (5.0 + built.endingTimeSec)) < 0.08);
+  for (const m of MUSIC_BOX_ENDING_CHORD) {
+    assert.ok(endVoices.some(v => v.midi === m), `ending chord voice MIDI ${m} must play`);
+  }
+
+  // Clicking "重播这首" centered button restarts playback
+  const centeredBtn = replayButtonRect(false);
+  assert.equal(mod.touchClear!(centeredBtn.x + 20, centeredBtn.y + 20), true);
+  assert.equal(mod.scheduler.playing, true);
+  assert.equal(mod.touchClear!(REPLAY_UI.skipBtn.x + 20, REPLAY_UI.skipBtn.y + 20), true);
+  assert.equal(mod.scheduler.playing, false);
 
   mod.disposeBgm();
   player.dispose();

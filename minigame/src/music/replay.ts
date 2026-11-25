@@ -16,6 +16,7 @@ export interface BuiltReplay {
   readonly fadeInSec: number;
   readonly title: string;
   readonly subtitle?: string;
+  readonly replayLabel?: string;
 }
 
 /**
@@ -218,20 +219,23 @@ function drawReplayButton(
 
   const cx = rect.x + rect.w / 2;
   const cy = rect.y + rect.h / 2;
-  if (kind === "replay") drawLoopIcon(ctx, cx - 34, cy);
-  else drawSkipIcon(ctx, cx - 34, cy);
+  const compact = label.length > 2;
+  const iconX = compact ? rect.x + 22 : cx - 34;
+  const textX = compact ? cx + 14 : cx + 16;
+  if (kind === "replay") drawLoopIcon(ctx, iconX, cy);
+  else drawSkipIcon(ctx, iconX, cy);
 
   // Matches levelSelect drawButton's text() ink/font style with subtle light outline for crisp contrast.
   ctx.save();
-  ctx.font = "bold 28px sans-serif";
+  ctx.font = compact ? "bold 22px sans-serif" : "bold 28px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineJoin = "round";
   ctx.lineWidth = 3;
   ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-  ctx.strokeText(label, cx + 16, cy);
+  ctx.strokeText(label, textX, cy);
   ctx.fillStyle = REPLAY_INK;
-  ctx.fillText(label, cx + 16, cy);
+  ctx.fillText(label, textX, cy);
   ctx.restore();
 }
 
@@ -239,7 +243,7 @@ function drawReplayButton(
 export function drawReplayOverlay(
   ctx: CanvasRenderingContext2D,
   scheduler: Readonly<ReplayScheduler>,
-  meta: { readonly title: string; readonly subtitle?: string },
+  meta: { readonly title: string; readonly subtitle?: string; readonly replayLabel?: string },
   musicEnabled: boolean,
   art?: ReplayPanelArt,
 ) {
@@ -325,9 +329,9 @@ export function drawReplayOverlay(
   }
   ctx.restore();
 
-  // Action buttons: ui_btn_primary (重听) and ui_btn_secondary (跳过); centered when finished
+  // Action buttons: ui_btn_primary (重听 / 重播这首) and ui_btn_secondary (跳过); centered when finished
   const replayRect = replayButtonRect(scheduler.playing);
-  drawReplayButton(ctx, art, replayRect, "重听", "replay");
+  drawReplayButton(ctx, art, replayRect, meta.replayLabel ?? "重听", "replay");
   const skipRect = skipButtonRect(scheduler.playing);
   if (skipRect) drawReplayButton(ctx, art, skipRect, "跳过", "skip");
 

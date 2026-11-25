@@ -23,3 +23,10 @@
 - 完善 `minigame/src/side4/musicBoxPlay.ts`：接入 403 实时发声、统计计数、最近 8 音记录、以及仅存内存的调试开关（含原 BGM `audio/bgm_morning.mp3` 原样 / `-12 dB` 默认 / 静音；401/402 进关自动关闭延迟和垫底避免串扰）。
 - 扩展 `tests/side4MusicBox.test.ts`：覆盖三种音高来源五声范围、默认 0 延迟与 32/16 分吸附等待上限、消失云截短+白噪声点击、弹簧 4 音上行 ≤ C6、连踩递减/交替/换云重置、BGM/垫底/DelayNode 余音开关与 C 模式着色。
 - 验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（608 项全过）；主包 `3,432,235 B`（相对 `3,431,458 B` 增量 `+777 B`，块 28 零主包增量），`subpkg_side4` `309,071 B`。
+
+## 块 29：403 局末成曲（完成）
+- 在 `minigame/src/music/musicBox.ts` 实现 `buildMusicBoxSong()`（所有数值标 `TODO(verify)`）：按顺序（不按原始落地时刻）将记录音排到 116 BPM 八分音符格子（每小节 8 个八分音符），和弦按 `C / Am / F / G` 循环，每小节第 1 拍低八度根音（`-9 dB`）、第 3 拍低八度五度（`-12 dB`），每小节第 1 旋律音 `+3 dB`，消失云音保留 `short` 截短标记，结尾落 C 大三和弦（`C4 E4 G4 C5`）淡出；超长序列（> 112 音，如 200+ 音）截取末 112 音并加 1 s 淡入，避免卡顿或超出排程上限。
+- 扩展 `minigame/src/music/replay.ts`、`scheduler.ts`、`types.ts`：`drawReplayOverlay` 支持自定义重播按钮文案（403 使用「重播这首」，完全复用 M3.4b 按钮位置与 9 宫格样式），`ReplayScheduler` 支持结尾和弦截短淡出与消失云短音。
+- 接入 `minigame/src/side4/musicBoxPlay.ts`：`onClear` 自动合成并排程播放成曲，`stepClear`/`drawClear`/`touchClear` 完整接管结算页回放与「重播这首」/「跳过」，`onReset` 支持存档点截断与重开清空。
+- 扩展 `tests/side4MusicBox.test.ts`：覆盖八分音符格对齐、C-Am-F-G 循环、第 1 拍根音 / 第 3 拍五度、小节首音 +3 dB、消失云短音、结尾 C4-E4-G4-C5 淡出、200 音超长序列截断与流畅排程、以及结算页自动播放与「重播这首」复用 M3.4b 布局断言。
+- 验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（609 项全过）；主包 `3,432,235 B`（相对 `3,431,458 B` 增量 `+777 B`，块 29 零主包增量），`subpkg_side4` `315,526 B`。

@@ -93,6 +93,7 @@ export class ReplayScheduler {
           delaySec,
           reverb: note.reverb,
           durationSec: note.short ? (note.shortDurationSec ?? 0.12) : undefined,
+          fadeOutSec: note.fadeOutSec,
         });
         if (note.octaveDouble) {
           this.player.playNote({
@@ -104,7 +105,21 @@ export class ReplayScheduler {
         }
       }
       if (note.chord && note.chord.length > 0) {
-        this.player.playChord(note.chord, this.accompanimentDb + fadeDb, delaySec);
+        const chordDb = (note.chordDb ?? this.accompanimentDb) + fadeDb;
+        if (note.short && note.shortDurationSec) {
+          for (const midi of note.chord) {
+            this.player.playNote({
+              midi,
+              db: chordDb,
+              delaySec,
+              accompaniment: true,
+              durationSec: note.shortDurationSec,
+              fadeOutSec: note.fadeOutSec,
+            });
+          }
+        } else {
+          this.player.playChord(note.chord, chordDb, delaySec);
+        }
       }
     }
     while (this.bassCursor < this.bassEvents.length && this.bassEvents[this.bassCursor].timeSec <= horizon) {
