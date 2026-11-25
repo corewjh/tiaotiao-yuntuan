@@ -20,6 +20,8 @@ import type {
   ReplayPanelArt,
 } from "../music/index.ts";
 import { extractLevelVerticalBounds } from "./ladderPlay.ts";
+import { MusicBoxDebugPanel } from "./musicBoxPanel.ts";
+import type { MusicBoxDebugSnapshot } from "./musicBoxPanel.ts";
 
 const BGM_MORNING_SRC = "audio/bgm_morning.mp3";
 const RECENT_NOTES_MAX = 8;
@@ -59,11 +61,13 @@ export interface MusicBoxPlayController extends WorldMod {
   readonly levelId: number;
   readonly showDevTools: boolean;
   readonly settings: MusicBoxSettings;
+  readonly panel: MusicBoxDebugPanel;
   readonly scheduler: ReplayScheduler;
   readonly recordedNotes: readonly MusicBoxRecordedNote[];
   readonly recentNotes: readonly MusicBoxRecordedNote[];
   readonly stats: Readonly<MusicBoxStats>;
   getBuiltSong(): BuiltMusicBoxSong | null;
+  getDebugPanelSnapshot(): MusicBoxDebugSnapshot;
   setPitchMode(mode: MusicBoxPitchMode): void;
   setSnapMode(mode: MusicBoxSnapMode): void;
   setBgmMode(mode: MusicBoxBgmMode): void;
@@ -102,6 +106,7 @@ export function createMusicBoxPlayMod(
 
   // Local settings instance backed by in-memory session state
   const settings: MusicBoxSettings = sessionSettings;
+  const panel = new MusicBoxDebugPanel(showDevTools);
   const scheduler = new ReplayScheduler(player);
   const recordedNotes: MusicBoxRecordedNote[] = [];
   const recentNotes: MusicBoxRecordedNote[] = [];
@@ -210,11 +215,13 @@ export function createMusicBoxPlayMod(
     levelId: level.id,
     showDevTools,
     settings,
+    panel,
     scheduler,
     recordedNotes,
     recentNotes,
     stats,
     getBuiltSong: () => builtSong,
+    getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes),
 
     setPitchMode(mode: MusicBoxPitchMode) {
       settings.pitchMode = mode;
@@ -379,6 +386,14 @@ export function createMusicBoxPlayMod(
       // Modes A & B keep neutral cloud coloring (not bound to pitch).
       spriteArt.sprite(ctx, "plat_normal", x, y, undefined, undefined, NEUTRAL_CLOUD_COLOR.rgb);
       return true;
+    },
+
+    drawHud(ctx: CanvasRenderingContext2D) {
+      panel.draw(ctx, settings, stats, recentNotes);
+    },
+
+    touchPlay(x: number, y: number): boolean {
+      return panel.touch(x, y, mod);
     },
 
     onReset(w: World) {

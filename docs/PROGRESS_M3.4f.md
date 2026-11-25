@@ -30,3 +30,9 @@
 - 接入 `minigame/src/side4/musicBoxPlay.ts`：`onClear` 自动合成并排程播放成曲，`stepClear`/`drawClear`/`touchClear` 完整接管结算页回放与「重播这首」/「跳过」，`onReset` 支持存档点截断与重开清空。
 - 扩展 `tests/side4MusicBox.test.ts`：覆盖八分音符格对齐、C-Am-F-G 循环、第 1 拍根音 / 第 3 拍五度、小节首音 +3 dB、消失云短音、结尾 C4-E4-G4-C5 淡出、200 音超长序列截断与流畅排程、以及结算页自动播放与「重播这首」复用 M3.4b 布局断言。
 - 验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（609 项全过）；主包 `3,432,235 B`（相对 `3,431,458 B` 增量 `+777 B`，块 29 零主包增量），`subpkg_side4` `315,526 B`。
+
+## 块 30：403 调试面板（完成）
+- 新增 `minigame/src/side4/musicBoxPanel.ts`（全部位于 `subpkg_side4`）：实现位于左上暂停气泡下方（`x=16, y=120`，不遮挡操作区/暂停/HUD/胶囊）的可收起调试面板，默认收起为「调试 ▼」胶囊，展开后含块 28 全部 5 组开关（音高 A/B/C、吸附 关/32分/16分、BGM 原样/-12dB/静音、垫底 关/开、余音 关/开）、实时统计行（已发音数、弹簧次数、消失云次数、连踩同云最长次数）以及最近 8 个音列表（音名、高度、云类型、触发延迟 ms）。所有开关仅存内存不写存档；正式版（`showDevTools = false`）下 `draw` 与 `touch` 恒不渲染、不拦截。
+- 主包最小转发钩子：`minigame/src/core/types.ts` 的 `WorldMod` 新增可选 `touchPlay?(x, y)`，`minigame/src/index.ts` 在 `active === "playing"` 分支转发至 `world.sideMod.touchPlay`（位于 `actionAt` 之后、`controls.start` 之前，不干扰暂停按钮且拦截面板内点按），增量 `+204 B`（累计 `+981 B ≤ 1 KB`）；绘制直接复用现有 `drawHud`，零改动 core 渲染器。
+- 扩展 `tests/side4MusicBox.test.ts`：断言面板触发延迟与实际排程 `startTime - landTime` 一致（含 0 ms 与 16 分吸附等待）、最近 8 音截断与 4 项统计准确、5 组开关可点按且零存档写入、正式版下完全不可见且不拦截触控。
+- 验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（610 项全过）；主包 `3,432,439 B`（相对 `3,431,458 B` 累计增量 `+981 B ≤ 1 KB`），`subpkg_side4` `323,723 B`。

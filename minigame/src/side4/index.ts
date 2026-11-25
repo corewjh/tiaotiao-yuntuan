@@ -31,6 +31,7 @@ import {
 } from "./beatVisuals.ts";
 import { createLadderPlayMod, extractLevelVerticalBounds } from "./ladderPlay.ts";
 import type { LadderLevelMeta } from "./ladderPlay.ts";
+import { DEBUG_PANEL_UI, debugSwitchOptionRect, MusicBoxDebugPanel } from "./musicBoxPanel.ts";
 import { createMusicBoxPlayMod, resetMusicBoxSessionSettings } from "./musicBoxPlay.ts";
 import type { MusicBoxLevelMeta } from "./musicBoxPlay.ts";
 import { createSongPlayMod, loadSongScore, SPRING_FLYOVER_STAGGER_SEC } from "./songPlay.ts";
@@ -47,7 +48,8 @@ export {
   CLOUD_FLASH_SEC, CloudBeatVisuals, cloudBreathScale, CloudMusicPlayer,
   cMajorSolfege, colorForLadderNote, colorForMusicBoxRow, colorForSongNote, computeMusicBoxSnap,
   createDefaultMusicBoxSettings, createLadderPlayMod, createMusicBoxPlayMod, createSongPlayMod,
-  createWxMusicHost, dbToGain, describeMusicBoxPitch, extractLevelVerticalBounds, FALLBACK_POOL_SIZE,
+  createWxMusicHost, dbToGain, DEBUG_PANEL_UI, debugSwitchOptionRect, describeMusicBoxPitch,
+  extractLevelVerticalBounds, FALLBACK_POOL_SIZE,
   GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC, handleAudioResume, hashRowToPentatonicDegree,
   highestChordRootInRange, isPentatonicInRange, LADDER_LAYER_MERGE_Y, LiveAccompaniment,
   loadSongScore, MAX_DEFER_SLOTS, midiToName, MUSIC_BOX_16TH_SEC, MUSIC_BOX_32ND_SEC,
@@ -56,7 +58,8 @@ export {
   MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_EIGHTH_SEC, MUSIC_BOX_ENDING_CHORD, MUSIC_BOX_PENTATONIC,
   MUSIC_BOX_REPEAT_MIN_DB, MUSIC_BOX_REPEAT_STEP_DB, MUSIC_BOX_SONG_CHORDS,
   MUSIC_BOX_SONG_MAX_NOTES, MUSIC_BOX_SONG_SLOTS_PER_BAR, MUSIC_BOX_SPRING_ARP_COUNT, MUSIC_BOX_SPRING_STAGGER_SEC,
-  MUSIC_BOX_VANISH_DB, MUSIC_BOX_VANISH_DURATION_SEC, nameToMidi, NEUTRAL_CLOUD_COLOR,
+  MUSIC_BOX_VANISH_DB, MUSIC_BOX_VANISH_DURATION_SEC, MusicBoxDebugPanel, nameToMidi,
+  NEUTRAL_CLOUD_COLOR,
   OCTAVE_DOUBLE_DB, ON_BEAT_TOLERANCE_SEC, onBeatOctaveDouble, parseChordVoicing,
   pickAvoidanceChordTone, pickRepeatChordTone, replaceLandingJump, ReplayScheduler,
   resetMusicBoxSessionSettings, resolveChordVoicing, resolveGoalSlotNote, resolveMusicBoxPitch,

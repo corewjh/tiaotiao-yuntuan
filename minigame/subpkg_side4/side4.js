@@ -36,6 +36,7 @@ __export(index_exports, {
   CLOUD_FLASH_SEC: () => CLOUD_FLASH_SEC,
   CloudBeatVisuals: () => CloudBeatVisuals,
   CloudMusicPlayer: () => CloudMusicPlayer,
+  DEBUG_PANEL_UI: () => DEBUG_PANEL_UI,
   FALLBACK_POOL_SIZE: () => FALLBACK_POOL_SIZE,
   GRID_SNAP_TOLERANCE_SEC: () => GRID_SNAP_TOLERANCE_SEC,
   HALF_BEAT_SEC: () => HALF_BEAT_SEC,
@@ -65,6 +66,7 @@ __export(index_exports, {
   MUSIC_BOX_SPRING_STAGGER_SEC: () => MUSIC_BOX_SPRING_STAGGER_SEC,
   MUSIC_BOX_VANISH_DB: () => MUSIC_BOX_VANISH_DB,
   MUSIC_BOX_VANISH_DURATION_SEC: () => MUSIC_BOX_VANISH_DURATION_SEC,
+  MusicBoxDebugPanel: () => MusicBoxDebugPanel,
   NEUTRAL_CLOUD_COLOR: () => NEUTRAL_CLOUD_COLOR,
   OCTAVE_DOUBLE_DB: () => OCTAVE_DOUBLE_DB,
   ON_BEAT_TOLERANCE_SEC: () => ON_BEAT_TOLERANCE_SEC,
@@ -101,6 +103,7 @@ __export(index_exports, {
   createSongPlayMod: () => createSongPlayMod,
   createWxMusicHost: () => createWxMusicHost,
   dbToGain: () => dbToGain,
+  debugSwitchOptionRect: () => debugSwitchOptionRect,
   describeMusicBoxPitch: () => describeMusicBoxPitch,
   dispose: () => dispose,
   extractLevelVerticalBounds: () => extractLevelVerticalBounds,
@@ -2849,6 +2852,221 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
   return mod;
 }
 
+// minigame/src/side4/musicBoxPanel.ts
+var DEBUG_PANEL_UI = {
+  toggleBtn: { x: 16, y: 120, w: 128, h: 44 },
+  panelBox: { x: 16, y: 120, w: 356, h: 494 },
+  rowStartY: 174,
+  rowStepY: 36,
+  rowHeight: 28,
+  optStartX: 98,
+  optAreaW: 262,
+  optGap: 6,
+  statsY: 364,
+  logHeaderY: 396,
+  logStartY: 422,
+  logRowH: 23
+};
+var SWITCH_ROWS = [
+  {
+    label: "\u97F3\u9AD8",
+    options: [
+      { text: "A \u9AD8\u5EA6+\u6A2A", active: (s) => s.pitchMode === "A", apply: (h) => h.setPitchMode("A") },
+      { text: "B \u9AD8\u5EA6", active: (s) => s.pitchMode === "B", apply: (h) => h.setPitchMode("B") },
+      { text: "C \u989C\u8272", active: (s) => s.pitchMode === "C", apply: (h) => h.setPitchMode("C") }
+    ]
+  },
+  {
+    label: "\u5438\u9644",
+    options: [
+      { text: "\u5173", active: (s) => s.snapMode === "off", apply: (h) => h.setSnapMode("off") },
+      { text: "32\u5206", active: (s) => s.snapMode === "32nd", apply: (h) => h.setSnapMode("32nd") },
+      { text: "16\u5206", active: (s) => s.snapMode === "16th", apply: (h) => h.setSnapMode("16th") }
+    ]
+  },
+  {
+    label: "BGM",
+    options: [
+      { text: "\u539F\u6837", active: (s) => s.bgmMode === "original", apply: (h) => h.setBgmMode("original") },
+      { text: "-12dB", active: (s) => s.bgmMode === "-12db", apply: (h) => h.setBgmMode("-12db") },
+      { text: "\u9759\u97F3", active: (s) => s.bgmMode === "mute", apply: (h) => h.setBgmMode("mute") }
+    ]
+  },
+  {
+    label: "\u57AB\u5E95",
+    options: [
+      { text: "\u5173", active: (s) => !s.droneEnabled, apply: (h) => h.setDroneEnabled(false) },
+      { text: "\u5F00 C3-G3", active: (s) => s.droneEnabled, apply: (h) => h.setDroneEnabled(true) }
+    ]
+  },
+  {
+    label: "\u4F59\u97F3",
+    options: [
+      { text: "\u5173", active: (s) => !s.echoEnabled, apply: (h) => h.setEchoEnabled(false) },
+      { text: "\u5F00 Delay", active: (s) => s.echoEnabled, apply: (h) => h.setEchoEnabled(true) }
+    ]
+  }
+];
+function inside(x, y, r) {
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+function debugSwitchOptionRect(rowIndex, optionIndex) {
+  const row = SWITCH_ROWS[rowIndex];
+  const count = row.options.length;
+  const { rowStartY, rowStepY, rowHeight, optStartX, optAreaW, optGap } = DEBUG_PANEL_UI;
+  const w = (optAreaW - optGap * (count - 1)) / count;
+  return {
+    x: optStartX + optionIndex * (w + optGap),
+    y: rowStartY + rowIndex * rowStepY,
+    w,
+    h: rowHeight
+  };
+}
+function cloudKindLabel(kind) {
+  return kind === "vanish" ? "\u6D88\u5931" : kind === "spring" ? "\u5F39\u7C27" : "\u666E\u901A";
+}
+function fillRoundedRect(ctx, r, radius) {
+  const rad = Math.min(radius, r.w / 2, r.h / 2);
+  ctx.beginPath();
+  ctx.moveTo(r.x + rad, r.y);
+  ctx.lineTo(r.x + r.w - rad, r.y);
+  ctx.quadraticCurveTo(r.x + r.w, r.y, r.x + r.w, r.y + rad);
+  ctx.lineTo(r.x + r.w, r.y + r.h - rad);
+  ctx.quadraticCurveTo(r.x + r.w, r.y + r.h, r.x + r.w - rad, r.y + r.h);
+  ctx.lineTo(r.x + rad, r.y + r.h);
+  ctx.quadraticCurveTo(r.x, r.y + r.h, r.x, r.y + r.h - rad);
+  ctx.lineTo(r.x, r.y + rad);
+  ctx.quadraticCurveTo(r.x, r.y, r.x + rad, r.y);
+  ctx.closePath();
+}
+var MusicBoxDebugPanel = class {
+  constructor(showDevTools) {
+    this.expanded = false;
+    this.visible = showDevTools;
+  }
+  snapshot(settings, stats, recentNotes) {
+    return {
+      visible: this.visible,
+      expanded: this.visible && this.expanded,
+      settings: { ...settings },
+      stats: { ...stats },
+      recentNotes: recentNotes.slice(-8)
+    };
+  }
+  touch(x, y, handlers) {
+    if (!this.visible) return false;
+    if (inside(x, y, DEBUG_PANEL_UI.toggleBtn)) {
+      this.expanded = !this.expanded;
+      return true;
+    }
+    if (!this.expanded) return false;
+    if (!inside(x, y, DEBUG_PANEL_UI.panelBox)) return false;
+    for (let r = 0; r < SWITCH_ROWS.length; r++) {
+      const row = SWITCH_ROWS[r];
+      for (let o = 0; o < row.options.length; o++) {
+        if (inside(x, y, debugSwitchOptionRect(r, o))) {
+          row.options[o].apply(handlers);
+          return true;
+        }
+      }
+    }
+    return true;
+  }
+  draw(ctx, settings, stats, recentNotes) {
+    if (!this.visible) return;
+    ctx.save();
+    if (!this.expanded) {
+      const btn2 = DEBUG_PANEL_UI.toggleBtn;
+      fillRoundedRect(ctx, btn2, 12);
+      ctx.fillStyle = "rgba(23, 28, 68, 0.82)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(186, 224, 255, 0.85)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 20px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("\u8C03\u8BD5 \u25BC", btn2.x + btn2.w / 2, btn2.y + btn2.h / 2);
+      ctx.restore();
+      return;
+    }
+    const box = DEBUG_PANEL_UI.panelBox;
+    fillRoundedRect(ctx, box, 14);
+    ctx.fillStyle = "rgba(20, 25, 58, 0.88)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(176, 212, 255, 0.8)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    const btn = DEBUG_PANEL_UI.toggleBtn;
+    fillRoundedRect(ctx, { x: btn.x + 8, y: btn.y + 8, w: 104, h: 32 }, 8);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 18px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("\u6536\u8D77 \u25B2", btn.x + 60, btn.y + 24);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#bcd8ff";
+    ctx.font = "bold 18px sans-serif";
+    ctx.fillText("403 \u97F3\u4E50\u76D2 Demo", box.x + box.w - 14, btn.y + 24);
+    for (let r = 0; r < SWITCH_ROWS.length; r++) {
+      const row = SWITCH_ROWS[r];
+      const ry = DEBUG_PANEL_UI.rowStartY + r * DEBUG_PANEL_UI.rowStepY;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#dce8ff";
+      ctx.font = "bold 17px sans-serif";
+      ctx.fillText(row.label, box.x + 14, ry + DEBUG_PANEL_UI.rowHeight / 2);
+      for (let o = 0; o < row.options.length; o++) {
+        const opt = row.options[o];
+        const rect = debugSwitchOptionRect(r, o);
+        const active = opt.active(settings);
+        fillRoundedRect(ctx, rect, 7);
+        ctx.fillStyle = active ? "#ffe082" : "rgba(255, 255, 255, 0.12)";
+        ctx.fill();
+        ctx.fillStyle = active ? "#171c44" : "#e8f0ff";
+        ctx.font = "bold 15px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(opt.text, rect.x + rect.w / 2, rect.y + rect.h / 2);
+      }
+    }
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(box.x + 12, DEBUG_PANEL_UI.statsY - 14);
+    ctx.lineTo(box.x + box.w - 12, DEBUG_PANEL_UI.statsY - 14);
+    ctx.stroke();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#9be3ff";
+    ctx.font = "bold 16px sans-serif";
+    ctx.fillText(
+      `\u97F3:${stats.totalNotes}  \u7C27:${stats.springCount}  \u6D88:${stats.vanishCount}  \u8FDE\u8E29:${stats.maxSameCloudStreak}`,
+      box.x + 14,
+      DEBUG_PANEL_UI.statsY + 4
+    );
+    ctx.fillStyle = "#b8c8e8";
+    ctx.font = "bold 15px sans-serif";
+    ctx.fillText("\u6700\u8FD18\u97F3 (\u97F3\u540D / \u9AD8\u5EA6 / \u4E91 / \u5EF6\u8FDFms)", box.x + 14, DEBUG_PANEL_UI.logHeaderY);
+    const latest = recentNotes.slice(-8).reverse();
+    ctx.font = "15px monospace";
+    for (let i = 0; i < latest.length; i++) {
+      const n = latest[i];
+      const y = DEBUG_PANEL_UI.logStartY + i * DEBUG_PANEL_UI.logRowH;
+      const delayStr = `${n.delayMs.toFixed(1)}ms`;
+      ctx.fillStyle = i === 0 ? "#ffe082" : "#eef4ff";
+      ctx.fillText(
+        `${n.noteName.padEnd(3, " ")} H${String(n.heightUnits).padStart(4, " ")} ${cloudKindLabel(n.cloudKind)} +${delayStr}`,
+        box.x + 14,
+        y
+      );
+    }
+    ctx.restore();
+  }
+};
+
 // minigame/src/side4/musicBoxPlay.ts
 var BGM_MORNING_SRC = "audio/bgm_morning.mp3";
 var RECENT_NOTES_MAX = 8;
@@ -2869,6 +3087,7 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
   syncObjectMap(world);
   player.setRecorder(null);
   const settings = sessionSettings;
+  const panel = new MusicBoxDebugPanel(showDevTools);
   const scheduler = new ReplayScheduler(player);
   const recordedNotes = [];
   const recentNotes = [];
@@ -2972,11 +3191,13 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
     levelId: level.id,
     showDevTools,
     settings,
+    panel,
     scheduler,
     recordedNotes,
     recentNotes,
     stats,
     getBuiltSong: () => builtSong,
+    getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes),
     setPitchMode(mode) {
       settings.pitchMode = mode;
     },
@@ -3115,6 +3336,12 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
       }
       spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, NEUTRAL_CLOUD_COLOR.rgb);
       return true;
+    },
+    drawHud(ctx) {
+      panel.draw(ctx, settings, stats, recentNotes);
+    },
+    touchPlay(x, y) {
+      return panel.touch(x, y, mod);
     },
     onReset(w) {
       syncObjectMap(w);

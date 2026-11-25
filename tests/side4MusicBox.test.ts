@@ -23,6 +23,7 @@ import type {
 } from "../minigame/src/music/index.ts";
 import { showsDevTools } from "../minigame/src/platform/devTools.ts";
 import type { SideLevel } from "../minigame/src/platform/side.ts";
+import { DEBUG_PANEL_UI, debugSwitchOptionRect } from "../minigame/src/side4/musicBoxPanel.ts";
 import { createMusicBoxPlayMod, resetMusicBoxSessionSettings } from "../minigame/src/side4/musicBoxPlay.ts";
 import type { MusicBoxLevelMeta } from "../minigame/src/side4/musicBoxPlay.ts";
 import { buildLevel403, verifyNoDoubleJumpRoute } from "../tools/levels/design_side4.ts";
@@ -656,6 +657,141 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
   assert.equal(mod.scheduler.playing, false);
 
   mod.disposeBgm();
+  player.dispose();
+  resetMusicBoxSessionSettings();
+});
+
+test("M3.4f Chunk 30: debug panel reports exact trigger latency matching WebAudio startTime - landTime, tracks recent 8 notes & stats in memory only, and is invisible in release builds", async () => {
+  resetMusicBoxSessionSettings();
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  // 1. Release build (showDevTools = false): panel draws nothing and consumes zero taps
+  const releaseWorld = createWorld(level403.rows);
+  const releaseMod = createMusicBoxPlayMod(releaseWorld, level403, player, () => true, false, fake.host);
+  assert.equal(releaseMod.getDebugPanelSnapshot().visible, false);
+  const releaseTexts: string[] = [];
+  releaseMod.drawHud!(canvasMock({ fillText: t => releaseTexts.push(String(t)) }), null, releaseWorld);
+  assert.equal(releaseTexts.length, 0, "debug panel must render zero text in release build");
+  assert.equal(
+    releaseMod.touchPlay!(DEBUG_PANEL_UI.toggleBtn.x + 10, DEBUG_PANEL_UI.toggleBtn.y + 10),
+    false,
+    "debug panel must ignore taps in release build",
+  );
+  releaseMod.disposeBgm();
+
+  // 2. Dev/trial build (showDevTools = true): starts collapsed, expands on tap, toggles all 5 switches in memory
+  const storageWrites: string[] = [];
+  const origWx = (globalThis as { wx?: Record<string, unknown> }).wx;
+  Object.defineProperty(globalThis, "wx", {
+    configurable: true,
+    value: { setStorageSync: (k: string) => storageWrites.push(k) },
+  });
+
+  try {
+    const devWorld = createWorld(level403.rows);
+    const devMod = createMusicBoxPlayMod(devWorld, level403, player, () => true, true, fake.host);
+    assert.equal(devMod.getDebugPanelSnapshot().visible, true);
+    assert.equal(devMod.getDebugPanelSnapshot().expanded, false);
+
+    // Collapsed pill renders "调试 ▼"
+    const collapsedTexts: string[] = [];
+    devMod.drawHud!(canvasMock({ fillText: t => collapsedTexts.push(String(t)) }), null, devWorld);
+    assert.ok(collapsedTexts.includes("调试 ▼"));
+
+    // Tap toggle -> expands
+    assert.equal(devMod.touchPlay!(DEBUG_PANEL_UI.toggleBtn.x + 20, DEBUG_PANEL_UI.toggleBtn.y + 20), true);
+    assert.equal(devMod.getDebugPanelSnapshot().expanded, true);
+
+    // Tap switch options across all 5 rows: pitch -> B (row 0, opt 1), snap -> 16th (row 1, opt 2),
+    // bgm -> mute (row 2, opt 2), drone -> on (row 3, opt 1), echo -> on (row 4, opt 1)
+    const tapOpt = (row: number, opt: number) => {
+      const r = debugSwitchOptionRect(row, opt);
+      assert.equal(devMod.touchPlay!(r.x + r.w / 2, r.y + r.h / 2), true);
+    };
+    tapOpt(0, 1); // pitchMode = B
+    tapOpt(1, 2); // snapMode = 16th
+    tapOpt(2, 2); // bgmMode = mute
+    tapOpt(3, 1); // droneEnabled = true
+    tapOpt(4, 1); // echoEnabled = true
+    assert.deepEqual(devMod.settings, {
+      pitchMode: "B",
+      snapMode: "16th",
+      bgmMode: "mute",
+      droneEnabled: true,
+      echoEnabled: true,
+    });
+    assert.equal(storageWrites.length, 0, "debug panel switch changes must stay in memory and never write storage");
+
+    // 3. Trigger latency reported by panel matches exact (scheduled startTime - landTime) * 1000
+    const cloud0 = devWorld.objects[meta403.mainPathRows![0]];
+    const cloud1 = devWorld.objects[meta403.mainPathRows![1]];
+    const vanishObj = devWorld.objects[meta403.sections!.vanishChainRows![0]];
+    const springObj = devWorld.objects[meta403.sections!.springChainRows![0]];
+
+    // Anchor at t = 10.000 (snap = 16th -> first landing delay = 0 ms)
+    fake.voices.length = 0;
+    fake.setTime(10.0);
+    devMod.onLand!(devWorld, cloud0);
+    const firstScheduled = fake.voices.find(v => !v.loop && v.midi !== null)!;
+    let snap = devMod.getDebugPanelSnapshot();
+    const entry0 = snap.recentNotes.at(-1)!;
+    assert.ok(Math.abs(entry0.delayMs - (firstScheduled.startTime - 10.0) * 1000) < 0.15);
+    assert.equal(entry0.delayMs, 0);
+
+    // Off-grid landing at t = 10.050 (16th grid ≈ 0.12931 s -> waits ~79.3 ms until next 16th grid point)
+    fake.voices.length = 0;
+    fake.setTime(10.05);
+    devMod.onLand!(devWorld, cloud1);
+    const secondScheduled = fake.voices.find(v => !v.loop && v.midi !== null)!;
+    snap = devMod.getDebugPanelSnapshot();
+    const entry1 = snap.recentNotes.at(-1)!;
+    const actualDelayMs = (secondScheduled.startTime - 10.05) * 1000;
+    assert.ok(actualDelayMs > 50 && actualDelayMs <= 130);
+    assert.ok(
+      Math.abs(entry1.delayMs - actualDelayMs) < 0.15,
+      `panel delay ${entry1.delayMs} ms != actual scheduled delay ${actualDelayMs} ms`,
+    );
+
+    // Trigger 3 consecutive same-cloud repeats + vanish + spring + extra notes (> 8 total) to verify stats & recent 8 cap
+    for (let i = 0; i < 3; i++) {
+      fake.setTime(11.0 + i * 0.3);
+      devMod.onLand!(devWorld, cloud1);
+    }
+    fake.setTime(12.0);
+    devMod.onLand!(devWorld, vanishObj);
+    fake.setTime(13.0);
+    devMod.onLand!(devWorld, springObj);
+    for (let i = 0; i < 4; i++) {
+      fake.setTime(14.0 + i * 0.3);
+      devMod.onLand!(devWorld, devWorld.objects[meta403.mainPathRows![2 + i]]);
+    }
+
+    snap = devMod.getDebugPanelSnapshot();
+    assert.equal(snap.recentNotes.length, 8, "recentNotes must cap at last 8 notes");
+    assert.equal(snap.stats.vanishCount, 1);
+    assert.equal(snap.stats.springCount, 1);
+    assert.equal(snap.stats.maxSameCloudStreak, 4); // 1 initial + 3 repeats on cloud1
+    assert.ok(snap.stats.totalNotes >= 11);
+
+    // Expanded panel renders stats & latest note delay
+    const expandedTexts: string[] = [];
+    devMod.drawHud!(canvasMock({ fillText: t => expandedTexts.push(String(t)) }), null, devWorld);
+    assert.ok(expandedTexts.includes("收起 ▲"));
+    assert.ok(expandedTexts.some(t => t.includes(`连踩:${snap.stats.maxSameCloudStreak}`)));
+    assert.ok(expandedTexts.some(t => t.includes(`${snap.recentNotes[7].noteName}`)));
+
+    // Tap toggle again -> collapses
+    assert.equal(devMod.touchPlay!(DEBUG_PANEL_UI.toggleBtn.x + 20, DEBUG_PANEL_UI.toggleBtn.y + 20), true);
+    assert.equal(devMod.getDebugPanelSnapshot().expanded, false);
+
+    devMod.disposeBgm();
+  } finally {
+    if (origWx === undefined) Reflect.deleteProperty(globalThis, "wx");
+    else Object.defineProperty(globalThis, "wx", { configurable: true, value: origWx });
+  }
+
   player.dispose();
   resetMusicBoxSessionSettings();
 });

@@ -897,6 +897,10 @@ platform.onTouchStart(({ changedTouches }) => {
       choose(action);
       return;
     }
+    if (active === "playing" && world && world.sideMod && world.sideMod.touchPlay && world.sideMod.touchPlay(x / screen.scale, y / screen.scale)) {
+      audio.play("ui_tap");
+      return;
+    }
     // M2.8f G5: drag uses relative motion, so it accepts the whole window (tall-phone bottoms, tablet
     // margins); the wheel keeps its strip below the design area.
     const insideWheel = x >= 0 && x <= screen.width && y >= screen.height && y < screen.height + JOYSTICK.area;

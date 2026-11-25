@@ -11302,6 +11302,10 @@
         choose(action);
         return;
       }
+      if (active === "playing" && world && world.sideMod && world.sideMod.touchPlay && world.sideMod.touchPlay(x / screen.scale, y / screen.scale)) {
+        audio.play("ui_tap");
+        return;
+      }
       const insideWheel = x >= 0 && x <= screen.width && y >= screen.height && y < screen.height + JOYSTICK.area;
       if (active === "playing" && world && (controls.scheme === "drag" || insideWheel)) {
         controls.start(touch, Date.now(), world.player.x, { design: screen.scale, world: screen.width / VIEW });
