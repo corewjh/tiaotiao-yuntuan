@@ -1799,6 +1799,8 @@ fbShield 已在 M2.10c 删除，清掉残留：
   - 上述以外的旧测试不改。
 - 数值全部标 TODO(verify)。进度写在新文件 docs/PROGRESS_M3.5.md。
 
+> 预算修订（需求方 2026-11-25 22:02 同意）：M3.5 的主包新增代码预算从 2 KB 放宽到 8 KB，按未压缩的 game.js 计算，超过仍先停下来问。云之歌页的提示「自己来创造一首 BGM 吧」（3 秒淡出或点击消失）放进 subpkg_side4，主包只留跳转入口。不开 minify，package.json 的 build 不动。PR 里按块列出主包新增字节数，并写明删除 bgm_morning 前后的主包总大小。
+
 ### 块 40：去掉全部配乐
 1. 删除 minigame/audio/bgm_morning.mp3、整个 subpkg_bgm（标题、白天、黄昏、夜晚、Boss），以及 subpkg_side1、side2、side3 里的 bgm_weather、bgm_flip、bgm_portal。同步删除 game.json 的 subpackages 条目、分包脚本、SIDE_CHAPTER_DEFS 的 music 字段，以及 platform/audio.ts 里的 musicForWorld 和 setMusic 曲目切换。音效（sfx）一律不动。
 2. 所有原本切 BGM 的地方（标题、主线各世界、Boss、无尽、外传 1–3、剧情）改为什么都不播；如果玩家设了自创 BGM 且 BGM 开关为开，改播自创 BGM（块 44）。
@@ -1853,3 +1855,70 @@ fbShield 已在 M2.10c 删除，清掉残留：
 
 ### 停下来问
 主包新增代码超过 2 KB；需要改授权范围外的测试；生成器做不出一跳可达的 80 米或 150 米关卡；删除配乐时发现有非音乐的逻辑依赖 BGM 时序（例如剧情用 BGM 结束触发）；同一个问题修两次还不过。
+
+## M3.5b 云之歌真机修正：音符不受开关控制、去掉主线踩云音效、「音乐」行改为「进入云之歌」（2026-11-25 22:47 需求方真机反馈后定，Neon 做，接在 neon/m3-4e-accompaniment 上，仍走 PR #39）
+
+### 真机 bug 与原因（Hark 读代码定位，未在真机复现）
+现象：进入云之歌打完一关、设为 BGM 之后，无论 BGM 开关开还是关，再进云之歌，关卡里都没有音符声音。
+原因：`subpkg_side4` 的音乐盒发声全部由 `isMusicEnabled()`（即 `cloudSongEnabled`「音乐」开关）控制。见 `side4/musicBoxPlay.ts` 中 `if (enabled) replaceLandingJump(w.sounds, true)`、垫底、根音等分支，以及 `side4/index.ts` 中 `musicEnabledFn`。「音乐」一旦处于关，踩云就不出音符，只剩主线的 jump 音效。
+需求方的新规则是：云之歌里的音符就是玩法本身，不受任何开关控制。
+
+### 硬约束
+沿用 M3.5（主包新增代码累计 ≤8 KB，按未压缩 game.js 计；超出先停下来问）。物理、判定、constants、回放快照、外传 1–3 玩法都不动。不新增音频文件；不用 setTimeout、setInterval、ConvolverNode。数值标 TODO(verify)。
+测试授权：断言以下内容的现有测试，可按本节新规则改写，并在 PR 中逐条列出：
+- 「音乐」开关、cloudSongEnabled
+- 音乐关时云之歌静音
+- BGM 行只在设过 BGM 时显示
+- 云之歌里保留 jump 音效
+
+### 块 46：云之歌音符不受开关控制
+1. 云之歌三关（401–403）中，踩云音符、弹簧琶音、消失云音符、层根音、垫底、成曲重播一律发声，不再读 `cloudSongEnabled`，也不读 BGM 开关。音效开关也不影响音符（TODO(verify)，Hark 自定：音符是玩法本身）。
+2. 删除 `musicEnabledFn` 和 `isMusicEnabled` 对音乐盒的控制；`replaceLandingJump` 在云之歌里始终替换。
+3. 自创 BGM 与音乐盒共用同一个 player。进入云之歌（`attach`）时必须：停掉自创 BGM，清掉 customBgmGate，把主音量、余音、垫底重置为音乐盒自己的值。这样做是为了排除「设过 BGM 后共用 player 残留 −12 dB 或停播状态」这条次要原因。
+4. 回归测试，模拟真机流程：进入 403 → 打完 → 设为 BGM → 在声音设置里把 BGM 关、开各一次 → 回到主线一关再退出 → 再进入 401、402、403。每次踩普通云都要排程出音符，主音量等于 `MUSIC_BOX_LIVE_MASTER_DB`。另外两种情况各测一遍：没有任何开关打开时、`cloudSongEnabled` 旧值为 false 时。
+
+### 块 47：云之歌踩云不用主线音效
+1. 在云之歌三关中，踩云只发对应的音符：普通云、弹簧云、消失云都去掉主线的 jump、spring、double_jump 等踩云和跳跃音效，消失云的碎裂「嗒」也去掉（需求方原话：「踩到什么云就是对应的音符声音就可以」）。
+2. 弹簧云的 4 音上行琶音保留，因为它本身就是音符（TODO(verify)）。
+3. 星星拾取、受伤、通关等非踩云音效保持不变（TODO(verify)，Hark 自定）。
+4. 只在 side4 分包内处理 world.sounds，不改主线音效表，也不影响其他关。
+5. 测试：云之歌里踩三种云时，world.sounds 不含 jump、spring、double_jump；主线和外传 1–3 的音效不变。
+
+### 块 47b：踩云飘字（需求方 22:50 追加：「就像之前做的 402 那样」）
+1. 在云之歌三关中，每次踩云发出音符时，在云的上方飘出该音的唱名。普通云、消失云、弹簧云都要飘。弹簧云的 4 音琶音只飘第一个音（TODO(verify)）。
+2. 照搬旧 402 的做法（已删除的 side4/songPlay.ts，可用 `git show 6cbdba7:minigame/src/side4/songPlay.ts` 查看）：
+   - 文字是小写唱名：do、re、mi、sol、la（五声音阶没有 fa 和 si）。
+   - 起点在云中心上方，约 x+12、y−4。
+   - 寿命 22 tick，期间上升 44 px，透明度按 1 − t² 淡出。
+   - 字体 bold 28px；先画 #171c44 阴影，偏移 (2,2)；字色用这朵云的音高配色。
+   - 在 drawFront 绘制。
+3. 踩准（触发三度）时，飘字只写主音，不另飘三度（TODO(verify)）。
+4. 只改 subpkg_side4，不进主包；不影响回放快照。
+5. 测试：踩三种云各产生一条飘字，文字与音高一致，颜色与云的配色一致；22 tick 后清除；每关重新开始时清空。
+
+### 块 48：声音设置改版
+1. 「音乐」开关行改为一个「进入云之歌」按钮（用 ui_btn_primary），点击后关闭声音设置，跳到云之歌关卡页，并显示「自己来创造一首 BGM 吧」提示（沿用块 41 的分包提示）。
+2. 不再读写 `cloudSongEnabled`（键名保留在存档里不删，也不再使用）。左上声音气泡图标只看音效和 BGM：任一为开即显示 on。
+3. 「BGM」行在开发版和体验版中始终显示：
+   - 已设过 BGM 时，照常开关。
+   - 没设过 BGM 时，显示为关；点击后不切换，弹短提示「去云之歌创作吧！」，约 2 秒（TODO(verify)），不跳页。
+4. 暂停菜单里的 BGM 开关（块 44b）仍按原规则，只在设过 BGM 时显示，不变。
+5. 正式版仍只显示「音效」一行。
+6. 行顺序为「进入云之歌」「BGM」「音效」，面板高度固定为三行。
+7. 测试覆盖：
+   - 三行布局，按钮与开关不重叠
+   - 点「进入云之歌」后跳页并显示提示
+   - 无 BGM 时点 BGM 行弹提示、存档不变
+   - 有 BGM 时正常切换
+   - 正式版只显示「音效」
+
+### 块 49：文档与 PR
+1. 同步 GAME_RULES §18、AUDIO.md、PROGRESS_M3.5.md（新增「M3.5b」小节），写明 bug 原因与修法。
+2. 推到 PR #39，保持 draft。
+3. PR 描述补充：主包累计新增字节数、改写测试清单。
+
+### 遇到以下情况停下来问
+- 主包累计新增超过 8 KB
+- 需要改授权范围外的测试
+- 回归测试证明还有块 46 第 3 条以外的原因
+- 同一问题修两次仍不过
