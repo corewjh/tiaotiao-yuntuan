@@ -41,3 +41,22 @@
 - 同步更新 `docs/GAME_RULES.md` §18（402 回到 M3.4d 听感；新增 403「音乐盒」`[本作]` Demo + `TODO(verify)` 全规则）、`docs/AUDIO.md` §5 与 `docs/PROGRESS_M3.4f.md`。
 - 最终核验：`npm run build`、`npm run typecheck`、`npm run size`、`npm test`（610/610 全过）；主包 `3,432,439 B`（相对 M3.4e 基线 `3,431,458 B` 增量 `+981 B ≤ 1,024 B`），`subpkg_side4` `323,723 B`；`tests/fixtures/replay_m33b.json.gz`、401/402 几何、`constants.ts` 与 core 渲染器均零改动；未新增任何音频文件。
 - 更新 PR #39（保持 draft）：补充 M3.4f 块 26–31 改动摘要、主包增量字节明细、分包体积、块 28 全部开关默认值与完整改动测试清单（含授权追加的 `tests/side4Ladder.test.ts` 第 100–101 行）。
+
+---
+
+# M3.4g 403 按 Muse 音乐盒方案对齐 进度记录（接 `main` `bd5c4ea`）
+
+硬约束：新增部分**主包零增量**（相对 `3,432,439 B` 保持 `+0 B`），全部放在 `subpkg_side4`。
+
+## 块 32：查「几个音不响」与诊断计数（完成）
+### 排查到的不响 / 几乎听不见原因
+1. **消失云成曲截短过短且无混响（主因之一）**：M3.4f 成曲中消失云 `shortDurationSec = 0.12 s`（线性淡出从 80 ms 起）、`reverb = false`，落在 `0.259 s` 八分格内几乎听不见。已改为 `0.18 s`、`-3 dB`（小节首音仍 `+3 dB`）、开启 `reverb` 并叠加白噪声碎裂「嗒」（`TODO(verify)`）。
+2. **截断成曲首拍淡入过深（新发现实锤 bug）**：`ReplayScheduler.flush()` 原用 `-18 * (1 - t / fadeInSec)` 计算淡入衰减，截断曲 `t = 0` 时首音被压到 `-18 dB`（甚至 `-21 dB`），低于 `-12 dB` 听感门限。已将淡入衰减深度收窄至 `-9 dB`（使 `-3 dB` 消失云在 `t = 0` 仍 `≥ -12 dB`，`TODO(verify)`）。
+3. **预解码竞态与异常未分类（`no_sample` / `other`）**：`sharedPlayer.preload()` 为异步解码，刚进关首跳若缓冲区尚空 `pickBuffer` 返回 `null` 会静默返回 `false`；`scheduleWebVoice` 抛异常时亦未分类。已在 `CloudMusicPlayer` 中维护 `lastFailureReason`（`no_sample` / `music_off` / `fallback` / `other`）并用 `try/catch` 兜底归类。
+4. **`InnerAudioContext` 兜底池吞音与伴奏丢弃（`fallback`）**：无 WebAudio 时仅 6 路声部池，连续琶音/成曲会抢占正在播放的声部（已记录 `fallbackStolenCount`），且所有伴奏/低音直接返回 `false`（归入 `fallback` 计数）。
+5. **超 C4–C6 取样移调核验**：`resolveSample` 将 `< 60` 钳位至 `n60`（C4）降调、将 `> 84`（如第 6 组 C6–A6，MIDI 84–93，最高倍率 `2^(9/12) ≈ 1.68x`）钳位至 `n84`（C6）升调，在预解码完成后不会取样失败。
+
+### 改动与验证
+- `minigame/src/music/types.ts`、`player.ts`、`scheduler.ts`、`musicBox.ts`、`side4/musicBoxPlay.ts`、`side4/musicBoxPanel.ts`：新增实时与成曲 `playNote` 返回 `false` 的分类计数（无样本 / 音乐关 / fallback / 其他）并展示在调试面板；修复消失云成曲参数（`0.18 s`、`-3 dB`、带 reverb、叠加碎裂「嗒」）与淡入下限。
+- 新增 `tests/side4MusicBox.test.ts` 块 32 测试：校验含普通/消失/弹簧/连踩/第 6 组 A6 的短序列与截断长序列每个旋律音均至少排程 1 个声部、增益 `≥ -12 dB`、时长 `≥ 0.18 s`，以及 4 类丢音计数归类。
+- 验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（611 项全过）；主包 `3,432,439 B`（**+0 B**），`subpkg_side4` `326,794 B`。

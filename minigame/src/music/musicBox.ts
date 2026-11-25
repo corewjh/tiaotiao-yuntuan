@@ -33,10 +33,13 @@ export const MUSIC_BOX_EIGHTH_SEC = MUSIC_BOX_BEAT_SEC / 2;
 export const MUSIC_BOX_16TH_SEC = MUSIC_BOX_BEAT_SEC / 4;
 export const MUSIC_BOX_32ND_SEC = MUSIC_BOX_BEAT_SEC / 8;
 
-/** Vanishing cloud short-note envelope & level (~120 ms truncated + fadeout, -6 dB). TODO(verify) */
+/** Vanishing cloud short-note envelope & level (live: ~120 ms -6 dB; end-of-run song: 180 ms -3 dB + reverb + click). TODO(verify) */
 export const MUSIC_BOX_VANISH_DURATION_SEC = 0.12;
 export const MUSIC_BOX_VANISH_FADE_SEC = 0.04;
 export const MUSIC_BOX_VANISH_DB = -6;
+export const MUSIC_BOX_SONG_VANISH_DURATION_SEC = 0.18;
+export const MUSIC_BOX_SONG_VANISH_FADE_SEC = 0.06;
+export const MUSIC_BOX_SONG_VANISH_DB = -3;
 
 /** Spring cloud ascending pentatonic arpeggio (4 notes, 70 ms stagger, capped <= C6). TODO(verify) */
 export const MUSIC_BOX_SPRING_ARP_COUNT = 4;
@@ -318,14 +321,15 @@ export function buildMusicBoxSong(recorded: readonly MusicBoxRecordedNote[]): Bu
       timeSec,
       durationSec: eighthSec,
       midi: rec.midi,
-      db: slotInBar === 0 ? ACCENT_DB : 0,
-      reverb: !rec.short,
+      db: slotInBar === 0 ? ACCENT_DB : (rec.short ? MUSIC_BOX_SONG_VANISH_DB : 0),
+      reverb: true,
       label: solfege,
       color,
       hit: true,
       short: rec.short,
-      shortDurationSec: rec.short ? MUSIC_BOX_VANISH_DURATION_SEC : undefined,
-      fadeOutSec: rec.short ? MUSIC_BOX_VANISH_FADE_SEC : undefined,
+      shortDurationSec: rec.short ? MUSIC_BOX_SONG_VANISH_DURATION_SEC : undefined,
+      fadeOutSec: rec.short ? MUSIC_BOX_SONG_VANISH_FADE_SEC : undefined,
+      click: rec.short ? true : undefined,
     });
   }
 

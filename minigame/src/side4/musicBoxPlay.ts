@@ -7,17 +7,17 @@ import type { StageObject, World, WorldMod } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
 import {
   buildMusicBoxSong, colorForMusicBoxRow, computeMusicBoxSnap, createDefaultMusicBoxSettings,
-  dbToGain, describeMusicBoxPitch, drawReplayOverlay, MUSIC_BOX_BGM_ATTEN_DB,
+  createPlayDropCounts, dbToGain, describeMusicBoxPitch, drawReplayOverlay, MUSIC_BOX_BGM_ATTEN_DB,
   MUSIC_BOX_BGM_BASE_VOL, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC, MUSIC_BOX_DELAY_WET_DB,
   MUSIC_BOX_DRONE_DB, MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_VANISH_DB,
-  MUSIC_BOX_VANISH_DURATION_SEC, MUSIC_BOX_VANISH_FADE_SEC, NEUTRAL_CLOUD_COLOR,
+  MUSIC_BOX_VANISH_DURATION_SEC, MUSIC_BOX_VANISH_FADE_SEC, NEUTRAL_CLOUD_COLOR, recordPlayDrop,
   replaceLandingJump, replayActionAt, ReplayScheduler, resolveMusicBoxPitch, resolveMusicBoxRepeat,
   resolveSpringArpeggio,
 } from "../music/index.ts";
 import type {
   BuiltMusicBoxSong, CloudMusicPlayer, InnerAudioLike, MusicBoxBgmMode, MusicBoxCloudKind,
   MusicBoxPitchMode, MusicBoxRecordedNote, MusicBoxSettings, MusicBoxSnapMode, MusicHost,
-  ReplayPanelArt,
+  PlayDropCounts, PlayNoteOptions, ReplayPanelArt,
 } from "../music/index.ts";
 import { extractLevelVerticalBounds } from "./ladderPlay.ts";
 import { MusicBoxDebugPanel } from "./musicBoxPanel.ts";
@@ -66,6 +66,8 @@ export interface MusicBoxPlayController extends WorldMod {
   readonly recordedNotes: readonly MusicBoxRecordedNote[];
   readonly recentNotes: readonly MusicBoxRecordedNote[];
   readonly stats: Readonly<MusicBoxStats>;
+  readonly liveDrops: Readonly<PlayDropCounts>;
+  readonly songDrops: Readonly<PlayDropCounts>;
   getBuiltSong(): BuiltMusicBoxSong | null;
   getDebugPanelSnapshot(): MusicBoxDebugSnapshot;
   setPitchMode(mode: MusicBoxPitchMode): void;
@@ -116,6 +118,14 @@ export function createMusicBoxPlayMod(
     springCount: 0,
     vanishCount: 0,
     maxSameCloudStreak: 0,
+  };
+  const liveDrops: PlayDropCounts = createPlayDropCounts();
+  const songDrops: PlayDropCounts = createPlayDropCounts();
+
+  const playLiveNote = (opts: PlayNoteOptions): boolean => {
+    const ok = player.playNote(opts);
+    if (!ok) recordPlayDrop(liveDrops, player.lastFailureReason ?? "other");
+    return ok;
   };
 
   let builtSong: BuiltMusicBoxSong | null = null;
@@ -220,8 +230,10 @@ export function createMusicBoxPlayMod(
     recordedNotes,
     recentNotes,
     stats,
+    liveDrops,
+    songDrops,
     getBuiltSong: () => builtSong,
-    getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes),
+    getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops),
 
     setPitchMode(mode: MusicBoxPitchMode) {
       settings.pitchMode = mode;
@@ -301,13 +313,11 @@ export function createMusicBoxPlayMod(
         for (let i = 0; i < arpMidis.length; i++) {
           const midi = arpMidis[i];
           const noteWhen = snap.whenSec + i * MUSIC_BOX_SPRING_STAGGER_SEC;
-          if (enabled) {
-            player.playNote({
-              midi,
-              db: repeat.dbDelta,
-              whenSec: player.mode === "webaudio" ? noteWhen : undefined,
-            });
-          }
+          playLiveNote({
+            midi,
+            db: repeat.dbDelta,
+            whenSec: player.mode === "webaudio" ? noteWhen : undefined,
+          });
           const desc = describeMusicBoxPitch(midi);
           pushRecordedNote({
             midi,
@@ -327,16 +337,14 @@ export function createMusicBoxPlayMod(
       if (cloudKind === "vanish") {
         // Vanishing cloud: -6 dB, ~120 ms truncated + fadeout + M3.4e white-noise click.
         const db = MUSIC_BOX_VANISH_DB + repeat.dbDelta;
-        if (enabled) {
-          player.playNote({
-            midi: repeat.midi,
-            db,
-            whenSec: player.mode === "webaudio" ? snap.whenSec : undefined,
-            durationSec: MUSIC_BOX_VANISH_DURATION_SEC,
-            fadeOutSec: MUSIC_BOX_VANISH_FADE_SEC,
-          });
-          player.playClick(snap.whenSec);
-        }
+        playLiveNote({
+          midi: repeat.midi,
+          db,
+          whenSec: player.mode === "webaudio" ? snap.whenSec : undefined,
+          durationSec: MUSIC_BOX_VANISH_DURATION_SEC,
+          fadeOutSec: MUSIC_BOX_VANISH_FADE_SEC,
+        });
+        if (enabled) player.playClick(snap.whenSec);
         const desc = describeMusicBoxPitch(repeat.midi);
         pushRecordedNote({
           midi: repeat.midi,
@@ -353,13 +361,11 @@ export function createMusicBoxPlayMod(
       }
 
       // Normal cloud: single note, 0 dB + repeat anti-noise attenuation.
-      if (enabled) {
-        player.playNote({
-          midi: repeat.midi,
-          db: repeat.dbDelta,
-          whenSec: player.mode === "webaudio" ? snap.whenSec : undefined,
-        });
-      }
+      playLiveNote({
+        midi: repeat.midi,
+        db: repeat.dbDelta,
+        whenSec: player.mode === "webaudio" ? snap.whenSec : undefined,
+      });
       const desc = describeMusicBoxPitch(repeat.midi);
       pushRecordedNote({
         midi: repeat.midi,
@@ -389,7 +395,7 @@ export function createMusicBoxPlayMod(
     },
 
     drawHud(ctx: CanvasRenderingContext2D) {
-      panel.draw(ctx, settings, stats, recentNotes);
+      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops);
     },
 
     touchPlay(x: number, y: number): boolean {
@@ -413,6 +419,8 @@ export function createMusicBoxPlayMod(
         stats.springCount = 0;
         stats.vanishCount = 0;
         stats.maxSameCloudStreak = 0;
+        Object.assign(liveDrops, createPlayDropCounts());
+        Object.assign(songDrops, createPlayDropCounts());
       }
       player.stopAll();
       applyDelay();
@@ -423,11 +431,13 @@ export function createMusicBoxPlayMod(
     onClear() {
       pauseBgm();
       player.setDronePad(false);
+      Object.assign(songDrops, createPlayDropCounts());
       builtSong = buildMusicBoxSong(recordedNotes);
       if (isMusicEnabled()) {
         scheduler.start(builtSong.notes, builtSong.totalSec, {
           fadeInSec: builtSong.fadeInSec,
           bassEvents: builtSong.bassEvents,
+          onDrop: reason => recordPlayDrop(songDrops, reason),
         });
       }
     },

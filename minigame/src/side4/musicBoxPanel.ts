@@ -3,7 +3,7 @@
 // All switch state stays strictly in memory (never written to storage). Layout values: TODO(verify).
 import type {
   MusicBoxBgmMode, MusicBoxCloudKind, MusicBoxPitchMode, MusicBoxRecordedNote, MusicBoxSettings,
-  MusicBoxSnapMode,
+  MusicBoxSnapMode, PlayDropCounts,
 } from "../music/index.ts";
 
 export interface PanelRect {
@@ -33,13 +33,15 @@ export interface MusicBoxDebugSnapshot {
   readonly expanded: boolean;
   readonly settings: Readonly<MusicBoxSettings>;
   readonly stats: Readonly<MusicBoxPanelStats>;
+  readonly liveDrops: Readonly<PlayDropCounts>;
+  readonly songDrops: Readonly<PlayDropCounts>;
   readonly recentNotes: readonly MusicBoxRecordedNote[];
 }
 
 /** Positioned upper-left below the pause bubble (y=120) to stay clear of pause, HUD, capsule, and thumb play zone. TODO(verify) */
 export const DEBUG_PANEL_UI = {
   toggleBtn: { x: 16, y: 120, w: 128, h: 44 } as PanelRect,
-  panelBox: { x: 16, y: 120, w: 356, h: 494 } as PanelRect,
+  panelBox: { x: 16, y: 120, w: 356, h: 520 } as PanelRect,
   rowStartY: 174,
   rowStepY: 36,
   rowHeight: 28,
@@ -47,8 +49,9 @@ export const DEBUG_PANEL_UI = {
   optAreaW: 262,
   optGap: 6,
   statsY: 364,
-  logHeaderY: 396,
-  logStartY: 422,
+  dropsY: 388,
+  logHeaderY: 416,
+  logStartY: 442,
   logRowH: 23,
 } as const;
 
@@ -150,12 +153,16 @@ export class MusicBoxDebugPanel {
     settings: Readonly<MusicBoxSettings>,
     stats: Readonly<MusicBoxPanelStats>,
     recentNotes: readonly MusicBoxRecordedNote[],
+    liveDrops: Readonly<PlayDropCounts>,
+    songDrops: Readonly<PlayDropCounts>,
   ): MusicBoxDebugSnapshot {
     return {
       visible: this.visible,
       expanded: this.visible && this.expanded,
       settings: { ...settings },
       stats: { ...stats },
+      liveDrops: { ...liveDrops },
+      songDrops: { ...songDrops },
       recentNotes: recentNotes.slice(-8),
     };
   }
@@ -187,6 +194,8 @@ export class MusicBoxDebugPanel {
     settings: Readonly<MusicBoxSettings>,
     stats: Readonly<MusicBoxPanelStats>,
     recentNotes: readonly MusicBoxRecordedNote[],
+    liveDrops: Readonly<PlayDropCounts>,
+    songDrops: Readonly<PlayDropCounts>,
   ) {
     if (!this.visible) return;
     ctx.save();
@@ -273,6 +282,15 @@ export class MusicBoxDebugPanel {
       `音:${stats.totalNotes}  簧:${stats.springCount}  消:${stats.vanishCount}  连踩:${stats.maxSameCloudStreak}`,
       box.x + 14,
       DEBUG_PANEL_UI.statsY + 4,
+    );
+
+    // M3.4g Chunk 32: playNote false diagnostics by reason (noSample / musicOff / fallback / other)
+    ctx.fillStyle = (liveDrops.total + songDrops.total) > 0 ? "#ff9e9e" : "#98e6b8";
+    ctx.font = "bold 14px sans-serif";
+    ctx.fillText(
+      `丢音 实:${liveDrops.total}(样${liveDrops.noSample}/关${liveDrops.musicOff}/退${liveDrops.fallback}/他${liveDrops.other}) 曲:${songDrops.total}`,
+      box.x + 14,
+      DEBUG_PANEL_UI.dropsY + 4,
     );
 
     // Recent 8 notes table

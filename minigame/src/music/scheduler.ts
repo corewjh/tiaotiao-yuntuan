@@ -1,7 +1,7 @@
 // M3.4: Lookahead replay scheduler for clear-screen playback (WebAudio clock + fallback stepping).
 import { ACCOMP_DB } from "./theory.ts";
 import type { CloudMusicPlayer } from "./player.ts";
-import type { ReplayBassEvent, ReplayNote } from "./types.ts";
+import type { PlayFailureReason, ReplayBassEvent, ReplayNote } from "./types.ts";
 
 /** Schedule WebAudio notes up to 150 ms ahead for jitter-free timing without flooding nodes. */
 export const REPLAY_LOOKAHEAD_SEC = 0.15;
@@ -10,6 +10,7 @@ export interface ReplayOptions {
   readonly fadeInSec?: number;
   readonly accompanimentDb?: number;
   readonly bassEvents?: readonly ReplayBassEvent[];
+  readonly onDrop?: (reason: PlayFailureReason) => void;
 }
 
 export class ReplayScheduler {
@@ -24,6 +25,7 @@ export class ReplayScheduler {
   private bassCursor = 0;
   private fadeInSec = 0;
   private accompanimentDb = ACCOMP_DB;
+  private onDrop: ((reason: PlayFailureReason) => void) | null = null;
 
   constructor(player: CloudMusicPlayer) {
     this.player = player;
@@ -36,6 +38,7 @@ export class ReplayScheduler {
     this.totalSec = Math.max(0, totalSec);
     this.fadeInSec = Math.max(0, options.fadeInSec ?? 0);
     this.accompanimentDb = options.accompanimentDb ?? ACCOMP_DB;
+    this.onDrop = options.onDrop ?? null;
     this.elapsedSec = 0;
     this.cursor = 0;
     this.bassCursor = 0;
@@ -49,6 +52,7 @@ export class ReplayScheduler {
       fadeInSec: this.fadeInSec,
       accompanimentDb: this.accompanimentDb,
       bassEvents: this.bassEvents,
+      onDrop: this.onDrop ?? undefined,
     });
   }
 
@@ -77,48 +81,65 @@ export class ReplayScheduler {
     }
   }
 
+  private reportIfDropped(ok: boolean) {
+    if (!ok && this.onDrop) {
+      this.onDrop(this.player.lastFailureReason ?? "other");
+    }
+  }
+
   private flush() {
     const lookahead = this.player.mode === "webaudio" ? REPLAY_LOOKAHEAD_SEC : 0;
     const horizon = this.elapsedSec + lookahead;
     while (this.cursor < this.notes.length && this.notes[this.cursor].timeSec <= horizon) {
       const note = this.notes[this.cursor++];
       const delaySec = this.player.mode === "webaudio" ? Math.max(0, note.timeSec - this.elapsedSec) : 0;
+      // Cap fade-in depth at -9 dB so even a -3 dB vanish note at t=0 stays >= -12 dB (M3.4g Chunk 32, TODO(verify)).
       const fadeDb = this.fadeInSec > 0 && note.timeSec < this.fadeInSec
-        ? -18 * (1 - note.timeSec / this.fadeInSec)
+        ? -9 * (1 - note.timeSec / this.fadeInSec)
         : 0;
       if (!note.rest && note.hit !== false) {
-        this.player.playNote({
+        this.reportIfDropped(this.player.playNote({
           midi: note.midi,
           db: note.db + fadeDb,
           delaySec,
           reverb: note.reverb,
-          durationSec: note.short ? (note.shortDurationSec ?? 0.12) : undefined,
+          durationSec: note.short ? (note.shortDurationSec ?? 0.18) : undefined,
           fadeOutSec: note.fadeOutSec,
-        });
+        }));
+        if (note.click && this.player.mode === "webaudio") {
+          this.player.playClick(this.player.currentTime + delaySec);
+        }
         if (note.octaveDouble) {
-          this.player.playNote({
+          this.reportIfDropped(this.player.playNote({
             midi: note.octaveDouble.midi,
             db: note.octaveDouble.db + fadeDb,
             delaySec,
             reverb: note.reverb,
-          });
+          }));
         }
       }
       if (note.chord && note.chord.length > 0) {
         const chordDb = (note.chordDb ?? this.accompanimentDb) + fadeDb;
         if (note.short && note.shortDurationSec) {
           for (const midi of note.chord) {
-            this.player.playNote({
+            this.reportIfDropped(this.player.playNote({
               midi,
               db: chordDb,
               delaySec,
               accompaniment: true,
               durationSec: note.shortDurationSec,
               fadeOutSec: note.fadeOutSec,
-            });
+            }));
           }
         } else {
-          this.player.playChord(note.chord, chordDb, delaySec);
+          for (const midi of note.chord) {
+            this.reportIfDropped(this.player.playNote({
+              midi,
+              db: chordDb,
+              delaySec,
+              accompaniment: true,
+            }));
+          }
         }
       }
     }
@@ -126,14 +147,14 @@ export class ReplayScheduler {
       const bass = this.bassEvents[this.bassCursor++];
       const delaySec = this.player.mode === "webaudio" ? Math.max(0, bass.timeSec - this.elapsedSec) : 0;
       const fadeDb = this.fadeInSec > 0 && bass.timeSec < this.fadeInSec
-        ? -18 * (1 - bass.timeSec / this.fadeInSec)
+        ? -9 * (1 - bass.timeSec / this.fadeInSec)
         : 0;
-      this.player.playNote({
+      this.reportIfDropped(this.player.playNote({
         midi: bass.midi,
         db: bass.db + fadeDb,
         delaySec,
         accompaniment: true,
-      });
+      }));
     }
   }
 }

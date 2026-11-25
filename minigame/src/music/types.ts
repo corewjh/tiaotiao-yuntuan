@@ -118,6 +118,29 @@ export interface ScheduledNoteRecord {
   readonly color?: string;
 }
 
+/** Reason why CloudMusicPlayer.playNote returned false (DEV_SPEC M3.4g Chunk 32). */
+export type PlayFailureReason = "no_sample" | "music_off" | "fallback" | "other";
+
+export interface PlayDropCounts {
+  total: number;
+  noSample: number;
+  musicOff: number;
+  fallback: number;
+  other: number;
+}
+
+export function createPlayDropCounts(): PlayDropCounts {
+  return { total: 0, noSample: 0, musicOff: 0, fallback: 0, other: 0 };
+}
+
+export function recordPlayDrop(counts: PlayDropCounts, reason: PlayFailureReason) {
+  counts.total++;
+  if (reason === "no_sample") counts.noSample++;
+  else if (reason === "music_off") counts.musicOff++;
+  else if (reason === "fallback") counts.fallback++;
+  else counts.other++;
+}
+
 export interface ReplayNote {
   readonly timeSec: number;
   readonly durationSec: number;
@@ -135,6 +158,8 @@ export interface ReplayNote {
   readonly shortDurationSec?: number;
   /** Optional fade-out tail in seconds when short/truncated playback is active. */
   readonly fadeOutSec?: number;
+  /** When true, layers the synthesized shatter "嗒" click alongside the note (M3.4g Chunk 32). */
+  readonly click?: boolean;
   /** Optional weak high-octave doubling played alongside the melody note (M3.4d Chunk 19). */
   readonly octaveDouble?: { readonly midi: number; readonly db: number } | null;
   readonly chord?: readonly number[];

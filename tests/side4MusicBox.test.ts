@@ -13,9 +13,10 @@ import {
   MUSIC_BOX_BGM_BASE_VOL, MUSIC_BOX_BPM, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC,
   MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_EIGHTH_SEC, MUSIC_BOX_ENDING_CHORD,
   MUSIC_BOX_PENTATONIC, MUSIC_BOX_SONG_CHORDS, MUSIC_BOX_SONG_MAX_NOTES,
-  MUSIC_BOX_SONG_SLOTS_PER_BAR, MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_VANISH_DB,
-  MUSIC_BOX_VANISH_DURATION_SEC, NEUTRAL_CLOUD_COLOR, REPLAY_UI, replayButtonRect,
-  resolveMusicBoxPitch, resolveMusicBoxRepeat, resolveSpringArpeggio,
+  MUSIC_BOX_SONG_SLOTS_PER_BAR, MUSIC_BOX_SONG_VANISH_DB, MUSIC_BOX_SONG_VANISH_DURATION_SEC,
+  MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_VANISH_DB, MUSIC_BOX_VANISH_DURATION_SEC,
+  NEUTRAL_CLOUD_COLOR, REPLAY_UI, replayButtonRect, ReplayScheduler, resolveMusicBoxPitch,
+  resolveMusicBoxRepeat, resolveSpringArpeggio,
 } from "../minigame/src/music/index.ts";
 import type {
   InnerAudioLike, MusicBoxRecordedNote, MusicHost, WebAudioBiquadFilterLike, WebAudioBufferLike,
@@ -556,11 +557,18 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
       `note ${i} time ${song.notes[i].timeSec} not on 8th-note grid ${expectedTime}`);
   }
 
-  // First melody note of each 8-slot bar gets +3 dB; others 0 dB; vanish notes keep short: true
+  // First melody note of each 8-slot bar gets +3 dB; vanish notes get -3 dB + 0.18s + reverb + click; others 0 dB
   for (let i = 0; i < 40; i++) {
-    const expectedDb = i % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0 ? ACCENT_DB : 0;
+    const expectedDb = i % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0
+      ? ACCENT_DB
+      : (seq40[i].short ? MUSIC_BOX_SONG_VANISH_DB : 0);
     assert.equal(song.notes[i].db, expectedDb, `note ${i} db mismatch`);
     assert.equal(Boolean(song.notes[i].short), seq40[i].short, `note ${i} short flag mismatch`);
+    if (seq40[i].short) {
+      assert.equal(song.notes[i].shortDurationSec, MUSIC_BOX_SONG_VANISH_DURATION_SEC);
+      assert.equal(song.notes[i].reverb, true);
+      assert.equal(song.notes[i].click, true);
+    }
   }
 
   // Bass events: 5 bars * 2 events/bar (beat 1 = slot 0 root, beat 3 = slot 4 fifth), all low octave (< 60)
@@ -792,6 +800,122 @@ test("M3.4f Chunk 30: debug panel reports exact trigger latency matching WebAudi
     else Object.defineProperty(globalThis, "wx", { configurable: true, value: origWx });
   }
 
+  player.dispose();
+  resetMusicBoxSessionSettings();
+});
+
+test("M3.4g Chunk 32: every melody note in end-of-run song (normal/vanish/spring/repeat/6th-octave A6) schedules >= 1 voice with gain >= -12 dB and duration >= 0.18 s, and debug panel classifies playNote drops by reason", async () => {
+  resetMusicBoxSessionSettings();
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  // Mixed sequence including normal, vanish, spring, repeated same-cloud, and 6th-octave high notes (C6=84 .. A6=93)
+  const mixedMidis = [60, 62, 64, 67, 69, 72, 74, 76, 79, 81, 84, 86, 88, 91, 93];
+  const makeSeq = (count: number): MusicBoxRecordedNote[] =>
+    Array.from({ length: count }, (_, i) => {
+      const midi = mixedMidis[i % mixedMidis.length];
+      const cloudKind = i % 5 === 1 ? "vanish" : i % 5 === 3 ? "spring" : "normal";
+      return {
+        midi,
+        noteName: "C6",
+        octave: Math.floor(midi / 12) - 1,
+        cloudKind,
+        landTimeSec: i * 0.4,
+        startTimeSec: i * 0.4,
+        delayMs: 0,
+        heightUnits: i * 20,
+        short: cloudKind === "vanish",
+      };
+    });
+
+  // Check both a normal 24-note sequence AND a truncated 140-note sequence (with fade-in)
+  for (const count of [24, 140]) {
+    const song = buildMusicBoxSong(makeSeq(count));
+    const sched = new ReplayScheduler(player);
+    let dropped = 0;
+    fake.voices.length = 0;
+    fake.setTime(0);
+    sched.start(song.notes, song.totalSec, {
+      fadeInSec: song.fadeInSec,
+      bassEvents: song.bassEvents,
+      onDrop: () => { dropped++; },
+    });
+    for (let ms = 60; ms <= Math.ceil(song.totalSec * 1000) + 200; ms += 60) {
+      fake.setTime(ms / 1000);
+      sched.step(60);
+    }
+    assert.equal(dropped, 0, `count=${count}: zero notes may drop during WebAudio song playback`);
+
+    const minGain = dbToGain(-12) - 1e-6;
+    for (let i = 0; i < song.melodyNoteCount; i++) {
+      const note = song.notes[i];
+      const effectiveDur = note.short ? (note.shortDurationSec ?? 0) : note.durationSec;
+      assert.ok(effectiveDur >= 0.18 - 1e-9, `count=${count} note ${i}: duration ${effectiveDur}s < 0.18s`);
+      // Find primary scheduled melody voice matching this note's MIDI & timestamp
+      const matches = fake.voices.filter(
+        v => v.midi === note.midi && Math.abs(v.startTime - note.timeSec) < 0.02,
+      );
+      assert.ok(matches.length >= 1, `count=${count} note ${i} (midi=${note.midi}) must schedule >= 1 voice`);
+      const loudest = Math.max(...matches.map(v => v.gain));
+      assert.ok(loudest >= minGain, `count=${count} note ${i} gain ${loudest} < -12 dB (${minGain})`);
+      if (note.short) {
+        // Vanish note in song must emit shatter click and reverb taps
+        assert.ok(
+          fake.voices.some(v => v.midi === null && Math.abs(v.startTime - note.timeSec) < 0.02),
+          `count=${count} vanish note ${i} must emit shatter click`,
+        );
+      }
+    }
+  }
+
+  // Verify drop-count classification in debug panel (no_sample, music_off, fallback, other)
+  let musicEnabled = true;
+  const unpreloadedFake = createMusicBoxFakeHost();
+  const unpreloadedPlayer = new CloudMusicPlayer(unpreloadedFake.host, {
+    sampleDir: "subpkg_side4/samples",
+    isMusicEnabled: () => musicEnabled,
+  });
+  const world = createWorld(level403.rows);
+  const mod = createMusicBoxPlayMod(world, level403, unpreloadedPlayer, () => musicEnabled, true, unpreloadedFake.host);
+  const cloud0 = world.objects[meta403.mainPathRows![0]];
+
+  // 1) no_sample (preload not yet decoded -> buffers empty)
+  mod.onLand!(world, cloud0);
+  // 2) music_off
+  musicEnabled = false;
+  mod.onLand!(world, cloud0);
+  // 3) other (disposed player)
+  musicEnabled = true;
+  unpreloadedPlayer.dispose();
+  mod.onLand!(world, cloud0);
+
+  const snap = mod.getDebugPanelSnapshot();
+  assert.equal(snap.liveDrops.total, 3);
+  assert.equal(snap.liveDrops.noSample, 1);
+  assert.equal(snap.liveDrops.musicOff, 1);
+  assert.equal(snap.liveDrops.other, 1);
+
+  // 4) fallback accompaniment drops during song playback
+  const fbHost: MusicHost = {
+    createWebAudioContext: () => null,
+    createInnerAudioContext: () => ({
+      src: "", volume: 1, play() {}, stop() {}, onEnded() {}, onError() {},
+    }),
+    readSampleBinary: () => null,
+  };
+  const fbPlayer = new CloudMusicPlayer(fbHost, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  const fbWorld = createWorld(level403.rows);
+  const fbMod = createMusicBoxPlayMod(fbWorld, level403, fbPlayer, () => true, true, fbHost);
+  fbMod.onLand!(fbWorld, fbWorld.objects[meta403.mainPathRows![0]]);
+  fbMod.onClear!(fbWorld);
+  for (let ms = 60; ms <= 3000; ms += 60) fbMod.stepClear!(60);
+  const fbSnap = fbMod.getDebugPanelSnapshot();
+  assert.ok(fbSnap.songDrops.fallback >= 1, "fallback mode must record accompaniment drops under fallback reason");
+
+  mod.disposeBgm();
+  fbMod.disposeBgm();
+  fbPlayer.dispose();
   player.dispose();
   resetMusicBoxSessionSettings();
 });

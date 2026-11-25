@@ -3,8 +3,9 @@
 import { mulberry32 } from "./harmony.ts";
 import { ACCOMP_DB, dbToGain, resolveSample, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI } from "./theory.ts";
 import type {
-  InnerAudioLike, MusicHost, MusicPlayerOptions, PlayNoteOptions, ScheduledNoteRecord,
-  WebAudioBufferLike, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioDelayLike, WebAudioGainLike,
+  InnerAudioLike, MusicHost, MusicPlayerOptions, PlayFailureReason, PlayNoteOptions,
+  ScheduledNoteRecord, WebAudioBufferLike, WebAudioBufferSourceLike, WebAudioContextLike,
+  WebAudioDelayLike, WebAudioGainLike,
 } from "./types.ts";
 
 /** Maximum InnerAudioContext pool size when WebAudio is unavailable (DEV_SPEC M3.4 §1: <= 6). */
@@ -58,6 +59,8 @@ export class CloudMusicPlayer {
   readonly sampleDir: string;
   readonly supportsClick: boolean;
   readonly supportsDelay: boolean;
+  lastFailureReason: PlayFailureReason | null = null;
+  fallbackStolenCount = 0;
   private readonly host: MusicHost;
   private readonly isMusicEnabled: () => boolean;
   private readonly webCtx: WebAudioContextLike | null;
@@ -398,15 +401,29 @@ export class CloudMusicPlayer {
   }
 
   playNote(options: PlayNoteOptions): boolean {
-    if (this.disposed || !this.isMusicEnabled()) return false;
-    if (options.accompaniment && this.mode === "fallback") return false;
+    this.lastFailureReason = null;
+    if (this.disposed) {
+      this.lastFailureReason = "other";
+      return false;
+    }
+    if (!this.isMusicEnabled()) {
+      this.lastFailureReason = "music_off";
+      return false;
+    }
+    if (options.accompaniment && this.mode === "fallback") {
+      this.lastFailureReason = "fallback";
+      return false;
+    }
     const db = options.db ?? 0;
     const accompaniment = Boolean(options.accompaniment);
 
     if (this.mode === "webaudio" && this.webCtx) {
       if (this.webCtx.state === "suspended") void this.webCtx.resume?.();
       const picked = this.pickBuffer(options.midi);
-      if (!picked) return false;
+      if (!picked) {
+        this.lastFailureReason = "no_sample";
+        return false;
+      }
       const when = options.whenSec !== undefined
         ? Math.max(this.webCtx.currentTime, options.whenSec)
         : this.webCtx.currentTime + Math.max(0, options.delaySec ?? 0);
@@ -414,14 +431,19 @@ export class CloudMusicPlayer {
       const gliss = options.glissandoSemitones ?? 0;
       const startRate = gliss !== 0 ? Math.pow(2, (options.midi + gliss - picked.sampleMidi) / 12) : endRate;
       const glissSec = gliss !== 0 ? (options.glissandoSec ?? 0.09) : 0;
-      this.scheduleWebVoice(
-        picked.buffer, when, db, startRate, endRate, glissSec, accompaniment,
-        options.durationSec ?? 0, options.fadeOutSec ?? 0.04,
-      );
-      if (options.reverb) {
-        for (const tap of REVERB_TAPS) {
-          this.scheduleWebVoice(picked.buffer, when + tap.delaySec, db + tap.db, endRate, endRate, 0, accompaniment);
+      try {
+        this.scheduleWebVoice(
+          picked.buffer, when, db, startRate, endRate, glissSec, accompaniment,
+          options.durationSec ?? 0, options.fadeOutSec ?? 0.04,
+        );
+        if (options.reverb) {
+          for (const tap of REVERB_TAPS) {
+            this.scheduleWebVoice(picked.buffer, when + tap.delaySec, db + tap.db, endRate, endRate, 0, accompaniment);
+          }
         }
+      } catch {
+        this.lastFailureReason = "other";
+        return false;
       }
       this.recorder?.({
         timeSec: when,
@@ -436,16 +458,24 @@ export class CloudMusicPlayer {
     }
 
     // InnerAudioContext fallback pool (<= 6 voices, melody only, no accompaniment).
-    const { path } = resolveSample(this.sampleDir, options.midi);
-    const voice = this.voices.find(v => !v.busy && v.audio.src === path)
-      ?? this.voices.find(v => !v.busy)
-      ?? this.voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
-    if (voice.busy) voice.audio.stop();
-    if (voice.audio.src !== path) voice.audio.src = path;
-    voice.audio.volume = Math.max(0, Math.min(1, dbToGain(db)));
-    voice.busy = true;
-    voice.order = ++this.serial;
-    voice.audio.play();
+    try {
+      const { path } = resolveSample(this.sampleDir, options.midi);
+      const voice = this.voices.find(v => !v.busy && v.audio.src === path)
+        ?? this.voices.find(v => !v.busy)
+        ?? this.voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
+      if (voice.busy) {
+        this.fallbackStolenCount++;
+        voice.audio.stop();
+      }
+      if (voice.audio.src !== path) voice.audio.src = path;
+      voice.audio.volume = Math.max(0, Math.min(1, dbToGain(db)));
+      voice.busy = true;
+      voice.order = ++this.serial;
+      voice.audio.play();
+    } catch {
+      this.lastFailureReason = "fallback";
+      return false;
+    }
     this.recorder?.({
       timeSec: options.whenSec ?? Date.now() / 1000,
       midi: options.midi,

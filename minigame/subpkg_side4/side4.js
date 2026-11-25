@@ -62,6 +62,8 @@ __export(index_exports, {
   MUSIC_BOX_SONG_CHORDS: () => MUSIC_BOX_SONG_CHORDS,
   MUSIC_BOX_SONG_MAX_NOTES: () => MUSIC_BOX_SONG_MAX_NOTES,
   MUSIC_BOX_SONG_SLOTS_PER_BAR: () => MUSIC_BOX_SONG_SLOTS_PER_BAR,
+  MUSIC_BOX_SONG_VANISH_DB: () => MUSIC_BOX_SONG_VANISH_DB,
+  MUSIC_BOX_SONG_VANISH_DURATION_SEC: () => MUSIC_BOX_SONG_VANISH_DURATION_SEC,
   MUSIC_BOX_SPRING_ARP_COUNT: () => MUSIC_BOX_SPRING_ARP_COUNT,
   MUSIC_BOX_SPRING_STAGGER_SEC: () => MUSIC_BOX_SPRING_STAGGER_SEC,
   MUSIC_BOX_VANISH_DB: () => MUSIC_BOX_VANISH_DB,
@@ -131,6 +133,18 @@ __export(index_exports, {
   version: () => version
 });
 module.exports = __toCommonJS(index_exports);
+
+// minigame/src/music/types.ts
+function createPlayDropCounts() {
+  return { total: 0, noSample: 0, musicOff: 0, fallback: 0, other: 0 };
+}
+function recordPlayDrop(counts, reason) {
+  counts.total++;
+  if (reason === "no_sample") counts.noSample++;
+  else if (reason === "music_off") counts.musicOff++;
+  else if (reason === "fallback") counts.fallback++;
+  else counts.other++;
+}
 
 // minigame/src/music/theory.ts
 var SAMPLE_MIN_MIDI = 60;
@@ -395,6 +409,8 @@ function decodeBuffer(ctx, raw) {
 }
 var CloudMusicPlayer = class {
   constructor(host, options) {
+    this.lastFailureReason = null;
+    this.fallbackStolenCount = 0;
     this.buffers = /* @__PURE__ */ new Map();
     this.activeSources = /* @__PURE__ */ new Map();
     this.droneSources = [];
@@ -713,34 +729,53 @@ var CloudMusicPlayer = class {
   }
   playNote(options) {
     var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
-    if (this.disposed || !this.isMusicEnabled()) return false;
-    if (options.accompaniment && this.mode === "fallback") return false;
+    this.lastFailureReason = null;
+    if (this.disposed) {
+      this.lastFailureReason = "other";
+      return false;
+    }
+    if (!this.isMusicEnabled()) {
+      this.lastFailureReason = "music_off";
+      return false;
+    }
+    if (options.accompaniment && this.mode === "fallback") {
+      this.lastFailureReason = "fallback";
+      return false;
+    }
     const db = (_a = options.db) != null ? _a : 0;
     const accompaniment = Boolean(options.accompaniment);
     if (this.mode === "webaudio" && this.webCtx) {
       if (this.webCtx.state === "suspended") void ((_c = (_b = this.webCtx).resume) == null ? void 0 : _c.call(_b));
       const picked = this.pickBuffer(options.midi);
-      if (!picked) return false;
+      if (!picked) {
+        this.lastFailureReason = "no_sample";
+        return false;
+      }
       const when = options.whenSec !== void 0 ? Math.max(this.webCtx.currentTime, options.whenSec) : this.webCtx.currentTime + Math.max(0, (_d = options.delaySec) != null ? _d : 0);
       const endRate = Math.pow(2, (options.midi - picked.sampleMidi) / 12);
       const gliss = (_e = options.glissandoSemitones) != null ? _e : 0;
       const startRate = gliss !== 0 ? Math.pow(2, (options.midi + gliss - picked.sampleMidi) / 12) : endRate;
       const glissSec = gliss !== 0 ? (_f = options.glissandoSec) != null ? _f : 0.09 : 0;
-      this.scheduleWebVoice(
-        picked.buffer,
-        when,
-        db,
-        startRate,
-        endRate,
-        glissSec,
-        accompaniment,
-        (_g = options.durationSec) != null ? _g : 0,
-        (_h = options.fadeOutSec) != null ? _h : 0.04
-      );
-      if (options.reverb) {
-        for (const tap of REVERB_TAPS) {
-          this.scheduleWebVoice(picked.buffer, when + tap.delaySec, db + tap.db, endRate, endRate, 0, accompaniment);
+      try {
+        this.scheduleWebVoice(
+          picked.buffer,
+          when,
+          db,
+          startRate,
+          endRate,
+          glissSec,
+          accompaniment,
+          (_g = options.durationSec) != null ? _g : 0,
+          (_h = options.fadeOutSec) != null ? _h : 0.04
+        );
+        if (options.reverb) {
+          for (const tap of REVERB_TAPS) {
+            this.scheduleWebVoice(picked.buffer, when + tap.delaySec, db + tap.db, endRate, endRate, 0, accompaniment);
+          }
         }
+      } catch {
+        this.lastFailureReason = "other";
+        return false;
       }
       (_i = this.recorder) == null ? void 0 : _i.call(this, {
         timeSec: when,
@@ -753,14 +788,22 @@ var CloudMusicPlayer = class {
       });
       return true;
     }
-    const { path } = resolveSample(this.sampleDir, options.midi);
-    const voice = (_k = (_j = this.voices.find((v) => !v.busy && v.audio.src === path)) != null ? _j : this.voices.find((v) => !v.busy)) != null ? _k : this.voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
-    if (voice.busy) voice.audio.stop();
-    if (voice.audio.src !== path) voice.audio.src = path;
-    voice.audio.volume = Math.max(0, Math.min(1, dbToGain(db)));
-    voice.busy = true;
-    voice.order = ++this.serial;
-    voice.audio.play();
+    try {
+      const { path } = resolveSample(this.sampleDir, options.midi);
+      const voice = (_k = (_j = this.voices.find((v) => !v.busy && v.audio.src === path)) != null ? _j : this.voices.find((v) => !v.busy)) != null ? _k : this.voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
+      if (voice.busy) {
+        this.fallbackStolenCount++;
+        voice.audio.stop();
+      }
+      if (voice.audio.src !== path) voice.audio.src = path;
+      voice.audio.volume = Math.max(0, Math.min(1, dbToGain(db)));
+      voice.busy = true;
+      voice.order = ++this.serial;
+      voice.audio.play();
+    } catch {
+      this.lastFailureReason = "fallback";
+      return false;
+    }
     (_m = this.recorder) == null ? void 0 : _m.call(this, {
       timeSec: (_l = options.whenSec) != null ? _l : Date.now() / 1e3,
       midi: options.midi,
@@ -1538,16 +1581,18 @@ var ReplayScheduler = class {
     this.bassCursor = 0;
     this.fadeInSec = 0;
     this.accompanimentDb = ACCOMP_DB;
+    this.onDrop = null;
     this.player = player;
   }
   start(notes, totalSec, options = {}) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     this.player.stopAll();
     this.notes = notes;
     this.bassEvents = (_a = options.bassEvents) != null ? _a : [];
     this.totalSec = Math.max(0, totalSec);
     this.fadeInSec = Math.max(0, (_b = options.fadeInSec) != null ? _b : 0);
     this.accompanimentDb = (_c = options.accompanimentDb) != null ? _c : ACCOMP_DB;
+    this.onDrop = (_d = options.onDrop) != null ? _d : null;
     this.elapsedSec = 0;
     this.cursor = 0;
     this.bassCursor = 0;
@@ -1556,10 +1601,12 @@ var ReplayScheduler = class {
     if (this.playing) this.flush();
   }
   restart() {
+    var _a;
     this.start(this.notes, this.totalSec, {
       fadeInSec: this.fadeInSec,
       accompanimentDb: this.accompanimentDb,
-      bassEvents: this.bassEvents
+      bassEvents: this.bassEvents,
+      onDrop: (_a = this.onDrop) != null ? _a : void 0
     });
   }
   skip() {
@@ -1584,6 +1631,12 @@ var ReplayScheduler = class {
       this.finished = true;
     }
   }
+  reportIfDropped(ok) {
+    var _a;
+    if (!ok && this.onDrop) {
+      this.onDrop((_a = this.player.lastFailureReason) != null ? _a : "other");
+    }
+  }
   flush() {
     var _a, _b;
     const lookahead = this.player.mode === "webaudio" ? REPLAY_LOOKAHEAD_SEC : 0;
@@ -1591,53 +1644,63 @@ var ReplayScheduler = class {
     while (this.cursor < this.notes.length && this.notes[this.cursor].timeSec <= horizon) {
       const note = this.notes[this.cursor++];
       const delaySec = this.player.mode === "webaudio" ? Math.max(0, note.timeSec - this.elapsedSec) : 0;
-      const fadeDb = this.fadeInSec > 0 && note.timeSec < this.fadeInSec ? -18 * (1 - note.timeSec / this.fadeInSec) : 0;
+      const fadeDb = this.fadeInSec > 0 && note.timeSec < this.fadeInSec ? -9 * (1 - note.timeSec / this.fadeInSec) : 0;
       if (!note.rest && note.hit !== false) {
-        this.player.playNote({
+        this.reportIfDropped(this.player.playNote({
           midi: note.midi,
           db: note.db + fadeDb,
           delaySec,
           reverb: note.reverb,
-          durationSec: note.short ? (_a = note.shortDurationSec) != null ? _a : 0.12 : void 0,
+          durationSec: note.short ? (_a = note.shortDurationSec) != null ? _a : 0.18 : void 0,
           fadeOutSec: note.fadeOutSec
-        });
+        }));
+        if (note.click && this.player.mode === "webaudio") {
+          this.player.playClick(this.player.currentTime + delaySec);
+        }
         if (note.octaveDouble) {
-          this.player.playNote({
+          this.reportIfDropped(this.player.playNote({
             midi: note.octaveDouble.midi,
             db: note.octaveDouble.db + fadeDb,
             delaySec,
             reverb: note.reverb
-          });
+          }));
         }
       }
       if (note.chord && note.chord.length > 0) {
         const chordDb = ((_b = note.chordDb) != null ? _b : this.accompanimentDb) + fadeDb;
         if (note.short && note.shortDurationSec) {
           for (const midi of note.chord) {
-            this.player.playNote({
+            this.reportIfDropped(this.player.playNote({
               midi,
               db: chordDb,
               delaySec,
               accompaniment: true,
               durationSec: note.shortDurationSec,
               fadeOutSec: note.fadeOutSec
-            });
+            }));
           }
         } else {
-          this.player.playChord(note.chord, chordDb, delaySec);
+          for (const midi of note.chord) {
+            this.reportIfDropped(this.player.playNote({
+              midi,
+              db: chordDb,
+              delaySec,
+              accompaniment: true
+            }));
+          }
         }
       }
     }
     while (this.bassCursor < this.bassEvents.length && this.bassEvents[this.bassCursor].timeSec <= horizon) {
       const bass = this.bassEvents[this.bassCursor++];
       const delaySec = this.player.mode === "webaudio" ? Math.max(0, bass.timeSec - this.elapsedSec) : 0;
-      const fadeDb = this.fadeInSec > 0 && bass.timeSec < this.fadeInSec ? -18 * (1 - bass.timeSec / this.fadeInSec) : 0;
-      this.player.playNote({
+      const fadeDb = this.fadeInSec > 0 && bass.timeSec < this.fadeInSec ? -9 * (1 - bass.timeSec / this.fadeInSec) : 0;
+      this.reportIfDropped(this.player.playNote({
         midi: bass.midi,
         db: bass.db + fadeDb,
         delaySec,
         accompaniment: true
-      });
+      }));
     }
   }
 };
@@ -1761,6 +1824,9 @@ var MUSIC_BOX_32ND_SEC = MUSIC_BOX_BEAT_SEC / 8;
 var MUSIC_BOX_VANISH_DURATION_SEC = 0.12;
 var MUSIC_BOX_VANISH_FADE_SEC = 0.04;
 var MUSIC_BOX_VANISH_DB = -6;
+var MUSIC_BOX_SONG_VANISH_DURATION_SEC = 0.18;
+var MUSIC_BOX_SONG_VANISH_FADE_SEC = 0.06;
+var MUSIC_BOX_SONG_VANISH_DB = -3;
 var MUSIC_BOX_SPRING_ARP_COUNT = 4;
 var MUSIC_BOX_SPRING_STAGGER_SEC = 0.07;
 var MUSIC_BOX_REPEAT_STEP_DB = -3;
@@ -1948,14 +2014,15 @@ function buildMusicBoxSong(recorded) {
       timeSec,
       durationSec: eighthSec,
       midi: rec.midi,
-      db: slotInBar === 0 ? ACCENT_DB : 0,
-      reverb: !rec.short,
+      db: slotInBar === 0 ? ACCENT_DB : rec.short ? MUSIC_BOX_SONG_VANISH_DB : 0,
+      reverb: true,
       label: solfege,
       color,
       hit: true,
       short: rec.short,
-      shortDurationSec: rec.short ? MUSIC_BOX_VANISH_DURATION_SEC : void 0,
-      fadeOutSec: rec.short ? MUSIC_BOX_VANISH_FADE_SEC : void 0
+      shortDurationSec: rec.short ? MUSIC_BOX_SONG_VANISH_DURATION_SEC : void 0,
+      fadeOutSec: rec.short ? MUSIC_BOX_SONG_VANISH_FADE_SEC : void 0,
+      click: rec.short ? true : void 0
     });
   }
   const endingTimeSec = slice.length * eighthSec;
@@ -2855,7 +2922,7 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
 // minigame/src/side4/musicBoxPanel.ts
 var DEBUG_PANEL_UI = {
   toggleBtn: { x: 16, y: 120, w: 128, h: 44 },
-  panelBox: { x: 16, y: 120, w: 356, h: 494 },
+  panelBox: { x: 16, y: 120, w: 356, h: 520 },
   rowStartY: 174,
   rowStepY: 36,
   rowHeight: 28,
@@ -2863,8 +2930,9 @@ var DEBUG_PANEL_UI = {
   optAreaW: 262,
   optGap: 6,
   statsY: 364,
-  logHeaderY: 396,
-  logStartY: 422,
+  dropsY: 388,
+  logHeaderY: 416,
+  logStartY: 442,
   logRowH: 23
 };
 var SWITCH_ROWS = [
@@ -2944,12 +3012,14 @@ var MusicBoxDebugPanel = class {
     this.expanded = false;
     this.visible = showDevTools;
   }
-  snapshot(settings, stats, recentNotes) {
+  snapshot(settings, stats, recentNotes, liveDrops, songDrops) {
     return {
       visible: this.visible,
       expanded: this.visible && this.expanded,
       settings: { ...settings },
       stats: { ...stats },
+      liveDrops: { ...liveDrops },
+      songDrops: { ...songDrops },
       recentNotes: recentNotes.slice(-8)
     };
   }
@@ -2972,7 +3042,7 @@ var MusicBoxDebugPanel = class {
     }
     return true;
   }
-  draw(ctx, settings, stats, recentNotes) {
+  draw(ctx, settings, stats, recentNotes, liveDrops, songDrops) {
     if (!this.visible) return;
     ctx.save();
     if (!this.expanded) {
@@ -3047,6 +3117,13 @@ var MusicBoxDebugPanel = class {
       box.x + 14,
       DEBUG_PANEL_UI.statsY + 4
     );
+    ctx.fillStyle = liveDrops.total + songDrops.total > 0 ? "#ff9e9e" : "#98e6b8";
+    ctx.font = "bold 14px sans-serif";
+    ctx.fillText(
+      `\u4E22\u97F3 \u5B9E:${liveDrops.total}(\u6837${liveDrops.noSample}/\u5173${liveDrops.musicOff}/\u9000${liveDrops.fallback}/\u4ED6${liveDrops.other}) \u66F2:${songDrops.total}`,
+      box.x + 14,
+      DEBUG_PANEL_UI.dropsY + 4
+    );
     ctx.fillStyle = "#b8c8e8";
     ctx.font = "bold 15px sans-serif";
     ctx.fillText("\u6700\u8FD18\u97F3 (\u97F3\u540D / \u9AD8\u5EA6 / \u4E91 / \u5EF6\u8FDFms)", box.x + 14, DEBUG_PANEL_UI.logHeaderY);
@@ -3097,6 +3174,14 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
     springCount: 0,
     vanishCount: 0,
     maxSameCloudStreak: 0
+  };
+  const liveDrops = createPlayDropCounts();
+  const songDrops = createPlayDropCounts();
+  const playLiveNote = (opts) => {
+    var _a2;
+    const ok = player.playNote(opts);
+    if (!ok) recordPlayDrop(liveDrops, (_a2 = player.lastFailureReason) != null ? _a2 : "other");
+    return ok;
   };
   let builtSong = null;
   let snapAnchorSec = null;
@@ -3196,8 +3281,10 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
     recordedNotes,
     recentNotes,
     stats,
+    liveDrops,
+    songDrops,
     getBuiltSong: () => builtSong,
-    getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes),
+    getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops),
     setPitchMode(mode) {
       settings.pitchMode = mode;
     },
@@ -3256,13 +3343,11 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
         for (let i = 0; i < arpMidis.length; i++) {
           const midi = arpMidis[i];
           const noteWhen = snap.whenSec + i * MUSIC_BOX_SPRING_STAGGER_SEC;
-          if (enabled) {
-            player.playNote({
-              midi,
-              db: repeat.dbDelta,
-              whenSec: player.mode === "webaudio" ? noteWhen : void 0
-            });
-          }
+          playLiveNote({
+            midi,
+            db: repeat.dbDelta,
+            whenSec: player.mode === "webaudio" ? noteWhen : void 0
+          });
           const desc2 = describeMusicBoxPitch(midi);
           pushRecordedNote({
             midi,
@@ -3280,16 +3365,14 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
       }
       if (cloudKind === "vanish") {
         const db = MUSIC_BOX_VANISH_DB + repeat.dbDelta;
-        if (enabled) {
-          player.playNote({
-            midi: repeat.midi,
-            db,
-            whenSec: player.mode === "webaudio" ? snap.whenSec : void 0,
-            durationSec: MUSIC_BOX_VANISH_DURATION_SEC,
-            fadeOutSec: MUSIC_BOX_VANISH_FADE_SEC
-          });
-          player.playClick(snap.whenSec);
-        }
+        playLiveNote({
+          midi: repeat.midi,
+          db,
+          whenSec: player.mode === "webaudio" ? snap.whenSec : void 0,
+          durationSec: MUSIC_BOX_VANISH_DURATION_SEC,
+          fadeOutSec: MUSIC_BOX_VANISH_FADE_SEC
+        });
+        if (enabled) player.playClick(snap.whenSec);
         const desc2 = describeMusicBoxPitch(repeat.midi);
         pushRecordedNote({
           midi: repeat.midi,
@@ -3304,13 +3387,11 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
         });
         return;
       }
-      if (enabled) {
-        player.playNote({
-          midi: repeat.midi,
-          db: repeat.dbDelta,
-          whenSec: player.mode === "webaudio" ? snap.whenSec : void 0
-        });
-      }
+      playLiveNote({
+        midi: repeat.midi,
+        db: repeat.dbDelta,
+        whenSec: player.mode === "webaudio" ? snap.whenSec : void 0
+      });
       const desc = describeMusicBoxPitch(repeat.midi);
       pushRecordedNote({
         midi: repeat.midi,
@@ -3338,7 +3419,7 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
       return true;
     },
     drawHud(ctx) {
-      panel.draw(ctx, settings, stats, recentNotes);
+      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops);
     },
     touchPlay(x, y) {
       return panel.touch(x, y, mod);
@@ -3360,6 +3441,8 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
         stats.springCount = 0;
         stats.vanishCount = 0;
         stats.maxSameCloudStreak = 0;
+        Object.assign(liveDrops, createPlayDropCounts());
+        Object.assign(songDrops, createPlayDropCounts());
       }
       player.stopAll();
       applyDelay();
@@ -3369,11 +3452,13 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
     onClear() {
       pauseBgm();
       player.setDronePad(false);
+      Object.assign(songDrops, createPlayDropCounts());
       builtSong = buildMusicBoxSong(recordedNotes);
       if (isMusicEnabled()) {
         scheduler.start(builtSong.notes, builtSong.totalSec, {
           fadeInSec: builtSong.fadeInSec,
-          bassEvents: builtSong.bassEvents
+          bassEvents: builtSong.bassEvents,
+          onDrop: (reason) => recordPlayDrop(songDrops, reason)
         });
       }
     },
