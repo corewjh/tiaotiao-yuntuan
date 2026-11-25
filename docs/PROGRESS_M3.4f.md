@@ -107,3 +107,28 @@
   - 401、402 玩法与结算回放带、物理/判定、`constants.ts`、存档键、`tests/fixtures/replay_m33b.json.gz` 与 `data/levels.json` 全程未改动；零新增音频/图片文件；禁用 `ConvolverNode` / `setTimeout` / `setInterval`。
   - M3.4g 仅改写 `tests/side4MusicBox.test.ts` 中被新默认值/两遍成曲/双面板取代的断言，未改其他旧测试。
 - 最终验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test`（614 项全过），已更新 Draft PR #39 描述。
+
+
+---
+
+# M3.4h 403 结算面板融入结算卡、消失云外观 进度记录（接 `main` `78fe65c`）
+
+硬约束：主包**零增量**（相对 `3,432,439 B` 保持 `+0 B`），全部放在 `subpkg_side4`。
+
+## 块 37：成曲面板融入结算页（已完成）
+- **布局融入结算卡**：移除全屏深色遮罩，面板改为紧凑尺寸 `MUSIC_BOX_CLEAR_UI.box = { x: 61, y: 2, w: 646, h: 200 }`（底边 `202 < 207`，与 `menu.ts` / `resultCelebration.ts` 结算卡顶边 `y = 207` 留 5 px 间距，零重叠，`TODO(verify)`），底板与按钮统一改用 `art.panel(..., "ui_panel" / "ui_btn_primary" / "ui_btn_secondary")` 与 `REPLAY_INK` 文字风格。
+- **精简内容（经需求方同意偏离 Muse 面板定版）**：删除状态行、数据行、爬升进度条、完整音序文字与整个面板二（图例、统计、旋律流水、折叠条），结算卡下方「重玩本关」「返回选关」直接使用默认结算卡按钮，不再透传点击；调试面板统计保留。
+- **仅保留三项**：
+  1. 平滑左滚 Muse 音高条（`C4` 占可用高度 `25%` 即 `17 px`，`A6` 占 `100%` 即 `68 px`，按 MIDI 线性拉开，保留音名、弹簧螺旋与消失云虚线描边，`TODO(verify)`）。
+  2. 细播放进度条 + `n / N`（第二遍标「第 2/2 遍」）。
+  3. 「重播」（从第 1 音开始）与「暂停 / 继续」按钮：`ReplayScheduler` 新增 `pause()` / `resume()`，暂停时 `stopAll()` 并回退游标到 `elapsedSec`（不调用 `AudioContext.suspend()`，不影响全局音效），继续时重排剩余所有音符与跨拍垫底。
+- **测试**：改写 `tests/side4MusicBox.test.ts` 中被取代的块 29/35 面板断言并新增块 37 断言（与结算卡不相交、统一风格、25%–100% 线性条高、暂停/继续重排剩余音、重播归零、无面板二、401/402 回归保持旧回放带）。
+- 验证：`npm test`（614/614）、`npm run typecheck`、`npm run build`、`npm run size` 全过；主包 `3,432,439 B`（**+0 B**），`subpkg_side4` `356,219 B`。
+
+## 块 38：消失云外观（已完成）
+- `minigame/src/side4/musicBoxPlay.ts` 的 `drawCloud` 中移除消失云的 `strokeRect` / `setLineDash` 虚线方框；改用与 `renderer.ts` 一致的 `plat_vanish` / `plat_vanish_${VANISH_TICKS - obj.vanish}` 碎裂帧 + Muse 配色 `tint`，保留原有半透明度（`0.72` / 碎裂中 `0.35`）。
+- 更新 `tests/side4MusicBox.test.ts` 块 33/38 断言：验证 `drawCloud` 不再调用 `strokeRect` 或 `setLineDash`，且完整与碎裂态依次绘制 `plat_vanish`、`plat_vanish_1`、`plat_vanish_2` 并带对应 Muse 染色。
+- 验证：`npm test`（614/614）、`npm run typecheck`、`npm run build`、`npm run size` 全过；主包 `3,432,439 B`（**+0 B**），`subpkg_side4` `356,068 B`。
+
+## 块 39：文档与 PR #39 更新（已完成）
+- 同步更新 `docs/GAME_RULES.md` §18 与 `docs/PROGRESS_M3.4f.md`，并更新 Draft PR #39 描述（列出经需求方同意的与 Muse 面板定版的偏离项、包体及测试变动）。
