@@ -2813,6 +2813,12 @@ var PERKS = {
 
 // minigame/src/side4/musicBoxPlay.ts
 var RECENT_NOTES_MAX = 8;
+var DESIGN_WIDTH = 768;
+var DESIGN_HEIGHT = 1024;
+var SX = DESIGN_WIDTH / VIEW;
+var SY = DESIGN_HEIGHT / VIEW;
+var POPUP_LIFE_TICKS = 22;
+var POPUP_RISE_PX = 44;
 function stripCloudSfx(sounds) {
   for (let i = sounds.length - 1; i >= 0; i--) {
     const s = sounds[i];
@@ -2856,6 +2862,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   const scheduler = new ReplayScheduler(player);
   const recordedNotes = [];
   const recentNotes = [];
+  const popups = [];
   const checkpointLengths = /* @__PURE__ */ new Map();
   const stats = {
     totalNotes: 0,
@@ -2900,6 +2907,15 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     if (recentNotes.length > RECENT_NOTES_MAX) recentNotes.shift();
     stats.totalNotes++;
   };
+  const pushPopup = (midi, obj) => {
+    popups.push({
+      text: musicBoxSolfege(midi),
+      x: obj.x + 12,
+      y: obj.y - 4,
+      color: museColorForMidi(midi).hex,
+      age: 0
+    });
+  };
   player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
   applyDelay();
   applyDrone();
@@ -2914,6 +2930,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     cloudDegrees,
     recordedNotes,
     recentNotes,
+    popups,
     stats,
     liveDrops,
     songDrops,
@@ -3003,6 +3020,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         const apexY = Math.max(goalY, obj.y - MUSIC_BOX_SPRING_JUMP_HEIGHT);
         const apexOctave = settings.pitchMode === "M" ? MUSE_OCTAVE_SEGMENTS[resolveMusicBoxSegment(resolveMusicBoxProgress(apexY, startY, goalY))] : void 0;
         const arpMidis = resolveSpringArpeggio(repeat.midi, cap, apexOctave);
+        if (arpMidis.length > 0) pushPopup(arpMidis[0], obj);
         for (let i = 0; i < arpMidis.length; i++) {
           const midi = arpMidis[i];
           const noteWhen = snap.whenSec + i * MUSIC_BOX_SPRING_STAGGER_SEC;
@@ -3038,6 +3056,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         return;
       }
       if (cloudKind === "vanish") {
+        pushPopup(repeat.midi, obj);
         const db = MUSIC_BOX_VANISH_DB + repeat.dbDelta + onBeatBoost;
         playLiveNote({
           midi: repeat.midi,
@@ -3072,6 +3091,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         });
         return;
       }
+      pushPopup(repeat.midi, obj);
       playLiveNote({
         midi: repeat.midi,
         db: repeat.dbDelta + onBeatBoost,
@@ -3100,8 +3120,31 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         onBeat
       });
     },
+    stepBefore() {
+      for (let i = popups.length - 1; i >= 0; i--) {
+        if (++popups[i].age >= POPUP_LIFE_TICKS) popups.splice(i, 1);
+      }
+    },
     stepAfter(w) {
       stripCloudSfx(w.sounds);
+    },
+    drawFront(ctx, _art, _w, camera) {
+      if (popups.length === 0) return;
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 28px sans-serif";
+      for (const p of popups) {
+        const t = p.age / POPUP_LIFE_TICKS;
+        const sx = p.x * SX;
+        const sy = (p.y - camera) * SY - t * POPUP_RISE_PX;
+        ctx.globalAlpha = Math.max(0, 1 - t * t);
+        ctx.fillStyle = "#171c44";
+        ctx.fillText(p.text, sx + 2, sy + 2);
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.text, sx, sy);
+      }
+      ctx.restore();
     },
     drawCloud(ctx, art, obj, x, y) {
       var _a2, _b2, _c2;
@@ -3141,6 +3184,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     },
     onReset(w) {
       syncObjectMap(w);
+      popups.length = 0;
       snapAnchorSec = null;
       lastCloudObj = null;
       sameCloudStreak = 0;

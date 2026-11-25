@@ -15,8 +15,8 @@ import {
   MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK, MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
   MUSIC_BOX_SONG_MASTER_DB, MUSIC_BOX_SPRING_JUMP_HEIGHT, MUSIC_BOX_SPRING_STAGGER_SEC,
   MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB, MUSIC_BOX_VANISH_DURATION_SEC,
-  MUSIC_BOX_VANISH_FADE_SEC, MUSIC_BOX_VANISH_ONBEAT_FADE_SEC, museColorForDegree,
-  NEUTRAL_CLOUD_COLOR, recordPlayDrop, replaceLandingJump, ReplayScheduler, resolveMusicBoxPitch,
+  MUSIC_BOX_VANISH_FADE_SEC, MUSIC_BOX_VANISH_ONBEAT_FADE_SEC, musicBoxSolfege, museColorForDegree,
+  museColorForMidi, NEUTRAL_CLOUD_COLOR, recordPlayDrop, ReplayScheduler, resolveMusicBoxPitch,
   resolveMusicBoxProgress, resolveMusicBoxRepeat, resolveMusicBoxSegment, resolvePentatonicThird,
   resolveSpringArpeggio, serializeCustomBgm,
 } from "../music/index.ts";
@@ -32,6 +32,21 @@ import { MusicBoxDebugPanel } from "./musicBoxPanel.ts";
 import type { MusicBoxDebugSnapshot } from "./musicBoxPanel.ts";
 
 const RECENT_NOTES_MAX = 8;
+// M3.5b Chunk 47b: Floating solfege popup constants copied from legacy 402 songPlay.ts. TODO(verify)
+const DESIGN_WIDTH = 768;
+const DESIGN_HEIGHT = 1024;
+const SX = DESIGN_WIDTH / VIEW;
+const SY = DESIGN_HEIGHT / VIEW;
+export const POPUP_LIFE_TICKS = 22;
+export const POPUP_RISE_PX = 44;
+
+export interface SolfegePopup {
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+  readonly color: string;
+  age: number;
+}
 
 /** M3.5b Chunk 47: Cloud Song strips main cloud/jump SFX so clouds emit only musical notes (keeps medal/hurt/clear/etc.). TODO(verify) */
 function stripCloudSfx(sounds: WorldSound[]) {
@@ -101,6 +116,7 @@ export interface MusicBoxPlayController extends WorldMod {
   readonly cloudDegrees: ReadonlyMap<number, number>;
   readonly recordedNotes: readonly MusicBoxRecordedNote[];
   readonly recentNotes: readonly MusicBoxRecordedNote[];
+  readonly popups: readonly SolfegePopup[];
   readonly stats: Readonly<MusicBoxStats>;
   readonly liveDrops: Readonly<PlayDropCounts>;
   readonly songDrops: Readonly<PlayDropCounts>;
@@ -158,6 +174,7 @@ export function createMusicBoxPlayMod(
   const scheduler = new ReplayScheduler(player);
   const recordedNotes: MusicBoxRecordedNote[] = [];
   const recentNotes: MusicBoxRecordedNote[] = [];
+  const popups: SolfegePopup[] = [];
   const checkpointLengths = new Map<number, number>();
   const stats: MusicBoxStats = {
     totalNotes: 0,
@@ -206,6 +223,16 @@ export function createMusicBoxPlayMod(
     stats.totalNotes++;
   };
 
+  const pushPopup = (midi: number, obj: StageObject) => {
+    popups.push({
+      text: musicBoxSolfege(midi),
+      x: obj.x + 12,
+      y: obj.y - 4,
+      color: museColorForMidi(midi).hex,
+      age: 0,
+    });
+  };
+
   // M3.5b Chunk 46: always restore live master loudness & Muse audio switches on attach (never inherit -12 dB from custom BGM).
   player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
   applyDelay();
@@ -222,6 +249,7 @@ export function createMusicBoxPlayMod(
     cloudDegrees,
     recordedNotes,
     recentNotes,
+    popups,
     stats,
     liveDrops,
     songDrops,
@@ -342,6 +370,7 @@ export function createMusicBoxPlayMod(
           ? MUSE_OCTAVE_SEGMENTS[resolveMusicBoxSegment(resolveMusicBoxProgress(apexY, startY, goalY))]
           : undefined;
         const arpMidis = resolveSpringArpeggio(repeat.midi, cap, apexOctave);
+        if (arpMidis.length > 0) pushPopup(arpMidis[0], obj);
         for (let i = 0; i < arpMidis.length; i++) {
           const midi = arpMidis[i];
           const noteWhen = snap.whenSec + i * MUSIC_BOX_SPRING_STAGGER_SEC;
@@ -379,6 +408,7 @@ export function createMusicBoxPlayMod(
 
       if (cloudKind === "vanish") {
         // Vanishing cloud: same pitch, shorter, softer (-6 dB), plus shatter "嗒" click.
+        pushPopup(repeat.midi, obj);
         const db = MUSIC_BOX_VANISH_DB + repeat.dbDelta + onBeatBoost;
         playLiveNote({
           midi: repeat.midi,
@@ -415,6 +445,7 @@ export function createMusicBoxPlayMod(
       }
 
       // Normal cloud: single note, 0 dB + anti-noise + on-beat reward (+3 dB + upper pentatonic 3rd -6 dB).
+      pushPopup(repeat.midi, obj);
       playLiveNote({
         midi: repeat.midi,
         db: repeat.dbDelta + onBeatBoost,
@@ -444,8 +475,33 @@ export function createMusicBoxPlayMod(
       });
     },
 
+    stepBefore() {
+      for (let i = popups.length - 1; i >= 0; i--) {
+        if (++popups[i].age >= POPUP_LIFE_TICKS) popups.splice(i, 1);
+      }
+    },
+
     stepAfter(w: World) {
       stripCloudSfx(w.sounds);
+    },
+
+    drawFront(ctx: CanvasRenderingContext2D, _art: unknown, _w: Readonly<World>, camera: number) {
+      if (popups.length === 0) return;
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 28px sans-serif";
+      for (const p of popups) {
+        const t = p.age / POPUP_LIFE_TICKS;
+        const sx = p.x * SX;
+        const sy = (p.y - camera) * SY - t * POPUP_RISE_PX;
+        ctx.globalAlpha = Math.max(0, 1 - t * t);
+        ctx.fillStyle = "#171c44";
+        ctx.fillText(p.text, sx + 2, sy + 2);
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.text, sx, sy);
+      }
+      ctx.restore();
     },
 
     drawCloud(ctx: CanvasRenderingContext2D, art: unknown, obj: StageObject, x: number, y: number): boolean {
@@ -492,6 +548,7 @@ export function createMusicBoxPlayMod(
 
     onReset(w: World) {
       syncObjectMap(w);
+      popups.length = 0;
       snapAnchorSec = null;
       lastCloudObj = null;
       sameCloudStreak = 0;

@@ -1656,3 +1656,93 @@ test("M3.5b Chunk 47: Cloud Song strips jump/spring/double_jump/vanish SFX while
   assert.equal(mainWorld.sounds.includes("spring"), true, "mainline spring cloud must keep spring SFX");
   player.dispose();
 });
+
+test("M3.5b Chunk 47b: landing on normal/vanish/spring clouds spawns matching solfege popups (1st note only for spring, no 3rd on beat), fades over 22 ticks, and clears on reset", async () => {
+  const { stepWorld } = await import("../minigame/src/core/world.ts");
+  const { NO_INPUT } = await import("../minigame/src/core/types.ts");
+  const { musicBoxSolfege, museColorForMidi } = await import("../minigame/src/music/index.ts");
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  const rows = [
+    [52, 240, OBJECT.platform, -1],
+    [40, 200, OBJECT.vanish, 0],
+    [68, 160, OBJECT.spring, 0],
+    [52, 60, OBJECT.platform, -5],
+  ];
+  const world = createWorld(rows);
+  const lv: SideLevel = { id: 402, stage: 2, kind: "climb", rows };
+  const mod = createMusicBoxPlayMod(world, lv, player, () => true, false, fake.host);
+  world.sideMod = mod;
+
+  // 1) Normal cloud -> 1 popup with matching solfege & color at (x+12, y-4)
+  const normalObj = world.objects[0];
+  mod.onLand!(world, normalObj);
+  assert.equal(mod.popups.length, 1);
+  const p0 = mod.popups[0];
+  const midi0 = mod.recordedNotes[0].midi;
+  assert.equal(p0.text, musicBoxSolfege(midi0));
+  assert.equal(p0.color, museColorForMidi(midi0).hex);
+  assert.equal(p0.x, normalObj.x + 12);
+  assert.equal(p0.y, normalObj.y - 4);
+  assert.ok(["do", "re", "mi", "sol", "la"].includes(p0.text));
+
+  // 2) Vanish cloud (on-beat triggering upper 3rd) -> only 1 popup (primary note, no 3rd popup)
+  fake.setTime(0.51724); // exact 4 × 16th -> on-beat
+  const vanishObj = world.objects[1];
+  const beforeVanish = mod.recordedNotes.length;
+  mod.onLand!(world, vanishObj);
+  assert.equal(mod.popups.length, 2, "on-beat vanish landing must spawn exactly 1 popup (no extra 3rd)");
+  const p1 = mod.popups[1];
+  const midi1 = mod.recordedNotes[beforeVanish].midi;
+  assert.equal(p1.text, musicBoxSolfege(midi1));
+  assert.equal(p1.color, museColorForMidi(midi1).hex);
+  assert.equal(p1.x, vanishObj.x + 12);
+  assert.equal(p1.y, vanishObj.y - 4);
+
+  // 3) Spring cloud (4-note arpeggio) -> only 1 popup for the FIRST arpeggio note
+  const springObj = world.objects[2];
+  const beforeSpring = mod.recordedNotes.length;
+  mod.onLand!(world, springObj);
+  assert.equal(mod.popups.length, 3, "spring 4-note arpeggio must spawn exactly 1 popup for the first note");
+  const p2 = mod.popups[2];
+  const midi2 = mod.recordedNotes[beforeSpring].midi;
+  assert.equal(p2.text, musicBoxSolfege(midi2));
+  assert.equal(p2.color, museColorForMidi(midi2).hex);
+  assert.equal(p2.x, springObj.x + 12);
+  assert.equal(p2.y, springObj.y - 4);
+
+  // Verify drawFront draws shadow (#171c44 offset +2,+2) + pitch color with bold 28px font
+  const drawCalls: { text: string; x: number; y: number; fill: string; alpha: number; font: string }[] = [];
+  const mockCtx = {
+    save() {}, restore() {},
+    textAlign: "", textBaseline: "", font: "", fillStyle: "", globalAlpha: 1,
+    fillText(txt: string, x: number, y: number) {
+      drawCalls.push({ text: txt, x, y, fill: String(mockCtx.fillStyle), alpha: mockCtx.globalAlpha, font: mockCtx.font });
+    },
+  } as unknown as CanvasRenderingContext2D;
+  mod.drawFront!(mockCtx, null, world, 100, 1, 0, 0);
+  assert.equal(drawCalls.length, 6); // 3 popups × (shadow + main)
+  assert.equal(drawCalls[0].fill, "#171c44");
+  assert.equal(drawCalls[1].fill, p0.color);
+  assert.equal(drawCalls[0].x - drawCalls[1].x, 2);
+  assert.equal(drawCalls[0].y - drawCalls[1].y, 2);
+  assert.equal(drawCalls[0].font, "bold 28px sans-serif");
+
+  // 4) After 21 ticks popups remain; after 22nd tick all popups clear
+  for (let i = 0; i < 21; i++) mod.stepBefore!(world);
+  assert.equal(mod.popups.length, 3);
+  mod.stepBefore!(world);
+  assert.equal(mod.popups.length, 0, "popups must clear after 22 ticks");
+
+  // 5) onReset clears active popups immediately
+  mod.onLand!(world, normalObj);
+  assert.equal(mod.popups.length, 1);
+  mod.onReset!(world);
+  assert.equal(mod.popups.length, 0, "popups must clear on level reset");
+
+  // Keep world stepping sanity
+  stepWorld(world, NO_INPUT);
+  player.dispose();
+});

@@ -120,3 +120,10 @@
 - **去掉消失云碎裂「嗒」**：移除 `musicBoxPlay.ts` 局内踩消失云的 `player.playClick()` 与 `musicBox.ts` `buildMusicBoxSong()` 局末成曲（及自创 BGM）中的消失云 `click: true`，消失云仅保留同音截短（局内 `0.12 s / -6 dB`，成曲 `0.18 s / -3 dB` + 余音）。
 - **测试**：按授权改写 `tests/side4MusicBox.test.ts` 中 3 处消失云「嗒」与高通滤波断言；新增块 47 测试覆盖云之歌三类云与二段跳剥离、非踩云音效保留及主线音效不变。
 - **验证**：`npm test`（610/610）、`npm run typecheck`、`npm run build`、`npm run size` 全过，主包 `+0 B`。
+
+## 块 47b：踩云飘字（已完成）
+- **照搬旧 402 唱名飘字（全在 `subpkg_side4`）**：`minigame/src/side4/musicBoxPlay.ts` 新增 `SolfegePopup` 与 `drawFront`：
+  - 普通云、消失云、弹簧云踩中发声时在云中心上方 `(x + 12, y - 4)` 飘出小写五声唱名（`do / re / mi / sol / la`），弹簧 4 音琶音仅飘第一音，踩准三度仅飘主音（`TODO(verify)`）。
+  - 寿命 `POPUP_LIFE_TICKS = 22` tick，期间上升 `44 px`、透明度 `1 - t²`，字体 `bold 28px sans-serif`，先画 `#171c44` 偏移 `(2, 2)` 阴影，字色使用该音的 Muse 配色；`onReset` 清空。
+- **测试**：`tests/side4MusicBox.test.ts` 新增块 47b 断言（三类云飘字与唱名/配色匹配、弹簧仅首音、踩准不另飘三度、`drawFront` 阴影与字体校验、22 tick 清除、重置清空）。
+- **验证**：`npm test`（611/611）、`npm run typecheck`、`npm run build`、`npm run size` 全过，主包 `+0 B`。
