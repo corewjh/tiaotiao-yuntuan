@@ -56,11 +56,13 @@ __export(index_exports, {
   SLOT_PROGRESSION: () => SLOT_PROGRESSION,
   SLOT_SEQUENCE: () => SLOT_SEQUENCE,
   SONG_CHORDS: () => SONG_CHORDS,
+  SONG_SKIP_THRESHOLD: () => SONG_SKIP_THRESHOLD,
   SPRING_FLYOVER_STAGGER_SEC: () => SPRING_FLYOVER_STAGGER_SEC,
   attach: () => attach,
   barBeatVoice: () => barBeatVoice,
   bossClass: () => bossClass,
   buildRecordedReplay: () => buildRecordedReplay,
+  buildSongReplay: () => buildSongReplay,
   cMajorSolfege: () => cMajorSolfege,
   chordArpNotes: () => chordArpNotes,
   chordTonesInRange: () => chordTonesInRange,
@@ -702,6 +704,259 @@ var CloudMusicPlayer = class {
   }
 };
 
+// minigame/src/music/replay.ts
+var REPLAY_BPM = 100;
+var REPLAY_BEAT_SEC = 60 / REPLAY_BPM;
+var MAX_REPLAY_SEC = 30;
+var TRUNCATED_FADE_IN_SEC = 1.5;
+function buildRecordedReplay(records, options = {}) {
+  var _a, _b;
+  const title = (_a = options.title) != null ? _a : "\u4F60\u7684\u6F14\u594F";
+  const subtitle = options.subtitle;
+  if (records.length === 0) {
+    return { notes: [], bassEvents: [], totalSec: 0, fadeInSec: 0, title, subtitle };
+  }
+  const tailSec = Math.max(0.3, (_b = options.tailSec) != null ? _b : REPLAY_BEAT_SEC);
+  const sorted = [...records].sort((a, b) => a.timeSec - b.timeSec);
+  const firstSec = sorted[0].timeSec;
+  const lastSec = sorted[sorted.length - 1].timeSec;
+  const rawTotal = lastSec - firstSec + tailSec;
+  const truncated = rawTotal > MAX_REPLAY_SEC;
+  const windowStart = truncated ? lastSec + tailSec - MAX_REPLAY_SEC : firstSec;
+  const totalSec = truncated ? MAX_REPLAY_SEC : rawTotal;
+  const fadeInSec = truncated ? TRUNCATED_FADE_IN_SEC : Math.min(0.3, totalSec * 0.15);
+  const notes = [];
+  const bassEvents = [];
+  for (const rec of sorted) {
+    if (rec.timeSec < windowStart - 1e-6) continue;
+    const timeSec = Math.max(0, rec.timeSec - windowStart);
+    if (rec.accompaniment) {
+      bassEvents.push({
+        timeSec,
+        midi: rec.midi,
+        db: rec.db,
+        role: rec.midi < 60 ? "root" : "fifth",
+        chord: ""
+      });
+    } else {
+      notes.push({
+        timeSec,
+        durationSec: 0.3,
+        midi: rec.midi,
+        db: rec.db,
+        reverb: rec.reverb,
+        hit: true,
+        label: rec.label,
+        color: rec.color
+      });
+    }
+  }
+  return { notes, bassEvents, totalSec, fadeInSec, title, subtitle };
+}
+var SKIPPED_NOTE_STROKE = "#9AA3B5";
+var REPLAY_INK = "#171c44";
+var DEGREE_FALLBACK_HEX = {
+  0: ["#b23442", "#e45662", "#ff949c"],
+  // do (red)
+  2: ["#be601e", "#f29339", "#ffc076"],
+  // re (orange)
+  4: ["#c09a1c", "#f5cf42", "#ffe886"],
+  // mi (yellow)
+  5: ["#329456", "#5ac47e", "#98eab2"],
+  // fa (green)
+  7: ["#228b99", "#48c6d0", "#88ecf0"],
+  // sol (cyan)
+  9: ["#3b62c4", "#6c9cf2", "#a4c6ff"],
+  // la (blue)
+  11: ["#7a4aba", "#a676e2", "#d0aefc"]
+  // si (purple)
+};
+function fallbackDegreeColor(midi) {
+  var _a;
+  const pc = (Math.round(midi) % 12 + 12) % 12;
+  const entry = (_a = DEGREE_FALLBACK_HEX[pc]) != null ? _a : DEGREE_FALLBACK_HEX[0];
+  return midi < 65 ? entry[0] : midi >= 72 ? entry[2] : entry[1];
+}
+var REPLAY_UI = {
+  box: { x: 61, y: 8, w: 646, h: 190 },
+  ribbon: { x: 87, y: 52, w: 594, h: 62, radius: 14 },
+  playheadX: 172,
+  pxPerSec: 145,
+  buttonGap: 32,
+  replayBtn: { x: 208, y: 122, w: 160, h: 64 },
+  skipBtn: { x: 400, y: 122, w: 160, h: 64 },
+  replayBtnCentered: { x: 304, y: 122, w: 160, h: 64 }
+};
+function replayButtonRect(playing) {
+  return playing ? REPLAY_UI.replayBtn : REPLAY_UI.replayBtnCentered;
+}
+function skipButtonRect(playing) {
+  return playing ? REPLAY_UI.skipBtn : null;
+}
+function insideRect(x, y, r) {
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+function replayActionAt(x, y, playing) {
+  const skip = skipButtonRect(playing);
+  if (skip && insideRect(x, y, skip)) return "skip";
+  if (insideRect(x, y, replayButtonRect(playing))) return "replay";
+  return null;
+}
+function roundedRectPath(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+function drawLoopIcon(ctx, cx, cy) {
+  const r = 9;
+  ctx.save();
+  ctx.strokeStyle = REPLAY_INK;
+  ctx.fillStyle = REPLAY_INK;
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, -Math.PI * 0.65, Math.PI * 0.85, false);
+  ctx.stroke();
+  const tipX = cx + Math.cos(-Math.PI * 0.65) * r;
+  const tipY = cy + Math.sin(-Math.PI * 0.65) * r;
+  ctx.beginPath();
+  ctx.moveTo(tipX - 3, tipY - 5);
+  ctx.lineTo(tipX + 6, tipY - 1);
+  ctx.lineTo(tipX - 1, tipY + 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+function drawSkipIcon(ctx, cx, cy) {
+  ctx.save();
+  ctx.fillStyle = REPLAY_INK;
+  for (const dx of [-9, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx, cy - 8);
+    ctx.lineTo(cx + dx + 9, cy);
+    ctx.lineTo(cx + dx, cy + 8);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+function drawReplayButton(ctx, art, rect, label, kind) {
+  const primary = kind === "replay";
+  if (art) {
+    art.panel(ctx, rect.x, rect.y, rect.w, rect.h, primary ? "ui_btn_primary" : "ui_btn_secondary");
+  } else {
+    roundedRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 16);
+    ctx.fillStyle = primary ? "#ffe694" : "#e7eefc";
+    ctx.fill();
+    ctx.strokeStyle = "#2b3566";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  const cx = rect.x + rect.w / 2;
+  const cy = rect.y + rect.h / 2;
+  if (kind === "replay") drawLoopIcon(ctx, cx - 34, cy);
+  else drawSkipIcon(ctx, cx - 34, cy);
+  ctx.save();
+  ctx.font = "bold 28px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+  ctx.strokeText(label, cx + 16, cy);
+  ctx.fillStyle = REPLAY_INK;
+  ctx.fillText(label, cx + 16, cy);
+  ctx.restore();
+}
+function drawReplayOverlay(ctx, scheduler, meta, musicEnabled, art) {
+  var _a, _b;
+  const { box, ribbon, playheadX, pxPerSec } = REPLAY_UI;
+  ctx.save();
+  if (art) {
+    art.panel(ctx, box.x, box.y, box.w, box.h, "ui_panel");
+  } else {
+    roundedRectPath(ctx, box.x, box.y, box.w, box.h, 18);
+    ctx.fillStyle = "rgba(255, 252, 245, 0.94)";
+    ctx.fill();
+    ctx.strokeStyle = "#2b3566";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+  ctx.fillStyle = REPLAY_INK;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 24px sans-serif";
+  ctx.fillText(meta.title, box.x + 26, box.y + 24);
+  if (meta.subtitle || !musicEnabled) {
+    ctx.fillStyle = meta.subtitle ? "#4d5c88" : "#6c7694";
+    ctx.textAlign = "right";
+    ctx.font = "bold 20px sans-serif";
+    ctx.fillText((_a = meta.subtitle) != null ? _a : "\u97F3\u4E50\u5DF2\u5173\u95ED", box.x + box.w - 26, box.y + 24);
+  }
+  ctx.save();
+  roundedRectPath(ctx, ribbon.x, ribbon.y, ribbon.w, ribbon.h, ribbon.radius);
+  ctx.fillStyle = "rgba(186, 224, 255, 0.42)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(63, 108, 214, 0.35)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.clip();
+  ctx.strokeStyle = "rgba(63, 108, 214, 0.72)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(playheadX, ribbon.y + 4);
+  ctx.lineTo(playheadX, ribbon.y + ribbon.h - 4);
+  ctx.stroke();
+  const elapsed = scheduler.elapsedSec;
+  for (const note of scheduler.notes) {
+    const nx = playheadX + (note.timeSec - elapsed) * pxPerSec;
+    if (nx < ribbon.x - 24 || nx > ribbon.x + ribbon.w + 24) continue;
+    const norm = Math.max(0, Math.min(1, (note.midi - 60) / 24));
+    const ny = ribbon.y + ribbon.h - 14 - norm * (ribbon.h - 28);
+    const skipped = note.rest === true || note.hit === false;
+    const active = !skipped && Math.abs(note.timeSec - elapsed) < 0.14 && scheduler.playing;
+    const radius = active ? 11 : 7;
+    ctx.beginPath();
+    ctx.arc(nx, ny, radius, 0, Math.PI * 2);
+    if (skipped) {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = SKIPPED_NOTE_STROKE;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      continue;
+    }
+    ctx.globalAlpha = active ? 1 : 0.88;
+    ctx.fillStyle = (_b = note.color) != null ? _b : fallbackDegreeColor(note.midi);
+    ctx.fill();
+    if (active) {
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      if (note.label) {
+        ctx.fillStyle = REPLAY_INK;
+        ctx.font = "bold 17px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(note.label, nx, Math.max(ribbon.y + 12, ny - 16));
+      }
+    }
+  }
+  ctx.restore();
+  const replayRect = replayButtonRect(scheduler.playing);
+  drawReplayButton(ctx, art, replayRect, "\u91CD\u542C", "replay");
+  const skipRect = skipButtonRect(scheduler.playing);
+  if (skipRect) drawReplayButton(ctx, art, skipRect, "\u8DF3\u8FC7", "skip");
+  ctx.restore();
+}
+
 // minigame/src/music/song.ts
 var SONG_CHORDS = {
   F: { name: "F", pcs: [5, 9, 0], voicing: [53, 60, 65, 69] },
@@ -814,6 +1069,47 @@ function pickRepeatChordTone(chordName, stepIndex = 0) {
     if (chord.pcs.includes((midi % 12 + 12) % 12)) inOctave.push(midi);
   }
   return inOctave[(stepIndex % inOctave.length + inOctave.length) % inOctave.length];
+}
+var SONG_SKIP_THRESHOLD = 0.4;
+function buildSongReplay(score, hitIndices) {
+  const beatSec = 60 / score.bpm || REPLAY_BEAT_SEC;
+  const notes = [];
+  let prevBarHalf = "";
+  for (const spec of score.notes) {
+    const hit = hitIndices.has(spec.index);
+    const halfKey = `${spec.bar}:${spec.beatInBar < 2 ? 0 : 1}`;
+    const chord = halfKey !== prevBarHalf ? resolveChordVoicing(spec.chord).voicing : void 0;
+    prevBarHalf = halfKey;
+    const color = colorForSongNote(spec.solfege, spec.midi).hex;
+    notes.push({
+      timeSec: spec.beatOffset * beatSec,
+      durationSec: spec.beats * beatSec,
+      midi: spec.midi,
+      db: 0,
+      reverb: hit,
+      label: spec.solfege,
+      color,
+      hit,
+      rest: !hit,
+      chord
+    });
+  }
+  const last = score.notes[score.notes.length - 1];
+  const totalSec = last ? (last.beatOffset + last.beats) * beatSec : 0;
+  const totalNotes = score.notes.length;
+  const hitCount = score.notes.filter((n) => hitIndices.has(n.index)).length;
+  const skipRate = totalNotes > 0 ? (totalNotes - hitCount) / totalNotes : 0;
+  const highSkip = skipRate > SONG_SKIP_THRESHOLD;
+  return {
+    notes,
+    totalSec,
+    fadeInSec: 0,
+    title: highSkip ? "\u539F\u66F2\u56DE\u653E" : "\u4F60\u7684\u6F14\u594F",
+    subtitle: highSkip ? `\u4F60\u594F\u51FA\u4E86 ${hitCount}/${totalNotes} \u4E2A\u97F3` : void 0,
+    hitCount,
+    totalNotes,
+    skipRate
+  };
 }
 function songNoteGain(thickened, midi) {
   if (!thickened) return { melodyDb: 0, octaveDouble: null };
@@ -1122,259 +1418,6 @@ var ReplayScheduler = class {
   }
 };
 
-// minigame/src/music/replay.ts
-var REPLAY_BPM = 100;
-var REPLAY_BEAT_SEC = 60 / REPLAY_BPM;
-var MAX_REPLAY_SEC = 30;
-var TRUNCATED_FADE_IN_SEC = 1.5;
-function buildRecordedReplay(records, options = {}) {
-  var _a, _b;
-  const title = (_a = options.title) != null ? _a : "\u4F60\u7684\u6F14\u594F";
-  const subtitle = options.subtitle;
-  if (records.length === 0) {
-    return { notes: [], bassEvents: [], totalSec: 0, fadeInSec: 0, title, subtitle };
-  }
-  const tailSec = Math.max(0.3, (_b = options.tailSec) != null ? _b : REPLAY_BEAT_SEC);
-  const sorted = [...records].sort((a, b) => a.timeSec - b.timeSec);
-  const firstSec = sorted[0].timeSec;
-  const lastSec = sorted[sorted.length - 1].timeSec;
-  const rawTotal = lastSec - firstSec + tailSec;
-  const truncated = rawTotal > MAX_REPLAY_SEC;
-  const windowStart = truncated ? lastSec + tailSec - MAX_REPLAY_SEC : firstSec;
-  const totalSec = truncated ? MAX_REPLAY_SEC : rawTotal;
-  const fadeInSec = truncated ? TRUNCATED_FADE_IN_SEC : Math.min(0.3, totalSec * 0.15);
-  const notes = [];
-  const bassEvents = [];
-  for (const rec of sorted) {
-    if (rec.timeSec < windowStart - 1e-6) continue;
-    const timeSec = Math.max(0, rec.timeSec - windowStart);
-    if (rec.accompaniment) {
-      bassEvents.push({
-        timeSec,
-        midi: rec.midi,
-        db: rec.db,
-        role: rec.midi < 60 ? "root" : "fifth",
-        chord: ""
-      });
-    } else {
-      notes.push({
-        timeSec,
-        durationSec: 0.3,
-        midi: rec.midi,
-        db: rec.db,
-        reverb: rec.reverb,
-        hit: true,
-        label: rec.label,
-        color: rec.color
-      });
-    }
-  }
-  return { notes, bassEvents, totalSec, fadeInSec, title, subtitle };
-}
-var SKIPPED_NOTE_STROKE = "#9AA3B5";
-var REPLAY_INK = "#171c44";
-var DEGREE_FALLBACK_HEX = {
-  0: ["#b23442", "#e45662", "#ff949c"],
-  // do (red)
-  2: ["#be601e", "#f29339", "#ffc076"],
-  // re (orange)
-  4: ["#c09a1c", "#f5cf42", "#ffe886"],
-  // mi (yellow)
-  5: ["#329456", "#5ac47e", "#98eab2"],
-  // fa (green)
-  7: ["#228b99", "#48c6d0", "#88ecf0"],
-  // sol (cyan)
-  9: ["#3b62c4", "#6c9cf2", "#a4c6ff"],
-  // la (blue)
-  11: ["#7a4aba", "#a676e2", "#d0aefc"]
-  // si (purple)
-};
-function fallbackDegreeColor(midi) {
-  var _a;
-  const pc = (Math.round(midi) % 12 + 12) % 12;
-  const entry = (_a = DEGREE_FALLBACK_HEX[pc]) != null ? _a : DEGREE_FALLBACK_HEX[0];
-  return midi < 65 ? entry[0] : midi >= 72 ? entry[2] : entry[1];
-}
-var REPLAY_UI = {
-  box: { x: 61, y: 8, w: 646, h: 190 },
-  ribbon: { x: 87, y: 52, w: 594, h: 62, radius: 14 },
-  playheadX: 172,
-  pxPerSec: 145,
-  buttonGap: 32,
-  replayBtn: { x: 208, y: 122, w: 160, h: 64 },
-  skipBtn: { x: 400, y: 122, w: 160, h: 64 },
-  replayBtnCentered: { x: 304, y: 122, w: 160, h: 64 }
-};
-function replayButtonRect(playing) {
-  return playing ? REPLAY_UI.replayBtn : REPLAY_UI.replayBtnCentered;
-}
-function skipButtonRect(playing) {
-  return playing ? REPLAY_UI.skipBtn : null;
-}
-function insideRect(x, y, r) {
-  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
-}
-function replayActionAt(x, y, playing) {
-  const skip = skipButtonRect(playing);
-  if (skip && insideRect(x, y, skip)) return "skip";
-  if (insideRect(x, y, replayButtonRect(playing))) return "replay";
-  return null;
-}
-function roundedRectPath(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.lineTo(x + w - rad, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-  ctx.lineTo(x + w, y + h - rad);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-  ctx.lineTo(x + rad, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-  ctx.lineTo(x, y + rad);
-  ctx.quadraticCurveTo(x, y, x + rad, y);
-  ctx.closePath();
-}
-function drawLoopIcon(ctx, cx, cy) {
-  const r = 9;
-  ctx.save();
-  ctx.strokeStyle = REPLAY_INK;
-  ctx.fillStyle = REPLAY_INK;
-  ctx.lineWidth = 3;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, -Math.PI * 0.65, Math.PI * 0.85, false);
-  ctx.stroke();
-  const tipX = cx + Math.cos(-Math.PI * 0.65) * r;
-  const tipY = cy + Math.sin(-Math.PI * 0.65) * r;
-  ctx.beginPath();
-  ctx.moveTo(tipX - 3, tipY - 5);
-  ctx.lineTo(tipX + 6, tipY - 1);
-  ctx.lineTo(tipX - 1, tipY + 5);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-function drawSkipIcon(ctx, cx, cy) {
-  ctx.save();
-  ctx.fillStyle = REPLAY_INK;
-  for (const dx of [-9, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(cx + dx, cy - 8);
-    ctx.lineTo(cx + dx + 9, cy);
-    ctx.lineTo(cx + dx, cy + 8);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-}
-function drawReplayButton(ctx, art, rect, label, kind) {
-  const primary = kind === "replay";
-  if (art) {
-    art.panel(ctx, rect.x, rect.y, rect.w, rect.h, primary ? "ui_btn_primary" : "ui_btn_secondary");
-  } else {
-    roundedRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 16);
-    ctx.fillStyle = primary ? "#ffe694" : "#e7eefc";
-    ctx.fill();
-    ctx.strokeStyle = "#2b3566";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
-  const cx = rect.x + rect.w / 2;
-  const cy = rect.y + rect.h / 2;
-  if (kind === "replay") drawLoopIcon(ctx, cx - 34, cy);
-  else drawSkipIcon(ctx, cx - 34, cy);
-  ctx.save();
-  ctx.font = "bold 28px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.lineJoin = "round";
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-  ctx.strokeText(label, cx + 16, cy);
-  ctx.fillStyle = REPLAY_INK;
-  ctx.fillText(label, cx + 16, cy);
-  ctx.restore();
-}
-function drawReplayOverlay(ctx, scheduler, meta, musicEnabled, art) {
-  var _a, _b;
-  const { box, ribbon, playheadX, pxPerSec } = REPLAY_UI;
-  ctx.save();
-  if (art) {
-    art.panel(ctx, box.x, box.y, box.w, box.h, "ui_panel");
-  } else {
-    roundedRectPath(ctx, box.x, box.y, box.w, box.h, 18);
-    ctx.fillStyle = "rgba(255, 252, 245, 0.94)";
-    ctx.fill();
-    ctx.strokeStyle = "#2b3566";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-  }
-  ctx.fillStyle = REPLAY_INK;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.font = "bold 24px sans-serif";
-  ctx.fillText(meta.title, box.x + 26, box.y + 24);
-  if (meta.subtitle || !musicEnabled) {
-    ctx.fillStyle = meta.subtitle ? "#4d5c88" : "#6c7694";
-    ctx.textAlign = "right";
-    ctx.font = "bold 20px sans-serif";
-    ctx.fillText((_a = meta.subtitle) != null ? _a : "\u97F3\u4E50\u5DF2\u5173\u95ED", box.x + box.w - 26, box.y + 24);
-  }
-  ctx.save();
-  roundedRectPath(ctx, ribbon.x, ribbon.y, ribbon.w, ribbon.h, ribbon.radius);
-  ctx.fillStyle = "rgba(186, 224, 255, 0.42)";
-  ctx.fill();
-  ctx.strokeStyle = "rgba(63, 108, 214, 0.35)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.clip();
-  ctx.strokeStyle = "rgba(63, 108, 214, 0.72)";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(playheadX, ribbon.y + 4);
-  ctx.lineTo(playheadX, ribbon.y + ribbon.h - 4);
-  ctx.stroke();
-  const elapsed = scheduler.elapsedSec;
-  for (const note of scheduler.notes) {
-    const nx = playheadX + (note.timeSec - elapsed) * pxPerSec;
-    if (nx < ribbon.x - 24 || nx > ribbon.x + ribbon.w + 24) continue;
-    const norm = Math.max(0, Math.min(1, (note.midi - 60) / 24));
-    const ny = ribbon.y + ribbon.h - 14 - norm * (ribbon.h - 28);
-    const skipped = note.rest === true || note.hit === false;
-    const active = !skipped && Math.abs(note.timeSec - elapsed) < 0.14 && scheduler.playing;
-    const radius = active ? 11 : 7;
-    ctx.beginPath();
-    ctx.arc(nx, ny, radius, 0, Math.PI * 2);
-    if (skipped) {
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = SKIPPED_NOTE_STROKE;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      continue;
-    }
-    ctx.globalAlpha = active ? 1 : 0.88;
-    ctx.fillStyle = (_b = note.color) != null ? _b : fallbackDegreeColor(note.midi);
-    ctx.fill();
-    if (active) {
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      if (note.label) {
-        ctx.fillStyle = REPLAY_INK;
-        ctx.font = "bold 17px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(note.label, nx, Math.max(ribbon.y + 12, ny - 16));
-      }
-    }
-  }
-  ctx.restore();
-  const replayRect = replayButtonRect(scheduler.playing);
-  drawReplayButton(ctx, art, replayRect, "\u91CD\u542C", "replay");
-  const skipRect = skipButtonRect(scheduler.playing);
-  if (skipRect) drawReplayButton(ctx, art, skipRect, "\u8DF3\u8FC7", "skip");
-  ctx.restore();
-}
-
 // minigame/src/music/ladder.ts
 var LADDER_LAYER_MERGE_Y = 12;
 var SLOT_PROGRESSION = [["C"], ["Am"], ["F"], ["G"]];
@@ -1680,7 +1723,7 @@ function loadSongScore(songName, host) {
   return JSON.parse(raw);
 }
 function createSongPlayMod(world, level, player, isMusicEnabled, score) {
-  var _a, _b, _c, _d, _e;
+  var _a, _b, _c;
   const meta = (_a = level.side4) != null ? _a : {};
   const mainPathRows = (_b = meta.mainPathRows) != null ? _b : [];
   const mainRowToNote = /* @__PURE__ */ new Map();
@@ -1693,38 +1736,14 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
     for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);
   };
   syncObjectMap(world);
-  const clock = new BeatGridClock();
-  const accompaniment = new LiveAccompaniment(player);
-  const visuals = new CloudBeatVisuals();
-  const recorded = [];
-  const tonicChord = (_e = (_d = score.bars[score.bars.length - 1]) == null ? void 0 : _d.chords[0]) != null ? _e : score.key;
+  player.setRecorder(null);
   let tonicMidi = 65;
   try {
     tonicMidi = nameToMidi(`${score.key}4`);
   } catch {
     tonicMidi = 65;
   }
-  const barChordsFor = (barNum) => {
-    var _a2, _b2;
-    return (_b2 = (_a2 = score.bars[barNum - 1]) == null ? void 0 : _a2.chords) != null ? _b2 : [tonicChord];
-  };
-  const attachRecorder = () => {
-    player.setRecorder(
-      (note) => {
-        recorded.push(note);
-      },
-      (fromSec) => {
-        for (let i = recorded.length - 1; i >= 0; i--) {
-          if (recorded[i].accompaniment && recorded[i].timeSec >= fromSec - 1e-9) {
-            recorded.splice(i, 1);
-          }
-        }
-      }
-    );
-  };
-  attachRecorder();
   let progress = -1;
-  let activeBar = null;
   let goalSounded = false;
   const hitIndices = /* @__PURE__ */ new Set();
   const flownIndices = /* @__PURE__ */ new Set();
@@ -1736,51 +1755,19 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
   let repeatStep = 0;
   let nonMainStep = 0;
   let flyoverActive = false;
-  let flyoverBaseWhen = null;
-  let flyoverCount = 0;
   let lastFlyoverNote = null;
+  let lastPlayedChord = null;
   const currentNote = () => score.notes[Math.max(0, Math.min(score.notes.length - 1, progress >= 0 ? progress : 0))];
   const getPlayedIndices = () => /* @__PURE__ */ new Set([...hitIndices, ...flownIndices]);
-  const scheduleMelodySpec = (spec, whenSec, onBeat = false) => {
-    var _a2;
-    const visual = colorForSongNote(spec.solfege, spec.midi);
-    const layer = songNoteGain(spec.thickened, spec.midi);
-    player.playNote({
-      midi: spec.midi,
-      db: layer.melodyDb,
-      whenSec,
-      label: spec.solfege,
-      color: visual.hex
-    });
-    const doubleVoice = (_a2 = layer.octaveDouble) != null ? _a2 : onBeatOctaveDouble(spec.midi, onBeat);
-    if (doubleVoice) {
-      player.playNote({
-        midi: doubleVoice.midi,
-        db: doubleVoice.db,
-        whenSec
-      });
-    }
-  };
   const handleGoalLanding = (w) => {
     if (goalSounded) return;
     goalSounded = true;
     flyoverActive = false;
-    flyoverBaseWhen = null;
-    flyoverCount = 0;
     lastFlyoverNote = null;
-    if (!isMusicEnabled()) return;
-    replaceLandingJump(w.sounds, true);
-    if (player.mode === "fallback") {
+    if (isMusicEnabled()) {
+      replaceLandingJump(w.sounds, true);
       player.playNote({ midi: tonicMidi, db: 0 });
-      return;
     }
-    const now = player.currentTime;
-    player.playClick(now);
-    const q = clock.quantizeLanding(now);
-    const whenSec = q.dropped ? now : q.whenSec;
-    player.playNote({ midi: tonicMidi, db: 0, whenSec });
-    accompaniment.playClosingBar([tonicChord], whenSec);
-    accompaniment.pump(now);
   };
   const snapshotCheckpoint = (obj) => {
     if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
@@ -1789,18 +1776,13 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
           progress,
           hit: [...hitIndices],
           flown: [...flownIndices],
-          skipped: [...skippedIndices],
-          recordedLen: recorded.length
+          skipped: [...skippedIndices]
         });
       }
     }
   };
   const mod = {
     score,
-    clock,
-    accompaniment,
-    visuals,
-    recorded,
     scheduler,
     popups,
     getProgress: () => progress,
@@ -1812,8 +1794,6 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
     getBuiltReplay: () => builtReplay,
     onLand(w, obj) {
       flyoverActive = false;
-      flyoverBaseWhen = null;
-      flyoverCount = 0;
       const rowIndex = objectToRowIndex.get(obj);
       if (rowIndex === void 0) return;
       const enabled = isMusicEnabled();
@@ -1827,10 +1807,7 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
         if (!spec) return;
         if (noteIdx === progress && lastFlyoverNote === noteIdx) {
           lastFlyoverNote = null;
-          if (enabled) {
-            replaceLandingJump(w.sounds, true);
-            if (player.mode === "webaudio") player.playClick(player.currentTime);
-          }
+          if (enabled) replaceLandingJump(w.sounds, true);
           snapshotCheckpoint(obj);
           return;
         }
@@ -1846,49 +1823,20 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
           progress = noteIdx;
           if (enabled) {
             replaceLandingJump(w.sounds, true);
-            if (player.mode === "fallback") {
-              scheduleMelodySpec(spec);
-            } else {
-              const now = player.currentTime;
-              const wasAnchored = clock.anchored;
-              const onBeat = wasAnchored && clock.isOnBeat(now);
-              player.playClick(now);
-              const q = clock.quantizeLanding(now);
-              if (!q.dropped) {
-                if (onBeat) visuals.triggerFlash(obj, now);
-                scheduleMelodySpec(spec, q.whenSec, onBeat);
-                if (activeBar !== spec.bar || !accompaniment.isActive) {
-                  activeBar = spec.bar;
-                  accompaniment.scheduleSwitch(barChordsFor(spec.bar), q.whenSec, spec.bar);
-                }
-                accompaniment.pump(now);
-              }
+            const layer = songNoteGain(spec.thickened, spec.midi);
+            player.playNote({ midi: spec.midi, db: layer.melodyDb });
+            if (layer.octaveDouble) {
+              player.playNote({ midi: layer.octaveDouble.midi, db: layer.octaveDouble.db });
             }
+            const chord = resolveChordVoicing(spec.chord);
+            lastPlayedChord = spec.chord;
+            player.playChord(chord.voicing, ACCOMP_DB);
           }
         } else if (enabled) {
           replaceLandingJump(w.sounds, true);
           const cur = currentNote();
           const midi = pickRepeatChordTone(cur.chord, repeatStep++);
-          if (player.mode === "fallback") {
-            player.playNote({ midi, db: 0 });
-          } else {
-            const now = player.currentTime;
-            const wasAnchored = clock.anchored;
-            const onBeat = wasAnchored && clock.isOnBeat(now);
-            player.playClick(now);
-            const q = clock.quantizeLanding(now);
-            if (!q.dropped) {
-              if (onBeat) visuals.triggerFlash(obj, now);
-              player.playNote({ midi, db: 0, whenSec: q.whenSec });
-              const dbl = onBeatOctaveDouble(midi, onBeat);
-              if (dbl) player.playNote({ midi: dbl.midi, db: dbl.db, whenSec: q.whenSec });
-              if (!accompaniment.isActive) {
-                activeBar = cur.bar;
-                accompaniment.scheduleSwitch(barChordsFor(cur.bar), q.whenSec, cur.bar);
-              }
-              accompaniment.pump(now);
-            }
-          }
+          player.playNote({ midi, db: 0 });
         }
         snapshotCheckpoint(obj);
         return;
@@ -1897,29 +1845,12 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
         lastFlyoverNote = null;
         if (obj.type === OBJECT.spring) {
           flyoverActive = true;
-          flyoverBaseWhen = null;
-          flyoverCount = 0;
         }
         if (enabled) {
           replaceLandingJump(w.sounds, true);
           const cur = currentNote();
           const midi = pickAvoidanceChordTone(cur.chord, cur.midi, nonMainStep++);
-          if (player.mode === "fallback") {
-            player.playNote({ midi, db: ACCOMP_DB });
-          } else {
-            const now = player.currentTime;
-            const wasAnchored = clock.anchored;
-            const onBeat = wasAnchored && clock.isOnBeat(now);
-            player.playClick(now);
-            const q = clock.quantizeLanding(now);
-            if (!q.dropped) {
-              if (onBeat) visuals.triggerFlash(obj, now);
-              player.playNote({ midi, db: ACCOMP_DB, whenSec: q.whenSec });
-              const dbl = onBeatOctaveDouble(midi, onBeat);
-              if (dbl) player.playNote({ midi: dbl.midi, db: dbl.db, whenSec: q.whenSec });
-              accompaniment.pump(now);
-            }
-          }
+          player.playNote({ midi, db: ACCOMP_DB });
         }
       }
     },
@@ -1928,58 +1859,42 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
         popups[i].age++;
         if (popups[i].age >= POPUP_LIFE_TICKS) popups.splice(i, 1);
       }
-      const enabled = isMusicEnabled();
       if (w.result === "finishing" && !goalSounded) {
         handleGoalLanding(w);
       }
-      if (flyoverActive) {
-        if (w.player.vy >= 0 || w.player.state === "dead" || w.player.state === "hurt" || w.result !== "playing") {
-          flyoverActive = false;
-          flyoverBaseWhen = null;
-          flyoverCount = 0;
-        } else {
-          const now = player.currentTime;
-          let lastCrossedSpec = null;
-          let lastCrossedWhen = now;
-          let crossedThisTick = 0;
-          while (progress + 1 < score.notes.length) {
-            const nextIdx = progress + 1;
-            const rowIdx = mainPathRows[nextIdx];
-            const cloud = rowIdx !== void 0 ? w.objects[rowIdx] : void 0;
-            if (!cloud || w.player.y >= cloud.y) break;
-            const spec = score.notes[nextIdx];
-            progress = nextIdx;
-            flownIndices.add(nextIdx);
-            skippedIndices.delete(nextIdx);
-            lastFlyoverNote = nextIdx;
-            const visual = colorForSongNote(spec.solfege, spec.midi);
-            popups.push({ text: spec.solfege, x: cloud.x + 12, y: cloud.y - 4, color: visual.hex, age: 0 });
-            if (enabled) {
-              if (player.mode === "fallback") {
-                scheduleMelodySpec(spec);
-              } else {
-                if (flyoverBaseWhen === null) {
-                  flyoverBaseWhen = clock.quantizeSpringStart(now).whenSec;
-                }
-                const whenSec = Math.max(now, flyoverBaseWhen + flyoverCount * SPRING_FLYOVER_STAGGER_SEC);
-                scheduleMelodySpec(spec, whenSec);
-                lastCrossedSpec = spec;
-                lastCrossedWhen = whenSec;
-                flyoverCount++;
-              }
-            }
-            crossedThisTick++;
+      if (!flyoverActive) return;
+      if (w.player.vy >= 0 || w.player.state === "dead" || w.player.state === "hurt" || w.result !== "playing") {
+        flyoverActive = false;
+        return;
+      }
+      let crossedThisTick = 0;
+      const enabled = isMusicEnabled();
+      while (progress + 1 < score.notes.length) {
+        const nextIdx = progress + 1;
+        const rowIdx = mainPathRows[nextIdx];
+        const cloud = rowIdx !== void 0 ? w.objects[rowIdx] : void 0;
+        if (!cloud || w.player.y >= cloud.y) break;
+        const spec = score.notes[nextIdx];
+        progress = nextIdx;
+        flownIndices.add(nextIdx);
+        skippedIndices.delete(nextIdx);
+        lastFlyoverNote = nextIdx;
+        const visual = colorForSongNote(spec.solfege, spec.midi);
+        popups.push({ text: spec.solfege, x: cloud.x + 12, y: cloud.y - 4, color: visual.hex, age: 0 });
+        if (enabled) {
+          const delaySec = crossedThisTick * SPRING_FLYOVER_STAGGER_SEC;
+          const layer = songNoteGain(spec.thickened, spec.midi);
+          player.playNote({ midi: spec.midi, db: layer.melodyDb, delaySec });
+          if (layer.octaveDouble) {
+            player.playNote({ midi: layer.octaveDouble.midi, db: layer.octaveDouble.db, delaySec });
           }
-          if (enabled && player.mode === "webaudio" && crossedThisTick > 0 && lastCrossedSpec) {
-            if (activeBar !== lastCrossedSpec.bar || !accompaniment.isActive) {
-              activeBar = lastCrossedSpec.bar;
-              accompaniment.scheduleSwitch(barChordsFor(lastCrossedSpec.bar), lastCrossedWhen, lastCrossedSpec.bar);
-            }
+          if (spec.chord !== lastPlayedChord) {
+            lastPlayedChord = spec.chord;
+            const chord = resolveChordVoicing(spec.chord);
+            player.playChord(chord.voicing, ACCOMP_DB, delaySec);
           }
         }
-      }
-      if (enabled && player.mode === "webaudio" && accompaniment.isActive) {
-        accompaniment.pump(player.currentTime);
+        crossedThisTick++;
       }
     },
     onReset(w) {
@@ -1988,10 +1903,8 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
       repeatStep = 0;
       nonMainStep = 0;
       flyoverActive = false;
-      flyoverBaseWhen = null;
-      flyoverCount = 0;
       lastFlyoverNote = null;
-      activeBar = null;
+      lastPlayedChord = null;
       goalSounded = false;
       hitIndices.clear();
       flownIndices.clear();
@@ -2002,35 +1915,26 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
         for (const h of snap.hit) hitIndices.add(h);
         for (const f of snap.flown) flownIndices.add(f);
         for (const s of snap.skipped) skippedIndices.add(s);
-        if (recorded.length > snap.recordedLen) recorded.length = snap.recordedLen;
       } else {
         progress = -1;
-        recorded.length = 0;
       }
-      clock.reset();
-      accompaniment.reset();
-      visuals.clear();
-      attachRecorder();
+      player.setRecorder(null);
       player.stopAll();
-    },
-    cloudHighlight(obj) {
-      return visuals.isFlashing(obj, player.currentTime);
     },
     drawCloud(ctx, art, obj, x, y) {
       const rowIndex = objectToRowIndex.get(obj);
       if (rowIndex === void 0) return false;
       const spriteArt = art;
-      const now = player.currentTime;
       const noteIdx = mainRowToNote.get(rowIndex);
       if (noteIdx !== void 0) {
         const spec = score.notes[noteIdx];
         if (!spec) return false;
         const visual = colorForSongNote(spec.solfege, spec.midi);
-        visuals.drawColoredCloud(ctx, spriteArt, obj, x, y, visual.rgb, clock, now);
+        spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, visual.rgb);
         return true;
       }
       if (nonMainRows.has(rowIndex) && obj.type === OBJECT.platform) {
-        visuals.drawColoredCloud(ctx, spriteArt, obj, x, y, NEUTRAL_CLOUD_COLOR.rgb, clock, now);
+        spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, NEUTRAL_CLOUD_COLOR.rgb);
         return true;
       }
       return false;
@@ -2054,19 +1958,9 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
       ctx.restore();
     },
     onClear() {
-      accompaniment.suspend();
-      player.setRecorder(null);
-      const playedCount = getPlayedIndices().size;
-      const totalNotes = score.notes.length;
-      builtReplay = buildRecordedReplay(recorded, {
-        title: "\u4F60\u7684\u6F14\u594F",
-        subtitle: `\u4F60\u594F\u51FA\u4E86 ${playedCount}/${totalNotes} \u4E2A\u97F3`
-      });
+      builtReplay = buildSongReplay(score, getPlayedIndices());
       if (isMusicEnabled()) {
-        scheduler.start(builtReplay.notes, builtReplay.totalSec, {
-          fadeInSec: builtReplay.fadeInSec,
-          bassEvents: builtReplay.bassEvents
-        });
+        scheduler.start(builtReplay.notes, builtReplay.totalSec);
       }
     },
     stepClear(elapsedMs) {
@@ -2095,13 +1989,10 @@ function createSongPlayMod(world, level, player, isMusicEnabled, score) {
     },
     onAudioStop() {
       scheduler.stop();
-      accompaniment.suspend();
-      clock.suspend();
       player.stopAll();
     },
     onAudioResume() {
-      accompaniment.suspend();
-      handleAudioResume(player, clock);
+      player.resumeContext();
     }
   };
   return mod;
