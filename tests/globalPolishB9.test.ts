@@ -99,7 +99,7 @@ test("M2.8f G18/G26: endless results show the standing best; broken storage neve
   drawEndlessResult(r.ctx, art, { score: 900, height: 40, medals: 3, seed: 1 } as never, false, { score: 1200, height: 55 });
   assert.ok(r.has("本局未刷新纪录 · 最佳 1200 分 / 55 米"));
   const audio = createAudio();
-  assert.equal(audio.musicEnabled, false);
+  assert.equal(audio.bgmEnabled, false);
   assert.equal(audio.sfxEnabled, true);
-  assert.doesNotThrow(() => { audio.toggleMusic(); audio.toggleSfx(); });
+  assert.doesNotThrow(() => { audio.toggleBgm(); audio.toggleSfx(); });
 });

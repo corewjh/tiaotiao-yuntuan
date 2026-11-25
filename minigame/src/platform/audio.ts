@@ -1,5 +1,5 @@
-// M3.5 Chunks 40–41: Fixed BGM removed; cloudSongEnabled defaults off (ignores legacy musicEnabled);
-// customBgm stores saved melody + BGM switch state (only 2 new storage keys in M3.5). TODO(verify)
+// M3.5 / M3.5b: Fixed BGM removed; cloudSongEnabled is no longer read or written;
+// customBgm stores saved melody + BGM switch state. TODO(verify)
 import type { CharacterId, WorldSound } from "../core/types.ts";
 import { platform } from "./wx.ts";
 import type { AudioContext } from "./wx.ts";
@@ -7,7 +7,6 @@ import type { AudioContext } from "./wx.ts";
 type Sound = WorldSound | "ui_tap" | "ui_back" | "medal_1" | "medal_2" | "medal_3";
 const SFX_POOL_SIZE = 8;
 const MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"] as const;
-export const CLOUD_SONG_KEY = "cloudSongEnabled";
 export const CUSTOM_BGM_KEY = "customBgm";
 const SFX_KEY = "sfxEnabled";
 
@@ -48,7 +47,7 @@ function readCustomBgm(): CustomBgmRecord | null {
 }
 
 export function createAudio() {
-  // M3.5 Chunk 41: cloudSongEnabled defaults false (never reads legacy musicEnabled); sfxEnabled defaults true.
+  // M3.5b Chunk 48: cloudSongEnabled is no longer read or written; sfxEnabled defaults true.
   const readBool = (key: string, fallback: boolean) => {
     try {
       const v = platform.getStorageSync(key);
@@ -58,7 +57,6 @@ export function createAudio() {
   const write = (key: string, value: unknown) => {
     try { platform.setStorageSync(key, value); } catch (error) { console.warn("保存声音设置失败", error); }
   };
-  let musicEnabled = readBool(CLOUD_SONG_KEY, false);
   let sfxEnabled = readBool(SFX_KEY, true);
   let customBgm: CustomBgmRecord | null = readCustomBgm();
 
@@ -80,17 +78,12 @@ export function createAudio() {
   }
 
   return {
-    get musicEnabled() { return musicEnabled; },
     get sfxEnabled() { return sfxEnabled; },
     get hasCustomBgm() { return customBgm !== null; },
     get bgmEnabled() { return customBgm !== null && customBgm.enabled; },
     get customBgm() { return customBgm; },
     startMusic() {},
     suspendMusic() {},
-    toggleMusic() {
-      musicEnabled = !musicEnabled;
-      write(CLOUD_SONG_KEY, musicEnabled);
-    },
     toggleBgm() {
       if (!customBgm) return;
       customBgm = { ...customBgm, enabled: !customBgm.enabled };

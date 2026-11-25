@@ -44,13 +44,15 @@ test("the optional progress API is not required for successful package loading",
   } finally { mockWx.loadSubpackage = loader; }
 });
 
-test("fixed BGM package is removed and toggling music/sfx never requests subpkg_bgm", () => {
+test("fixed BGM package is removed and toggling sfx/bgm never requests subpkg_bgm", () => {
   const before = loads.length;
   const audio = createAudio();
   assert.equal(loads.length, before);
   audio.suspendMusic();
   audio.startMusic();
   assert.equal(loads.length, before);
-  audio.toggleMusic();
-  assert.equal(audio.musicEnabled, true);
+  audio.toggleSfx();
+  assert.equal(audio.sfxEnabled, false);
+  audio.toggleSfx();
+  assert.equal(audio.sfxEnabled, true);
 });

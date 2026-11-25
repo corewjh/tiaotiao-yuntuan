@@ -127,3 +127,11 @@
   - 寿命 `POPUP_LIFE_TICKS = 22` tick，期间上升 `44 px`、透明度 `1 - t²`，字体 `bold 28px sans-serif`，先画 `#171c44` 偏移 `(2, 2)` 阴影，字色使用该音的 Muse 配色；`onReset` 清空。
 - **测试**：`tests/side4MusicBox.test.ts` 新增块 47b 断言（三类云飘字与唱名/配色匹配、弹簧仅首音、踩准不另飘三度、`drawFront` 阴影与字体校验、22 tick 清除、重置清空）。
 - **验证**：`npm test`（611/611）、`npm run typecheck`、`npm run build`、`npm run size` 全过，主包 `+0 B`。
+
+## 块 48：声音设置改版（已完成）
+- **「音乐」行改为「进入云之歌」**：`minigame/src/scenes/soundSettings.ts` 改为开发/体验版固定三行（「进入云之歌」`ui_btn_primary`、「BGM 开/关」、「音效 开/关」，面板高度固定 `472 px` 零重叠，正式版仍只显示「音效」一行，`TODO(verify)`）。
+- **不再读写 `cloudSongEnabled`**：`minigame/src/platform/audio.ts` 移除 `cloudSongEnabled` 读写与 `toggleMusic()`（保留旧存档不删、不再使用）；左上/右上声音气泡图标 `soundBubbleIcon(bgm, sfx)` 仅看 BGM 与音效任一开启。
+- **「BGM」行始终显示**：已设过 BGM 时正常开关并同步 `customBgm.enabled`；未设过 BGM 时显示「BGM 关」，点击不改存档、不跳页，在面板底部弹 2 秒短提示「去云之歌创作吧！」（`BGM_EMPTY_NOTICE_MS = 2000`，帧循环倒计时、无 `setTimeout`，`TODO(verify)`）；暂停菜单 BGM 开关（块 44b）保持只在设过 BGM 时显示。
+- **测试**：按授权改写 `tests/soundSettings.test.ts`、`tests/diagnostics.test.ts`、`tests/globalPolishB9.test.ts`、`tests/side4Skeleton.test.ts`，覆盖三行零重叠布局、「进入云之歌」跳页与提示、无 BGM 点 BGM 弹提示且不改存档、有 BGM 正常切换、正式版仅显示「音效」与二态气泡图标。
+- **验证**：`npm test`（611/611）、`npm run typecheck`、`npm run build`、`npm run size` 全过。
+  - 主包：`2,667,815 B`（`minigame/game.js`: `659,217 B` → **`658,102 B`**，块 48 主包净减少 **`-1,115 B`**，M3.5 + M3.5b 累计新增 **`6,572 B / 8,192 B`**，余量 `1,620 B`）。

@@ -3468,7 +3468,6 @@
   // minigame/src/platform/audio.ts
   var SFX_POOL_SIZE = 8;
   var MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"];
-  var CLOUD_SONG_KEY = "cloudSongEnabled";
   var CUSTOM_BGM_KEY = "customBgm";
   var SFX_KEY = "sfxEnabled";
   function isCustomBgmScene(scene2, sideMenu2, sideChapter2) {
@@ -3504,7 +3503,6 @@
         console.warn("\u4FDD\u5B58\u58F0\u97F3\u8BBE\u7F6E\u5931\u8D25", error);
       }
     };
-    let musicEnabled = readBool(CLOUD_SONG_KEY, false);
     let sfxEnabled = readBool(SFX_KEY, true);
     let customBgm = readCustomBgm();
     const voices = Array.from({ length: SFX_POOL_SIZE }, () => {
@@ -3527,9 +3525,6 @@
       }
     }
     return {
-      get musicEnabled() {
-        return musicEnabled;
-      },
       get sfxEnabled() {
         return sfxEnabled;
       },
@@ -3545,10 +3540,6 @@
       startMusic() {
       },
       suspendMusic() {
-      },
-      toggleMusic() {
-        musicEnabled = !musicEnabled;
-        write(CLOUD_SONG_KEY, musicEnabled);
       },
       toggleBgm() {
         if (!customBgm) return;
@@ -9323,30 +9314,25 @@
   }
 
   // minigame/src/scenes/soundSettings.ts
+  var SOUND_PANEL = { x: 154, y: 264, w: 460, h: 472 };
+  var BGM_EMPTY_NOTICE = "\u53BB\u4E91\u4E4B\u6B4C\u521B\u4F5C\u5427\uFF01";
+  var BGM_EMPTY_NOTICE_MS = 2e3;
   function soundSettingsLayout(options = {}) {
     const showCloud = options.showCloudSong !== false;
-    const music = Boolean(options.music);
-    const hasBgm = showCloud && Boolean(options.hasBgm);
-    const bgm = hasBgm && Boolean(options.bgm);
+    const bgm = showCloud && Boolean(options.bgm);
     const sfx = options.sfx !== false;
-    const specs = [];
-    if (showCloud) {
-      specs.push({ action: "toggleMusic", label: `\u97F3\u4E50 ${music ? "\u5F00" : "\u5173"}`, h: 84, w: 340, gapBefore: 0, primary: music, fontSize: 36 });
-      if (music) specs.push({ action: "enterCloudSong", label: "\u8FDB\u5165\u4E91\u4E4B\u6B4C", h: 56, w: 260, gapBefore: 14, primary: true, fontSize: 28 });
-      if (hasBgm) specs.push({ action: "toggleBgm", label: `BGM ${bgm ? "\u5F00" : "\u5173"}`, h: 84, w: 340, gapBefore: 26, primary: bgm, fontSize: 36 });
+    if (!showCloud) {
+      return {
+        panel: { x: 154, y: 320, w: 460, h: 240 },
+        rows: [{ action: "toggleSfx", label: `\u97F3\u6548 ${sfx ? "\u5F00" : "\u5173"}`, y: 450, h: 84, w: 340, primary: sfx }]
+      };
     }
-    specs.push({ action: "toggleSfx", label: `\u97F3\u6548 ${sfx ? "\u5F00" : "\u5173"}`, h: 84, w: 340, gapBefore: specs.length ? 26 : 0, primary: sfx, fontSize: 36 });
-    const bodyH = specs.reduce((sum, r) => sum + r.h + r.gapBefore, 0);
-    const h = 88 + bodyH + 68;
-    const panelY = specs.length <= 2 ? 320 : Math.round(500 - h / 2);
-    let cursorY = panelY + 88;
-    const rows = specs.map((spec) => {
-      cursorY += spec.gapBefore;
-      const y = cursorY + spec.h / 2;
-      cursorY += spec.h;
-      return { action: spec.action, label: spec.label, y, h: spec.h, w: spec.w, primary: spec.primary, fontSize: spec.fontSize };
-    });
-    return { panel: { x: 154, y: panelY, w: 460, h }, rows };
+    const rows = [
+      { action: "enterCloudSong", label: "\u8FDB\u5165\u4E91\u4E4B\u6B4C", y: 394, h: 84, w: 340, primary: true },
+      { action: "toggleBgm", label: `BGM ${bgm ? "\u5F00" : "\u5173"}`, y: 504, h: 84, w: 340, primary: bgm },
+      { action: "toggleSfx", label: `\u97F3\u6548 ${sfx ? "\u5F00" : "\u5173"}`, y: 614, h: 84, w: 340, primary: sfx }
+    ];
+    return { panel: SOUND_PANEL, rows };
   }
   function soundSettingsActionAt(x, y, options = {}) {
     const { panel, rows } = soundSettingsLayout(options);
@@ -9354,18 +9340,19 @@
     if (hit) return hit.action;
     if (x < panel.x || x > panel.x + panel.w || y < panel.y || y > panel.y + panel.h) return "closeSound";
   }
-  function soundBubbleIcon(music, sfx, bgm = false) {
-    return music || bgm || sfx ? "ui_icon_music_on" : "ui_icon_music_off";
+  function soundBubbleIcon(bgm, sfx) {
+    return bgm || sfx ? "ui_icon_music_on" : "ui_icon_music_off";
   }
-  function drawSoundSettings(ctx2, art2, music, sfx, hasBgm = false, bgm = false, showCloudSong = true) {
-    const { panel, rows } = soundSettingsLayout({ showCloudSong, music, hasBgm, bgm, sfx });
+  function drawSoundSettings(ctx2, art2, sfx, bgm = false, showCloudSong = true, notice) {
+    const { panel, rows } = soundSettingsLayout({ showCloudSong, bgm, sfx });
     art2.panel(ctx2, panel.x, panel.y, panel.w, panel.h);
     text(ctx2, "\u58F0\u97F3\u8BBE\u7F6E", 384, panel.y + 49, 38);
     for (const row of rows) {
       art2.panel(ctx2, 384 - row.w / 2, row.y - row.h / 2, row.w, row.h, row.primary ? "ui_btn_primary" : "ui_btn_secondary");
-      text(ctx2, row.label, 384, row.y, row.fontSize);
+      text(ctx2, row.label, 384, row.y, 36);
     }
-    text(ctx2, "\u70B9\u9762\u677F\u5916\u5173\u95ED", 384, panel.y + panel.h - 35, 25);
+    if (notice) text(ctx2, notice, 384, panel.y + panel.h - 56, 24, "#8d511e");
+    text(ctx2, "\u70B9\u9762\u677F\u5916\u5173\u95ED", 384, panel.y + panel.h - 24, 25);
   }
 
   // minigame/src/scenes/menu.ts
@@ -10529,6 +10516,7 @@
   var visible = true;
   var controlPanel = false;
   var soundPanel = false;
+  var soundNoticeMs = 0;
   var endlessEntryOpen = false;
   var pickingStartingPerk = false;
   var startingPerk;
@@ -10785,7 +10773,7 @@
       const character = (_b6 = selection.devCharacter) != null ? _b6 : characters.character;
       world = createWorld(selected.rows, void 0, (_d = (_c = sideModule.bossClass) == null ? void 0 : _c.call(sideModule, selected)) != null ? _d : null, character, levelSession);
       (_e = sideModule.attach) == null ? void 0 : _e.call(sideModule, world, selected, {
-        isMusicEnabled: () => audio.musicEnabled,
+        isMusicEnabled: () => true,
         isSfxEnabled: () => audio.sfxEnabled,
         showDevTools: devBuild,
         hasCustomBgm: () => audio.hasCustomBgm,
@@ -10987,7 +10975,7 @@
     syncCustomBgm();
   }
   function choose(action) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
+    var _a6, _b6, _c, _d, _e, _f, _g;
     if (action === "toggleDifficulty") {
       difficulty = difficulty === "normal" ? "easy" : "normal";
       saveDifficulty(difficulty);
@@ -11032,39 +11020,34 @@
     }
     if (action === "music") {
       soundPanel = true;
+      soundNoticeMs = 0;
       controlPanel = false;
       audio.play("ui_tap");
       return;
     }
     if (action === "closeSound") {
       soundPanel = false;
+      soundNoticeMs = 0;
       audio.play("ui_back");
       return;
     }
-    if (action === "toggleMusic" || action === "toggleSfx" || action === "toggleBgm" || action === "enterCloudSong") {
-      if (action === "toggleMusic") {
-        const wasOff = !audio.musicEnabled;
-        audio.toggleMusic();
-        if (wasOff && audio.musicEnabled && devBuild) {
-          soundPanel = false;
-          scene = "select";
-          sideHub = false;
-          sideMenu = 4;
-          sideNotice = null;
-          void ensureSide4Module().then((mod) => {
-            var _a7;
-            if (sideMenu === 4) (_a7 = mod == null ? void 0 : mod.showToast) == null ? void 0 : _a7.call(mod);
-          });
-        } else if (!audio.musicEnabled) (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
-      } else if (action === "enterCloudSong" && devBuild) {
+    if (action === "toggleSfx" || action === "toggleBgm" || action === "enterCloudSong") {
+      if (action === "enterCloudSong" && devBuild) {
         soundPanel = false;
+        soundNoticeMs = 0;
         scene = "select";
         sideHub = false;
         sideMenu = 4;
         sideNotice = null;
+        void ensureSide4Module().then((mod) => {
+          var _a7;
+          if (sideMenu === 4) (_a7 = mod == null ? void 0 : mod.showToast) == null ? void 0 : _a7.call(mod);
+        });
       } else if (action === "toggleBgm") {
-        audio.toggleBgm();
-        syncCustomBgm();
+        if (audio.hasCustomBgm) {
+          audio.toggleBgm();
+          syncCustomBgm();
+        } else soundNoticeMs = BGM_EMPTY_NOTICE_MS;
       } else audio.toggleSfx();
       audio.play("ui_tap");
       return;
@@ -11078,7 +11061,7 @@
       controls.reset();
       world.paused = false;
       previousTime = void 0;
-      (_d = (_c = world.sideMod) == null ? void 0 : _c.onAudioResume) == null ? void 0 : _d.call(_c);
+      (_b6 = (_a6 = world.sideMod) == null ? void 0 : _a6.onAudioResume) == null ? void 0 : _b6.call(_a6);
       syncCustomBgm();
       audio.play("ui_tap");
       return;
@@ -11096,7 +11079,7 @@
       art.releaseAllBosses();
       art.releaseAllSides();
       titleTime = 0;
-      (_f = (_e = world == null ? void 0 : world.sideMod) == null ? void 0 : _e.onAudioStop) == null ? void 0 : _f.call(_e);
+      (_d = (_c = world == null ? void 0 : world.sideMod) == null ? void 0 : _c.onAudioStop) == null ? void 0 : _d.call(_c);
       world = null;
       levelSession = null;
       sideLevel = null;
@@ -11109,8 +11092,8 @@
     } else if (action === "retry" && mainLoadFailed) {
       loadMainAssets();
     } else {
-      (_h = (_g = world == null ? void 0 : world.sideMod) == null ? void 0 : _g.onAudioStop) == null ? void 0 : _h.call(_g);
-      const id = action === "retry" ? (_i = retryLevel != null ? retryLevel : sideLevel == null ? void 0 : sideLevel.id) != null ? _i : level.id : action;
+      (_f = (_e = world == null ? void 0 : world.sideMod) == null ? void 0 : _e.onAudioStop) == null ? void 0 : _f.call(_e);
+      const id = action === "retry" ? (_g = retryLevel != null ? retryLevel : sideLevel == null ? void 0 : sideLevel.id) != null ? _g : level.id : action;
       void startLevel(id, action === "retry" ? "retry" : "enter");
     }
   }
@@ -11376,7 +11359,7 @@
         clearMenu(),
         controls.scheme,
         !!(world == null ? void 0 : world.endless),
-        soundPanel ? { showCloudSong: devBuild, music: audio.musicEnabled, hasBgm: audio.hasCustomBgm, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
+        soundPanel ? { showCloudSong: devBuild, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
         canLeaveLoad(),
         isSideLevel(retryLevel != null ? retryLevel : 0),
         audio.hasCustomBgm && (sideLevel == null ? void 0 : sideLevel.chapter) !== 4
@@ -11646,7 +11629,7 @@
       );
     }
     if (active === "title") {
-      drawBubble(context, art, music, soundBubbleIcon(devBuild && audio.musicEnabled, audio.sfxEnabled, devBuild && audio.bgmEnabled));
+      drawBubble(context, art, music, soundBubbleIcon(devBuild && audio.bgmEnabled, audio.sfxEnabled));
       art.sprite(context, "ui_bubble", control.x, control.y, control.size);
       art.sprite(context, "txt_controls", control.x, control.y);
       art.sprite(context, "ui_bubble", screen.story.x, screen.story.y, screen.story.size);
@@ -11660,7 +11643,7 @@
       if (soundPanel) {
         context.fillStyle = "rgba(23,28,68,0.38)";
         context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-        drawSoundSettings(context, art, audio.musicEnabled, audio.sfxEnabled, audio.hasCustomBgm, audio.bgmEnabled, devBuild);
+        drawSoundSettings(context, art, audio.sfxEnabled, audio.bgmEnabled, devBuild, soundNoticeMs > 0 ? BGM_EMPTY_NOTICE : void 0);
       }
     }
     context.restore();
@@ -11679,6 +11662,7 @@
     }
     if (victory && world) advanceVictory(victory, elapsed, world);
     if (scene === "title") titleTime += elapsed;
+    if (soundNoticeMs > 0) soundNoticeMs = Math.max(0, soundNoticeMs - elapsed);
     if (sideMenu === 4) (_b6 = (_a6 = getLoadedSide4()) == null ? void 0 : _a6.stepToast) == null ? void 0 : _b6.call(_a6, elapsed);
     syncCustomBgm(elapsed);
     if (scene === "story" && story) {

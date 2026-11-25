@@ -60,7 +60,7 @@ import type { PowerHint } from "./scenes/powerHint.ts";
 import { drawPowerBanner, drawPowerGlow } from "./render/powerHint.ts";
 import { drawLevelUp } from "./render/levelUp.ts";
 import { advanceLevelUp, createLevelUp, levelUpPulse } from "./scenes/levelUp.ts";
-import { drawSoundSettings, soundBubbleIcon } from "./scenes/soundSettings.ts";
+import { BGM_EMPTY_NOTICE, BGM_EMPTY_NOTICE_MS, drawSoundSettings, soundBubbleIcon } from "./scenes/soundSettings.ts";
 import { playOverlays } from "./scenes/playOverlay.ts";
 import { ENTRANCE, pageSlide, panelPop, resultTapBlocked, selectEntrance } from "./scenes/entrance.ts";
 import { clearFxGradients } from "./render/celebration.ts";
@@ -109,6 +109,7 @@ let playedThisSession = false;
 let visible = true;
 let controlPanel = false;
 let soundPanel = false;
+let soundNoticeMs = 0;
 let endlessEntryOpen = false;
 let pickingStartingPerk = false;
 let startingPerk: UpgradePerkId | undefined;
@@ -355,7 +356,7 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     const character = selection.devCharacter ?? characters.character;
     world = createWorld(selected.rows, undefined, sideModule.bossClass?.(selected) ?? null, character, levelSession);
     sideModule.attach?.(world, selected, {
-      isMusicEnabled: () => audio.musicEnabled, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild,
+      isMusicEnabled: () => true, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild,
       hasCustomBgm: () => audio.hasCustomBgm, onSaveCustomBgm: record => audio.saveCustomBgm(record),
     });
     world.paused = !visible;
@@ -599,27 +600,25 @@ function choose(action: Action) {
   }
   if (action === "music") {
     soundPanel = true;
+    soundNoticeMs = 0;
     controlPanel = false;
     audio.play("ui_tap");
     return;
   }
   if (action === "closeSound") {
     soundPanel = false;
+    soundNoticeMs = 0;
     audio.play("ui_back");
     return;
   }
-  if (action === "toggleMusic" || action === "toggleSfx" || action === "toggleBgm" || action === "enterCloudSong") {
-    if (action === "toggleMusic") {
-      const wasOff = !audio.musicEnabled;
-      audio.toggleMusic();
-      if (wasOff && audio.musicEnabled && devBuild) {
-        soundPanel = false; scene = "select"; sideHub = false; sideMenu = 4; sideNotice = null;
-        void ensureSide4Module().then(mod => { if (sideMenu === 4) mod?.showToast?.(); });
-      } else if (!audio.musicEnabled) world?.sideMod?.onAudioStop?.();
-    } else if (action === "enterCloudSong" && devBuild) {
-      soundPanel = false; scene = "select"; sideHub = false; sideMenu = 4; sideNotice = null;
-    } else if (action === "toggleBgm") { audio.toggleBgm(); syncCustomBgm(); }
-    else audio.toggleSfx();
+  if (action === "toggleSfx" || action === "toggleBgm" || action === "enterCloudSong") {
+    if (action === "enterCloudSong" && devBuild) {
+      soundPanel = false; soundNoticeMs = 0; scene = "select"; sideHub = false; sideMenu = 4; sideNotice = null;
+      void ensureSide4Module().then(mod => { if (sideMenu === 4) mod?.showToast?.(); });
+    } else if (action === "toggleBgm") {
+      if (audio.hasCustomBgm) { audio.toggleBgm(); syncCustomBgm(); }
+      else soundNoticeMs = BGM_EMPTY_NOTICE_MS;
+    } else audio.toggleSfx();
     audio.play("ui_tap");
     return;
   }
@@ -913,7 +912,7 @@ platform.onTouchStart(({ changedTouches }) => {
     }
     const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
       retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless,
-      soundPanel ? { showCloudSong: devBuild, music: audio.musicEnabled, hasBgm: audio.hasCustomBgm, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
+      soundPanel ? { showCloudSong: devBuild, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
       canLeaveLoad(), isSideLevel(retryLevel ?? 0), audio.hasCustomBgm && sideLevel?.chapter !== 4);
     if (active === "clear") skipWalletCapsule(walletCapsule);
     if (action) {
@@ -1115,7 +1114,7 @@ function render(alpha: number) {
       { count: shopItems.starter, selected: startingPerk, saveError: startingPerkSaveError });
   }
   if (active === "title") {
-    drawBubble(context, art, music, soundBubbleIcon(devBuild && audio.musicEnabled, audio.sfxEnabled, devBuild && audio.bgmEnabled));
+    drawBubble(context, art, music, soundBubbleIcon(devBuild && audio.bgmEnabled, audio.sfxEnabled));
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
     art.sprite(context, "txt_controls", control.x, control.y);
     art.sprite(context, "ui_bubble", screen.story.x, screen.story.y, screen.story.size);
@@ -1129,7 +1128,7 @@ function render(alpha: number) {
     if (soundPanel) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-      drawSoundSettings(context, art, audio.musicEnabled, audio.sfxEnabled, audio.hasCustomBgm, audio.bgmEnabled, devBuild);
+      drawSoundSettings(context, art, audio.sfxEnabled, audio.bgmEnabled, devBuild, soundNoticeMs > 0 ? BGM_EMPTY_NOTICE : undefined);
     }
   }
   context.restore();
@@ -1148,6 +1147,7 @@ function frame(now: number) {
   }
   if (victory && world) advanceVictory(victory, elapsed, world);
   if (scene === "title") titleTime += elapsed;
+  if (soundNoticeMs > 0) soundNoticeMs = Math.max(0, soundNoticeMs - elapsed);
   if (sideMenu === 4) getLoadedSide4()?.stepToast?.(elapsed);
   syncCustomBgm(elapsed);
   if (scene === "story" && story) {

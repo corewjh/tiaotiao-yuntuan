@@ -194,10 +194,10 @@ for (const envVersion of ["release", "trial", "develop"] as const) {
         frame();
         assert.ok(!labels.some(l => l.includes("云之歌")));
       } else {
-        // Dev/trial: toggle 音乐 OFF->ON in Sound Settings opens 云之歌 stage page with 3 stages
+        // Dev/trial: tap 进入云之歌 button in Sound Settings opens 云之歌 stage page with 3 stages
         click(702, 66); // open sound settings
         frame();
-        click(384, 450); // toggle 音乐 OFF -> ON -> opens 云之歌 page
+        click(384, 394); // tap 进入云之歌 -> opens 云之歌 page
         await flush();
         frame();
         assert.ok(labels.includes("云之歌"));
