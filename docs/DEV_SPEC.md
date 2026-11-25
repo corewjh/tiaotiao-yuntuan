@@ -1799,6 +1799,8 @@ fbShield 已在 M2.10c 删除，清掉残留：
   - 上述以外的旧测试不改。
 - 数值全部标 TODO(verify)。进度写在新文件 docs/PROGRESS_M3.5.md。
 
+> 预算修订（需求方 2026-11-25 22:02 同意）：M3.5 的主包新增代码预算从 2 KB 放宽到 8 KB，按未压缩的 game.js 计算，超过仍先停下来问。云之歌页的提示「自己来创造一首 BGM 吧」（3 秒淡出或点击消失）放进 subpkg_side4，主包只留跳转入口。不开 minify，package.json 的 build 不动。PR 里按块列出主包新增字节数，并写明删除 bgm_morning 前后的主包总大小。
+
 ### 块 40：去掉全部配乐
 1. 删除 minigame/audio/bgm_morning.mp3、整个 subpkg_bgm（标题、白天、黄昏、夜晚、Boss），以及 subpkg_side1、side2、side3 里的 bgm_weather、bgm_flip、bgm_portal。同步删除 game.json 的 subpackages 条目、分包脚本、SIDE_CHAPTER_DEFS 的 music 字段，以及 platform/audio.ts 里的 musicForWorld 和 setMusic 曲目切换。音效（sfx）一律不动。
 2. 所有原本切 BGM 的地方（标题、主线各世界、Boss、无尽、外传 1–3、剧情）改为什么都不播；如果玩家设了自创 BGM 且 BGM 开关为开，改播自创 BGM（块 44）。
