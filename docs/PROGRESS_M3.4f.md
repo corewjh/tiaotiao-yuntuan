@@ -98,3 +98,12 @@
   3. 旋律流水：按时间倒序展示，每条格式如「`D5，32 米处 · 踩准节拍`」，支持翻页滚动。
 - **测试**：改写 `tests/side4MusicBox.test.ts` 中块 29 对 403 结算按钮命中框的旧断言，并新增块 35 完整用例（单调条高、两遍精确高亮、双面板字段与交互、401/402 回归保持旧回放带）。
 - 验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（614 项全过）；主包 `3,432,439 B`（**+0 B**），`subpkg_side4` `366,890 B`。
+
+
+### 块 36：文档同步、不变量复核与 PR #39 更新（已完成）
+- 同步更新 `docs/GAME_RULES.md` §18 与 `docs/AUDIO.md` §5，记录 M3.4g 块 32–35 全部 Muse 默认规则、三处矛盾点取法、六步两遍成曲、结算双面板与分类丢音诊断。
+- **最终不变量与包体核查**：
+  - M3.4g（块 32–36）期间主包零改动，最终主包 `3,432,439 B`（相对 M3.4f 结尾 **+0 B**；相对 M3.4e 基线 `3,431,458 B` 累计 `+981 B ≤ 1 KB`）；`subpkg_side4` `366,890 B`。
+  - 401、402 玩法与结算回放带、物理/判定、`constants.ts`、存档键、`tests/fixtures/replay_m33b.json.gz` 与 `data/levels.json` 全程未改动；零新增音频/图片文件；禁用 `ConvolverNode` / `setTimeout` / `setInterval`。
+  - M3.4g 仅改写 `tests/side4MusicBox.test.ts` 中被新默认值/两遍成曲/双面板取代的断言，未改其他旧测试。
+- 最终验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test`（614 项全过），已更新 Draft PR #39 描述。
