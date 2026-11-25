@@ -176,3 +176,11 @@
   - **收尾主和弦琶音 + 回声**：401 `C4–E4–G4–C5`、402 `G4–B4–D5–G5`、403 `A4–C5–E5–A5`，按 `MUSIC_BOX_ENDING_ARP_STAGGER_SEC = 0.08 s`（`TODO(verify)`）依次琶音送入本关附点八分 DelayNode。
 - **测试**：按授权改写 `tests/side4MusicBox.test.ts` 中 403 固定收尾 `C–E–G–C`、固定 `C3` 根音与固定音名三度表断言；新增块 52 断言覆盖三关垫底/根音/和声/收尾琶音及 402 IV 低音禁用。
 - **验证**：`npm test`（614/614）、`npm run typecheck`、`npm run build`、`npm run size` 全过；主包 `+0 B`。
+
+### 块 53：成曲开头的固定前奏（已完成）
+- `minigame/src/music/musicBox.ts`：
+  - `BuiltMusicBoxSong` 新增 `introDurationSec`（`8 × eighthSec`，`TODO(verify)`）与 `introNoteCount`（`4`）。
+  - 第 1 小节固定输出本关 4 个四分音符前奏动机（401 `C5-E5-G5-A5`、402 `G4-B4-D5-E5`、403 `A4-C5-E5-G5`，第 1 拍加重 `+3 dB`，`TODO(verify)`），配本关第 1 个和弦的低音根音/五度与全小节持续五度垫底。
+  - 第 2 小节（`t = introDurationSec`）开始玩家录制旋律，和声从 `profile.chords[0]` 重新开始；第 2 遍跳过前奏（Hark 补，`TODO(verify)`）；开局进关不播放前奏。
+- `minigame/src/side4/musicBoxClearUi.ts`：`MusicBoxPlaybackCursor` 新增 `inIntro` 字段；前奏期显示 `前奏 · 第 1/2 遍`、`0 / N`，音高条停在首音位置待滚动。
+- **验证**：`npm test`、`npm run typecheck`、`npm run build`、`npm run size` 全过；主包 `+0 B`。

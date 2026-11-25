@@ -1795,17 +1795,68 @@ function buildMusicBoxSong(recorded, options = {}) {
   const slice = truncated ? recorded.slice(sourceNoteCount - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
   const eighthSec = profile.eighthSec;
   const passCount = slice.length > 0 ? 2 : 0;
+  const introDurationSec = slice.length > 0 ? MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec : 0;
+  const introNoteCount = slice.length > 0 ? profile.introMotif.length : 0;
   const pass1DurationSec = slice.length * eighthSec;
   const passGapSec = slice.length > 0 ? MUSIC_BOX_SONG_PASS_GAP_SLOTS * eighthSec : 0;
-  const pass2StartSec = pass1DurationSec + passGapSec;
+  const pass2StartSec = introDurationSec + pass1DurationSec + passGapSec;
   const notes = [];
   const bassEvents = [];
   const padEvents = [];
   const barChords = [];
   const pass1Notes = [];
+  if (slice.length > 0) {
+    const introChord = profile.chords[0];
+    const introVoicing = CHORD_VOICINGS[introChord];
+    const introBassRoot = introChord === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : introVoicing.bassRoot;
+    const introBassFifth = introChord === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : introVoicing.bassFifth;
+    bassEvents.push(
+      {
+        timeSec: 0,
+        midi: introBassRoot,
+        db: ACCOMP_ROOT_DB,
+        role: "root",
+        chord: introChord,
+        pass: 1
+      },
+      {
+        timeSec: 4 * eighthSec,
+        midi: introBassFifth,
+        db: ACCOMP_ARP_DB,
+        role: "fifth",
+        chord: introChord,
+        pass: 1
+      }
+    );
+    padEvents.push({
+      timeSec: 0,
+      durationSec: introDurationSec,
+      midis: introVoicing.padMidis,
+      db: MUSIC_BOX_SONG_PAD_DB,
+      chord: introChord,
+      pass: 1
+    });
+    const quarterSec = 2 * eighthSec;
+    for (let k = 0; k < profile.introMotif.length; k++) {
+      const introMidi = profile.introMotif[k];
+      notes.push({
+        timeSec: k * quarterSec,
+        durationSec: quarterSec,
+        midi: introMidi,
+        db: k === 0 ? ACCENT_DB : 0,
+        // beat-1 accent +3 dB, TODO(verify)
+        reverb: true,
+        label: profileSolfegeForMidi(introMidi, profile),
+        color: museColorForMidi(introMidi, profile).hex,
+        hit: true,
+        harmony: null,
+        pass: 1
+      });
+    }
+  }
   for (let pass = 1; pass <= passCount; pass++) {
     const passNum = pass;
-    const passOffsetSec = pass === 1 ? 0 : pass2StartSec;
+    const passOffsetSec = pass === 1 ? introDurationSec : pass2StartSec;
     const passEndSec = passOffsetSec + pass1DurationSec;
     for (let i = 0; i < slice.length; i++) {
       const rec = slice[i];
@@ -1913,6 +1964,8 @@ function buildMusicBoxSong(recorded, options = {}) {
     padEvents,
     pass1Notes,
     passCount,
+    introDurationSec,
+    introNoteCount,
     pass1DurationSec,
     passGapSec,
     pass2StartSec,
@@ -2264,26 +2317,31 @@ function pitchBarHeightPx(midi) {
 function resolveMusicBoxPlaybackCursor(song, elapsedSec, finished) {
   const n = song.melodyNoteCount;
   if (n <= 0) {
-    return { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, inGap: false, inEnding: true };
+    return { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, inIntro: false, inGap: false, inEnding: true };
   }
   const t = Math.max(0, elapsedSec);
   if (finished || t >= song.endingTimeSec - 1e-9) {
-    return { pass: 2, activeIndex: -1, playedCount: n, continuousIndex: n - 1, inGap: false, inEnding: true };
+    return { pass: 2, activeIndex: -1, playedCount: n, continuousIndex: n - 1, inIntro: false, inGap: false, inEnding: true };
   }
-  if (t < song.pass1DurationSec - 1e-9) {
-    const rawIdx2 = t / song.eighthSec;
+  if (song.introDurationSec > 0 && t < song.introDurationSec - 1e-9) {
+    return { pass: 1, activeIndex: 0, playedCount: 0, continuousIndex: 0, inIntro: true, inGap: false, inEnding: false };
+  }
+  const pass1End = song.introDurationSec + song.pass1DurationSec;
+  if (t < pass1End - 1e-9) {
+    const rawIdx2 = Math.max(0, t - song.introDurationSec) / song.eighthSec;
     const activeIndex2 = Math.max(0, Math.min(n - 1, Math.floor(rawIdx2 + 1e-9)));
     return {
       pass: 1,
       activeIndex: activeIndex2,
       playedCount: activeIndex2 + 1,
       continuousIndex: Math.min(n - 1, rawIdx2),
+      inIntro: false,
       inGap: false,
       inEnding: false
     };
   }
   if (t < song.pass2StartSec - 1e-9) {
-    return { pass: 1, activeIndex: -1, playedCount: n, continuousIndex: n - 1, inGap: true, inEnding: false };
+    return { pass: 1, activeIndex: -1, playedCount: n, continuousIndex: n - 1, inIntro: false, inGap: true, inEnding: false };
   }
   const p2Elapsed = Math.max(0, t - song.pass2StartSec);
   const rawIdx = p2Elapsed / song.eighthSec;
@@ -2293,6 +2351,7 @@ function resolveMusicBoxPlaybackCursor(song, elapsedSec, finished) {
     activeIndex,
     playedCount: activeIndex + 1,
     continuousIndex: Math.min(n - 1, rawIdx),
+    inIntro: false,
     inGap: false,
     inEnding: false
   };
@@ -2423,7 +2482,7 @@ var MusicBoxClearUi = class {
     if (this.noticeMs > 0) this.noticeMs = Math.max(0, this.noticeMs - Math.max(0, elapsedMs));
   }
   snapshot(song, scheduler) {
-    const cursor = song ? resolveMusicBoxPlaybackCursor(song, scheduler.elapsedSec, scheduler.finished) : { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, inGap: false, inEnding: false };
+    const cursor = song ? resolveMusicBoxPlaybackCursor(song, scheduler.elapsedSec, scheduler.finished) : { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, inIntro: false, inGap: false, inEnding: false };
     return {
       playing: scheduler.playing,
       paused: scheduler.paused,
@@ -2502,7 +2561,7 @@ var MusicBoxClearUi = class {
     this.drawPitchStrip(ctx, song, snap.cursor);
     const totalCount = song.melodyNoteCount;
     const playedCount = snap.cursor.playedCount;
-    const passLabel = this.noticeMs > 0 ? "\u5DF2\u8BBE\u4E3A\u6E38\u620F BGM" : !musicEnabled ? "\u97F3\u4E50\u5DF2\u5173" : scheduler.paused ? snap.cursor.pass === 2 ? "\u5DF2\u6682\u505C \xB7 \u7B2C 2/2 \u904D" : "\u5DF2\u6682\u505C" : snap.cursor.pass === 2 ? "\u7B2C 2/2 \u904D" : "\u7B2C 1/2 \u904D";
+    const passLabel = this.noticeMs > 0 ? "\u5DF2\u8BBE\u4E3A\u6E38\u620F BGM" : !musicEnabled ? "\u97F3\u4E50\u5DF2\u5173" : scheduler.paused ? snap.cursor.pass === 2 ? "\u5DF2\u6682\u505C \xB7 \u7B2C 2/2 \u904D" : "\u5DF2\u6682\u505C" : snap.cursor.pass === 2 ? "\u7B2C 2/2 \u904D" : snap.cursor.inIntro ? "\u524D\u594F \xB7 \u7B2C 1/2 \u904D" : "\u7B2C 1/2 \u904D";
     ctx.fillStyle = this.noticeMs > 0 ? "#239d78" : snap.cursor.pass === 2 ? PINK_ACTIVE : INK_MUTED;
     ctx.font = "bold 17px sans-serif";
     ctx.textAlign = "left";
@@ -2576,8 +2635,8 @@ var MusicBoxClearUi = class {
       const item = items[i];
       const cx = anchorX + (i - cursor.continuousIndex) * barStep;
       if (cx < strip.x - barStep || cx > strip.x + strip.w + barStep) continue;
-      const isActive = i === cursor.activeIndex;
-      const isPlayed = cursor.inGap || cursor.inEnding || cursor.activeIndex >= 0 && i < cursor.activeIndex;
+      const isActive = !cursor.inIntro && i === cursor.activeIndex;
+      const isPlayed = !cursor.inIntro && (cursor.inGap || cursor.inEnding || cursor.activeIndex >= 0 && i < cursor.activeIndex);
       const scale = isActive ? 1.07 : 1;
       const w = baseBarW * scale;
       const h = Math.min(MUSIC_BOX_CLEAR_UI.pitchBarMaxH + 4, pitchBarHeightPx(item.midi) * scale);

@@ -20,6 +20,7 @@ export interface MusicBoxPlaybackCursor {
   readonly playedCount: number;
   /** Continuous fractional bar index for smooth left-scrolling interpolation. */
   readonly continuousIndex: number;
+  readonly inIntro: boolean;
   readonly inGap: boolean;
   readonly inEnding: boolean;
 }
@@ -85,26 +86,31 @@ export function resolveMusicBoxPlaybackCursor(
 ): MusicBoxPlaybackCursor {
   const n = song.melodyNoteCount;
   if (n <= 0) {
-    return { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, inGap: false, inEnding: true };
+    return { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, inIntro: false, inGap: false, inEnding: true };
   }
   const t = Math.max(0, elapsedSec);
   if (finished || t >= song.endingTimeSec - 1e-9) {
-    return { pass: 2, activeIndex: -1, playedCount: n, continuousIndex: n - 1, inGap: false, inEnding: true };
+    return { pass: 2, activeIndex: -1, playedCount: n, continuousIndex: n - 1, inIntro: false, inGap: false, inEnding: true };
   }
-  if (t < song.pass1DurationSec - 1e-9) {
-    const rawIdx = t / song.eighthSec;
+  if (song.introDurationSec > 0 && t < song.introDurationSec - 1e-9) {
+    return { pass: 1, activeIndex: 0, playedCount: 0, continuousIndex: 0, inIntro: true, inGap: false, inEnding: false };
+  }
+  const pass1End = song.introDurationSec + song.pass1DurationSec;
+  if (t < pass1End - 1e-9) {
+    const rawIdx = Math.max(0, t - song.introDurationSec) / song.eighthSec;
     const activeIndex = Math.max(0, Math.min(n - 1, Math.floor(rawIdx + 1e-9)));
     return {
       pass: 1,
       activeIndex,
       playedCount: activeIndex + 1,
       continuousIndex: Math.min(n - 1, rawIdx),
+      inIntro: false,
       inGap: false,
       inEnding: false,
     };
   }
   if (t < song.pass2StartSec - 1e-9) {
-    return { pass: 1, activeIndex: -1, playedCount: n, continuousIndex: n - 1, inGap: true, inEnding: false };
+    return { pass: 1, activeIndex: -1, playedCount: n, continuousIndex: n - 1, inIntro: false, inGap: true, inEnding: false };
   }
   const p2Elapsed = Math.max(0, t - song.pass2StartSec);
   const rawIdx = p2Elapsed / song.eighthSec;
@@ -114,6 +120,7 @@ export function resolveMusicBoxPlaybackCursor(
     activeIndex,
     playedCount: activeIndex + 1,
     continuousIndex: Math.min(n - 1, rawIdx),
+    inIntro: false,
     inGap: false,
     inEnding: false,
   };
@@ -278,7 +285,7 @@ export class MusicBoxClearUi {
   ): MusicBoxClearUiSnapshot {
     const cursor = song
       ? resolveMusicBoxPlaybackCursor(song, scheduler.elapsedSec, scheduler.finished)
-      : { pass: 1 as const, activeIndex: -1, playedCount: 0, continuousIndex: 0, inGap: false, inEnding: false };
+      : { pass: 1 as const, activeIndex: -1, playedCount: 0, continuousIndex: 0, inIntro: false, inGap: false, inEnding: false };
     return {
       playing: scheduler.playing,
       paused: scheduler.paused,
@@ -391,7 +398,9 @@ export class MusicBoxClearUi {
           ? (snap.cursor.pass === 2 ? "已暂停 · 第 2/2 遍" : "已暂停")
           : snap.cursor.pass === 2
             ? "第 2/2 遍"
-            : "第 1/2 遍";
+            : snap.cursor.inIntro
+              ? "前奏 · 第 1/2 遍"
+              : "第 1/2 遍";
 
     ctx.fillStyle = this.noticeMs > 0 ? "#239d78" : snap.cursor.pass === 2 ? PINK_ACTIVE : INK_MUTED;
     ctx.font = "bold 17px sans-serif";
@@ -482,8 +491,8 @@ export class MusicBoxClearUi {
       const cx = anchorX + (i - cursor.continuousIndex) * barStep;
       if (cx < strip.x - barStep || cx > strip.x + strip.w + barStep) continue;
 
-      const isActive = i === cursor.activeIndex;
-      const isPlayed = cursor.inGap || cursor.inEnding || (cursor.activeIndex >= 0 && i < cursor.activeIndex);
+      const isActive = !cursor.inIntro && i === cursor.activeIndex;
+      const isPlayed = !cursor.inIntro && (cursor.inGap || cursor.inEnding || (cursor.activeIndex >= 0 && i < cursor.activeIndex));
       const scale = isActive ? 1.07 : 1.0;
       const w = baseBarW * scale;
       const h = Math.min(MUSIC_BOX_CLEAR_UI.pitchBarMaxH + 4, pitchBarHeightPx(item.midi) * scale);

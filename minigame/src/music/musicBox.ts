@@ -562,6 +562,8 @@ export interface BuiltMusicBoxSong extends BuiltReplay {
   readonly padEvents: readonly ReplayPadEvent[];
   readonly pass1Notes: readonly MusicBoxSongBarItem[];
   readonly passCount: number;
+  readonly introDurationSec: number;
+  readonly introNoteCount: number;
   readonly pass1DurationSec: number;
   readonly passGapSec: number;
   readonly pass2StartSec: number;
@@ -586,9 +588,12 @@ export function buildMusicBoxSong(
   const slice = truncated ? recorded.slice(sourceNoteCount - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
   const eighthSec = profile.eighthSec;
   const passCount = slice.length > 0 ? 2 : 0;
+  // M3.5d Chunk 53: Bar 1 fixed 4-quarter-note intro motif (Pass 1 only; Pass 2 skips intro). TODO(verify)
+  const introDurationSec = slice.length > 0 ? MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec : 0;
+  const introNoteCount = slice.length > 0 ? profile.introMotif.length : 0;
   const pass1DurationSec = slice.length * eighthSec;
   const passGapSec = slice.length > 0 ? MUSIC_BOX_SONG_PASS_GAP_SLOTS * eighthSec : 0;
-  const pass2StartSec = pass1DurationSec + passGapSec;
+  const pass2StartSec = introDurationSec + pass1DurationSec + passGapSec;
 
   const notes: ReplayNote[] = [];
   const bassEvents: ReplayBassEvent[] = [];
@@ -596,9 +601,60 @@ export function buildMusicBoxSong(
   const barChords: SongChordName[] = [];
   const pass1Notes: MusicBoxSongBarItem[] = [];
 
+  // Emit Bar-1 fixed intro motif (4 quarter notes = 2 eighths each) paired with chord[0] bass & sustained pad.
+  // Plays strictly once before Pass 1; player melody begins at Bar 2 with chord progression restarted from chord[0].
+  if (slice.length > 0) {
+    const introChord: SongChordName = profile.chords[0];
+    const introVoicing = CHORD_VOICINGS[introChord];
+    const introBassRoot = introChord === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : introVoicing.bassRoot;
+    const introBassFifth = introChord === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : introVoicing.bassFifth;
+    bassEvents.push(
+      {
+        timeSec: 0,
+        midi: introBassRoot,
+        db: ACCOMP_ROOT_DB,
+        role: "root",
+        chord: introChord,
+        pass: 1,
+      },
+      {
+        timeSec: 4 * eighthSec,
+        midi: introBassFifth,
+        db: ACCOMP_ARP_DB,
+        role: "fifth",
+        chord: introChord,
+        pass: 1,
+      },
+    );
+    padEvents.push({
+      timeSec: 0,
+      durationSec: introDurationSec,
+      midis: introVoicing.padMidis,
+      db: MUSIC_BOX_SONG_PAD_DB,
+      chord: introChord,
+      pass: 1,
+    });
+    const quarterSec = 2 * eighthSec;
+    for (let k = 0; k < profile.introMotif.length; k++) {
+      const introMidi = profile.introMotif[k];
+      notes.push({
+        timeSec: k * quarterSec,
+        durationSec: quarterSec,
+        midi: introMidi,
+        db: k === 0 ? ACCENT_DB : 0, // beat-1 accent +3 dB, TODO(verify)
+        reverb: true,
+        label: profileSolfegeForMidi(introMidi, profile),
+        color: museColorForMidi(introMidi, profile).hex,
+        hit: true,
+        harmony: null,
+        pass: 1,
+      });
+    }
+  }
+
   for (let pass = 1; pass <= passCount; pass++) {
     const passNum = pass as 1 | 2;
-    const passOffsetSec = pass === 1 ? 0 : pass2StartSec;
+    const passOffsetSec = pass === 1 ? introDurationSec : pass2StartSec;
     const passEndSec = passOffsetSec + pass1DurationSec;
 
     for (let i = 0; i < slice.length; i++) {
@@ -719,6 +775,8 @@ export function buildMusicBoxSong(
     padEvents,
     pass1Notes,
     passCount,
+    introDurationSec,
+    introNoteCount,
     pass1DurationSec,
     passGapSec,
     pass2StartSec,

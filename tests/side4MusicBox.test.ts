@@ -620,58 +620,62 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
   assert.equal(song.bpm, 116);
   assert.equal(song.melodyNoteCount, 40);
   assert.equal(song.passCount, 2);
-  assert.equal(song.notes.length, 84); // 40 pass-1 + 40 pass-2 + 4 ending arpeggio notes
+  assert.equal(song.notes.length, 88); // 4 intro + 40 pass-1 + 40 pass-2 + 4 ending arpeggio notes
+  assert.equal(song.introNoteCount, 4);
+  assert.ok(Math.abs(song.introDurationSec - 8 * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
   assert.equal(song.truncated, false);
   assert.equal(song.replayLabel, "重播这首");
   assert.deepEqual([...song.barChords], ["C", "Am", "F", "G", "C"]);
   assert.deepEqual([...song.endingChord], [60, 64, 67, 72]);
 
-  // Every note (pass 1, pass 2 after 1-beat gap, and ending arpeggio start) lies strictly on the 116 BPM eighth-note grid
+  // Bar 1 intro (4 quarter notes) + pass 1 (bar 2+) + pass 2 (no repeated intro) + ending arpeggio
+  const introOffset = song.introNoteCount;
   for (let i = 0; i < 40; i++) {
-    assert.ok(Math.abs(song.notes[i].timeSec - i * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
-    assert.ok(Math.abs(song.notes[40 + i].timeSec - (40 + MUSIC_BOX_SONG_PASS_GAP_SLOTS + i) * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
+    assert.ok(Math.abs(song.notes[introOffset + i].timeSec - (song.introDurationSec + i * MUSIC_BOX_EIGHTH_SEC)) < 1e-9);
+    assert.ok(Math.abs(song.notes[introOffset + 40 + i].timeSec - (song.pass2StartSec + i * MUSIC_BOX_EIGHTH_SEC)) < 1e-9);
   }
-  assert.ok(Math.abs(song.notes[80].timeSec - (80 + MUSIC_BOX_SONG_PASS_GAP_SLOTS) * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
+  assert.ok(Math.abs(song.notes[introOffset + 80].timeSec - song.endingTimeSec) < 1e-9);
 
   // First melody note of each 8-slot bar gets +3 dB; vanish notes get -3 dB + 0.18s + reverb (no click, M3.5b Chunk 47); others 0 dB
   for (let i = 0; i < 40; i++) {
+    const n1 = song.notes[introOffset + i];
     const expectedDb = i % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0
       ? ACCENT_DB
       : (seq40[i].short ? MUSIC_BOX_SONG_VANISH_DB : 0);
-    assert.equal(song.notes[i].db, expectedDb, `note ${i} db mismatch`);
-    assert.equal(Boolean(song.notes[i].short), seq40[i].short, `note ${i} short flag mismatch`);
+    assert.equal(n1.db, expectedDb, `note ${i} db mismatch`);
+    assert.equal(Boolean(n1.short), seq40[i].short, `note ${i} short flag mismatch`);
     if (seq40[i].short) {
-      assert.equal(song.notes[i].shortDurationSec, MUSIC_BOX_SONG_VANISH_DURATION_SEC);
-      assert.equal(song.notes[i].reverb, true);
-      assert.equal(song.notes[i].click, undefined, "M3.5b Chunk 47: end-of-run vanish note must not emit click");
+      assert.equal(n1.shortDurationSec, MUSIC_BOX_SONG_VANISH_DURATION_SEC);
+      assert.equal(n1.reverb, true);
+      assert.equal(n1.click, undefined, "M3.5b Chunk 47: end-of-run vanish note must not emit click");
     }
   }
 
-  // Bass events: 5 bars × 2 passes × 2 events/bar (beat 1 = slot 0 root, beat 3 = slot 4 fifth), all low octave (< 60)
+  // Bass events: 1 intro bar (2 events) + 5 bars × 2 passes × 2 events/bar = 22 events, all low octave (< 60)
   const bass = song.bassEvents!;
-  assert.equal(bass.length, 20);
+  assert.equal(bass.length, 22);
   const expectedChordCycle = MUSIC_BOX_SONG_CHORDS;
   const expectedRootPc: Record<string, number> = { C: 0, Am: 9, F: 5, G: 7 };
   const expectedFifthPc: Record<string, number> = { C: 7, Am: 4, F: 0, G: 2 };
   for (let b = 0; b < 5; b++) {
     const chord = expectedChordCycle[b % 4];
-    const evRoot = bass[b * 2];
-    const evFifth = bass[b * 2 + 1];
+    const evRoot = bass[2 + b * 2];
+    const evFifth = bass[2 + b * 2 + 1];
     assert.equal(evRoot.chord, chord);
     assert.equal(evRoot.role, "root");
     assert.ok(evRoot.midi < 60, `bass root ${evRoot.midi} must be low octave`);
     assert.equal(evRoot.midi % 12, expectedRootPc[chord]);
-    assert.ok(Math.abs(evRoot.timeSec - (b * 8) * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
+    assert.ok(Math.abs(evRoot.timeSec - (song.introDurationSec + (b * 8) * MUSIC_BOX_EIGHTH_SEC)) < 1e-9);
 
     assert.equal(evFifth.chord, chord);
     assert.equal(evFifth.role, "fifth");
     assert.ok(evFifth.midi < 60, `bass fifth ${evFifth.midi} must be low octave`);
     assert.equal(evFifth.midi % 12, expectedFifthPc[chord]);
-    assert.ok(Math.abs(evFifth.timeSec - (b * 8 + 4) * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
+    assert.ok(Math.abs(evFifth.timeSec - (song.introDurationSec + (b * 8 + 4) * MUSIC_BOX_EIGHTH_SEC)) < 1e-9);
   }
 
   // Ending tonic arpeggio carries C4-E4-G4-C5 ascending notes with fadeout + dotted-8th DelayNode echo send
-  const endingNotes = song.notes.slice(80, 84);
+  const endingNotes = song.notes.slice(introOffset + 80, introOffset + 84);
   assert.deepEqual(endingNotes.map(n => n.midi), [...MUSIC_BOX_ENDING_CHORD]);
   for (let i = 0; i < endingNotes.length; i++) {
     assert.ok(endingNotes[i].short && (endingNotes[i].fadeOutSec ?? 0) > 0 && endingNotes[i].sendToDelay === true);
@@ -1176,15 +1180,17 @@ test("M3.4g Chunk 34: Muse 6-step song plays twice with 1-beat gap, pass-2 third
   assert.equal(song.passCount, 2);
   assert.equal(song.melodyNoteCount, 32);
   assert.equal(song.pass1Notes.length, 32);
-  assert.equal(song.notes.length, 68); // 32 pass1 + 32 pass2 + 4 ending arpeggio notes
+  assert.equal(song.notes.length, 72); // 4 intro + 32 pass1 + 32 pass2 + 4 ending arpeggio notes
+  assert.equal(song.introNoteCount, 4);
   assert.equal(song.barChords.length, 4); // C, Am, F, G
   assert.ok(Math.abs(song.passGapSec - MUSIC_BOX_SONG_PASS_GAP_SLOTS * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
-  assert.ok(Math.abs(song.pass2StartSec - (song.pass1DurationSec + song.passGapSec)) < 1e-9);
+  assert.ok(Math.abs(song.pass2StartSec - (song.introDurationSec + song.pass1DurationSec + song.passGapSec)) < 1e-9);
 
-  // Pass 1: downbeats (0, 8, 16, 24) get +3 dB and key/chord-aware harmony (-6 dB); other pass-1 notes have no harmony
+  // Pass 1 (after 4-note Bar-1 intro): downbeats (0, 8, 16, 24) get +3 dB and key/chord-aware harmony (-6 dB); other pass-1 notes have no harmony
   const profile401 = LEVEL_MUSIC_PROFILE[401];
+  const introOffset = song.introNoteCount;
   for (let i = 0; i < 32; i++) {
-    const n1 = song.notes[i];
+    const n1 = song.notes[introOffset + i];
     assert.equal(n1.pass, 1);
     assert.equal(n1.sourceIndex, i);
     const barChord = song.barChords[Math.floor(i / MUSIC_BOX_SONG_SLOTS_PER_BAR)];
@@ -1198,9 +1204,9 @@ test("M3.4g Chunk 34: Muse 6-step song plays twice with 1-beat gap, pass-2 third
     }
   }
 
-  // Pass 2: EVERY melody note has key/chord-aware harmony
+  // Pass 2 (no repeated intro): EVERY melody note has key/chord-aware harmony
   for (let i = 0; i < 32; i++) {
-    const n2 = song.notes[32 + i];
+    const n2 = song.notes[introOffset + 32 + i];
     assert.equal(n2.pass, 2);
     assert.equal(n2.sourceIndex, i);
     const barChord = song.barChords[Math.floor(i / MUSIC_BOX_SONG_SLOTS_PER_BAR)];
@@ -1211,8 +1217,8 @@ test("M3.4g Chunk 34: Muse 6-step song plays twice with 1-beat gap, pass-2 third
     }
   }
 
-  // Per-bar open-fifth sustained pad: 1 per bar × 2 passes = 8 pads, low octave (< 60), -18 dB, F bar uses A-E
-  assert.equal(song.padEvents.length, 8);
+  // Per-bar open-fifth sustained pad: 1 intro bar + 4 bars × 2 passes = 9 pads, low octave (< 60), -18 dB, F bar uses A-E
+  assert.equal(song.padEvents.length, 9);
   for (const pad of song.padEvents) {
     assert.equal(pad.db, MUSIC_BOX_SONG_PAD_DB);
     assert.equal(pad.midis.length, 2);
@@ -1901,4 +1907,70 @@ test("M3.5d Chunk 52: key-aware drone, layer root, chord-in-scale harmony, endin
   assert.equal(ivMode, "F", "402 (no F chord) must ignore IV-bass toggle taps");
   panel.touch(optA.x + 5, optA.y + 5, handlers, true);
   assert.equal(ivMode, "A", "401/403 (has F chord) must accept IV-bass toggle taps");
+});
+
+test("M3.5d Chunk 53: fixed 4-quarter-note Bar-1 intro plays strictly once before Pass 1, restarts chord[0] at Bar 2, and never plays at stage start", async () => {
+  const sampleRecorded: MusicBoxRecordedNote[] = Array.from({ length: 16 }, (_, i) => ({
+    midi: 72,
+    noteName: "C5",
+    octave: 5,
+    cloudKind: "normal",
+    landTimeSec: i * 0.25,
+    startTimeSec: i * 0.25,
+    delayMs: 0,
+    heightUnits: i * 30,
+    short: false,
+    onBeat: false,
+  }));
+
+  for (const id of [401, 402, 403] as const) {
+    const p = LEVEL_MUSIC_PROFILE[id];
+    const song = buildMusicBoxSong(sampleRecorded, { levelId: id });
+    assert.equal(song.introNoteCount, 4);
+    assert.ok(Math.abs(song.introDurationSec - 8 * p.eighthSec) < 1e-9);
+
+    // Bar 1: exact 4 quarter notes of profile.introMotif
+    const introNotes = song.notes.slice(0, 4);
+    assert.deepEqual(introNotes.map(n => n.midi), [...p.introMotif]);
+    for (let k = 0; k < 4; k++) {
+      assert.ok(Math.abs(introNotes[k].timeSec - k * 2 * p.eighthSec) < 1e-9);
+      assert.ok(Math.abs(introNotes[k].durationSec - 2 * p.eighthSec) < 1e-9);
+      assert.equal(introNotes[k].sourceIndex, undefined, "intro note must not have player sourceIndex");
+    }
+    // Bar 1 bass + pad match chord[0]
+    assert.equal(song.bassEvents![0].chord, p.chords[0]);
+    assert.equal(song.bassEvents![0].timeSec, 0);
+    assert.equal(song.bassEvents![1].chord, p.chords[0]);
+    assert.ok(Math.abs(song.bassEvents![1].timeSec - 4 * p.eighthSec) < 1e-9);
+    assert.equal(song.padEvents[0].chord, p.chords[0]);
+    assert.equal(song.padEvents[0].timeSec, 0);
+
+    // Bar 2: player melody begins at introDurationSec with chord[0] restarted
+    const firstPlayerPass1 = song.notes[4];
+    assert.equal(firstPlayerPass1.sourceIndex, 0);
+    assert.equal(firstPlayerPass1.pass, 1);
+    assert.ok(Math.abs(firstPlayerPass1.timeSec - song.introDurationSec) < 1e-9);
+    assert.equal(song.barChords[0], p.chords[0]);
+    assert.equal(song.padEvents[1].chord, p.chords[0]);
+    assert.ok(Math.abs(song.padEvents[1].timeSec - song.introDurationSec) < 1e-9);
+
+    // Pass 2: NO repeated intro — starts immediately with player note 0 at pass2StartSec
+    const pass2Notes = song.notes.filter(n => n.pass === 2);
+    assert.equal(pass2Notes.length, sampleRecorded.length);
+    assert.equal(pass2Notes[0].sourceIndex, 0);
+    assert.ok(Math.abs(pass2Notes[0].timeSec - song.pass2StartSec) < 1e-9);
+    const introOnlyNotes = song.notes.filter(n => n.pass === 1 && n.sourceIndex === undefined);
+    assert.equal(introOnlyNotes.length, 4, `stage ${id}: intro must appear strictly once`);
+
+    // Stage start must NOT play intro motif (only tonic drone loops)
+    const lv = side4Levels.levels.find(l => l.id === id)!;
+    const fake = createMusicBoxFakeHost();
+    const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+    await player.preload();
+    const w = createWorld(lv.rows);
+    createMusicBoxPlayMod(w, lv, player, () => true, true, fake.host);
+    const nonLoopVoices = fake.voices.filter(v => !v.loop);
+    assert.equal(nonLoopVoices.length, 0, `stage ${id}: stage start must never play intro notes`);
+    player.dispose();
+  }
 });
