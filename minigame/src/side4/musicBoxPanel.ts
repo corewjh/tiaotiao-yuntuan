@@ -38,6 +38,7 @@ export interface MusicBoxDebugSnapshot {
   readonly stats: Readonly<MusicBoxPanelStats>;
   readonly liveDrops: Readonly<PlayDropCounts>;
   readonly songDrops: Readonly<PlayDropCounts>;
+  readonly customBgmFallbackCount: number;
   readonly recentNotes: readonly MusicBoxRecordedNote[];
 }
 
@@ -173,6 +174,7 @@ export class MusicBoxDebugPanel {
     recentNotes: readonly MusicBoxRecordedNote[],
     liveDrops: Readonly<PlayDropCounts>,
     songDrops: Readonly<PlayDropCounts>,
+    customBgmFallbackCount = 0,
   ): MusicBoxDebugSnapshot {
     return {
       visible: this.visible,
@@ -181,6 +183,7 @@ export class MusicBoxDebugPanel {
       stats: { ...stats },
       liveDrops: { ...liveDrops },
       songDrops: { ...songDrops },
+      customBgmFallbackCount,
       recentNotes: recentNotes.slice(-8),
     };
   }
@@ -214,6 +217,7 @@ export class MusicBoxDebugPanel {
     recentNotes: readonly MusicBoxRecordedNote[],
     liveDrops: Readonly<PlayDropCounts>,
     songDrops: Readonly<PlayDropCounts>,
+    customBgmFallbackCount = 0,
   ) {
     if (!this.visible) return;
     ctx.save();
@@ -302,11 +306,12 @@ export class MusicBoxDebugPanel {
       DEBUG_PANEL_UI.statsY + 4,
     );
 
-    // M3.4g Chunk 32: playNote false diagnostics by reason (noSample / musicOff / fallback / other)
-    ctx.fillStyle = (liveDrops.total + songDrops.total) > 0 ? "#ff9e9e" : "#98e6b8";
+    // M3.4g Chunk 32 + M3.5 Chunk 44: playNote drops and custom BGM fallback count
+    ctx.fillStyle = (liveDrops.total + songDrops.total + customBgmFallbackCount) > 0 ? "#ff9e9e" : "#98e6b8";
     ctx.font = "bold 14px sans-serif";
+    const bgmFbText = customBgmFallbackCount > 0 ? ` BGM退:${customBgmFallbackCount}` : "";
     ctx.fillText(
-      `丢音 实:${liveDrops.total}(样${liveDrops.noSample}/关${liveDrops.musicOff}/退${liveDrops.fallback}/他${liveDrops.other}) 曲:${songDrops.total}`,
+      `丢音 实:${liveDrops.total}(样${liveDrops.noSample}/关${liveDrops.musicOff}/退${liveDrops.fallback}/他${liveDrops.other}) 曲:${songDrops.total}${bgmFbText}`,
       box.x + 14,
       DEBUG_PANEL_UI.dropsY + 4,
     );

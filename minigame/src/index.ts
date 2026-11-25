@@ -20,7 +20,7 @@ import type { CharacterId, Difficulty, World } from "./core/types.ts";
 import { createEndlessWorld, createWorld, isWorldFrozen } from "./core/world.ts";
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
-import { createAudio } from "./platform/audio.ts";
+import { createAudio, isCustomBgmScene } from "./platform/audio.ts";
 import { ensureSide4Module, getLoadedSide4, loadSideLevels, loadSideModule } from "./platform/side.ts";
 import type { SideLevel } from "./platform/side.ts";
 import { loadStoryImage, playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
@@ -532,12 +532,26 @@ async function openLevelSelect(showFinalRequirements: boolean) {
   levelSession = null;
 }
 
+function syncCustomBgm(elapsed = 0) {
+  const record = audio.customBgm;
+  const eligible = Boolean(record && audio.bgmEnabled && isCustomBgmScene(scene, sideMenu, sideLevel?.chapter ?? null));
+  const active = eligible && visible && !world?.paused;
+  const mod = getLoadedSide4();
+  if (!mod) {
+    if (active) void ensureSide4Module();
+    return;
+  }
+  mod.syncCustomBgm?.({ active, paused: eligible && !active, record });
+  if (active && elapsed > 0) mod.stepCustomBgm?.(elapsed);
+}
+
 function pauseGame() {
   if (scene !== "playing" || !world) return;
   world.paused = true;
   controls.reset();
   audio.stopEffects();
   world.sideMod?.onAudioStop?.();
+  syncCustomBgm();
 }
 
 function choose(action: Action) {
@@ -604,7 +618,7 @@ function choose(action: Action) {
       } else if (!audio.musicEnabled) world?.sideMod?.onAudioStop?.();
     } else if (action === "enterCloudSong" && devBuild) {
       soundPanel = false; scene = "select"; sideHub = false; sideMenu = 4; sideNotice = null;
-    } else if (action === "toggleBgm") audio.toggleBgm();
+    } else if (action === "toggleBgm") { audio.toggleBgm(); syncCustomBgm(); }
     else audio.toggleSfx();
     audio.play("ui_tap");
     return;
@@ -619,6 +633,7 @@ function choose(action: Action) {
     world.paused = false;
     previousTime = undefined;
     world.sideMod?.onAudioResume?.();
+    syncCustomBgm();
     audio.play("ui_tap");
     return;
   }
@@ -956,6 +971,7 @@ platform.onHide(() => {
   else {
     audio.stopEffects();
     world?.sideMod?.onAudioStop?.();
+    syncCustomBgm();
   }
 });
 platform.onShow(() => {
@@ -963,6 +979,7 @@ platform.onShow(() => {
   previousTime = undefined;
   audio.startMusic();
   world?.sideMod?.onAudioResume?.();
+  syncCustomBgm();
 });
 
 function renderVictoryOverlay(tone: ReturnType<typeof backgroundTone>) {
@@ -1131,6 +1148,7 @@ function frame(now: number) {
   if (victory && world) advanceVictory(victory, elapsed, world);
   if (scene === "title") titleTime += elapsed;
   if (sideMenu === 4) getLoadedSide4()?.stepToast?.(elapsed);
+  syncCustomBgm(elapsed);
   if (scene === "story" && story) {
     accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
     const ticks = Math.floor(accumulator / TICK_MS);
@@ -1225,7 +1243,7 @@ function loadMainAssets() {
 loadMainAssets();
 // M2.8f G15: calls/alarms can interrupt audio without onHide; resume the BGM when they end.
 platform.onAudioInterruptionBegin?.(() => audio.stopEffects());
-platform.onAudioInterruptionEnd?.(() => { if (visible) audio.startMusic(); });
+platform.onAudioInterruptionEnd?.(() => { if (visible) { audio.startMusic(); syncCustomBgm(); } });
 // M2.8f G17 + M2.13 §3.6: log memory pressure and drop caches plus textures unused by the current scene.
 platform.onMemoryWarning?.(result => {
   console.warn("内存告警", result?.level);

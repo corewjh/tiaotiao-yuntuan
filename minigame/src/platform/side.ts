@@ -46,6 +46,11 @@ export interface SideModule {
   dismissToast?(): void;
   stepToast?(elapsedMs: number): void;
   drawToast?(ctx: CanvasRenderingContext2D, art?: unknown): void;
+  /** M3.5 Chunk 44: Custom BGM looping playback hooks (implemented in subpkg_side4). */
+  syncCustomBgm?(state: { active: boolean; paused?: boolean; record: CustomBgmRecord | null }): void;
+  stepCustomBgm?(elapsedMs: number): void;
+  onCustomBgmHide?(): void;
+  onCustomBgmShow?(active: boolean): void;
 }
 
 export const sideRoot = (chapter: SideChapter) => sideChapter(chapter).root;
@@ -56,6 +61,7 @@ export function loadSideModule(chapter: SideChapter): SideModule {
   const load = typeof require === "function" ? require : undefined;
   const mod = load?.(`./${def.root}/${def.script}`) as SideModule | undefined;
   if (!mod || typeof mod.version !== "number") throw new Error(`外传 ${chapter} 模块加载失败`);
+  if (chapter === 4) side4Cache = mod;
   return mod;
 }
 

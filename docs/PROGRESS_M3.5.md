@@ -1,7 +1,7 @@
 # M3.5「云之歌」改版进度记录
 
 分支：`neon/m3-4e-accompaniment`（已合入 `origin/main` `78fe65c`，接在 M3.4h `3b2f3f2` 之后）
-主包预算：删除部分不计，M3.5 新增主包代码总量 `≤ 2,048 B`（块 40 删除后 `minigame/game.js = 651,530 B` 作为新增追踪基线）。
+主包预算：删除部分不计，M3.5 新增主包代码总量 `≤ 8,192 B`（需求方已确认按未压缩 `minigame/game.js` 放宽至 8 KB；块 40 删除后 `minigame/game.js = 651,530 B` 作为新增追踪基线）。
 
 ## 块 40：去掉全部配乐（已完成）
 - **删除音频与分包文件（共 7,991,429 B）**：
@@ -50,3 +50,14 @@
 - **测试**：在 `tests/side4MusicBox.test.ts` 新增块 43 断言（录制序列还原一致、200 音截取末 104 音且 `≤ 2 KB`、紧上限再裁剪、首次保存自动开 BGM 开关、已有 BGM 时取消不覆盖、确认后覆盖并重开 BGM 开关）。
 - **验证**：`npm test`（599/599）、`npm run typecheck`、`npm run build`、`npm run size` 全过。
   - 主包：`2,666,678 B`（`minigame/game.js`: `656,821 B` → **`656,965 B`**，块 43 主包新增 **`+144 B`**，累计 `5,435 B / 8,192 B`）；`subpkg_side4` `231,799 B`。
+
+## 块 44：播放自创 BGM（已完成）
+- **自创 BGM 播放引擎（全在 `subpkg_side4`）**：新增 `minigame/src/side4/customBgm.ts` 与 `ReplayScheduler.seekTo()`：
+  - 使用 `deserializeCustomBgmNotes` + `buildMusicBoxSong`（两遍结构、C–Am–F–G 低音与开放五度垫底）重建成曲；每两遍循环之间空 1 完整小节（`CUSTOM_BGM_LOOP_GAP_BARS = 1`，`CUSTOM_BGM_BAR_SEC = 8 * MUSIC_BOX_EIGHTH_SEC ≈ 2.07 s`，`TODO(verify)`），循环边界无重叠、无漏音。
+  - 主音量 `CUSTOM_BGM_MASTER_DB = -12` dB（`TODO(verify)`），启用 DelayNode 余音（无 `ConvolverNode`），全程不用 `setTimeout` / `setInterval`。
+  - 仅使用 WebAudio 排程；在 `InnerAudioContext` 回退模式下不播 BGM，并记录 `customBgmFallbackCount` 展示于 `MusicBoxDebugPanel` 调试面板与快照。
+  - 切后台暂停、回前台调用 `resumeContext()` 并对齐至下一小节强拍续播；BGM 开关关闭或进入云之歌立即停播；与 `cloudSongEnabled` 音乐开关互相独立。
+- **主包最小钩子**：`minigame/src/platform/audio.ts` 新增 `isCustomBgmScene()` 判定（覆盖标题、选关、主线、Boss、无尽、外传 1–3 与剧情过场；排除云之歌三关、云之歌关卡页、`loading`、`error`）；`minigame/src/platform/side.ts` 在 `loadSideModule(4)` 同步缓存 `side4Cache`；`minigame/src/index.ts` 通过 `syncCustomBgm()` 复用 `ensureSide4Module()` 异步懒加载 `subpkg_side4`（未加载完静默不阻塞进关），并接入帧循环、`toggleBgm`、`pauseGame`、`resume`、`onHide`、`onShow`、`onAudioInterruptionEnd`。
+- **测试**：新增 `tests/customBgm.test.ts`（6 项：全场景白/黑名单、有/无存档与开关启停及 `-12 dB` 主音量、两遍+空一小节跨 2+ 轮循环无重叠无漏音、切后台暂停与回前台下一小节续播、InnerAudio 回退禁播并在调试面板记 fallback、`side4` 独立播放与无定时器/无 ConvolverNode 静态检查）。
+- **验证**：`npm test`（605/605）、`npm run typecheck`、`npm run build`、`npm run size` 全过。
+  - 主包：`2,667,755 B`（`minigame/game.js`: `656,965 B` → **`658,042 B`**，块 44 主包新增 **`+1,077 B`**，累计 `6,512 B / 8,192 B`，余量 `1,680 B`）；`subpkg_side4` `240,980 B`。

@@ -29,6 +29,11 @@ import {
 } from "../music/index.ts";
 import type { MusicHost } from "../music/index.ts";
 import {
+  CUSTOM_BGM_BAR_SEC, CUSTOM_BGM_LOOP_GAP_BARS, CUSTOM_BGM_MASTER_DB, CustomBgmController,
+  getCustomBgmFallbackCount, resetCustomBgmFallbackCount,
+} from "./customBgm.ts";
+import type { CustomBgmSnapshot, CustomBgmSyncState } from "./customBgm.ts";
+import {
   MUSIC_BOX_CLEAR_UI, MusicBoxClearUi, pitchBarHeightPx, resolveMusicBoxPlaybackCursor,
   SET_BGM_NOTICE_MS,
 } from "./musicBoxClearUi.ts";
@@ -50,9 +55,11 @@ export {
   CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CLOUD_SONG_TOAST_FADE_MS, CLOUD_SONG_TOAST_MS,
   CLOUD_SONG_TOAST_TEXT, CloudMusicPlayer, cMajorSolfege, colorForMusicBoxRow, colorForSongNote,
   computeMusicBoxSnap, createDefaultMusicBoxSettings, createMusicBoxPlayMod, createWxMusicHost,
-  CUSTOM_BGM_MAX_BYTES, dbToGain, DEBUG_PANEL_UI, debugSwitchOptionRect, describeMusicBoxPitch,
+  CUSTOM_BGM_BAR_SEC, CUSTOM_BGM_LOOP_GAP_BARS, CUSTOM_BGM_MASTER_DB, CUSTOM_BGM_MAX_BYTES,
+  CustomBgmController, dbToGain, DEBUG_PANEL_UI, debugSwitchOptionRect, describeMusicBoxPitch,
   deserializeCustomBgmNotes, dismissToast, drawToast,
-  extractLevelVerticalBounds, FALLBACK_POOL_SIZE, getToastRemainingMs, GRID_SNAP_TOLERANCE_SEC,
+  extractLevelVerticalBounds, FALLBACK_POOL_SIZE, getCustomBgmFallbackCount, getToastRemainingMs,
+  GRID_SNAP_TOLERANCE_SEC,
   HALF_BEAT_SEC, handleAudioResume, hashRowToPentatonicDegree, isMusicBoxOnBeat,
   isPentatonicInRange, isPentatonicPc, MAX_DEFER_SLOTS, midiToName, MUSE_DEGREE_COLORS,
   MUSE_MAX_MIDI_A6, MUSE_MAX_MIDI_C6, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_16TH_SEC, MUSIC_BOX_32ND_SEC,
@@ -68,13 +75,15 @@ export {
   MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB, MUSIC_BOX_VANISH_DURATION_SEC, MusicBoxClearUi,
   MusicBoxDebugPanel, museColorForDegree, museColorForMidi, nameToMidi, NEUTRAL_CLOUD_COLOR,
   OCTAVE_DOUBLE_DB, PENTATONIC_PCS, pitchBarHeightPx, replaceLandingJump, ReplayScheduler,
-  resetMusicBoxSessionSettings, resolveMusicBoxPitch, resolveMusicBoxPlaybackCursor,
+  resetCustomBgmFallbackCount, resetMusicBoxSessionSettings, resolveMusicBoxPitch, resolveMusicBoxPlaybackCursor,
   resolveMusicBoxRepeat, resolvePentatonicThird, resolveSample, resolveSpringArpeggio,
   SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, serializeCustomBgm, SET_BGM_NOTICE_MS, showToast, stepToast,
 };
 
 let sharedPlayer: CloudMusicPlayer | null = null;
 let sharedHost: MusicHost | null = null;
+let sharedCustomBgm: CustomBgmController | null = null;
+let customBgmGate = false;
 let musicEnabledFn: () => boolean = () => true;
 
 function getPlayer(host?: MusicHost): { player: CloudMusicPlayer; host: MusicHost } {
@@ -83,11 +92,43 @@ function getPlayer(host?: MusicHost): { player: CloudMusicPlayer; host: MusicHos
   if (!sharedPlayer) {
     sharedPlayer = new CloudMusicPlayer(activeHost, {
       sampleDir: SAMPLE_DIR,
-      isMusicEnabled: () => musicEnabledFn(),
+      isMusicEnabled: () => customBgmGate || musicEnabledFn(),
     });
     void sharedPlayer.preload();
   }
   return { player: sharedPlayer, host: activeHost };
+}
+
+function getCustomBgm(host?: MusicHost): CustomBgmController {
+  if (!sharedCustomBgm) {
+    const { player } = getPlayer(host);
+    sharedCustomBgm = new CustomBgmController(player);
+  }
+  return sharedCustomBgm;
+}
+
+export function syncCustomBgm(state: CustomBgmSyncState, host?: MusicHost) {
+  customBgmGate = Boolean(state.active && state.record && state.record.notes.length > 0);
+  if (!sharedCustomBgm && !customBgmGate) return;
+  getCustomBgm(host).sync(state);
+}
+
+export function stepCustomBgm(elapsedMs: number) {
+  sharedCustomBgm?.step(elapsedMs);
+}
+
+export function onCustomBgmHide() {
+  customBgmGate = false;
+  sharedCustomBgm?.onHide();
+}
+
+export function onCustomBgmShow(active: boolean) {
+  customBgmGate = active;
+  sharedCustomBgm?.onShow(active);
+}
+
+export function getCustomBgmSnapshot(): CustomBgmSnapshot | null {
+  return sharedCustomBgm ? sharedCustomBgm.snapshot() : null;
 }
 
 export function bossClass(_level: SideLevel): BossClass | null {
@@ -100,6 +141,8 @@ export function attach(
   context?: SideAttachContext,
   host?: MusicHost,
 ) {
+  customBgmGate = false;
+  sharedCustomBgm?.stop();
   musicEnabledFn = context?.isMusicEnabled ?? (() => true);
   const { player, host: activeHost } = getPlayer(host);
   player.setDelayEffect({ enabled: false });
@@ -111,6 +154,9 @@ export function attach(
 }
 
 export function dispose() {
+  customBgmGate = false;
+  sharedCustomBgm?.stop();
+  sharedCustomBgm = null;
   sharedPlayer?.dispose();
   sharedPlayer = null;
   sharedHost = null;

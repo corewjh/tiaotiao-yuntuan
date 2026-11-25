@@ -21,6 +21,11 @@ export interface CustomBgmRecord {
   readonly notes: readonly CustomBgmNoteTuple[];
 }
 
+/** Scenes eligible to loop custom BGM: everything except loading/error and Cloud Song menu/stages. */
+export function isCustomBgmScene(scene: string, sideMenu: number | null, sideChapter: number | null): boolean {
+  return scene !== "loading" && scene !== "error" && sideMenu !== 4 && sideChapter !== 4;
+}
+
 interface Voice {
   audio: AudioContext;
   busy: boolean;

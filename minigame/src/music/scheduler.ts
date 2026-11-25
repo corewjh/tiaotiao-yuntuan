@@ -111,6 +111,22 @@ export class ReplayScheduler {
     this.flush();
   }
 
+  /** Moves elapsedSec and all event cursors to timeSec (used for next-bar foreground resume). TODO(verify) */
+  seekTo(timeSec: number) {
+    this.elapsedSec = Math.max(0, Math.min(this.totalSec, timeSec));
+    const t = this.elapsedSec - 1e-6;
+    this.cursor = 0;
+    while (this.cursor < this.notes.length && this.notes[this.cursor].timeSec < t) this.cursor++;
+    this.bassCursor = 0;
+    while (this.bassCursor < this.bassEvents.length && this.bassEvents[this.bassCursor].timeSec < t) this.bassCursor++;
+    this.padCursor = 0;
+    while (this.padCursor < this.padEvents.length && this.padEvents[this.padCursor].timeSec < t) this.padCursor++;
+    this.finished = this.elapsedSec >= this.totalSec
+      && this.cursor >= this.notes.length
+      && this.bassCursor >= this.bassEvents.length
+      && this.padCursor >= this.padEvents.length;
+  }
+
   skip() {
     this.player.stopAll();
     this.playing = false;

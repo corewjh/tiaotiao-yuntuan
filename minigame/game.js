@@ -3471,6 +3471,9 @@
   var CLOUD_SONG_KEY = "cloudSongEnabled";
   var CUSTOM_BGM_KEY = "customBgm";
   var SFX_KEY = "sfxEnabled";
+  function isCustomBgmScene(scene2, sideMenu2, sideChapter2) {
+    return scene2 !== "loading" && scene2 !== "error" && sideMenu2 !== 4 && sideChapter2 !== 4;
+  }
   function readCustomBgm() {
     try {
       const raw = platform.getStorageSync(CUSTOM_BGM_KEY);
@@ -3594,6 +3597,7 @@
     const load = typeof __require === "function" ? __require : void 0;
     const mod = load == null ? void 0 : load(`./${def.root}/${def.script}`);
     if (!mod || typeof mod.version !== "number") throw new Error(`\u5916\u4F20 ${chapter} \u6A21\u5757\u52A0\u8F7D\u5931\u8D25`);
+    if (chapter === 4) side4Cache = mod;
     return mod;
   }
   function readLevels(chapter) {
@@ -10948,6 +10952,19 @@
     world = null;
     levelSession = null;
   }
+  function syncCustomBgm(elapsed = 0) {
+    var _a6, _b6, _c;
+    const record = audio.customBgm;
+    const eligible = Boolean(record && audio.bgmEnabled && isCustomBgmScene(scene, sideMenu, (_a6 = sideLevel == null ? void 0 : sideLevel.chapter) != null ? _a6 : null));
+    const active = eligible && visible && !(world == null ? void 0 : world.paused);
+    const mod = getLoadedSide4();
+    if (!mod) {
+      if (active) void ensureSide4Module();
+      return;
+    }
+    (_b6 = mod.syncCustomBgm) == null ? void 0 : _b6.call(mod, { active, paused: eligible && !active, record });
+    if (active && elapsed > 0) (_c = mod.stepCustomBgm) == null ? void 0 : _c.call(mod, elapsed);
+  }
   function pauseGame() {
     var _a6, _b6;
     if (scene !== "playing" || !world) return;
@@ -10955,6 +10972,7 @@
     controls.reset();
     audio.stopEffects();
     (_b6 = (_a6 = world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
+    syncCustomBgm();
   }
   function choose(action) {
     var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
@@ -11032,8 +11050,10 @@
         sideHub = false;
         sideMenu = 4;
         sideNotice = null;
-      } else if (action === "toggleBgm") audio.toggleBgm();
-      else audio.toggleSfx();
+      } else if (action === "toggleBgm") {
+        audio.toggleBgm();
+        syncCustomBgm();
+      } else audio.toggleSfx();
       audio.play("ui_tap");
       return;
     }
@@ -11047,6 +11067,7 @@
       world.paused = false;
       previousTime = void 0;
       (_d = (_c = world.sideMod) == null ? void 0 : _c.onAudioResume) == null ? void 0 : _d.call(_c);
+      syncCustomBgm();
       audio.play("ui_tap");
       return;
     }
@@ -11400,6 +11421,7 @@
     else {
       audio.stopEffects();
       (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
+      syncCustomBgm();
     }
   });
   platform.onShow(() => {
@@ -11408,6 +11430,7 @@
     previousTime = void 0;
     audio.startMusic();
     (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioResume) == null ? void 0 : _b6.call(_a6);
+    syncCustomBgm();
   });
   function renderVictoryOverlay(tone) {
     if (!victory || !victoryStill) return;
@@ -11643,6 +11666,7 @@
     if (victory && world) advanceVictory(victory, elapsed, world);
     if (scene === "title") titleTime += elapsed;
     if (sideMenu === 4) (_b6 = (_a6 = getLoadedSide4()) == null ? void 0 : _a6.stepToast) == null ? void 0 : _b6.call(_a6, elapsed);
+    syncCustomBgm(elapsed);
     if (scene === "story" && story) {
       accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
       const ticks = Math.floor(accumulator / TICK_MS);
@@ -11740,7 +11764,10 @@
   (_b3 = (_a3 = platform).onAudioInterruptionBegin) == null ? void 0 : _b3.call(_a3, () => audio.stopEffects());
   var _a4, _b4;
   (_b4 = (_a4 = platform).onAudioInterruptionEnd) == null ? void 0 : _b4.call(_a4, () => {
-    if (visible) audio.startMusic();
+    if (visible) {
+      audio.startMusic();
+      syncCustomBgm();
+    }
   });
   var _a5, _b5;
   (_b5 = (_a5 = platform).onMemoryWarning) == null ? void 0 : _b5.call(_a5, (result) => {

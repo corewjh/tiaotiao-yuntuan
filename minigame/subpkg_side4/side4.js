@@ -34,8 +34,12 @@ __export(index_exports, {
   CLOUD_SONG_TOAST_FADE_MS: () => CLOUD_SONG_TOAST_FADE_MS,
   CLOUD_SONG_TOAST_MS: () => CLOUD_SONG_TOAST_MS,
   CLOUD_SONG_TOAST_TEXT: () => CLOUD_SONG_TOAST_TEXT,
+  CUSTOM_BGM_BAR_SEC: () => CUSTOM_BGM_BAR_SEC,
+  CUSTOM_BGM_LOOP_GAP_BARS: () => CUSTOM_BGM_LOOP_GAP_BARS,
+  CUSTOM_BGM_MASTER_DB: () => CUSTOM_BGM_MASTER_DB,
   CUSTOM_BGM_MAX_BYTES: () => CUSTOM_BGM_MAX_BYTES,
   CloudMusicPlayer: () => CloudMusicPlayer,
+  CustomBgmController: () => CustomBgmController,
   DEBUG_PANEL_UI: () => DEBUG_PANEL_UI,
   FALLBACK_POOL_SIZE: () => FALLBACK_POOL_SIZE,
   GRID_SNAP_TOLERANCE_SEC: () => GRID_SNAP_TOLERANCE_SEC,
@@ -112,6 +116,8 @@ __export(index_exports, {
   dispose: () => dispose,
   drawToast: () => drawToast,
   extractLevelVerticalBounds: () => extractLevelVerticalBounds,
+  getCustomBgmFallbackCount: () => getCustomBgmFallbackCount,
+  getCustomBgmSnapshot: () => getCustomBgmSnapshot,
   getToastRemainingMs: () => getToastRemainingMs,
   handleAudioResume: () => handleAudioResume,
   hashRowToPentatonicDegree: () => hashRowToPentatonicDegree,
@@ -122,8 +128,11 @@ __export(index_exports, {
   museColorForDegree: () => museColorForDegree,
   museColorForMidi: () => museColorForMidi,
   nameToMidi: () => nameToMidi,
+  onCustomBgmHide: () => onCustomBgmHide,
+  onCustomBgmShow: () => onCustomBgmShow,
   pitchBarHeightPx: () => pitchBarHeightPx,
   replaceLandingJump: () => replaceLandingJump,
+  resetCustomBgmFallbackCount: () => resetCustomBgmFallbackCount,
   resetMusicBoxSessionSettings: () => resetMusicBoxSessionSettings,
   resolveMusicBoxPitch: () => resolveMusicBoxPitch,
   resolveMusicBoxPlaybackCursor: () => resolveMusicBoxPlaybackCursor,
@@ -133,7 +142,9 @@ __export(index_exports, {
   resolveSpringArpeggio: () => resolveSpringArpeggio,
   serializeCustomBgm: () => serializeCustomBgm,
   showToast: () => showToast,
+  stepCustomBgm: () => stepCustomBgm,
   stepToast: () => stepToast,
+  syncCustomBgm: () => syncCustomBgm,
   version: () => version
 });
 module.exports = __toCommonJS(index_exports);
@@ -1098,6 +1109,18 @@ var ReplayScheduler = class {
     }
     this.flush();
   }
+  /** Moves elapsedSec and all event cursors to timeSec (used for next-bar foreground resume). TODO(verify) */
+  seekTo(timeSec) {
+    this.elapsedSec = Math.max(0, Math.min(this.totalSec, timeSec));
+    const t = this.elapsedSec - 1e-6;
+    this.cursor = 0;
+    while (this.cursor < this.notes.length && this.notes[this.cursor].timeSec < t) this.cursor++;
+    this.bassCursor = 0;
+    while (this.bassCursor < this.bassEvents.length && this.bassEvents[this.bassCursor].timeSec < t) this.bassCursor++;
+    this.padCursor = 0;
+    while (this.padCursor < this.padEvents.length && this.padEvents[this.padCursor].timeSec < t) this.padCursor++;
+    this.finished = this.elapsedSec >= this.totalSec && this.cursor >= this.notes.length && this.bassCursor >= this.bassEvents.length && this.padCursor >= this.padEvents.length;
+  }
   skip() {
     this.player.stopAll();
     this.playing = false;
@@ -1833,6 +1856,223 @@ function createWxMusicHost() {
   };
 }
 
+// minigame/src/side4/customBgm.ts
+var CUSTOM_BGM_MASTER_DB = -12;
+var CUSTOM_BGM_LOOP_GAP_BARS = 1;
+var CUSTOM_BGM_BAR_SEC = MUSIC_BOX_SONG_SLOTS_PER_BAR * MUSIC_BOX_EIGHTH_SEC;
+var moduleFallbackCount = 0;
+function getCustomBgmFallbackCount() {
+  return moduleFallbackCount;
+}
+function resetCustomBgmFallbackCount() {
+  moduleFallbackCount = 0;
+}
+function makeRecordKey(record) {
+  var _a, _b;
+  if (!record || !Array.isArray(record.notes) || record.notes.length === 0) return null;
+  const first = record.notes[0];
+  const last = record.notes[record.notes.length - 1];
+  return `${record.savedAt}:${record.levelId}:${record.notes.length}:${(_a = first == null ? void 0 : first[0]) != null ? _a : 0}:${(_b = last == null ? void 0 : last[0]) != null ? _b : 0}`;
+}
+var CustomBgmController = class {
+  constructor(player) {
+    this.song = null;
+    this.recordKey = null;
+    this.lastRecord = null;
+    this.loopTotalSec = 0;
+    this.loopCount = 0;
+    this.pausedState = false;
+    this.desiredActive = false;
+    this.waitingPreload = false;
+    this.fallbackCount = 0;
+    this.fallbackRecorded = false;
+    this.player = player;
+    this.scheduler = new ReplayScheduler(player);
+  }
+  get isActive() {
+    return this.scheduler.playing;
+  }
+  get isPaused() {
+    return this.pausedState;
+  }
+  get builtSong() {
+    return this.song;
+  }
+  snapshot() {
+    return {
+      playing: this.scheduler.playing,
+      paused: this.pausedState,
+      loopCount: this.loopCount,
+      elapsedSec: this.scheduler.elapsedSec,
+      loopTotalSec: this.loopTotalSec,
+      fallbackCount: this.fallbackCount,
+      mode: this.player.mode,
+      recordKey: this.recordKey
+    };
+  }
+  rebuild(record, key) {
+    this.scheduler.stop();
+    this.pausedState = false;
+    this.waitingPreload = false;
+    this.fallbackRecorded = false;
+    this.loopCount = 0;
+    const notes = deserializeCustomBgmNotes(record.notes);
+    if (notes.length === 0) {
+      this.song = null;
+      this.recordKey = null;
+      this.lastRecord = null;
+      this.loopTotalSec = 0;
+      return;
+    }
+    this.song = buildMusicBoxSong(notes, { ivBassMode: "F", octaveCap: "A6" });
+    this.loopTotalSec = this.song.totalSec + CUSTOM_BGM_LOOP_GAP_BARS * CUSTOM_BGM_BAR_SEC;
+    this.recordKey = key;
+    this.lastRecord = record;
+  }
+  applyAudioBus() {
+    this.player.resumeContext();
+    this.player.setDronePad(false);
+    this.player.setMasterDb(CUSTOM_BGM_MASTER_DB);
+    this.player.setDelayEffect({
+      enabled: true,
+      delaySec: MUSIC_BOX_DELAY_SEC,
+      feedback: MUSIC_BOX_DELAY_FEEDBACK,
+      wetDb: MUSIC_BOX_DELAY_WET_DB
+    });
+  }
+  startLoopFromZero() {
+    if (!this.song) return;
+    this.scheduler.start(this.song.notes, this.loopTotalSec, {
+      fadeInSec: this.song.fadeInSec,
+      bassEvents: this.song.bassEvents,
+      padEvents: this.song.padEvents
+    });
+  }
+  /** Finds the exact timestamp of the next musical bar downbeat strictly after elapsedSec, or 0 to wrap to bar 1. */
+  findNextBarSec(elapsedSec) {
+    if (!this.song) return 0;
+    for (const pad of this.song.padEvents) {
+      if (pad.timeSec > elapsedSec + 1e-6) return pad.timeSec;
+    }
+    return 0;
+  }
+  beginOrResume() {
+    if (!this.song || this.player.mode !== "webaudio") return;
+    this.applyAudioBus();
+    if (this.pausedState && this.scheduler.paused) {
+      const nextBar = this.findNextBarSec(this.scheduler.elapsedSec);
+      this.pausedState = false;
+      if (nextBar > 0) {
+        this.scheduler.seekTo(nextBar);
+        this.scheduler.resume();
+      } else {
+        this.loopCount++;
+        this.startLoopFromZero();
+      }
+      return;
+    }
+    this.pausedState = false;
+    this.startLoopFromZero();
+  }
+  sync(state) {
+    const key = makeRecordKey(state.record);
+    if (!state.record || !key) {
+      this.stop();
+      this.song = null;
+      this.recordKey = null;
+      this.lastRecord = null;
+      this.loopTotalSec = 0;
+      return;
+    }
+    if (key !== this.recordKey) {
+      this.rebuild(state.record, key);
+    } else {
+      this.lastRecord = state.record;
+    }
+    if (!this.song) {
+      this.stop();
+      return;
+    }
+    if (!state.active) {
+      this.desiredActive = false;
+      this.waitingPreload = false;
+      if (state.paused) {
+        if (this.scheduler.playing) {
+          this.scheduler.pause();
+          this.pausedState = true;
+        }
+      } else {
+        this.stop();
+      }
+      return;
+    }
+    this.desiredActive = true;
+    if (this.player.mode !== "webaudio") {
+      if (!this.fallbackRecorded) {
+        this.fallbackRecorded = true;
+        this.fallbackCount++;
+        moduleFallbackCount++;
+      }
+      return;
+    }
+    if (this.scheduler.playing) return;
+    if (this.player.decodedCount === 0) {
+      if (!this.waitingPreload) {
+        this.waitingPreload = true;
+        void this.player.preload().then((count) => {
+          this.waitingPreload = false;
+          if (count > 0 && this.desiredActive && this.song && !this.scheduler.playing) {
+            this.beginOrResume();
+          }
+        });
+      }
+      return;
+    }
+    this.beginOrResume();
+  }
+  step(elapsedMs) {
+    if (!this.scheduler.playing || !this.song || this.loopTotalSec <= 0 || this.player.mode !== "webaudio") return;
+    let remainingMs2 = Math.max(0, elapsedMs);
+    for (let guard = 0; guard < 8 && remainingMs2 > 0; guard++) {
+      const leftSec = Math.max(0, this.loopTotalSec - this.scheduler.elapsedSec);
+      const dtSec = remainingMs2 / 1e3;
+      if (dtSec < leftSec - 1e-9) {
+        this.scheduler.step(remainingMs2);
+        break;
+      }
+      if (leftSec > 0) {
+        this.scheduler.step(leftSec * 1e3);
+      }
+      remainingMs2 = Math.max(0, remainingMs2 - leftSec * 1e3);
+      this.loopCount++;
+      this.startLoopFromZero();
+      if (remainingMs2 <= 1e-6) break;
+    }
+  }
+  onHide() {
+    this.desiredActive = false;
+    this.waitingPreload = false;
+    if (this.scheduler.playing) {
+      this.scheduler.pause();
+      this.pausedState = true;
+    }
+  }
+  onShow(active) {
+    if (active && this.lastRecord) {
+      this.sync({ active: true, paused: false, record: this.lastRecord });
+    } else if (!active) {
+      this.desiredActive = false;
+    }
+  }
+  stop() {
+    this.desiredActive = false;
+    this.pausedState = false;
+    this.waitingPreload = false;
+    this.fallbackRecorded = false;
+    this.scheduler.stop();
+  }
+};
+
 // minigame/src/side4/musicBoxClearUi.ts
 var SET_BGM_NOTICE_MS = 2e3;
 var MUSIC_BOX_CLEAR_UI = {
@@ -2323,7 +2563,7 @@ var MusicBoxDebugPanel = class {
     this.expanded = false;
     this.visible = showDevTools;
   }
-  snapshot(settings, stats, recentNotes, liveDrops, songDrops) {
+  snapshot(settings, stats, recentNotes, liveDrops, songDrops, customBgmFallbackCount = 0) {
     return {
       visible: this.visible,
       expanded: this.visible && this.expanded,
@@ -2331,6 +2571,7 @@ var MusicBoxDebugPanel = class {
       stats: { ...stats },
       liveDrops: { ...liveDrops },
       songDrops: { ...songDrops },
+      customBgmFallbackCount,
       recentNotes: recentNotes.slice(-8)
     };
   }
@@ -2353,7 +2594,7 @@ var MusicBoxDebugPanel = class {
     }
     return true;
   }
-  draw(ctx, settings, stats, recentNotes, liveDrops, songDrops) {
+  draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, customBgmFallbackCount = 0) {
     if (!this.visible) return;
     ctx.save();
     if (!this.expanded) {
@@ -2428,10 +2669,11 @@ var MusicBoxDebugPanel = class {
       box.x + 14,
       DEBUG_PANEL_UI.statsY + 4
     );
-    ctx.fillStyle = liveDrops.total + songDrops.total > 0 ? "#ff9e9e" : "#98e6b8";
+    ctx.fillStyle = liveDrops.total + songDrops.total + customBgmFallbackCount > 0 ? "#ff9e9e" : "#98e6b8";
     ctx.font = "bold 14px sans-serif";
+    const bgmFbText = customBgmFallbackCount > 0 ? ` BGM\u9000:${customBgmFallbackCount}` : "";
     ctx.fillText(
-      `\u4E22\u97F3 \u5B9E:${liveDrops.total}(\u6837${liveDrops.noSample}/\u5173${liveDrops.musicOff}/\u9000${liveDrops.fallback}/\u4ED6${liveDrops.other}) \u66F2:${songDrops.total}`,
+      `\u4E22\u97F3 \u5B9E:${liveDrops.total}(\u6837${liveDrops.noSample}/\u5173${liveDrops.musicOff}/\u9000${liveDrops.fallback}/\u4ED6${liveDrops.other}) \u66F2:${songDrops.total}${bgmFbText}`,
       box.x + 14,
       DEBUG_PANEL_UI.dropsY + 4
     );
@@ -2665,7 +2907,7 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
     liveDrops,
     songDrops,
     getBuiltSong: () => builtSong,
-    getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops),
+    getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount()),
     getClearUiSnapshot: () => clearUi.snapshot(builtSong, scheduler),
     setPitchMode(mode) {
       settings.pitchMode = mode;
@@ -2880,7 +3122,7 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
       return true;
     },
     drawHud(ctx) {
-      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops);
+      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount());
     },
     touchPlay(x, y) {
       return panel.touch(x, y, mod);
@@ -3041,6 +3283,8 @@ var version = MUSIC_ENGINE_VERSION;
 var SAMPLE_DIR = "subpkg_side4/samples";
 var sharedPlayer = null;
 var sharedHost = null;
+var sharedCustomBgm = null;
+var customBgmGate = false;
 var musicEnabledFn = () => true;
 function getPlayer(host) {
   var _a;
@@ -3049,17 +3293,45 @@ function getPlayer(host) {
   if (!sharedPlayer) {
     sharedPlayer = new CloudMusicPlayer(activeHost, {
       sampleDir: SAMPLE_DIR,
-      isMusicEnabled: () => musicEnabledFn()
+      isMusicEnabled: () => customBgmGate || musicEnabledFn()
     });
     void sharedPlayer.preload();
   }
   return { player: sharedPlayer, host: activeHost };
+}
+function getCustomBgm(host) {
+  if (!sharedCustomBgm) {
+    const { player } = getPlayer(host);
+    sharedCustomBgm = new CustomBgmController(player);
+  }
+  return sharedCustomBgm;
+}
+function syncCustomBgm(state, host) {
+  customBgmGate = Boolean(state.active && state.record && state.record.notes.length > 0);
+  if (!sharedCustomBgm && !customBgmGate) return;
+  getCustomBgm(host).sync(state);
+}
+function stepCustomBgm(elapsedMs) {
+  sharedCustomBgm == null ? void 0 : sharedCustomBgm.step(elapsedMs);
+}
+function onCustomBgmHide() {
+  customBgmGate = false;
+  sharedCustomBgm == null ? void 0 : sharedCustomBgm.onHide();
+}
+function onCustomBgmShow(active) {
+  customBgmGate = active;
+  sharedCustomBgm == null ? void 0 : sharedCustomBgm.onShow(active);
+}
+function getCustomBgmSnapshot() {
+  return sharedCustomBgm ? sharedCustomBgm.snapshot() : null;
 }
 function bossClass(_level) {
   return null;
 }
 function attach(world, level, context, host) {
   var _a;
+  customBgmGate = false;
+  sharedCustomBgm == null ? void 0 : sharedCustomBgm.stop();
   musicEnabledFn = (_a = context == null ? void 0 : context.isMusicEnabled) != null ? _a : (() => true);
   const { player, host: activeHost } = getPlayer(host);
   player.setDelayEffect({ enabled: false });
@@ -3075,6 +3347,9 @@ function attach(world, level, context, host) {
   );
 }
 function dispose() {
+  customBgmGate = false;
+  sharedCustomBgm == null ? void 0 : sharedCustomBgm.stop();
+  sharedCustomBgm = null;
   sharedPlayer == null ? void 0 : sharedPlayer.dispose();
   sharedPlayer = null;
   sharedHost = null;

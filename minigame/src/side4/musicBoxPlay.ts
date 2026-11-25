@@ -25,6 +25,7 @@ import type {
   MusicBoxIvBassMode, MusicBoxOctaveCap, MusicBoxPitchMode, MusicBoxRecordedNote, MusicBoxSettings,
   MusicBoxSnapMode, MusicHost, PlayDropCounts, PlayNoteOptions, ReplayPanelArt, SerializedCustomBgm,
 } from "../music/index.ts";
+import { getCustomBgmFallbackCount } from "./customBgm.ts";
 import { MusicBoxClearUi } from "./musicBoxClearUi.ts";
 import type { MusicBoxClearUiSnapshot } from "./musicBoxClearUi.ts";
 import { MusicBoxDebugPanel } from "./musicBoxPanel.ts";
@@ -214,7 +215,7 @@ export function createMusicBoxPlayMod(
     liveDrops,
     songDrops,
     getBuiltSong: () => builtSong,
-    getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops),
+    getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount()),
     getClearUiSnapshot: () => clearUi.snapshot(builtSong, scheduler),
 
     setPitchMode(mode: MusicBoxPitchMode) {
@@ -468,7 +469,7 @@ export function createMusicBoxPlayMod(
     },
 
     drawHud(ctx: CanvasRenderingContext2D) {
-      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops);
+      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount());
     },
 
     touchPlay(x: number, y: number): boolean {
