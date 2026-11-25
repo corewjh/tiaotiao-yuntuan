@@ -53,6 +53,7 @@ __export(index_exports, {
   MUSIC_BOX_BEAT_SEC: () => MUSIC_BOX_BEAT_SEC,
   MUSIC_BOX_BGM_ATTEN_DB: () => MUSIC_BOX_BGM_ATTEN_DB,
   MUSIC_BOX_BPM: () => MUSIC_BOX_BPM,
+  MUSIC_BOX_CLEAR_UI: () => MUSIC_BOX_CLEAR_UI,
   MUSIC_BOX_DELAY_FEEDBACK: () => MUSIC_BOX_DELAY_FEEDBACK,
   MUSIC_BOX_DELAY_SEC: () => MUSIC_BOX_DELAY_SEC,
   MUSIC_BOX_DELAY_WET_DB: () => MUSIC_BOX_DELAY_WET_DB,
@@ -83,6 +84,7 @@ __export(index_exports, {
   MUSIC_BOX_THIRD_DB: () => MUSIC_BOX_THIRD_DB,
   MUSIC_BOX_VANISH_DB: () => MUSIC_BOX_VANISH_DB,
   MUSIC_BOX_VANISH_DURATION_SEC: () => MUSIC_BOX_VANISH_DURATION_SEC,
+  MusicBoxClearUi: () => MusicBoxClearUi,
   MusicBoxDebugPanel: () => MusicBoxDebugPanel,
   NEUTRAL_CLOUD_COLOR: () => NEUTRAL_CLOUD_COLOR,
   OCTAVE_DOUBLE_DB: () => OCTAVE_DOUBLE_DB,
@@ -126,6 +128,7 @@ __export(index_exports, {
   describeMusicBoxPitch: () => describeMusicBoxPitch,
   dispose: () => dispose,
   extractLevelVerticalBounds: () => extractLevelVerticalBounds,
+  formatMelodyLogEntry: () => formatMelodyLogEntry,
   handleAudioResume: () => handleAudioResume,
   hashRowToPentatonicDegree: () => hashRowToPentatonicDegree,
   highestChordRootInRange: () => highestChordRootInRange,
@@ -136,16 +139,21 @@ __export(index_exports, {
   midiToName: () => midiToName,
   museColorForDegree: () => museColorForDegree,
   museColorForMidi: () => museColorForMidi,
+  musicBoxPhaseStatusText: () => musicBoxPhaseStatusText,
+  musicBoxUnitsToMeters: () => musicBoxUnitsToMeters,
   nameToMidi: () => nameToMidi,
   onBeatOctaveDouble: () => onBeatOctaveDouble,
   parseChordVoicing: () => parseChordVoicing,
   pickAvoidanceChordTone: () => pickAvoidanceChordTone,
   pickRepeatChordTone: () => pickRepeatChordTone,
+  pitchBarHeightPx: () => pitchBarHeightPx,
   replaceLandingJump: () => replaceLandingJump,
   resetMusicBoxSessionSettings: () => resetMusicBoxSessionSettings,
   resolveChordVoicing: () => resolveChordVoicing,
   resolveGoalSlotNote: () => resolveGoalSlotNote,
+  resolveMusicBoxClearPhase: () => resolveMusicBoxClearPhase,
   resolveMusicBoxPitch: () => resolveMusicBoxPitch,
+  resolveMusicBoxPlaybackCursor: () => resolveMusicBoxPlaybackCursor,
   resolveMusicBoxRepeat: () => resolveMusicBoxRepeat,
   resolvePentatonicThird: () => resolvePentatonicThird,
   resolveSample: () => resolveSample,
@@ -2506,6 +2514,23 @@ var JOYSTICK = {
   rearm: -0.35,
   angle: Math.PI / 6
 };
+var ENDLESS = {
+  spawnXs: [4, 28, 52, 76, 100],
+  spawnX: 52,
+  worldStep: 4500,
+  worldCount: 8,
+  seamRise: 68,
+  seamRun: 60,
+  spikeClearance: 62,
+  spikeHorizontalPadding: 4,
+  orbInterval: 1e3,
+  orbOffset: 24,
+  aheadPieces: 2,
+  keepBelow: VIEW,
+  lives: 1,
+  unitsPerMeter: 10,
+  unlockLevel: 3
+};
 var ENDLESS_CLOUD = {
   startMeters: 200,
   maxBelowCamera: VIEW,
@@ -3219,6 +3244,569 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
   return mod;
 }
 
+// minigame/src/side4/musicBoxClearUi.ts
+var MUSIC_BOX_CLEAR_UI = {
+  // Panel 1: 成曲面板
+  panel1: { x: 24, y: 14, w: 720, h: 634 },
+  climbBar: { x: 44, y: 100, w: 680, h: 18 },
+  pitchStrip: { x: 44, y: 130, w: 680, h: 192 },
+  visibleBarsPerScreen: 9,
+  pitchBarMinH: 32,
+  pitchBarMaxH: 124,
+  seqBox: { x: 44, y: 334, w: 680, h: 138 },
+  seqUpBtn: { x: 644, y: 340, w: 34, h: 28 },
+  seqDownBtn: { x: 684, y: 340, w: 34, h: 28 },
+  seqNotesPerLine: 10,
+  seqVisibleLines: 4,
+  playBar: { x: 44, y: 508, w: 680, h: 18 },
+  replayBtn: { x: 96, y: 556, w: 260, h: 64 },
+  stopBtn: { x: 412, y: 556, w: 260, h: 64 },
+  // Panel 2: 种类与音高面板 (collapsed bar directly below Panel 1; expanded sheet below pitch strip)
+  panel2CollapsedBar: { x: 24, y: 660, w: 720, h: 56 },
+  panel2ExpandedBox: { x: 24, y: 428, w: 720, h: 576 },
+  panel2ExpandedHeader: { x: 24, y: 428, w: 720, h: 52 },
+  logUpBtn: { x: 644, y: 718, w: 34, h: 28 },
+  logDownBtn: { x: 684, y: 718, w: 34, h: 28 },
+  logVisibleRows: 7,
+  // Bottom pass-through buttons aligned 1:1 with menu.ts CLEAR_RETRY (center 230,780) & back_select (center 538,780)
+  retryBtn: { x: 103, y: 734, w: 254, h: 92 },
+  selectBtn: { x: 411, y: 734, w: 254, h: 92 }
+};
+var INK_DARK = "#171c44";
+var INK_MUTED = "#55607a";
+var PINK_ACTIVE = "#FF4F9A";
+function musicBoxUnitsToMeters(units) {
+  return Math.floor(Math.max(0, units) / ENDLESS.unitsPerMeter);
+}
+function musicBoxPhaseStatusText(phase) {
+  switch (phase) {
+    case "climbing":
+      return "\u722C\u5347\u4E2D \xB7 \u6536\u96C6\u65CB\u5F8B\u97F3\u7B26";
+    case "stopped":
+      return "\u5DF2\u5230\u8FBE\u76EE\u6807\u9AD8\u5EA6 \xB7 \u5DF2\u505C\u4E0B";
+    case "composing":
+      return "\u5DF2\u5230\u8FBE\u76EE\u6807\u9AD8\u5EA6 \xB7 \u5DF2\u505C\u4E0B \xB7 \u6210\u66F2\u5408\u6210\u4E2D";
+    case "playing":
+      return "\u5DF2\u5230\u8FBE\u76EE\u6807\u9AD8\u5EA6 \xB7 \u5DF2\u505C\u4E0B \xB7 \u6210\u66F2\u64AD\u653E\u4E2D";
+    case "finished":
+      return "\u5DF2\u5230\u8FBE\u76EE\u6807\u9AD8\u5EA6 \xB7 \u5DF2\u505C\u4E0B \xB7 \u6210\u66F2\u64AD\u653E\u5B8C\u6210";
+  }
+}
+function resolveMusicBoxClearPhase(song, scheduler) {
+  if (!song) return "composing";
+  if (scheduler.playing) return "playing";
+  if (scheduler.finished) return "finished";
+  return "stopped";
+}
+function pitchBarHeightPx(midi) {
+  const span = Math.max(1, MUSE_MAX_MIDI_A6 - SAMPLE_MIN_MIDI);
+  const clamped = Math.max(SAMPLE_MIN_MIDI, Math.min(MUSE_MAX_MIDI_A6, midi));
+  const t = (clamped - SAMPLE_MIN_MIDI) / span;
+  return MUSIC_BOX_CLEAR_UI.pitchBarMinH + t * (MUSIC_BOX_CLEAR_UI.pitchBarMaxH - MUSIC_BOX_CLEAR_UI.pitchBarMinH);
+}
+function resolveMusicBoxPlaybackCursor(song, elapsedSec, finished) {
+  const n = song.melodyNoteCount;
+  if (n <= 0) {
+    return { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, inGap: false, inEnding: true };
+  }
+  const t = Math.max(0, elapsedSec);
+  if (finished || t >= song.endingTimeSec - 1e-9) {
+    return { pass: 2, activeIndex: -1, playedCount: n, continuousIndex: n - 1, inGap: false, inEnding: true };
+  }
+  if (t < song.pass1DurationSec - 1e-9) {
+    const rawIdx2 = t / song.eighthSec;
+    const activeIndex2 = Math.max(0, Math.min(n - 1, Math.floor(rawIdx2 + 1e-9)));
+    return {
+      pass: 1,
+      activeIndex: activeIndex2,
+      playedCount: activeIndex2 + 1,
+      continuousIndex: Math.min(n - 1, rawIdx2),
+      inGap: false,
+      inEnding: false
+    };
+  }
+  if (t < song.pass2StartSec - 1e-9) {
+    return { pass: 1, activeIndex: -1, playedCount: n, continuousIndex: n - 1, inGap: true, inEnding: false };
+  }
+  const p2Elapsed = Math.max(0, t - song.pass2StartSec);
+  const rawIdx = p2Elapsed / song.eighthSec;
+  const activeIndex = Math.max(0, Math.min(n - 1, Math.floor(rawIdx + 1e-9)));
+  return {
+    pass: 2,
+    activeIndex,
+    playedCount: activeIndex + 1,
+    continuousIndex: Math.min(n - 1, rawIdx),
+    inGap: false,
+    inEnding: false
+  };
+}
+function formatMelodyLogEntry(rec) {
+  const meters = musicBoxUnitsToMeters(rec.heightUnits);
+  const beatTag = rec.onBeat ? "\u8E29\u51C6\u8282\u62CD" : "\u672A\u8E29\u51C6";
+  return `${rec.noteName}\uFF0C${meters} \u7C73\u5904 \xB7 ${beatTag}`;
+}
+function hitRect(x, y, r) {
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+function roundRectPath(ctx, x, y, w, h, radius) {
+  const r = Math.min(radius, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+function drawSpiralIcon(ctx, cx, cy, radius, color) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  const turns = 2.25;
+  const steps = 18;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const angle = t * turns * Math.PI * 2;
+    const r = radius * t;
+    const px = cx + Math.cos(angle) * r;
+    const py = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+function drawButton(ctx, r, label, fill, stroke, textColor, fontSize = 24) {
+  roundRectPath(ctx, r.x, r.y, r.w, r.h, 16);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.fillStyle = textColor;
+  ctx.font = `700 ${fontSize}px sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2);
+}
+function buildSequenceLines(items) {
+  if (items.length === 0) return ["\uFF08\u672C\u5C40\u672A\u6536\u96C6\u5230\u97F3\u7B26\uFF09"];
+  const lines = [];
+  const perLine = MUSIC_BOX_CLEAR_UI.seqNotesPerLine;
+  for (let i = 0; i < items.length; i += perLine) {
+    const chunk = items.slice(i, i + perLine).map((n) => n.noteName);
+    const suffix = i + perLine < items.length ? " \xB7" : "";
+    lines.push(chunk.join(" \xB7 ") + suffix);
+  }
+  return lines;
+}
+var MusicBoxClearUi = class {
+  constructor() {
+    this.panel2Expanded = false;
+    this.seqScrollLine = 0;
+    this.logScrollOffset = 0;
+  }
+  reset() {
+    this.panel2Expanded = false;
+    this.seqScrollLine = 0;
+    this.logScrollOffset = 0;
+  }
+  snapshot(song, scheduler, stopHeightUnits, targetHeightUnits) {
+    const phase = resolveMusicBoxClearPhase(song, scheduler);
+    const stopHeightMeters = musicBoxUnitsToMeters(stopHeightUnits);
+    const targetHeightMeters = Math.max(1, musicBoxUnitsToMeters(targetHeightUnits));
+    const climbPercent = Math.min(100, Math.round(stopHeightMeters / targetHeightMeters * 100));
+    const cursor = song ? resolveMusicBoxPlaybackCursor(song, scheduler.elapsedSec, scheduler.finished) : { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, inGap: false, inEnding: false };
+    return {
+      phase,
+      statusText: musicBoxPhaseStatusText(phase),
+      panel2Expanded: this.panel2Expanded,
+      seqScrollLine: this.seqScrollLine,
+      logScrollOffset: this.logScrollOffset,
+      cursor,
+      stopHeightMeters,
+      targetHeightMeters,
+      climbPercent
+    };
+  }
+  touch(x, y, song, recordedNotes, actions) {
+    if (!song) return false;
+    if (this.panel2Expanded) {
+      if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.panel2ExpandedHeader)) {
+        this.panel2Expanded = false;
+        return true;
+      }
+      const maxLogScroll = Math.max(0, recordedNotes.length - MUSIC_BOX_CLEAR_UI.logVisibleRows);
+      if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.logUpBtn)) {
+        this.logScrollOffset = Math.max(0, this.logScrollOffset - 3);
+        return true;
+      }
+      if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.logDownBtn)) {
+        this.logScrollOffset = Math.min(maxLogScroll, this.logScrollOffset + 3);
+        return true;
+      }
+      if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.panel2ExpandedBox)) {
+        if (y >= 776) {
+          const midY = 885;
+          if (y < midY) this.logScrollOffset = Math.max(0, this.logScrollOffset - 2);
+          else this.logScrollOffset = Math.min(maxLogScroll, this.logScrollOffset + 2);
+        }
+        return true;
+      }
+    }
+    if (!this.panel2Expanded && (hitRect(x, y, MUSIC_BOX_CLEAR_UI.retryBtn) || hitRect(x, y, MUSIC_BOX_CLEAR_UI.selectBtn))) {
+      return false;
+    }
+    if (!this.panel2Expanded && hitRect(x, y, MUSIC_BOX_CLEAR_UI.panel2CollapsedBar)) {
+      this.panel2Expanded = true;
+      return true;
+    }
+    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.replayBtn)) {
+      actions.restartSong();
+      return true;
+    }
+    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.stopBtn)) {
+      actions.stopSong();
+      return true;
+    }
+    const seqLines = buildSequenceLines(song.pass1Notes);
+    const maxSeqScroll = Math.max(0, seqLines.length - MUSIC_BOX_CLEAR_UI.seqVisibleLines);
+    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.seqUpBtn)) {
+      this.seqScrollLine = Math.max(0, this.seqScrollLine - 2);
+      return true;
+    }
+    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.seqDownBtn)) {
+      this.seqScrollLine = Math.min(maxSeqScroll, this.seqScrollLine + 2);
+      return true;
+    }
+    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.seqBox) && maxSeqScroll > 0) {
+      const midY = MUSIC_BOX_CLEAR_UI.seqBox.y + MUSIC_BOX_CLEAR_UI.seqBox.h / 2;
+      if (y < midY) this.seqScrollLine = Math.max(0, this.seqScrollLine - 1);
+      else this.seqScrollLine = Math.min(maxSeqScroll, this.seqScrollLine + 1);
+      return true;
+    }
+    return hitRect(x, y, MUSIC_BOX_CLEAR_UI.panel1);
+  }
+  draw(ctx, song, scheduler, stats, recordedNotes, stopHeightUnits, targetHeightUnits, musicEnabled) {
+    const snap = this.snapshot(song, scheduler, stopHeightUnits, targetHeightUnits);
+    const p1 = MUSIC_BOX_CLEAR_UI.panel1;
+    ctx.save();
+    ctx.fillStyle = "rgba(18, 25, 56, 0.78)";
+    ctx.fillRect(0, 0, 768, 1024);
+    roundRectPath(ctx, p1.x, p1.y, p1.w, p1.h, 24);
+    ctx.fillStyle = "rgba(255, 253, 248, 0.97)";
+    ctx.fill();
+    ctx.strokeStyle = "#d9e2f2";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = INK_DARK;
+    ctx.font = "700 24px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(snap.statusText, p1.x + 20, p1.y + 28);
+    ctx.fillStyle = INK_MUTED;
+    ctx.font = "600 20px sans-serif";
+    ctx.fillText(
+      `\u5DF2\u6536\u96C6 ${stats.totalNotes} \u97F3 \xB7 \u505C\u70B9 ${snap.stopHeightMeters} \u7C73 / \u76EE\u6807 ${snap.targetHeightMeters} \u7C73`,
+      p1.x + 20,
+      p1.y + 62
+    );
+    const cb = MUSIC_BOX_CLEAR_UI.climbBar;
+    roundRectPath(ctx, cb.x, cb.y, cb.w, cb.h, 9);
+    ctx.fillStyle = "#e6ecf7";
+    ctx.fill();
+    const climbFillW = Math.max(cb.h, Math.round(cb.w * snap.climbPercent / 100));
+    roundRectPath(ctx, cb.x, cb.y, climbFillW, cb.h, 9);
+    ctx.fillStyle = "#5CE1B8";
+    ctx.fill();
+    ctx.fillStyle = INK_DARK;
+    ctx.font = "700 14px sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(`\u722C\u5347\u8FDB\u5EA6 ${snap.climbPercent}%`, cb.x + cb.w - 8, cb.y + cb.h / 2);
+    this.drawPitchStrip(ctx, song, snap.cursor);
+    this.drawSequenceBox(ctx, song);
+    const pb = MUSIC_BOX_CLEAR_UI.playBar;
+    const totalCount = song.melodyNoteCount;
+    const playedCount = snap.cursor.playedCount;
+    const passLabel = scheduler.finished ? "\u64AD\u653E\u5B8C\u6210 \xB7 \u7B2C 2/2 \u904D" : snap.cursor.pass === 2 ? "\u64AD\u653E\u8FDB\u5EA6 \xB7 \u7B2C 2/2 \u904D" : "\u64AD\u653E\u8FDB\u5EA6 \xB7 \u7B2C 1/2 \u904D";
+    ctx.fillStyle = INK_DARK;
+    ctx.font = "600 18px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(passLabel, pb.x, pb.y - 16);
+    ctx.textAlign = "right";
+    ctx.fillText(`${playedCount} / ${totalCount}`, pb.x + pb.w, pb.y - 16);
+    roundRectPath(ctx, pb.x, pb.y, pb.w, pb.h, 9);
+    ctx.fillStyle = "#e6ecf7";
+    ctx.fill();
+    const playRatio = scheduler.finished || snap.cursor.inEnding ? 1 : totalCount > 0 ? playedCount / totalCount : 1;
+    if (playRatio > 0) {
+      roundRectPath(ctx, pb.x, pb.y, Math.max(pb.h, Math.round(pb.w * playRatio)), pb.h, 9);
+      ctx.fillStyle = snap.cursor.pass === 2 ? PINK_ACTIVE : "#56CCF2";
+      ctx.fill();
+    }
+    drawButton(
+      ctx,
+      MUSIC_BOX_CLEAR_UI.replayBtn,
+      musicEnabled ? "\u91CD\u64AD\u8FD9\u9996" : "\u97F3\u4E50\u5DF2\u5173",
+      musicEnabled ? "#56CCF2" : "#cfd6e4",
+      "#2b8cb0",
+      INK_DARK,
+      24
+    );
+    drawButton(
+      ctx,
+      MUSIC_BOX_CLEAR_UI.stopBtn,
+      "\u505C\u6B62\u64AD\u653E",
+      scheduler.playing ? "#FFD166" : "#eceff6",
+      "#d49b22",
+      INK_DARK,
+      24
+    );
+    if (!this.panel2Expanded) {
+      drawButton(ctx, MUSIC_BOX_CLEAR_UI.retryBtn, "\u518D\u722C\u4E00\u6B21", "#5CE1B8", "#239d78", INK_DARK, 28);
+      drawButton(ctx, MUSIC_BOX_CLEAR_UI.selectBtn, "\u8FD4\u56DE\u9009\u5173", "#f2f5fb", "#b7c2d8", INK_DARK, 28);
+    }
+    if (!this.panel2Expanded) {
+      const bar = MUSIC_BOX_CLEAR_UI.panel2CollapsedBar;
+      roundRectPath(ctx, bar.x, bar.y, bar.w, bar.h, 16);
+      ctx.fillStyle = "rgba(255, 253, 248, 0.96)";
+      ctx.fill();
+      ctx.strokeStyle = "#cbd6eb";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = INK_DARK;
+      ctx.font = "700 22px sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText("\u79CD\u7C7B\u4E0E\u97F3\u9AD8\u9762\u677F\uFF08\u56FE\u4F8B \xB7 4\u9879\u7EDF\u8BA1 \xB7 \u65CB\u5F8B\u6D41\u6C34\uFF09", bar.x + 20, bar.y + bar.h / 2);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#2b8cb0";
+      ctx.fillText("\u5C55\u5F00 \u25BC", bar.x + bar.w - 20, bar.y + bar.h / 2);
+    } else {
+      this.drawPanel2Expanded(ctx, stats, recordedNotes);
+    }
+    ctx.restore();
+  }
+  drawPitchStrip(ctx, song, cursor) {
+    var _a, _b;
+    const strip = MUSIC_BOX_CLEAR_UI.pitchStrip;
+    roundRectPath(ctx, strip.x, strip.y, strip.w, strip.h, 16);
+    ctx.fillStyle = "#f2f6ff";
+    ctx.fill();
+    ctx.strokeStyle = "#d5dff2";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    const items = song.pass1Notes;
+    if (items.length === 0) {
+      ctx.fillStyle = INK_MUTED;
+      ctx.font = "600 20px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("\u6682\u65E0\u97F3\u9AD8\u6761", strip.x + strip.w / 2, strip.y + strip.h / 2);
+      return;
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(strip.x + 4, strip.y + 4, strip.w - 8, strip.h - 8);
+    ctx.clip();
+    const barStep = strip.w / MUSIC_BOX_CLEAR_UI.visibleBarsPerScreen;
+    const baseBarW = 46;
+    const anchorX = strip.x + strip.w * (2 / 3);
+    const baselineY = strip.y + strip.h - 44;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const cx = anchorX + (i - cursor.continuousIndex) * barStep;
+      if (cx < strip.x - barStep || cx > strip.x + strip.w + barStep) continue;
+      const isActive = i === cursor.activeIndex;
+      const isPlayed = cursor.inGap || cursor.inEnding || cursor.activeIndex >= 0 && i < cursor.activeIndex;
+      const scale = isActive ? 1.12 : 1;
+      const w = baseBarW * scale;
+      const h = pitchBarHeightPx(item.midi) * scale;
+      const x = cx - w / 2;
+      const y = baselineY - h;
+      ctx.save();
+      ctx.globalAlpha = isActive ? 1 : isPlayed ? 0.94 : 0.36;
+      roundRectPath(ctx, x, y, w, h, 10);
+      ctx.fillStyle = item.color;
+      ctx.fill();
+      if (item.cloudKind === "vanish") {
+        ctx.strokeStyle = isActive ? PINK_ACTIVE : INK_DARK;
+        ctx.lineWidth = isActive ? 4 : 2.5;
+        (_a = ctx.setLineDash) == null ? void 0 : _a.call(ctx, [6, 4]);
+        ctx.stroke();
+        (_b = ctx.setLineDash) == null ? void 0 : _b.call(ctx, []);
+      } else if (isActive) {
+        ctx.strokeStyle = PINK_ACTIVE;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
+      ctx.fillStyle = isActive ? PINK_ACTIVE : INK_DARK;
+      ctx.font = isActive ? "700 18px sans-serif" : "600 16px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(item.noteName, cx, baselineY + 15);
+      if (item.cloudKind === "spring") {
+        drawSpiralIcon(ctx, cx, baselineY + 33, 7, isActive ? PINK_ACTIVE : "#2b8cb0");
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  drawSequenceBox(ctx, song) {
+    const box = MUSIC_BOX_CLEAR_UI.seqBox;
+    roundRectPath(ctx, box.x, box.y, box.w, box.h, 14);
+    ctx.fillStyle = "#f7f9fd";
+    ctx.fill();
+    ctx.strokeStyle = "#dce3f2";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    const lines = buildSequenceLines(song.pass1Notes);
+    const maxScroll = Math.max(0, lines.length - MUSIC_BOX_CLEAR_UI.seqVisibleLines);
+    if (this.seqScrollLine > maxScroll) this.seqScrollLine = maxScroll;
+    ctx.fillStyle = INK_DARK;
+    ctx.font = "700 18px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    const countText = song.truncated ? `\u5B8C\u6574\u97F3\u5E8F\uFF08\u5171 ${song.melodyNoteCount} \u97F3 \xB7 \u672C\u5C40\u6536\u96C6 ${song.sourceNoteCount} \u97F3\uFF09` : `\u5B8C\u6574\u97F3\u5E8F\uFF08\u5171 ${song.melodyNoteCount} \u97F3\uFF09`;
+    ctx.fillText(countText, box.x + 14, box.y + 20);
+    if (maxScroll > 0) {
+      drawButton(ctx, MUSIC_BOX_CLEAR_UI.seqUpBtn, "\u25B2", "#e6ecf7", "#b7c2d8", INK_DARK, 14);
+      drawButton(ctx, MUSIC_BOX_CLEAR_UI.seqDownBtn, "\u25BC", "#e6ecf7", "#b7c2d8", INK_DARK, 14);
+    }
+    ctx.fillStyle = INK_MUTED;
+    ctx.font = "600 18px sans-serif";
+    ctx.textAlign = "left";
+    const visible = lines.slice(this.seqScrollLine, this.seqScrollLine + MUSIC_BOX_CLEAR_UI.seqVisibleLines);
+    for (let i = 0; i < visible.length; i++) {
+      ctx.fillText(visible[i], box.x + 14, box.y + 48 + i * 24);
+    }
+  }
+  drawPanel2Expanded(ctx, stats, recordedNotes) {
+    var _a, _b;
+    const box = MUSIC_BOX_CLEAR_UI.panel2ExpandedBox;
+    const hdr = MUSIC_BOX_CLEAR_UI.panel2ExpandedHeader;
+    roundRectPath(ctx, box.x, box.y, box.w, box.h, 22);
+    ctx.fillStyle = "rgba(255, 253, 248, 0.98)";
+    ctx.fill();
+    ctx.strokeStyle = "#b8c7e4";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = INK_DARK;
+    ctx.font = "700 23px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("\u79CD\u7C7B\u4E0E\u97F3\u9AD8\u9762\u677F", hdr.x + 20, hdr.y + hdr.h / 2);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#2b8cb0";
+    ctx.fillText("\u6536\u8D77 \u25B2", hdr.x + hdr.w - 20, hdr.y + hdr.h / 2);
+    const legendY = hdr.y + hdr.h + 14;
+    const pillW = 130;
+    const pillGap = 10;
+    const startX = box.x + 16;
+    for (let i = 0; i < MUSE_DEGREE_COLORS.length; i++) {
+      const deg = MUSE_DEGREE_COLORS[i];
+      const px = startX + i * (pillW + pillGap);
+      roundRectPath(ctx, px, legendY, pillW, 40, 12);
+      ctx.fillStyle = "#f4f7fd";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(px + 20, legendY + 20, 9, 0, Math.PI * 2);
+      ctx.fillStyle = deg.hex;
+      ctx.fill();
+      ctx.fillStyle = INK_DARK;
+      ctx.font = "700 18px sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(`${deg.noteLetter} ${deg.solfege}`, px + 36, legendY + 20);
+    }
+    const vanishY = legendY + 52;
+    ctx.save();
+    roundRectPath(ctx, startX, vanishY, 44, 28, 8);
+    ctx.fillStyle = "rgba(86, 204, 242, 0.35)";
+    ctx.fill();
+    ctx.strokeStyle = INK_DARK;
+    ctx.lineWidth = 2;
+    (_a = ctx.setLineDash) == null ? void 0 : _a.call(ctx, [5, 4]);
+    ctx.stroke();
+    (_b = ctx.setLineDash) == null ? void 0 : _b.call(ctx, []);
+    ctx.restore();
+    ctx.fillStyle = INK_DARK;
+    ctx.font = "600 18px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("\u6D88\u5931\u4E91\uFF1A\u8E29\u4E00\u6B21\u5C31\u788E\uFF0C\u540C\u4E00\u4E2A\u97F3\uFF0C\u66F4\u77ED\u66F4\u8F7B", startX + 56, vanishY + 14);
+    const springY = vanishY + 38;
+    roundRectPath(ctx, startX, springY, 44, 28, 8);
+    ctx.fillStyle = "#eef7ff";
+    ctx.fill();
+    drawSpiralIcon(ctx, startX + 22, springY + 14, 9, "#2b8cb0");
+    ctx.fillStyle = INK_DARK;
+    ctx.font = "600 18px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("\u5F39\u7C27\u4E91\uFF1A\u5F39\u98DE + \u4E0A\u884C\u7436\u97F3", startX + 56, springY + 14);
+    const statsY = springY + 42;
+    const cardW = 164;
+    const cardGap = 10;
+    const statCards = [
+      { title: "\u5DF2\u5F39\u97F3\u6570", value: `${stats.totalNotes}`, sub: "" },
+      { title: "\u8E29\u51C6\u8282\u62CD\u6B21\u6570", value: `${stats.onBeatCount}`, sub: "\u53E0\u4E09\u5EA6\u548C\u58F0" },
+      { title: "\u5F39\u7C27\u5F39\u98DE\u6B21\u6570", value: `${stats.springCount}`, sub: "" },
+      { title: "\u8E29\u788E\u6D88\u5931\u4E91\u6735\u6570", value: `${stats.vanishCount}`, sub: "" }
+    ];
+    for (let i = 0; i < statCards.length; i++) {
+      const c = statCards[i];
+      const cx = startX + i * (cardW + cardGap);
+      roundRectPath(ctx, cx, statsY, cardW, 78, 12);
+      ctx.fillStyle = "#f2f6ff";
+      ctx.fill();
+      ctx.fillStyle = INK_MUTED;
+      ctx.font = "600 15px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(c.title, cx + cardW / 2, statsY + 18);
+      ctx.fillStyle = INK_DARK;
+      ctx.font = "700 26px sans-serif";
+      ctx.fillText(c.value, cx + cardW / 2, statsY + 46);
+      if (c.sub) {
+        ctx.fillStyle = PINK_ACTIVE;
+        ctx.font = "600 13px sans-serif";
+        ctx.fillText(c.sub, cx + cardW / 2, statsY + 66);
+      }
+    }
+    const logHeaderY = statsY + 94;
+    ctx.fillStyle = INK_DARK;
+    ctx.font = "700 19px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`\u65CB\u5F8B\u6D41\u6C34\uFF08\u5012\u5E8F \xB7 \u5171 ${recordedNotes.length} \u6761\uFF09`, startX, logHeaderY + 12);
+    const maxLogScroll = Math.max(0, recordedNotes.length - MUSIC_BOX_CLEAR_UI.logVisibleRows);
+    if (this.logScrollOffset > maxLogScroll) this.logScrollOffset = maxLogScroll;
+    if (maxLogScroll > 0) {
+      drawButton(ctx, MUSIC_BOX_CLEAR_UI.logUpBtn, "\u25B2", "#e6ecf7", "#b7c2d8", INK_DARK, 14);
+      drawButton(ctx, MUSIC_BOX_CLEAR_UI.logDownBtn, "\u25BC", "#e6ecf7", "#b7c2d8", INK_DARK, 14);
+    }
+    const logStartY = logHeaderY + 38;
+    const rowH = 30;
+    if (recordedNotes.length === 0) {
+      ctx.fillStyle = INK_MUTED;
+      ctx.font = "600 18px sans-serif";
+      ctx.fillText("\u6682\u65E0\u6F14\u594F\u8BB0\u5F55", startX, logStartY + 12);
+    } else {
+      for (let i = 0; i < MUSIC_BOX_CLEAR_UI.logVisibleRows; i++) {
+        const revIdx = recordedNotes.length - 1 - (this.logScrollOffset + i);
+        if (revIdx < 0) break;
+        const rec = recordedNotes[revIdx];
+        const ry = logStartY + i * rowH;
+        ctx.fillStyle = rec.onBeat ? INK_DARK : INK_MUTED;
+        ctx.font = rec.onBeat ? "700 18px sans-serif" : "500 18px sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(formatMelodyLogEntry(rec), startX + 4, ry + 12);
+      }
+    }
+  }
+};
+
 // minigame/src/side4/musicBoxPanel.ts
 var DEBUG_PANEL_UI = {
   toggleBtn: { x: 16, y: 120, w: 128, h: 44 },
@@ -3481,7 +4069,10 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
   player.setRecorder(null);
   const settings = sessionSettings;
   const panel = new MusicBoxDebugPanel(showDevTools);
+  const clearUi = new MusicBoxClearUi();
   const scheduler = new ReplayScheduler(player);
+  const targetHeightUnits = Math.max(1, Math.round(startY - goalY));
+  let stopHeightUnits = targetHeightUnits;
   const recordedNotes = [];
   const recentNotes = [];
   const checkpointLengths = /* @__PURE__ */ new Map();
@@ -3595,6 +4186,7 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
     showDevTools,
     settings,
     panel,
+    clearUi,
     scheduler,
     cloudDegrees,
     recordedNotes,
@@ -3604,6 +4196,7 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
     songDrops,
     getBuiltSong: () => builtSong,
     getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops),
+    getClearUiSnapshot: () => clearUi.snapshot(builtSong, scheduler, stopHeightUnits, targetHeightUnits),
     setPitchMode(mode) {
       settings.pitchMode = mode;
     },
@@ -3832,7 +4425,9 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
       lastCloudObj = null;
       sameCloudStreak = 0;
       highestLandedY = Infinity;
+      stopHeightUnits = targetHeightUnits;
       builtSong = null;
+      clearUi.reset();
       scheduler.stop();
       const cpLen = w.checkpoint === MARKER.start ? void 0 : checkpointLengths.get(w.checkpoint);
       if (cpLen !== void 0 && recordedNotes.length > cpLen) {
@@ -3854,7 +4449,7 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
       applyDrone();
       applyBgm();
     },
-    onClear() {
+    onClear(w) {
       pauseBgm();
       player.setDronePad(false);
       player.setMasterDb(MUSIC_BOX_SONG_MASTER_DB);
@@ -3864,6 +4459,9 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
         feedback: MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
         wetDb: MUSIC_BOX_SONG_ENDING_DELAY_WET_DB
       });
+      const landedHeight = highestLandedY < Infinity ? Math.round(startY - highestLandedY) : 0;
+      stopHeightUnits = Math.max(targetHeightUnits, Math.round(startY - w.player.y), landedHeight);
+      clearUi.reset();
       Object.assign(songDrops, createPlayDropCounts());
       builtSong = buildMusicBoxSong(recordedNotes, {
         ivBassMode: settings.ivBassMode,
@@ -3885,22 +4483,20 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
       }
       scheduler.step(elapsedMs);
     },
-    drawClear(ctx, art) {
+    drawClear(ctx) {
       if (!builtSong) return;
-      drawReplayOverlay(ctx, scheduler, builtSong, isMusicEnabled(), art);
+      clearUi.draw(ctx, builtSong, scheduler, stats, recordedNotes, stopHeightUnits, targetHeightUnits, isMusicEnabled());
     },
     touchClear(x, y) {
       if (!builtSong) return false;
-      const action = replayActionAt(x, y, scheduler.playing);
-      if (action === "skip") {
-        scheduler.skip();
-        return true;
-      }
-      if (action === "replay") {
-        if (isMusicEnabled()) scheduler.restart();
-        return true;
-      }
-      return false;
+      return clearUi.touch(x, y, builtSong, recordedNotes, {
+        restartSong: () => {
+          if (isMusicEnabled()) scheduler.restart();
+        },
+        stopSong: () => {
+          scheduler.stop();
+        }
+      });
     },
     onAudioStop() {
       scheduler.stop();

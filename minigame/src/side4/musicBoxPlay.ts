@@ -9,24 +9,25 @@ import type { SideLevel } from "../platform/side.ts";
 import {
   ACCENT_DB, assignMuseCloudDegrees, buildMusicBoxSong, colorForMusicBoxRow, computeMusicBoxSnap,
   createDefaultMusicBoxSettings, createPlayDropCounts, dbToGain, describeMusicBoxPitch,
-  drawReplayOverlay, isMusicBoxOnBeat, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_BGM_ATTEN_DB,
-  MUSIC_BOX_BGM_BASE_VOL, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC, MUSIC_BOX_DELAY_WET_DB,
-  MUSIC_BOX_DRONE_DB, MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_LAYER_ROOT_DB,
-  MUSIC_BOX_LAYER_ROOT_DURATION_SEC, MUSIC_BOX_LAYER_ROOT_MIDI, MUSIC_BOX_LIVE_MASTER_DB,
-  MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK, MUSIC_BOX_SONG_ENDING_DELAY_WET_DB, MUSIC_BOX_SONG_MASTER_DB,
-  MUSIC_BOX_SPRING_JUMP_HEIGHT,
+  isMusicBoxOnBeat, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_BGM_ATTEN_DB, MUSIC_BOX_BGM_BASE_VOL,
+  MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC, MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB,
+  MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_LAYER_ROOT_DB, MUSIC_BOX_LAYER_ROOT_DURATION_SEC,
+  MUSIC_BOX_LAYER_ROOT_MIDI, MUSIC_BOX_LIVE_MASTER_DB, MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
+  MUSIC_BOX_SONG_ENDING_DELAY_WET_DB, MUSIC_BOX_SONG_MASTER_DB, MUSIC_BOX_SPRING_JUMP_HEIGHT,
   MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB,
   MUSIC_BOX_VANISH_DURATION_SEC, MUSIC_BOX_VANISH_FADE_SEC, MUSIC_BOX_VANISH_ONBEAT_FADE_SEC,
-  museColorForDegree, NEUTRAL_CLOUD_COLOR, recordPlayDrop, replaceLandingJump, replayActionAt,
-  ReplayScheduler, resolveMusicBoxPitch, resolveMusicBoxProgress, resolveMusicBoxRepeat,
-  resolveMusicBoxSegment, resolvePentatonicThird, resolveSpringArpeggio,
+  museColorForDegree, NEUTRAL_CLOUD_COLOR, recordPlayDrop, replaceLandingJump, ReplayScheduler,
+  resolveMusicBoxPitch, resolveMusicBoxProgress, resolveMusicBoxRepeat, resolveMusicBoxSegment,
+  resolvePentatonicThird, resolveSpringArpeggio,
 } from "../music/index.ts";
 import type {
   BuiltMusicBoxSong, CloudMusicPlayer, InnerAudioLike, MusicBoxBgmMode, MusicBoxCloudKind,
   MusicBoxIvBassMode, MusicBoxOctaveCap, MusicBoxPitchMode, MusicBoxRecordedNote, MusicBoxSettings,
-  MusicBoxSnapMode, MusicHost, PlayDropCounts, PlayNoteOptions, ReplayPanelArt,
+  MusicBoxSnapMode, MusicHost, PlayDropCounts, PlayNoteOptions,
 } from "../music/index.ts";
 import { extractLevelVerticalBounds } from "./ladderPlay.ts";
+import { MusicBoxClearUi } from "./musicBoxClearUi.ts";
+import type { MusicBoxClearUiSnapshot } from "./musicBoxClearUi.ts";
 import { MusicBoxDebugPanel } from "./musicBoxPanel.ts";
 import type { MusicBoxDebugSnapshot } from "./musicBoxPanel.ts";
 
@@ -70,6 +71,7 @@ export interface MusicBoxPlayController extends WorldMod {
   readonly showDevTools: boolean;
   readonly settings: MusicBoxSettings;
   readonly panel: MusicBoxDebugPanel;
+  readonly clearUi: MusicBoxClearUi;
   readonly scheduler: ReplayScheduler;
   readonly cloudDegrees: ReadonlyMap<number, number>;
   readonly recordedNotes: readonly MusicBoxRecordedNote[];
@@ -79,6 +81,7 @@ export interface MusicBoxPlayController extends WorldMod {
   readonly songDrops: Readonly<PlayDropCounts>;
   getBuiltSong(): BuiltMusicBoxSong | null;
   getDebugPanelSnapshot(): MusicBoxDebugSnapshot;
+  getClearUiSnapshot(): MusicBoxClearUiSnapshot;
   setPitchMode(mode: MusicBoxPitchMode): void;
   setOctaveCap(cap: MusicBoxOctaveCap): void;
   setSnapMode(mode: MusicBoxSnapMode): void;
@@ -120,7 +123,10 @@ export function createMusicBoxPlayMod(
 
   const settings: MusicBoxSettings = sessionSettings;
   const panel = new MusicBoxDebugPanel(showDevTools);
+  const clearUi = new MusicBoxClearUi();
   const scheduler = new ReplayScheduler(player);
+  const targetHeightUnits = Math.max(1, Math.round(startY - goalY));
+  let stopHeightUnits = targetHeightUnits;
   const recordedNotes: MusicBoxRecordedNote[] = [];
   const recentNotes: MusicBoxRecordedNote[] = [];
   const checkpointLengths = new Map<number, number>();
@@ -239,6 +245,7 @@ export function createMusicBoxPlayMod(
     showDevTools,
     settings,
     panel,
+    clearUi,
     scheduler,
     cloudDegrees,
     recordedNotes,
@@ -248,6 +255,7 @@ export function createMusicBoxPlayMod(
     songDrops,
     getBuiltSong: () => builtSong,
     getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops),
+    getClearUiSnapshot: () => clearUi.snapshot(builtSong, scheduler, stopHeightUnits, targetHeightUnits),
 
     setPitchMode(mode: MusicBoxPitchMode) {
       settings.pitchMode = mode;
@@ -518,7 +526,9 @@ export function createMusicBoxPlayMod(
       lastCloudObj = null;
       sameCloudStreak = 0;
       highestLandedY = Infinity;
+      stopHeightUnits = targetHeightUnits;
       builtSong = null;
+      clearUi.reset();
       scheduler.stop();
       const cpLen = w.checkpoint === MARKER.start ? undefined : checkpointLengths.get(w.checkpoint);
       if (cpLen !== undefined && recordedNotes.length > cpLen) {
@@ -541,7 +551,7 @@ export function createMusicBoxPlayMod(
       applyBgm();
     },
 
-    onClear() {
+    onClear(w: World) {
       pauseBgm();
       player.setDronePad(false);
       player.setMasterDb(MUSIC_BOX_SONG_MASTER_DB);
@@ -552,6 +562,9 @@ export function createMusicBoxPlayMod(
         feedback: MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
         wetDb: MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
       });
+      const landedHeight = highestLandedY < Infinity ? Math.round(startY - highestLandedY) : 0;
+      stopHeightUnits = Math.max(targetHeightUnits, Math.round(startY - w.player.y), landedHeight);
+      clearUi.reset();
       Object.assign(songDrops, createPlayDropCounts());
       builtSong = buildMusicBoxSong(recordedNotes, {
         ivBassMode: settings.ivBassMode,
@@ -575,23 +588,21 @@ export function createMusicBoxPlayMod(
       scheduler.step(elapsedMs);
     },
 
-    drawClear(ctx: CanvasRenderingContext2D, art?: unknown) {
+    drawClear(ctx: CanvasRenderingContext2D) {
       if (!builtSong) return;
-      drawReplayOverlay(ctx, scheduler, builtSong, isMusicEnabled(), art as ReplayPanelArt | undefined);
+      clearUi.draw(ctx, builtSong, scheduler, stats, recordedNotes, stopHeightUnits, targetHeightUnits, isMusicEnabled());
     },
 
     touchClear(x: number, y: number): boolean {
       if (!builtSong) return false;
-      const action = replayActionAt(x, y, scheduler.playing);
-      if (action === "skip") {
-        scheduler.skip();
-        return true;
-      }
-      if (action === "replay") {
-        if (isMusicEnabled()) scheduler.restart();
-        return true;
-      }
-      return false;
+      return clearUi.touch(x, y, builtSong, recordedNotes, {
+        restartSong: () => {
+          if (isMusicEnabled()) scheduler.restart();
+        },
+        stopSong: () => {
+          scheduler.stop();
+        },
+      });
     },
 
     onAudioStop() {

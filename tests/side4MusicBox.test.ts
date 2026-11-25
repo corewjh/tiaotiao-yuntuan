@@ -23,14 +23,21 @@ import {
   resolvePentatonicThird, resolveSpringArpeggio,
 } from "../minigame/src/music/index.ts";
 import type {
-  InnerAudioLike, MusicBoxRecordedNote, MusicHost, WebAudioBiquadFilterLike, WebAudioBufferLike,
-  WebAudioBufferSourceLike, WebAudioContextLike, WebAudioDelayLike, WebAudioGainLike,
+  InnerAudioLike, MusicBoxRecordedNote, MusicHost, SongScoreData, WebAudioBiquadFilterLike,
+  WebAudioBufferLike, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioDelayLike,
+  WebAudioGainLike,
 } from "../minigame/src/music/index.ts";
 import { showsDevTools } from "../minigame/src/platform/devTools.ts";
 import type { SideLevel } from "../minigame/src/platform/side.ts";
+import { createLadderPlayMod } from "../minigame/src/side4/ladderPlay.ts";
+import {
+  formatMelodyLogEntry, MUSIC_BOX_CLEAR_UI, musicBoxPhaseStatusText, pitchBarHeightPx,
+  resolveMusicBoxPlaybackCursor,
+} from "../minigame/src/side4/musicBoxClearUi.ts";
 import { DEBUG_PANEL_UI, debugSwitchOptionRect } from "../minigame/src/side4/musicBoxPanel.ts";
 import { createMusicBoxPlayMod, resetMusicBoxSessionSettings } from "../minigame/src/side4/musicBoxPlay.ts";
 import type { MusicBoxLevelMeta } from "../minigame/src/side4/musicBoxPlay.ts";
+import { createSongPlayMod } from "../minigame/src/side4/songPlay.ts";
 import { buildLevel403, verifyNoDoubleJumpRoute } from "../tools/levels/design_side4.ts";
 import { auditLevel } from "../tools/levels/star_reach.ts";
 import { canvasMock } from "./helpers/canvas.ts";
@@ -672,15 +679,12 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
   assert.ok(built);
   assert.equal(mod.scheduler.playing, true, "end-of-run song must auto-play once on clear");
 
-  // Clear-screen overlay renders "重播这首" using M3.4b replay button rect
+  // Clear-screen Muse Panel 1 renders "重播这首", "停止播放", and "再爬一次"
   const clearLabels: string[] = [];
-  const clearPanels: { key?: string; x: number; y: number; w: number; h: number }[] = [];
-  mod.drawClear!(
-    canvasMock({ fillText: t => clearLabels.push(String(t)) }),
-    { panel: (_c: unknown, x: number, y: number, w: number, h: number, key?: string) => clearPanels.push({ key, x, y, w, h }) },
-  );
-  assert.ok(clearLabels.includes("重播这首"), "clear overlay must show 重播这首 button");
-  assert.deepEqual(clearPanels[1], { key: "ui_btn_primary", ...replayButtonRect(true) });
+  mod.drawClear!(canvasMock({ fillText: t => clearLabels.push(String(t)) }), null);
+  assert.ok(clearLabels.includes("重播这首"), "clear panel must show 重播这首 button");
+  assert.ok(clearLabels.includes("停止播放"), "clear panel must show 停止播放 button");
+  assert.ok(clearLabels.includes("再爬一次"), "clear panel must show 再爬一次 button");
 
   // Step through full playback and verify ending C4-E4-G4-C5 chord voices play
   for (let ms = 60; ms <= Math.ceil(built.totalSec * 1000) + 180; ms += 60) {
@@ -693,11 +697,16 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
     assert.ok(endVoices.some(v => v.midi === m), `ending chord voice MIDI ${m} must play`);
   }
 
-  // Clicking "重播这首" centered button restarts playback
-  const centeredBtn = replayButtonRect(false);
-  assert.equal(mod.touchClear!(centeredBtn.x + 20, centeredBtn.y + 20), true);
+  // Clicking "重播这首" restarts playback; clicking "停止播放" stops playback
+  assert.equal(
+    mod.touchClear!(MUSIC_BOX_CLEAR_UI.replayBtn.x + 20, MUSIC_BOX_CLEAR_UI.replayBtn.y + 20),
+    true,
+  );
   assert.equal(mod.scheduler.playing, true);
-  assert.equal(mod.touchClear!(REPLAY_UI.skipBtn.x + 20, REPLAY_UI.skipBtn.y + 20), true);
+  assert.equal(
+    mod.touchClear!(MUSIC_BOX_CLEAR_UI.stopBtn.x + 20, MUSIC_BOX_CLEAR_UI.stopBtn.y + 20),
+    true,
+  );
   assert.equal(mod.scheduler.playing, false);
 
   mod.disposeBgm();
@@ -1204,6 +1213,189 @@ test("M3.4g Chunk 34: Muse 6-step song plays twice with 1-beat gap, pass-2 third
   // Resetting level restores live masterDb
   mod.onReset!(world);
   assert.notEqual(player.masterDb, MUSIC_BOX_SONG_MASTER_DB);
+
+  mod.disposeBgm();
+  player.dispose();
+  resetMusicBoxSessionSettings();
+});
+
+test("M3.4g Chunk 35: 403 dual clear panels render monotonic pitch bars, exact active bar highlight in both passes, collapsible Panel 2 with legend/4 stats/reverse melody log, pass-through retry, while 401/402 keep old M3.4b replay ribbon", async () => {
+  resetMusicBoxSessionSettings();
+
+  // 1. Pitch bar height strictly increases with MIDI across C4..A6 (pink A highest per octave & overall)
+  for (let i = 1; i < MUSIC_BOX_PENTATONIC_MUSE.length; i++) {
+    const prev = MUSIC_BOX_PENTATONIC_MUSE[i - 1];
+    const curr = MUSIC_BOX_PENTATONIC_MUSE[i];
+    assert.ok(
+      pitchBarHeightPx(curr) > pitchBarHeightPx(prev),
+      `pitchBarHeightPx(${curr}) must exceed pitchBarHeightPx(${prev})`,
+    );
+  }
+
+  // 2. All 4 phase status strings exist (climbing is never shown on clear screen)
+  assert.ok(musicBoxPhaseStatusText("climbing").includes("爬升中"));
+  assert.ok(musicBoxPhaseStatusText("stopped").includes("已停下"));
+  assert.ok(musicBoxPhaseStatusText("composing").includes("合成"));
+  assert.equal(musicBoxPhaseStatusText("playing"), "已到达目标高度 · 已停下 · 成曲播放中");
+  assert.ok(musicBoxPhaseStatusText("finished").includes("完成"));
+
+  // 3. Build a 403 run with normal (on-beat & off-beat), vanish, and spring landings
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+  const world = createWorld(level403.rows);
+  const mod = createMusicBoxPlayMod(world, level403, player, () => true, true, fake.host);
+
+  const cloud0 = world.objects[meta403.mainPathRows![0]];
+  const cloud1 = world.objects[meta403.mainPathRows![1]];
+  const vanishObj = world.objects[meta403.sections!.vanishChainRows![0]];
+  const springObj = world.objects[meta403.sections!.springChainRows![0]];
+
+  fake.setTime(2.0);
+  mod.onLand!(world, cloud0); // anchor
+  fake.setTime(2.0 + 4 * MUSIC_BOX_16TH_SEC + 0.01);
+  mod.onLand!(world, cloud1); // on-beat (+1)
+  fake.setTime(2.0 + 8 * MUSIC_BOX_16TH_SEC + 0.06);
+  mod.onLand!(world, vanishObj); // off-beat vanish (+1)
+  fake.setTime(2.0 + 12 * MUSIC_BOX_16TH_SEC + 0.01);
+  mod.onLand!(world, springObj); // on-beat spring (+4 notes, +1 on-beat, +1 spring)
+
+  assert.equal(mod.stats.totalNotes, mod.recordedNotes.length);
+  assert.equal(mod.stats.onBeatCount, 2);
+  assert.equal(mod.stats.springCount, 1);
+  assert.equal(mod.stats.vanishCount, 1);
+
+  fake.setTime(10.0);
+  mod.onClear!(world);
+  const song = mod.getBuiltSong()!;
+  assert.equal(song.pass1Notes.length, mod.recordedNotes.length, "1 pitch bar per single-pass melody note");
+
+  // 4. Playback cursor maps elapsedSec at note k -> activeIndex === k in both pass 1 and pass 2
+  for (let k = 0; k < song.melodyNoteCount; k++) {
+    const c1 = resolveMusicBoxPlaybackCursor(song, song.pass1Notes[k].timeSec, false);
+    assert.equal(c1.pass, 1);
+    assert.equal(c1.activeIndex, k, `pass 1 at note ${k} time must highlight bar ${k}`);
+    assert.equal(c1.playedCount, k + 1);
+
+    const c2 = resolveMusicBoxPlaybackCursor(song, song.pass1Notes[k].pass2TimeSec, false);
+    assert.equal(c2.pass, 2);
+    assert.equal(c2.activeIndex, k, `pass 2 at note ${k} time must highlight bar ${k}`);
+    assert.equal(c2.playedCount, k + 1);
+  }
+  const cDone = resolveMusicBoxPlaybackCursor(song, song.totalSec, true);
+  assert.equal(cDone.playedCount, song.melodyNoteCount, "finished playback shows full progress bar");
+
+  // 5. Panel 1 rendering & interactions (status, climb 100%, pitch bars with dashed vanish, sequence, 第 2/2 遍, buttons)
+  const p1Texts: string[] = [];
+  let dashedBars = 0;
+  mod.drawClear!(canvasMock({
+    fillText: t => p1Texts.push(String(t)),
+    setLineDash(d) { if (Array.from(d).length > 0) dashedBars++; },
+  }), null);
+  assert.ok(p1Texts.includes("已到达目标高度 · 已停下 · 成曲播放中"));
+  assert.ok(p1Texts.some(t => t.includes(`已收集 ${mod.stats.totalNotes} 音`) && t.includes("米 / 目标")));
+  assert.ok(p1Texts.some(t => t.includes("爬升进度 100%")));
+  assert.ok(p1Texts.some(t => t.includes(`完整音序（共 ${song.melodyNoteCount} 音`)));
+  assert.ok(p1Texts.includes("重播这首"));
+  assert.ok(p1Texts.includes("停止播放"));
+  assert.ok(p1Texts.includes("再爬一次"));
+  assert.ok(p1Texts.some(t => t.includes("展开 ▼")));
+  assert.ok(dashedBars >= 1, "vanish cloud pitch bar must render with dashed outline");
+
+  // Advance into Pass 2 and verify "第 2/2 遍" renders on playback progress bar
+  mod.scheduler.elapsedSec = song.pass2StartSec + song.eighthSec * 0.5;
+  const p2PassTexts: string[] = [];
+  mod.drawClear!(canvasMock({ fillText: t => p2PassTexts.push(String(t)) }), null);
+  assert.ok(p2PassTexts.some(t => t.includes("第 2/2 遍")), "pass 2 must label 第 2/2 遍");
+
+  // "再爬一次" and "返回选关" pass through (return false) to menu.ts CLEAR_RETRY / back_select (zero main bytes)
+  assert.equal(
+    mod.touchClear!(MUSIC_BOX_CLEAR_UI.retryBtn.x + 20, MUSIC_BOX_CLEAR_UI.retryBtn.y + 20),
+    false,
+    "再爬一次 must pass through to menu.ts retry handler",
+  );
+  assert.equal(
+    mod.touchClear!(MUSIC_BOX_CLEAR_UI.selectBtn.x + 20, MUSIC_BOX_CLEAR_UI.selectBtn.y + 20),
+    false,
+    "返回选关 must pass through to menu.ts select handler",
+  );
+
+  // "停止播放" stops playback and switches status line to stopped; "重播这首" restarts
+  assert.equal(mod.touchClear!(MUSIC_BOX_CLEAR_UI.stopBtn.x + 20, MUSIC_BOX_CLEAR_UI.stopBtn.y + 20), true);
+  assert.equal(mod.scheduler.playing, false);
+  assert.equal(mod.getClearUiSnapshot().phase, "stopped");
+  assert.equal(mod.touchClear!(MUSIC_BOX_CLEAR_UI.replayBtn.x + 20, MUSIC_BOX_CLEAR_UI.replayBtn.y + 20), true);
+  assert.equal(mod.scheduler.playing, true);
+  assert.equal(mod.getClearUiSnapshot().phase, "playing");
+
+  // 6. Panel 2 expands on tap, renders 5-color + vanish + spring legend, 4 stats matching recorded data, and reverse log
+  assert.equal(mod.getClearUiSnapshot().panel2Expanded, false);
+  assert.equal(
+    mod.touchClear!(MUSIC_BOX_CLEAR_UI.panel2CollapsedBar.x + 20, MUSIC_BOX_CLEAR_UI.panel2CollapsedBar.y + 20),
+    true,
+  );
+  assert.equal(mod.getClearUiSnapshot().panel2Expanded, true);
+
+  const p2Texts: string[] = [];
+  mod.drawClear!(canvasMock({ fillText: t => p2Texts.push(String(t)) }), null);
+  assert.ok(p2Texts.includes("收起 ▲"));
+  for (const deg of MUSE_DEGREE_COLORS) {
+    assert.ok(p2Texts.includes(`${deg.noteLetter} ${deg.solfege}`), `Panel 2 legend missing ${deg.noteLetter} ${deg.solfege}`);
+  }
+  assert.ok(p2Texts.some(t => t.includes("踩一次就碎，同一个音，更短更轻")));
+  assert.ok(p2Texts.some(t => t.includes("弹飞 + 上行琶音")));
+  assert.ok(p2Texts.includes("已弹音数"));
+  assert.ok(p2Texts.includes("踩准节拍次数"));
+  assert.ok(p2Texts.includes("叠三度和声"));
+  assert.ok(p2Texts.includes("弹簧弹飞次数"));
+  assert.ok(p2Texts.includes("踩碎消失云朵数"));
+
+  // Reverse chronological melody log check: newest recorded note appears before oldest
+  const newestEntry = formatMelodyLogEntry(mod.recordedNotes[mod.recordedNotes.length - 1]);
+  const oldestEntry = formatMelodyLogEntry(mod.recordedNotes[0]);
+  const newestIdx = p2Texts.indexOf(newestEntry);
+  const oldestIdx = p2Texts.indexOf(oldestEntry);
+  assert.ok(newestIdx >= 0 && oldestIdx >= 0, `expected melody log entries ${newestEntry} & ${oldestEntry}`);
+  assert.ok(newestIdx < oldestIdx, "melody log must be in reverse chronological order");
+  assert.match(formatMelodyLogEntry(mod.recordedNotes[1]), /^[A-G]\d+，\d+ 米处 · 踩准节拍$/);
+
+  // Collapse Panel 2 back
+  assert.equal(
+    mod.touchClear!(MUSIC_BOX_CLEAR_UI.panel2ExpandedHeader.x + 20, MUSIC_BOX_CLEAR_UI.panel2ExpandedHeader.y + 20),
+    true,
+  );
+  assert.equal(mod.getClearUiSnapshot().panel2Expanded, false);
+
+  // 7. Regression: 401 and 402 still use the old M3.4b replay ribbon (REPLAY_UI), NOT 403's dual panel
+  const level401 = side4Levels.levels.find(l => l.id === 401)!;
+  const level402 = side4Levels.levels.find(l => l.id === 402)!;
+
+  const w401 = createWorld(level401.rows);
+  const mod401 = createLadderPlayMod(w401, level401, player, () => true);
+  mod401.onLand!(w401, w401.objects[1]);
+  mod401.onClear!(w401);
+  const panels401: { x: number; y: number; w: number; h: number }[] = [];
+  mod401.drawClear!(
+    canvasMock(),
+    { panel: (_c: unknown, x: number, y: number, w: number, h: number) => panels401.push({ x, y, w, h }) },
+  );
+  assert.deepEqual(panels401[0], REPLAY_UI.box, "401 must keep M3.4b replay ribbon");
+  assert.deepEqual(panels401[1], replayButtonRect(true));
+
+  const w402 = createWorld(level402.rows);
+  const score402 = JSON.parse(
+    readFileSync(new URL("../minigame/subpkg_side4/song_moli.json", import.meta.url), "utf8"),
+  ) as SongScoreData;
+  const mod402 = createSongPlayMod(w402, level402, player, () => true, score402);
+  mod402.onLand!(w402, w402.objects[1]);
+  mod402.onClear!(w402);
+  const panels402: { x: number; y: number; w: number; h: number }[] = [];
+  mod402.drawClear!(
+    canvasMock(),
+    { panel: (_c: unknown, x: number, y: number, w: number, h: number) => panels402.push({ x, y, w, h }) },
+  );
+  assert.deepEqual(panels402[0], REPLAY_UI.box, "402 must keep M3.4b replay ribbon");
+  assert.deepEqual(panels402[1], replayButtonRect(true));
 
   mod.disposeBgm();
   player.dispose();
