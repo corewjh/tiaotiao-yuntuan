@@ -23,7 +23,7 @@ import {
 import type {
   BuiltMusicBoxSong, CloudMusicPlayer, InnerAudioLike, MusicBoxBgmMode, MusicBoxCloudKind,
   MusicBoxIvBassMode, MusicBoxOctaveCap, MusicBoxPitchMode, MusicBoxRecordedNote, MusicBoxSettings,
-  MusicBoxSnapMode, MusicHost, PlayDropCounts, PlayNoteOptions,
+  MusicBoxSnapMode, MusicHost, PlayDropCounts, PlayNoteOptions, ReplayPanelArt,
 } from "../music/index.ts";
 import { extractLevelVerticalBounds } from "./ladderPlay.ts";
 import { MusicBoxClearUi } from "./musicBoxClearUi.ts";
@@ -125,8 +125,6 @@ export function createMusicBoxPlayMod(
   const panel = new MusicBoxDebugPanel(showDevTools);
   const clearUi = new MusicBoxClearUi();
   const scheduler = new ReplayScheduler(player);
-  const targetHeightUnits = Math.max(1, Math.round(startY - goalY));
-  let stopHeightUnits = targetHeightUnits;
   const recordedNotes: MusicBoxRecordedNote[] = [];
   const recentNotes: MusicBoxRecordedNote[] = [];
   const checkpointLengths = new Map<number, number>();
@@ -255,7 +253,7 @@ export function createMusicBoxPlayMod(
     songDrops,
     getBuiltSong: () => builtSong,
     getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops),
-    getClearUiSnapshot: () => clearUi.snapshot(builtSong, scheduler, stopHeightUnits, targetHeightUnits),
+    getClearUiSnapshot: () => clearUi.snapshot(builtSong, scheduler),
 
     setPitchMode(mode: MusicBoxPitchMode) {
       settings.pitchMode = mode;
@@ -526,7 +524,6 @@ export function createMusicBoxPlayMod(
       lastCloudObj = null;
       sameCloudStreak = 0;
       highestLandedY = Infinity;
-      stopHeightUnits = targetHeightUnits;
       builtSong = null;
       clearUi.reset();
       scheduler.stop();
@@ -551,7 +548,7 @@ export function createMusicBoxPlayMod(
       applyBgm();
     },
 
-    onClear(w: World) {
+    onClear(_w: World) {
       pauseBgm();
       player.setDronePad(false);
       player.setMasterDb(MUSIC_BOX_SONG_MASTER_DB);
@@ -562,8 +559,6 @@ export function createMusicBoxPlayMod(
         feedback: MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
         wetDb: MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
       });
-      const landedHeight = highestLandedY < Infinity ? Math.round(startY - highestLandedY) : 0;
-      stopHeightUnits = Math.max(targetHeightUnits, Math.round(startY - w.player.y), landedHeight);
       clearUi.reset();
       Object.assign(songDrops, createPlayDropCounts());
       builtSong = buildMusicBoxSong(recordedNotes, {
@@ -582,25 +577,28 @@ export function createMusicBoxPlayMod(
 
     stepClear(elapsedMs: number) {
       if (!isMusicEnabled()) {
-        if (scheduler.playing) scheduler.stop();
+        if (scheduler.playing || scheduler.paused) scheduler.stop();
         return;
       }
       scheduler.step(elapsedMs);
     },
 
-    drawClear(ctx: CanvasRenderingContext2D) {
+    drawClear(ctx: CanvasRenderingContext2D, art: unknown) {
       if (!builtSong) return;
-      clearUi.draw(ctx, builtSong, scheduler, stats, recordedNotes, stopHeightUnits, targetHeightUnits, isMusicEnabled());
+      clearUi.draw(ctx, art as ReplayPanelArt | undefined, builtSong, scheduler, isMusicEnabled());
     },
 
     touchClear(x: number, y: number): boolean {
       if (!builtSong) return false;
-      return clearUi.touch(x, y, builtSong, recordedNotes, {
+      return clearUi.touch(x, y, builtSong, scheduler, {
         restartSong: () => {
           if (isMusicEnabled()) scheduler.restart();
         },
-        stopSong: () => {
-          scheduler.stop();
+        pauseSong: () => {
+          scheduler.pause();
+        },
+        resumeSong: () => {
+          if (isMusicEnabled()) scheduler.resume();
         },
       });
     },

@@ -22,6 +22,7 @@ export class ReplayScheduler {
   totalSec = 0;
   elapsedSec = 0;
   playing = false;
+  paused = false;
   finished = false;
   private cursor = 0;
   private bassCursor = 0;
@@ -47,6 +48,7 @@ export class ReplayScheduler {
     this.cursor = 0;
     this.bassCursor = 0;
     this.padCursor = 0;
+    this.paused = false;
     this.finished = notes.length === 0 || this.totalSec === 0;
     this.playing = !this.finished;
     if (this.playing) this.flush();
@@ -62,9 +64,57 @@ export class ReplayScheduler {
     });
   }
 
+  /**
+   * M3.4h Chunk 37: pauses scheduling and silences already-scheduled voices without calling AudioContext.suspend()
+   * (so global SFX remain unaffected). Rewinds cursors to elapsedSec so lookahead notes are cleanly re-scheduled on resume.
+   * TODO(verify)
+   */
+  pause() {
+    if (!this.playing) return;
+    this.player.stopAll();
+    this.playing = false;
+    this.paused = true;
+    const t = this.elapsedSec - 1e-6;
+    while (this.cursor > 0 && this.notes[this.cursor - 1].timeSec >= t) this.cursor--;
+    while (this.bassCursor > 0 && this.bassEvents[this.bassCursor - 1].timeSec >= t) this.bassCursor--;
+    while (this.padCursor > 0 && this.padEvents[this.padCursor - 1].timeSec >= t) this.padCursor--;
+  }
+
+  /** Resumes from the paused timestamp by re-scheduling all remaining notes and any spanning sustained pad. TODO(verify) */
+  resume() {
+    if (!this.paused || this.finished) return;
+    this.paused = false;
+    this.playing = true;
+    // Re-trigger any sustained pad that was mid-bar at pause time so the remaining tail continues seamlessly.
+    for (let i = this.padCursor - 1; i >= 0; i--) {
+      const pad = this.padEvents[i];
+      const remaining = pad.timeSec + pad.durationSec - this.elapsedSec;
+      if (pad.timeSec < this.elapsedSec && remaining > 0.15) {
+        const fadeDb = this.fadeInSec > 0 && this.elapsedSec < this.fadeInSec
+          ? -9 * (1 - this.elapsedSec / this.fadeInSec)
+          : 0;
+        for (const midi of pad.midis) {
+          this.reportIfDropped(this.player.playNote({
+            midi,
+            db: pad.db + fadeDb,
+            delaySec: 0,
+            accompaniment: true,
+            durationSec: remaining,
+            fadeOutSec: 0.25,
+            sustain: true,
+            sendToDelay: false,
+          }));
+        }
+        break;
+      }
+    }
+    this.flush();
+  }
+
   skip() {
     this.player.stopAll();
     this.playing = false;
+    this.paused = false;
     this.finished = true;
     this.elapsedSec = this.totalSec;
     this.cursor = this.notes.length;
@@ -75,6 +125,7 @@ export class ReplayScheduler {
   stop() {
     this.player.stopAll();
     this.playing = false;
+    this.paused = false;
   }
 
   step(elapsedMs: number) {

@@ -31,8 +31,7 @@ import { showsDevTools } from "../minigame/src/platform/devTools.ts";
 import type { SideLevel } from "../minigame/src/platform/side.ts";
 import { createLadderPlayMod } from "../minigame/src/side4/ladderPlay.ts";
 import {
-  formatMelodyLogEntry, MUSIC_BOX_CLEAR_UI, musicBoxPhaseStatusText, pitchBarHeightPx,
-  resolveMusicBoxPlaybackCursor,
+  MUSIC_BOX_CLEAR_UI, pitchBarHeightPx, resolveMusicBoxPlaybackCursor,
 } from "../minigame/src/side4/musicBoxClearUi.ts";
 import { DEBUG_PANEL_UI, debugSwitchOptionRect } from "../minigame/src/side4/musicBoxPanel.ts";
 import { createMusicBoxPlayMod, resetMusicBoxSessionSettings } from "../minigame/src/side4/musicBoxPlay.ts";
@@ -679,12 +678,11 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
   assert.ok(built);
   assert.equal(mod.scheduler.playing, true, "end-of-run song must auto-play once on clear");
 
-  // Clear-screen Muse Panel 1 renders "重播这首", "停止播放", and "再爬一次"
+  // Clear-screen M3.4h compact panel renders "重播" and "暂停"
   const clearLabels: string[] = [];
   mod.drawClear!(canvasMock({ fillText: t => clearLabels.push(String(t)) }), null);
-  assert.ok(clearLabels.includes("重播这首"), "clear panel must show 重播这首 button");
-  assert.ok(clearLabels.includes("停止播放"), "clear panel must show 停止播放 button");
-  assert.ok(clearLabels.includes("再爬一次"), "clear panel must show 再爬一次 button");
+  assert.ok(clearLabels.includes("重播"), "clear panel must show 重播 button");
+  assert.ok(clearLabels.includes("暂停"), "clear panel must show 暂停 button");
 
   // Step through full playback and verify ending C4-E4-G4-C5 chord voices play
   for (let ms = 60; ms <= Math.ceil(built.totalSec * 1000) + 180; ms += 60) {
@@ -697,17 +695,19 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
     assert.ok(endVoices.some(v => v.midi === m), `ending chord voice MIDI ${m} must play`);
   }
 
-  // Clicking "重播这首" restarts playback; clicking "停止播放" stops playback
+  // Clicking "重播" restarts playback from note 1; clicking "暂停" pauses playback
   assert.equal(
     mod.touchClear!(MUSIC_BOX_CLEAR_UI.replayBtn.x + 20, MUSIC_BOX_CLEAR_UI.replayBtn.y + 20),
     true,
   );
   assert.equal(mod.scheduler.playing, true);
+  assert.equal(mod.scheduler.elapsedSec, 0);
   assert.equal(
-    mod.touchClear!(MUSIC_BOX_CLEAR_UI.stopBtn.x + 20, MUSIC_BOX_CLEAR_UI.stopBtn.y + 20),
+    mod.touchClear!(MUSIC_BOX_CLEAR_UI.pauseBtn.x + 20, MUSIC_BOX_CLEAR_UI.pauseBtn.y + 20),
     true,
   );
   assert.equal(mod.scheduler.playing, false);
+  assert.equal(mod.scheduler.paused, true);
 
   mod.disposeBgm();
   player.dispose();
@@ -1219,10 +1219,12 @@ test("M3.4g Chunk 34: Muse 6-step song plays twice with 1-beat gap, pass-2 third
   resetMusicBoxSessionSettings();
 });
 
-test("M3.4g Chunk 35: 403 dual clear panels render monotonic pitch bars, exact active bar highlight in both passes, collapsible Panel 2 with legend/4 stats/reverse melody log, pass-through retry, while 401/402 keep old M3.4b replay ribbon", async () => {
+test("M3.4h Chunk 37: compact clear panel integrates above settlement card (no overlap, unified ui_panel/ui_btn style, 25%-100% linear pitch bars, pause/resume without suspend, no Panel 2), while 401/402 keep old M3.4b replay ribbon", async () => {
   resetMusicBoxSessionSettings();
 
-  // 1. Pitch bar height strictly increases with MIDI across C4..A6 (pink A highest per octave & overall)
+  // 1. Pitch bar height strictly increases linearly with MIDI: C4 (60) = 25% of avail height, A6 (93) = 100%
+  assert.ok(Math.abs(pitchBarHeightPx(60) / pitchBarHeightPx(93) - 0.25) < 1e-6, "C4 must be 25% of A6 height");
+  assert.equal(pitchBarHeightPx(93), MUSIC_BOX_CLEAR_UI.pitchBarAvailH, "A6 must fill 100% of available bar height");
   for (let i = 1; i < MUSIC_BOX_PENTATONIC_MUSE.length; i++) {
     const prev = MUSIC_BOX_PENTATONIC_MUSE[i - 1];
     const curr = MUSIC_BOX_PENTATONIC_MUSE[i];
@@ -1232,14 +1234,17 @@ test("M3.4g Chunk 35: 403 dual clear panels render monotonic pitch bars, exact a
     );
   }
 
-  // 2. All 4 phase status strings exist (climbing is never shown on clear screen)
-  assert.ok(musicBoxPhaseStatusText("climbing").includes("爬升中"));
-  assert.ok(musicBoxPhaseStatusText("stopped").includes("已停下"));
-  assert.ok(musicBoxPhaseStatusText("composing").includes("合成"));
-  assert.equal(musicBoxPhaseStatusText("playing"), "已到达目标高度 · 已停下 · 成曲播放中");
-  assert.ok(musicBoxPhaseStatusText("finished").includes("完成"));
+  // 2. Panel rect sits strictly above settlement card (y = 207 in menu.ts / resultCelebration.ts) with zero overlap
+  const settlementCard = { x: 61, y: 207, w: 646, h: 668 };
+  const box = MUSIC_BOX_CLEAR_UI.box;
+  const overlaps = box.x < settlementCard.x + settlementCard.w
+    && box.x + box.w > settlementCard.x
+    && box.y < settlementCard.y + settlementCard.h
+    && box.y + box.h > settlementCard.y;
+  assert.equal(overlaps, false, `music box panel bottom (${box.y + box.h}) must not overlap settlement card y=${settlementCard.y}`);
+  assert.ok(box.y >= 0 && box.y + box.h < settlementCard.y);
 
-  // 3. Build a 403 run with normal (on-beat & off-beat), vanish, and spring landings
+  // 3. Build a 403 run with normal, vanish, and spring landings
   const fake = createMusicBoxFakeHost();
   const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
   await player.preload();
@@ -1252,19 +1257,15 @@ test("M3.4g Chunk 35: 403 dual clear panels render monotonic pitch bars, exact a
   const springObj = world.objects[meta403.sections!.springChainRows![0]];
 
   fake.setTime(2.0);
-  mod.onLand!(world, cloud0); // anchor
+  mod.onLand!(world, cloud0);
   fake.setTime(2.0 + 4 * MUSIC_BOX_16TH_SEC + 0.01);
-  mod.onLand!(world, cloud1); // on-beat (+1)
+  mod.onLand!(world, cloud1);
   fake.setTime(2.0 + 8 * MUSIC_BOX_16TH_SEC + 0.06);
-  mod.onLand!(world, vanishObj); // off-beat vanish (+1)
+  mod.onLand!(world, vanishObj);
   fake.setTime(2.0 + 12 * MUSIC_BOX_16TH_SEC + 0.01);
-  mod.onLand!(world, springObj); // on-beat spring (+4 notes, +1 on-beat, +1 spring)
+  mod.onLand!(world, springObj);
 
-  assert.equal(mod.stats.totalNotes, mod.recordedNotes.length);
-  assert.equal(mod.stats.onBeatCount, 2);
-  assert.equal(mod.stats.springCount, 1);
-  assert.equal(mod.stats.vanishCount, 1);
-
+  fake.voices.length = 0;
   fake.setTime(10.0);
   mod.onClear!(world);
   const song = mod.getBuiltSong()!;
@@ -1285,88 +1286,111 @@ test("M3.4g Chunk 35: 403 dual clear panels render monotonic pitch bars, exact a
   const cDone = resolveMusicBoxPlaybackCursor(song, song.totalSec, true);
   assert.equal(cDone.playedCount, song.melodyNoteCount, "finished playback shows full progress bar");
 
-  // 5. Panel 1 rendering & interactions (status, climb 100%, pitch bars with dashed vanish, sequence, 第 2/2 遍, buttons)
+  // 5. Draw uses unified art.panel (ui_panel, ui_btn_primary, ui_btn_secondary), no dark veil, no Panel 2
+  const panelCalls: { x: number; y: number; w: number; h: number; key?: string }[] = [];
   const p1Texts: string[] = [];
+  const fillRects: { w: number; h: number }[] = [];
   let dashedBars = 0;
-  mod.drawClear!(canvasMock({
-    fillText: t => p1Texts.push(String(t)),
-    setLineDash(d) { if (Array.from(d).length > 0) dashedBars++; },
-  }), null);
-  assert.ok(p1Texts.includes("已到达目标高度 · 已停下 · 成曲播放中"));
-  assert.ok(p1Texts.some(t => t.includes(`已收集 ${mod.stats.totalNotes} 音`) && t.includes("米 / 目标")));
-  assert.ok(p1Texts.some(t => t.includes("爬升进度 100%")));
-  assert.ok(p1Texts.some(t => t.includes(`完整音序（共 ${song.melodyNoteCount} 音`)));
-  assert.ok(p1Texts.includes("重播这首"));
-  assert.ok(p1Texts.includes("停止播放"));
-  assert.ok(p1Texts.includes("再爬一次"));
-  assert.ok(p1Texts.some(t => t.includes("展开 ▼")));
+  mod.drawClear!(
+    canvasMock({
+      fillText: t => p1Texts.push(String(t)),
+      fillRect: (_x, _y, w, h) => fillRects.push({ w, h }),
+      setLineDash(d) { if (Array.from(d).length > 0) dashedBars++; },
+    }),
+    { panel: (_c: unknown, x: number, y: number, w: number, h: number, key?: string) => panelCalls.push({ x, y, w, h, key }) },
+  );
+  assert.equal(panelCalls[0]?.key, "ui_panel");
+  assert.deepEqual(
+    { x: panelCalls[0].x, y: panelCalls[0].y, w: panelCalls[0].w, h: panelCalls[0].h },
+    MUSIC_BOX_CLEAR_UI.box,
+  );
+  assert.ok(panelCalls.some(p => p.key === "ui_btn_primary"), "重播 button must use ui_btn_primary");
+  assert.ok(panelCalls.some(p => p.key === "ui_btn_secondary"), "暂停 button must use ui_btn_secondary");
+  assert.ok(!fillRects.some(r => r.w >= 768 && r.h >= 1024), "must not paint a full-screen dark veil over settlement card");
+  assert.ok(p1Texts.includes("重播"));
+  assert.ok(p1Texts.includes("暂停"));
+  assert.ok(p1Texts.some(t => t.includes(`/ ${song.melodyNoteCount}`)));
   assert.ok(dashedBars >= 1, "vanish cloud pitch bar must render with dashed outline");
+  // No Panel 2 or removed Muse rows
+  assert.ok(!p1Texts.some(t => t.includes("种类与音高面板")));
+  assert.ok(!p1Texts.some(t => t.includes("展开 ▼")));
+  assert.ok(!p1Texts.some(t => t.includes("旋律流水")));
+  assert.ok(!p1Texts.some(t => t.includes("完整音序")));
+  assert.ok(!p1Texts.some(t => t.includes("爬升进度")));
+  assert.ok(!p1Texts.some(t => t.includes("已到达目标高度")));
+  assert.ok(!p1Texts.includes("再爬一次"));
 
-  // Advance into Pass 2 and verify "第 2/2 遍" renders on playback progress bar
+  // Taps outside the top panel (on settlement card buttons) return false so menu.ts handles them directly
+  assert.equal(mod.touchClear!(230, 780), false);
+  assert.equal(mod.touchClear!(538, 780), false);
+
+  // 6. Pause stops scheduling & silences voices; resume switches back and schedules ALL remaining notes
+  // Advance partway through Pass 1 (~2 notes elapsed)
+  const stepCountBeforePause = 10; // 600 ms -> elapsedSec = 0.6 s
+  for (let i = 0; i < stepCountBeforePause; i++) {
+    fake.setTime(10.0 + (i + 1) * 0.06);
+    mod.stepClear!(60);
+  }
+  const pauseAtSec = mod.scheduler.elapsedSec;
+  assert.ok(pauseAtSec > 0.4 && pauseAtSec < song.pass1DurationSec);
+
+  // Tap "暂停"
+  assert.equal(mod.touchClear!(MUSIC_BOX_CLEAR_UI.pauseBtn.x + 20, MUSIC_BOX_CLEAR_UI.pauseBtn.y + 20), true);
+  assert.equal(mod.scheduler.playing, false);
+  assert.equal(mod.scheduler.paused, true);
+
+  // Button text now reads "继续"
+  const pausedTexts: string[] = [];
+  mod.drawClear!(canvasMock({ fillText: t => pausedTexts.push(String(t)) }), null);
+  assert.ok(pausedTexts.includes("继续"), "paused button label must switch to 继续");
+  assert.ok(!pausedTexts.includes("暂停"));
+
+  // While paused, advancing frames schedules ZERO new voices and keeps elapsedSec frozen
+  fake.voices.length = 0;
+  for (let i = 0; i < 10; i++) {
+    fake.setTime(12.0 + i * 0.06);
+    mod.stepClear!(60);
+  }
+  assert.equal(fake.voices.length, 0, "paused scheduler must not schedule any new voices");
+  assert.equal(mod.scheduler.elapsedSec, pauseAtSec, "elapsedSec must stay frozen while paused");
+
+  // Tap "继续" -> resumes from pauseAtSec and schedules ALL remaining notes (including lookahead-window notes)
+  const remainingExpectedNotes = song.notes.filter(n => n.timeSec >= pauseAtSec - 1e-6);
+  assert.ok(remainingExpectedNotes.length >= 4, "must have remaining notes after pause point");
+  fake.setTime(15.0);
+  assert.equal(mod.touchClear!(MUSIC_BOX_CLEAR_UI.pauseBtn.x + 20, MUSIC_BOX_CLEAR_UI.pauseBtn.y + 20), true);
+  assert.equal(mod.scheduler.playing, true);
+  assert.equal(mod.scheduler.paused, false);
+
+  const resumeBaseSec = 15.0;
+  for (let ms = 60; ms <= Math.ceil((song.totalSec - pauseAtSec) * 1000) + 240; ms += 60) {
+    fake.setTime(resumeBaseSec + ms / 1000);
+    mod.stepClear!(60);
+  }
+  assert.equal(mod.scheduler.finished, true);
+  for (const n of remainingExpectedNotes) {
+    const expectedStart = resumeBaseSec + (n.timeSec - pauseAtSec);
+    assert.ok(
+      fake.voices.some(v => v.midi === n.midi && Math.abs(v.startTime - expectedStart) < 0.08),
+      `resumed note MIDI ${n.midi} at song t=${n.timeSec.toFixed(3)}s must be scheduled after resume`,
+    );
+  }
+
+  // Advance into Pass 2 via restart + stepping and verify "第 2/2 遍" renders on progress row
+  fake.voices.length = 0;
+  fake.setTime(30.0);
+  assert.equal(mod.touchClear!(MUSIC_BOX_CLEAR_UI.replayBtn.x + 20, MUSIC_BOX_CLEAR_UI.replayBtn.y + 20), true);
+  assert.equal(mod.scheduler.playing, true);
+  assert.equal(mod.scheduler.elapsedSec, 0, "重播 must restart from note 1 (elapsedSec = 0)");
+  assert.equal(mod.getClearUiSnapshot().cursor.activeIndex, 0, "重播 must highlight note index 0");
+  assert.ok(fake.voices.some(v => v.midi === song.notes[0].midi && Math.abs(v.startTime - 30.0) < 0.02));
+
   mod.scheduler.elapsedSec = song.pass2StartSec + song.eighthSec * 0.5;
   const p2PassTexts: string[] = [];
   mod.drawClear!(canvasMock({ fillText: t => p2PassTexts.push(String(t)) }), null);
   assert.ok(p2PassTexts.some(t => t.includes("第 2/2 遍")), "pass 2 must label 第 2/2 遍");
 
-  // "再爬一次" and "返回选关" pass through (return false) to menu.ts CLEAR_RETRY / back_select (zero main bytes)
-  assert.equal(
-    mod.touchClear!(MUSIC_BOX_CLEAR_UI.retryBtn.x + 20, MUSIC_BOX_CLEAR_UI.retryBtn.y + 20),
-    false,
-    "再爬一次 must pass through to menu.ts retry handler",
-  );
-  assert.equal(
-    mod.touchClear!(MUSIC_BOX_CLEAR_UI.selectBtn.x + 20, MUSIC_BOX_CLEAR_UI.selectBtn.y + 20),
-    false,
-    "返回选关 must pass through to menu.ts select handler",
-  );
-
-  // "停止播放" stops playback and switches status line to stopped; "重播这首" restarts
-  assert.equal(mod.touchClear!(MUSIC_BOX_CLEAR_UI.stopBtn.x + 20, MUSIC_BOX_CLEAR_UI.stopBtn.y + 20), true);
-  assert.equal(mod.scheduler.playing, false);
-  assert.equal(mod.getClearUiSnapshot().phase, "stopped");
-  assert.equal(mod.touchClear!(MUSIC_BOX_CLEAR_UI.replayBtn.x + 20, MUSIC_BOX_CLEAR_UI.replayBtn.y + 20), true);
-  assert.equal(mod.scheduler.playing, true);
-  assert.equal(mod.getClearUiSnapshot().phase, "playing");
-
-  // 6. Panel 2 expands on tap, renders 5-color + vanish + spring legend, 4 stats matching recorded data, and reverse log
-  assert.equal(mod.getClearUiSnapshot().panel2Expanded, false);
-  assert.equal(
-    mod.touchClear!(MUSIC_BOX_CLEAR_UI.panel2CollapsedBar.x + 20, MUSIC_BOX_CLEAR_UI.panel2CollapsedBar.y + 20),
-    true,
-  );
-  assert.equal(mod.getClearUiSnapshot().panel2Expanded, true);
-
-  const p2Texts: string[] = [];
-  mod.drawClear!(canvasMock({ fillText: t => p2Texts.push(String(t)) }), null);
-  assert.ok(p2Texts.includes("收起 ▲"));
-  for (const deg of MUSE_DEGREE_COLORS) {
-    assert.ok(p2Texts.includes(`${deg.noteLetter} ${deg.solfege}`), `Panel 2 legend missing ${deg.noteLetter} ${deg.solfege}`);
-  }
-  assert.ok(p2Texts.some(t => t.includes("踩一次就碎，同一个音，更短更轻")));
-  assert.ok(p2Texts.some(t => t.includes("弹飞 + 上行琶音")));
-  assert.ok(p2Texts.includes("已弹音数"));
-  assert.ok(p2Texts.includes("踩准节拍次数"));
-  assert.ok(p2Texts.includes("叠三度和声"));
-  assert.ok(p2Texts.includes("弹簧弹飞次数"));
-  assert.ok(p2Texts.includes("踩碎消失云朵数"));
-
-  // Reverse chronological melody log check: newest recorded note appears before oldest
-  const newestEntry = formatMelodyLogEntry(mod.recordedNotes[mod.recordedNotes.length - 1]);
-  const oldestEntry = formatMelodyLogEntry(mod.recordedNotes[0]);
-  const newestIdx = p2Texts.indexOf(newestEntry);
-  const oldestIdx = p2Texts.indexOf(oldestEntry);
-  assert.ok(newestIdx >= 0 && oldestIdx >= 0, `expected melody log entries ${newestEntry} & ${oldestEntry}`);
-  assert.ok(newestIdx < oldestIdx, "melody log must be in reverse chronological order");
-  assert.match(formatMelodyLogEntry(mod.recordedNotes[1]), /^[A-G]\d+，\d+ 米处 · 踩准节拍$/);
-
-  // Collapse Panel 2 back
-  assert.equal(
-    mod.touchClear!(MUSIC_BOX_CLEAR_UI.panel2ExpandedHeader.x + 20, MUSIC_BOX_CLEAR_UI.panel2ExpandedHeader.y + 20),
-    true,
-  );
-  assert.equal(mod.getClearUiSnapshot().panel2Expanded, false);
-
-  // 7. Regression: 401 and 402 still use the old M3.4b replay ribbon (REPLAY_UI), NOT 403's dual panel
+  // 7. Regression: 401 and 402 still use the old M3.4b replay ribbon (REPLAY_UI)
   const level401 = side4Levels.levels.find(l => l.id === 401)!;
   const level402 = side4Levels.levels.find(l => l.id === 402)!;
 

@@ -38,9 +38,7 @@ import {
 import { createLadderPlayMod, extractLevelVerticalBounds } from "./ladderPlay.ts";
 import type { LadderLevelMeta } from "./ladderPlay.ts";
 import {
-  formatMelodyLogEntry, MUSIC_BOX_CLEAR_UI, MusicBoxClearUi, musicBoxPhaseStatusText,
-  musicBoxUnitsToMeters, pitchBarHeightPx, resolveMusicBoxClearPhase,
-  resolveMusicBoxPlaybackCursor,
+  MUSIC_BOX_CLEAR_UI, MusicBoxClearUi, pitchBarHeightPx, resolveMusicBoxPlaybackCursor,
 } from "./musicBoxClearUi.ts";
 import { DEBUG_PANEL_UI, debugSwitchOptionRect, MusicBoxDebugPanel } from "./musicBoxPanel.ts";
 import { createMusicBoxPlayMod, resetMusicBoxSessionSettings } from "./musicBoxPlay.ts";
@@ -60,7 +58,7 @@ export {
   colorForSongNote, computeMusicBoxSnap, createDefaultMusicBoxSettings, createLadderPlayMod,
   createMusicBoxPlayMod, createSongPlayMod, createWxMusicHost, dbToGain, DEBUG_PANEL_UI,
   debugSwitchOptionRect, describeMusicBoxPitch, extractLevelVerticalBounds, FALLBACK_POOL_SIZE,
-  formatMelodyLogEntry, GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC, handleAudioResume,
+  GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC, handleAudioResume,
   hashRowToPentatonicDegree, highestChordRootInRange, isMusicBoxOnBeat, isPentatonicInRange,
   isPentatonicPc, LADDER_LAYER_MERGE_Y, LiveAccompaniment, loadSongScore, MAX_DEFER_SLOTS,
   midiToName, MUSE_DEGREE_COLORS, MUSE_MAX_MIDI_A6, MUSE_MAX_MIDI_C6, MUSE_OCTAVE_SEGMENTS,
@@ -75,12 +73,12 @@ export {
   MUSIC_BOX_SONG_PASS_GAP_SLOTS, MUSIC_BOX_SONG_SLOTS_PER_BAR, MUSIC_BOX_SONG_VANISH_DB,
   MUSIC_BOX_SONG_VANISH_DURATION_SEC, MUSIC_BOX_SPRING_ARP_COUNT, MUSIC_BOX_SPRING_STAGGER_SEC,
   MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB, MUSIC_BOX_VANISH_DURATION_SEC, MusicBoxClearUi,
-  MusicBoxDebugPanel, musicBoxPhaseStatusText, musicBoxUnitsToMeters, museColorForDegree,
+  MusicBoxDebugPanel, museColorForDegree,
   museColorForMidi, nameToMidi, NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB, ON_BEAT_TOLERANCE_SEC,
   onBeatOctaveDouble, parseChordVoicing, PENTATONIC_PCS, pickAvoidanceChordTone,
   pickRepeatChordTone, pitchBarHeightPx, replaceLandingJump, ReplayScheduler,
   resetMusicBoxSessionSettings, resolveChordVoicing, resolveGoalSlotNote,
-  resolveMusicBoxClearPhase, resolveMusicBoxPitch, resolveMusicBoxPlaybackCursor,
+  resolveMusicBoxPitch, resolveMusicBoxPlaybackCursor,
   resolveMusicBoxRepeat, resolvePentatonicThird, resolveSample, resolveSlotNote,
   resolveSpringArpeggio, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI,
   SKIPPED_NOTE_STROKE, SLOT_CRESCENDO_ARP_DB, SLOT_CRESCENDO_ROOT_DB, SLOT_CYCLE_LENGTH,
