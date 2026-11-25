@@ -36,3 +36,8 @@
 - 主包最小转发钩子：`minigame/src/core/types.ts` 的 `WorldMod` 新增可选 `touchPlay?(x, y)`，`minigame/src/index.ts` 在 `active === "playing"` 分支转发至 `world.sideMod.touchPlay`（位于 `actionAt` 之后、`controls.start` 之前，不干扰暂停按钮且拦截面板内点按），增量 `+204 B`（累计 `+981 B ≤ 1 KB`）；绘制直接复用现有 `drawHud`，零改动 core 渲染器。
 - 扩展 `tests/side4MusicBox.test.ts`：断言面板触发延迟与实际排程 `startTime - landTime` 一致（含 0 ms 与 16 分吸附等待）、最近 8 音截断与 4 项统计准确、5 组开关可点按且零存档写入、正式版下完全不可见且不拦截触控。
 - 验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（610 项全过）；主包 `3,432,439 B`（相对 `3,431,458 B` 累计增量 `+981 B ≤ 1 KB`），`subpkg_side4` `323,723 B`。
+
+## 块 31：文档与 PR #39 更新（完成）
+- 同步更新 `docs/GAME_RULES.md` §18（402 回到 M3.4d 听感；新增 403「音乐盒」`[本作]` Demo + `TODO(verify)` 全规则）、`docs/AUDIO.md` §5 与 `docs/PROGRESS_M3.4f.md`。
+- 最终核验：`npm run build`、`npm run typecheck`、`npm run size`、`npm test`（610/610 全过）；主包 `3,432,439 B`（相对 M3.4e 基线 `3,431,458 B` 增量 `+981 B ≤ 1,024 B`），`subpkg_side4` `323,723 B`；`tests/fixtures/replay_m33b.json.gz`、401/402 几何、`constants.ts` 与 core 渲染器均零改动；未新增任何音频文件。
+- 更新 PR #39（保持 draft）：补充 M3.4f 块 26–31 改动摘要、主包增量字节明细、分包体积、块 28 全部开关默认值与完整改动测试清单（含授权追加的 `tests/side4Ladder.test.ts` 第 100–101 行）。
