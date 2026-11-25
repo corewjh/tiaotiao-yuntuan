@@ -4,7 +4,7 @@ import { mulberry32 } from "./harmony.ts";
 import { ACCOMP_DB, dbToGain, resolveSample, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI } from "./theory.ts";
 import type {
   InnerAudioLike, MusicHost, MusicPlayerOptions, PlayNoteOptions, ScheduledNoteRecord,
-  WebAudioBufferLike, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
+  WebAudioBufferLike, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioDelayLike, WebAudioGainLike,
 } from "./types.ts";
 
 /** Maximum InnerAudioContext pool size when WebAudio is unavailable (DEV_SPEC M3.4 §1: <= 6). */
@@ -57,14 +57,24 @@ export class CloudMusicPlayer {
   readonly mode: "webaudio" | "fallback";
   readonly sampleDir: string;
   readonly supportsClick: boolean;
+  readonly supportsDelay: boolean;
   private readonly host: MusicHost;
   private readonly isMusicEnabled: () => boolean;
   private readonly webCtx: WebAudioContextLike | null;
   private readonly masterGain: WebAudioGainLike | null;
   private readonly buffers = new Map<number, unknown>();
   private readonly activeSources = new Map<WebAudioBufferSourceLike, { when: number; accompaniment: boolean }>();
+  private readonly droneSources: { source: WebAudioBufferSourceLike; gain: WebAudioGainLike }[] = [];
   private readonly voices: FallbackVoice[] = [];
   private clickBuffer: WebAudioBufferLike | null = null;
+  private delayBus: {
+    input: WebAudioGainLike;
+    delay: WebAudioDelayLike;
+    feedback: WebAudioGainLike;
+    wet: WebAudioGainLike;
+  } | null = null;
+  private delayEnabled = false;
+  private droneDesired: { midis: readonly number[]; db: number } | null = null;
   private recorder: ((note: ScheduledNoteRecord) => void) | null = null;
   private cancelRecorder: ((fromSec: number) => void) | null = null;
   private preloadPromise: Promise<number> | null = null;
@@ -87,6 +97,7 @@ export class CloudMusicPlayer {
       this.mode = "webaudio";
       this.webCtx = ctx;
       this.supportsClick = typeof ctx.createBuffer === "function" && typeof ctx.createBiquadFilter === "function";
+      this.supportsDelay = typeof ctx.createDelay === "function";
       this.masterGain = ctx.createGain();
       this.masterGain.gain.value = dbToGain(options.masterDb ?? -3.5);
       this.masterGain.connect(ctx.destination);
@@ -94,6 +105,7 @@ export class CloudMusicPlayer {
       this.mode = "fallback";
       this.webCtx = null;
       this.supportsClick = false;
+      this.supportsDelay = false;
       this.masterGain = null;
       for (let i = 0; i < FALLBACK_POOL_SIZE; i++) {
         const audio = host.createInnerAudioContext();
@@ -141,7 +153,12 @@ export class CloudMusicPlayer {
         }
       }));
     }
-    this.preloadPromise = Promise.all(jobs).then(() => this.buffers.size);
+    this.preloadPromise = Promise.all(jobs).then(() => {
+      if (this.droneDesired && !this.disposed) {
+        this.startDroneVoices(this.droneDesired.midis, this.droneDesired.db);
+      }
+      return this.buffers.size;
+    });
     return this.preloadPromise;
   }
 
@@ -169,6 +186,8 @@ export class CloudMusicPlayer {
     endRate: number,
     glissandoSec: number,
     accompaniment: boolean,
+    durationSec = 0,
+    fadeOutSec = 0.04,
   ) {
     const ctx = this.webCtx!;
     const source = ctx.createBufferSource();
@@ -186,8 +205,17 @@ export class CloudMusicPlayer {
     const linear = dbToGain(db);
     gain.gain.value = linear;
     gain.gain.setValueAtTime?.(linear, when);
+    if (durationSec > 0) {
+      const fade = Math.min(Math.max(0.01, fadeOutSec), durationSec * 0.5);
+      const fadeStart = when + Math.max(0, durationSec - fade);
+      gain.gain.setValueAtTime?.(linear, fadeStart);
+      gain.gain.linearRampToValueAtTime?.(0.0001, when + durationSec);
+    }
     source.connect(gain);
     gain.connect(this.masterGain ?? ctx.destination);
+    if (!accompaniment && this.delayEnabled && this.delayBus) {
+      gain.connect(this.delayBus.input);
+    }
     this.activeSources.set(source, { when, accompaniment });
     source.onended = () => {
       this.activeSources.delete(source);
@@ -195,6 +223,114 @@ export class CloudMusicPlayer {
       gain.disconnect?.();
     };
     source.start(when);
+    if (durationSec > 0) {
+      try { source.stop?.(when + durationSec + 0.01); } catch { /* ignore */ }
+    }
+  }
+
+  /**
+   * Configures a DelayNode feedback echo bus (no ConvolverNode; DEV_SPEC M3.4f Chunk 28 #6).
+   * Returns false if the host WebAudio context lacks createDelay.
+   */
+  setDelayEffect(options: {
+    readonly enabled: boolean;
+    readonly delaySec?: number;
+    readonly feedback?: number;
+    readonly wetDb?: number;
+  }): boolean {
+    if (this.disposed || this.mode !== "webaudio" || !this.webCtx) {
+      this.delayEnabled = false;
+      return false;
+    }
+    if (!options.enabled) {
+      this.delayEnabled = false;
+      if (this.delayBus) {
+        this.delayBus.feedback.gain.value = 0;
+        this.delayBus.wet.gain.value = 0;
+      }
+      return true;
+    }
+    const createDelay = this.webCtx.createDelay;
+    if (!createDelay) {
+      this.delayEnabled = false;
+      return false;
+    }
+    const ctx = this.webCtx;
+    const delaySec = Math.max(0.02, Math.min(1.5, options.delaySec ?? 0.388));
+    const feedback = Math.max(0, Math.min(0.85, options.feedback ?? 0.25));
+    const wetLinear = dbToGain(options.wetDb ?? -12);
+    if (!this.delayBus) {
+      const input = ctx.createGain();
+      const delay = createDelay.call(ctx, 2.0);
+      const fb = ctx.createGain();
+      const wet = ctx.createGain();
+      input.connect(delay);
+      delay.connect(fb);
+      fb.connect(delay);
+      delay.connect(wet);
+      wet.connect(this.masterGain ?? ctx.destination);
+      this.delayBus = { input, delay, feedback: fb, wet };
+    }
+    const now = ctx.currentTime;
+    this.delayBus.delay.delayTime.value = delaySec;
+    this.delayBus.delay.delayTime.setValueAtTime?.(delaySec, now);
+    this.delayBus.feedback.gain.value = feedback;
+    this.delayBus.feedback.gain.setValueAtTime?.(feedback, now);
+    this.delayBus.wet.gain.value = wetLinear;
+    this.delayBus.wet.gain.setValueAtTime?.(wetLinear, now);
+    this.delayEnabled = true;
+    return true;
+  }
+
+  private stopDroneVoices() {
+    for (const entry of this.droneSources) {
+      try { entry.source.stop?.(0); } catch { /* already stopped */ }
+      try { entry.source.disconnect?.(); } catch { /* ignore */ }
+      try { entry.gain.disconnect?.(); } catch { /* ignore */ }
+    }
+    this.droneSources.length = 0;
+  }
+
+  private startDroneVoices(midis: readonly number[], db: number): boolean {
+    this.stopDroneVoices();
+    if (this.disposed || this.mode !== "webaudio" || !this.webCtx || !this.isMusicEnabled()) return false;
+    const ctx = this.webCtx;
+    if (ctx.state === "suspended") void ctx.resume?.();
+    const now = ctx.currentTime;
+    const linear = dbToGain(db);
+    let started = 0;
+    for (const midi of midis) {
+      const picked = this.pickBuffer(midi);
+      if (!picked) continue;
+      const source = ctx.createBufferSource();
+      source.buffer = picked.buffer;
+      source.loop = true;
+      const rate = Math.pow(2, (midi - picked.sampleMidi) / 12);
+      if (source.playbackRate) source.playbackRate.value = rate;
+      const gain = ctx.createGain();
+      gain.gain.value = linear;
+      gain.gain.setValueAtTime?.(linear, now);
+      source.connect(gain);
+      gain.connect(this.masterGain ?? ctx.destination);
+      source.start(now);
+      this.droneSources.push({ source, gain });
+      started++;
+    }
+    return started > 0;
+  }
+
+  /**
+   * Toggles a soft looped drone pad using existing samples pitch-shifted down (e.g. C3-G3 open fifth at -18 dB).
+   * No-op in InnerAudio fallback mode.
+   */
+  setDronePad(enabled: boolean, midis: readonly number[] = [48, 55], db = -18): boolean {
+    if (!enabled) {
+      this.droneDesired = null;
+      this.stopDroneVoices();
+      return false;
+    }
+    this.droneDesired = { midis: [...midis], db };
+    return this.startDroneVoices(midis, db);
   }
 
   private ensureClickBuffer(): WebAudioBufferLike | null {
@@ -278,7 +414,10 @@ export class CloudMusicPlayer {
       const gliss = options.glissandoSemitones ?? 0;
       const startRate = gliss !== 0 ? Math.pow(2, (options.midi + gliss - picked.sampleMidi) / 12) : endRate;
       const glissSec = gliss !== 0 ? (options.glissandoSec ?? 0.09) : 0;
-      this.scheduleWebVoice(picked.buffer, when, db, startRate, endRate, glissSec, accompaniment);
+      this.scheduleWebVoice(
+        picked.buffer, when, db, startRate, endRate, glissSec, accompaniment,
+        options.durationSec ?? 0, options.fadeOutSec ?? 0.04,
+      );
       if (options.reverb) {
         for (const tap of REVERB_TAPS) {
           this.scheduleWebVoice(picked.buffer, when + tap.delaySec, db + tap.db, endRate, endRate, 0, accompaniment);
@@ -378,6 +517,7 @@ export class CloudMusicPlayer {
   }
 
   stopAll() {
+    this.stopDroneVoices();
     for (const source of [...this.activeSources.keys()]) {
       try { source.stop?.(0); } catch { /* already ended */ }
       try { source.disconnect?.(); } catch { /* ignore */ }
@@ -397,6 +537,15 @@ export class CloudMusicPlayer {
     this.recorder = null;
     this.cancelRecorder = null;
     this.clickBuffer = null;
+    this.droneDesired = null;
+    this.delayEnabled = false;
+    if (this.delayBus) {
+      try { this.delayBus.input.disconnect?.(); } catch { /* ignore */ }
+      try { this.delayBus.delay.disconnect?.(); } catch { /* ignore */ }
+      try { this.delayBus.feedback.disconnect?.(); } catch { /* ignore */ }
+      try { this.delayBus.wet.disconnect?.(); } catch { /* ignore */ }
+      this.delayBus = null;
+    }
     this.stopAll();
     this.buffers.clear();
     for (const voice of this.voices) {

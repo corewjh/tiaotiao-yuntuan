@@ -16,6 +16,10 @@ export interface WebAudioGainLike extends WebAudioNodeLike {
   readonly gain: WebAudioParamLike;
 }
 
+export interface WebAudioDelayLike extends WebAudioNodeLike {
+  readonly delayTime: WebAudioParamLike;
+}
+
 export interface WebAudioBufferLike {
   readonly length: number;
   readonly sampleRate: number;
@@ -30,6 +34,9 @@ export interface WebAudioBiquadFilterLike extends WebAudioNodeLike {
 
 export interface WebAudioBufferSourceLike extends WebAudioNodeLike {
   buffer: unknown;
+  loop?: boolean;
+  loopStart?: number;
+  loopEnd?: number;
   readonly playbackRate?: WebAudioParamLike;
   onended?: (() => void) | null;
   start(when?: number): void;
@@ -45,6 +52,7 @@ export interface WebAudioContextLike {
   close?(): Promise<void> | void;
   createBuffer?(numberOfChannels: number, length: number, sampleRate: number): WebAudioBufferLike;
   createBiquadFilter?(): WebAudioBiquadFilterLike;
+  createDelay?(maxDelayTime?: number): WebAudioDelayLike;
   createBufferSource(): WebAudioBufferSourceLike;
   createGain(): WebAudioGainLike;
   decodeAudioData(
@@ -57,6 +65,8 @@ export interface WebAudioContextLike {
 export interface InnerAudioLike {
   src: string;
   volume: number;
+  loop?: boolean;
+  paused?: boolean;
   play(): void;
   stop(): void;
   pause?(): void;
@@ -87,6 +97,10 @@ export interface PlayNoteOptions {
   readonly reverb?: boolean;
   /** Accompaniment voice: skipped in InnerAudio fallback mode. */
   readonly accompaniment?: boolean;
+  /** Optional truncated note duration in seconds (fades out at end; e.g. vanishing cloud ~120 ms). */
+  readonly durationSec?: number;
+  /** Optional fade-out tail in seconds when durationSec is specified. */
+  readonly fadeOutSec?: number;
   /** Optional UI label (e.g. solfege) carried into recorded replay notes. */
   readonly label?: string;
   /** Optional UI hex color carried into recorded replay notes. */
@@ -115,6 +129,10 @@ export interface ReplayNote {
   readonly hit?: boolean;
   /** When true, the melody note is silent (rest) while preserving timeline duration and accompaniment. */
   readonly rest?: boolean;
+  /** When true, truncates playback duration (e.g. vanishing-cloud note in 403 end-of-run song). */
+  readonly short?: boolean;
+  /** Optional explicit truncation duration in seconds when short is true. */
+  readonly shortDurationSec?: number;
   /** Optional weak high-octave doubling played alongside the melody note (M3.4d Chunk 19). */
   readonly octaveDouble?: { readonly midi: number; readonly db: number } | null;
   readonly chord?: readonly number[];

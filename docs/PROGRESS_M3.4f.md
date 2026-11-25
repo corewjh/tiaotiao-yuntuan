@@ -16,3 +16,10 @@
 - 主包最小入口与隔离（仅入口表项、`showsDevTools` 可见性与排除进度/星星/解锁）：`minigame/src/core/sideChapters.ts` 增加 `devStages: [403]`、`isDevOnlySideStage`、`visibleSideStageIds` 并从 `restoreSideProgress` / `recordSideClear` 排除 403；`minigame/src/scenes/side.ts` 与 `minigame/src/index.ts` 在正式版隐藏 403 且结算不写进度/不入钱包，透传 `showDevTools` 给 `attach`。
 - 新增 `tests/side4MusicBox.test.ts`（块 27 关卡生成、规则/场景/可达性、正式版隐藏、进度/星数隔离、默认中性配色）；按授权更新 `tests/side4Skeleton.test.ts` 与 `tests/side4Ladder.test.ts` 中外传 4 关卡列表断言。
 - 验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（606 项全过）；主包 `3,432,235 B`（相对 `3,431,458 B` 增量 `+777 B`，≤ 1 KB），`subpkg_side4` `288,208 B`。
+
+## 块 28：403 实时发声规则（完成）
+- 新增 `minigame/src/music/musicBox.ts`（零 core/side* 运行时依赖，所有数值标 `TODO(verify)`）：锁定 C 大调五声音阶 `C4–C6`（11 音）；实现 A（三段高度 + 横向）/ B（11 音高度线性）/ C（行号哈希音级 + 分段八度 + 调试着色）三种音高来源；实现 BPM 116 节拍吸附（关 / 32 分 ≈ 65 ms / 16 分 ≈ 129 ms，默认关 0 延迟）；实现普通云（0 dB）/ 消失云（-6 dB、~120 ms 截短淡出 + M3.4e 白噪声高通「嗒」）/ 弹簧云（4 音上行五声琶音、70 ms 间隔、≤ C6）三种云声音记号；实现防吵（连踩同云每次 `-3 dB` 下限 `-12 dB`，根音与上方五度交替且锁死五声音阶 C4–C6，换云重置）。
+- 扩展 `minigame/src/music/player.ts`、`types.ts`、`scheduler.ts`：支持短音截短与淡出（`durationSec`/`fadeOutSec`，纯 WebAudio 排程）、`DelayNode` 反馈余音总线（116 BPM 附点八分 `0.388 s`、反馈 `0.25`、湿声 `-12 dB`，不用 `ConvolverNode`）以及循环降调垫底长音（`C3–G3` 开放五度、`-18 dB`）。
+- 完善 `minigame/src/side4/musicBoxPlay.ts`：接入 403 实时发声、统计计数、最近 8 音记录、以及仅存内存的调试开关（含原 BGM `audio/bgm_morning.mp3` 原样 / `-12 dB` 默认 / 静音；401/402 进关自动关闭延迟和垫底避免串扰）。
+- 扩展 `tests/side4MusicBox.test.ts`：覆盖三种音高来源五声范围、默认 0 延迟与 32/16 分吸附等待上限、消失云截短+白噪声点击、弹簧 4 音上行 ≤ C6、连踩递减/交替/换云重置、BGM/垫底/DelayNode 余音开关与 C 模式着色。
+- 验证：`npm run build`、`npm run typecheck`、`npm run size`、`npm test` 全过（608 项全过）；主包 `3,432,235 B`（相对 `3,431,458 B` 增量 `+777 B`，块 28 零主包增量），`subpkg_side4` `309,071 B`。

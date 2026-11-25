@@ -7,11 +7,21 @@ import {
   isDevOnlySideStage, nextSideLevel, recordSideClear, restoreSideProgress, visibleSideStageIds,
 } from "../minigame/src/core/sideChapters.ts";
 import { createWorld } from "../minigame/src/core/world.ts";
-import { CloudMusicPlayer, NEUTRAL_CLOUD_COLOR } from "../minigame/src/music/index.ts";
-import type { MusicHost } from "../minigame/src/music/index.ts";
+import {
+  CloudMusicPlayer, computeMusicBoxSnap, dbToGain, isPentatonicInRange, MUSIC_BOX_16TH_SEC,
+  MUSIC_BOX_32ND_SEC, MUSIC_BOX_BGM_ATTEN_DB, MUSIC_BOX_BGM_BASE_VOL, MUSIC_BOX_BPM,
+  MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC, MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB,
+  MUSIC_BOX_PENTATONIC, MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_VANISH_DB,
+  MUSIC_BOX_VANISH_DURATION_SEC, NEUTRAL_CLOUD_COLOR, resolveMusicBoxPitch, resolveMusicBoxRepeat,
+  resolveSpringArpeggio,
+} from "../minigame/src/music/index.ts";
+import type {
+  InnerAudioLike, MusicHost, WebAudioBiquadFilterLike, WebAudioBufferLike,
+  WebAudioBufferSourceLike, WebAudioContextLike, WebAudioDelayLike, WebAudioGainLike,
+} from "../minigame/src/music/index.ts";
 import { showsDevTools } from "../minigame/src/platform/devTools.ts";
 import type { SideLevel } from "../minigame/src/platform/side.ts";
-import { createMusicBoxPlayMod } from "../minigame/src/side4/musicBoxPlay.ts";
+import { createMusicBoxPlayMod, resetMusicBoxSessionSettings } from "../minigame/src/side4/musicBoxPlay.ts";
 import type { MusicBoxLevelMeta } from "../minigame/src/side4/musicBoxPlay.ts";
 import { buildLevel403, verifyNoDoubleJumpRoute } from "../tools/levels/design_side4.ts";
 import { auditLevel } from "../tools/levels/star_reach.ts";
@@ -149,4 +159,358 @@ test("M3.4f Chunk 27: 403 entry is hidden in release builds (showsDevTools), vis
   assert.equal(drawn, true);
   assert.deepEqual(tints, [NEUTRAL_CLOUD_COLOR.rgb]);
   player.dispose();
+});
+
+interface RecordedWebVoice {
+  midi: number | null; // null = synthesized click
+  gain: number;
+  startTime: number;
+  stopTime: number | null;
+  loop: boolean;
+  rate: number;
+  ramps: { target: number; endTime: number }[];
+}
+
+function createMusicBoxFakeHost() {
+  let now = 1.0;
+  const voices: RecordedWebVoice[] = [];
+  const bgmInstances: { src: string; volume: number; loop: boolean; playing: boolean; paused: boolean }[] = [];
+  const delays: { delayTime: number; maxDelayTime: number }[] = [];
+  const gains: { value: number; connectedTo: unknown[] }[] = [];
+  let filterCount = 0;
+
+  const ctx: WebAudioContextLike = {
+    get currentTime() { return now; },
+    state: "running",
+    sampleRate: 44100,
+    destination: { kind: "dest" },
+    resume() {},
+    close() {},
+    createBuffer(_ch: number, length: number, sampleRate: number): WebAudioBufferLike {
+      const data = new Float32Array(length);
+      return { length, sampleRate, getChannelData: () => data };
+    },
+    createBiquadFilter(): WebAudioBiquadFilterLike {
+      filterCount++;
+      let freq = 1000;
+      const node: WebAudioBiquadFilterLike = {
+        type: "highpass",
+        frequency: {
+          get value() { return freq; },
+          set value(v: number) { freq = v; },
+          setValueAtTime(v: number) { freq = v; },
+        },
+        connect() {},
+        disconnect() {},
+      };
+      return node;
+    },
+    createDelay(maxDelayTime = 1): WebAudioDelayLike {
+      const rec = { delayTime: 0, maxDelayTime };
+      delays.push(rec);
+      return {
+        delayTime: {
+          get value() { return rec.delayTime; },
+          set value(v: number) { rec.delayTime = v; },
+          setValueAtTime(v: number) { rec.delayTime = v; },
+        },
+        connect() {},
+        disconnect() {},
+      };
+    },
+    createGain(): WebAudioGainLike {
+      const entry = { value: 1, connectedTo: [] as unknown[], ramps: [] as { target: number; endTime: number }[] };
+      gains.push(entry);
+      const node: WebAudioGainLike & { _entry?: typeof entry } = {
+        _entry: entry,
+        gain: {
+          get value() { return entry.value; },
+          set value(v: number) { entry.value = v; },
+          setValueAtTime(v: number) { entry.value = v; },
+          linearRampToValueAtTime(v: number, t: number) { entry.ramps.push({ target: v, endTime: t }); },
+        },
+        connect(dest) { entry.connectedTo.push(dest); },
+        disconnect() {},
+      };
+      return node;
+    },
+    createBufferSource(): WebAudioBufferSourceLike {
+      let rate = 1;
+      let destGain: { _entry?: { value: number; ramps: { target: number; endTime: number }[] } } | null = null;
+      let rec: RecordedWebVoice | null = null;
+      const src: WebAudioBufferSourceLike = {
+        buffer: null,
+        loop: false,
+        playbackRate: {
+          get value() { return rate; },
+          set value(v: number) { rate = v; },
+          setValueAtTime(v: number) { rate = v; },
+        },
+        connect(dest) {
+          if (dest && typeof dest === "object" && "_entry" in dest) {
+            destGain = dest as typeof destGain;
+          }
+        },
+        disconnect() {},
+        start(when = 0) {
+          const buf = src.buffer as { midi?: number } | null;
+          const midi = typeof buf?.midi === "number" ? Math.round(buf.midi + 12 * Math.log2(rate)) : null;
+          rec = {
+            midi,
+            gain: destGain?._entry?.value ?? 1,
+            startTime: when,
+            stopTime: null,
+            loop: Boolean(src.loop),
+            rate,
+            ramps: destGain?._entry?.ramps ? [...destGain._entry.ramps] : [],
+          };
+          voices.push(rec);
+        },
+        stop(when?: number) {
+          if (rec && when !== undefined) rec.stopTime = when;
+        },
+      };
+      return src;
+    },
+    decodeAudioData(data: ArrayBuffer) {
+      return Promise.resolve({ midi: new Uint8Array(data)[0] });
+    },
+  };
+
+  const host: MusicHost = {
+    createWebAudioContext: () => ctx,
+    createInnerAudioContext(): InnerAudioLike {
+      const state = { src: "", volume: 1, loop: false, playing: false, paused: true };
+      bgmInstances.push(state);
+      return {
+        get src() { return state.src; },
+        set src(v: string) { state.src = v; },
+        get volume() { return state.volume; },
+        set volume(v: number) { state.volume = v; },
+        get loop() { return state.loop; },
+        set loop(v: boolean) { state.loop = v; },
+        get paused() { return state.paused; },
+        play() { state.playing = true; state.paused = false; },
+        pause() { state.playing = false; state.paused = true; },
+        stop() { state.playing = false; state.paused = true; },
+        destroy() { state.playing = false; state.paused = true; },
+        onEnded() {},
+        onError() {},
+      };
+    },
+    readSampleBinary(path: string) {
+      const m = /n(\d+)\.mp3$/.exec(path);
+      return m ? new Uint8Array([Number(m[1])]).buffer : null;
+    },
+  };
+
+  return {
+    host,
+    voices,
+    bgmInstances,
+    delays,
+    gains,
+    get filterCount() { return filterCount; },
+    setTime(t: number) { now = t; },
+  };
+}
+
+test("M3.4f Chunk 28: all 3 pitch modes (A/B/C) strictly output C-major pentatonic in C4–C6", () => {
+  assert.deepEqual([...MUSIC_BOX_PENTATONIC], [60, 62, 64, 67, 69, 72, 74, 76, 79, 81, 84]);
+  const startY = 2400;
+  const goalY = 128;
+
+  for (const mode of ["A", "B", "C"] as const) {
+    const seen = new Set<number>();
+    for (let row = 0; row < 60; row++) {
+      const y = startY - Math.round((row / 59) * (startY - goalY));
+      for (let x = 0; x <= 128; x += 16) {
+        const midi = resolveMusicBoxPitch({ mode, x, y, rowIndex: row, startY, goalY });
+        assert.ok(isPentatonicInRange(midi), `mode ${mode} emitted non-pentatonic or out-of-range MIDI ${midi}`);
+        seen.add(midi);
+      }
+    }
+    assert.ok(seen.size >= 8, `mode ${mode} should cover the pentatonic range (saw ${seen.size} pitches)`);
+  }
+
+  // Mode A segment bounds: seg 1 in C4-A4, seg 2 in C5-A5, seg 3 in E5-C6
+  const lowA = resolveMusicBoxPitch({ mode: "A", x: 10, y: startY, rowIndex: 0, startY, goalY });
+  const midA = resolveMusicBoxPitch({ mode: "A", x: 10, y: startY - 1100, rowIndex: 10, startY, goalY });
+  const highA = resolveMusicBoxPitch({ mode: "A", x: 120, y: goalY, rowIndex: 50, startY, goalY });
+  assert.equal(lowA, 60);  // C4
+  assert.equal(midA, 72);  // C5
+  assert.equal(highA, 84); // C6
+
+  // Mode B linear height: bottom = C4, top = C6, monotonic non-decreasing as height increases
+  let prevB = 0;
+  for (let y = startY; y >= goalY; y -= 50) {
+    const m = resolveMusicBoxPitch({ mode: "B", x: 64, y, rowIndex: 0, startY, goalY });
+    assert.ok(m >= prevB, `mode B must be monotonic with height (${m} < ${prevB})`);
+    prevB = m;
+  }
+  assert.equal(resolveMusicBoxPitch({ mode: "B", x: 64, y: startY, rowIndex: 0, startY, goalY }), 60);
+  assert.equal(resolveMusicBoxPitch({ mode: "B", x: 64, y: goalY, rowIndex: 0, startY, goalY }), 84);
+});
+
+test("M3.4f Chunk 28: default 0 ms latency, 32nd/16th snap wait <= grid length, vanish envelope+click, spring 4-note arp <= C6, repeat attenuation & reset, and BGM/drone/DelayNode switches", async () => {
+  resetMusicBoxSessionSettings();
+  assert.equal(MUSIC_BOX_BPM, 116);
+  assert.ok(Math.abs(MUSIC_BOX_32ND_SEC - 60 / 116 / 8) < 1e-9);
+  assert.ok(Math.abs(MUSIC_BOX_16TH_SEC - 60 / 116 / 4) < 1e-9);
+
+  // Snap wait bounds across 100 arbitrary timestamps
+  for (const mode of ["off", "32nd", "16th"] as const) {
+    const maxWait = mode === "off" ? 0 : mode === "32nd" ? MUSIC_BOX_32ND_SEC : MUSIC_BOX_16TH_SEC;
+    for (let i = 0; i < 100; i++) {
+      const t = 1.0 + i * 0.0371;
+      const snap = computeMusicBoxSnap(t, 1.0, mode);
+      assert.ok(snap.delaySec >= 0 && snap.delaySec <= maxWait + 1e-9,
+        `snap ${mode} delay ${snap.delaySec} exceeded grid ${maxWait}`);
+      if (mode === "off") assert.equal(snap.whenSec, t);
+    }
+  }
+
+  // Spring arpeggio caps strictly at C6 (84)
+  assert.deepEqual([...resolveSpringArpeggio(60)], [60, 62, 64, 67]);
+  assert.deepEqual([...resolveSpringArpeggio(76)], [76, 79, 81, 84]);
+  assert.deepEqual([...resolveSpringArpeggio(79)], [79, 81, 84]);
+  assert.deepEqual([...resolveSpringArpeggio(84)], [84]);
+  for (const base of MUSIC_BOX_PENTATONIC) {
+    const arp = resolveSpringArpeggio(base);
+    assert.ok(arp.length >= 1 && arp.length <= 4);
+    assert.ok(arp.every(m => isPentatonicInRange(m)));
+    for (let i = 1; i < arp.length; i++) assert.ok(arp[i] > arp[i - 1]);
+  }
+
+  // Anti-noise repeat helper: -3 dB steps to -12 dB floor, alternates root and upper fifth (pentatonic C4-C6)
+  const r0 = resolveMusicBoxRepeat(60, 0);
+  const r1 = resolveMusicBoxRepeat(60, 1);
+  const r2 = resolveMusicBoxRepeat(60, 2);
+  const r3 = resolveMusicBoxRepeat(60, 3);
+  const r4 = resolveMusicBoxRepeat(60, 4);
+  const r5 = resolveMusicBoxRepeat(60, 5);
+  assert.deepEqual(r0, { midi: 60, dbDelta: 0 });
+  assert.deepEqual(r1, { midi: 67, dbDelta: -3 }); // G4 = perfect 5th above C4
+  assert.deepEqual(r2, { midi: 60, dbDelta: -6 });
+  assert.deepEqual(r3, { midi: 67, dbDelta: -9 });
+  assert.deepEqual(r4, { midi: 60, dbDelta: -12 });
+  assert.deepEqual(r5, { midi: 67, dbDelta: -12 }); // clamped at -12 dB
+  for (const base of MUSIC_BOX_PENTATONIC) {
+    for (let s = 0; s <= 5; s++) {
+      assert.ok(isPentatonicInRange(resolveMusicBoxRepeat(base, s).midi));
+    }
+  }
+
+  // Full controller integration on level 403
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  const world = createWorld(level403.rows);
+  const mod = createMusicBoxPlayMod(world, level403, player, () => true, true, fake.host);
+  world.sideMod = mod;
+
+  // Verify default switch states and default -12 dB BGM
+  assert.deepEqual(mod.settings, {
+    pitchMode: "A",
+    snapMode: "off",
+    bgmMode: "-12db",
+    droneEnabled: false,
+    echoEnabled: false,
+  });
+  assert.equal(fake.bgmInstances.length, 1);
+  assert.equal(fake.bgmInstances[0].playing, true);
+  assert.ok(Math.abs(fake.bgmInstances[0].volume - MUSIC_BOX_BGM_BASE_VOL * dbToGain(MUSIC_BOX_BGM_ATTEN_DB)) < 1e-6);
+
+  // 1. Default normal cloud landing -> exact 0 ms latency, 0 dB
+  const normalObj = world.objects[meta403.mainPathRows![0]];
+  fake.voices.length = 0;
+  fake.setTime(2.137);
+  world.player.x = 12; // left bin -> C4 (60)
+  mod.onLand!(world, normalObj);
+  assert.equal(fake.voices.length, 1);
+  assert.equal(fake.voices[0].startTime, 2.137);
+  assert.equal(fake.voices[0].midi, 60);
+  assert.ok(Math.abs(fake.voices[0].gain - 1) < 1e-6);
+
+  // 2. Repeated landings on the SAME cloud -> -3, -6, -9, -12, -12 dB & alternating C4/G4; different cloud resets
+  const expectedDbs = [-3, -6, -9, -12, -12];
+  const expectedMidis = [67, 60, 67, 60, 67];
+  for (let i = 0; i < expectedDbs.length; i++) {
+    fake.voices.length = 0;
+    fake.setTime(2.5 + i * 0.4);
+    mod.onLand!(world, normalObj);
+    assert.equal(fake.voices.length, 1);
+    assert.equal(fake.voices[0].midi, expectedMidis[i]);
+    assert.ok(Math.abs(fake.voices[0].gain - dbToGain(expectedDbs[i])) < 1e-6);
+  }
+  const otherNormalObj = world.objects[meta403.mainPathRows![1]];
+  fake.voices.length = 0;
+  fake.setTime(5.0);
+  mod.onLand!(world, otherNormalObj);
+  assert.ok(Math.abs(fake.voices[0].gain - 1) < 1e-6, "landing on a different cloud must reset repeat attenuation");
+
+  // 3. Vanishing cloud -> -6 dB, ~120 ms truncated + fadeout + white-noise click
+  const vanishObj = world.objects[meta403.sections!.vanishChainRows![0]];
+  fake.voices.length = 0;
+  const filtersBefore = fake.filterCount;
+  fake.setTime(6.25);
+  mod.onLand!(world, vanishObj);
+  const noteVoice = fake.voices.find(v => v.midi !== null)!;
+  const clickVoice = fake.voices.find(v => v.midi === null)!;
+  assert.ok(noteVoice && clickVoice, "vanishing cloud must emit truncated melody note + click");
+  assert.equal(noteVoice.startTime, 6.25);
+  assert.ok(Math.abs(noteVoice.gain - dbToGain(MUSIC_BOX_VANISH_DB)) < 1e-6);
+  assert.ok(noteVoice.stopTime !== null && Math.abs((noteVoice.stopTime - noteVoice.startTime) - (MUSIC_BOX_VANISH_DURATION_SEC + 0.01)) < 1e-6);
+  assert.ok(noteVoice.ramps.some(r => Math.abs(r.endTime - (6.25 + MUSIC_BOX_VANISH_DURATION_SEC)) < 1e-6));
+  assert.ok(fake.filterCount > filtersBefore, "vanish shatter click must pass through highpass filter");
+
+  // 4. Spring cloud -> 4-note ascending pentatonic arpeggio, 70 ms stagger, <= C6
+  const springObj = world.objects[meta403.sections!.springChainRows![0]];
+  fake.voices.length = 0;
+  fake.setTime(8.0);
+  world.player.x = 12;
+  mod.onLand!(world, springObj);
+  assert.ok(fake.voices.length >= 2 && fake.voices.length <= 4);
+  for (let i = 0; i < fake.voices.length; i++) {
+    assert.ok(isPentatonicInRange(fake.voices[i].midi!));
+    assert.ok(Math.abs(fake.voices[i].startTime - (8.0 + i * MUSIC_BOX_SPRING_STAGGER_SEC)) < 1e-6);
+    if (i > 0) assert.ok(fake.voices[i].midi! > fake.voices[i - 1].midi!);
+  }
+
+  // 5. Debug switches: BGM original/mute, drone C3-G3 at -18 dB, DelayNode echo (0.388 s, fb 0.25, wet -12 dB)
+  mod.setBgmMode("original");
+  assert.ok(Math.abs(fake.bgmInstances[0].volume - MUSIC_BOX_BGM_BASE_VOL) < 1e-6);
+  mod.setBgmMode("mute");
+  assert.equal(fake.bgmInstances[0].playing, false);
+
+  fake.voices.length = 0;
+  mod.setDroneEnabled(true);
+  const droneVoices = fake.voices.filter(v => v.loop);
+  assert.equal(droneVoices.length, 2, "drone pad must loop C3 and G3");
+  assert.deepEqual(droneVoices.map(v => v.midi).sort((a, b) => a! - b!), [48, 55]);
+  assert.ok(droneVoices.every(v => Math.abs(v.gain - dbToGain(MUSIC_BOX_DRONE_DB)) < 1e-6));
+  mod.setDroneEnabled(false);
+
+  mod.setEchoEnabled(true);
+  assert.equal(fake.delays.length, 1, "echo must use WebAudio DelayNode (not ConvolverNode)");
+  assert.ok(Math.abs(fake.delays[0].delayTime - MUSIC_BOX_DELAY_SEC) < 1e-6);
+  assert.ok(fake.gains.some(g => Math.abs(g.value - MUSIC_BOX_DELAY_FEEDBACK) < 1e-6));
+  assert.ok(fake.gains.some(g => Math.abs(g.value - dbToGain(MUSIC_BOX_DELAY_WET_DB)) < 1e-6));
+  mod.setEchoEnabled(false);
+
+  // Mode C draws colored clouds instead of neutral gray
+  mod.setPitchMode("C");
+  const modeCTints: unknown[] = [];
+  mod.drawCloud?.(
+    canvasMock(),
+    { sprite: (_c: unknown, _k: string, _x: number, _y: number, _w: unknown, _h: unknown, eff: unknown) => modeCTints.push(eff) },
+    normalObj, 100, 100,
+  );
+  assert.equal(modeCTints.length, 1);
+  assert.notDeepEqual(modeCTints[0], NEUTRAL_CLOUD_COLOR.rgb);
+
+  mod.disposeBgm();
+  player.dispose();
+  resetMusicBoxSessionSettings();
 });

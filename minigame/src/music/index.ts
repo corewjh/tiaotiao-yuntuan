@@ -14,6 +14,7 @@ export * from "./harmony.ts";
 export * from "./replay.ts";
 export * from "./song.ts";
 export * from "./ladder.ts";
+export * from "./musicBox.ts";
 
 interface WxAudioGlobals {
   createWebAudioContext?(): WebAudioContextLike;

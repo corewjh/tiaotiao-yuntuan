@@ -92,6 +92,7 @@ export class ReplayScheduler {
           db: note.db + fadeDb,
           delaySec,
           reverb: note.reverb,
+          durationSec: note.short ? (note.shortDurationSec ?? 0.12) : undefined,
         });
         if (note.octaveDouble) {
           this.player.playNote({
