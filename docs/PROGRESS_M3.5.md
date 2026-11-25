@@ -217,3 +217,17 @@
   10. **旧版 v1 `customBgm` 兼容**：缺失第 4 项时值时一律按 `1` 八分处理，仍按 `levelId` 选档案，不报错、不清档。
 - **文档同步**：已更新 `docs/GAME_RULES.md` §18、`docs/AUDIO.md` §5、`docs/ASSETS.md` §4.15 与 `docs/PROGRESS_M3.5.md`。
 - **最终验收**：`npm test`（617/617）、`npm run typecheck`、`npm run build`、`npm run size` 全过；主包 `minigame/game.js = 658,102 B`（M3.5c + M3.5d 累计新增 **0 B**），`subpkg_side4 = 256,011 B`（`side4.js = 132,758 B`）。
+
+---
+
+## M3.5e 块 56：成曲节奏改回等长八分（2026-11-26，基于 `origin/main` `b327854`）
+
+### 改动说明
+- 仅撤回块 54 的落地间隔量化节奏；完整保留块 51–53、55 的分调、分速（401 `116` / 402 `126` / 403 `104` BPM）、分和声、级数配色、首调唱名、第一小节固定前奏（仅第一遍）、按关重建自创 BGM、收尾主和弦琶音与垫底长音。
+- `minigame/src/music/musicBox.ts`：
+  - `buildMusicBoxSong()` 从第 2 小节起恢复等长八分（`slotOffset = i`、`durationSlots = 1`、`durationSec = profile.eighthSec`，每 8 个音换 1 小节和弦，截末 `104` 音 = 13 小节）。
+  - `serializeCustomBgm()` 保留末 ≤104 音（`≤ 2 KB`）；`deserializeCustomBgmNotes()` 重建时忽略 v2 第 4 项时值字段、一律按 `1` 个八分处理，v1 3 元组存档照旧兼容、不报错、不清档，不新增存档键。
+- `minigame/src/side4/musicBoxClearUi.ts`：音高条恢复等宽（`baseBarW = 40`）并与等长八分游标同步。
+- **测试**：改写块 54 量化/32 小节/按时间换和弦断言及块 53 授权的 Chunk 29/34 时间断言；在 `tests/side4MusicBox.test.ts` 与 `tests/customBgm.test.ts` 新增断言「每关（401/402/403）成曲从第 2 小节起相邻两音间隔严格等于本关 `eighthSec`」以及「v2 非 1 时值存档重建时忽略时值一律按 1 八分处理」。
+- **文档同步**：已更新 `docs/GAME_RULES.md` §18、`docs/AUDIO.md` §5、`docs/ASSETS.md` §4.15 与本进度文档。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test`（617/617）、`npm run size` 全过；主包 `minigame/game.js = 658,102 B`（新增 **0 B**），`subpkg_side4 = 254,356 B`（`side4.js = 131,103 B`）。

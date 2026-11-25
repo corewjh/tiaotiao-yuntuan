@@ -633,33 +633,10 @@ export function buildMusicBoxSong(
   const octaveCap: MusicBoxOctaveCap = options.octaveCap ?? "A6";
   const eighthSec = profile.eighthSec;
   const sourceNoteCount = recorded.length;
-  let truncated = sourceNoteCount > MUSIC_BOX_SONG_MAX_NOTES;
-  let slice = truncated ? recorded.slice(sourceNoteCount - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
-  let durations = quantizeLandingDurations(slice, eighthSec);
-
-  // M3.5d Chunk 54 #3: enforce single-pass <= 32 bars (256 eighth slots), dropping earliest notes from front. TODO(verify)
-  if (slice.length > 0) {
-    let sumSlots = 0;
-    let keepStart = slice.length;
-    for (let i = slice.length - 1; i >= 0; i--) {
-      const nextSum = sumSlots + durations[i];
-      if (keepStart < slice.length && nextSum > MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS) break;
-      sumSlots = nextSum;
-      keepStart = i;
-    }
-    if (keepStart > 0) {
-      slice = slice.slice(keepStart);
-      durations = durations.slice(keepStart);
-      truncated = true;
-    }
-  }
-
-  const slotOffsets: number[] = [];
-  let totalMelodySlots = 0;
-  for (let i = 0; i < slice.length; i++) {
-    slotOffsets.push(totalMelodySlots);
-    totalMelodySlots += durations[i];
-  }
+  const truncated = sourceNoteCount > MUSIC_BOX_SONG_MAX_NOTES;
+  const slice = truncated ? recorded.slice(sourceNoteCount - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
+  // M3.5e Chunk 56: uniform 1 eighth note per melody note at each stage's BPM (reverts Chunk 54 variable intervals). TODO(verify)
+  const totalMelodySlots = slice.length;
 
   const passCount = slice.length > 0 ? 2 : 0;
   // M3.5d Chunk 53: Bar 1 fixed 4-quarter-note intro motif (Pass 1 only; Pass 2 skips intro). TODO(verify)
@@ -773,9 +750,9 @@ export function buildMusicBoxSong(
 
     for (let i = 0; i < slice.length; i++) {
       const rec = slice[i];
-      const slotOffset = slotOffsets[i];
-      const durationSlots = durations[i];
-      const durationSec = durationSlots * eighthSec;
+      const slotOffset = i;
+      const durationSlots: MusicBoxDurationSlots = 1;
+      const durationSec = eighthSec;
       const barIndex = Math.floor(slotOffset / MUSIC_BOX_SONG_SLOTS_PER_BAR);
       const slotInBar = slotOffset % MUSIC_BOX_SONG_SLOTS_PER_BAR;
       const chordName: SongChordName = profile.chords[barIndex % profile.chords.length];
@@ -911,10 +888,9 @@ function decodeCloudKind(code: number): MusicBoxCloudKind {
 }
 
 /**
- * Serializes a run's recorded melody into a compact customBgm v2 payload:
- * quantizes durations (1..4 eighths, final note = 2) using levelId's BPM,
- * enforces <= 104 notes, <= 32 bars (256 eighth slots), and JSON size <= CUSTOM_BGM_MAX_BYTES (2 KB).
- * TODO(verify)
+ * Serializes a run's recorded melody into a compact customBgm payload:
+ * keeps up to the last MUSIC_BOX_SONG_MAX_NOTES (104) notes and enforces JSON size <= CUSTOM_BGM_MAX_BYTES (2 KB).
+ * M3.5e Chunk 56: uniform 1-eighth rhythm (v2 duration slot saved as 1 and ignored on rebuild). TODO(verify)
  */
 export function serializeCustomBgm(
   recorded: readonly MusicBoxRecordedNote[],
@@ -922,32 +898,15 @@ export function serializeCustomBgm(
   savedAt = Date.now(),
   maxBytes = CUSTOM_BGM_MAX_BYTES,
 ): SerializedCustomBgm {
-  const profile = getLevelMusicProfile(levelId);
-  let slice = recorded.length > MUSIC_BOX_SONG_MAX_NOTES
+  const slice = recorded.length > MUSIC_BOX_SONG_MAX_NOTES
     ? recorded.slice(recorded.length - MUSIC_BOX_SONG_MAX_NOTES)
     : recorded;
-  let durations = quantizeLandingDurations(slice, profile.eighthSec);
 
-  if (slice.length > 0) {
-    let sumSlots = 0;
-    let keepStart = slice.length;
-    for (let i = slice.length - 1; i >= 0; i--) {
-      const nextSum = sumSlots + durations[i];
-      if (keepStart < slice.length && nextSum > MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS) break;
-      sumSlots = nextSum;
-      keepStart = i;
-    }
-    if (keepStart > 0) {
-      slice = slice.slice(keepStart);
-      durations = durations.slice(keepStart);
-    }
-  }
-
-  const tuples: CustomBgmTupleV2[] = slice.map((rec, i) => [
+  const tuples: CustomBgmTupleV2[] = slice.map(rec => [
     Math.round(rec.midi),
     encodeCloudKind(rec.cloudKind),
     rec.onBeat ? 1 : 0,
-    durations[i],
+    1,
   ]);
   while (tuples.length > 1 && JSON.stringify({ enabled: true, levelId, savedAt, notes: tuples }).length > maxBytes) {
     tuples.shift();
@@ -957,7 +916,8 @@ export function serializeCustomBgm(
 
 /**
  * Reconstructs MusicBoxRecordedNote[] from a saved customBgm tuple array (v2 4-tuples or legacy v1 3-tuples).
- * Missing duration field on legacy v1 records defaults to 1 eighth without error or clearing storage (Hark 补, TODO(verify)).
+ * M3.5e Chunk 56: ignores any stored v2 duration field and always reconstructs as uniform 1 eighth at levelId's BPM;
+ * v1 3-tuples remain fully supported without error or clearing storage. TODO(verify)
  */
 export function deserializeCustomBgmNotes(
   tuples: readonly CustomBgmTuple[],
@@ -965,19 +925,14 @@ export function deserializeCustomBgmNotes(
 ): MusicBoxRecordedNote[] {
   const profile = getLevelMusicProfile(levelId);
   const out: MusicBoxRecordedNote[] = [];
-  let slotOffset = 0;
   for (let i = 0; i < tuples.length; i++) {
     const entry = tuples[i];
     if (!Array.isArray(entry) || typeof entry[0] !== "number" || !Number.isFinite(entry[0])) continue;
     const midi = Math.round(entry[0]);
     const cloudKind = decodeCloudKind(entry[1]);
     const onBeat = entry[2] === 1;
-    const rawDur = entry.length >= 4 && typeof entry[3] === "number" && Number.isFinite(entry[3])
-      ? entry[3]
-      : 1; // legacy v1 3-tuple -> durationSlots = 1 (Hark 补, TODO(verify))
-    const durationSlots = clampMusicBoxDurationSlots(rawDur);
     const desc = describeMusicBoxPitch(midi);
-    const tSec = slotOffset * profile.eighthSec;
+    const tSec = out.length * profile.eighthSec;
     out.push({
       midi,
       noteName: desc.noteName,
@@ -989,9 +944,8 @@ export function deserializeCustomBgmNotes(
       heightUnits: 0,
       short: cloudKind === "vanish",
       onBeat,
-      durationSlots,
+      durationSlots: 1,
     });
-    slotOffset += durationSlots;
   }
   return out;
 }

@@ -495,23 +495,21 @@ export class MusicBoxClearUi {
     ctx.rect(strip.x + 3, strip.y + 3, strip.w - 6, strip.h - 6);
     ctx.clip();
 
-    // M3.5d Chunk 54 #4: Width & horizontal position scale proportionally to quantized eighth-note durationSlots (1..4). TODO(verify)
-    const slotStep = strip.w / (MUSIC_BOX_CLEAR_UI.visibleBarsPerScreen * 1.5);
-    const barGap = 8;
+    // M3.5e Chunk 56: Equal-width scrolling pitch bars matching uniform eighth-note rhythm. TODO(verify)
+    const barStep = strip.w / MUSIC_BOX_CLEAR_UI.visibleBarsPerScreen;
+    const baseBarW = 40;
     const anchorX = strip.x + strip.w * (2 / 3);
     const baselineY = strip.y + strip.h - 24;
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      const baseW = Math.max(26, item.durationSlots * slotStep - barGap);
-      const barLeft = anchorX + (item.slotOffset - cursor.continuousSlot) * slotStep;
-      const cx = barLeft + baseW / 2;
-      if (barLeft + baseW < strip.x - slotStep || barLeft > strip.x + strip.w + slotStep) continue;
+      const cx = anchorX + (i - cursor.continuousIndex) * barStep;
+      if (cx < strip.x - barStep || cx > strip.x + strip.w + barStep) continue;
 
       const isActive = !cursor.inIntro && i === cursor.activeIndex;
       const isPlayed = !cursor.inIntro && (cursor.inGap || cursor.inEnding || (cursor.activeIndex >= 0 && i < cursor.activeIndex));
-      const scale = isActive ? 1.05 : 1.0;
-      const w = baseW * scale;
+      const scale = isActive ? 1.07 : 1.0;
+      const w = baseBarW * scale;
       const h = Math.min(MUSIC_BOX_CLEAR_UI.pitchBarMaxH + 4, pitchBarHeightPx(item.midi) * scale);
       const x = cx - w / 2;
       const y = baselineY - h;

@@ -624,27 +624,24 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
   assert.equal(song.notes.length, 88); // 4 intro + 40 pass-1 + 40 pass-2 + 4 ending arpeggio notes
   assert.equal(song.introNoteCount, 4);
   assert.ok(Math.abs(song.introDurationSec - 8 * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
-  assert.equal(song.totalMelodySlots, 119); // M3.5d Chunk 54: quantized real intervals [4,4,1]×13 + final 2 = 119 slots (15 bars)
+  assert.equal(song.totalMelodySlots, 40); // M3.5e Chunk 56: uniform 1 eighth note per melody note
   assert.equal(song.truncated, false);
   assert.equal(song.replayLabel, "重播这首");
-  assert.equal(song.barChords.length, 15);
-  assert.deepEqual(song.barChords.slice(0, 5), ["C", "Am", "F", "G", "C"]);
+  assert.deepEqual([...song.barChords], ["C", "Am", "F", "G", "C"]);
   assert.deepEqual([...song.endingChord], [60, 64, 67, 72]);
 
-  // Bar 1 intro (4 quarter notes) + pass 1 (bar 2+, quantized slotOffset) + pass 2 (no repeated intro) + ending arpeggio
+  // Bar 1 intro (4 quarter notes) + pass 1 (bar 2+, uniform eighth spacing) + pass 2 (no repeated intro) + ending arpeggio
   const introOffset = song.introNoteCount;
   for (let i = 0; i < 40; i++) {
-    const slot = song.pass1Notes[i].slotOffset;
-    assert.ok(Math.abs(song.notes[introOffset + i].timeSec - (song.introDurationSec + slot * MUSIC_BOX_EIGHTH_SEC)) < 1e-9);
-    assert.ok(Math.abs(song.notes[introOffset + 40 + i].timeSec - (song.pass2StartSec + slot * MUSIC_BOX_EIGHTH_SEC)) < 1e-9);
+    assert.ok(Math.abs(song.notes[introOffset + i].timeSec - (song.introDurationSec + i * MUSIC_BOX_EIGHTH_SEC)) < 1e-9);
+    assert.ok(Math.abs(song.notes[introOffset + 40 + i].timeSec - (song.pass2StartSec + i * MUSIC_BOX_EIGHTH_SEC)) < 1e-9);
   }
   assert.ok(Math.abs(song.notes[introOffset + 80].timeSec - song.endingTimeSec) < 1e-9);
 
-  // First note aligned to each 8-slot bar downbeat gets +3 dB; vanish notes get -3 dB + 0.18s + reverb (no click, M3.5b Chunk 47); others 0 dB
+  // First melody note of each 8-slot bar gets +3 dB; vanish notes get -3 dB + 0.18s + reverb (no click, M3.5b Chunk 47); others 0 dB
   for (let i = 0; i < 40; i++) {
     const n1 = song.notes[introOffset + i];
-    const isDownbeat = song.pass1Notes[i].slotOffset % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0;
-    const expectedDb = isDownbeat
+    const expectedDb = i % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0
       ? ACCENT_DB
       : (seq40[i].short ? MUSIC_BOX_SONG_VANISH_DB : 0);
     assert.equal(n1.db, expectedDb, `note ${i} db mismatch`);
@@ -656,9 +653,9 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
     }
   }
 
-  // Bass events: 1 intro bar (2 events) + 15 bars × 2 passes × 2 events/bar (last bar has 7 slots > 4) = 62 events, all low octave (< 60)
+  // Bass events: 1 intro bar (2 events) + 5 bars × 2 passes × 2 events/bar = 22 events, all low octave (< 60)
   const bass = song.bassEvents!;
-  assert.equal(bass.length, 62);
+  assert.equal(bass.length, 22);
   const expectedChordCycle = MUSIC_BOX_SONG_CHORDS;
   const expectedRootPc: Record<string, number> = { C: 0, Am: 9, F: 5, G: 7 };
   const expectedFifthPc: Record<string, number> = { C: 7, Am: 4, F: 0, G: 2 };
@@ -687,7 +684,7 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
     if (i > 0) assert.ok(endingNotes[i].timeSec > endingNotes[i - 1].timeSec, "ending arpeggio must ascend in time");
   }
 
-  // 2. Super-long sequence (200 notes) caps cleanly to <= 104 notes and <= 32 bars/pass (M3.5d Chunk 54)
+  // 2. Super-long sequence (200 notes) caps cleanly to MUSIC_BOX_SONG_MAX_NOTES (<= 60 s across 2 passes at 116 BPM)
   const seq200 = Array.from({ length: 200 }, (_, i) => makeRec(i, MUSIC_BOX_PENTATONIC[i % 11], i % 5 === 0 ? "vanish" : "normal"));
   const t0 = performance.now();
   const capped = buildMusicBoxSong(seq200);
@@ -695,9 +692,8 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
   assert.ok(buildMs < 50, `building 200-note song took ${buildMs} ms`);
   assert.equal(capped.truncated, true);
   assert.equal(capped.sourceNoteCount, 200);
-  assert.ok(capped.melodyNoteCount > 0 && capped.melodyNoteCount <= MUSIC_BOX_SONG_MAX_NOTES);
-  assert.ok(capped.totalMelodySlots <= MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS);
-  assert.ok(capped.barChords.length <= MUSIC_BOX_SONG_MAX_BARS_PER_PASS);
+  assert.equal(capped.melodyNoteCount, MUSIC_BOX_SONG_MAX_NOTES);
+  assert.ok(capped.totalSec <= MUSIC_BOX_SONG_MAX_SEC, `capped song duration ${capped.totalSec}s exceeds 60 s ceiling`);
   assert.ok(capped.fadeInSec > 0);
 
   // 3. Full controller clear-screen integration: auto-play, "重播这首" button reuse, vanish truncation, and ending chord voices
@@ -1188,21 +1184,20 @@ test("M3.4g Chunk 34: Muse 6-step song plays twice with 1-beat gap, pass-2 third
   assert.equal(song.pass1Notes.length, 32);
   assert.equal(song.notes.length, 72); // 4 intro + 32 pass1 + 32 pass2 + 4 ending arpeggio notes
   assert.equal(song.introNoteCount, 4);
-  assert.equal(song.totalMelodySlots, 64); // 32 notes × 2 eighths (dt=0.4s -> quarter note at 116 BPM) = 8 bars
-  assert.equal(song.barChords.length, 8); // C, Am, F, G × 2
+  assert.equal(song.totalMelodySlots, 32); // M3.5e Chunk 56: 32 notes × 1 eighth = 4 bars
+  assert.equal(song.barChords.length, 4); // C, Am, F, G
   assert.ok(Math.abs(song.passGapSec - MUSIC_BOX_SONG_PASS_GAP_SLOTS * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
   assert.ok(Math.abs(song.pass2StartSec - (song.introDurationSec + song.pass1DurationSec + song.passGapSec)) < 1e-9);
 
-  // Pass 1 (after 4-note Bar-1 intro): bar-time downbeats (slotOffset % 8 === 0) get +3 dB and key/chord-aware harmony (-6 dB)
+  // Pass 1 (after 4-note Bar-1 intro): downbeats (0, 8, 16, 24) get +3 dB and key/chord-aware harmony (-6 dB)
   const profile401 = LEVEL_MUSIC_PROFILE[401];
   const introOffset = song.introNoteCount;
   for (let i = 0; i < 32; i++) {
     const n1 = song.notes[introOffset + i];
-    const slotOffset = song.pass1Notes[i].slotOffset;
     assert.equal(n1.pass, 1);
     assert.equal(n1.sourceIndex, i);
-    const barChord = song.barChords[Math.floor(slotOffset / MUSIC_BOX_SONG_SLOTS_PER_BAR)];
-    if (slotOffset % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0) {
+    const barChord = song.barChords[Math.floor(i / MUSIC_BOX_SONG_SLOTS_PER_BAR)];
+    if (i % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0) {
       assert.equal(n1.db, ACCENT_DB);
       assert.ok(n1.harmony, `pass 1 bar downbeat ${i} must have key/chord-aware harmony`);
       assert.equal(n1.harmony!.midi, resolveProfileHarmony(n1.midi, profile401, barChord, "A6"));
@@ -1215,25 +1210,24 @@ test("M3.4g Chunk 34: Muse 6-step song plays twice with 1-beat gap, pass-2 third
   // Pass 2 (no repeated intro): EVERY melody note has key/chord-aware harmony
   for (let i = 0; i < 32; i++) {
     const n2 = song.notes[introOffset + 32 + i];
-    const slotOffset = song.pass1Notes[i].slotOffset;
     assert.equal(n2.pass, 2);
     assert.equal(n2.sourceIndex, i);
-    const barChord = song.barChords[Math.floor(slotOffset / MUSIC_BOX_SONG_SLOTS_PER_BAR)];
+    const barChord = song.barChords[Math.floor(i / MUSIC_BOX_SONG_SLOTS_PER_BAR)];
     assert.ok(n2.harmony, `pass 2 melody note ${i} must carry key/chord-aware harmony`);
     assert.equal(n2.harmony!.midi, resolveProfileHarmony(n2.midi, profile401, barChord, "A6"));
-    if (slotOffset % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0) {
+    if (i % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0) {
       assert.equal(n2.db, ACCENT_DB);
     }
   }
 
-  // Per-bar open-fifth sustained pad: 1 intro bar + 8 bars × 2 passes = 17 pads, low octave (< 60), -18 dB, F bar uses A-E
-  assert.equal(song.padEvents.length, 17);
+  // Per-bar open-fifth sustained pad: 1 intro bar + 4 bars × 2 passes = 9 pads, low octave (< 60), -18 dB, F bar uses A-E
+  assert.equal(song.padEvents.length, 9);
   for (const pad of song.padEvents) {
     assert.equal(pad.db, MUSIC_BOX_SONG_PAD_DB);
     assert.equal(pad.midis.length, 2);
     assert.ok(pad.midis.every(m => m < 60), `pad ${pad.chord} midis ${pad.midis} must be low octave`);
     assert.equal(pad.midis[1] - pad.midis[0], 7, `pad ${pad.chord} must be an open fifth (+7 semitones)`);
-    assert.ok(pad.durationSec >= MUSIC_BOX_EIGHTH_SEC - 1e-6);
+    assert.ok(pad.durationSec >= 8 * MUSIC_BOX_EIGHTH_SEC - 1e-6);
     if (pad.chord === "F") {
       assert.deepEqual([...pad.midis], [...MUSIC_BOX_PAD_VOICING.F]);
       assert.deepEqual(pad.midis.map(m => m % 12), [9, 4], "F bar pad must be A-E (pentatonic only)");
@@ -1984,89 +1978,58 @@ test("M3.5d Chunk 53: fixed 4-quarter-note Bar-1 intro plays strictly once befor
   }
 });
 
-test("M3.5d Chunk 54: real-interval quantization (1..4 eighths + final 2), bar-time chord switching, 32-bar cap, and unequal-duration cursor", () => {
-  const p = LEVEL_MUSIC_PROFILE[401];
-  const e = p.eighthSec;
+test("M3.5e Chunk 56: uniform stage-BPM eighth-note rhythm from Bar 2 onward across 401/402/403 while preserving intro, chords, and ending arpeggio", () => {
+  // Chaotic real landing intervals spanning 0.05 s to 2.4 s must all collapse to exact uniform stage eighthSec
+  const chaoticTimes = [0, 0.05, 0.35, 1.55, 3.2, 3.25, 4.9, 6.8, 9.2, 9.4, 11.1, 13.5, 14.0, 16.2, 17.9, 20.4];
+  for (const id of [401, 402, 403] as const) {
+    const p = LEVEL_MUSIC_PROFILE[id];
+    const e = p.eighthSec;
+    const recorded: MusicBoxRecordedNote[] = chaoticTimes.map((t, i) => ({
+      midi: p.scalePoolA6[i % p.scalePoolA6.length],
+      noteName: "C5",
+      octave: 5,
+      cloudKind: i % 5 === 2 ? "vanish" : "normal",
+      landTimeSec: t,
+      startTimeSec: t,
+      delayMs: 0,
+      heightUnits: i * 40,
+      short: i % 5 === 2,
+      onBeat: false,
+    }));
+    const song = buildMusicBoxSong(recorded, { levelId: id });
+    assert.equal(song.bpm, p.bpm);
+    assert.equal(song.introNoteCount, 4);
+    assert.ok(Math.abs(song.introDurationSec - 8 * e) < 1e-9);
+    assert.equal(song.totalMelodySlots, recorded.length);
+    assert.deepEqual([...song.barChords], [p.chords[0], p.chords[1]], `stage ${id}: 16 notes = 2 bars of 8 notes`);
+    assert.deepEqual([...song.endingChord], [...p.endingChord]);
 
-  // 1. Distinct inter-landing intervals quantize to 1, 2, 3, 4 eighths (clamped [1,4]) and last note = 2
-  const times = [
-    0,
-    0.05 * e,          // very short -> clamped to 1
-    0.05 * e + 1 * e,  // 1 eighth -> 1
-    0.05 * e + 3 * e,  // 2 eighths -> 2
-    0.05 * e + 6 * e,  // 3 eighths -> 3
-    0.05 * e + 10 * e, // 4 eighths -> 4
-    0.05 * e + 19 * e, // 9 eighths -> clamped to 4
-  ];
-  const varied: MusicBoxRecordedNote[] = times.map((t, i) => ({
-    midi: p.scalePoolA6[i % p.scalePoolA6.length],
-    noteName: "C5",
-    octave: 5,
-    cloudKind: "normal",
-    landTimeSec: t,
-    startTimeSec: t,
-    delayMs: 0,
-    heightUnits: i * 40,
-    short: false,
-    onBeat: false,
-  }));
-  const q = quantizeLandingDurations(varied, e);
-  assert.deepEqual([...q], [1, 1, 2, 3, 4, 4, 2]);
+    // Required M3.5e assertion: from Bar 2 onward (Pass 1 & Pass 2), adjacent player notes are strictly stage eighthSec apart
+    const pass1 = song.notes.filter(n => n.pass === 1 && n.sourceIndex !== undefined);
+    const pass2 = song.notes.filter(n => n.pass === 2 && n.sourceIndex !== undefined);
+    assert.equal(pass1.length, recorded.length);
+    assert.equal(pass2.length, recorded.length);
+    assert.ok(Math.abs(pass1[0].timeSec - song.introDurationSec) < 1e-9, `stage ${id}: Pass 1 starts at Bar 2`);
+    for (let i = 0; i < pass1.length; i++) {
+      assert.ok(Math.abs(pass1[i].durationSec - e) < 1e-9);
+      assert.equal(song.pass1Notes[i].durationSlots, 1);
+      assert.equal(song.pass1Notes[i].slotOffset, i);
+      if (i > 0) {
+        assert.ok(
+          Math.abs((pass1[i].timeSec - pass1[i - 1].timeSec) - e) < 1e-9,
+          `stage ${id} Pass 1 note ${i - 1}->${i} spacing must equal eighthSec (${e})`,
+        );
+        assert.ok(
+          Math.abs((pass2[i].timeSec - pass2[i - 1].timeSec) - e) < 1e-9,
+          `stage ${id} Pass 2 note ${i - 1}->${i} spacing must equal eighthSec (${e})`,
+        );
+      }
+    }
 
-  // 2. Harmony/chords/bass/pads switch strictly every 8 eighth slots (bar time), NOT every 8 notes!
-  // 4 half-notes (4 eighths each) = 16 slots = 2 full bars -> 2 chords ["C", "Am"] with ONLY 4 notes!
-  const fourHalfs: MusicBoxRecordedNote[] = [0, 4 * e, 8 * e, 12 * e].map((t, i) => ({
-    midi: [72, 74, 76, 79][i],
-    noteName: "C5",
-    octave: 5,
-    cloudKind: "normal",
-    landTimeSec: t,
-    startTimeSec: t,
-    delayMs: 0,
-    heightUnits: i * 50,
-    short: false,
-    onBeat: false,
-  }));
-  const halfSong = buildMusicBoxSong(fourHalfs, { levelId: 401 });
-  assert.deepEqual(halfSong.pass1Notes.map(n => n.durationSlots), [4, 4, 4, 2]);
-  assert.equal(halfSong.totalMelodySlots, 14);
-  assert.deepEqual([...halfSong.barChords], ["C", "Am"], "4 long notes spanning 14 slots must switch chords at slot 8 (bar 2)");
-  // Note 2 starts at slot 8 (bar 2 downbeat) -> gets +3 dB accent even though it is only the 3rd note!
-  assert.equal(halfSong.notes[4 + 2].db, ACCENT_DB);
-  assert.equal(halfSong.notes[4 + 1].db, 0);
-  // Bar 0 beat-3 fifth plays at slot 4 (even while note 0 is a half note)
-  const pass1Bass = halfSong.bassEvents!.filter(b => b.pass === 1 && b.timeSec >= halfSong.introDurationSec - 1e-9);
-  assert.equal(pass1Bass.length, 4); // bar 0 root@0, fifth@4; bar 1 root@8, fifth@12
-  assert.ok(Math.abs(pass1Bass[2].timeSec - (halfSong.introDurationSec + 8 * e)) < 1e-9);
-  assert.equal(pass1Bass[2].chord, "Am");
-
-  // 3. Single-pass 32-bar (256 eighth-slot) ceiling truncates oldest notes from the front
-  const longSeq: MusicBoxRecordedNote[] = Array.from({ length: 90 }, (_, i) => ({
-    midi: 72,
-    noteName: "C5",
-    octave: 5,
-    cloudKind: "normal",
-    landTimeSec: i * 4 * e, // 4 eighths each -> 89*4 + 2 = 358 slots > 256
-    startTimeSec: i * 4 * e,
-    delayMs: 0,
-    heightUnits: i * 10,
-    short: false,
-    onBeat: false,
-  }));
-  const cappedBars = buildMusicBoxSong(longSeq, { levelId: 401 });
-  assert.equal(cappedBars.truncated, true);
-  assert.ok(cappedBars.totalMelodySlots <= MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS);
-  assert.ok(cappedBars.barChords.length <= MUSIC_BOX_SONG_MAX_BARS_PER_PASS);
-  assert.equal(cappedBars.melodyNoteCount, 64); // 63*4 + 2 = 254 <= 256 slots (64th from front would be 258 > 256)
-
-  // 4. Cursor & n/N stay on long note for its entire quantized duration (not 1 eighth!)
-  const midFirstHalf = halfSong.introDurationSec + 3.5 * e; // 3.5 eighths into note 0 (which lasts 4 eighths)
-  const cMid0 = resolveMusicBoxPlaybackCursor(halfSong, midFirstHalf, false);
-  assert.equal(cMid0.pass, 1);
-  assert.equal(cMid0.activeIndex, 0, "cursor must remain on 4-eighth note 0 at 3.5 eighths");
-  assert.equal(cMid0.playedCount, 1);
-  const startNote1 = halfSong.introDurationSec + 4.1 * e;
-  const cNote1 = resolveMusicBoxPlaybackCursor(halfSong, startNote1, false);
-  assert.equal(cNote1.activeIndex, 1);
-  assert.equal(cNote1.playedCount, 2);
+    // Cursor maps uniform eighth-note grid cleanly in both passes
+    const c5 = resolveMusicBoxPlaybackCursor(song, song.introDurationSec + 5.2 * e, false);
+    assert.equal(c5.pass, 1);
+    assert.equal(c5.activeIndex, 5);
+    assert.equal(c5.playedCount, 6);
+  }
 });

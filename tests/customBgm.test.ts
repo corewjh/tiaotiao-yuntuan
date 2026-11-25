@@ -790,31 +790,42 @@ test("M3.5d Chunk 55: 3-stage musical identity, C4-A6 pentatonic invariant, degr
     }
   }
 
-  // 4. Quantization produces all 4 durations (1, 2, 3, 4) and chords switch strictly every 8 eighths
-  const e401 = LEVEL_MUSIC_PROFILE[401].eighthSec;
-  const qCheck = quantizeLandingDurations([
-    { midi: 72, noteName: "C5", octave: 5, cloudKind: "normal", landTimeSec: 0, startTimeSec: 0, delayMs: 0, heightUnits: 0, short: false },
-    { midi: 74, noteName: "D5", octave: 5, cloudKind: "normal", landTimeSec: 1 * e401, startTimeSec: 1 * e401, delayMs: 0, heightUnits: 10, short: false },
-    { midi: 76, noteName: "E5", octave: 5, cloudKind: "normal", landTimeSec: 3 * e401, startTimeSec: 3 * e401, delayMs: 0, heightUnits: 20, short: false },
-    { midi: 79, noteName: "G5", octave: 5, cloudKind: "normal", landTimeSec: 6 * e401, startTimeSec: 6 * e401, delayMs: 0, heightUnits: 30, short: false },
-    { midi: 81, noteName: "A5", octave: 5, cloudKind: "normal", landTimeSec: 10 * e401, startTimeSec: 10 * e401, delayMs: 0, heightUnits: 40, short: false },
-  ], e401);
-  assert.deepEqual([...qCheck], [1, 2, 3, 4, 2]);
+  // 4. M3.5e Chunk 56: from Bar 2 onward, adjacent player notes across 401/402/403 are strictly stage eighthSec apart
+  for (const id of [401, 402, 403] as const) {
+    const p = LEVEL_MUSIC_PROFILE[id];
+    const s = songs[id];
+    const p1 = s.notes.filter(n => n.pass === 1 && n.sourceIndex !== undefined);
+    assert.ok(Math.abs(p1[0].timeSec - s.introDurationSec) < 1e-9);
+    for (let i = 1; i < p1.length; i++) {
+      assert.ok(
+        Math.abs((p1[i].timeSec - p1[i - 1].timeSec) - p.eighthSec) < 1e-9,
+        `stage ${id}: adjacent notes ${i - 1}->${i} must be spaced by stage eighthSec (${p.eighthSec})`,
+      );
+    }
+  }
 
-  // 5. customBgm v2 round-trip (4-tuples [midi, kind, onBeat, dur] <= 2 KB) preserves stage profile & rhythm
+  // 5. customBgm v2 round-trip (<= 2 KB) preserves stage profile & ignores any stored v2 durations (always 1 eighth)
   for (const id of [401, 402, 403] as const) {
     const p = LEVEL_MUSIC_PROFILE[id];
     const run = makeStageRun(id);
     const saved = serializeCustomBgm(run, id, 1700000100000 + id);
     assert.equal(saved.levelId, id);
     assert.ok(JSON.stringify({ enabled: true, ...saved }).length <= CUSTOM_BGM_MAX_BYTES);
-    assert.ok(saved.notes.every(tuple => tuple.length === 4 && tuple[3] >= 1 && tuple[3] <= 4));
+    assert.ok(saved.notes.every(tuple => tuple.length === 4 && tuple[3] === 1));
+
+    // Also verify pre-existing v2 saves with varied durations (1..4) are ignored on rebuild -> uniform 1 eighth!
+    const v2WithVariedDur: CustomBgmRecord = {
+      enabled: true,
+      levelId: id,
+      savedAt: 1700000200000 + id,
+      notes: saved.notes.map((t, i) => [t[0], t[1], t[2], ((i % 4) + 1) as 1 | 2 | 3 | 4] as const),
+    };
 
     const env = createFakeWebAudioHost();
     const player = new CloudMusicPlayer(env.host, { sampleDir: SAMPLE_DIR, isMusicEnabled: () => true });
     await player.preload();
     const ctrl = new CustomBgmController(player);
-    ctrl.sync({ active: true, record: { enabled: true, ...saved } });
+    ctrl.sync({ active: true, record: v2WithVariedDur });
 
     const rebuilt = ctrl.builtSong!;
     assert.ok(rebuilt);
@@ -822,10 +833,9 @@ test("M3.5d Chunk 55: 3-stage musical identity, C4-A6 pentatonic invariant, degr
     assert.deepEqual(rebuilt.notes.slice(0, 4).map(n => n.midi), [...p.introMotif]);
     assert.deepEqual([...rebuilt.endingChord], [...p.endingChord]);
     assert.equal(rebuilt.barChords[0], p.chords[0]);
-    assert.deepEqual(
-      rebuilt.pass1Notes.map(n => n.durationSlots),
-      saved.notes.map(t => t[3]),
-      `stage ${id} customBgm v2 must preserve quantized durations`,
+    assert.ok(
+      rebuilt.pass1Notes.every((n, i) => n.durationSlots === 1 && n.slotOffset === i),
+      `stage ${id} customBgm v2 must ignore stored duration and rebuild at uniform 1 eighth`,
     );
     const expectedBarSec = MUSIC_BOX_SONG_SLOTS_PER_BAR * p.eighthSec;
     assert.ok(Math.abs(ctrl.snapshot().loopTotalSec - (rebuilt.totalSec + CUSTOM_BGM_LOOP_GAP_BARS * expectedBarSec)) < 1e-6);

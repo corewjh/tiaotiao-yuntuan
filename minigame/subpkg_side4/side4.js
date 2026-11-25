@@ -1825,30 +1825,9 @@ function buildMusicBoxSong(recorded, options = {}) {
   const octaveCap = (_c = options.octaveCap) != null ? _c : "A6";
   const eighthSec = profile.eighthSec;
   const sourceNoteCount = recorded.length;
-  let truncated = sourceNoteCount > MUSIC_BOX_SONG_MAX_NOTES;
-  let slice = truncated ? recorded.slice(sourceNoteCount - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
-  let durations = quantizeLandingDurations(slice, eighthSec);
-  if (slice.length > 0) {
-    let sumSlots = 0;
-    let keepStart = slice.length;
-    for (let i = slice.length - 1; i >= 0; i--) {
-      const nextSum = sumSlots + durations[i];
-      if (keepStart < slice.length && nextSum > MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS) break;
-      sumSlots = nextSum;
-      keepStart = i;
-    }
-    if (keepStart > 0) {
-      slice = slice.slice(keepStart);
-      durations = durations.slice(keepStart);
-      truncated = true;
-    }
-  }
-  const slotOffsets = [];
-  let totalMelodySlots = 0;
-  for (let i = 0; i < slice.length; i++) {
-    slotOffsets.push(totalMelodySlots);
-    totalMelodySlots += durations[i];
-  }
+  const truncated = sourceNoteCount > MUSIC_BOX_SONG_MAX_NOTES;
+  const slice = truncated ? recorded.slice(sourceNoteCount - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
+  const totalMelodySlots = slice.length;
   const passCount = slice.length > 0 ? 2 : 0;
   const introDurationSec = slice.length > 0 ? MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec : 0;
   const introNoteCount = slice.length > 0 ? profile.introMotif.length : 0;
@@ -1953,9 +1932,9 @@ function buildMusicBoxSong(recorded, options = {}) {
     }
     for (let i = 0; i < slice.length; i++) {
       const rec = slice[i];
-      const slotOffset = slotOffsets[i];
-      const durationSlots = durations[i];
-      const durationSec = durationSlots * eighthSec;
+      const slotOffset = i;
+      const durationSlots = 1;
+      const durationSec = eighthSec;
       const barIndex = Math.floor(slotOffset / MUSIC_BOX_SONG_SLOTS_PER_BAR);
       const slotInBar = slotOffset % MUSIC_BOX_SONG_SLOTS_PER_BAR;
       const chordName = profile.chords[barIndex % profile.chords.length];
@@ -2061,28 +2040,12 @@ function decodeCloudKind(code) {
   return code === 1 ? "vanish" : code === 2 ? "spring" : "normal";
 }
 function serializeCustomBgm(recorded, levelId, savedAt = Date.now(), maxBytes = CUSTOM_BGM_MAX_BYTES) {
-  const profile = getLevelMusicProfile(levelId);
-  let slice = recorded.length > MUSIC_BOX_SONG_MAX_NOTES ? recorded.slice(recorded.length - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
-  let durations = quantizeLandingDurations(slice, profile.eighthSec);
-  if (slice.length > 0) {
-    let sumSlots = 0;
-    let keepStart = slice.length;
-    for (let i = slice.length - 1; i >= 0; i--) {
-      const nextSum = sumSlots + durations[i];
-      if (keepStart < slice.length && nextSum > MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS) break;
-      sumSlots = nextSum;
-      keepStart = i;
-    }
-    if (keepStart > 0) {
-      slice = slice.slice(keepStart);
-      durations = durations.slice(keepStart);
-    }
-  }
-  const tuples = slice.map((rec, i) => [
+  const slice = recorded.length > MUSIC_BOX_SONG_MAX_NOTES ? recorded.slice(recorded.length - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
+  const tuples = slice.map((rec) => [
     Math.round(rec.midi),
     encodeCloudKind(rec.cloudKind),
     rec.onBeat ? 1 : 0,
-    durations[i]
+    1
   ]);
   while (tuples.length > 1 && JSON.stringify({ enabled: true, levelId, savedAt, notes: tuples }).length > maxBytes) {
     tuples.shift();
@@ -2092,17 +2055,14 @@ function serializeCustomBgm(recorded, levelId, savedAt = Date.now(), maxBytes = 
 function deserializeCustomBgmNotes(tuples, levelId) {
   const profile = getLevelMusicProfile(levelId);
   const out = [];
-  let slotOffset = 0;
   for (let i = 0; i < tuples.length; i++) {
     const entry = tuples[i];
     if (!Array.isArray(entry) || typeof entry[0] !== "number" || !Number.isFinite(entry[0])) continue;
     const midi = Math.round(entry[0]);
     const cloudKind = decodeCloudKind(entry[1]);
     const onBeat = entry[2] === 1;
-    const rawDur = entry.length >= 4 && typeof entry[3] === "number" && Number.isFinite(entry[3]) ? entry[3] : 1;
-    const durationSlots = clampMusicBoxDurationSlots(rawDur);
     const desc = describeMusicBoxPitch(midi);
-    const tSec = slotOffset * profile.eighthSec;
+    const tSec = out.length * profile.eighthSec;
     out.push({
       midi,
       noteName: desc.noteName,
@@ -2114,9 +2074,8 @@ function deserializeCustomBgmNotes(tuples, levelId) {
       heightUnits: 0,
       short: cloudKind === "vanish",
       onBeat,
-      durationSlots
+      durationSlots: 1
     });
-    slotOffset += durationSlots;
   }
   return out;
 }
@@ -2730,20 +2689,18 @@ var MusicBoxClearUi = class {
     ctx.beginPath();
     ctx.rect(strip.x + 3, strip.y + 3, strip.w - 6, strip.h - 6);
     ctx.clip();
-    const slotStep = strip.w / (MUSIC_BOX_CLEAR_UI.visibleBarsPerScreen * 1.5);
-    const barGap = 8;
+    const barStep = strip.w / MUSIC_BOX_CLEAR_UI.visibleBarsPerScreen;
+    const baseBarW = 40;
     const anchorX = strip.x + strip.w * (2 / 3);
     const baselineY = strip.y + strip.h - 24;
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      const baseW = Math.max(26, item.durationSlots * slotStep - barGap);
-      const barLeft = anchorX + (item.slotOffset - cursor.continuousSlot) * slotStep;
-      const cx = barLeft + baseW / 2;
-      if (barLeft + baseW < strip.x - slotStep || barLeft > strip.x + strip.w + slotStep) continue;
+      const cx = anchorX + (i - cursor.continuousIndex) * barStep;
+      if (cx < strip.x - barStep || cx > strip.x + strip.w + barStep) continue;
       const isActive = !cursor.inIntro && i === cursor.activeIndex;
       const isPlayed = !cursor.inIntro && (cursor.inGap || cursor.inEnding || cursor.activeIndex >= 0 && i < cursor.activeIndex);
-      const scale = isActive ? 1.05 : 1;
-      const w = baseW * scale;
+      const scale = isActive ? 1.07 : 1;
+      const w = baseBarW * scale;
       const h = Math.min(MUSIC_BOX_CLEAR_UI.pitchBarMaxH + 4, pitchBarHeightPx(item.midi) * scale);
       const x = cx - w / 2;
       const y = baselineY - h;
