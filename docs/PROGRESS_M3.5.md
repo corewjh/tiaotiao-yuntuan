@@ -135,3 +135,8 @@
 - **测试**：按授权改写 `tests/soundSettings.test.ts`、`tests/diagnostics.test.ts`、`tests/globalPolishB9.test.ts`、`tests/side4Skeleton.test.ts`，覆盖三行零重叠布局、「进入云之歌」跳页与提示、无 BGM 点 BGM 弹提示且不改存档、有 BGM 正常切换、正式版仅显示「音效」与二态气泡图标。
 - **验证**：`npm test`（611/611）、`npm run typecheck`、`npm run build`、`npm run size` 全过。
   - 主包：`2,667,815 B`（`minigame/game.js`: `659,217 B` → **`658,102 B`**，块 48 主包净减少 **`-1,115 B`**，M3.5 + M3.5b 累计新增 **`6,572 B / 8,192 B`**，余量 `1,620 B`）。
+
+## 块 49：M3.5b 文档与 PR 同步（已完成）
+- 同步 `docs/GAME_RULES.md` §18、`docs/AUDIO.md` §5、`docs/ASSETS.md` §4.15 与本进度记录，更新 Draft PR #39（保持 draft）。
+- **M3.5 + M3.5b 最终主包累计新增**：`658,102 - 651,530 =` **`6,572 B / 8,192 B`**（余量 `1,620 B`）；主包总大小 `2,667,815 B`（2.54 MiB）；`subpkg_side4` `242,131 B`。
+- **最终验证**：`npm run build`、`npm run typecheck`、`npm test`（611/611）、`npm run size` 全绿。
