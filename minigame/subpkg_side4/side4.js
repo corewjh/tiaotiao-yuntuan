@@ -2822,7 +2822,7 @@ var POPUP_RISE_PX = 44;
 function stripCloudSfx(sounds) {
   for (let i = sounds.length - 1; i >= 0; i--) {
     const s = sounds[i];
-    if (s === "jump" || s === "spring" || s === "double_jump" || s === "vanish") {
+    if (s === "jump" || s === "spring" || s === "double_jump" || s === "vanish" || s === "medal") {
       sounds.splice(i, 1);
     }
   }
@@ -2855,6 +2855,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);
   };
   syncObjectMap(world);
+  world.extraLifeAwarded = true;
   player.setRecorder(null);
   const settings = sessionSettings;
   const panel = new MusicBoxDebugPanel(showDevTools);
@@ -3184,6 +3185,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     },
     onReset(w) {
       syncObjectMap(w);
+      w.extraLifeAwarded = true;
       popups.length = 0;
       snapAnchorSec = null;
       lastCloudObj = null;

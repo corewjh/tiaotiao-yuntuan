@@ -140,3 +140,15 @@
 - 同步 `docs/GAME_RULES.md` §18、`docs/AUDIO.md` §5、`docs/ASSETS.md` §4.15 与本进度记录，更新 Draft PR #39（保持 draft）。
 - **M3.5 + M3.5b 最终主包累计新增**：`658,102 - 651,530 =` **`6,572 B / 8,192 B`**（余量 `1,620 B`）；主包总大小 `2,667,815 B`（2.54 MiB）；`subpkg_side4` `242,131 B`。
 - **最终验证**：`npm run build`、`npm run typecheck`、`npm test`（611/611）、`npm run size` 全绿。
+
+---
+
+# M3.5c 云之歌：吃星星无拾取音、不加命（基于 `origin/main` `515db84`）
+
+## 块 50：云之歌吃星静音与取消 50 星加命（已完成）
+- **仅改 `subpkg_side4`（主包 `+0 B`）**：
+  - `minigame/src/side4/musicBoxPlay.ts` 的 `stripCloudSfx()` 追加剔除 `"medal"`，云之歌吃星无拾取音，星星外观、判定、计数、结算、钱包与王冠规则完全不变。
+  - 在 `createMusicBoxPlayMod()` 初始化与 `onReset()` 中将 `world.extraLifeAwarded = true`，使「集满 50 颗加一命」在云之歌不生效（不加命、无 `extra_life` 音效与闪光），不改动 `core/` 与 `constants.ts`。
+- **测试**：在 `tests/side4MusicBox.test.ts` 新增块 50 断言（云之歌吃星无 `medal`、满 50 颗 `lives` 不变且无 `extra_life` / 闪光、`onReset` 后仍保持、主线吃星与加命不变）。
+- **文档**：同步 `docs/GAME_RULES.md` §18 与本节。
+- **验证**：`npm test`（612/612）、`npm run typecheck`、`npm run build`、`npm run size` 全过；主包 `minigame/game.js = 658,102 B`（`+0 B`）。

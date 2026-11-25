@@ -48,11 +48,11 @@ export interface SolfegePopup {
   age: number;
 }
 
-/** M3.5b Chunk 47: Cloud Song strips main cloud/jump SFX so clouds emit only musical notes (keeps medal/hurt/clear/etc.). TODO(verify) */
+/** M3.5b Chunk 47 + M3.5c Chunk 50: Cloud Song strips main cloud/jump/medal SFX so clouds emit only musical notes (keeps hurt/clear/etc.). TODO(verify) */
 function stripCloudSfx(sounds: WorldSound[]) {
   for (let i = sounds.length - 1; i >= 0; i--) {
     const s = sounds[i];
-    if (s === "jump" || s === "spring" || s === "double_jump" || s === "vanish") {
+    if (s === "jump" || s === "spring" || s === "double_jump" || s === "vanish" || s === "medal") {
       sounds.splice(i, 1);
     }
   }
@@ -165,6 +165,8 @@ export function createMusicBoxPlayMod(
     for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);
   };
   syncObjectMap(world);
+  // M3.5c Chunk 50: disable 50-star extra life (no extra life, no extra_life SFX, no flash) in Cloud Song without editing core/constants.
+  world.extraLifeAwarded = true;
 
   player.setRecorder(null);
 
@@ -548,6 +550,7 @@ export function createMusicBoxPlayMod(
 
     onReset(w: World) {
       syncObjectMap(w);
+      w.extraLifeAwarded = true;
       popups.length = 0;
       snapAnchorSec = null;
       lastCloudObj = null;

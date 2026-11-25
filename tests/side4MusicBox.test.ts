@@ -1644,7 +1644,7 @@ test("M3.5b Chunk 47: Cloud Song strips jump/spring/double_jump/vanish SFX while
 
   cloudWorld.sounds.push("medal", "hurt", "clear", "jump", "spring", "double_jump", "vanish");
   cloudWorld.sideMod.stepAfter!(cloudWorld);
-  assert.deepEqual(cloudWorld.sounds, ["medal", "hurt", "clear"]);
+  assert.deepEqual(cloudWorld.sounds, ["hurt", "clear"]);
 
   // 5) Mainline world (no side4 mod) keeps jump/spring SFX completely unchanged
   const mainWorld = createWorld(rows);
@@ -1744,5 +1744,63 @@ test("M3.5b Chunk 47b: landing on normal/vanish/spring clouds spawns matching so
 
   // Keep world stepping sanity
   stepWorld(world, NO_INPUT);
+  player.dispose();
+});
+
+test("M3.5c Chunk 50: Cloud Song strips medal SFX and disables 50-star extra life (including after reset); mainline & side 1-3 unchanged", async () => {
+  const { stepWorld } = await import("../minigame/src/core/world.ts");
+  const { NO_INPUT } = await import("../minigame/src/core/types.ts");
+  const { EXTRA_LIFE_MEDALS } = await import("../minigame/src/core/constants.ts");
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  const rows = [
+    [52, 240, OBJECT.platform, -1],
+    [60, 224, OBJECT.medal, 0],
+    [60, 210, OBJECT.medal, 0],
+    [52, 60, OBJECT.platform, -5],
+  ];
+
+  // 1) Cloud Song: collecting star strips "medal" SFX, still counts star; reaching 50 stars does NOT add life or emit extra_life
+  const cloudWorld = createWorld(rows);
+  const lv: SideLevel = { id: 401, stage: 1, kind: "climb", rows };
+  const mod = createMusicBoxPlayMod(cloudWorld, lv, player, () => true, false, fake.host);
+  cloudWorld.sideMod = mod;
+  assert.equal(cloudWorld.extraLifeAwarded, true);
+
+  cloudWorld.medals = EXTRA_LIFE_MEDALS - 1;
+  const livesBefore = cloudWorld.lives;
+  cloudWorld.player.x = 60;
+  cloudWorld.player.y = 224;
+  cloudWorld.player.py = 228;
+  cloudWorld.player.vy = -2;
+  cloudWorld.player.state = "rise";
+  stepWorld(cloudWorld, NO_INPUT);
+  assert.equal(cloudWorld.medals, EXTRA_LIFE_MEDALS, "star count must still increment normally");
+  assert.equal(cloudWorld.sounds.includes("medal"), false, "Cloud Song must strip medal SFX");
+  assert.equal(cloudWorld.sounds.includes("extra_life"), false, "Cloud Song must not emit extra_life SFX at 50 stars");
+  assert.equal(cloudWorld.lives, livesBefore, "Cloud Song must not award extra life at 50 stars");
+  assert.equal(cloudWorld.extraLifeFlash, 0, "Cloud Song must not trigger extra-life flash");
+
+  // After onReset (simulating loseLife resetting extraLifeAwarded), Cloud Song must re-arm extraLifeAwarded = true
+  cloudWorld.extraLifeAwarded = false;
+  mod.onReset!(cloudWorld);
+  assert.equal(cloudWorld.extraLifeAwarded, true, "onReset must keep extraLifeAwarded = true in Cloud Song");
+
+  // 2) Mainline (and Side 1-3 without side4 mod) still emit medal SFX and award extra life + extra_life SFX at 50 stars
+  const mainWorld = createWorld(rows);
+  mainWorld.medals = EXTRA_LIFE_MEDALS - 1;
+  const mainLivesBefore = mainWorld.lives;
+  mainWorld.player.x = 60;
+  mainWorld.player.y = 224;
+  mainWorld.player.py = 228;
+  mainWorld.player.vy = -2;
+  mainWorld.player.state = "rise";
+  stepWorld(mainWorld, NO_INPUT);
+  assert.equal(mainWorld.medals, EXTRA_LIFE_MEDALS);
+  assert.equal(mainWorld.sounds.includes("medal"), true, "mainline must keep medal SFX");
+  assert.equal(mainWorld.sounds.includes("extra_life"), true, "mainline must keep extra_life SFX at 50 stars");
+  assert.equal(mainWorld.lives, mainLivesBefore + 1, "mainline must keep 50-star extra life");
   player.dispose();
 });
