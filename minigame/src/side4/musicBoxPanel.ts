@@ -2,8 +2,8 @@
 // Lives exclusively in subpkg_side4; hidden & non-interactive whenever showDevTools is false (release build).
 // All switch state stays strictly in memory (never written to storage). Layout values: TODO(verify).
 import type {
-  MusicBoxBgmMode, MusicBoxCloudKind, MusicBoxPitchMode, MusicBoxRecordedNote, MusicBoxSettings,
-  MusicBoxSnapMode, PlayDropCounts,
+  MusicBoxBgmMode, MusicBoxCloudKind, MusicBoxIvBassMode, MusicBoxOctaveCap, MusicBoxPitchMode,
+  MusicBoxRecordedNote, MusicBoxSettings, MusicBoxSnapMode, PlayDropCounts,
 } from "../music/index.ts";
 
 export interface PanelRect {
@@ -15,6 +15,7 @@ export interface PanelRect {
 
 export interface MusicBoxPanelStats {
   readonly totalNotes: number;
+  readonly onBeatCount: number;
   readonly springCount: number;
   readonly vanishCount: number;
   readonly maxSameCloudStreak: number;
@@ -22,10 +23,12 @@ export interface MusicBoxPanelStats {
 
 export interface MusicBoxPanelHandlers {
   setPitchMode(mode: MusicBoxPitchMode): void;
+  setOctaveCap(cap: MusicBoxOctaveCap): void;
   setSnapMode(mode: MusicBoxSnapMode): void;
   setBgmMode(mode: MusicBoxBgmMode): void;
   setDroneEnabled(enabled: boolean): void;
   setEchoEnabled(enabled: boolean): void;
+  setIvBassMode(mode: MusicBoxIvBassMode): void;
 }
 
 export interface MusicBoxDebugSnapshot {
@@ -41,18 +44,18 @@ export interface MusicBoxDebugSnapshot {
 /** Positioned upper-left below the pause bubble (y=120) to stay clear of pause, HUD, capsule, and thumb play zone. TODO(verify) */
 export const DEBUG_PANEL_UI = {
   toggleBtn: { x: 16, y: 120, w: 128, h: 44 } as PanelRect,
-  panelBox: { x: 16, y: 120, w: 356, h: 520 } as PanelRect,
+  panelBox: { x: 16, y: 120, w: 368, h: 590 } as PanelRect,
   rowStartY: 174,
-  rowStepY: 36,
-  rowHeight: 28,
+  rowStepY: 34,
+  rowHeight: 27,
   optStartX: 98,
-  optAreaW: 262,
-  optGap: 6,
-  statsY: 364,
-  dropsY: 388,
-  logHeaderY: 416,
-  logStartY: 442,
-  logRowH: 23,
+  optAreaW: 274,
+  optGap: 5,
+  statsY: 424,
+  dropsY: 448,
+  logHeaderY: 474,
+  logStartY: 498,
+  logRowH: 22,
 } as const;
 
 interface SwitchRowDef {
@@ -68,6 +71,7 @@ const SWITCH_ROWS: readonly SwitchRowDef[] = [
   {
     label: "音高",
     options: [
+      { text: "M Muse", active: s => s.pitchMode === "M", apply: h => h.setPitchMode("M") },
       { text: "A 高度+横", active: s => s.pitchMode === "A", apply: h => h.setPitchMode("A") },
       { text: "B 高度", active: s => s.pitchMode === "B", apply: h => h.setPitchMode("B") },
       { text: "C 颜色", active: s => s.pitchMode === "C", apply: h => h.setPitchMode("C") },
@@ -93,7 +97,7 @@ const SWITCH_ROWS: readonly SwitchRowDef[] = [
     label: "垫底",
     options: [
       { text: "关", active: s => !s.droneEnabled, apply: h => h.setDroneEnabled(false) },
-      { text: "开 C3-G3", active: s => s.droneEnabled, apply: h => h.setDroneEnabled(true) },
+      { text: "开 C3", active: s => s.droneEnabled, apply: h => h.setDroneEnabled(true) },
     ],
   },
   {
@@ -101,6 +105,20 @@ const SWITCH_ROWS: readonly SwitchRowDef[] = [
     options: [
       { text: "关", active: s => !s.echoEnabled, apply: h => h.setEchoEnabled(false) },
       { text: "开 Delay", active: s => s.echoEnabled, apply: h => h.setEchoEnabled(true) },
+    ],
+  },
+  {
+    label: "八度顶",
+    options: [
+      { text: "A6(6组)", active: s => s.octaveCap === "A6", apply: h => h.setOctaveCap("A6") },
+      { text: "C6封顶", active: s => s.octaveCap === "C6", apply: h => h.setOctaveCap("C6") },
+    ],
+  },
+  {
+    label: "IV低音",
+    options: [
+      { text: "F(原案)", active: s => s.ivBassMode === "F", apply: h => h.setIvBassMode("F") },
+      { text: "改弹A", active: s => s.ivBassMode === "A", apply: h => h.setIvBassMode("A") },
     ],
   },
 ];

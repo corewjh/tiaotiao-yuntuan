@@ -1,23 +1,28 @@
-// M3.4f Chunk 28: Level 403 "音乐盒" feasibility demo controller.
-// Realtime C-major pentatonic C4–C6 playback, 3 pitch modes (A/B/C), optional 116 BPM snap (off/32nd/16th),
-// 3 cloud signatures (normal / short vanish + click / 4-note spring arpeggio), same-cloud anti-noise,
-// and in-memory debug switches (BGM original/-12dB/mute, C3-G3 drone pad, dotted-8th DelayNode echo).
+// M3.4f / M3.4g Chunk 33: Level 403 "音乐盒" Muse-aligned realtime controller.
+// Default Muse Mode M (fixed per-cloud pentatonic color/degree, 3-segment octaves 4/5/6 up to A6),
+// 116 BPM 16th-note snap, dotted-8th DelayNode + multi-tap reverb, C3 tonic drone (-18 dB),
+// per-layer C3 root pluck (-15 dB short), <= 40 ms on-beat reward (+3 dB + upper pentatonic 3rd -6 dB),
+// vanish short+click, spring 4-note arpeggio tracking bounce height, same-cloud anti-noise, and muted BGM default.
 import { MARKER, OBJECT, VIEW } from "../core/constants.ts";
 import type { StageObject, World, WorldMod } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
 import {
-  buildMusicBoxSong, colorForMusicBoxRow, computeMusicBoxSnap, createDefaultMusicBoxSettings,
-  createPlayDropCounts, dbToGain, describeMusicBoxPitch, drawReplayOverlay, MUSIC_BOX_BGM_ATTEN_DB,
+  ACCENT_DB, assignMuseCloudDegrees, buildMusicBoxSong, colorForMusicBoxRow, computeMusicBoxSnap,
+  createDefaultMusicBoxSettings, createPlayDropCounts, dbToGain, describeMusicBoxPitch,
+  drawReplayOverlay, isMusicBoxOnBeat, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_BGM_ATTEN_DB,
   MUSIC_BOX_BGM_BASE_VOL, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC, MUSIC_BOX_DELAY_WET_DB,
-  MUSIC_BOX_DRONE_DB, MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_VANISH_DB,
-  MUSIC_BOX_VANISH_DURATION_SEC, MUSIC_BOX_VANISH_FADE_SEC, NEUTRAL_CLOUD_COLOR, recordPlayDrop,
-  replaceLandingJump, replayActionAt, ReplayScheduler, resolveMusicBoxPitch, resolveMusicBoxRepeat,
-  resolveSpringArpeggio,
+  MUSIC_BOX_DRONE_DB, MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_LAYER_ROOT_DB,
+  MUSIC_BOX_LAYER_ROOT_DURATION_SEC, MUSIC_BOX_LAYER_ROOT_MIDI, MUSIC_BOX_SPRING_JUMP_HEIGHT,
+  MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB,
+  MUSIC_BOX_VANISH_DURATION_SEC, MUSIC_BOX_VANISH_FADE_SEC, MUSIC_BOX_VANISH_ONBEAT_FADE_SEC,
+  museColorForDegree, NEUTRAL_CLOUD_COLOR, recordPlayDrop, replaceLandingJump, replayActionAt,
+  ReplayScheduler, resolveMusicBoxPitch, resolveMusicBoxProgress, resolveMusicBoxRepeat,
+  resolveMusicBoxSegment, resolvePentatonicThird, resolveSpringArpeggio,
 } from "../music/index.ts";
 import type {
   BuiltMusicBoxSong, CloudMusicPlayer, InnerAudioLike, MusicBoxBgmMode, MusicBoxCloudKind,
-  MusicBoxPitchMode, MusicBoxRecordedNote, MusicBoxSettings, MusicBoxSnapMode, MusicHost,
-  PlayDropCounts, PlayNoteOptions, ReplayPanelArt,
+  MusicBoxIvBassMode, MusicBoxOctaveCap, MusicBoxPitchMode, MusicBoxRecordedNote, MusicBoxSettings,
+  MusicBoxSnapMode, MusicHost, PlayDropCounts, PlayNoteOptions, ReplayPanelArt,
 } from "../music/index.ts";
 import { extractLevelVerticalBounds } from "./ladderPlay.ts";
 import { MusicBoxDebugPanel } from "./musicBoxPanel.ts";
@@ -40,6 +45,7 @@ export interface MusicBoxLevelMeta {
 
 export interface MusicBoxStats {
   totalNotes: number;
+  onBeatCount: number;
   springCount: number;
   vanishCount: number;
   maxSameCloudStreak: number;
@@ -63,6 +69,7 @@ export interface MusicBoxPlayController extends WorldMod {
   readonly settings: MusicBoxSettings;
   readonly panel: MusicBoxDebugPanel;
   readonly scheduler: ReplayScheduler;
+  readonly cloudDegrees: ReadonlyMap<number, number>;
   readonly recordedNotes: readonly MusicBoxRecordedNote[];
   readonly recentNotes: readonly MusicBoxRecordedNote[];
   readonly stats: Readonly<MusicBoxStats>;
@@ -71,10 +78,12 @@ export interface MusicBoxPlayController extends WorldMod {
   getBuiltSong(): BuiltMusicBoxSong | null;
   getDebugPanelSnapshot(): MusicBoxDebugSnapshot;
   setPitchMode(mode: MusicBoxPitchMode): void;
+  setOctaveCap(cap: MusicBoxOctaveCap): void;
   setSnapMode(mode: MusicBoxSnapMode): void;
   setBgmMode(mode: MusicBoxBgmMode): void;
   setDroneEnabled(enabled: boolean): void;
   setEchoEnabled(enabled: boolean): void;
+  setIvBassMode(mode: MusicBoxIvBassMode): void;
   disposeBgm(): void;
 }
 
@@ -97,6 +106,7 @@ export function createMusicBoxPlayMod(
   const fallbackBounds = extractLevelVerticalBounds(level.rows);
   const startY = meta.startY ?? fallbackBounds.startY;
   const goalY = meta.goalY ?? fallbackBounds.goalY;
+  const cloudDegrees = assignMuseCloudDegrees(level.rows);
 
   const objectToRowIndex = new WeakMap<StageObject, number>();
   const syncObjectMap = (w: World) => {
@@ -106,7 +116,6 @@ export function createMusicBoxPlayMod(
 
   player.setRecorder(null);
 
-  // Local settings instance backed by in-memory session state
   const settings: MusicBoxSettings = sessionSettings;
   const panel = new MusicBoxDebugPanel(showDevTools);
   const scheduler = new ReplayScheduler(player);
@@ -115,6 +124,7 @@ export function createMusicBoxPlayMod(
   const checkpointLengths = new Map<number, number>();
   const stats: MusicBoxStats = {
     totalNotes: 0,
+    onBeatCount: 0,
     springCount: 0,
     vanishCount: 0,
     maxSameCloudStreak: 0,
@@ -132,6 +142,7 @@ export function createMusicBoxPlayMod(
   let snapAnchorSec: number | null = null;
   let lastCloudObj: StageObject | null = null;
   let sameCloudStreak = 0;
+  let highestLandedY = Infinity;
   let bgmAudio: InnerAudioLike | null = null;
   let bgmPlaying = false;
 
@@ -216,7 +227,7 @@ export function createMusicBoxPlayMod(
     stats.totalNotes++;
   };
 
-  // Apply initial audio switches on attach
+  // Apply initial Muse audio switches on attach (echo ON, C3 drone ON, BGM muted by default)
   applyDelay();
   applyDrone();
   applyBgm();
@@ -227,6 +238,7 @@ export function createMusicBoxPlayMod(
     settings,
     panel,
     scheduler,
+    cloudDegrees,
     recordedNotes,
     recentNotes,
     stats,
@@ -237,6 +249,10 @@ export function createMusicBoxPlayMod(
 
     setPitchMode(mode: MusicBoxPitchMode) {
       settings.pitchMode = mode;
+    },
+
+    setOctaveCap(cap: MusicBoxOctaveCap) {
+      settings.octaveCap = cap;
     },
 
     setSnapMode(mode: MusicBoxSnapMode) {
@@ -257,6 +273,10 @@ export function createMusicBoxPlayMod(
     setEchoEnabled(enabled: boolean) {
       settings.echoEnabled = enabled;
       applyDelay();
+    },
+
+    setIvBassMode(mode: MusicBoxIvBassMode) {
+      settings.ivBassMode = mode;
     },
 
     disposeBgm,
@@ -285,6 +305,7 @@ export function createMusicBoxPlayMod(
       if (cloudKind === "vanish") stats.vanishCount++;
       else if (cloudKind === "spring") stats.springCount++;
 
+      const cap: MusicBoxOctaveCap = settings.pitchMode === "M" ? settings.octaveCap : "C6";
       const baseMidi = resolveMusicBoxPitch({
         mode: settings.pitchMode,
         x: w.player.x,
@@ -293,31 +314,70 @@ export function createMusicBoxPlayMod(
         startY,
         goalY,
         viewWidth: VIEW,
+        octaveCap: cap,
+        fixedDegree: cloudDegrees.get(rowIndex),
       });
 
-      const repeat = resolveMusicBoxRepeat(baseMidi, sameCloudStreak);
+      const repeat = resolveMusicBoxRepeat(baseMidi, sameCloudStreak, cap);
       const heightUnits = Math.max(0, Math.round(startY - obj.y));
       const enabled = isMusicEnabled();
 
       const now = player.currentTime;
+      const wasAnchored = snapAnchorSec !== null;
       if (snapAnchorSec === null) snapAnchorSec = now;
+      const onBeat = player.mode === "webaudio" && wasAnchored && isMusicBoxOnBeat(now, snapAnchorSec);
+      if (onBeat) stats.onBeatCount++;
+
       const snap = player.mode === "webaudio"
         ? computeMusicBoxSnap(now, snapAnchorSec, settings.snapMode)
         : { whenSec: now, delaySec: 0, gridSec: 0 };
 
       if (enabled) replaceLandingJump(w.sounds, true);
 
+      // Per-layer root pluck (Muse Chunk 33 #5): every time the player lands on a strictly higher row,
+      // add a short low C3 (-15 dB) pluck to ground the climbing progression.
+      if (obj.y < highestLandedY - 1) {
+        highestLandedY = obj.y;
+        if (player.mode === "webaudio" && enabled) {
+          player.playNote({
+            midi: MUSIC_BOX_LAYER_ROOT_MIDI,
+            db: MUSIC_BOX_LAYER_ROOT_DB,
+            whenSec: snap.whenSec,
+            accompaniment: true,
+            durationSec: MUSIC_BOX_LAYER_ROOT_DURATION_SEC,
+            fadeOutSec: 0.08,
+          });
+        }
+      }
+
+      const useLongReverb = settings.echoEnabled;
+      const onBeatBoost = onBeat ? ACCENT_DB : 0;
+
       if (cloudKind === "spring") {
-        // Spring cloud: 4-note ascending pentatonic arpeggio, 70 ms stagger, omitting > C6 (84).
-        const arpMidis = resolveSpringArpeggio(repeat.midi);
+        // Spring cloud: rapid ascending 4-note pentatonic arpeggio tracking bounce apex octave (Chunk 33 #7).
+        const apexY = Math.max(goalY, obj.y - MUSIC_BOX_SPRING_JUMP_HEIGHT);
+        const apexOctave = settings.pitchMode === "M"
+          ? MUSE_OCTAVE_SEGMENTS[resolveMusicBoxSegment(resolveMusicBoxProgress(apexY, startY, goalY))]
+          : undefined;
+        const arpMidis = resolveSpringArpeggio(repeat.midi, cap, apexOctave);
         for (let i = 0; i < arpMidis.length; i++) {
           const midi = arpMidis[i];
           const noteWhen = snap.whenSec + i * MUSIC_BOX_SPRING_STAGGER_SEC;
+          const db = repeat.dbDelta + (i === 0 ? onBeatBoost : 0);
           playLiveNote({
             midi,
-            db: repeat.dbDelta,
+            db,
             whenSec: player.mode === "webaudio" ? noteWhen : undefined,
+            reverb: useLongReverb,
           });
+          if (i === 0 && onBeat && enabled) {
+            player.playNote({
+              midi: resolvePentatonicThird(midi, cap),
+              db: repeat.dbDelta + MUSIC_BOX_THIRD_DB,
+              whenSec: player.mode === "webaudio" ? noteWhen : undefined,
+              reverb: useLongReverb,
+            });
+          }
           const desc = describeMusicBoxPitch(midi);
           pushRecordedNote({
             midi,
@@ -329,21 +389,33 @@ export function createMusicBoxPlayMod(
             delayMs: Math.round((noteWhen - now) * 1000 * 10) / 10,
             heightUnits,
             short: false,
+            onBeat: i === 0 ? onBeat : false,
           });
         }
         return;
       }
 
       if (cloudKind === "vanish") {
-        // Vanishing cloud: -6 dB, ~120 ms truncated + fadeout + M3.4e white-noise click.
-        const db = MUSIC_BOX_VANISH_DB + repeat.dbDelta;
+        // Vanishing cloud: same pitch, shorter, softer (-6 dB), plus shatter "嗒" click.
+        const db = MUSIC_BOX_VANISH_DB + repeat.dbDelta + onBeatBoost;
         playLiveNote({
           midi: repeat.midi,
           db,
           whenSec: player.mode === "webaudio" ? snap.whenSec : undefined,
           durationSec: MUSIC_BOX_VANISH_DURATION_SEC,
-          fadeOutSec: MUSIC_BOX_VANISH_FADE_SEC,
+          fadeOutSec: onBeat ? MUSIC_BOX_VANISH_ONBEAT_FADE_SEC : MUSIC_BOX_VANISH_FADE_SEC,
+          reverb: useLongReverb,
         });
+        if (onBeat && enabled) {
+          player.playNote({
+            midi: resolvePentatonicThird(repeat.midi, cap),
+            db: MUSIC_BOX_VANISH_DB + repeat.dbDelta + MUSIC_BOX_THIRD_DB,
+            whenSec: player.mode === "webaudio" ? snap.whenSec : undefined,
+            durationSec: MUSIC_BOX_VANISH_DURATION_SEC,
+            fadeOutSec: MUSIC_BOX_VANISH_ONBEAT_FADE_SEC,
+            reverb: useLongReverb,
+          });
+        }
         if (enabled) player.playClick(snap.whenSec);
         const desc = describeMusicBoxPitch(repeat.midi);
         pushRecordedNote({
@@ -356,16 +428,26 @@ export function createMusicBoxPlayMod(
           delayMs: Math.round(snap.delaySec * 1000 * 10) / 10,
           heightUnits,
           short: true,
+          onBeat,
         });
         return;
       }
 
-      // Normal cloud: single note, 0 dB + repeat anti-noise attenuation.
+      // Normal cloud: single note, 0 dB + anti-noise + on-beat reward (+3 dB + upper pentatonic 3rd -6 dB).
       playLiveNote({
         midi: repeat.midi,
-        db: repeat.dbDelta,
+        db: repeat.dbDelta + onBeatBoost,
         whenSec: player.mode === "webaudio" ? snap.whenSec : undefined,
+        reverb: useLongReverb || onBeat,
       });
+      if (onBeat && enabled) {
+        player.playNote({
+          midi: resolvePentatonicThird(repeat.midi, cap),
+          db: repeat.dbDelta + MUSIC_BOX_THIRD_DB,
+          whenSec: player.mode === "webaudio" ? snap.whenSec : undefined,
+          reverb: useLongReverb || true,
+        });
+      }
       const desc = describeMusicBoxPitch(repeat.midi);
       pushRecordedNote({
         midi: repeat.midi,
@@ -377,14 +459,40 @@ export function createMusicBoxPlayMod(
         delayMs: Math.round(snap.delaySec * 1000 * 10) / 10,
         heightUnits,
         short: false,
+        onBeat,
       });
     },
 
     drawCloud(ctx: CanvasRenderingContext2D, art: unknown, obj: StageObject, x: number, y: number): boolean {
-      if (obj.type !== OBJECT.platform) return false;
       const spriteArt = art as ArtworkSpriteLike;
+      const rowIndex = objectToRowIndex.get(obj) ?? 0;
+
+      if (obj.type === OBJECT.vanish) {
+        if (settings.pitchMode !== "M") return false;
+        const deg = cloudDegrees.get(rowIndex) ?? 0;
+        const visual = museColorForDegree(deg);
+        ctx.save();
+        ctx.globalAlpha = obj.vanish > 0 ? 0.35 : 0.72;
+        spriteArt.sprite(ctx, "plat_normal", x, y, undefined, undefined, visual.rgb);
+        // Preserve dashed fragile appearance on top of the Muse tint
+        ctx.strokeStyle = visual.hex;
+        ctx.lineWidth = 3;
+        ctx.setLineDash?.([8, 6]);
+        ctx.strokeRect(x - 66, y + 2, 132, 46);
+        ctx.setLineDash?.([]);
+        ctx.restore();
+        return true;
+      }
+
+      if (obj.type !== OBJECT.platform) return false;
+
+      if (settings.pitchMode === "M") {
+        const deg = cloudDegrees.get(rowIndex) ?? 0;
+        const visual = museColorForDegree(deg);
+        spriteArt.sprite(ctx, "plat_normal", x, y, undefined, undefined, visual.rgb);
+        return true;
+      }
       if (settings.pitchMode === "C") {
-        const rowIndex = objectToRowIndex.get(obj) ?? 0;
         const visual = colorForMusicBoxRow(rowIndex, obj.y, startY, goalY);
         spriteArt.sprite(ctx, "plat_normal", x, y, undefined, undefined, visual.rgb);
         return true;
@@ -407,6 +515,7 @@ export function createMusicBoxPlayMod(
       snapAnchorSec = null;
       lastCloudObj = null;
       sameCloudStreak = 0;
+      highestLandedY = Infinity;
       builtSong = null;
       scheduler.stop();
       const cpLen = w.checkpoint === MARKER.start ? undefined : checkpointLengths.get(w.checkpoint);
@@ -416,6 +525,7 @@ export function createMusicBoxPlayMod(
         recordedNotes.length = 0;
         recentNotes.length = 0;
         stats.totalNotes = 0;
+        stats.onBeatCount = 0;
         stats.springCount = 0;
         stats.vanishCount = 0;
         stats.maxSameCloudStreak = 0;

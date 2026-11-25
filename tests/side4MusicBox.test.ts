@@ -8,15 +8,18 @@ import {
 } from "../minigame/src/core/sideChapters.ts";
 import { createWorld } from "../minigame/src/core/world.ts";
 import {
-  ACCENT_DB, buildMusicBoxSong, CloudMusicPlayer, computeMusicBoxSnap, dbToGain,
-  isPentatonicInRange, MUSIC_BOX_16TH_SEC, MUSIC_BOX_32ND_SEC, MUSIC_BOX_BGM_ATTEN_DB,
+  ACCENT_DB, assignMuseCloudDegrees, buildMusicBoxSong, CloudMusicPlayer, computeMusicBoxSnap,
+  dbToGain, isMusicBoxOnBeat, isPentatonicInRange, isPentatonicPc, MUSE_DEGREE_COLORS,
+  MUSE_MAX_MIDI_A6, MUSIC_BOX_16TH_SEC, MUSIC_BOX_32ND_SEC, MUSIC_BOX_BGM_ATTEN_DB,
   MUSIC_BOX_BGM_BASE_VOL, MUSIC_BOX_BPM, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC,
   MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_EIGHTH_SEC, MUSIC_BOX_ENDING_CHORD,
-  MUSIC_BOX_PENTATONIC, MUSIC_BOX_SONG_CHORDS, MUSIC_BOX_SONG_MAX_NOTES,
+  MUSIC_BOX_LAYER_ROOT_DB, MUSIC_BOX_LAYER_ROOT_MIDI, MUSIC_BOX_PENTATONIC,
+  MUSIC_BOX_PENTATONIC_MUSE, MUSIC_BOX_SONG_CHORDS, MUSIC_BOX_SONG_MAX_NOTES,
   MUSIC_BOX_SONG_SLOTS_PER_BAR, MUSIC_BOX_SONG_VANISH_DB, MUSIC_BOX_SONG_VANISH_DURATION_SEC,
-  MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_VANISH_DB, MUSIC_BOX_VANISH_DURATION_SEC,
-  NEUTRAL_CLOUD_COLOR, REPLAY_UI, replayButtonRect, ReplayScheduler, resolveMusicBoxPitch,
-  resolveMusicBoxRepeat, resolveSpringArpeggio,
+  MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB,
+  MUSIC_BOX_VANISH_DURATION_SEC, museColorForDegree, NEUTRAL_CLOUD_COLOR, REPLAY_UI,
+  replayButtonRect, ReplayScheduler, resolveMusicBoxPitch, resolveMusicBoxRepeat,
+  resolvePentatonicThird, resolveSpringArpeggio,
 } from "../minigame/src/music/index.ts";
 import type {
   InnerAudioLike, MusicBoxRecordedNote, MusicHost, WebAudioBiquadFilterLike, WebAudioBufferLike,
@@ -141,7 +144,7 @@ test("M3.4f Chunk 27: 403 entry is hidden in release builds (showsDevTools), vis
   recordSideClear(progress4, 403, { crowns: 3, total: 99999 });
   assert.equal(progress4[403], undefined);
 
-  // Neutral cloud coloring by default (not bound to pitch)
+  // Mode M uses Muse fixed cloud coloring by default; Mode A keeps neutral cloud coloring
   const host: MusicHost = {
     createWebAudioContext: () => null,
     createInnerAudioContext: () => ({
@@ -152,16 +155,30 @@ test("M3.4f Chunk 27: 403 entry is hidden in release builds (showsDevTools), vis
   const player = new CloudMusicPlayer(host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
   const world = createWorld(level403.rows);
   const mod = createMusicBoxPlayMod(world, level403, player, () => true, true);
-  const tints: unknown[] = [];
-  const drawn = mod.drawCloud?.(
+  const museTints: unknown[] = [];
+  const row0 = meta403.mainPathRows![0];
+  const drawnM = mod.drawCloud?.(
     canvasMock(),
-    { sprite: (_c: unknown, _k: string, _x: number, _y: number, _w: unknown, _h: unknown, eff: unknown) => tints.push(eff) },
-    world.objects[meta403.mainPathRows![0]],
+    { sprite: (_c: unknown, _k: string, _x: number, _y: number, _w: unknown, _h: unknown, eff: unknown) => museTints.push(eff) },
+    world.objects[row0],
     100,
     100,
   );
-  assert.equal(drawn, true);
-  assert.deepEqual(tints, [NEUTRAL_CLOUD_COLOR.rgb]);
+  assert.equal(drawnM, true);
+  assert.deepEqual(museTints, [museColorForDegree(mod.cloudDegrees.get(row0)!).rgb]);
+
+  mod.setPitchMode("A");
+  const neutralTints: unknown[] = [];
+  const drawnA = mod.drawCloud?.(
+    canvasMock(),
+    { sprite: (_c: unknown, _k: string, _x: number, _y: number, _w: unknown, _h: unknown, eff: unknown) => neutralTints.push(eff) },
+    world.objects[row0],
+    100,
+    100,
+  );
+  assert.equal(drawnA, true);
+  assert.deepEqual(neutralTints, [NEUTRAL_CLOUD_COLOR.rgb]);
+  resetMusicBoxSessionSettings();
   player.dispose();
 });
 
@@ -414,75 +431,92 @@ test("M3.4f Chunk 28: default 0 ms latency, 32nd/16th snap wait <= grid length, 
   const mod = createMusicBoxPlayMod(world, level403, player, () => true, true, fake.host);
   world.sideMod = mod;
 
-  // Verify default switch states and default -12 dB BGM
+  // Verify M3.4g Muse default switch states: Mode M, A6 cap, 16th snap, BGM muted, C3 drone ON, echo ON, IV bass F
   assert.deepEqual(mod.settings, {
-    pitchMode: "A",
-    snapMode: "off",
-    bgmMode: "-12db",
-    droneEnabled: false,
-    echoEnabled: false,
+    pitchMode: "M",
+    octaveCap: "A6",
+    snapMode: "16th",
+    bgmMode: "mute",
+    droneEnabled: true,
+    echoEnabled: true,
+    ivBassMode: "F",
   });
+  assert.equal(fake.bgmInstances.length, 0, "default muted BGM must not start InnerAudio");
+  assert.equal(fake.delays.length, 1, "default echo ON must wire WebAudio DelayNode");
+  assert.ok(fake.voices.some(v => v.loop && v.midi === 48 && Math.abs(v.gain - dbToGain(MUSIC_BOX_DRONE_DB)) < 1e-6));
+
+  // Switch to M3.4f comparison profile (Mode A, snap off, echo off, drone off, BGM -12 dB) to verify all comparison modes
+  mod.setPitchMode("A");
+  mod.setSnapMode("off");
+  mod.setEchoEnabled(false);
+  mod.setDroneEnabled(false);
+  mod.setBgmMode("-12db");
   assert.equal(fake.bgmInstances.length, 1);
   assert.equal(fake.bgmInstances[0].playing, true);
   assert.ok(Math.abs(fake.bgmInstances[0].volume - MUSIC_BOX_BGM_BASE_VOL * dbToGain(MUSIC_BOX_BGM_ATTEN_DB)) < 1e-6);
 
-  // 1. Default normal cloud landing -> exact 0 ms latency, 0 dB
+  // 1. Mode A + snap off normal cloud landing -> exact 0 ms latency, 0 dB (+ C3 layer root pluck on new highest row)
   const normalObj = world.objects[meta403.mainPathRows![0]];
   fake.voices.length = 0;
   fake.setTime(2.137);
   world.player.x = 12; // left bin -> C4 (60)
   mod.onLand!(world, normalObj);
-  assert.equal(fake.voices.length, 1);
-  assert.equal(fake.voices[0].startTime, 2.137);
-  assert.equal(fake.voices[0].midi, 60);
-  assert.ok(Math.abs(fake.voices[0].gain - 1) < 1e-6);
+  const m0 = fake.voices.find(v => v.midi === 60)!;
+  assert.ok(m0);
+  assert.equal(m0.startTime, 2.137);
+  assert.ok(Math.abs(m0.gain - 1) < 1e-6);
 
-  // 2. Repeated landings on the SAME cloud -> -3, -6, -9, -12, -12 dB & alternating C4/G4; different cloud resets
+  // 2. Repeated landings on the SAME cloud (off-beat timestamps) -> -3, -6, -9, -12, -12 dB & alternating C4/G4; different cloud resets
   const expectedDbs = [-3, -6, -9, -12, -12];
   const expectedMidis = [67, 60, 67, 60, 67];
   for (let i = 0; i < expectedDbs.length; i++) {
     fake.voices.length = 0;
-    fake.setTime(2.5 + i * 0.4);
+    // Choose timestamps strictly > 40 ms off nearest 16th grid from 2.137 (offset +0.065 + i * 0.51724 = half a 16th off)
+    fake.setTime(2.137 + 0.065 + i * 0.51724);
     mod.onLand!(world, normalObj);
-    assert.equal(fake.voices.length, 1);
-    assert.equal(fake.voices[0].midi, expectedMidis[i]);
-    assert.ok(Math.abs(fake.voices[0].gain - dbToGain(expectedDbs[i])) < 1e-6);
+    const repVoice = fake.voices.find(v => v.midi === expectedMidis[i])!;
+    assert.ok(repVoice, `repeat ${i}: expected midi ${expectedMidis[i]}`);
+    assert.ok(Math.abs(repVoice.gain - dbToGain(expectedDbs[i])) < 1e-6);
   }
   const otherNormalObj = world.objects[meta403.mainPathRows![1]];
   fake.voices.length = 0;
-  fake.setTime(5.0);
+  fake.setTime(2.137 + 0.065 + 6 * 0.51724);
   mod.onLand!(world, otherNormalObj);
-  assert.ok(Math.abs(fake.voices[0].gain - 1) < 1e-6, "landing on a different cloud must reset repeat attenuation");
+  const resetVoice = fake.voices.find(v => v.midi !== null && v.midi >= 60)!;
+  assert.ok(Math.abs(resetVoice.gain - 1) < 1e-6, "landing on a different cloud must reset repeat attenuation");
 
-  // 3. Vanishing cloud -> -6 dB, ~120 ms truncated + fadeout + white-noise click
+  // 3. Vanishing cloud (off-beat) -> -6 dB, ~120 ms truncated + fadeout + white-noise click
   const vanishObj = world.objects[meta403.sections!.vanishChainRows![0]];
   fake.voices.length = 0;
   const filtersBefore = fake.filterCount;
-  fake.setTime(6.25);
+  const vanishTime = 2.137 + 0.065 + 8 * 0.51724;
+  fake.setTime(vanishTime);
   mod.onLand!(world, vanishObj);
-  const noteVoice = fake.voices.find(v => v.midi !== null)!;
+  const noteVoice = fake.voices.find(v => v.midi !== null && v.midi >= 60)!;
   const clickVoice = fake.voices.find(v => v.midi === null)!;
   assert.ok(noteVoice && clickVoice, "vanishing cloud must emit truncated melody note + click");
-  assert.equal(noteVoice.startTime, 6.25);
+  assert.equal(noteVoice.startTime, vanishTime);
   assert.ok(Math.abs(noteVoice.gain - dbToGain(MUSIC_BOX_VANISH_DB)) < 1e-6);
   assert.ok(noteVoice.stopTime !== null && Math.abs((noteVoice.stopTime - noteVoice.startTime) - (MUSIC_BOX_VANISH_DURATION_SEC + 0.01)) < 1e-6);
-  assert.ok(noteVoice.ramps.some(r => Math.abs(r.endTime - (6.25 + MUSIC_BOX_VANISH_DURATION_SEC)) < 1e-6));
+  assert.ok(noteVoice.ramps.some(r => Math.abs(r.endTime - (vanishTime + MUSIC_BOX_VANISH_DURATION_SEC)) < 1e-6));
   assert.ok(fake.filterCount > filtersBefore, "vanish shatter click must pass through highpass filter");
 
-  // 4. Spring cloud -> 4-note ascending pentatonic arpeggio, 70 ms stagger, <= C6
+  // 4. Spring cloud (off-beat) -> 4-note ascending pentatonic arpeggio, 70 ms stagger, <= C6 in Mode A
   const springObj = world.objects[meta403.sections!.springChainRows![0]];
   fake.voices.length = 0;
-  fake.setTime(8.0);
+  const springTime = 2.137 + 0.065 + 10 * 0.51724;
+  fake.setTime(springTime);
   world.player.x = 12;
   mod.onLand!(world, springObj);
-  assert.ok(fake.voices.length >= 2 && fake.voices.length <= 4);
-  for (let i = 0; i < fake.voices.length; i++) {
-    assert.ok(isPentatonicInRange(fake.voices[i].midi!));
-    assert.ok(Math.abs(fake.voices[i].startTime - (8.0 + i * MUSIC_BOX_SPRING_STAGGER_SEC)) < 1e-6);
-    if (i > 0) assert.ok(fake.voices[i].midi! > fake.voices[i - 1].midi!);
+  const arpVoices = fake.voices.filter(v => v.midi !== null && v.midi >= 60);
+  assert.ok(arpVoices.length >= 2 && arpVoices.length <= 4);
+  for (let i = 0; i < arpVoices.length; i++) {
+    assert.ok(isPentatonicInRange(arpVoices[i].midi!));
+    assert.ok(Math.abs(arpVoices[i].startTime - (springTime + i * MUSIC_BOX_SPRING_STAGGER_SEC)) < 1e-6);
+    if (i > 0) assert.ok(arpVoices[i].midi! > arpVoices[i - 1].midi!);
   }
 
-  // 5. Debug switches: BGM original/mute, drone C3-G3 at -18 dB, DelayNode echo (0.388 s, fb 0.25, wet -12 dB)
+  // 5. Debug switches: BGM original/mute, drone C3 at -18 dB, DelayNode echo (0.388 s, fb 0.25, wet -12 dB)
   mod.setBgmMode("original");
   assert.ok(Math.abs(fake.bgmInstances[0].volume - MUSIC_BOX_BGM_BASE_VOL) < 1e-6);
   mod.setBgmMode("mute");
@@ -491,8 +525,8 @@ test("M3.4f Chunk 28: default 0 ms latency, 32nd/16th snap wait <= grid length, 
   fake.voices.length = 0;
   mod.setDroneEnabled(true);
   const droneVoices = fake.voices.filter(v => v.loop);
-  assert.equal(droneVoices.length, 2, "drone pad must loop C3 and G3");
-  assert.deepEqual(droneVoices.map(v => v.midi).sort((a, b) => a! - b!), [48, 55]);
+  assert.equal(droneVoices.length, 1, "Muse drone pad loops C3 tonic");
+  assert.deepEqual(droneVoices.map(v => v.midi), [48]);
   assert.ok(droneVoices.every(v => Math.abs(v.gain - dbToGain(MUSIC_BOX_DRONE_DB)) < 1e-6));
   mod.setDroneEnabled(false);
 
@@ -712,23 +746,28 @@ test("M3.4f Chunk 30: debug panel reports exact trigger latency matching WebAudi
     assert.equal(devMod.touchPlay!(DEBUG_PANEL_UI.toggleBtn.x + 20, DEBUG_PANEL_UI.toggleBtn.y + 20), true);
     assert.equal(devMod.getDebugPanelSnapshot().expanded, true);
 
-    // Tap switch options across all 5 rows: pitch -> B (row 0, opt 1), snap -> 16th (row 1, opt 2),
-    // bgm -> mute (row 2, opt 2), drone -> on (row 3, opt 1), echo -> on (row 4, opt 1)
+    // Tap switch options across all 7 rows: pitch -> B (row 0, opt 2), snap -> 16th (row 1, opt 2),
+    // bgm -> mute (row 2, opt 2), drone -> on (row 3, opt 1), echo -> on (row 4, opt 1),
+    // octaveCap -> C6 (row 5, opt 1), ivBassMode -> A (row 6, opt 1)
     const tapOpt = (row: number, opt: number) => {
       const r = debugSwitchOptionRect(row, opt);
       assert.equal(devMod.touchPlay!(r.x + r.w / 2, r.y + r.h / 2), true);
     };
-    tapOpt(0, 1); // pitchMode = B
+    tapOpt(0, 2); // pitchMode = B
     tapOpt(1, 2); // snapMode = 16th
     tapOpt(2, 2); // bgmMode = mute
     tapOpt(3, 1); // droneEnabled = true
     tapOpt(4, 1); // echoEnabled = true
+    tapOpt(5, 1); // octaveCap = C6
+    tapOpt(6, 1); // ivBassMode = A
     assert.deepEqual(devMod.settings, {
       pitchMode: "B",
+      octaveCap: "C6",
       snapMode: "16th",
       bgmMode: "mute",
       droneEnabled: true,
       echoEnabled: true,
+      ivBassMode: "A",
     });
     assert.equal(storageWrites.length, 0, "debug panel switch changes must stay in memory and never write storage");
 
@@ -916,6 +955,129 @@ test("M3.4g Chunk 32: every melody note in end-of-run song (normal/vanish/spring
   mod.disposeBgm();
   fbMod.disposeBgm();
   fbPlayer.dispose();
+  player.dispose();
+  resetMusicBoxSessionSettings();
+});
+
+test("M3.4g Chunk 33: Muse Mode M assigns distinct adjacent colors, covers octaves 4-6 up to A6 (with C6 cap toggle), snaps to 16th, rewards <=40ms on-beat (+3dB + pentatonic 3rd -6dB), plucks C3 on each higher row, and tracks spring bounce octave", async () => {
+  resetMusicBoxSessionSettings();
+
+  // 1. Adjacent clouds in sorted climb order never share the same Muse degree/color
+  const degrees = assignMuseCloudDegrees(level403.rows);
+  const landable = level403.rows
+    .map((r, rowIndex) => ({ rowIndex, x: r[0], y: r[1], type: r[2] }))
+    .filter(c => c.type === OBJECT.platform || c.type === OBJECT.vanish || c.type === OBJECT.spring)
+    .sort((a, b) => b.y - a.y || a.x - b.x || a.rowIndex - b.rowIndex);
+  assert.equal(degrees.size, landable.length);
+  for (let i = 1; i < landable.length; i++) {
+    assert.notEqual(
+      degrees.get(landable[i].rowIndex),
+      degrees.get(landable[i - 1].rowIndex),
+      `adjacent clouds ${i - 1} and ${i} must not share the same Muse color/degree`,
+    );
+  }
+  assert.equal(MUSE_DEGREE_COLORS.length, 5);
+
+  // 2. Pentatonic upper-third rule: C->E, D->G (not F!), E->G, G->C (not B!), A->C — never F(5) or B(11)
+  assert.equal(resolvePentatonicThird(60, "A6"), 64); // C4 -> E4
+  assert.equal(resolvePentatonicThird(62, "A6"), 67); // D4 -> G4 (replaces F4)
+  assert.equal(resolvePentatonicThird(64, "A6"), 67); // E4 -> G4
+  assert.equal(resolvePentatonicThird(67, "A6"), 72); // G4 -> C5 (replaces B4)
+  assert.equal(resolvePentatonicThird(69, "A6"), 72); // A4 -> C5
+  for (const m of MUSIC_BOX_PENTATONIC_MUSE) {
+    const tA6 = resolvePentatonicThird(m, "A6");
+    const tC6 = resolvePentatonicThird(m, "C6");
+    assert.ok(isPentatonicPc(tA6) && tA6 <= MUSE_MAX_MIDI_A6);
+    assert.ok(isPentatonicPc(tC6) && tC6 <= 84);
+  }
+
+  // 3. Height trisection maps to groups 4, 5, 6 up to A6 (93); C6 cap toggle clamps <= 84
+  const startY = meta403.startY!;
+  const goalY = meta403.goalY!;
+  const seg0Midi = resolveMusicBoxPitch({ mode: "M", x: 64, y: startY, rowIndex: 0, startY, goalY, octaveCap: "A6", fixedDegree: 4 });
+  const seg1Midi = resolveMusicBoxPitch({ mode: "M", x: 64, y: Math.round((startY + goalY) / 2), rowIndex: 0, startY, goalY, octaveCap: "A6", fixedDegree: 4 });
+  const seg2Midi = resolveMusicBoxPitch({ mode: "M", x: 64, y: goalY, rowIndex: 0, startY, goalY, octaveCap: "A6", fixedDegree: 4 });
+  const seg2Capped = resolveMusicBoxPitch({ mode: "M", x: 64, y: goalY, rowIndex: 0, startY, goalY, octaveCap: "C6", fixedDegree: 4 });
+  assert.equal(seg0Midi, 69); // A4 (group 4)
+  assert.equal(seg1Midi, 81); // A5 (group 5)
+  assert.equal(seg2Midi, 93); // A6 (group 6!)
+  assert.equal(seg2Capped, 81); // A5 (clamped <= C6)
+
+  // 4. On-beat <= 40 ms boundary check
+  assert.equal(isMusicBoxOnBeat(10.0 + MUSIC_BOX_16TH_SEC + 0.039, 10.0), true);
+  assert.equal(isMusicBoxOnBeat(10.0 + MUSIC_BOX_16TH_SEC + 0.04, 10.0), true);
+  assert.equal(isMusicBoxOnBeat(10.0 + MUSIC_BOX_16TH_SEC + 0.045, 10.0), false);
+
+  // 5. Controller integration: on-beat +3 dB + upper 3rd -6 dB, per-layer C3 root pluck (-15 dB), vanish Muse color, spring bounce octave
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+  const world = createWorld(level403.rows);
+  const mod = createMusicBoxPlayMod(world, level403, player, () => true, true, fake.host);
+
+  const cloud0 = world.objects[meta403.mainPathRows![0]];
+  const cloud1 = world.objects[meta403.mainPathRows![1]];
+  const cloud2 = world.objects[meta403.mainPathRows![2]];
+
+  // Landing 0 at t = 10.0 anchors grid & plucks C3 (-15 dB) for new highest row
+  fake.voices.length = 0;
+  fake.setTime(10.0);
+  mod.onLand!(world, cloud0);
+  assert.ok(
+    fake.voices.some(v => v.midi === MUSIC_BOX_LAYER_ROOT_MIDI && Math.abs(v.gain - dbToGain(MUSIC_BOX_LAYER_ROOT_DB)) < 1e-6),
+    "new highest cloud row must trigger C3 -15 dB root pluck",
+  );
+
+  // Landing 1 on exact 16th grid (+2*16th + 20ms <= 40ms) -> on-beat reward: +3 dB melody + upper 3rd at -6 dB + C3 pluck
+  fake.voices.length = 0;
+  const onBeatTime = 10.0 + 2 * MUSIC_BOX_16TH_SEC + 0.02;
+  fake.setTime(onBeatTime);
+  const scoreBefore = world.score;
+  const medalsBefore = world.medals;
+  mod.onLand!(world, cloud1);
+  const expectedMidi1 = mod.recordedNotes.at(-1)!.midi;
+  const expectedThird1 = resolvePentatonicThird(expectedMidi1, "A6");
+  assert.equal(mod.recordedNotes.at(-1)!.onBeat, true);
+  assert.equal(mod.stats.onBeatCount, 1);
+  assert.ok(fake.voices.some(v => v.midi === expectedMidi1 && Math.abs(v.gain - dbToGain(ACCENT_DB)) < 1e-5));
+  assert.ok(fake.voices.some(v => v.midi === expectedThird1 && Math.abs(v.gain - dbToGain(MUSIC_BOX_THIRD_DB)) < 1e-5));
+  assert.equal(world.score, scoreBefore, "on-beat reward must not touch score");
+  assert.equal(world.medals, medalsBefore, "on-beat reward must not touch stars");
+
+  // Re-landing on lower cloud0 must NOT trigger a new layer root pluck
+  fake.voices.length = 0;
+  fake.setTime(10.0 + 4 * MUSIC_BOX_16TH_SEC + 0.064); // off-beat
+  mod.onLand!(world, cloud0);
+  assert.ok(!fake.voices.some(v => v.midi === MUSIC_BOX_LAYER_ROOT_MIDI), "landing lower must not pluck C3 root");
+
+  // Off-beat landing on higher cloud2 -> normal 0 dB melody, NO 3rd harmony, YES C3 root pluck
+  fake.voices.length = 0;
+  fake.setTime(10.0 + 6 * MUSIC_BOX_16TH_SEC + 0.064);
+  mod.onLand!(world, cloud2);
+  const expectedMidi2 = mod.recordedNotes.at(-1)!.midi;
+  assert.equal(mod.recordedNotes.at(-1)!.onBeat, false);
+  assert.ok(fake.voices.some(v => v.midi === expectedMidi2 && Math.abs(v.gain - 1) < 1e-5));
+  assert.ok(fake.voices.some(v => v.midi === MUSIC_BOX_LAYER_ROOT_MIDI));
+
+  // Vanishing cloud draws with its Muse color + dashed outline in Mode M
+  const vanishObj = world.objects[meta403.sections!.vanishChainRows![0]];
+  let dashedCalls = 0;
+  const vanishTints: unknown[] = [];
+  const drewVanish = mod.drawCloud!(
+    canvasMock({ setLineDash(d) { if (Array.from(d).length > 0) dashedCalls++; } }),
+    { sprite: (_c: unknown, _k: string, _x: number, _y: number, _w: unknown, _h: unknown, eff: unknown) => vanishTints.push(eff) },
+    vanishObj, 120, 200,
+  );
+  assert.equal(drewVanish, true);
+  assert.ok(dashedCalls >= 1, "vanishing cloud must keep dashed outline in Mode M");
+  assert.deepEqual(vanishTints, [museColorForDegree(mod.cloudDegrees.get(meta403.sections!.vanishChainRows![0])!).rgb]);
+
+  // Spring arpeggio crossing octave boundary lands last note in apex octave
+  const crossArp = resolveSpringArpeggio(60, "A6", 5); // starts C4 (oct 4), apex in oct 5 -> reaches >= C5 (72)
+  assert.equal(crossArp.length, 4);
+  assert.ok(crossArp[3] >= 72, `spring arpeggio crossing into octave 5 must reach >= 72, got ${crossArp}`);
+
+  mod.disposeBgm();
   player.dispose();
   resetMusicBoxSessionSettings();
 });
