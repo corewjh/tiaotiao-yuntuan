@@ -67,9 +67,12 @@ __export(index_exports, {
   MUSIC_BOX_EIGHTH_SEC: () => MUSIC_BOX_EIGHTH_SEC,
   MUSIC_BOX_ENDING_ARP_STAGGER_SEC: () => MUSIC_BOX_ENDING_ARP_STAGGER_SEC,
   MUSIC_BOX_ENDING_CHORD: () => MUSIC_BOX_ENDING_CHORD,
+  MUSIC_BOX_LAST_NOTE_SLOTS: () => MUSIC_BOX_LAST_NOTE_SLOTS,
   MUSIC_BOX_LAYER_ROOT_DB: () => MUSIC_BOX_LAYER_ROOT_DB,
   MUSIC_BOX_LAYER_ROOT_MIDI: () => MUSIC_BOX_LAYER_ROOT_MIDI,
   MUSIC_BOX_LIVE_MASTER_DB: () => MUSIC_BOX_LIVE_MASTER_DB,
+  MUSIC_BOX_MAX_DURATION_SLOTS: () => MUSIC_BOX_MAX_DURATION_SLOTS,
+  MUSIC_BOX_MIN_DURATION_SLOTS: () => MUSIC_BOX_MIN_DURATION_SLOTS,
   MUSIC_BOX_ON_BEAT_TOLERANCE_SEC: () => MUSIC_BOX_ON_BEAT_TOLERANCE_SEC,
   MUSIC_BOX_PAD_VOICING: () => MUSIC_BOX_PAD_VOICING,
   MUSIC_BOX_PENTATONIC: () => MUSIC_BOX_PENTATONIC,
@@ -78,8 +81,10 @@ __export(index_exports, {
   MUSIC_BOX_REPEAT_STEP_DB: () => MUSIC_BOX_REPEAT_STEP_DB,
   MUSIC_BOX_SONG_CHORDS: () => MUSIC_BOX_SONG_CHORDS,
   MUSIC_BOX_SONG_MASTER_DB: () => MUSIC_BOX_SONG_MASTER_DB,
+  MUSIC_BOX_SONG_MAX_BARS_PER_PASS: () => MUSIC_BOX_SONG_MAX_BARS_PER_PASS,
   MUSIC_BOX_SONG_MAX_NOTES: () => MUSIC_BOX_SONG_MAX_NOTES,
   MUSIC_BOX_SONG_MAX_SEC: () => MUSIC_BOX_SONG_MAX_SEC,
+  MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS: () => MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS,
   MUSIC_BOX_SONG_PAD_DB: () => MUSIC_BOX_SONG_PAD_DB,
   MUSIC_BOX_SONG_PASS_GAP_SLOTS: () => MUSIC_BOX_SONG_PASS_GAP_SLOTS,
   MUSIC_BOX_SONG_SLOTS_PER_BAR: () => MUSIC_BOX_SONG_SLOTS_PER_BAR,
@@ -139,6 +144,7 @@ __export(index_exports, {
   onCustomBgmShow: () => onCustomBgmShow,
   pitchBarHeightPx: () => pitchBarHeightPx,
   profileSolfegeForMidi: () => profileSolfegeForMidi,
+  quantizeLandingDurations: () => quantizeLandingDurations,
   replaceLandingJump: () => replaceLandingJump,
   resetCustomBgmFallbackCount: () => resetCustomBgmFallbackCount,
   resetMusicBoxSessionSettings: () => resetMusicBoxSessionSettings,
@@ -1752,6 +1758,31 @@ function isMusicBoxOnBeat(nowSec, anchorSec, bpm = MUSIC_BOX_BPM) {
   const nearestGrid = anchorSec + nearestStep * sixteenthSec;
   return Math.abs(nowSec - nearestGrid) <= MUSIC_BOX_ON_BEAT_TOLERANCE_SEC + 1e-9;
 }
+var MUSIC_BOX_MIN_DURATION_SLOTS = 1;
+var MUSIC_BOX_MAX_DURATION_SLOTS = 4;
+var MUSIC_BOX_LAST_NOTE_SLOTS = 2;
+function clampMusicBoxDurationSlots(raw) {
+  const n = Math.max(MUSIC_BOX_MIN_DURATION_SLOTS, Math.min(MUSIC_BOX_MAX_DURATION_SLOTS, Math.round(raw)));
+  return n === 1 || n === 2 || n === 3 || n === 4 ? n : 1;
+}
+function quantizeLandingDurations(recorded, eighthSec) {
+  const out = [];
+  for (let i = 0; i < recorded.length; i++) {
+    const rec = recorded[i];
+    if (rec.durationSlots !== void 0) {
+      out.push(clampMusicBoxDurationSlots(rec.durationSlots));
+      continue;
+    }
+    if (i === recorded.length - 1) {
+      out.push(MUSIC_BOX_LAST_NOTE_SLOTS);
+      continue;
+    }
+    const dtSec = Math.max(0, recorded[i + 1].landTimeSec - rec.landTimeSec);
+    const rawSlots = eighthSec > 0 ? Math.round(dtSec / eighthSec) : 1;
+    out.push(clampMusicBoxDurationSlots(rawSlots));
+  }
+  return out;
+}
 function describeMusicBoxPitch(midi) {
   const full = midiToName(midi);
   const match = /^([A-G][#b]?)(-?\d+)$/.exec(full);
@@ -1762,6 +1793,8 @@ function describeMusicBoxPitch(midi) {
 }
 var MUSIC_BOX_SONG_SLOTS_PER_BAR = 8;
 var MUSIC_BOX_SONG_MAX_NOTES = 104;
+var MUSIC_BOX_SONG_MAX_BARS_PER_PASS = 32;
+var MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS = MUSIC_BOX_SONG_MAX_BARS_PER_PASS * MUSIC_BOX_SONG_SLOTS_PER_BAR;
 var MUSIC_BOX_SONG_MAX_SEC = 60;
 var MUSIC_BOX_SONG_PASS_GAP_SLOTS = 2;
 var MUSIC_BOX_SONG_PAD_DB = -18;
@@ -1790,16 +1823,39 @@ function buildMusicBoxSong(recorded, options = {}) {
   const profile = (_a = options.profile) != null ? _a : getLevelMusicProfile(options.levelId);
   const ivBassMode = (_b = options.ivBassMode) != null ? _b : "F";
   const octaveCap = (_c = options.octaveCap) != null ? _c : "A6";
-  const sourceNoteCount = recorded.length;
-  const truncated = sourceNoteCount > MUSIC_BOX_SONG_MAX_NOTES;
-  const slice = truncated ? recorded.slice(sourceNoteCount - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
   const eighthSec = profile.eighthSec;
+  const sourceNoteCount = recorded.length;
+  let truncated = sourceNoteCount > MUSIC_BOX_SONG_MAX_NOTES;
+  let slice = truncated ? recorded.slice(sourceNoteCount - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
+  let durations = quantizeLandingDurations(slice, eighthSec);
+  if (slice.length > 0) {
+    let sumSlots = 0;
+    let keepStart = slice.length;
+    for (let i = slice.length - 1; i >= 0; i--) {
+      const nextSum = sumSlots + durations[i];
+      if (keepStart < slice.length && nextSum > MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS) break;
+      sumSlots = nextSum;
+      keepStart = i;
+    }
+    if (keepStart > 0) {
+      slice = slice.slice(keepStart);
+      durations = durations.slice(keepStart);
+      truncated = true;
+    }
+  }
+  const slotOffsets = [];
+  let totalMelodySlots = 0;
+  for (let i = 0; i < slice.length; i++) {
+    slotOffsets.push(totalMelodySlots);
+    totalMelodySlots += durations[i];
+  }
   const passCount = slice.length > 0 ? 2 : 0;
   const introDurationSec = slice.length > 0 ? MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec : 0;
   const introNoteCount = slice.length > 0 ? profile.introMotif.length : 0;
-  const pass1DurationSec = slice.length * eighthSec;
+  const pass1DurationSec = totalMelodySlots * eighthSec;
   const passGapSec = slice.length > 0 ? MUSIC_BOX_SONG_PASS_GAP_SLOTS * eighthSec : 0;
   const pass2StartSec = introDurationSec + pass1DurationSec + passGapSec;
+  const barCount = totalMelodySlots > 0 ? Math.ceil(totalMelodySlots / MUSIC_BOX_SONG_SLOTS_PER_BAR) : 0;
   const notes = [];
   const bassEvents = [];
   const padEvents = [];
@@ -1858,38 +1914,35 @@ function buildMusicBoxSong(recorded, options = {}) {
     const passNum = pass;
     const passOffsetSec = pass === 1 ? introDurationSec : pass2StartSec;
     const passEndSec = passOffsetSec + pass1DurationSec;
-    for (let i = 0; i < slice.length; i++) {
-      const rec = slice[i];
-      const barIndex = Math.floor(i / MUSIC_BOX_SONG_SLOTS_PER_BAR);
-      const slotInBar = i % MUSIC_BOX_SONG_SLOTS_PER_BAR;
-      const chordName = profile.chords[barIndex % profile.chords.length];
+    for (let b = 0; b < barCount; b++) {
+      const barStartSlot = b * MUSIC_BOX_SONG_SLOTS_PER_BAR;
+      const barTimeSec = passOffsetSec + barStartSlot * eighthSec;
+      const chordName = profile.chords[b % profile.chords.length];
       const voicing = CHORD_VOICINGS[chordName];
       const bassRoot = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : voicing.bassRoot;
       const bassFifth = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : voicing.bassFifth;
-      const timeSec = passOffsetSec + i * eighthSec;
-      if (slotInBar === 0) {
-        if (pass === 1) barChords.push(chordName);
+      if (pass === 1) barChords.push(chordName);
+      bassEvents.push({
+        timeSec: barTimeSec,
+        midi: bassRoot,
+        db: ACCOMP_ROOT_DB,
+        role: "root",
+        chord: chordName,
+        pass: passNum
+      });
+      const remainingInPass = Math.max(eighthSec, passEndSec - barTimeSec);
+      const padDurationSec = Math.min(MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec, remainingInPass);
+      padEvents.push({
+        timeSec: barTimeSec,
+        durationSec: padDurationSec,
+        midis: voicing.padMidis,
+        db: MUSIC_BOX_SONG_PAD_DB,
+        chord: chordName,
+        pass: passNum
+      });
+      if (barStartSlot + 4 < totalMelodySlots) {
         bassEvents.push({
-          timeSec,
-          midi: bassRoot,
-          db: ACCOMP_ROOT_DB,
-          role: "root",
-          chord: chordName,
-          pass: passNum
-        });
-        const remainingInPass = Math.max(eighthSec, passEndSec - timeSec);
-        const padDurationSec = Math.min(MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec, remainingInPass);
-        padEvents.push({
-          timeSec,
-          durationSec: padDurationSec,
-          midis: voicing.padMidis,
-          db: MUSIC_BOX_SONG_PAD_DB,
-          chord: chordName,
-          pass: passNum
-        });
-      } else if (slotInBar === 4) {
-        bassEvents.push({
-          timeSec,
+          timeSec: passOffsetSec + (barStartSlot + 4) * eighthSec,
           midi: bassFifth,
           db: ACCOMP_ARP_DB,
           role: "fifth",
@@ -1897,6 +1950,16 @@ function buildMusicBoxSong(recorded, options = {}) {
           pass: passNum
         });
       }
+    }
+    for (let i = 0; i < slice.length; i++) {
+      const rec = slice[i];
+      const slotOffset = slotOffsets[i];
+      const durationSlots = durations[i];
+      const durationSec = durationSlots * eighthSec;
+      const barIndex = Math.floor(slotOffset / MUSIC_BOX_SONG_SLOTS_PER_BAR);
+      const slotInBar = slotOffset % MUSIC_BOX_SONG_SLOTS_PER_BAR;
+      const chordName = profile.chords[barIndex % profile.chords.length];
+      const timeSec = passOffsetSec + slotOffset * eighthSec;
       const solfege = profileSolfegeForMidi(rec.midi, profile);
       const color = museColorForMidi(rec.midi, profile).hex;
       const isDownbeat = slotInBar === 0;
@@ -1906,7 +1969,7 @@ function buildMusicBoxSong(recorded, options = {}) {
       const harmony = addThird ? { midi: resolveProfileHarmony(rec.midi, profile, chordName, octaveCap), db: thirdDb } : null;
       notes.push({
         timeSec,
-        durationSec: eighthSec,
+        durationSec,
         midi: rec.midi,
         db,
         reverb: true,
@@ -1931,8 +1994,11 @@ function buildMusicBoxSong(recorded, options = {}) {
           short: rec.short,
           onBeat: Boolean(rec.onBeat),
           heightUnits: rec.heightUnits,
+          slotOffset,
+          durationSlots,
+          durationSec,
           timeSec,
-          pass2TimeSec: pass2StartSec + i * eighthSec
+          pass2TimeSec: pass2StartSec + slotOffset * eighthSec
         });
       }
     }
@@ -1966,6 +2032,7 @@ function buildMusicBoxSong(recorded, options = {}) {
     passCount,
     introDurationSec,
     introNoteCount,
+    totalMelodySlots,
     pass1DurationSec,
     passGapSec,
     pass2StartSec,
@@ -2314,47 +2381,54 @@ function pitchBarHeightPx(midi) {
   const t = (clamped - SAMPLE_MIN_MIDI) / span;
   return MUSIC_BOX_CLEAR_UI.pitchBarMinH + t * (MUSIC_BOX_CLEAR_UI.pitchBarMaxH - MUSIC_BOX_CLEAR_UI.pitchBarMinH);
 }
-function resolveMusicBoxPlaybackCursor(song, elapsedSec, finished) {
-  const n = song.melodyNoteCount;
-  if (n <= 0) {
-    return { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, inIntro: false, inGap: false, inEnding: true };
+function resolvePassCursorPosition(song, pass, passElapsedSec) {
+  const items = song.pass1Notes;
+  const n = items.length;
+  const totalSlots = Math.max(1, song.totalMelodySlots);
+  const clampedSec = Math.max(0, passElapsedSec);
+  let activeIndex = n - 1;
+  for (let i = 0; i < n; i++) {
+    const endSec = (items[i].slotOffset + items[i].durationSlots) * song.eighthSec;
+    if (clampedSec < endSec - 1e-9) {
+      activeIndex = i;
+      break;
+    }
   }
-  const t = Math.max(0, elapsedSec);
-  if (finished || t >= song.endingTimeSec - 1e-9) {
-    return { pass: 2, activeIndex: -1, playedCount: n, continuousIndex: n - 1, inIntro: false, inGap: false, inEnding: true };
-  }
-  if (song.introDurationSec > 0 && t < song.introDurationSec - 1e-9) {
-    return { pass: 1, activeIndex: 0, playedCount: 0, continuousIndex: 0, inIntro: true, inGap: false, inEnding: false };
-  }
-  const pass1End = song.introDurationSec + song.pass1DurationSec;
-  if (t < pass1End - 1e-9) {
-    const rawIdx2 = Math.max(0, t - song.introDurationSec) / song.eighthSec;
-    const activeIndex2 = Math.max(0, Math.min(n - 1, Math.floor(rawIdx2 + 1e-9)));
-    return {
-      pass: 1,
-      activeIndex: activeIndex2,
-      playedCount: activeIndex2 + 1,
-      continuousIndex: Math.min(n - 1, rawIdx2),
-      inIntro: false,
-      inGap: false,
-      inEnding: false
-    };
-  }
-  if (t < song.pass2StartSec - 1e-9) {
-    return { pass: 1, activeIndex: -1, playedCount: n, continuousIndex: n - 1, inIntro: false, inGap: true, inEnding: false };
-  }
-  const p2Elapsed = Math.max(0, t - song.pass2StartSec);
-  const rawIdx = p2Elapsed / song.eighthSec;
-  const activeIndex = Math.max(0, Math.min(n - 1, Math.floor(rawIdx + 1e-9)));
+  const active = items[activeIndex];
+  const startSec = active.slotOffset * song.eighthSec;
+  const frac = Math.max(0, Math.min(1, (clampedSec - startSec) / Math.max(1e-6, active.durationSec)));
   return {
-    pass: 2,
+    pass,
     activeIndex,
     playedCount: activeIndex + 1,
-    continuousIndex: Math.min(n - 1, rawIdx),
+    continuousIndex: Math.min(n - 1, activeIndex + frac),
+    continuousSlot: Math.min(totalSlots, active.slotOffset + frac * active.durationSlots),
     inIntro: false,
     inGap: false,
     inEnding: false
   };
+}
+function resolveMusicBoxPlaybackCursor(song, elapsedSec, finished) {
+  const n = song.melodyNoteCount;
+  const endSlot = Math.max(0, song.totalMelodySlots - 1);
+  if (n <= 0) {
+    return { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, continuousSlot: 0, inIntro: false, inGap: false, inEnding: true };
+  }
+  const t = Math.max(0, elapsedSec);
+  if (finished || t >= song.endingTimeSec - 1e-9) {
+    return { pass: 2, activeIndex: -1, playedCount: n, continuousIndex: n - 1, continuousSlot: endSlot, inIntro: false, inGap: false, inEnding: true };
+  }
+  if (song.introDurationSec > 0 && t < song.introDurationSec - 1e-9) {
+    return { pass: 1, activeIndex: 0, playedCount: 0, continuousIndex: 0, continuousSlot: 0, inIntro: true, inGap: false, inEnding: false };
+  }
+  const pass1End = song.introDurationSec + song.pass1DurationSec;
+  if (t < pass1End - 1e-9) {
+    return resolvePassCursorPosition(song, 1, t - song.introDurationSec);
+  }
+  if (t < song.pass2StartSec - 1e-9) {
+    return { pass: 1, activeIndex: -1, playedCount: n, continuousIndex: n - 1, continuousSlot: endSlot, inIntro: false, inGap: true, inEnding: false };
+  }
+  return resolvePassCursorPosition(song, 2, t - song.pass2StartSec);
 }
 function hitRect(x, y, r) {
   return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
@@ -2482,7 +2556,7 @@ var MusicBoxClearUi = class {
     if (this.noticeMs > 0) this.noticeMs = Math.max(0, this.noticeMs - Math.max(0, elapsedMs));
   }
   snapshot(song, scheduler) {
-    const cursor = song ? resolveMusicBoxPlaybackCursor(song, scheduler.elapsedSec, scheduler.finished) : { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, inIntro: false, inGap: false, inEnding: false };
+    const cursor = song ? resolveMusicBoxPlaybackCursor(song, scheduler.elapsedSec, scheduler.finished) : { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, continuousSlot: 0, inIntro: false, inGap: false, inEnding: false };
     return {
       playing: scheduler.playing,
       paused: scheduler.paused,
@@ -2627,18 +2701,20 @@ var MusicBoxClearUi = class {
     ctx.beginPath();
     ctx.rect(strip.x + 3, strip.y + 3, strip.w - 6, strip.h - 6);
     ctx.clip();
-    const barStep = strip.w / MUSIC_BOX_CLEAR_UI.visibleBarsPerScreen;
-    const baseBarW = 40;
+    const slotStep = strip.w / (MUSIC_BOX_CLEAR_UI.visibleBarsPerScreen * 1.5);
+    const barGap = 8;
     const anchorX = strip.x + strip.w * (2 / 3);
     const baselineY = strip.y + strip.h - 24;
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      const cx = anchorX + (i - cursor.continuousIndex) * barStep;
-      if (cx < strip.x - barStep || cx > strip.x + strip.w + barStep) continue;
+      const baseW = Math.max(26, item.durationSlots * slotStep - barGap);
+      const barLeft = anchorX + (item.slotOffset - cursor.continuousSlot) * slotStep;
+      const cx = barLeft + baseW / 2;
+      if (barLeft + baseW < strip.x - slotStep || barLeft > strip.x + strip.w + slotStep) continue;
       const isActive = !cursor.inIntro && i === cursor.activeIndex;
       const isPlayed = !cursor.inIntro && (cursor.inGap || cursor.inEnding || cursor.activeIndex >= 0 && i < cursor.activeIndex);
-      const scale = isActive ? 1.07 : 1;
-      const w = baseBarW * scale;
+      const scale = isActive ? 1.05 : 1;
+      const w = baseW * scale;
       const h = Math.min(MUSIC_BOX_CLEAR_UI.pitchBarMaxH + 4, pitchBarHeightPx(item.midi) * scale);
       const x = cx - w / 2;
       const y = baselineY - h;

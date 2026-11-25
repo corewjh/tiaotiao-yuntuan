@@ -183,4 +183,14 @@
   - 第 1 小节固定输出本关 4 个四分音符前奏动机（401 `C5-E5-G5-A5`、402 `G4-B4-D5-E5`、403 `A4-C5-E5-G5`，第 1 拍加重 `+3 dB`，`TODO(verify)`），配本关第 1 个和弦的低音根音/五度与全小节持续五度垫底。
   - 第 2 小节（`t = introDurationSec`）开始玩家录制旋律，和声从 `profile.chords[0]` 重新开始；第 2 遍跳过前奏（Hark 补，`TODO(verify)`）；开局进关不播放前奏。
 - `minigame/src/side4/musicBoxClearUi.ts`：`MusicBoxPlaybackCursor` 新增 `inIntro` 字段；前奏期显示 `前奏 · 第 1/2 遍`、`0 / N`，音高条停在首音位置待滚动。
+- **验证**：`npm test`（615/615）、`npm run typecheck`、`npm run build`、`npm run size` 全过；主包 `+0 B`。
+
+### 块 54：成曲节奏按真实落地间隔（已完成）
+- `minigame/src/music/musicBox.ts`：
+  - 新增 `quantizeLandingDurations()`（Hark 补，`TODO(verify)`）：相邻落地间隔 `dtSec` 按本关 BPM 的 `eighthSec` 四舍五入并限制在 `1..4` 个八分（八分/四分/附点四分/二分），末音固定取 `2` 个八分（四分音符）。支持从已保存的 `durationSlots` 直接恢复。
+  - 和弦、低音根音/五度、垫底与小节首音加重 `+3 dB` 全部改为按**小节时间（每 8 个八分）**对齐切换，不再按“每 8 个音”切换。
+  - 音数上限仍为 `104`，新增单遍最长 `32` 小节（`256` 个八分，`TODO(verify)`），超出时从头部截掉最早音符保留末尾片段。
+- `minigame/src/side4/musicBoxClearUi.ts`：
+  - `resolveMusicBoxPlaybackCursor()` 按每音真实起止时长定位 `activeIndex`、`playedCount (n/N)` 与连续八分槽位 `continuousSlot`。
+  - 音高条宽度与水平间距按 `durationSlots (1..4)` 等比展开，适配不等长时值。
 - **验证**：`npm test`、`npm run typecheck`、`npm run build`、`npm run size` 全过；主包 `+0 B`。

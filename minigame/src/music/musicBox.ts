@@ -473,6 +473,45 @@ export interface MusicBoxRecordedNote {
   readonly heightUnits: number;
   readonly short: boolean;
   readonly onBeat?: boolean;
+  /** Optional pre-quantized duration in eighth-note slots (1..4; used by customBgm v2 deserialization). TODO(verify) */
+  readonly durationSlots?: MusicBoxDurationSlots;
+}
+
+export type MusicBoxDurationSlots = 1 | 2 | 3 | 4;
+export const MUSIC_BOX_MIN_DURATION_SLOTS = 1; // eighth note (TODO(verify))
+export const MUSIC_BOX_MAX_DURATION_SLOTS = 4; // half note (TODO(verify))
+export const MUSIC_BOX_LAST_NOTE_SLOTS: MusicBoxDurationSlots = 2; // quarter note for final note (Hark 补, TODO(verify))
+
+export function clampMusicBoxDurationSlots(raw: number): MusicBoxDurationSlots {
+  const n = Math.max(MUSIC_BOX_MIN_DURATION_SLOTS, Math.min(MUSIC_BOX_MAX_DURATION_SLOTS, Math.round(raw)));
+  return (n === 1 || n === 2 || n === 3 || n === 4 ? n : 1) as MusicBoxDurationSlots;
+}
+
+/**
+ * Quantizes real inter-landing intervals into 1..4 eighth-note slots using stage BPM (DEV_SPEC M3.5d Chunk 54).
+ * Final note defaults to 2 eighths (quarter note). Notes with explicit durationSlots keep their saved value.
+ * Hark 补, TODO(verify).
+ */
+export function quantizeLandingDurations(
+  recorded: readonly MusicBoxRecordedNote[],
+  eighthSec: number,
+): readonly MusicBoxDurationSlots[] {
+  const out: MusicBoxDurationSlots[] = [];
+  for (let i = 0; i < recorded.length; i++) {
+    const rec = recorded[i];
+    if (rec.durationSlots !== undefined) {
+      out.push(clampMusicBoxDurationSlots(rec.durationSlots));
+      continue;
+    }
+    if (i === recorded.length - 1) {
+      out.push(MUSIC_BOX_LAST_NOTE_SLOTS);
+      continue;
+    }
+    const dtSec = Math.max(0, recorded[i + 1].landTimeSec - rec.landTimeSec);
+    const rawSlots = eighthSec > 0 ? Math.round(dtSec / eighthSec) : 1;
+    out.push(clampMusicBoxDurationSlots(rawSlots));
+  }
+  return out;
 }
 
 export function describeMusicBoxPitch(midi: number): { readonly noteName: string; readonly octave: number } {
@@ -486,8 +525,10 @@ export function describeMusicBoxPitch(midi: number): { readonly noteName: string
 
 /** End-of-run composition constants (DEV_SPEC M3.4g Chunk 34). All design proposals: TODO(verify). */
 export const MUSIC_BOX_SONG_SLOTS_PER_BAR = 8; // 8 eighth notes = 4 beats per bar
-export const MUSIC_BOX_SONG_MAX_NOTES = 104;   // 13 bars × 2 passes + 1-beat gap + ending ≈ 56.4 s <= 60 s cap (TODO(verify))
-export const MUSIC_BOX_SONG_MAX_SEC = 60;      // Hard scheduling ceiling for two-pass song (TODO(verify))
+export const MUSIC_BOX_SONG_MAX_NOTES = 104;   // Max 104 notes per pass (TODO(verify))
+export const MUSIC_BOX_SONG_MAX_BARS_PER_PASS = 32; // Max 32 bars (256 eighth slots) per pass (M3.5d Chunk 54, TODO(verify))
+export const MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS = MUSIC_BOX_SONG_MAX_BARS_PER_PASS * MUSIC_BOX_SONG_SLOTS_PER_BAR;
+export const MUSIC_BOX_SONG_MAX_SEC = 60;      // Hard scheduling ceiling for legacy 116-BPM test (TODO(verify))
 export const MUSIC_BOX_SONG_PASS_GAP_SLOTS = 2; // 1 beat rest between pass 1 and pass 2 (TODO(verify))
 export const MUSIC_BOX_SONG_PAD_DB = -18;       // Per-bar open-fifth low-octave sustained pad (TODO(verify))
 export const MUSIC_BOX_SONG_CHORDS = ["C", "Am", "F", "G"] as const;
@@ -544,6 +585,12 @@ export interface MusicBoxSongBarItem {
   readonly short: boolean;
   readonly onBeat: boolean;
   readonly heightUnits: number;
+  /** Cumulative eighth-note slot offset within a single pass (0..totalMelodySlots-1). */
+  readonly slotOffset: number;
+  /** Quantized duration in eighth-note slots (1..4). TODO(verify) */
+  readonly durationSlots: MusicBoxDurationSlots;
+  /** Quantized duration in seconds (durationSlots * eighthSec). */
+  readonly durationSec: number;
   readonly timeSec: number;
   readonly pass2TimeSec: number;
 }
@@ -564,6 +611,7 @@ export interface BuiltMusicBoxSong extends BuiltReplay {
   readonly passCount: number;
   readonly introDurationSec: number;
   readonly introNoteCount: number;
+  readonly totalMelodySlots: number;
   readonly pass1DurationSec: number;
   readonly passGapSec: number;
   readonly pass2StartSec: number;
@@ -583,17 +631,44 @@ export function buildMusicBoxSong(
   const profile = options.profile ?? getLevelMusicProfile(options.levelId);
   const ivBassMode: MusicBoxIvBassMode = options.ivBassMode ?? "F";
   const octaveCap: MusicBoxOctaveCap = options.octaveCap ?? "A6";
-  const sourceNoteCount = recorded.length;
-  const truncated = sourceNoteCount > MUSIC_BOX_SONG_MAX_NOTES;
-  const slice = truncated ? recorded.slice(sourceNoteCount - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
   const eighthSec = profile.eighthSec;
+  const sourceNoteCount = recorded.length;
+  let truncated = sourceNoteCount > MUSIC_BOX_SONG_MAX_NOTES;
+  let slice = truncated ? recorded.slice(sourceNoteCount - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
+  let durations = quantizeLandingDurations(slice, eighthSec);
+
+  // M3.5d Chunk 54 #3: enforce single-pass <= 32 bars (256 eighth slots), dropping earliest notes from front. TODO(verify)
+  if (slice.length > 0) {
+    let sumSlots = 0;
+    let keepStart = slice.length;
+    for (let i = slice.length - 1; i >= 0; i--) {
+      const nextSum = sumSlots + durations[i];
+      if (keepStart < slice.length && nextSum > MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS) break;
+      sumSlots = nextSum;
+      keepStart = i;
+    }
+    if (keepStart > 0) {
+      slice = slice.slice(keepStart);
+      durations = durations.slice(keepStart);
+      truncated = true;
+    }
+  }
+
+  const slotOffsets: number[] = [];
+  let totalMelodySlots = 0;
+  for (let i = 0; i < slice.length; i++) {
+    slotOffsets.push(totalMelodySlots);
+    totalMelodySlots += durations[i];
+  }
+
   const passCount = slice.length > 0 ? 2 : 0;
   // M3.5d Chunk 53: Bar 1 fixed 4-quarter-note intro motif (Pass 1 only; Pass 2 skips intro). TODO(verify)
   const introDurationSec = slice.length > 0 ? MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec : 0;
   const introNoteCount = slice.length > 0 ? profile.introMotif.length : 0;
-  const pass1DurationSec = slice.length * eighthSec;
+  const pass1DurationSec = totalMelodySlots * eighthSec;
   const passGapSec = slice.length > 0 ? MUSIC_BOX_SONG_PASS_GAP_SLOTS * eighthSec : 0;
   const pass2StartSec = introDurationSec + pass1DurationSec + passGapSec;
+  const barCount = totalMelodySlots > 0 ? Math.ceil(totalMelodySlots / MUSIC_BOX_SONG_SLOTS_PER_BAR) : 0;
 
   const notes: ReplayNote[] = [];
   const bassEvents: ReplayBassEvent[] = [];
@@ -657,39 +732,36 @@ export function buildMusicBoxSong(
     const passOffsetSec = pass === 1 ? introDurationSec : pass2StartSec;
     const passEndSec = passOffsetSec + pass1DurationSec;
 
-    for (let i = 0; i < slice.length; i++) {
-      const rec = slice[i];
-      const barIndex = Math.floor(i / MUSIC_BOX_SONG_SLOTS_PER_BAR);
-      const slotInBar = i % MUSIC_BOX_SONG_SLOTS_PER_BAR;
-      const chordName: SongChordName = profile.chords[barIndex % profile.chords.length];
+    // M3.5d Chunk 54 #2: Harmony, bass, and sustained pads change strictly by bar time (every 8 eighth slots).
+    for (let b = 0; b < barCount; b++) {
+      const barStartSlot = b * MUSIC_BOX_SONG_SLOTS_PER_BAR;
+      const barTimeSec = passOffsetSec + barStartSlot * eighthSec;
+      const chordName: SongChordName = profile.chords[b % profile.chords.length];
       const voicing = CHORD_VOICINGS[chordName];
       const bassRoot = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : voicing.bassRoot;
       const bassFifth = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : voicing.bassFifth;
-      const timeSec = passOffsetSec + i * eighthSec;
-
-      if (slotInBar === 0) {
-        if (pass === 1) barChords.push(chordName);
+      if (pass === 1) barChords.push(chordName);
+      bassEvents.push({
+        timeSec: barTimeSec,
+        midi: bassRoot,
+        db: ACCOMP_ROOT_DB,
+        role: "root",
+        chord: chordName,
+        pass: passNum,
+      });
+      const remainingInPass = Math.max(eighthSec, passEndSec - barTimeSec);
+      const padDurationSec = Math.min(MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec, remainingInPass);
+      padEvents.push({
+        timeSec: barTimeSec,
+        durationSec: padDurationSec,
+        midis: voicing.padMidis,
+        db: MUSIC_BOX_SONG_PAD_DB,
+        chord: chordName,
+        pass: passNum,
+      });
+      if (barStartSlot + 4 < totalMelodySlots) {
         bassEvents.push({
-          timeSec,
-          midi: bassRoot,
-          db: ACCOMP_ROOT_DB,
-          role: "root",
-          chord: chordName,
-          pass: passNum,
-        });
-        const remainingInPass = Math.max(eighthSec, passEndSec - timeSec);
-        const padDurationSec = Math.min(MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec, remainingInPass);
-        padEvents.push({
-          timeSec,
-          durationSec: padDurationSec,
-          midis: voicing.padMidis,
-          db: MUSIC_BOX_SONG_PAD_DB,
-          chord: chordName,
-          pass: passNum,
-        });
-      } else if (slotInBar === 4) {
-        bassEvents.push({
-          timeSec,
+          timeSec: passOffsetSec + (barStartSlot + 4) * eighthSec,
           midi: bassFifth,
           db: ACCOMP_ARP_DB,
           role: "fifth",
@@ -697,13 +769,24 @@ export function buildMusicBoxSong(
           pass: passNum,
         });
       }
+    }
+
+    for (let i = 0; i < slice.length; i++) {
+      const rec = slice[i];
+      const slotOffset = slotOffsets[i];
+      const durationSlots = durations[i];
+      const durationSec = durationSlots * eighthSec;
+      const barIndex = Math.floor(slotOffset / MUSIC_BOX_SONG_SLOTS_PER_BAR);
+      const slotInBar = slotOffset % MUSIC_BOX_SONG_SLOTS_PER_BAR;
+      const chordName: SongChordName = profile.chords[barIndex % profile.chords.length];
+      const timeSec = passOffsetSec + slotOffset * eighthSec;
 
       const solfege = profileSolfegeForMidi(rec.midi, profile);
       const color = museColorForMidi(rec.midi, profile).hex;
       const isDownbeat = slotInBar === 0;
       const db = isDownbeat ? ACCENT_DB : (rec.short ? MUSIC_BOX_SONG_VANISH_DB : 0);
-      // Pass 1: downbeats get upper pentatonic 3rd (-6 dB).
-      // Pass 2: every melody note gets upper pentatonic 3rd (-6 dB, -9 dB on non-downbeat vanish).
+      // Pass 1: bar-downbeat notes get chord-in-scale harmony (-6 dB).
+      // Pass 2: every melody note gets chord-in-scale harmony (-6 dB, -9 dB on non-downbeat vanish).
       const addThird = isDownbeat || pass === 2;
       const thirdDb = (rec.short && !isDownbeat ? MUSIC_BOX_SONG_VANISH_DB : 0) + MUSIC_BOX_THIRD_DB;
       const harmony = addThird
@@ -712,7 +795,7 @@ export function buildMusicBoxSong(
 
       notes.push({
         timeSec,
-        durationSec: eighthSec,
+        durationSec,
         midi: rec.midi,
         db,
         reverb: true,
@@ -738,8 +821,11 @@ export function buildMusicBoxSong(
           short: rec.short,
           onBeat: Boolean(rec.onBeat),
           heightUnits: rec.heightUnits,
+          slotOffset,
+          durationSlots,
+          durationSec,
           timeSec,
-          pass2TimeSec: pass2StartSec + i * eighthSec,
+          pass2TimeSec: pass2StartSec + slotOffset * eighthSec,
         });
       }
     }
@@ -777,6 +863,7 @@ export function buildMusicBoxSong(
     passCount,
     introDurationSec,
     introNoteCount,
+    totalMelodySlots,
     pass1DurationSec,
     passGapSec,
     pass2StartSec,

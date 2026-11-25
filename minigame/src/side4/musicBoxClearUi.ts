@@ -18,8 +18,10 @@ export interface MusicBoxPlaybackCursor {
   readonly activeIndex: number;
   /** Number of melody notes played in the current pass (0..N). */
   readonly playedCount: number;
-  /** Continuous fractional bar index for smooth left-scrolling interpolation. */
+  /** Continuous fractional note index for smooth interpolation across variable durations. */
   readonly continuousIndex: number;
+  /** Continuous eighth-note slot position within the current pass (0..totalMelodySlots). */
+  readonly continuousSlot: number;
   readonly inIntro: boolean;
   readonly inGap: boolean;
   readonly inEnding: boolean;
@@ -78,52 +80,64 @@ export function pitchBarHeightPx(midi: number): number {
   return MUSIC_BOX_CLEAR_UI.pitchBarMinH + t * (MUSIC_BOX_CLEAR_UI.pitchBarMaxH - MUSIC_BOX_CLEAR_UI.pitchBarMinH);
 }
 
-/** Maps scheduler elapsedSec into pass 1 / pass 2 active note index, progress count, and smooth scroll cursor. */
+function resolvePassCursorPosition(
+  song: BuiltMusicBoxSong,
+  pass: 1 | 2,
+  passElapsedSec: number,
+): MusicBoxPlaybackCursor {
+  const items = song.pass1Notes;
+  const n = items.length;
+  const totalSlots = Math.max(1, song.totalMelodySlots);
+  const clampedSec = Math.max(0, passElapsedSec);
+  let activeIndex = n - 1;
+  for (let i = 0; i < n; i++) {
+    const endSec = (items[i].slotOffset + items[i].durationSlots) * song.eighthSec;
+    if (clampedSec < endSec - 1e-9) {
+      activeIndex = i;
+      break;
+    }
+  }
+  const active = items[activeIndex];
+  const startSec = active.slotOffset * song.eighthSec;
+  const frac = Math.max(0, Math.min(1, (clampedSec - startSec) / Math.max(1e-6, active.durationSec)));
+  return {
+    pass,
+    activeIndex,
+    playedCount: activeIndex + 1,
+    continuousIndex: Math.min(n - 1, activeIndex + frac),
+    continuousSlot: Math.min(totalSlots, active.slotOffset + frac * active.durationSlots),
+    inIntro: false,
+    inGap: false,
+    inEnding: false,
+  };
+}
+
+/** Maps scheduler elapsedSec into pass 1 / pass 2 active note index, progress count, and variable-duration slot cursor. */
 export function resolveMusicBoxPlaybackCursor(
   song: BuiltMusicBoxSong,
   elapsedSec: number,
   finished: boolean,
 ): MusicBoxPlaybackCursor {
   const n = song.melodyNoteCount;
+  const endSlot = Math.max(0, song.totalMelodySlots - 1);
   if (n <= 0) {
-    return { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, inIntro: false, inGap: false, inEnding: true };
+    return { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, continuousSlot: 0, inIntro: false, inGap: false, inEnding: true };
   }
   const t = Math.max(0, elapsedSec);
   if (finished || t >= song.endingTimeSec - 1e-9) {
-    return { pass: 2, activeIndex: -1, playedCount: n, continuousIndex: n - 1, inIntro: false, inGap: false, inEnding: true };
+    return { pass: 2, activeIndex: -1, playedCount: n, continuousIndex: n - 1, continuousSlot: endSlot, inIntro: false, inGap: false, inEnding: true };
   }
   if (song.introDurationSec > 0 && t < song.introDurationSec - 1e-9) {
-    return { pass: 1, activeIndex: 0, playedCount: 0, continuousIndex: 0, inIntro: true, inGap: false, inEnding: false };
+    return { pass: 1, activeIndex: 0, playedCount: 0, continuousIndex: 0, continuousSlot: 0, inIntro: true, inGap: false, inEnding: false };
   }
   const pass1End = song.introDurationSec + song.pass1DurationSec;
   if (t < pass1End - 1e-9) {
-    const rawIdx = Math.max(0, t - song.introDurationSec) / song.eighthSec;
-    const activeIndex = Math.max(0, Math.min(n - 1, Math.floor(rawIdx + 1e-9)));
-    return {
-      pass: 1,
-      activeIndex,
-      playedCount: activeIndex + 1,
-      continuousIndex: Math.min(n - 1, rawIdx),
-      inIntro: false,
-      inGap: false,
-      inEnding: false,
-    };
+    return resolvePassCursorPosition(song, 1, t - song.introDurationSec);
   }
   if (t < song.pass2StartSec - 1e-9) {
-    return { pass: 1, activeIndex: -1, playedCount: n, continuousIndex: n - 1, inIntro: false, inGap: true, inEnding: false };
+    return { pass: 1, activeIndex: -1, playedCount: n, continuousIndex: n - 1, continuousSlot: endSlot, inIntro: false, inGap: true, inEnding: false };
   }
-  const p2Elapsed = Math.max(0, t - song.pass2StartSec);
-  const rawIdx = p2Elapsed / song.eighthSec;
-  const activeIndex = Math.max(0, Math.min(n - 1, Math.floor(rawIdx + 1e-9)));
-  return {
-    pass: 2,
-    activeIndex,
-    playedCount: activeIndex + 1,
-    continuousIndex: Math.min(n - 1, rawIdx),
-    inIntro: false,
-    inGap: false,
-    inEnding: false,
-  };
+  return resolvePassCursorPosition(song, 2, t - song.pass2StartSec);
 }
 
 function hitRect(x: number, y: number, r: ClearRect): boolean {
@@ -285,7 +299,7 @@ export class MusicBoxClearUi {
   ): MusicBoxClearUiSnapshot {
     const cursor = song
       ? resolveMusicBoxPlaybackCursor(song, scheduler.elapsedSec, scheduler.finished)
-      : { pass: 1 as const, activeIndex: -1, playedCount: 0, continuousIndex: 0, inIntro: false, inGap: false, inEnding: false };
+      : { pass: 1 as const, activeIndex: -1, playedCount: 0, continuousIndex: 0, continuousSlot: 0, inIntro: false, inGap: false, inEnding: false };
     return {
       playing: scheduler.playing,
       paused: scheduler.paused,
@@ -481,20 +495,23 @@ export class MusicBoxClearUi {
     ctx.rect(strip.x + 3, strip.y + 3, strip.w - 6, strip.h - 6);
     ctx.clip();
 
-    const barStep = strip.w / MUSIC_BOX_CLEAR_UI.visibleBarsPerScreen;
-    const baseBarW = 40;
+    // M3.5d Chunk 54 #4: Width & horizontal position scale proportionally to quantized eighth-note durationSlots (1..4). TODO(verify)
+    const slotStep = strip.w / (MUSIC_BOX_CLEAR_UI.visibleBarsPerScreen * 1.5);
+    const barGap = 8;
     const anchorX = strip.x + strip.w * (2 / 3);
     const baselineY = strip.y + strip.h - 24;
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      const cx = anchorX + (i - cursor.continuousIndex) * barStep;
-      if (cx < strip.x - barStep || cx > strip.x + strip.w + barStep) continue;
+      const baseW = Math.max(26, item.durationSlots * slotStep - barGap);
+      const barLeft = anchorX + (item.slotOffset - cursor.continuousSlot) * slotStep;
+      const cx = barLeft + baseW / 2;
+      if (barLeft + baseW < strip.x - slotStep || barLeft > strip.x + strip.w + slotStep) continue;
 
       const isActive = !cursor.inIntro && i === cursor.activeIndex;
       const isPlayed = !cursor.inIntro && (cursor.inGap || cursor.inEnding || (cursor.activeIndex >= 0 && i < cursor.activeIndex));
-      const scale = isActive ? 1.07 : 1.0;
-      const w = baseBarW * scale;
+      const scale = isActive ? 1.05 : 1.0;
+      const w = baseW * scale;
       const h = Math.min(MUSIC_BOX_CLEAR_UI.pitchBarMaxH + 4, pitchBarHeightPx(item.midi) * scale);
       const x = cx - w / 2;
       const y = baselineY - h;
