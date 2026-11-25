@@ -114,3 +114,9 @@
   - 按授权改写 `tests/musicEngine.test.ts` 中「音乐关时云之歌静音且保留 jump」断言。
 - **验证**：`npm test`（609/609）、`npm run typecheck`、`npm run build`、`npm run size` 全过。
   - 主包：`2,668,930 B`（`minigame/game.js`: `659,217 B`，块 46 主包新增 **`+0 B`**，累计 `7,687 B / 8,192 B`）；`subpkg_side4` 仅更新分包。
+
+## 块 47：云之歌踩云不用主线音效 & 去掉消失云「嗒」（已完成）
+- **剥离踩云/跳跃主线音效（全在 `subpkg_side4`）**：`minigame/src/side4/musicBoxPlay.ts` 新增 `stripCloudSfx()`，在 `onLand` 与 `stepAfter` 移除 `world.sounds` 中的 `jump`、`spring`、`double_jump`、`vanish`，保留 `medal`、`hurt`、`clear`、`gameover` 等非踩云音效（`TODO(verify)`）；保留弹簧云 4 音上行五声琶音（`TODO(verify)`）。主线与外传 1–3 音效零改动。
+- **去掉消失云碎裂「嗒」**：移除 `musicBoxPlay.ts` 局内踩消失云的 `player.playClick()` 与 `musicBox.ts` `buildMusicBoxSong()` 局末成曲（及自创 BGM）中的消失云 `click: true`，消失云仅保留同音截短（局内 `0.12 s / -6 dB`，成曲 `0.18 s / -3 dB` + 余音）。
+- **测试**：按授权改写 `tests/side4MusicBox.test.ts` 中 3 处消失云「嗒」与高通滤波断言；新增块 47 测试覆盖云之歌三类云与二段跳剥离、非踩云音效保留及主线音效不变。
+- **验证**：`npm test`（610/610）、`npm run typecheck`、`npm run build`、`npm run size` 全过，主包 `+0 B`。

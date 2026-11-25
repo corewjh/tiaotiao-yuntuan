@@ -523,7 +523,7 @@ test("M3.4f Chunk 28: default 0 ms latency, 32nd/16th snap wait <= grid length, 
   const resetVoice = fake.voices.find(v => v.midi !== null && v.midi >= 60)!;
   assert.ok(Math.abs(resetVoice.gain - 1) < 1e-6, "landing on a different cloud must reset repeat attenuation");
 
-  // 3. Vanishing cloud (off-beat) -> -6 dB, ~120 ms truncated + fadeout + white-noise click
+  // 3. Vanishing cloud (off-beat) -> M3.5b Chunk 47: -6 dB, ~120 ms truncated + fadeout, NO white-noise click and NO highpass filter
   const vanishObj = world.objects[meta403.sections!.vanishChainRows![0]];
   fake.voices.length = 0;
   const filtersBefore = fake.filterCount;
@@ -531,13 +531,14 @@ test("M3.4f Chunk 28: default 0 ms latency, 32nd/16th snap wait <= grid length, 
   fake.setTime(vanishTime);
   mod.onLand!(world, vanishObj);
   const noteVoice = fake.voices.find(v => v.midi !== null && v.midi >= 60)!;
-  const clickVoice = fake.voices.find(v => v.midi === null)!;
-  assert.ok(noteVoice && clickVoice, "vanishing cloud must emit truncated melody note + click");
+  const clickVoice = fake.voices.find(v => v.midi === null);
+  assert.ok(noteVoice, "vanishing cloud must emit truncated melody note");
+  assert.equal(clickVoice, undefined, "M3.5b Chunk 47: vanishing cloud must not emit white-noise shatter click");
   assert.equal(noteVoice.startTime, vanishTime);
   assert.ok(Math.abs(noteVoice.gain - dbToGain(MUSIC_BOX_VANISH_DB)) < 1e-6);
   assert.ok(noteVoice.stopTime !== null && Math.abs((noteVoice.stopTime - noteVoice.startTime) - (MUSIC_BOX_VANISH_DURATION_SEC + 0.01)) < 1e-6);
   assert.ok(noteVoice.ramps.some(r => Math.abs(r.endTime - (vanishTime + MUSIC_BOX_VANISH_DURATION_SEC)) < 1e-6));
-  assert.ok(fake.filterCount > filtersBefore, "vanish shatter click must pass through highpass filter");
+  assert.equal(fake.filterCount, filtersBefore, "M3.5b Chunk 47: vanishing cloud must not create highpass filter");
 
   // 4. Spring cloud (off-beat) -> 4-note ascending pentatonic arpeggio, 70 ms stagger, <= C6 in Mode A
   const springObj = world.objects[meta403.sections!.springChainRows![0]];
@@ -629,7 +630,7 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
   }
   assert.ok(Math.abs(song.notes[80].timeSec - (80 + MUSIC_BOX_SONG_PASS_GAP_SLOTS) * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
 
-  // First melody note of each 8-slot bar gets +3 dB; vanish notes get -3 dB + 0.18s + reverb + click; others 0 dB
+  // First melody note of each 8-slot bar gets +3 dB; vanish notes get -3 dB + 0.18s + reverb (no click, M3.5b Chunk 47); others 0 dB
   for (let i = 0; i < 40; i++) {
     const expectedDb = i % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0
       ? ACCENT_DB
@@ -639,7 +640,7 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
     if (seq40[i].short) {
       assert.equal(song.notes[i].shortDurationSec, MUSIC_BOX_SONG_VANISH_DURATION_SEC);
       assert.equal(song.notes[i].reverb, true);
-      assert.equal(song.notes[i].click, true);
+      assert.equal(song.notes[i].click, undefined, "M3.5b Chunk 47: end-of-run vanish note must not emit click");
     }
   }
 
@@ -940,10 +941,11 @@ test("M3.4g Chunk 32: every melody note in end-of-run song (normal/vanish/spring
       const loudest = Math.max(...matches.map(v => v.gain));
       assert.ok(loudest >= minGain, `count=${count} note ${i} gain ${loudest} < -12 dB (${minGain})`);
       if (note.short) {
-        // Vanish note in song must emit shatter click and reverb taps
-        assert.ok(
+        // M3.5b Chunk 47: Vanish note in end-of-run song keeps -3 dB / 0.18s / reverb, without shatter click
+        assert.equal(
           fake.voices.some(v => v.midi === null && Math.abs(v.startTime - note.timeSec) < 0.02),
-          `count=${count} vanish note ${i} must emit shatter click`,
+          false,
+          `count=${count} vanish note ${i} must not emit shatter click`,
         );
       }
     }
@@ -1591,4 +1593,66 @@ test("M3.5 Chunk 43: clear panel '设为 BGM' saves exact notes (<=104 & <=2KB),
     for (const k of Object.keys(topWx)) delete topWx[k];
   }
   resetMusicBoxSessionSettings();
+});
+
+test("M3.5b Chunk 47: Cloud Song strips jump/spring/double_jump/vanish SFX while keeping spring arpeggio & non-cloud cues; mainline unchanged", async () => {
+  const { stepWorld } = await import("../minigame/src/core/world.ts");
+  const NO_INPUT = { heldL: false, heldR: false, pressL: false, pressR: false, pressJump: null };
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  const rows = [
+    [52, 240, OBJECT.platform, -1],
+    [52, 200, OBJECT.vanish, 0],
+    [52, 160, OBJECT.spring, 0],
+    [52, 100, OBJECT.medal, 0],
+    [52, 60, OBJECT.platform, -5],
+  ];
+  const cloudWorld = createWorld(rows);
+  const lv: SideLevel = { id: 402, stage: 2, kind: "climb", rows };
+  cloudWorld.sideMod = createMusicBoxPlayMod(cloudWorld, lv, player, () => true, false, fake.host);
+
+  // 1) Normal cloud landing -> no jump SFX
+  cloudWorld.player.x = 64; cloudWorld.player.y = 241; cloudWorld.player.py = 235; cloudWorld.player.vy = 4; cloudWorld.player.state = "fall";
+  stepWorld(cloudWorld, NO_INPUT);
+  assert.equal(cloudWorld.sounds.includes("jump"), false);
+  assert.equal(cloudWorld.sounds.includes("spring"), false);
+  assert.equal(cloudWorld.sounds.includes("double_jump"), false);
+
+  // 2) Vanishing cloud landing -> no vanish/jump SFX and no shatter click
+  fake.voices.length = 0;
+  cloudWorld.player.x = 64; cloudWorld.player.y = 201; cloudWorld.player.py = 195; cloudWorld.player.vy = 4; cloudWorld.player.state = "fall";
+  stepWorld(cloudWorld, NO_INPUT);
+  assert.equal(cloudWorld.sounds.includes("vanish"), false);
+  assert.equal(cloudWorld.sounds.includes("jump"), false);
+  assert.equal(fake.voices.some(v => v.midi === null), false, "vanish cloud must not emit shatter click");
+
+  // 3) Spring cloud landing -> no spring SFX, 4-note ascending pentatonic arpeggio preserved
+  fake.voices.length = 0;
+  cloudWorld.player.x = 64; cloudWorld.player.y = 161; cloudWorld.player.py = 155; cloudWorld.player.vy = 4; cloudWorld.player.state = "fall";
+  stepWorld(cloudWorld, NO_INPUT);
+  assert.equal(cloudWorld.sounds.includes("spring"), false);
+  assert.ok(fake.voices.filter(v => v.midi !== null && v.midi >= 60).length >= 2, "spring 4-note arpeggio must remain");
+
+  // 4) Mid-air double jump -> double_jump SFX stripped, non-cloud cues preserved
+  cloudWorld.player.state = "rise";
+  cloudWorld.player.vy = -1;
+  cloudWorld.player.landed = false;
+  stepWorld(cloudWorld, { ...NO_INPUT, pressJump: "M" });
+  assert.equal(cloudWorld.sounds.includes("double_jump"), false, "double_jump SFX must be stripped in Cloud Song");
+
+  cloudWorld.sounds.push("medal", "hurt", "clear", "jump", "spring", "double_jump", "vanish");
+  cloudWorld.sideMod.stepAfter!(cloudWorld);
+  assert.deepEqual(cloudWorld.sounds, ["medal", "hurt", "clear"]);
+
+  // 5) Mainline world (no side4 mod) keeps jump/spring SFX completely unchanged
+  const mainWorld = createWorld(rows);
+  mainWorld.player.x = 64; mainWorld.player.y = 241; mainWorld.player.py = 235; mainWorld.player.vy = 4; mainWorld.player.state = "fall";
+  stepWorld(mainWorld, NO_INPUT);
+  assert.equal(mainWorld.sounds.includes("jump"), true, "mainline normal cloud must keep jump SFX");
+  mainWorld.player.x = 64; mainWorld.player.y = 161; mainWorld.player.py = 155; mainWorld.player.vy = 4; mainWorld.player.state = "fall";
+  stepWorld(mainWorld, NO_INPUT);
+  assert.equal(mainWorld.sounds.includes("spring"), true, "mainline spring cloud must keep spring SFX");
+  player.dispose();
 });

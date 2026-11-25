@@ -4,7 +4,7 @@
 // per-layer C3 root pluck (-15 dB short), <= 40 ms on-beat reward (+3 dB + upper pentatonic 3rd -6 dB),
 // vanish short+click, spring 4-note arpeggio tracking bounce height, same-cloud anti-noise, and muted BGM default.
 import { MARKER, OBJECT, VANISH_TICKS, VIEW } from "../core/constants.ts";
-import type { StageObject, World, WorldMod } from "../core/types.ts";
+import type { StageObject, World, WorldMod, WorldSound } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
 import {
   ACCENT_DB, assignMuseCloudDegrees, buildMusicBoxSong, colorForMusicBoxRow, computeMusicBoxSnap,
@@ -32,6 +32,16 @@ import { MusicBoxDebugPanel } from "./musicBoxPanel.ts";
 import type { MusicBoxDebugSnapshot } from "./musicBoxPanel.ts";
 
 const RECENT_NOTES_MAX = 8;
+
+/** M3.5b Chunk 47: Cloud Song strips main cloud/jump SFX so clouds emit only musical notes (keeps medal/hurt/clear/etc.). TODO(verify) */
+function stripCloudSfx(sounds: WorldSound[]) {
+  for (let i = sounds.length - 1; i >= 0; i--) {
+    const s = sounds[i];
+    if (s === "jump" || s === "spring" || s === "double_jump" || s === "vanish") {
+      sounds.splice(i, 1);
+    }
+  }
+}
 
 export function extractLevelVerticalBounds(rows: readonly (readonly number[])[]): {
   readonly startY: number;
@@ -303,8 +313,8 @@ export function createMusicBoxPlayMod(
         ? computeMusicBoxSnap(now, snapAnchorSec, settings.snapMode)
         : { whenSec: now, delaySec: 0, gridSec: 0 };
 
-      // M3.5b Chunk 46: Cloud Song notes are gameplay itself; always replace main landing jump SFX.
-      replaceLandingJump(w.sounds, true);
+      // M3.5b Chunk 46–47: Cloud Song clouds emit only musical notes; strip jump/spring/double_jump/vanish SFX.
+      stripCloudSfx(w.sounds);
 
       // Per-layer root pluck (Muse Chunk 33 #5): every time the player lands on a strictly higher row,
       // add a short low C3 (-15 dB) pluck to ground the climbing progression.
@@ -388,7 +398,6 @@ export function createMusicBoxPlayMod(
             reverb: useLongReverb,
           });
         }
-        player.playClick(snap.whenSec);
         const desc = describeMusicBoxPitch(repeat.midi);
         pushRecordedNote({
           midi: repeat.midi,
@@ -433,6 +442,10 @@ export function createMusicBoxPlayMod(
         short: false,
         onBeat,
       });
+    },
+
+    stepAfter(w: World) {
+      stripCloudSfx(w.sounds);
     },
 
     drawCloud(ctx: CanvasRenderingContext2D, art: unknown, obj: StageObject, x: number, y: number): boolean {

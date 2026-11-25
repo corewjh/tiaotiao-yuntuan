@@ -597,7 +597,6 @@ export function buildMusicBoxSong(
         short: rec.short,
         shortDurationSec: rec.short ? MUSIC_BOX_SONG_VANISH_DURATION_SEC : undefined,
         fadeOutSec: rec.short ? MUSIC_BOX_SONG_VANISH_FADE_SEC : undefined,
-        click: rec.short ? true : undefined,
         harmony,
         pass: passNum,
         sourceIndex: i,

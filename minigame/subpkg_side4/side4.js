@@ -1709,7 +1709,6 @@ function buildMusicBoxSong(recorded, options = {}) {
         short: rec.short,
         shortDurationSec: rec.short ? MUSIC_BOX_SONG_VANISH_DURATION_SEC : void 0,
         fadeOutSec: rec.short ? MUSIC_BOX_SONG_VANISH_FADE_SEC : void 0,
-        click: rec.short ? true : void 0,
         harmony,
         pass: passNum,
         sourceIndex: i
@@ -2814,6 +2813,14 @@ var PERKS = {
 
 // minigame/src/side4/musicBoxPlay.ts
 var RECENT_NOTES_MAX = 8;
+function stripCloudSfx(sounds) {
+  for (let i = sounds.length - 1; i >= 0; i--) {
+    const s = sounds[i];
+    if (s === "jump" || s === "spring" || s === "double_jump" || s === "vanish") {
+      sounds.splice(i, 1);
+    }
+  }
+}
 function extractLevelVerticalBounds(rows) {
   let startY = 0;
   let goalY = Infinity;
@@ -2976,7 +2983,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       const onBeat = player.mode === "webaudio" && wasAnchored && isMusicBoxOnBeat(now, snapAnchorSec);
       if (onBeat) stats.onBeatCount++;
       const snap = player.mode === "webaudio" ? computeMusicBoxSnap(now, snapAnchorSec, settings.snapMode) : { whenSec: now, delaySec: 0, gridSec: 0 };
-      replaceLandingJump(w.sounds, true);
+      stripCloudSfx(w.sounds);
       if (obj.y < highestLandedY - 1) {
         highestLandedY = obj.y;
         if (player.mode === "webaudio") {
@@ -3050,7 +3057,6 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
             reverb: useLongReverb
           });
         }
-        player.playClick(snap.whenSec);
         const desc2 = describeMusicBoxPitch(repeat.midi);
         pushRecordedNote({
           midi: repeat.midi,
@@ -3093,6 +3099,9 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         short: false,
         onBeat
       });
+    },
+    stepAfter(w) {
+      stripCloudSfx(w.sounds);
     },
     drawCloud(ctx, art, obj, x, y) {
       var _a2, _b2, _c2;
