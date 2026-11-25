@@ -1,11 +1,14 @@
-// M3.4f / M3.4g: Level 403 "音乐盒" Muse-aligned music engine (pure logic, zero core/side* runtime imports).
+// M3.4f / M3.4g / M3.5: Cloud Song Muse-aligned music box engine (pure logic, zero core/side* runtime imports).
 // All numeric parameters are design proposals: TODO(verify).
-import { ACCOMP_ARP_DB, ACCOMP_ROOT_DB } from "./accompaniment.ts";
-import { colorForSongNote } from "./song.ts";
-import type { NoteVisualColor, SolfegeName } from "./song.ts";
+import { colorForSongNote } from "./harmony.ts";
+import type { NoteVisualColor, SolfegeName } from "./harmony.ts";
 import type { BuiltReplay } from "./replay.ts";
 import { ACCENT_DB, midiToName, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI } from "./theory.ts";
 import type { ReplayBassEvent, ReplayNote, ReplayPadEvent } from "./types.ts";
+
+/** Bass root / fifth accompaniment gains in dB (shared by end-of-run & custom BGM song builder). TODO(verify) */
+export const ACCOMP_ROOT_DB = -9;
+export const ACCOMP_ARP_DB = -12;
 
 /** C major pentatonic pitch classes: C=0, D=2, E=4, G=7, A=9 (never F=5 or B=11). */
 export const PENTATONIC_PCS: readonly number[] = [0, 2, 4, 7, 9];

@@ -31,3 +31,14 @@
 - **测试**：改写授权范围内的 `tests/soundSettings.test.ts`、`tests/globalPolishB9.test.ts`、`tests/diagnostics.test.ts`（适配音乐默认关与 `cloudSongEnabled`），新增块 41 完整断言（默认值、忽略旧 `musicEnabled`、BGM 行显隐、正式版仅音效、三态图标、开音乐跳页与 `subpkg_side4` 提示 3 秒/点消、关音乐不跳页）。
 - **验证**：`npm test`（616/616）、`npm run typecheck`、`npm run build`、`npm run size` 全过。
   - 主包：`2,666,235 B`（`minigame/game.js`: `651,530 B` → **`656,522 B`**，块 41 主包新增 `+4,992 B`，含块 44 复用的 `ensureSide4Module` 懒加载钩子，累计 `4,992 B / 8,192 B` 预算内）；`subpkg_side4` `355,993 B`。
+
+## 块 42：云之歌入口与关卡（已完成）
+- **外传列表移除外传 4**：`minigame/src/scenes/side.ts` 的 `visibleSideChapters` 恒返回外传 1–3（开发版与体验版也不显示外传 4），云之歌仅由声音设置进入；关卡页沿用外传样式，标题改为「云之歌」，返回按钮回首页。
+- **清理旧 401/402 代码与资源**：删除 `tools/songs/moli.song.json`、`minigame/subpkg_side4/song_moli.json`、`minigame/src/side4/ladderPlay.ts`、`songPlay.ts`、`beatVisuals.ts`、`minigame/src/music/ladder.ts`、`song.ts`、`accompaniment.ts` 及对应旧测试 `tests/side4Ladder.test.ts`、`tests/side4Song.test.ts`、`tests/side4ReplayUi.test.ts`；将复用工具迁入 `harmony.ts`、`musicBox.ts`、`musicBoxPlay.ts`。
+- **新三关生成与校验（全部跑过 `verifyNoDoubleJumpRoute` 四角色全通与 `auditLevel` 全星可达）**：
+  - `401 B · 白云起音`：高度 `813`（~81 m），**仅普通云** `28` 朵（主路径 `20`、宽平台 `4`、消失 `0`、弹簧 `0`），`0` 敌人，星星 `50 / 50` 全可达，`TODO(verify)`。
+  - `402 G · 高云逐响`：高度 `1496`（~150 m），普通 + 消失 + 弹簧共 `41` 朵（主路径 `33`、宽平台 `4`、消失 `4`、弹簧 `4`），`0` 敌人，星星 `65 / 65` 全可达，`TODO(verify)`。
+  - `403 M · 漫云成曲`：高度 `2279`（227 m，逐字节未改），三种云共 `59` 朵（主路径 `51`、宽平台 `4`、消失 `6`、弹簧 `5`），`0` 敌人，星星 `80 / 80` 全可达。
+- **三关统一玩法与存档**：三关均运行 M3.4g/h 音乐盒引擎与紧凑结算面板，开发版/体验版全部直接开放；`restoreSideProgress(..., 4)` 在无 `side4Rev: 2` 标记时清除旧 401/402 成绩，保存新成绩时写入同一 `sideProgress.v1` 键（不新增存档键）。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test`（598/598）、`npm run size` 全过。
+  - 主包：`2,666,534 B`（`minigame/game.js`: `656,522 B` → **`656,821 B`**，块 42 主包新增 `+299 B`，累计 `5,291 B / 8,192 B`）；`subpkg_side4`：`355,993 B` → **`226,852 B`**（−129,141 B）。

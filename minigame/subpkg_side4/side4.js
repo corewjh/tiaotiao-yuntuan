@@ -24,7 +24,6 @@ __export(index_exports, {
   ACCOMP_ARP_DB: () => ACCOMP_ARP_DB,
   ACCOMP_DB: () => ACCOMP_DB,
   ACCOMP_ROOT_DB: () => ACCOMP_ROOT_DB,
-  BAR_BEATS: () => BAR_BEATS,
   BEAT_BPM: () => BEAT_BPM,
   BEAT_LOOKAHEAD_SEC: () => BEAT_LOOKAHEAD_SEC,
   BEAT_SEC: () => BEAT_SEC,
@@ -32,19 +31,14 @@ __export(index_exports, {
   CLICK_DB: () => CLICK_DB,
   CLICK_DURATION_SEC: () => CLICK_DURATION_SEC,
   CLICK_HIGHPASS_HZ: () => CLICK_HIGHPASS_HZ,
-  CLOUD_BREATH_AMPLITUDE: () => CLOUD_BREATH_AMPLITUDE,
-  CLOUD_FLASH_SEC: () => CLOUD_FLASH_SEC,
   CLOUD_SONG_TOAST_FADE_MS: () => CLOUD_SONG_TOAST_FADE_MS,
   CLOUD_SONG_TOAST_MS: () => CLOUD_SONG_TOAST_MS,
   CLOUD_SONG_TOAST_TEXT: () => CLOUD_SONG_TOAST_TEXT,
-  CloudBeatVisuals: () => CloudBeatVisuals,
   CloudMusicPlayer: () => CloudMusicPlayer,
   DEBUG_PANEL_UI: () => DEBUG_PANEL_UI,
   FALLBACK_POOL_SIZE: () => FALLBACK_POOL_SIZE,
   GRID_SNAP_TOLERANCE_SEC: () => GRID_SNAP_TOLERANCE_SEC,
   HALF_BEAT_SEC: () => HALF_BEAT_SEC,
-  LADDER_LAYER_MERGE_Y: () => LADDER_LAYER_MERGE_Y,
-  LiveAccompaniment: () => LiveAccompaniment,
   MAX_DEFER_SLOTS: () => MAX_DEFER_SLOTS,
   MUSE_DEGREE_COLORS: () => MUSE_DEGREE_COLORS,
   MUSE_MAX_MIDI_A6: () => MUSE_MAX_MIDI_A6,
@@ -91,40 +85,22 @@ __export(index_exports, {
   MusicBoxDebugPanel: () => MusicBoxDebugPanel,
   NEUTRAL_CLOUD_COLOR: () => NEUTRAL_CLOUD_COLOR,
   OCTAVE_DOUBLE_DB: () => OCTAVE_DOUBLE_DB,
-  ON_BEAT_TOLERANCE_SEC: () => ON_BEAT_TOLERANCE_SEC,
   PENTATONIC_PCS: () => PENTATONIC_PCS,
   ReplayScheduler: () => ReplayScheduler,
   SAMPLE_DIR: () => SAMPLE_DIR,
   SAMPLE_MAX_MIDI: () => SAMPLE_MAX_MIDI,
   SAMPLE_MIN_MIDI: () => SAMPLE_MIN_MIDI,
-  SKIPPED_NOTE_STROKE: () => SKIPPED_NOTE_STROKE,
-  SLOT_CRESCENDO_ARP_DB: () => SLOT_CRESCENDO_ARP_DB,
-  SLOT_CRESCENDO_ROOT_DB: () => SLOT_CRESCENDO_ROOT_DB,
-  SLOT_CYCLE_LENGTH: () => SLOT_CYCLE_LENGTH,
-  SLOT_PROGRESSION: () => SLOT_PROGRESSION,
-  SLOT_SEQUENCE: () => SLOT_SEQUENCE,
-  SONG_CHORDS: () => SONG_CHORDS,
-  SONG_SKIP_THRESHOLD: () => SONG_SKIP_THRESHOLD,
-  SPRING_FLYOVER_STAGGER_SEC: () => SPRING_FLYOVER_STAGGER_SEC,
   assignMuseCloudDegrees: () => assignMuseCloudDegrees,
   attach: () => attach,
-  barBeatVoice: () => barBeatVoice,
   bossClass: () => bossClass,
   buildMusicBoxSong: () => buildMusicBoxSong,
   buildRecordedReplay: () => buildRecordedReplay,
-  buildSongReplay: () => buildSongReplay,
   cMajorSolfege: () => cMajorSolfege,
-  chordArpNotes: () => chordArpNotes,
-  chordTonesInRange: () => chordTonesInRange,
-  cloudBreathScale: () => cloudBreathScale,
-  colorForLadderNote: () => colorForLadderNote,
   colorForMusicBoxRow: () => colorForMusicBoxRow,
   colorForSongNote: () => colorForSongNote,
   computeMusicBoxSnap: () => computeMusicBoxSnap,
   createDefaultMusicBoxSettings: () => createDefaultMusicBoxSettings,
-  createLadderPlayMod: () => createLadderPlayMod,
   createMusicBoxPlayMod: () => createMusicBoxPlayMod,
-  createSongPlayMod: () => createSongPlayMod,
   createWxMusicHost: () => createWxMusicHost,
   dbToGain: () => dbToGain,
   debugSwitchOptionRect: () => debugSwitchOptionRect,
@@ -136,33 +112,23 @@ __export(index_exports, {
   getToastRemainingMs: () => getToastRemainingMs,
   handleAudioResume: () => handleAudioResume,
   hashRowToPentatonicDegree: () => hashRowToPentatonicDegree,
-  highestChordRootInRange: () => highestChordRootInRange,
   isMusicBoxOnBeat: () => isMusicBoxOnBeat,
   isPentatonicInRange: () => isPentatonicInRange,
   isPentatonicPc: () => isPentatonicPc,
-  loadSongScore: () => loadSongScore,
   midiToName: () => midiToName,
   museColorForDegree: () => museColorForDegree,
   museColorForMidi: () => museColorForMidi,
   nameToMidi: () => nameToMidi,
-  onBeatOctaveDouble: () => onBeatOctaveDouble,
-  parseChordVoicing: () => parseChordVoicing,
-  pickAvoidanceChordTone: () => pickAvoidanceChordTone,
-  pickRepeatChordTone: () => pickRepeatChordTone,
   pitchBarHeightPx: () => pitchBarHeightPx,
   replaceLandingJump: () => replaceLandingJump,
   resetMusicBoxSessionSettings: () => resetMusicBoxSessionSettings,
-  resolveChordVoicing: () => resolveChordVoicing,
-  resolveGoalSlotNote: () => resolveGoalSlotNote,
   resolveMusicBoxPitch: () => resolveMusicBoxPitch,
   resolveMusicBoxPlaybackCursor: () => resolveMusicBoxPlaybackCursor,
   resolveMusicBoxRepeat: () => resolveMusicBoxRepeat,
   resolvePentatonicThird: () => resolvePentatonicThird,
   resolveSample: () => resolveSample,
-  resolveSlotNote: () => resolveSlotNote,
   resolveSpringArpeggio: () => resolveSpringArpeggio,
   showToast: () => showToast,
-  slotAccompanimentLevels: () => slotAccompanimentLevels,
   stepToast: () => stepToast,
   version: () => version
 });
@@ -383,6 +349,26 @@ function handleAudioResume(player, clock) {
 }
 
 // minigame/src/music/harmony.ts
+function rgbToColor(r, g, b) {
+  const hex = `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return { rgb: [r, g, b], hex, luminance };
+}
+var PENTATONIC_BASE_RGB = {
+  do: { low: [178, 52, 66], mid: [228, 86, 98], high: [255, 148, 156] },
+  re: { low: [190, 96, 30], mid: [242, 147, 57], high: [255, 192, 118] },
+  mi: { low: [192, 154, 28], mid: [245, 207, 66], high: [255, 232, 134] },
+  fa: { low: [50, 148, 86], mid: [90, 196, 126], high: [152, 234, 178] },
+  sol: { low: [34, 139, 153], mid: [72, 198, 208], high: [136, 236, 240] },
+  la: { low: [59, 98, 196], mid: [108, 156, 242], high: [164, 198, 255] },
+  si: { low: [122, 74, 186], mid: [166, 118, 226], high: [208, 174, 252] }
+};
+var NEUTRAL_CLOUD_COLOR = rgbToColor(204, 212, 228);
+function colorForSongNote(solfege, midi) {
+  const entry = PENTATONIC_BASE_RGB[solfege];
+  const [r, g, b] = midi < 65 ? entry.low : midi >= 72 ? entry.high : entry.mid;
+  return rgbToColor(r, g, b);
+}
 var PC_TO_C_SOLFEGE = {
   0: "do",
   2: "re",
@@ -1017,622 +1003,6 @@ var CloudMusicPlayer = class {
   }
 };
 
-// minigame/src/music/replay.ts
-var REPLAY_BPM = 100;
-var REPLAY_BEAT_SEC = 60 / REPLAY_BPM;
-var MAX_REPLAY_SEC = 30;
-var TRUNCATED_FADE_IN_SEC = 1.5;
-function buildRecordedReplay(records, options = {}) {
-  var _a, _b;
-  const title = (_a = options.title) != null ? _a : "\u4F60\u7684\u6F14\u594F";
-  const subtitle = options.subtitle;
-  if (records.length === 0) {
-    return { notes: [], bassEvents: [], totalSec: 0, fadeInSec: 0, title, subtitle };
-  }
-  const tailSec = Math.max(0.3, (_b = options.tailSec) != null ? _b : REPLAY_BEAT_SEC);
-  const sorted = [...records].sort((a, b) => a.timeSec - b.timeSec);
-  const firstSec = sorted[0].timeSec;
-  const lastSec = sorted[sorted.length - 1].timeSec;
-  const rawTotal = lastSec - firstSec + tailSec;
-  const truncated = rawTotal > MAX_REPLAY_SEC;
-  const windowStart = truncated ? lastSec + tailSec - MAX_REPLAY_SEC : firstSec;
-  const totalSec = truncated ? MAX_REPLAY_SEC : rawTotal;
-  const fadeInSec = truncated ? TRUNCATED_FADE_IN_SEC : Math.min(0.3, totalSec * 0.15);
-  const notes = [];
-  const bassEvents = [];
-  for (const rec of sorted) {
-    if (rec.timeSec < windowStart - 1e-6) continue;
-    const timeSec = Math.max(0, rec.timeSec - windowStart);
-    if (rec.accompaniment) {
-      bassEvents.push({
-        timeSec,
-        midi: rec.midi,
-        db: rec.db,
-        role: rec.midi < 60 ? "root" : "fifth",
-        chord: ""
-      });
-    } else {
-      notes.push({
-        timeSec,
-        durationSec: 0.3,
-        midi: rec.midi,
-        db: rec.db,
-        reverb: rec.reverb,
-        hit: true,
-        label: rec.label,
-        color: rec.color
-      });
-    }
-  }
-  return { notes, bassEvents, totalSec, fadeInSec, title, subtitle };
-}
-var SKIPPED_NOTE_STROKE = "#9AA3B5";
-var REPLAY_INK = "#171c44";
-var DEGREE_FALLBACK_HEX = {
-  0: ["#b23442", "#e45662", "#ff949c"],
-  // do (red)
-  2: ["#be601e", "#f29339", "#ffc076"],
-  // re (orange)
-  4: ["#c09a1c", "#f5cf42", "#ffe886"],
-  // mi (yellow)
-  5: ["#329456", "#5ac47e", "#98eab2"],
-  // fa (green)
-  7: ["#228b99", "#48c6d0", "#88ecf0"],
-  // sol (cyan)
-  9: ["#3b62c4", "#6c9cf2", "#a4c6ff"],
-  // la (blue)
-  11: ["#7a4aba", "#a676e2", "#d0aefc"]
-  // si (purple)
-};
-function fallbackDegreeColor(midi) {
-  var _a;
-  const pc = (Math.round(midi) % 12 + 12) % 12;
-  const entry = (_a = DEGREE_FALLBACK_HEX[pc]) != null ? _a : DEGREE_FALLBACK_HEX[0];
-  return midi < 65 ? entry[0] : midi >= 72 ? entry[2] : entry[1];
-}
-var REPLAY_UI = {
-  box: { x: 61, y: 8, w: 646, h: 190 },
-  ribbon: { x: 87, y: 52, w: 594, h: 62, radius: 14 },
-  playheadX: 172,
-  pxPerSec: 145,
-  buttonGap: 32,
-  replayBtn: { x: 208, y: 122, w: 160, h: 64 },
-  skipBtn: { x: 400, y: 122, w: 160, h: 64 },
-  replayBtnCentered: { x: 304, y: 122, w: 160, h: 64 }
-};
-function replayButtonRect(playing) {
-  return playing ? REPLAY_UI.replayBtn : REPLAY_UI.replayBtnCentered;
-}
-function skipButtonRect(playing) {
-  return playing ? REPLAY_UI.skipBtn : null;
-}
-function insideRect(x, y, r) {
-  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
-}
-function replayActionAt(x, y, playing) {
-  const skip = skipButtonRect(playing);
-  if (skip && insideRect(x, y, skip)) return "skip";
-  if (insideRect(x, y, replayButtonRect(playing))) return "replay";
-  return null;
-}
-function roundedRectPath(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.lineTo(x + w - rad, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-  ctx.lineTo(x + w, y + h - rad);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-  ctx.lineTo(x + rad, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-  ctx.lineTo(x, y + rad);
-  ctx.quadraticCurveTo(x, y, x + rad, y);
-  ctx.closePath();
-}
-function drawLoopIcon(ctx, cx, cy) {
-  const r = 9;
-  ctx.save();
-  ctx.strokeStyle = REPLAY_INK;
-  ctx.fillStyle = REPLAY_INK;
-  ctx.lineWidth = 3;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, -Math.PI * 0.65, Math.PI * 0.85, false);
-  ctx.stroke();
-  const tipX = cx + Math.cos(-Math.PI * 0.65) * r;
-  const tipY = cy + Math.sin(-Math.PI * 0.65) * r;
-  ctx.beginPath();
-  ctx.moveTo(tipX - 3, tipY - 5);
-  ctx.lineTo(tipX + 6, tipY - 1);
-  ctx.lineTo(tipX - 1, tipY + 5);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-function drawSkipIcon(ctx, cx, cy) {
-  ctx.save();
-  ctx.fillStyle = REPLAY_INK;
-  for (const dx of [-9, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(cx + dx, cy - 8);
-    ctx.lineTo(cx + dx + 9, cy);
-    ctx.lineTo(cx + dx, cy + 8);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-}
-function drawReplayButton(ctx, art, rect, label, kind) {
-  const primary = kind === "replay";
-  if (art) {
-    art.panel(ctx, rect.x, rect.y, rect.w, rect.h, primary ? "ui_btn_primary" : "ui_btn_secondary");
-  } else {
-    roundedRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 16);
-    ctx.fillStyle = primary ? "#ffe694" : "#e7eefc";
-    ctx.fill();
-    ctx.strokeStyle = "#2b3566";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
-  const cx = rect.x + rect.w / 2;
-  const cy = rect.y + rect.h / 2;
-  const compact = label.length > 2;
-  const iconX = compact ? rect.x + 22 : cx - 34;
-  const textX = compact ? cx + 14 : cx + 16;
-  if (kind === "replay") drawLoopIcon(ctx, iconX, cy);
-  else drawSkipIcon(ctx, iconX, cy);
-  ctx.save();
-  ctx.font = compact ? "bold 22px sans-serif" : "bold 28px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.lineJoin = "round";
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-  ctx.strokeText(label, textX, cy);
-  ctx.fillStyle = REPLAY_INK;
-  ctx.fillText(label, textX, cy);
-  ctx.restore();
-}
-function drawReplayOverlay(ctx, scheduler, meta, musicEnabled, art) {
-  var _a, _b, _c;
-  const { box, ribbon, playheadX, pxPerSec } = REPLAY_UI;
-  ctx.save();
-  if (art) {
-    art.panel(ctx, box.x, box.y, box.w, box.h, "ui_panel");
-  } else {
-    roundedRectPath(ctx, box.x, box.y, box.w, box.h, 18);
-    ctx.fillStyle = "rgba(255, 252, 245, 0.94)";
-    ctx.fill();
-    ctx.strokeStyle = "#2b3566";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-  }
-  ctx.fillStyle = REPLAY_INK;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.font = "bold 24px sans-serif";
-  ctx.fillText(meta.title, box.x + 26, box.y + 24);
-  if (meta.subtitle || !musicEnabled) {
-    ctx.fillStyle = meta.subtitle ? "#4d5c88" : "#6c7694";
-    ctx.textAlign = "right";
-    ctx.font = "bold 20px sans-serif";
-    ctx.fillText((_a = meta.subtitle) != null ? _a : "\u97F3\u4E50\u5DF2\u5173\u95ED", box.x + box.w - 26, box.y + 24);
-  }
-  ctx.save();
-  roundedRectPath(ctx, ribbon.x, ribbon.y, ribbon.w, ribbon.h, ribbon.radius);
-  ctx.fillStyle = "rgba(186, 224, 255, 0.42)";
-  ctx.fill();
-  ctx.strokeStyle = "rgba(63, 108, 214, 0.35)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.clip();
-  ctx.strokeStyle = "rgba(63, 108, 214, 0.72)";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(playheadX, ribbon.y + 4);
-  ctx.lineTo(playheadX, ribbon.y + ribbon.h - 4);
-  ctx.stroke();
-  const elapsed = scheduler.elapsedSec;
-  for (const note of scheduler.notes) {
-    const nx = playheadX + (note.timeSec - elapsed) * pxPerSec;
-    if (nx < ribbon.x - 24 || nx > ribbon.x + ribbon.w + 24) continue;
-    const norm = Math.max(0, Math.min(1, (note.midi - 60) / 24));
-    const ny = ribbon.y + ribbon.h - 14 - norm * (ribbon.h - 28);
-    const skipped = note.rest === true || note.hit === false;
-    const active = !skipped && Math.abs(note.timeSec - elapsed) < 0.14 && scheduler.playing;
-    const radius = active ? 11 : 7;
-    ctx.beginPath();
-    ctx.arc(nx, ny, radius, 0, Math.PI * 2);
-    if (skipped) {
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = SKIPPED_NOTE_STROKE;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      continue;
-    }
-    ctx.globalAlpha = active ? 1 : 0.88;
-    ctx.fillStyle = (_b = note.color) != null ? _b : fallbackDegreeColor(note.midi);
-    ctx.fill();
-    if (active) {
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      if (note.label) {
-        ctx.fillStyle = REPLAY_INK;
-        ctx.font = "bold 17px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(note.label, nx, Math.max(ribbon.y + 12, ny - 16));
-      }
-    }
-  }
-  ctx.restore();
-  const replayRect = replayButtonRect(scheduler.playing);
-  drawReplayButton(ctx, art, replayRect, (_c = meta.replayLabel) != null ? _c : "\u91CD\u542C", "replay");
-  const skipRect = skipButtonRect(scheduler.playing);
-  if (skipRect) drawReplayButton(ctx, art, skipRect, "\u8DF3\u8FC7", "skip");
-  ctx.restore();
-}
-
-// minigame/src/music/song.ts
-var SONG_CHORDS = {
-  F: { name: "F", pcs: [5, 9, 0], voicing: [53, 60, 65, 69] },
-  Dm: { name: "Dm", pcs: [2, 5, 9], voicing: [50, 57, 62, 65] },
-  Bbadd9: { name: "Bbadd9", pcs: [10, 2, 5, 0], voicing: [58, 60, 62, 65] },
-  C: { name: "C", pcs: [0, 4, 7], voicing: [48, 60, 64, 67] },
-  Dm7: { name: "Dm7", pcs: [2, 5, 9, 0], voicing: [50, 60, 62, 65] },
-  Fadd9: { name: "Fadd9", pcs: [5, 9, 0, 7], voicing: [53, 60, 65, 67] },
-  Am7: { name: "Am7", pcs: [9, 0, 4, 7], voicing: [57, 60, 64, 67] },
-  C7sus4: { name: "C7sus4", pcs: [0, 5, 7, 10], voicing: [48, 58, 65, 67] },
-  Gm7: { name: "Gm7", pcs: [7, 10, 2, 5], voicing: [55, 58, 62, 65] }
-};
-var ROOT_PC = {
-  C: 0,
-  "C#": 1,
-  Db: 1,
-  D: 2,
-  "D#": 3,
-  Eb: 3,
-  E: 4,
-  F: 5,
-  "F#": 6,
-  Gb: 6,
-  G: 7,
-  "G#": 8,
-  Ab: 8,
-  A: 9,
-  "A#": 10,
-  Bb: 10,
-  B: 11
-};
-var CHORD_INTERVALS = {
-  "": [0, 4, 7],
-  m: [0, 3, 7],
-  "7": [0, 4, 7, 10],
-  maj7: [0, 4, 7, 11],
-  m7: [0, 3, 7, 10],
-  add9: [0, 4, 7, 2],
-  madd9: [0, 3, 7, 2],
-  sus4: [0, 5, 7],
-  "7sus4": [0, 5, 7, 10],
-  sus2: [0, 2, 7],
-  dim: [0, 3, 6],
-  dim7: [0, 3, 6, 9],
-  aug: [0, 4, 8],
-  "6": [0, 4, 7, 9],
-  m6: [0, 3, 7, 9]
-};
-function parseChordVoicing(name) {
-  const preset = SONG_CHORDS[name];
-  if (preset) return preset;
-  const match = /^([A-G][#b]?)(.*)$/.exec(name.trim());
-  if (!match) return null;
-  const rootPc = ROOT_PC[match[1]];
-  const intervals = CHORD_INTERVALS[match[2]];
-  if (rootPc === void 0 || !intervals) return null;
-  const pcs = [...new Set(intervals.map((iv) => (rootPc + iv) % 12))];
-  const bass = 48 + rootPc;
-  const upper = pcs.map((pc) => {
-    const midi = 60 + pc;
-    return midi <= bass ? midi + 12 : midi;
-  }).sort((a, b) => a - b);
-  return { name, pcs, voicing: [bass, ...upper] };
-}
-function resolveChordVoicing(name) {
-  var _a;
-  return (_a = parseChordVoicing(name)) != null ? _a : SONG_CHORDS.F;
-}
-function rgbToColor(r, g, b) {
-  const hex = `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return { rgb: [r, g, b], hex, luminance };
-}
-var PENTATONIC_BASE_RGB = {
-  do: { low: [178, 52, 66], mid: [228, 86, 98], high: [255, 148, 156] },
-  // red
-  re: { low: [190, 96, 30], mid: [242, 147, 57], high: [255, 192, 118] },
-  // orange
-  mi: { low: [192, 154, 28], mid: [245, 207, 66], high: [255, 232, 134] },
-  // yellow
-  fa: { low: [50, 148, 86], mid: [90, 196, 126], high: [152, 234, 178] },
-  // green
-  sol: { low: [34, 139, 153], mid: [72, 198, 208], high: [136, 236, 240] },
-  // cyan
-  la: { low: [59, 98, 196], mid: [108, 156, 242], high: [164, 198, 255] },
-  // blue
-  si: { low: [122, 74, 186], mid: [166, 118, 226], high: [208, 174, 252] }
-  // purple
-};
-var NEUTRAL_CLOUD_COLOR = rgbToColor(204, 212, 228);
-function colorForSongNote(solfege, midi) {
-  const entry = PENTATONIC_BASE_RGB[solfege];
-  const [r, g, b] = midi < 65 ? entry.low : midi >= 72 ? entry.high : entry.mid;
-  return rgbToColor(r, g, b);
-}
-function pickAvoidanceChordTone(chordName, melodyMidi, stepIndex = 0) {
-  const chord = resolveChordVoicing(chordName);
-  const inOctave = [];
-  for (let midi = 60; midi <= 72; midi++) {
-    if (chord.pcs.includes((midi % 12 + 12) % 12)) inOctave.push(midi);
-  }
-  const safe = inOctave.filter((midi) => Math.abs(midi - melodyMidi) > 2);
-  const pool = safe.length > 0 ? safe : inOctave;
-  return pool[(stepIndex % pool.length + pool.length) % pool.length];
-}
-function pickRepeatChordTone(chordName, stepIndex = 0) {
-  const chord = resolveChordVoicing(chordName);
-  const inOctave = [];
-  for (let midi = 60; midi <= 72; midi++) {
-    if (chord.pcs.includes((midi % 12 + 12) % 12)) inOctave.push(midi);
-  }
-  return inOctave[(stepIndex % inOctave.length + inOctave.length) % inOctave.length];
-}
-var SONG_SKIP_THRESHOLD = 0.4;
-function buildSongReplay(score, hitIndices) {
-  const beatSec = 60 / score.bpm || REPLAY_BEAT_SEC;
-  const notes = [];
-  let prevBarHalf = "";
-  for (const spec of score.notes) {
-    const hit = hitIndices.has(spec.index);
-    const halfKey = `${spec.bar}:${spec.beatInBar < 2 ? 0 : 1}`;
-    const chord = halfKey !== prevBarHalf ? resolveChordVoicing(spec.chord).voicing : void 0;
-    prevBarHalf = halfKey;
-    const color = colorForSongNote(spec.solfege, spec.midi).hex;
-    notes.push({
-      timeSec: spec.beatOffset * beatSec,
-      durationSec: spec.beats * beatSec,
-      midi: spec.midi,
-      db: 0,
-      reverb: hit,
-      label: spec.solfege,
-      color,
-      hit,
-      rest: !hit,
-      chord
-    });
-  }
-  const last = score.notes[score.notes.length - 1];
-  const totalSec = last ? (last.beatOffset + last.beats) * beatSec : 0;
-  const totalNotes = score.notes.length;
-  const hitCount = score.notes.filter((n) => hitIndices.has(n.index)).length;
-  const skipRate = totalNotes > 0 ? (totalNotes - hitCount) / totalNotes : 0;
-  const highSkip = skipRate > SONG_SKIP_THRESHOLD;
-  return {
-    notes,
-    totalSec,
-    fadeInSec: 0,
-    title: highSkip ? "\u539F\u66F2\u56DE\u653E" : "\u4F60\u7684\u6F14\u594F",
-    subtitle: highSkip ? `\u4F60\u594F\u51FA\u4E86 ${hitCount}/${totalNotes} \u4E2A\u97F3` : void 0,
-    hitCount,
-    totalNotes,
-    skipRate
-  };
-}
-function songNoteGain(thickened, midi) {
-  if (!thickened) return { melodyDb: 0, octaveDouble: null };
-  return { melodyDb: ACCENT_DB, octaveDouble: { midi: midi + 12, db: OCTAVE_DOUBLE_DB } };
-}
-
-// minigame/src/music/accompaniment.ts
-var ACCOMP_ROOT_DB = ACCOMP_DB;
-var ACCOMP_ARP_DB = -12;
-var BAR_BEATS = 4;
-var EPS2 = 1e-9;
-function chordArpNotes(chordName) {
-  var _a, _b, _c, _d;
-  const voicing = resolveChordVoicing(chordName);
-  const rootPc = (_a = voicing.pcs[0]) != null ? _a : 0;
-  const thirdPc = (_b = voicing.pcs[1]) != null ? _b : rootPc;
-  const fifthPc = (_c = voicing.pcs[2]) != null ? _c : thirdPc;
-  const rootBassMidi = (_d = voicing.voicing[0]) != null ? _d : 48 + rootPc;
-  let thirdMidi = rootBassMidi + (thirdPc - rootPc + 12) % 12;
-  while (thirdMidi < 60) thirdMidi += 12;
-  const thirdToFifth = (fifthPc - thirdPc + 12) % 12;
-  let fifthMidi = thirdMidi + (thirdToFifth === 0 ? 7 : thirdToFifth);
-  while (fifthMidi < 60) fifthMidi += 12;
-  return { chord: voicing.name, rootBassMidi, thirdMidi, fifthMidi };
-}
-function barBeatVoice(chords, beatInBar, rootDb = ACCOMP_ROOT_DB, arpDb = ACCOMP_ARP_DB) {
-  var _a;
-  const beat = (Math.floor(beatInBar) % BAR_BEATS + BAR_BEATS) % BAR_BEATS;
-  if (chords.length >= 2) {
-    const chordName = beat < 2 ? chords[0] : chords[1];
-    const notes2 = chordArpNotes(chordName);
-    if (beat === 0 || beat === 2) {
-      return { chord: notes2.chord, midi: notes2.rootBassMidi, db: rootDb, role: "root" };
-    }
-    return { chord: notes2.chord, midi: notes2.thirdMidi, db: arpDb, role: "third" };
-  }
-  const notes = chordArpNotes((_a = chords[0]) != null ? _a : "C");
-  if (beat === 0) return { chord: notes.chord, midi: notes.rootBassMidi, db: rootDb, role: "root" };
-  if (beat === 2) return { chord: notes.chord, midi: notes.fifthMidi, db: arpDb, role: "fifth" };
-  return { chord: notes.chord, midi: notes.thirdMidi, db: arpDb, role: "third" };
-}
-var LiveAccompaniment = class {
-  constructor(player) {
-    this.active = false;
-    this.mode = "wait";
-    this.anchorSec = 0;
-    this.nextBeatIndex = 0;
-    this.maxBeats = null;
-    this.barChords = ["F"];
-    this.progression = [["C"], ["Am"], ["F"], ["G"]];
-    this.rootDb = ACCOMP_ROOT_DB;
-    this.arpDb = ACCOMP_ARP_DB;
-    this.pendingSwitches = [];
-    this.switchLog = [];
-    this.beatLog = [];
-    this.player = player;
-  }
-  get isActive() {
-    return this.active || this.pendingSwitches.length > 0;
-  }
-  setLevels(rootDb, arpDb) {
-    this.rootDb = rootDb;
-    this.arpDb = arpDb;
-  }
-  /** Starts a steady multi-bar chord progression (401) anchored at anchorSec. */
-  startProgression(progression, anchorSec) {
-    var _a;
-    if (this.player.mode !== "webaudio") return;
-    this.player.cancelAccompanimentFrom(anchorSec);
-    this.pruneLogsFrom(anchorSec);
-    this.pendingSwitches.length = 0;
-    this.mode = "progression";
-    this.progression = progression.map((bar) => [...bar]);
-    this.anchorSec = anchorSec;
-    this.nextBeatIndex = 0;
-    this.maxBeats = null;
-    this.active = true;
-    this.switchLog.push({
-      atSec: anchorSec,
-      chords: (_a = this.progression[0]) != null ? _a : ["C"],
-      closing: false
-    });
-  }
-  /**
-   * Queues a bar chord switch at exact timestamp atSec (402 wait-for-player mode).
-   * Cancels any pre-scheduled accompaniment voices at or after atSec and restarts the 4-beat pattern on beat 1.
-   */
-  scheduleSwitch(chords, atSec, barNumber) {
-    if (this.player.mode !== "webaudio") return;
-    this.enqueueSwitch({ atSec, chords: [...chords], maxBeats: null, barNumber, closing: false });
-  }
-  /** Schedules 1 final 4-beat closing bar starting at atSec, then stops looping. */
-  playClosingBar(chords, atSec, barNumber) {
-    if (this.player.mode !== "webaudio") return;
-    this.enqueueSwitch({ atSec, chords: [...chords], maxBeats: BAR_BEATS, barNumber, closing: true });
-  }
-  /** Returns the active chord symbol at a given WebAudio timestamp (used by 401 slot-sequence pitch lookup). */
-  getChordAt(timeSec) {
-    var _a, _b, _c, _d;
-    let activeSwitch = null;
-    for (const sw of this.pendingSwitches) {
-      if (sw.atSec <= timeSec + EPS2) activeSwitch = sw;
-      else break;
-    }
-    if (activeSwitch) {
-      const beats2 = Math.max(0, Math.floor((timeSec - activeSwitch.atSec + EPS2) / BEAT_SEC));
-      return barBeatVoice(activeSwitch.chords, beats2, this.rootDb, this.arpDb).chord;
-    }
-    if (!this.active) {
-      const fallback = this.mode === "progression" ? (_b = (_a = this.progression[0]) == null ? void 0 : _a[0]) != null ? _b : "C" : (_c = this.barChords[0]) != null ? _c : "F";
-      return resolveChordVoicing(fallback).name;
-    }
-    const beats = Math.max(0, Math.floor((timeSec - this.anchorSec + EPS2) / BEAT_SEC));
-    if (this.mode === "progression") {
-      const barIdx = Math.floor(beats / BAR_BEATS) % this.progression.length;
-      const barChords = (_d = this.progression[barIdx]) != null ? _d : ["C"];
-      return barBeatVoice(barChords, beats % BAR_BEATS, this.rootDb, this.arpDb).chord;
-    }
-    return barBeatVoice(this.barChords, beats % BAR_BEATS, this.rootDb, this.arpDb).chord;
-  }
-  /** Schedules all accompaniment beats falling within [nowSec, nowSec + lookaheadSec]. */
-  pump(nowSec, lookaheadSec = BEAT_LOOKAHEAD_SEC) {
-    if (this.player.mode !== "webaudio") return 0;
-    const horizon = nowSec + Math.max(0, lookaheadSec);
-    let scheduledCount = 0;
-    while (true) {
-      const nextSwitch = this.pendingSwitches[0];
-      const nextBeatTime = this.active && (this.maxBeats === null || this.nextBeatIndex < this.maxBeats) ? this.anchorSec + this.nextBeatIndex * BEAT_SEC : Infinity;
-      if (nextSwitch && nextSwitch.atSec <= horizon + EPS2 && nextSwitch.atSec <= nextBeatTime + EPS2) {
-        this.pendingSwitches.shift();
-        this.active = true;
-        this.mode = "wait";
-        this.anchorSec = nextSwitch.atSec;
-        this.barChords = nextSwitch.chords;
-        this.nextBeatIndex = 0;
-        this.maxBeats = nextSwitch.maxBeats;
-        this.switchLog.push({
-          atSec: nextSwitch.atSec,
-          chords: nextSwitch.chords,
-          barNumber: nextSwitch.barNumber,
-          closing: nextSwitch.closing
-        });
-        continue;
-      }
-      if (nextBeatTime <= horizon + EPS2) {
-        const beatInBar = this.nextBeatIndex % BAR_BEATS;
-        const chords = this.mode === "progression" ? this.progression[Math.floor(this.nextBeatIndex / BAR_BEATS) % this.progression.length] : this.barChords;
-        const voice = barBeatVoice(chords, beatInBar, this.rootDb, this.arpDb);
-        const played = this.player.playNote({
-          midi: voice.midi,
-          db: voice.db,
-          whenSec: nextBeatTime,
-          accompaniment: true
-        });
-        if (played) {
-          this.beatLog.push({
-            whenSec: nextBeatTime,
-            chord: voice.chord,
-            midi: voice.midi,
-            db: voice.db,
-            beatInBar,
-            role: voice.role
-          });
-          scheduledCount++;
-        }
-        this.nextBeatIndex++;
-        continue;
-      }
-      break;
-    }
-    return scheduledCount;
-  }
-  /** Stops scheduling on background/pause until the next landing re-anchors the grid. */
-  suspend() {
-    this.active = false;
-    this.pendingSwitches.length = 0;
-    this.nextBeatIndex = 0;
-    this.maxBeats = null;
-  }
-  /** Full reset (checkpoint/retry) clearing logs as well. */
-  reset() {
-    this.suspend();
-    this.switchLog.length = 0;
-    this.beatLog.length = 0;
-  }
-  enqueueSwitch(sw) {
-    this.player.cancelAccompanimentFrom(sw.atSec);
-    this.pruneLogsFrom(sw.atSec);
-    if (this.active) {
-      while (this.nextBeatIndex > 0 && this.anchorSec + (this.nextBeatIndex - 1) * BEAT_SEC >= sw.atSec - EPS2) {
-        this.nextBeatIndex--;
-      }
-    }
-    this.pendingSwitches = this.pendingSwitches.filter((existing) => existing.atSec < sw.atSec - EPS2);
-    this.pendingSwitches.push(sw);
-    this.pendingSwitches.sort((a, b) => a.atSec - b.atSec);
-  }
-  pruneLogsFrom(fromSec) {
-    while (this.beatLog.length > 0 && this.beatLog[this.beatLog.length - 1].whenSec >= fromSec - EPS2) {
-      this.beatLog.pop();
-    }
-    while (this.switchLog.length > 0 && this.switchLog[this.switchLog.length - 1].atSec >= fromSec - EPS2) {
-      this.switchLog.pop();
-    }
-  }
-};
-
 // minigame/src/music/scheduler.ts
 var REPLAY_LOOKAHEAD_SEC = 0.15;
 var ReplayScheduler = class {
@@ -1855,99 +1225,59 @@ var ReplayScheduler = class {
   }
 };
 
-// minigame/src/music/ladder.ts
-var LADDER_LAYER_MERGE_Y = 12;
-var SLOT_PROGRESSION = [["C"], ["Am"], ["F"], ["G"]];
-var SLOT_SEQUENCE = [
-  0,
-  1,
-  2,
-  3,
-  2,
-  3,
-  4,
-  5,
-  4,
-  5,
-  6,
-  5,
-  4,
-  3,
-  2,
-  1
-];
-var SLOT_CYCLE_LENGTH = SLOT_SEQUENCE.length;
-var SLOT_CRESCENDO_ROOT_DB = -6;
-var SLOT_CRESCENDO_ARP_DB = -9;
-function colorForLadderNote(midi) {
-  const solfege = cMajorSolfege(midi);
-  if (midi >= SAMPLE_MAX_MIDI && solfege === "do") {
-    const [r, g, b] = [255, 188, 194];
-    const hex = `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
-    return { rgb: [r, g, b], hex, luminance: 0.2126 * r + 0.7152 * g + 0.0722 * b };
+// minigame/src/music/replay.ts
+var REPLAY_BPM = 100;
+var REPLAY_BEAT_SEC = 60 / REPLAY_BPM;
+var MAX_REPLAY_SEC = 30;
+var TRUNCATED_FADE_IN_SEC = 1.5;
+function buildRecordedReplay(records, options = {}) {
+  var _a, _b;
+  const title = (_a = options.title) != null ? _a : "\u4F60\u7684\u6F14\u594F";
+  const subtitle = options.subtitle;
+  if (records.length === 0) {
+    return { notes: [], bassEvents: [], totalSec: 0, fadeInSec: 0, title, subtitle };
   }
-  return colorForSongNote(solfege, midi);
-}
-function chordTonesInRange(chordName, minMidi = SAMPLE_MIN_MIDI, maxMidi = SAMPLE_MAX_MIDI) {
-  const pcs = resolveChordVoicing(chordName).pcs;
-  const tones = [];
-  for (let midi = minMidi; midi <= maxMidi; midi++) {
-    if (pcs.includes((midi % 12 + 12) % 12)) tones.push(midi);
+  const tailSec = Math.max(0.3, (_b = options.tailSec) != null ? _b : REPLAY_BEAT_SEC);
+  const sorted = [...records].sort((a, b) => a.timeSec - b.timeSec);
+  const firstSec = sorted[0].timeSec;
+  const lastSec = sorted[sorted.length - 1].timeSec;
+  const rawTotal = lastSec - firstSec + tailSec;
+  const truncated = rawTotal > MAX_REPLAY_SEC;
+  const windowStart = truncated ? lastSec + tailSec - MAX_REPLAY_SEC : firstSec;
+  const totalSec = truncated ? MAX_REPLAY_SEC : rawTotal;
+  const fadeInSec = truncated ? TRUNCATED_FADE_IN_SEC : Math.min(0.3, totalSec * 0.15);
+  const notes = [];
+  const bassEvents = [];
+  for (const rec of sorted) {
+    if (rec.timeSec < windowStart - 1e-6) continue;
+    const timeSec = Math.max(0, rec.timeSec - windowStart);
+    if (rec.accompaniment) {
+      bassEvents.push({
+        timeSec,
+        midi: rec.midi,
+        db: rec.db,
+        role: rec.midi < 60 ? "root" : "fifth",
+        chord: ""
+      });
+    } else {
+      notes.push({
+        timeSec,
+        durationSec: 0.3,
+        midi: rec.midi,
+        db: rec.db,
+        reverb: rec.reverb,
+        hit: true,
+        label: rec.label,
+        color: rec.color
+      });
+    }
   }
-  return tones;
-}
-function highestChordRootInRange(chordName, minMidi = SAMPLE_MIN_MIDI, maxMidi = SAMPLE_MAX_MIDI) {
-  var _a;
-  const rootPc = (_a = resolveChordVoicing(chordName).pcs[0]) != null ? _a : 0;
-  for (let midi = maxMidi; midi >= minMidi; midi--) {
-    if ((midi % 12 + 12) % 12 === rootPc) return midi;
-  }
-  return maxMidi;
-}
-function slotAccompanimentLevels(round, isGoal = false) {
-  if (isGoal || round >= 2) {
-    return { rootDb: SLOT_CRESCENDO_ROOT_DB, arpDb: SLOT_CRESCENDO_ARP_DB };
-  }
-  return { rootDb: ACCOMP_ROOT_DB, arpDb: ACCOMP_ARP_DB };
-}
-function resolveSlotNote(landingIndex, chordName) {
-  var _a;
-  const safeIdx = Math.max(0, Math.floor(landingIndex));
-  const round = Math.floor(safeIdx / SLOT_CYCLE_LENGTH);
-  const slot = safeIdx % SLOT_CYCLE_LENGTH;
-  const r = SLOT_SEQUENCE[slot];
-  const tones = chordTonesInRange(chordName);
-  const midi = (_a = tones[Math.min(r, tones.length - 1)]) != null ? _a : SAMPLE_MIN_MIDI;
-  const octaveDouble = round >= 1 && midi + 12 <= SAMPLE_MAX_MIDI ? { midi: midi + 12, db: OCTAVE_DOUBLE_DB } : null;
-  return {
-    landingIndex: safeIdx,
-    round,
-    slot,
-    r,
-    chord: chordName,
-    midi,
-    solfege: cMajorSolfege(midi),
-    color: colorForLadderNote(midi),
-    melodyDb: 0,
-    octaveDouble,
-    levels: slotAccompanimentLevels(round, false)
-  };
-}
-function resolveGoalSlotNote(chordName) {
-  const midi = highestChordRootInRange(chordName);
-  const doubleMidi = midi + 12 <= SAMPLE_MAX_MIDI ? midi + 12 : midi - 12;
-  return {
-    chord: chordName,
-    midi,
-    solfege: cMajorSolfege(midi),
-    color: colorForLadderNote(midi),
-    melodyDb: ACCENT_DB,
-    octaveDouble: { midi: doubleMidi, db: OCTAVE_DOUBLE_DB },
-    levels: slotAccompanimentLevels(0, true)
-  };
+  return { notes, bassEvents, totalSec, fadeInSec, title, subtitle };
 }
 
 // minigame/src/music/musicBox.ts
+var ACCOMP_ROOT_DB = -9;
+var ACCOMP_ARP_DB = -12;
 var PENTATONIC_PCS = [0, 2, 4, 7, 9];
 var MUSIC_BOX_PENTATONIC = [60, 62, 64, 67, 69, 72, 74, 76, 79, 81, 84];
 var MUSIC_BOX_PENTATONIC_MUSE = [
@@ -2456,827 +1786,6 @@ function createWxMusicHost() {
   };
 }
 
-// minigame/src/side4/beatVisuals.ts
-var CLOUD_BREATH_AMPLITUDE = 0.03;
-var CLOUD_FLASH_SEC = 0.15;
-function cloudBreathScale(clock, nowSec) {
-  if (!clock.anchored) return 1;
-  const phase = clock.beatPhase(nowSec);
-  return 1 + CLOUD_BREATH_AMPLITUDE * Math.cos(2 * Math.PI * phase);
-}
-function onBeatOctaveDouble(midi, onBeat) {
-  if (!onBeat || midi + 12 > SAMPLE_MAX_MIDI) return null;
-  return { midi: midi + 12, db: OCTAVE_DOUBLE_DB };
-}
-var CloudBeatVisuals = class {
-  constructor() {
-    this.flashUntil = /* @__PURE__ */ new Map();
-  }
-  triggerFlash(obj, nowSec) {
-    this.flashUntil.set(obj, nowSec + CLOUD_FLASH_SEC);
-  }
-  flashStrength(obj, nowSec) {
-    const until = this.flashUntil.get(obj);
-    if (until === void 0) return 0;
-    const remaining = until - nowSec;
-    if (remaining <= 0) {
-      this.flashUntil.delete(obj);
-      return 0;
-    }
-    return Math.min(1, remaining / CLOUD_FLASH_SEC);
-  }
-  isFlashing(obj, nowSec) {
-    return this.flashStrength(obj, nowSec) > 0;
-  }
-  clear() {
-    this.flashUntil.clear();
-  }
-  /** Draws a colored cloud with beat breathing (±3% scale) and optional ~150 ms white flash overlay. */
-  drawColoredCloud(ctx, art, obj, x, y, rgb, clock, nowSec) {
-    const scale = cloudBreathScale(clock, nowSec);
-    const flash = this.flashStrength(obj, nowSec);
-    ctx.save();
-    ctx.translate(x, y);
-    if (Math.abs(scale - 1) > 1e-6) ctx.scale(scale, scale);
-    art.sprite(ctx, "plat_normal", 0, 0, void 0, void 0, rgb);
-    if (flash > 0) {
-      ctx.globalAlpha = Math.min(1, 0.85 * flash);
-      art.sprite(ctx, "plat_normal", 0, 0, void 0, void 0, true);
-    }
-    ctx.restore();
-  }
-};
-
-// minigame/src/core/constants.ts
-var VIEW = 128;
-var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
-var JUMP = { rise: -9, spring: -13, boost: -19, double: -5, triple: -7 };
-var RUN = 4;
-var AUTO_RISE_CAMERA_END = VIEW / 4;
-var OBJECT = {
-  platform: 0,
-  vanish: 1,
-  spike: 2,
-  spring: 3,
-  boost: 4,
-  ring: 5,
-  checkpointFlag: 6,
-  medal: 7,
-  orb: 9,
-  firstEnemy: 10,
-  lastEnemy: 16,
-  finishFlag: 17,
-  thinCloud: 19,
-  flipCloud: 20
-};
-var MARKER = { start: -1, checkpoint: -2, upperCheckpoint: -3, autoRise: -4, goal: -5 };
-var CLOUD_BOX_PIXELS = [46, 18];
-var OBJECT_BOX_PIXELS = {
-  0: CLOUD_BOX_PIXELS,
-  1: [46, 18],
-  2: [46, 18],
-  3: CLOUD_BOX_PIXELS,
-  4: [67, 20],
-  5: [70, 20],
-  7: [21, 21],
-  9: [22, 22],
-  10: [41, 38],
-  11: [41, 35],
-  12: [28, 26],
-  13: [59, 37],
-  14: [26, 52],
-  15: [32, 37],
-  16: [31, 47],
-  17: [56, 68],
-  [OBJECT.thinCloud]: CLOUD_BOX_PIXELS,
-  [OBJECT.flipCloud]: CLOUD_BOX_PIXELS
-};
-var VANISH_TICKS = 49;
-var INVINCIBLE_TICKS = 160;
-var HURT_RUN = RUN / 2;
-var MEDAL_LOSS = 10;
-var JOYSTICK = {
-  area: 136,
-  radius: 55,
-  knob: 22,
-  horizontal: 0.35,
-  jump: -0.55,
-  rearm: -0.35,
-  angle: Math.PI / 6
-};
-var ENDLESS_CLOUD = {
-  startMeters: 200,
-  maxBelowCamera: VIEW,
-  catcherDrop: VIEW / 2,
-  reviveDrop: VIEW,
-  warningDistance: VIEW / 2
-};
-var PERKS = {
-  firstOfferHeight: 1e3,
-  // TODO(verify): world units
-  offerGapIncrease: 500,
-  // TODO(verify): world units
-  maxOfferGap: 2500,
-  // TODO(verify): DEV_SPEC M2.12, world units
-  maxChoices: 3,
-  // TODO(verify)
-  maxOwned: 5,
-  // TODO(verify)
-  consumableMaxCharges: 3,
-  // TODO(verify): DEV_SPEC M2.10c
-  maxRerolls: 1,
-  // TODO(verify): per run
-  shieldBlinkTicks: 50,
-  // TODO(verify)
-  frenzyMedalLossMultiplier: 2,
-  // TODO(verify)
-  cards: {
-    shield: { name: "\u4E91\u62A4\u76FE", category: "consumable", effect: "\u62B5\u4F24" },
-    keeper: { name: "\u661F\u661F\u4FDD\u7BA1", category: "defense", values: [MEDAL_LOSS, 7, 5, 3] },
-    // TODO(verify)
-    catcher: { name: "\u515C\u5E95\u4E91", category: "consumable", effect: "\u6258\u56DE" },
-    invTime: { name: "\u65E0\u654C\u5EF6\u957F", category: "defense", values: [INVINCIBLE_TICKS, 200, 250, 300] },
-    // TODO(verify)
-    spring: { name: "\u5F39\u529B\u4E91", category: "movement", values: [JUMP.spring, -14, -15, -16] },
-    // TODO(verify)
-    airJump: { name: "\u7A7A\u4E2D\u8865\u8DF3", category: "consumable", effect: "\u8865\u8DF3" },
-    light: { name: "\u8F7B\u76C8", category: "movement", values: [1, 1.1, 1.2, 1.3] },
-    // TODO(verify)
-    magnet: { name: "\u661F\u661F\u78C1\u94C1", category: "score", values: [0, 6, 12, 18] },
-    // TODO(verify)
-    ringCore: { name: "\u73AF\u5FC3\u5438\u9644", category: "score", values: [0, 1, 2, 3] },
-    // TODO(verify): offset from RING_POINTS
-    bounty: { name: "\u649E\u602A\u5956\u91D1", category: "score", values: [1, 1.5, 2, 2.5] },
-    // TODO(verify)
-    frenzy: { name: "\u9AD8\u7A7A\u72C2\u70ED", category: "tradeoff", values: [1, 1.3, 1.6, 2] },
-    // TODO(verify)
-    allIn: { name: "\u5B64\u6CE8\u4E00\u63B7", category: "tradeoff", values: [0, 2] },
-    // TODO(verify): one-time shield charges
-    fbStars: { name: "\u661F\u661F\u8865\u7ED9", category: "fallback", values: [10] },
-    // TODO(verify)
-    fbScore: { name: "\u79EF\u5206\u5956\u52B1", category: "fallback", values: [1e3] }
-    // TODO(verify)
-  }
-};
-
-// minigame/src/side4/songPlay.ts
-var SIDE4_ROOT = "subpkg_side4";
-var DESIGN_WIDTH = 768;
-var DESIGN_HEIGHT = 1024;
-var SX = DESIGN_WIDTH / VIEW;
-var SY = DESIGN_HEIGHT / VIEW;
-var POPUP_LIFE_TICKS = 22;
-var SPRING_FLYOVER_STAGGER_SEC = 0.15;
-function loadSongScore(songName, host) {
-  var _a;
-  const path = `${SIDE4_ROOT}/${songName}.json`;
-  const raw = (_a = host == null ? void 0 : host.readTextFile) == null ? void 0 : _a.call(host, path);
-  if (!raw) throw new Error(`\u65E0\u6CD5\u52A0\u8F7D\u66F2\u8C31 ${path}`);
-  return JSON.parse(raw);
-}
-function createSongPlayMod(world, level, player, isMusicEnabled, score) {
-  var _a, _b, _c;
-  const meta = (_a = level.side4) != null ? _a : {};
-  const mainPathRows = (_b = meta.mainPathRows) != null ? _b : [];
-  const mainRowToNote = /* @__PURE__ */ new Map();
-  const nonMainRows = new Set((_c = meta.nonMainRows) != null ? _c : []);
-  for (let i = 0; i < mainPathRows.length; i++) {
-    mainRowToNote.set(mainPathRows[i], i);
-  }
-  const objectToRowIndex = /* @__PURE__ */ new WeakMap();
-  const syncObjectMap = (w) => {
-    for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);
-  };
-  syncObjectMap(world);
-  player.setRecorder(null);
-  let tonicMidi = 65;
-  try {
-    tonicMidi = nameToMidi(`${score.key}4`);
-  } catch {
-    tonicMidi = 65;
-  }
-  let progress = -1;
-  let goalSounded = false;
-  const hitIndices = /* @__PURE__ */ new Set();
-  const flownIndices = /* @__PURE__ */ new Set();
-  const skippedIndices = /* @__PURE__ */ new Set();
-  const checkpointSnapshots = /* @__PURE__ */ new Map();
-  const popups = [];
-  const scheduler = new ReplayScheduler(player);
-  let builtReplay = null;
-  let repeatStep = 0;
-  let nonMainStep = 0;
-  let flyoverActive = false;
-  let lastFlyoverNote = null;
-  let lastPlayedChord = null;
-  const currentNote = () => score.notes[Math.max(0, Math.min(score.notes.length - 1, progress >= 0 ? progress : 0))];
-  const getPlayedIndices = () => /* @__PURE__ */ new Set([...hitIndices, ...flownIndices]);
-  const handleGoalLanding = (w) => {
-    if (goalSounded) return;
-    goalSounded = true;
-    flyoverActive = false;
-    lastFlyoverNote = null;
-    if (isMusicEnabled()) {
-      replaceLandingJump(w.sounds, true);
-      player.playNote({ midi: tonicMidi, db: 0 });
-    }
-  };
-  const snapshotCheckpoint = (obj) => {
-    if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
-      if (!checkpointSnapshots.has(obj.param)) {
-        checkpointSnapshots.set(obj.param, {
-          progress,
-          hit: [...hitIndices],
-          flown: [...flownIndices],
-          skipped: [...skippedIndices]
-        });
-      }
-    }
-  };
-  const mod = {
-    score,
-    scheduler,
-    popups,
-    getProgress: () => progress,
-    getHitIndices: () => hitIndices,
-    getFlownIndices: () => flownIndices,
-    getPlayedIndices,
-    getSkippedIndices: () => skippedIndices,
-    isFlyoverActive: () => flyoverActive,
-    getBuiltReplay: () => builtReplay,
-    onLand(w, obj) {
-      flyoverActive = false;
-      const rowIndex = objectToRowIndex.get(obj);
-      if (rowIndex === void 0) return;
-      const enabled = isMusicEnabled();
-      if (obj.param === MARKER.goal) {
-        handleGoalLanding(w);
-        return;
-      }
-      const noteIdx = mainRowToNote.get(rowIndex);
-      if (noteIdx !== void 0) {
-        const spec = score.notes[noteIdx];
-        if (!spec) return;
-        if (noteIdx === progress && lastFlyoverNote === noteIdx) {
-          lastFlyoverNote = null;
-          if (enabled) replaceLandingJump(w.sounds, true);
-          snapshotCheckpoint(obj);
-          return;
-        }
-        lastFlyoverNote = null;
-        const visual = colorForSongNote(spec.solfege, spec.midi);
-        popups.push({ text: spec.solfege, x: obj.x + 12, y: obj.y - 4, color: visual.hex, age: 0 });
-        if (noteIdx > progress) {
-          for (let k = progress + 1; k < noteIdx; k++) {
-            if (!hitIndices.has(k) && !flownIndices.has(k)) skippedIndices.add(k);
-          }
-          hitIndices.add(noteIdx);
-          skippedIndices.delete(noteIdx);
-          progress = noteIdx;
-          if (enabled) {
-            replaceLandingJump(w.sounds, true);
-            const layer = songNoteGain(spec.thickened, spec.midi);
-            player.playNote({ midi: spec.midi, db: layer.melodyDb });
-            if (layer.octaveDouble) {
-              player.playNote({ midi: layer.octaveDouble.midi, db: layer.octaveDouble.db });
-            }
-            const chord = resolveChordVoicing(spec.chord);
-            lastPlayedChord = spec.chord;
-            player.playChord(chord.voicing, ACCOMP_DB);
-          }
-        } else if (enabled) {
-          replaceLandingJump(w.sounds, true);
-          const cur = currentNote();
-          const midi = pickRepeatChordTone(cur.chord, repeatStep++);
-          player.playNote({ midi, db: 0 });
-        }
-        snapshotCheckpoint(obj);
-        return;
-      }
-      if (nonMainRows.has(rowIndex)) {
-        lastFlyoverNote = null;
-        if (obj.type === OBJECT.spring) {
-          flyoverActive = true;
-        }
-        if (enabled) {
-          replaceLandingJump(w.sounds, true);
-          const cur = currentNote();
-          const midi = pickAvoidanceChordTone(cur.chord, cur.midi, nonMainStep++);
-          player.playNote({ midi, db: ACCOMP_DB });
-        }
-      }
-    },
-    stepAfter(w) {
-      for (let i = popups.length - 1; i >= 0; i--) {
-        popups[i].age++;
-        if (popups[i].age >= POPUP_LIFE_TICKS) popups.splice(i, 1);
-      }
-      if (w.result === "finishing" && !goalSounded) {
-        handleGoalLanding(w);
-      }
-      if (!flyoverActive) return;
-      if (w.player.vy >= 0 || w.player.state === "dead" || w.player.state === "hurt" || w.result !== "playing") {
-        flyoverActive = false;
-        return;
-      }
-      let crossedThisTick = 0;
-      const enabled = isMusicEnabled();
-      while (progress + 1 < score.notes.length) {
-        const nextIdx = progress + 1;
-        const rowIdx = mainPathRows[nextIdx];
-        const cloud = rowIdx !== void 0 ? w.objects[rowIdx] : void 0;
-        if (!cloud || w.player.y >= cloud.y) break;
-        const spec = score.notes[nextIdx];
-        progress = nextIdx;
-        flownIndices.add(nextIdx);
-        skippedIndices.delete(nextIdx);
-        lastFlyoverNote = nextIdx;
-        const visual = colorForSongNote(spec.solfege, spec.midi);
-        popups.push({ text: spec.solfege, x: cloud.x + 12, y: cloud.y - 4, color: visual.hex, age: 0 });
-        if (enabled) {
-          const delaySec = crossedThisTick * SPRING_FLYOVER_STAGGER_SEC;
-          const layer = songNoteGain(spec.thickened, spec.midi);
-          player.playNote({ midi: spec.midi, db: layer.melodyDb, delaySec });
-          if (layer.octaveDouble) {
-            player.playNote({ midi: layer.octaveDouble.midi, db: layer.octaveDouble.db, delaySec });
-          }
-          if (spec.chord !== lastPlayedChord) {
-            lastPlayedChord = spec.chord;
-            const chord = resolveChordVoicing(spec.chord);
-            player.playChord(chord.voicing, ACCOMP_DB, delaySec);
-          }
-        }
-        crossedThisTick++;
-      }
-    },
-    onReset(w) {
-      syncObjectMap(w);
-      popups.length = 0;
-      repeatStep = 0;
-      nonMainStep = 0;
-      flyoverActive = false;
-      lastFlyoverNote = null;
-      lastPlayedChord = null;
-      goalSounded = false;
-      hitIndices.clear();
-      flownIndices.clear();
-      skippedIndices.clear();
-      const snap = w.checkpoint === MARKER.start ? void 0 : checkpointSnapshots.get(w.checkpoint);
-      if (snap) {
-        progress = snap.progress;
-        for (const h of snap.hit) hitIndices.add(h);
-        for (const f of snap.flown) flownIndices.add(f);
-        for (const s of snap.skipped) skippedIndices.add(s);
-      } else {
-        progress = -1;
-      }
-      player.setRecorder(null);
-      player.stopAll();
-    },
-    drawCloud(ctx, art, obj, x, y) {
-      const rowIndex = objectToRowIndex.get(obj);
-      if (rowIndex === void 0) return false;
-      const spriteArt = art;
-      const noteIdx = mainRowToNote.get(rowIndex);
-      if (noteIdx !== void 0) {
-        const spec = score.notes[noteIdx];
-        if (!spec) return false;
-        const visual = colorForSongNote(spec.solfege, spec.midi);
-        spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, visual.rgb);
-        return true;
-      }
-      if (nonMainRows.has(rowIndex) && obj.type === OBJECT.platform) {
-        spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, NEUTRAL_CLOUD_COLOR.rgb);
-        return true;
-      }
-      return false;
-    },
-    drawFront(ctx, _art, _w, camera) {
-      if (popups.length === 0) return;
-      ctx.save();
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = "bold 28px sans-serif";
-      for (const p of popups) {
-        const t = p.age / POPUP_LIFE_TICKS;
-        const sx = p.x * SX;
-        const sy = (p.y - camera) * SY - t * 44;
-        ctx.globalAlpha = Math.max(0, 1 - t * t);
-        ctx.fillStyle = "#171c44";
-        ctx.fillText(p.text, sx + 2, sy + 2);
-        ctx.fillStyle = p.color;
-        ctx.fillText(p.text, sx, sy);
-      }
-      ctx.restore();
-    },
-    onClear() {
-      builtReplay = buildSongReplay(score, getPlayedIndices());
-      if (isMusicEnabled()) {
-        scheduler.start(builtReplay.notes, builtReplay.totalSec);
-      }
-    },
-    stepClear(elapsedMs) {
-      if (!isMusicEnabled()) {
-        if (scheduler.playing) scheduler.stop();
-        return;
-      }
-      scheduler.step(elapsedMs);
-    },
-    drawClear(ctx, art) {
-      if (!builtReplay) return;
-      drawReplayOverlay(ctx, scheduler, builtReplay, isMusicEnabled(), art);
-    },
-    touchClear(x, y) {
-      if (!builtReplay) return false;
-      const action = replayActionAt(x, y, scheduler.playing);
-      if (action === "skip") {
-        scheduler.skip();
-        return true;
-      }
-      if (action === "replay") {
-        if (isMusicEnabled()) scheduler.restart();
-        return true;
-      }
-      return false;
-    },
-    onAudioStop() {
-      scheduler.stop();
-      player.stopAll();
-    },
-    onAudioResume() {
-      player.resumeContext();
-    }
-  };
-  return mod;
-}
-
-// minigame/src/side4/ladderPlay.ts
-function extractLevelVerticalBounds(rows) {
-  let startY = 0;
-  let goalY = Infinity;
-  let minY = Infinity;
-  for (const [, y, type, param] of rows) {
-    if (type === OBJECT.platform && param === MARKER.start) startY = y;
-    if (param === MARKER.goal && y < goalY) goalY = y;
-    if (y < minY) minY = y;
-  }
-  if (!Number.isFinite(goalY)) goalY = minY;
-  return { startY, goalY };
-}
-var DESIGN_WIDTH2 = 768;
-var DESIGN_HEIGHT2 = 1024;
-var SX2 = DESIGN_WIDTH2 / VIEW;
-var SY2 = DESIGN_HEIGHT2 / VIEW;
-var POPUP_LIFE_TICKS2 = 22;
-function createLadderPlayMod(world, level, player, isMusicEnabled) {
-  var _a, _b, _c, _d, _e;
-  const { startY, goalY } = extractLevelVerticalBounds(level.rows);
-  const meta = (_a = level.side4) != null ? _a : {};
-  const layerYs = (_b = meta.layerYs) != null ? _b : [];
-  const layerColors = (_c = meta.layerColors) != null ? _c : [];
-  const layerCount = (_d = meta.layerCount) != null ? _d : layerYs.length;
-  const rowToLayer = /* @__PURE__ */ new Map();
-  for (const entry of (_e = meta.clouds) != null ? _e : []) {
-    rowToLayer.set(entry.row, entry.layer);
-  }
-  let goalLayer = layerCount;
-  for (let i = 0; i < level.rows.length; i++) {
-    if (level.rows[i][3] === MARKER.goal) {
-      const gl = rowToLayer.get(i);
-      if (gl !== void 0 && gl < goalLayer) goalLayer = gl;
-    }
-  }
-  const objectToRowIndex = /* @__PURE__ */ new WeakMap();
-  const syncObjectMap = (w) => {
-    for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);
-  };
-  syncObjectMap(world);
-  const clock = new BeatGridClock();
-  const accompaniment = new LiveAccompaniment(player);
-  const visuals = new CloudBeatVisuals();
-  const recorded = [];
-  const checkpointSnapshots = /* @__PURE__ */ new Map();
-  const popups = [];
-  const scheduler = new ReplayScheduler(player);
-  let builtReplay = null;
-  let landingCount = 0;
-  let flyoverActive = false;
-  let flyoverLayer = -1;
-  let flyoverBaseWhen = null;
-  let flyoverCount = 0;
-  let lastFlownLayer = null;
-  let goalSounded = false;
-  const attachRecorder = () => {
-    player.setRecorder(
-      (note) => {
-        recorded.push(note);
-      },
-      (fromSec) => {
-        for (let i = recorded.length - 1; i >= 0; i--) {
-          if (recorded[i].accompaniment && recorded[i].timeSec >= fromSec - 1e-9) {
-            recorded.splice(i, 1);
-          }
-        }
-      }
-    );
-  };
-  attachRecorder();
-  const fallbackChordFor = (idx) => SLOT_PROGRESSION[Math.floor(idx / 4) % SLOT_PROGRESSION.length][0];
-  const triggerSlotAt = (popupX, popupY, whenSec, onBeat = false) => {
-    var _a2;
-    const idx = landingCount++;
-    const chordName = player.mode === "webaudio" && whenSec !== void 0 ? accompaniment.getChordAt(whenSec) : fallbackChordFor(idx);
-    const outcome = resolveSlotNote(idx, chordName);
-    accompaniment.setLevels(outcome.levels.rootDb, outcome.levels.arpDb);
-    popups.push({ text: outcome.solfege, x: popupX, y: popupY, color: outcome.color.hex, age: 0 });
-    if (!isMusicEnabled()) return;
-    player.playNote({
-      midi: outcome.midi,
-      db: outcome.melodyDb,
-      whenSec,
-      label: outcome.solfege,
-      color: outcome.color.hex
-    });
-    const doubleVoice = (_a2 = outcome.octaveDouble) != null ? _a2 : onBeatOctaveDouble(outcome.midi, onBeat);
-    if (doubleVoice) {
-      player.playNote({
-        midi: doubleVoice.midi,
-        db: doubleVoice.db,
-        whenSec
-      });
-    }
-  };
-  const handleGoalLanding = (w, popupX, popupY) => {
-    if (goalSounded) return;
-    goalSounded = true;
-    flyoverActive = false;
-    flyoverBaseWhen = null;
-    flyoverCount = 0;
-    lastFlownLayer = null;
-    const enabled = isMusicEnabled();
-    if (enabled) replaceLandingJump(w.sounds, true);
-    if (player.mode === "fallback") {
-      const goal2 = resolveGoalSlotNote(fallbackChordFor(landingCount));
-      popups.push({ text: goal2.solfege, x: popupX, y: popupY, color: goal2.color.hex, age: 0 });
-      if (enabled) {
-        player.playNote({ midi: goal2.midi, db: goal2.melodyDb, label: goal2.solfege, color: goal2.color.hex });
-      }
-      return;
-    }
-    const now = player.currentTime;
-    if (enabled) player.playClick(now);
-    const q = clock.quantizeLanding(now);
-    const whenSec = q.dropped ? now : q.whenSec;
-    if (!accompaniment.isActive) {
-      accompaniment.startProgression(SLOT_PROGRESSION, whenSec);
-    }
-    const chordName = accompaniment.getChordAt(whenSec);
-    const goal = resolveGoalSlotNote(chordName);
-    popups.push({ text: goal.solfege, x: popupX, y: popupY, color: goal.color.hex, age: 0 });
-    if (enabled) {
-      accompaniment.setLevels(goal.levels.rootDb, goal.levels.arpDb);
-      player.playNote({
-        midi: goal.midi,
-        db: goal.melodyDb,
-        whenSec,
-        label: goal.solfege,
-        color: goal.color.hex
-      });
-      player.playNote({
-        midi: goal.octaveDouble.midi,
-        db: goal.octaveDouble.db,
-        whenSec
-      });
-      accompaniment.playClosingBar([chordName], whenSec);
-      accompaniment.pump(now);
-    }
-  };
-  const snapshotCheckpoint = (obj) => {
-    if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
-      if (!checkpointSnapshots.has(obj.param)) {
-        checkpointSnapshots.set(obj.param, {
-          landingCount,
-          recordedLen: recorded.length
-        });
-      }
-    }
-  };
-  const mod = {
-    clock,
-    accompaniment,
-    visuals,
-    recorded,
-    popups,
-    scheduler,
-    startY,
-    goalY,
-    layerCount,
-    layerYs,
-    getLandingCount: () => landingCount,
-    getLayerForRow: (rowIndex) => rowToLayer.get(rowIndex),
-    isFlyoverActive: () => flyoverActive,
-    getBuiltReplay: () => builtReplay,
-    onLand(w, obj) {
-      flyoverActive = false;
-      flyoverBaseWhen = null;
-      flyoverCount = 0;
-      const rowIndex = objectToRowIndex.get(obj);
-      if (rowIndex === void 0) return;
-      if (obj.param === MARKER.goal) {
-        handleGoalLanding(w, obj.x + 12, obj.y - 4);
-        return;
-      }
-      const layer = rowToLayer.get(rowIndex);
-      if (layer === void 0) return;
-      if (layer === lastFlownLayer) {
-        lastFlownLayer = null;
-        if (isMusicEnabled()) {
-          replaceLandingJump(w.sounds, true);
-          if (player.mode === "webaudio") player.playClick(player.currentTime);
-        }
-        if (obj.type === OBJECT.spring) {
-          flyoverActive = true;
-          flyoverLayer = layer;
-          flyoverBaseWhen = null;
-          flyoverCount = 0;
-        }
-        snapshotCheckpoint(obj);
-        return;
-      }
-      lastFlownLayer = null;
-      const enabled = isMusicEnabled();
-      if (enabled) replaceLandingJump(w.sounds, true);
-      if (player.mode === "fallback") {
-        triggerSlotAt(obj.x + 12, obj.y - 4);
-      } else {
-        const now = player.currentTime;
-        const wasAnchored = clock.anchored;
-        const onBeat = wasAnchored && clock.isOnBeat(now);
-        if (enabled) player.playClick(now);
-        const q = clock.quantizeLanding(now);
-        if (!q.dropped) {
-          if (onBeat) visuals.triggerFlash(obj, now);
-          if (enabled && !accompaniment.isActive) {
-            accompaniment.startProgression(SLOT_PROGRESSION, q.whenSec);
-          }
-          triggerSlotAt(obj.x + 12, obj.y - 4, q.whenSec, onBeat);
-          if (enabled) accompaniment.pump(now);
-        }
-      }
-      if (obj.type === OBJECT.spring) {
-        flyoverActive = true;
-        flyoverLayer = layer;
-        flyoverBaseWhen = null;
-        flyoverCount = 0;
-      }
-      snapshotCheckpoint(obj);
-    },
-    stepAfter(w) {
-      for (let i = popups.length - 1; i >= 0; i--) {
-        popups[i].age++;
-        if (popups[i].age >= POPUP_LIFE_TICKS2) popups.splice(i, 1);
-      }
-      const enabled = isMusicEnabled();
-      if (w.result === "finishing" && !goalSounded) {
-        handleGoalLanding(w, w.player.x, w.player.y - 8);
-      }
-      if (flyoverActive) {
-        if (w.player.vy >= 0 || w.player.state === "dead" || w.player.state === "hurt" || w.result !== "playing") {
-          flyoverActive = false;
-          flyoverBaseWhen = null;
-          flyoverCount = 0;
-        } else {
-          const now = player.currentTime;
-          while (flyoverLayer + 1 < goalLayer && flyoverLayer + 1 < layerYs.length) {
-            const nextLayer = flyoverLayer + 1;
-            const nextY = layerYs[nextLayer];
-            if (w.player.y >= nextY) break;
-            flyoverLayer = nextLayer;
-            lastFlownLayer = nextLayer;
-            if (player.mode === "fallback") {
-              triggerSlotAt(w.player.x, nextY - 4);
-            } else {
-              if (flyoverBaseWhen === null) {
-                flyoverBaseWhen = clock.quantizeSpringStart(now).whenSec;
-                if (enabled && !accompaniment.isActive) {
-                  accompaniment.startProgression(SLOT_PROGRESSION, flyoverBaseWhen);
-                }
-              }
-              const whenSec = Math.max(now, flyoverBaseWhen + flyoverCount * SPRING_FLYOVER_STAGGER_SEC);
-              triggerSlotAt(w.player.x, nextY - 4, whenSec);
-              flyoverCount++;
-            }
-          }
-        }
-      }
-      if (enabled && player.mode === "webaudio" && accompaniment.isActive) {
-        accompaniment.pump(player.currentTime);
-      }
-    },
-    onReset(w) {
-      syncObjectMap(w);
-      popups.length = 0;
-      flyoverActive = false;
-      flyoverLayer = -1;
-      flyoverBaseWhen = null;
-      flyoverCount = 0;
-      lastFlownLayer = null;
-      goalSounded = false;
-      const snap = w.checkpoint === MARKER.start ? void 0 : checkpointSnapshots.get(w.checkpoint);
-      if (snap) {
-        landingCount = snap.landingCount;
-        if (recorded.length > snap.recordedLen) recorded.length = snap.recordedLen;
-      } else {
-        landingCount = 0;
-        recorded.length = 0;
-      }
-      clock.reset();
-      accompaniment.reset();
-      visuals.clear();
-      attachRecorder();
-      player.stopAll();
-    },
-    cloudHighlight(obj) {
-      return visuals.isFlashing(obj, player.currentTime);
-    },
-    drawCloud(ctx, art, obj, x, y) {
-      var _a2;
-      if (obj.type !== OBJECT.platform || obj.param === MARKER.goal || obj.param > 0) return false;
-      const rowIndex = objectToRowIndex.get(obj);
-      if (rowIndex === void 0) return false;
-      const layer = rowToLayer.get(rowIndex);
-      if (layer === void 0) return false;
-      const rgb = (_a2 = layerColors[layer]) != null ? _a2 : colorForLadderNote(60 + layer % 12).rgb;
-      visuals.drawColoredCloud(ctx, art, obj, x, y, rgb, clock, player.currentTime);
-      return true;
-    },
-    drawFront(ctx, _art, _w, camera) {
-      if (popups.length === 0) return;
-      ctx.save();
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = "bold 28px sans-serif";
-      for (const p of popups) {
-        const t = p.age / POPUP_LIFE_TICKS2;
-        const sx = p.x * SX2;
-        const sy = (p.y - camera) * SY2 - t * 44;
-        ctx.globalAlpha = Math.max(0, 1 - t * t);
-        ctx.fillStyle = "#171c44";
-        ctx.fillText(p.text, sx + 2, sy + 2);
-        ctx.fillStyle = p.color;
-        ctx.fillText(p.text, sx, sy);
-      }
-      ctx.restore();
-    },
-    onClear() {
-      accompaniment.suspend();
-      player.setRecorder(null);
-      builtReplay = buildRecordedReplay(recorded);
-      if (isMusicEnabled()) {
-        scheduler.start(builtReplay.notes, builtReplay.totalSec, {
-          fadeInSec: builtReplay.fadeInSec,
-          bassEvents: builtReplay.bassEvents
-        });
-      }
-    },
-    stepClear(elapsedMs) {
-      if (!isMusicEnabled()) {
-        if (scheduler.playing) scheduler.stop();
-        return;
-      }
-      scheduler.step(elapsedMs);
-    },
-    drawClear(ctx, art) {
-      if (!builtReplay) return;
-      drawReplayOverlay(ctx, scheduler, builtReplay, isMusicEnabled(), art);
-    },
-    touchClear(x, y) {
-      if (!builtReplay) return false;
-      const action = replayActionAt(x, y, scheduler.playing);
-      if (action === "skip") {
-        scheduler.skip();
-        return true;
-      }
-      if (action === "replay") {
-        if (isMusicEnabled()) scheduler.restart();
-        return true;
-      }
-      return false;
-    },
-    onAudioStop() {
-      scheduler.stop();
-      accompaniment.suspend();
-      clock.suspend();
-      player.stopAll();
-    },
-    onAudioResume() {
-      accompaniment.suspend();
-      handleAudioResume(player, clock);
-    }
-  };
-  return mod;
-}
-
 // minigame/src/side4/musicBoxClearUi.ts
 var MUSIC_BOX_CLEAR_UI = {
   box: { x: 61, y: 2, w: 646, h: 200 },
@@ -3294,7 +1803,7 @@ var MUSIC_BOX_CLEAR_UI = {
   replayBtn: { x: 174, y: 138, w: 192, h: 56 },
   pauseBtn: { x: 402, y: 138, w: 192, h: 56 }
 };
-var REPLAY_INK2 = "#171c44";
+var REPLAY_INK = "#171c44";
 var INK_MUTED = "#4d5c88";
 var PINK_ACTIVE = "#FF4F9A";
 function pitchBarHeightPx(midi) {
@@ -3375,11 +1884,11 @@ function drawSpiralIcon(ctx, cx, cy, radius, color) {
   ctx.stroke();
   ctx.restore();
 }
-function drawLoopIcon2(ctx, cx, cy) {
+function drawLoopIcon(ctx, cx, cy) {
   const r = 8;
   ctx.save();
-  ctx.strokeStyle = REPLAY_INK2;
-  ctx.fillStyle = REPLAY_INK2;
+  ctx.strokeStyle = REPLAY_INK;
+  ctx.fillStyle = REPLAY_INK;
   ctx.lineWidth = 2.8;
   ctx.lineCap = "round";
   ctx.beginPath();
@@ -3397,14 +1906,14 @@ function drawLoopIcon2(ctx, cx, cy) {
 }
 function drawPauseIcon(ctx, cx, cy) {
   ctx.save();
-  ctx.fillStyle = REPLAY_INK2;
+  ctx.fillStyle = REPLAY_INK;
   ctx.fillRect(cx - 6, cy - 8, 4, 16);
   ctx.fillRect(cx + 2, cy - 8, 4, 16);
   ctx.restore();
 }
 function drawPlayIcon(ctx, cx, cy) {
   ctx.save();
-  ctx.fillStyle = REPLAY_INK2;
+  ctx.fillStyle = REPLAY_INK;
   ctx.beginPath();
   ctx.moveTo(cx - 5, cy - 8);
   ctx.lineTo(cx + 8, cy);
@@ -3433,7 +1942,7 @@ function drawStyledButton(ctx, art, rect, label, kind, dimmed = false) {
   const compact = label.length > 2;
   const iconX = compact ? rect.x + 24 : cx - 34;
   const textX = compact ? cx + 12 : cx + 16;
-  if (kind === "replay") drawLoopIcon2(ctx, iconX, cy);
+  if (kind === "replay") drawLoopIcon(ctx, iconX, cy);
   else if (kind === "pause") drawPauseIcon(ctx, iconX, cy);
   else drawPlayIcon(ctx, iconX, cy);
   ctx.font = compact ? "bold 22px sans-serif" : "bold 26px sans-serif";
@@ -3443,7 +1952,7 @@ function drawStyledButton(ctx, art, rect, label, kind, dimmed = false) {
   ctx.lineWidth = 3;
   ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
   (_a = ctx.strokeText) == null ? void 0 : _a.call(ctx, label, textX, cy);
-  ctx.fillStyle = REPLAY_INK2;
+  ctx.fillStyle = REPLAY_INK;
   ctx.fillText(label, textX, cy);
   ctx.restore();
 }
@@ -3496,7 +2005,7 @@ var MusicBoxClearUi = class {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(passLabel, MUSIC_BOX_CLEAR_UI.pitchStrip.x, progressRowY);
-    ctx.fillStyle = REPLAY_INK2;
+    ctx.fillStyle = REPLAY_INK;
     ctx.textAlign = "right";
     ctx.fillText(
       `${playedCount} / ${totalCount}`,
@@ -3575,7 +2084,7 @@ var MusicBoxClearUi = class {
       ctx.fillStyle = item.color;
       ctx.fill();
       if (item.cloudKind === "vanish") {
-        ctx.strokeStyle = isActive ? PINK_ACTIVE : REPLAY_INK2;
+        ctx.strokeStyle = isActive ? PINK_ACTIVE : REPLAY_INK;
         ctx.lineWidth = isActive ? 3.5 : 2;
         (_a = ctx.setLineDash) == null ? void 0 : _a.call(ctx, [5, 4]);
         ctx.stroke();
@@ -3585,7 +2094,7 @@ var MusicBoxClearUi = class {
         ctx.lineWidth = 3.5;
         ctx.stroke();
       }
-      ctx.fillStyle = isActive ? PINK_ACTIVE : REPLAY_INK2;
+      ctx.fillStyle = isActive ? PINK_ACTIVE : REPLAY_INK;
       ctx.font = isActive ? "bold 14px sans-serif" : "bold 13px sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -3839,8 +2348,132 @@ var MusicBoxDebugPanel = class {
   }
 };
 
+// minigame/src/core/constants.ts
+var VIEW = 128;
+var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
+var JUMP = { rise: -9, spring: -13, boost: -19, double: -5, triple: -7 };
+var RUN = 4;
+var AUTO_RISE_CAMERA_END = VIEW / 4;
+var OBJECT = {
+  platform: 0,
+  vanish: 1,
+  spike: 2,
+  spring: 3,
+  boost: 4,
+  ring: 5,
+  checkpointFlag: 6,
+  medal: 7,
+  orb: 9,
+  firstEnemy: 10,
+  lastEnemy: 16,
+  finishFlag: 17,
+  thinCloud: 19,
+  flipCloud: 20
+};
+var MARKER = { start: -1, checkpoint: -2, upperCheckpoint: -3, autoRise: -4, goal: -5 };
+var CLOUD_BOX_PIXELS = [46, 18];
+var OBJECT_BOX_PIXELS = {
+  0: CLOUD_BOX_PIXELS,
+  1: [46, 18],
+  2: [46, 18],
+  3: CLOUD_BOX_PIXELS,
+  4: [67, 20],
+  5: [70, 20],
+  7: [21, 21],
+  9: [22, 22],
+  10: [41, 38],
+  11: [41, 35],
+  12: [28, 26],
+  13: [59, 37],
+  14: [26, 52],
+  15: [32, 37],
+  16: [31, 47],
+  17: [56, 68],
+  [OBJECT.thinCloud]: CLOUD_BOX_PIXELS,
+  [OBJECT.flipCloud]: CLOUD_BOX_PIXELS
+};
+var VANISH_TICKS = 49;
+var INVINCIBLE_TICKS = 160;
+var HURT_RUN = RUN / 2;
+var MEDAL_LOSS = 10;
+var JOYSTICK = {
+  area: 136,
+  radius: 55,
+  knob: 22,
+  horizontal: 0.35,
+  jump: -0.55,
+  rearm: -0.35,
+  angle: Math.PI / 6
+};
+var ENDLESS_CLOUD = {
+  startMeters: 200,
+  maxBelowCamera: VIEW,
+  catcherDrop: VIEW / 2,
+  reviveDrop: VIEW,
+  warningDistance: VIEW / 2
+};
+var PERKS = {
+  firstOfferHeight: 1e3,
+  // TODO(verify): world units
+  offerGapIncrease: 500,
+  // TODO(verify): world units
+  maxOfferGap: 2500,
+  // TODO(verify): DEV_SPEC M2.12, world units
+  maxChoices: 3,
+  // TODO(verify)
+  maxOwned: 5,
+  // TODO(verify)
+  consumableMaxCharges: 3,
+  // TODO(verify): DEV_SPEC M2.10c
+  maxRerolls: 1,
+  // TODO(verify): per run
+  shieldBlinkTicks: 50,
+  // TODO(verify)
+  frenzyMedalLossMultiplier: 2,
+  // TODO(verify)
+  cards: {
+    shield: { name: "\u4E91\u62A4\u76FE", category: "consumable", effect: "\u62B5\u4F24" },
+    keeper: { name: "\u661F\u661F\u4FDD\u7BA1", category: "defense", values: [MEDAL_LOSS, 7, 5, 3] },
+    // TODO(verify)
+    catcher: { name: "\u515C\u5E95\u4E91", category: "consumable", effect: "\u6258\u56DE" },
+    invTime: { name: "\u65E0\u654C\u5EF6\u957F", category: "defense", values: [INVINCIBLE_TICKS, 200, 250, 300] },
+    // TODO(verify)
+    spring: { name: "\u5F39\u529B\u4E91", category: "movement", values: [JUMP.spring, -14, -15, -16] },
+    // TODO(verify)
+    airJump: { name: "\u7A7A\u4E2D\u8865\u8DF3", category: "consumable", effect: "\u8865\u8DF3" },
+    light: { name: "\u8F7B\u76C8", category: "movement", values: [1, 1.1, 1.2, 1.3] },
+    // TODO(verify)
+    magnet: { name: "\u661F\u661F\u78C1\u94C1", category: "score", values: [0, 6, 12, 18] },
+    // TODO(verify)
+    ringCore: { name: "\u73AF\u5FC3\u5438\u9644", category: "score", values: [0, 1, 2, 3] },
+    // TODO(verify): offset from RING_POINTS
+    bounty: { name: "\u649E\u602A\u5956\u91D1", category: "score", values: [1, 1.5, 2, 2.5] },
+    // TODO(verify)
+    frenzy: { name: "\u9AD8\u7A7A\u72C2\u70ED", category: "tradeoff", values: [1, 1.3, 1.6, 2] },
+    // TODO(verify)
+    allIn: { name: "\u5B64\u6CE8\u4E00\u63B7", category: "tradeoff", values: [0, 2] },
+    // TODO(verify): one-time shield charges
+    fbStars: { name: "\u661F\u661F\u8865\u7ED9", category: "fallback", values: [10] },
+    // TODO(verify)
+    fbScore: { name: "\u79EF\u5206\u5956\u52B1", category: "fallback", values: [1e3] }
+    // TODO(verify)
+  }
+};
+
 // minigame/src/side4/musicBoxPlay.ts
 var RECENT_NOTES_MAX = 8;
+function extractLevelVerticalBounds(rows) {
+  let startY = 0;
+  let goalY = Infinity;
+  let minY = Infinity;
+  for (const [, y, type, param] of rows) {
+    if (type === OBJECT.platform && param === MARKER.start) startY = y;
+    if (param === MARKER.goal && y < goalY) goalY = y;
+    if (y < minY) minY = y;
+  }
+  if (!Number.isFinite(goalY)) goalY = minY;
+  return { startY, goalY };
+}
 var sessionSettings = createDefaultMusicBoxSettings();
 function resetMusicBoxSessionSettings() {
   Object.assign(sessionSettings, createDefaultMusicBoxSettings());
@@ -4300,28 +2933,20 @@ function getPlayer(host) {
 function bossClass(_level) {
   return null;
 }
-function attach(world, level, context, host, preloadedScore) {
+function attach(world, level, context, host) {
   var _a;
   musicEnabledFn = (_a = context == null ? void 0 : context.isMusicEnabled) != null ? _a : (() => true);
   const { player, host: activeHost } = getPlayer(host);
   player.setDelayEffect({ enabled: false });
   player.setDronePad(false);
-  const meta = level.side4;
-  if ((meta == null ? void 0 : meta.mode) === "musicbox" || level.id === 403) {
-    world.sideMod = createMusicBoxPlayMod(
-      world,
-      level,
-      player,
-      () => musicEnabledFn(),
-      Boolean(context == null ? void 0 : context.showDevTools),
-      activeHost
-    );
-  } else if ((meta == null ? void 0 : meta.song) && Array.isArray(meta.mainPathRows)) {
-    const score = preloadedScore != null ? preloadedScore : loadSongScore(meta.song, activeHost);
-    world.sideMod = createSongPlayMod(world, level, player, () => musicEnabledFn(), score);
-  } else {
-    world.sideMod = createLadderPlayMod(world, level, player, () => musicEnabledFn());
-  }
+  world.sideMod = createMusicBoxPlayMod(
+    world,
+    level,
+    player,
+    () => musicEnabledFn(),
+    Boolean(context == null ? void 0 : context.showDevTools),
+    activeHost
+  );
 }
 function dispose() {
   sharedPlayer == null ? void 0 : sharedPlayer.dispose();

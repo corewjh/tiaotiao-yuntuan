@@ -565,14 +565,14 @@
       chapter: 4,
       ids: [401, 402, 403],
       devOnly: true,
-      devStages: [403],
       boss: false,
       packageName: "side4",
       root: "subpkg_side4",
       script: "side4.js",
-      title: "\u5916\u4F20 4 \xB7 \u4E91\u4E4B\u6B4C",
+      title: "\u4E91\u4E4B\u6B4C",
+      menuTitle: "\u4E91\u4E4B\u6B4C",
       unlockHint: "",
-      stageNames: ["\u97F3\u9636\u5929\u68AF", "\u8309\u8389\u82B1", "\u97F3\u4E50\u76D2"],
+      stageNames: ["B \xB7 \u767D\u4E91\u8D77\u97F3", "G \xB7 \u9AD8\u4E91\u9010\u54CD", "M \xB7 \u6F2B\u4E91\u6210\u66F2"],
       art: { backgrounds: [] }
     }
   ];
@@ -606,14 +606,17 @@
     if (!key || unlocked || wallet.balance < SIDE_UNLOCK_PRICE) return null;
     return { wallet: { ...wallet, balance: wallet.balance - SIDE_UNLOCK_PRICE }, [key]: true };
   }
+  var SIDE4_PROGRESS_REV = 2;
   function restoreSideProgress(saved, chapter = 1) {
     const entries = saved && typeof saved === "object" ? saved : {};
+    const staleSide4 = chapter === 4 && entries.side4Rev !== SIDE4_PROGRESS_REV;
     const progress2 = {};
     const def = sideChapter(chapter);
     const ids = visibleSideStageIds(chapter, false);
     for (const [index, id] of ids.entries()) {
       const previous = index > 0 ? progress2[ids[index - 1]] : null;
-      const entry = restoreStage(entries[id], previous === null);
+      const raw = staleSide4 && (id === 401 || id === 402) ? void 0 : entries[id];
+      const entry = restoreStage(raw, previous === null);
       entry.unlocked = def.devOnly === true || previous === null || previous.unlocked && previous.cleared;
       progress2[id] = entry;
     }
@@ -3696,7 +3699,8 @@
     try {
       const saved = platform.getStorageSync(SIDE_PROGRESS_KEY);
       const previous = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
-      platform.setStorageSync(SIDE_PROGRESS_KEY, { ...previous, ...progress2 });
+      const rev = progress2[401] || progress2[402] || progress2[403] ? { side4Rev: SIDE4_PROGRESS_REV } : {};
+      platform.setStorageSync(SIDE_PROGRESS_KEY, { ...previous, ...progress2, ...rev });
     } catch (error) {
       console.warn("\u4FDD\u5B58\u5916\u4F20\u8FDB\u5EA6\u5931\u8D25", error);
     }
@@ -10380,8 +10384,8 @@
 
   // minigame/src/scenes/side.ts
   var SIDE_CHAPTERS = SIDE_CHAPTER_DEFS.filter((def) => !("devOnly" in def && def.devOnly));
-  function visibleSideChapters(showDevOnly = false) {
-    return showDevOnly ? SIDE_CHAPTER_DEFS : SIDE_CHAPTERS;
+  function visibleSideChapters(_showDevOnly = false) {
+    return SIDE_CHAPTERS;
   }
   var STAGE_LABEL = { x: 243, size: 30 };
   var BACK4 = { x: 250, y: 778, w: 268, h: 74 };

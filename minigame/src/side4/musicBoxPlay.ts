@@ -25,13 +25,28 @@ import type {
   MusicBoxIvBassMode, MusicBoxOctaveCap, MusicBoxPitchMode, MusicBoxRecordedNote, MusicBoxSettings,
   MusicBoxSnapMode, MusicHost, PlayDropCounts, PlayNoteOptions, ReplayPanelArt,
 } from "../music/index.ts";
-import { extractLevelVerticalBounds } from "./ladderPlay.ts";
 import { MusicBoxClearUi } from "./musicBoxClearUi.ts";
 import type { MusicBoxClearUiSnapshot } from "./musicBoxClearUi.ts";
 import { MusicBoxDebugPanel } from "./musicBoxPanel.ts";
 import type { MusicBoxDebugSnapshot } from "./musicBoxPanel.ts";
 
 const RECENT_NOTES_MAX = 8;
+
+export function extractLevelVerticalBounds(rows: readonly (readonly number[])[]): {
+  readonly startY: number;
+  readonly goalY: number;
+} {
+  let startY = 0;
+  let goalY = Infinity;
+  let minY = Infinity;
+  for (const [, y, type, param] of rows) {
+    if (type === OBJECT.platform && param === MARKER.start) startY = y;
+    if (param === MARKER.goal && y < goalY) goalY = y;
+    if (y < minY) minY = y;
+  }
+  if (!Number.isFinite(goalY)) goalY = minY;
+  return { startY, goalY };
+}
 
 export interface MusicBoxLevelMeta {
   readonly mode?: "musicbox";

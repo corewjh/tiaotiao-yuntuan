@@ -4,7 +4,7 @@ import test from "node:test";
 import { CHARACTER, MARKER, OBJECT, VANISH_TICKS } from "../minigame/src/core/constants.ts";
 import { isEnemy } from "../minigame/src/core/objects.ts";
 import {
-  isDevOnlySideStage, nextSideLevel, recordSideClear, restoreSideProgress, visibleSideStageIds,
+  nextSideLevel, recordSideClear, restoreSideProgress, sideChapter, visibleSideStageIds,
 } from "../minigame/src/core/sideChapters.ts";
 import { createWorld } from "../minigame/src/core/world.ts";
 import {
@@ -18,37 +18,37 @@ import {
   MUSIC_BOX_SONG_MAX_NOTES, MUSIC_BOX_SONG_MAX_SEC, MUSIC_BOX_SONG_PAD_DB,
   MUSIC_BOX_SONG_PASS_GAP_SLOTS, MUSIC_BOX_SONG_SLOTS_PER_BAR, MUSIC_BOX_SONG_VANISH_DB, MUSIC_BOX_SONG_VANISH_DURATION_SEC,
   MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB,
-  MUSIC_BOX_VANISH_DURATION_SEC, museColorForDegree, NEUTRAL_CLOUD_COLOR, REPLAY_UI,
-  replayButtonRect, ReplayScheduler, resolveMusicBoxPitch, resolveMusicBoxRepeat,
+  MUSIC_BOX_VANISH_DURATION_SEC, museColorForDegree, NEUTRAL_CLOUD_COLOR,
+  ReplayScheduler, resolveMusicBoxPitch, resolveMusicBoxRepeat,
   resolvePentatonicThird, resolveSpringArpeggio,
 } from "../minigame/src/music/index.ts";
 import type {
-  InnerAudioLike, MusicBoxRecordedNote, MusicHost, SongScoreData, WebAudioBiquadFilterLike,
+  InnerAudioLike, MusicBoxRecordedNote, MusicHost, WebAudioBiquadFilterLike,
   WebAudioBufferLike, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioDelayLike,
   WebAudioGainLike,
 } from "../minigame/src/music/index.ts";
 import { showsDevTools } from "../minigame/src/platform/devTools.ts";
 import type { SideLevel } from "../minigame/src/platform/side.ts";
-import { createLadderPlayMod } from "../minigame/src/side4/ladderPlay.ts";
 import {
   MUSIC_BOX_CLEAR_UI, pitchBarHeightPx, resolveMusicBoxPlaybackCursor,
 } from "../minigame/src/side4/musicBoxClearUi.ts";
 import { DEBUG_PANEL_UI, debugSwitchOptionRect } from "../minigame/src/side4/musicBoxPanel.ts";
 import { createMusicBoxPlayMod, resetMusicBoxSessionSettings } from "../minigame/src/side4/musicBoxPlay.ts";
 import type { MusicBoxLevelMeta } from "../minigame/src/side4/musicBoxPlay.ts";
-import { createSongPlayMod } from "../minigame/src/side4/songPlay.ts";
-import { buildLevel403, verifyNoDoubleJumpRoute } from "../tools/levels/design_side4.ts";
+import { buildLevel401, buildLevel402, buildLevel403, verifyNoDoubleJumpRoute } from "../tools/levels/design_side4.ts";
 import { auditLevel } from "../tools/levels/star_reach.ts";
 import { canvasMock } from "./helpers/canvas.ts";
 
 Object.defineProperty(globalThis, "wx", { value: {}, configurable: true });
-const { drawSideHub, drawSideMenu, sideActionAt } = await import("../minigame/src/scenes/side.ts");
+const { drawSideHub, drawSideMenu, sideActionAt, visibleSideChapters } = await import("../minigame/src/scenes/side.ts");
 Reflect.deleteProperty(globalThis, "wx");
 
 const side4Levels = JSON.parse(readFileSync(new URL("../minigame/subpkg_side4/levels.json", import.meta.url), "utf8")) as {
   version: number;
   levels: SideLevel[];
 };
+const level401 = side4Levels.levels.find(entry => entry.id === 401)!;
+const level402 = side4Levels.levels.find(entry => entry.id === 402)!;
 const level403 = side4Levels.levels.find(entry => entry.id === 403)!;
 const meta403 = level403.side4 as MusicBoxLevelMeta;
 
@@ -116,40 +116,72 @@ test("M3.4f Chunk 27: 403 is procedurally generated (~2300 height, normal/vanish
   assert.equal(audit.unreachable.length, 0);
 });
 
-test("M3.4f Chunk 27: 403 entry is hidden in release builds (showsDevTools), visible in develop/trial, excluded from progress/stars/unlocks, and uses neutral clouds", () => {
+test("M3.5 Chunk 42: Cloud Song 3 stages (401 B · 白云起音 ~80m normal-only, 402 G · 高云逐响 ~150m normal+spring+vanish, 403 M · 漫云成曲 227m) are single-jump reachable, all stars reachable, excluded from Side Hub, and use Muse coloring", () => {
   // Release vs develop/trial visibility via showsDevTools
-  const releaseFlag = showsDevTools("release", false);
-  const trialFlag = showsDevTools("trial", false);
-  const devFlag = showsDevTools("develop", false);
-  assert.equal(releaseFlag, false);
-  assert.equal(trialFlag, true);
-  assert.equal(devFlag, true);
+  assert.equal(showsDevTools("release", false), false);
+  assert.equal(showsDevTools("trial", false), true);
+  assert.equal(showsDevTools("develop", false), true);
 
-  assert.deepEqual([...visibleSideStageIds(4, releaseFlag)], [401, 402]);
-  assert.deepEqual([...visibleSideStageIds(4, trialFlag)], [401, 402, 403]);
-  assert.deepEqual([...visibleSideStageIds(4, devFlag)], [401, 402, 403]);
-  assert.equal(isDevOnlySideStage(403), true);
+  // Chapter table side4 has [401, 402, 403] with the 3 Cloud Song names, and Side Hub excludes chapter 4
+  const def = sideChapter(4);
+  assert.deepEqual([...visibleSideStageIds(4, true)], [401, 402, 403]);
+  assert.deepEqual([...def.stageNames], ["B · 白云起音", "G · 高云逐响", "M · 漫云成曲"]);
+  assert.deepEqual(visibleSideChapters(true).map(c => c.chapter), [1, 2, 3]);
+  assert.deepEqual(visibleSideChapters(false).map(c => c.chapter), [1, 2, 3]);
 
-  // Stage menu hides row 3 (403) in release and shows it in develop/trial
+  // Stage menu displays title "云之歌" and all 3 stages unlocked directly
   const art = { panel() {}, sprite() {} } as unknown as Parameters<typeof drawSideMenu>[1];
   const progress4 = restoreSideProgress({}, 4);
-  const releaseLabels: string[] = [];
-  const devLabels: string[] = [];
-  drawSideMenu(canvasMock({ fillText: t => releaseLabels.push(t) }), art, true, 0, progress4, null, 4, releaseFlag);
-  drawSideMenu(canvasMock({ fillText: t => devLabels.push(t) }), art, true, 0, progress4, null, 4, devFlag);
-  assert.ok(!releaseLabels.some(t => t.includes("音乐盒")), "release stage menu must not show 403");
-  assert.ok(devLabels.includes("3 · 音乐盒"), "dev/trial stage menu must show 403");
-  assert.equal(sideActionAt(384, 565, true, 4, releaseFlag), undefined);
-  assert.equal(sideActionAt(384, 565, true, 4, devFlag), 403);
+  const menuLabels: string[] = [];
+  drawSideMenu(canvasMock({ fillText: t => menuLabels.push(t) }), art, true, 0, progress4, null, 4, true);
+  assert.ok(menuLabels.includes("云之歌"));
+  assert.ok(menuLabels.some(t => t.includes("B · 白云起音")));
+  assert.ok(menuLabels.some(t => t.includes("G · 高云逐响")));
+  assert.ok(menuLabels.some(t => t.includes("M · 漫云成曲")));
+  assert.equal(sideActionAt(384, 333, true, 4, true), 401);
+  assert.equal(sideActionAt(384, 449, true, 4, true), 402);
+  assert.equal(sideActionAt(384, 565, true, 4, true), 403);
+  assert.equal(nextSideLevel(progress4, 401), 402);
+  assert.equal(nextSideLevel(progress4, 402), 403);
+  assert.equal(nextSideLevel(progress4, 403), null);
+  recordSideClear(progress4, 403, { crowns: 3, total: 99999 });
+  assert.equal(progress4[403].cleared, true);
 
-  // Side hub completion counts only 401 & 402 (never 403); nextSideLevel after 402 is null
+  // Side Hub never mentions Cloud Song
   const hubLabels: string[] = [];
   const state = (chapter: 1 | 2 | 3 | 4) => ({ unlocked: chapter === 4, progress: restoreSideProgress({}, chapter) });
   drawSideHub(canvasMock({ fillText: t => hubLabels.push(t) }), art, state, true);
-  assert.ok(hubLabels.includes("已通 0/2"), "Side 4 completion denominator must stay 2 (excluding 403)");
-  assert.equal(nextSideLevel(progress4, 402), null);
-  recordSideClear(progress4, 403, { crowns: 3, total: 99999 });
-  assert.equal(progress4[403], undefined);
+  assert.ok(!hubLabels.some(t => t.includes("云之歌")));
+
+  // 401 B · 白云起音: normal clouds ONLY (~80m), 0 enemies, reproducible, single-jump & all stars reachable
+  assert.equal(JSON.stringify(buildLevel401().level), JSON.stringify(level401));
+  const meta401 = level401.side4 as MusicBoxLevelMeta;
+  const h401 = meta401.startY! - meta401.goalY!;
+  assert.ok(h401 >= 750 && h401 <= 860, `401 height ${h401} should be ~800 (~80 m)`);
+  assert.ok(level401.rows.every(r => !isEnemy(r[2]) && r[2] !== OBJECT.vanish && r[2] !== OBJECT.spring), "401 must have normal clouds only");
+  for (const ch of [CHARACTER.white, CHARACTER.pink, CHARACTER.lazy, CHARACTER.egg] as const) {
+    const r401 = verifyNoDoubleJumpRoute(level401.rows, meta401.mainPathRows!, ch);
+    assert.equal(r401.cleared, true, `401 failed single-jump for char ${ch}`);
+  }
+  const audit401 = auditLevel({ id: 401, rows: level401.rows });
+  assert.equal(audit401.goalReachable, true);
+  assert.equal(audit401.unreachable.length, 0);
+
+  // 402 G · 高云逐响: normal + vanish + spring (~150m), 0 enemies, reproducible, single-jump & all stars reachable
+  assert.equal(JSON.stringify(buildLevel402().level), JSON.stringify(level402));
+  const meta402 = level402.side4 as MusicBoxLevelMeta;
+  const h402 = meta402.startY! - meta402.goalY!;
+  assert.ok(h402 >= 1420 && h402 <= 1580, `402 height ${h402} should be ~1500 (~150 m)`);
+  assert.ok(level402.rows.every(r => !isEnemy(r[2])), "402 must have 0 enemies");
+  assert.ok(level402.rows.some(r => r[2] === OBJECT.spring), "402 must include spring clouds");
+  assert.ok(level402.rows.some(r => r[2] === OBJECT.vanish), "402 must include vanish clouds");
+  for (const ch of [CHARACTER.white, CHARACTER.pink, CHARACTER.lazy, CHARACTER.egg] as const) {
+    const r402 = verifyNoDoubleJumpRoute(level402.rows, meta402.mainPathRows!, ch);
+    assert.equal(r402.cleared, true, `402 failed single-jump for char ${ch}`);
+  }
+  const audit402 = auditLevel({ id: 402, rows: level402.rows });
+  assert.equal(audit402.goalReachable, true);
+  assert.equal(audit402.unreachable.length, 0);
 
   // Mode M uses Muse fixed cloud coloring by default; Mode A keeps neutral cloud coloring
   const host: MusicHost = {
@@ -1408,36 +1440,19 @@ test("M3.4h Chunk 37: compact clear panel integrates above settlement card (no o
   mod.drawClear!(canvasMock({ fillText: t => p2PassTexts.push(String(t)) }), null);
   assert.ok(p2PassTexts.some(t => t.includes("第 2/2 遍")), "pass 2 must label 第 2/2 遍");
 
-  // 7. Regression: 401 and 402 still use the old M3.4b replay ribbon (REPLAY_UI)
-  const level401 = side4Levels.levels.find(l => l.id === 401)!;
-  const level402 = side4Levels.levels.find(l => l.id === 402)!;
-
-  const w401 = createWorld(level401.rows);
-  const mod401 = createLadderPlayMod(w401, level401, player, () => true);
-  mod401.onLand!(w401, w401.objects[1]);
-  mod401.onClear!(w401);
-  const panels401: { x: number; y: number; w: number; h: number }[] = [];
-  mod401.drawClear!(
-    canvasMock(),
-    { panel: (_c: unknown, x: number, y: number, w: number, h: number) => panels401.push({ x, y, w, h }) },
-  );
-  assert.deepEqual(panels401[0], REPLAY_UI.box, "401 must keep M3.4b replay ribbon");
-  assert.deepEqual(panels401[1], replayButtonRect(true));
-
-  const w402 = createWorld(level402.rows);
-  const score402 = JSON.parse(
-    readFileSync(new URL("../minigame/subpkg_side4/song_moli.json", import.meta.url), "utf8"),
-  ) as SongScoreData;
-  const mod402 = createSongPlayMod(w402, level402, player, () => true, score402);
-  mod402.onLand!(w402, w402.objects[1]);
-  mod402.onClear!(w402);
-  const panels402: { x: number; y: number; w: number; h: number }[] = [];
-  mod402.drawClear!(
-    canvasMock(),
-    { panel: (_c: unknown, x: number, y: number, w: number, h: number) => panels402.push({ x, y, w, h }) },
-  );
-  assert.deepEqual(panels402[0], REPLAY_UI.box, "402 must keep M3.4b replay ribbon");
-  assert.deepEqual(panels402[1], replayButtonRect(true));
+  // 7. M3.5 Chunk 42: all 3 Cloud Song levels (401, 402, 403) use the same Muse music box engine & compact clear panel
+  for (const lvl of [level401, level402]) {
+    const w = createWorld(lvl.rows);
+    const m = createMusicBoxPlayMod(w, lvl, player, () => true, true, fake.host);
+    m.onLand!(w, w.objects[(lvl.side4 as MusicBoxLevelMeta).mainPathRows![0]]);
+    m.onClear!(w);
+    const panels: { x: number; y: number; w: number; h: number; key?: string }[] = [];
+    m.drawClear!(
+      canvasMock(),
+      { panel: (_c: unknown, x: number, y: number, w2: number, h2: number, key?: string) => panels.push({ x, y, w: w2, h: h2, key }) },
+    );
+    assert.deepEqual(panels[0], { ...MUSIC_BOX_CLEAR_UI.box, key: "ui_panel" }, `level ${lvl.id} must use compact music box clear panel`);
+  }
 
   mod.disposeBgm();
   player.dispose();

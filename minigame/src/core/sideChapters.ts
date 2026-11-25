@@ -106,10 +106,10 @@ export const SIDE_CHAPTER_DEFS = [
     },
   },
   {
-    chapter: 4, ids: [401, 402, 403], devOnly: true, devStages: [403], boss: false,
+    chapter: 4, ids: [401, 402, 403], devOnly: true, boss: false,
     packageName: "side4", root: "subpkg_side4", script: "side4.js",
-    title: "外传 4 · 云之歌", unlockHint: "",
-    stageNames: ["音阶天梯", "茉莉花", "音乐盒"],
+    title: "云之歌", menuTitle: "云之歌", unlockHint: "",
+    stageNames: ["B · 白云起音", "G · 高云逐响", "M · 漫云成曲"],
     art: { backgrounds: [] },
   },
 ] as const satisfies readonly SideChapterDef[];
@@ -167,14 +167,18 @@ export function buySide(chapter: SideChapter, wallet: StarWallet, unlocked: bool
   return { wallet: { ...wallet, balance: wallet.balance - SIDE_UNLOCK_PRICE }, [key]: true };
 }
 
+export const SIDE4_PROGRESS_REV = 2;
+
 export function restoreSideProgress(saved?: unknown, chapter: SideChapter = 1): CampaignProgress {
-  const entries = saved && typeof saved === "object" ? saved as Record<number, Parameters<typeof restoreStage>[0]> : {};
+  const entries = saved && typeof saved === "object" ? saved as Record<string, Parameters<typeof restoreStage>[0]> : {};
+  const staleSide4 = chapter === 4 && (entries as { side4Rev?: unknown }).side4Rev !== SIDE4_PROGRESS_REV;
   const progress: CampaignProgress = {};
   const def = sideChapter(chapter);
   const ids = visibleSideStageIds(chapter, false);
   for (const [index, id] of ids.entries()) {
     const previous = index > 0 ? progress[ids[index - 1]] : null;
-    const entry = restoreStage(entries[id], previous === null);
+    const raw = staleSide4 && (id === 401 || id === 402) ? undefined : entries[id];
+    const entry = restoreStage(raw, previous === null);
     entry.unlocked = def.devOnly === true || previous === null || previous.unlocked && previous.cleared;
     progress[id] = entry;
   }

@@ -8,12 +8,9 @@ export * from "./types.ts";
 export * from "./theory.ts";
 export * from "./clock.ts";
 export * from "./player.ts";
-export * from "./accompaniment.ts";
 export * from "./scheduler.ts";
 export * from "./harmony.ts";
 export * from "./replay.ts";
-export * from "./song.ts";
-export * from "./ladder.ts";
 export * from "./musicBox.ts";
 
 interface WxAudioGlobals {
