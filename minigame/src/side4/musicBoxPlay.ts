@@ -12,7 +12,9 @@ import {
   drawReplayOverlay, isMusicBoxOnBeat, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_BGM_ATTEN_DB,
   MUSIC_BOX_BGM_BASE_VOL, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC, MUSIC_BOX_DELAY_WET_DB,
   MUSIC_BOX_DRONE_DB, MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_LAYER_ROOT_DB,
-  MUSIC_BOX_LAYER_ROOT_DURATION_SEC, MUSIC_BOX_LAYER_ROOT_MIDI, MUSIC_BOX_SPRING_JUMP_HEIGHT,
+  MUSIC_BOX_LAYER_ROOT_DURATION_SEC, MUSIC_BOX_LAYER_ROOT_MIDI, MUSIC_BOX_LIVE_MASTER_DB,
+  MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK, MUSIC_BOX_SONG_ENDING_DELAY_WET_DB, MUSIC_BOX_SONG_MASTER_DB,
+  MUSIC_BOX_SPRING_JUMP_HEIGHT,
   MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB,
   MUSIC_BOX_VANISH_DURATION_SEC, MUSIC_BOX_VANISH_FADE_SEC, MUSIC_BOX_VANISH_ONBEAT_FADE_SEC,
   museColorForDegree, NEUTRAL_CLOUD_COLOR, recordPlayDrop, replaceLandingJump, replayActionAt,
@@ -533,6 +535,7 @@ export function createMusicBoxPlayMod(
         Object.assign(songDrops, createPlayDropCounts());
       }
       player.stopAll();
+      player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
       applyDelay();
       applyDrone();
       applyBgm();
@@ -541,12 +544,24 @@ export function createMusicBoxPlayMod(
     onClear() {
       pauseBgm();
       player.setDronePad(false);
+      player.setMasterDb(MUSIC_BOX_SONG_MASTER_DB);
+      // Enable dotted-eighth DelayNode bus for ending C-E-G-C chord echo (2-3 decays, Chunk 34 #6).
+      player.setDelayEffect({
+        enabled: true,
+        delaySec: MUSIC_BOX_DELAY_SEC,
+        feedback: MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
+        wetDb: MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
+      });
       Object.assign(songDrops, createPlayDropCounts());
-      builtSong = buildMusicBoxSong(recordedNotes);
+      builtSong = buildMusicBoxSong(recordedNotes, {
+        ivBassMode: settings.ivBassMode,
+        octaveCap: settings.pitchMode === "M" ? settings.octaveCap : "C6",
+      });
       if (isMusicEnabled()) {
         scheduler.start(builtSong.notes, builtSong.totalSec, {
           fadeInSec: builtSong.fadeInSec,
           bassEvents: builtSong.bassEvents,
+          padEvents: builtSong.padEvents,
           onDrop: reason => recordPlayDrop(songDrops, reason),
         });
       }

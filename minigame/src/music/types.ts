@@ -101,6 +101,10 @@ export interface PlayNoteOptions {
   readonly durationSec?: number;
   /** Optional fade-out tail in seconds when durationSec is specified. */
   readonly fadeOutSec?: number;
+  /** When true alongside durationSec, loops the buffer so long pads sustain across an entire bar (M3.4g Chunk 34). */
+  readonly sustain?: boolean;
+  /** Explicit override for routing this voice into the DelayNode echo bus (default: !accompaniment). */
+  readonly sendToDelay?: boolean;
   /** Optional UI label (e.g. solfege) carried into recorded replay notes. */
   readonly label?: string;
   /** Optional UI hex color carried into recorded replay notes. */
@@ -162,6 +166,14 @@ export interface ReplayNote {
   readonly click?: boolean;
   /** Optional weak high-octave doubling played alongside the melody note (M3.4d Chunk 19). */
   readonly octaveDouble?: { readonly midi: number; readonly db: number } | null;
+  /** Optional upper pentatonic 3rd harmony layered with the melody note (M3.4g Chunk 34). */
+  readonly harmony?: { readonly midi: number; readonly db: number } | null;
+  /** Optional explicit DelayNode echo send override for this note and its chord voices (M3.4g Chunk 34). */
+  readonly sendToDelay?: boolean;
+  /** Pass number (1 or 2) in two-pass Muse end-of-run playback (M3.4g Chunk 34). */
+  readonly pass?: 1 | 2;
+  /** Index into the single-pass melody array (0..N-1) for UI progress syncing (M3.4g Chunk 34-35). */
+  readonly sourceIndex?: number;
   readonly chord?: readonly number[];
   /** Optional override gain in dB for chord voices attached to this ReplayNote. */
   readonly chordDb?: number;
@@ -173,6 +185,16 @@ export interface ReplayBassEvent {
   readonly db: number;
   readonly role: "root" | "fifth";
   readonly chord: string;
+  readonly pass?: 1 | 2;
+}
+
+export interface ReplayPadEvent {
+  readonly timeSec: number;
+  readonly durationSec: number;
+  readonly midis: readonly number[];
+  readonly db: number;
+  readonly chord: string;
+  readonly pass?: 1 | 2;
 }
 
 export interface MusicPlayerOptions {

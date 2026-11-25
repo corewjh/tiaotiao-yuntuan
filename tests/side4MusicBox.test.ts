@@ -13,9 +13,10 @@ import {
   MUSE_MAX_MIDI_A6, MUSIC_BOX_16TH_SEC, MUSIC_BOX_32ND_SEC, MUSIC_BOX_BGM_ATTEN_DB,
   MUSIC_BOX_BGM_BASE_VOL, MUSIC_BOX_BPM, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC,
   MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_EIGHTH_SEC, MUSIC_BOX_ENDING_CHORD,
-  MUSIC_BOX_LAYER_ROOT_DB, MUSIC_BOX_LAYER_ROOT_MIDI, MUSIC_BOX_PENTATONIC,
-  MUSIC_BOX_PENTATONIC_MUSE, MUSIC_BOX_SONG_CHORDS, MUSIC_BOX_SONG_MAX_NOTES,
-  MUSIC_BOX_SONG_SLOTS_PER_BAR, MUSIC_BOX_SONG_VANISH_DB, MUSIC_BOX_SONG_VANISH_DURATION_SEC,
+  MUSIC_BOX_LAYER_ROOT_DB, MUSIC_BOX_LAYER_ROOT_MIDI, MUSIC_BOX_PAD_VOICING, MUSIC_BOX_PENTATONIC,
+  MUSIC_BOX_PENTATONIC_MUSE, MUSIC_BOX_SONG_CHORDS, MUSIC_BOX_SONG_MASTER_DB,
+  MUSIC_BOX_SONG_MAX_NOTES, MUSIC_BOX_SONG_MAX_SEC, MUSIC_BOX_SONG_PAD_DB,
+  MUSIC_BOX_SONG_PASS_GAP_SLOTS, MUSIC_BOX_SONG_SLOTS_PER_BAR, MUSIC_BOX_SONG_VANISH_DB, MUSIC_BOX_SONG_VANISH_DURATION_SEC,
   MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB,
   MUSIC_BOX_VANISH_DURATION_SEC, museColorForDegree, NEUTRAL_CLOUD_COLOR, REPLAY_UI,
   replayButtonRect, ReplayScheduler, resolveMusicBoxPitch, resolveMusicBoxRepeat,
@@ -578,18 +579,19 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
   const song = buildMusicBoxSong(seq40);
   assert.equal(song.bpm, 116);
   assert.equal(song.melodyNoteCount, 40);
-  assert.equal(song.notes.length, 41); // 40 melody + 1 ending chord carrier
+  assert.equal(song.passCount, 2);
+  assert.equal(song.notes.length, 81); // 40 pass-1 + 40 pass-2 + 1 ending chord carrier
   assert.equal(song.truncated, false);
   assert.equal(song.replayLabel, "重播这首");
   assert.deepEqual([...song.barChords], ["C", "Am", "F", "G", "C"]);
   assert.deepEqual([...song.endingChord], [60, 64, 67, 72]);
 
-  // Every note (including ending chord) lies strictly on the 116 BPM eighth-note grid
-  for (let i = 0; i < song.notes.length; i++) {
-    const expectedTime = i * MUSIC_BOX_EIGHTH_SEC;
-    assert.ok(Math.abs(song.notes[i].timeSec - expectedTime) < 1e-9,
-      `note ${i} time ${song.notes[i].timeSec} not on 8th-note grid ${expectedTime}`);
+  // Every note (pass 1, pass 2 after 1-beat gap, and ending chord) lies strictly on the 116 BPM eighth-note grid
+  for (let i = 0; i < 40; i++) {
+    assert.ok(Math.abs(song.notes[i].timeSec - i * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
+    assert.ok(Math.abs(song.notes[40 + i].timeSec - (40 + MUSIC_BOX_SONG_PASS_GAP_SLOTS + i) * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
   }
+  assert.ok(Math.abs(song.notes[80].timeSec - (80 + MUSIC_BOX_SONG_PASS_GAP_SLOTS) * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
 
   // First melody note of each 8-slot bar gets +3 dB; vanish notes get -3 dB + 0.18s + reverb + click; others 0 dB
   for (let i = 0; i < 40; i++) {
@@ -605,9 +607,9 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
     }
   }
 
-  // Bass events: 5 bars * 2 events/bar (beat 1 = slot 0 root, beat 3 = slot 4 fifth), all low octave (< 60)
+  // Bass events: 5 bars × 2 passes × 2 events/bar (beat 1 = slot 0 root, beat 3 = slot 4 fifth), all low octave (< 60)
   const bass = song.bassEvents!;
-  assert.equal(bass.length, 10);
+  assert.equal(bass.length, 20);
   const expectedChordCycle = MUSIC_BOX_SONG_CHORDS;
   const expectedRootPc: Record<string, number> = { C: 0, Am: 9, F: 5, G: 7 };
   const expectedFifthPc: Record<string, number> = { C: 7, Am: 4, F: 0, G: 2 };
@@ -628,12 +630,12 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
     assert.ok(Math.abs(evFifth.timeSec - (b * 8 + 4) * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
   }
 
-  // Ending chord note carries C4-E4-G4-C5 with fadeout
-  const ending = song.notes[40];
+  // Ending chord note carries C4-E4-G4-C5 with fadeout + dotted-8th DelayNode echo send
+  const ending = song.notes[80];
   assert.deepEqual([ending.midi, ...(ending.chord ?? [])].sort((a, b) => a - b), [...MUSIC_BOX_ENDING_CHORD]);
-  assert.ok(ending.short && (ending.fadeOutSec ?? 0) > 0);
+  assert.ok(ending.short && (ending.fadeOutSec ?? 0) > 0 && ending.sendToDelay === true);
 
-  // 2. Super-long sequence (200 notes) caps cleanly to MUSIC_BOX_SONG_MAX_NOTES, schedules smoothly via ReplayScheduler
+  // 2. Super-long sequence (200 notes) caps cleanly to MUSIC_BOX_SONG_MAX_NOTES (<= 60 s across 2 passes)
   const seq200 = Array.from({ length: 200 }, (_, i) => makeRec(i, MUSIC_BOX_PENTATONIC[i % 11], i % 5 === 0 ? "vanish" : "normal"));
   const t0 = performance.now();
   const capped = buildMusicBoxSong(seq200);
@@ -642,7 +644,7 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
   assert.equal(capped.truncated, true);
   assert.equal(capped.sourceNoteCount, 200);
   assert.equal(capped.melodyNoteCount, MUSIC_BOX_SONG_MAX_NOTES);
-  assert.ok(capped.totalSec <= 32, `capped song duration ${capped.totalSec}s exceeds safe replay ceiling`);
+  assert.ok(capped.totalSec <= MUSIC_BOX_SONG_MAX_SEC, `capped song duration ${capped.totalSec}s exceeds 60 s ceiling`);
   assert.ok(capped.fadeInSec > 0);
 
   // 3. Full controller clear-screen integration: auto-play, "重播这首" button reuse, vanish truncation, and ending chord voices
@@ -1076,6 +1078,132 @@ test("M3.4g Chunk 33: Muse Mode M assigns distinct adjacent colors, covers octav
   const crossArp = resolveSpringArpeggio(60, "A6", 5); // starts C4 (oct 4), apex in oct 5 -> reaches >= C5 (72)
   assert.equal(crossArp.length, 4);
   assert.ok(crossArp[3] >= 72, `spring arpeggio crossing into octave 5 must reach >= 72, got ${crossArp}`);
+
+  mod.disposeBgm();
+  player.dispose();
+  resetMusicBoxSessionSettings();
+});
+
+test("M3.4g Chunk 34: Muse 6-step song plays twice with 1-beat gap, pass-2 thirds on every note, per-bar open-fifth pads (F bar A-E), downbeat thirds, IV-bass F/A switch, ending DelayNode echo, <= 60s cap, and zero non-bass F/B pitch classes", async () => {
+  resetMusicBoxSessionSettings();
+  const seq32: MusicBoxRecordedNote[] = Array.from({ length: 32 }, (_, i) => {
+    const midi = MUSIC_BOX_PENTATONIC_MUSE[i % MUSIC_BOX_PENTATONIC_MUSE.length];
+    return {
+      midi,
+      noteName: "C4",
+      octave: Math.floor(midi / 12) - 1,
+      cloudKind: i % 9 === 4 ? "vanish" : i % 13 === 7 ? "spring" : "normal",
+      landTimeSec: i * 0.4,
+      startTimeSec: i * 0.4,
+      delayMs: 0,
+      heightUnits: i * 50,
+      short: i % 9 === 4,
+      onBeat: i % 4 === 0,
+    };
+  });
+
+  const song = buildMusicBoxSong(seq32, { ivBassMode: "F", octaveCap: "A6" });
+  assert.equal(song.passCount, 2);
+  assert.equal(song.melodyNoteCount, 32);
+  assert.equal(song.pass1Notes.length, 32);
+  assert.equal(song.notes.length, 65); // 32 pass1 + 32 pass2 + 1 ending chord
+  assert.equal(song.barChords.length, 4); // C, Am, F, G
+  assert.ok(Math.abs(song.passGapSec - MUSIC_BOX_SONG_PASS_GAP_SLOTS * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
+  assert.ok(Math.abs(song.pass2StartSec - (song.pass1DurationSec + song.passGapSec)) < 1e-9);
+
+  // Pass 1: downbeats (0, 8, 16, 24) get +3 dB and upper pentatonic 3rd (-6 dB); other pass-1 notes have no 3rd
+  for (let i = 0; i < 32; i++) {
+    const n1 = song.notes[i];
+    assert.equal(n1.pass, 1);
+    assert.equal(n1.sourceIndex, i);
+    if (i % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0) {
+      assert.equal(n1.db, ACCENT_DB);
+      assert.ok(n1.harmony, `pass 1 bar downbeat ${i} must have upper pentatonic 3rd`);
+      assert.equal(n1.harmony!.midi, resolvePentatonicThird(n1.midi, "A6"));
+      assert.equal(n1.harmony!.db, MUSIC_BOX_THIRD_DB);
+    } else {
+      assert.equal(n1.harmony, null, `pass 1 non-downbeat ${i} should not double third`);
+    }
+  }
+
+  // Pass 2: EVERY melody note has upper pentatonic 3rd harmony
+  for (let i = 0; i < 32; i++) {
+    const n2 = song.notes[32 + i];
+    assert.equal(n2.pass, 2);
+    assert.equal(n2.sourceIndex, i);
+    assert.ok(n2.harmony, `pass 2 melody note ${i} must carry upper pentatonic 3rd`);
+    assert.equal(n2.harmony!.midi, resolvePentatonicThird(n2.midi, "A6"));
+    if (i % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0) {
+      assert.equal(n2.db, ACCENT_DB);
+    }
+  }
+
+  // Per-bar open-fifth sustained pad: 1 per bar × 2 passes = 8 pads, low octave (< 60), -18 dB, F bar uses A-E
+  assert.equal(song.padEvents.length, 8);
+  for (const pad of song.padEvents) {
+    assert.equal(pad.db, MUSIC_BOX_SONG_PAD_DB);
+    assert.equal(pad.midis.length, 2);
+    assert.ok(pad.midis.every(m => m < 60), `pad ${pad.chord} midis ${pad.midis} must be low octave`);
+    assert.equal(pad.midis[1] - pad.midis[0], 7, `pad ${pad.chord} must be an open fifth (+7 semitones)`);
+    assert.ok(pad.durationSec >= 8 * MUSIC_BOX_EIGHTH_SEC - 1e-6);
+    if (pad.chord === "F") {
+      assert.deepEqual([...pad.midis], [...MUSIC_BOX_PAD_VOICING.F]);
+      assert.deepEqual(pad.midis.map(m => m % 12), [9, 4], "F bar pad must be A-E (pentatonic only)");
+    }
+  }
+
+  // STRICT PENTATONIC INVARIANT: outside the bass voice, ZERO notes may have pc 5 (F) or 11 (B)
+  const checkNoForB = (midi: number, label: string) => {
+    const pc = ((midi % 12) + 12) % 12;
+    assert.notEqual(pc, 5, `${label} MIDI ${midi} has forbidden pc 5 (F)`);
+    assert.notEqual(pc, 11, `${label} MIDI ${midi} has forbidden pc 11 (B)`);
+    assert.ok(isPentatonicPc(midi), `${label} MIDI ${midi} must be C D E G A pentatonic`);
+  };
+  for (let i = 0; i < song.notes.length; i++) {
+    const n = song.notes[i];
+    checkNoForB(n.midi, `song.notes[${i}].midi`);
+    if (n.harmony) checkNoForB(n.harmony.midi, `song.notes[${i}].harmony`);
+    if (n.chord) {
+      for (const cm of n.chord) checkNoForB(cm, `song.notes[${i}].chord`);
+    }
+  }
+  for (let i = 0; i < song.padEvents.length; i++) {
+    for (const pm of song.padEvents[i].midis) checkNoForB(pm, `song.padEvents[${i}]`);
+  }
+
+  // IV bass mode switch: "F" uses F3(53)/C3(48), "A" uses A3(57)/E3(52) -> 100% pentatonic even in bass
+  const fBassDefault = song.bassEvents!.filter(b => b.chord === "F");
+  assert.ok(fBassDefault.some(b => b.role === "root" && b.midi === 53));
+  assert.ok(fBassDefault.some(b => b.role === "fifth" && b.midi === 48));
+
+  const songIvA = buildMusicBoxSong(seq32, { ivBassMode: "A", octaveCap: "A6" });
+  const fBassA = songIvA.bassEvents!.filter(b => b.chord === "F");
+  assert.ok(fBassA.every(b => isPentatonicPc(b.midi)), "IV bass mode A must keep bass strictly pentatonic");
+  assert.ok(fBassA.some(b => b.role === "root" && b.midi === 57));
+  assert.ok(fBassA.some(b => b.role === "fifth" && b.midi === 52));
+
+  // Controller integration: clear screen sets SONG_MASTER_DB, enables 0.388 s DelayNode echo, and plays sustained pads
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+  const world = createWorld(level403.rows);
+  const mod = createMusicBoxPlayMod(world, level403, player, () => true, true, fake.host);
+  mod.onLand!(world, world.objects[meta403.mainPathRows![0]]);
+  mod.onLand!(world, world.objects[meta403.mainPathRows![1]]);
+  fake.voices.length = 0;
+  fake.setTime(10.0);
+  mod.onClear!(world);
+  assert.equal(player.masterDb, MUSIC_BOX_SONG_MASTER_DB);
+  assert.ok(fake.delays.length >= 1 && Math.abs(fake.delays[0].delayTime - MUSIC_BOX_DELAY_SEC) < 1e-6);
+  for (let ms = 60; ms <= Math.ceil(mod.getBuiltSong()!.totalSec * 1000) + 180; ms += 60) {
+    fake.setTime(10.0 + ms / 1000);
+    mod.stepClear!(60);
+  }
+  assert.ok(fake.voices.some(v => v.loop && v.midi !== null && v.midi < 60), "per-bar sustained open-fifth pad must schedule");
+
+  // Resetting level restores live masterDb
+  mod.onReset!(world);
+  assert.notEqual(player.masterDb, MUSIC_BOX_SONG_MASTER_DB);
 
   mod.disposeBgm();
   player.dispose();

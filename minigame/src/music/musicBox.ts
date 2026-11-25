@@ -5,7 +5,7 @@ import { colorForSongNote } from "./song.ts";
 import type { NoteVisualColor, SolfegeName } from "./song.ts";
 import type { BuiltReplay } from "./replay.ts";
 import { ACCENT_DB, midiToName, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI } from "./theory.ts";
-import type { ReplayBassEvent, ReplayNote } from "./types.ts";
+import type { ReplayBassEvent, ReplayNote, ReplayPadEvent } from "./types.ts";
 
 /** C major pentatonic pitch classes: C=0, D=2, E=4, G=7, A=9 (never F=5 or B=11). */
 export const PENTATONIC_PCS: readonly number[] = [0, 2, 4, 7, 9];
@@ -418,29 +418,86 @@ export function describeMusicBoxPitch(midi: number): { readonly noteName: string
   };
 }
 
-/** End-of-run composition constants (DEV_SPEC M3.4f Chunk 29 / M3.4g Chunk 32-34). All design proposals: TODO(verify). */
+/** End-of-run composition constants (DEV_SPEC M3.4g Chunk 34). All design proposals: TODO(verify). */
 export const MUSIC_BOX_SONG_SLOTS_PER_BAR = 8; // 8 eighth notes = 4 beats per bar
-export const MUSIC_BOX_SONG_MAX_NOTES = 112;   // 14 bars (~29 s + ending chord ≈ 30 s schedule cap)
+export const MUSIC_BOX_SONG_MAX_NOTES = 104;   // 13 bars × 2 passes + 1-beat gap + ending ≈ 56.4 s <= 60 s cap (TODO(verify))
+export const MUSIC_BOX_SONG_MAX_SEC = 60;      // Hard scheduling ceiling for two-pass song (TODO(verify))
+export const MUSIC_BOX_SONG_PASS_GAP_SLOTS = 2; // 1 beat rest between pass 1 and pass 2 (TODO(verify))
+export const MUSIC_BOX_SONG_PAD_DB = -18;       // Per-bar open-fifth low-octave sustained pad (TODO(verify))
 export const MUSIC_BOX_SONG_CHORDS = ["C", "Am", "F", "G"] as const;
 export const MUSIC_BOX_ENDING_CHORD: readonly number[] = [60, 64, 67, 72]; // C4 E4 G4 C5
-export const MUSIC_BOX_ENDING_TAIL_SLOTS = 4;  // 2 beats at 116 BPM (~1.03 s)
-export const MUSIC_BOX_ENDING_FADE_DURATION_SEC = 1.4;
-export const MUSIC_BOX_ENDING_FADE_TAIL_SEC = 0.7;
+export const MUSIC_BOX_ENDING_TAIL_SLOTS = 8;   // 4 beats (~2.07 s) for chord fade + 2-3 dotted-8th echoes (TODO(verify))
+export const MUSIC_BOX_ENDING_FADE_DURATION_SEC = 1.6; // TODO(verify)
+export const MUSIC_BOX_ENDING_FADE_TAIL_SEC = 0.9;     // TODO(verify)
+export const MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK = 0.42; // ~2-3 audible dotted-8th decays (TODO(verify))
+export const MUSIC_BOX_SONG_ENDING_DELAY_WET_DB = -9;     // TODO(verify)
+export const MUSIC_BOX_LIVE_MASTER_DB = -3.5;             // Live play master headroom (TODO(verify))
+export const MUSIC_BOX_SONG_MASTER_DB = -6.0;             // End-of-run peak loudness target matching BGM (~-16 LUFS, TODO(verify))
 
-const MUSIC_BOX_BASS_VOICING: Readonly<Record<typeof MUSIC_BOX_SONG_CHORDS[number], {
+type SongChordName = typeof MUSIC_BOX_SONG_CHORDS[number];
+
+const MUSIC_BOX_BASS_VOICING: Readonly<Record<SongChordName, {
   readonly root: number;
   readonly fifth: number;
 }>> = {
-  C:  { root: 48, fifth: 55 }, // C3, G3 (low octave pitch-down)
-  Am: { root: 57, fifth: 52 }, // A3, E3 (low octave pitch-down)
-  F:  { root: 53, fifth: 48 }, // F3, C3 (low octave pitch-down)
-  G:  { root: 55, fifth: 50 }, // G3, D3 (low octave pitch-down)
+  C:  { root: 48, fifth: 55 }, // C3, G3 (low octave)
+  Am: { root: 57, fifth: 52 }, // A3, E3 (low octave)
+  F:  { root: 53, fifth: 48 }, // F3, C3 (low octave, Muse IV bass default)
+  G:  { root: 55, fifth: 50 }, // G3, D3 (low octave)
 };
+
+const MUSIC_BOX_BASS_VOICING_IV_A: Readonly<Record<SongChordName, {
+  readonly root: number;
+  readonly fifth: number;
+}>> = {
+  C:  { root: 48, fifth: 55 }, // C3, G3
+  Am: { root: 57, fifth: 52 }, // A3, E3
+  F:  { root: 57, fifth: 52 }, // A3, E3 (all-pentatonic IV bass debug toggle)
+  G:  { root: 55, fifth: 50 }, // G3, D3
+};
+
+/**
+ * Per-bar low-octave open-fifth sustained pad voicings (strictly C D E G A pentatonic, < 60).
+ * Spec Chunk 34 #4: F bar uses A-E (pentatonic only — never F or B). TODO(verify)
+ */
+export const MUSIC_BOX_PAD_VOICING: Readonly<Record<SongChordName, readonly [number, number]>> = {
+  C:  [48, 55], // C3, G3
+  Am: [45, 52], // A2, E3
+  F:  [45, 52], // A2, E3 (pentatonic only!)
+  G:  [43, 50], // G2, D3
+};
+
+export interface MusicBoxSongBarItem {
+  readonly index: number;
+  readonly midi: number;
+  readonly noteName: string;
+  readonly octave: number;
+  readonly color: string;
+  readonly cloudKind: MusicBoxCloudKind;
+  readonly short: boolean;
+  readonly onBeat: boolean;
+  readonly heightUnits: number;
+  readonly timeSec: number;
+  readonly pass2TimeSec: number;
+}
+
+export interface BuildMusicBoxSongOptions {
+  readonly ivBassMode?: MusicBoxIvBassMode;
+  readonly octaveCap?: MusicBoxOctaveCap;
+}
 
 export interface BuiltMusicBoxSong extends BuiltReplay {
   readonly bpm: number;
   readonly eighthSec: number;
   readonly barChords: readonly string[];
+  readonly padEvents: readonly ReplayPadEvent[];
+  readonly pass1Notes: readonly MusicBoxSongBarItem[];
+  readonly passCount: number;
+  readonly pass1DurationSec: number;
+  readonly passGapSec: number;
+  readonly pass2StartSec: number;
+  readonly ivBassMode: MusicBoxIvBassMode;
+  readonly masterDb: number;
   readonly endingChord: readonly number[];
   readonly endingTimeSec: number;
   readonly truncated: boolean;
@@ -448,61 +505,120 @@ export interface BuiltMusicBoxSong extends BuiltReplay {
   readonly melodyNoteCount: number;
 }
 
-export function buildMusicBoxSong(recorded: readonly MusicBoxRecordedNote[]): BuiltMusicBoxSong {
+export function buildMusicBoxSong(
+  recorded: readonly MusicBoxRecordedNote[],
+  options: BuildMusicBoxSongOptions = {},
+): BuiltMusicBoxSong {
+  const ivBassMode: MusicBoxIvBassMode = options.ivBassMode ?? "F";
+  const octaveCap: MusicBoxOctaveCap = options.octaveCap ?? "A6";
+  const bassTable = ivBassMode === "A" ? MUSIC_BOX_BASS_VOICING_IV_A : MUSIC_BOX_BASS_VOICING;
   const sourceNoteCount = recorded.length;
   const truncated = sourceNoteCount > MUSIC_BOX_SONG_MAX_NOTES;
   const slice = truncated ? recorded.slice(sourceNoteCount - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
   const eighthSec = MUSIC_BOX_EIGHTH_SEC;
+  const passCount = slice.length > 0 ? 2 : 0;
+  const pass1DurationSec = slice.length * eighthSec;
+  const passGapSec = slice.length > 0 ? MUSIC_BOX_SONG_PASS_GAP_SLOTS * eighthSec : 0;
+  const pass2StartSec = pass1DurationSec + passGapSec;
 
   const notes: ReplayNote[] = [];
   const bassEvents: ReplayBassEvent[] = [];
+  const padEvents: ReplayPadEvent[] = [];
   const barChords: string[] = [];
+  const pass1Notes: MusicBoxSongBarItem[] = [];
 
-  for (let i = 0; i < slice.length; i++) {
-    const rec = slice[i];
-    const barIndex = Math.floor(i / MUSIC_BOX_SONG_SLOTS_PER_BAR);
-    const slotInBar = i % MUSIC_BOX_SONG_SLOTS_PER_BAR;
-    const chordName = MUSIC_BOX_SONG_CHORDS[barIndex % MUSIC_BOX_SONG_CHORDS.length];
-    const timeSec = i * eighthSec;
+  for (let pass = 1; pass <= passCount; pass++) {
+    const passNum = pass as 1 | 2;
+    const passOffsetSec = pass === 1 ? 0 : pass2StartSec;
+    const passEndSec = passOffsetSec + pass1DurationSec;
 
-    if (slotInBar === 0) {
-      barChords.push(chordName);
-      bassEvents.push({
+    for (let i = 0; i < slice.length; i++) {
+      const rec = slice[i];
+      const barIndex = Math.floor(i / MUSIC_BOX_SONG_SLOTS_PER_BAR);
+      const slotInBar = i % MUSIC_BOX_SONG_SLOTS_PER_BAR;
+      const chordName = MUSIC_BOX_SONG_CHORDS[barIndex % MUSIC_BOX_SONG_CHORDS.length];
+      const timeSec = passOffsetSec + i * eighthSec;
+
+      if (slotInBar === 0) {
+        if (pass === 1) barChords.push(chordName);
+        bassEvents.push({
+          timeSec,
+          midi: bassTable[chordName].root,
+          db: ACCOMP_ROOT_DB,
+          role: "root",
+          chord: chordName,
+          pass: passNum,
+        });
+        const remainingInPass = Math.max(eighthSec, passEndSec - timeSec);
+        const padDurationSec = Math.min(MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec, remainingInPass);
+        padEvents.push({
+          timeSec,
+          durationSec: padDurationSec,
+          midis: MUSIC_BOX_PAD_VOICING[chordName],
+          db: MUSIC_BOX_SONG_PAD_DB,
+          chord: chordName,
+          pass: passNum,
+        });
+      } else if (slotInBar === 4) {
+        bassEvents.push({
+          timeSec,
+          midi: bassTable[chordName].fifth,
+          db: ACCOMP_ARP_DB,
+          role: "fifth",
+          chord: chordName,
+          pass: passNum,
+        });
+      }
+
+      const solfege = musicBoxSolfege(rec.midi);
+      const color = museColorForMidi(rec.midi).hex;
+      const isDownbeat = slotInBar === 0;
+      const db = isDownbeat ? ACCENT_DB : (rec.short ? MUSIC_BOX_SONG_VANISH_DB : 0);
+      // Pass 1: downbeats get upper pentatonic 3rd (-6 dB).
+      // Pass 2: every melody note gets upper pentatonic 3rd (-6 dB, -9 dB on non-downbeat vanish).
+      const addThird = isDownbeat || pass === 2;
+      const thirdDb = (rec.short && !isDownbeat ? MUSIC_BOX_SONG_VANISH_DB : 0) + MUSIC_BOX_THIRD_DB;
+      const harmony = addThird
+        ? { midi: resolvePentatonicThird(rec.midi, octaveCap), db: thirdDb }
+        : null;
+
+      notes.push({
         timeSec,
-        midi: MUSIC_BOX_BASS_VOICING[chordName].root,
-        db: ACCOMP_ROOT_DB,
-        role: "root",
-        chord: chordName,
+        durationSec: eighthSec,
+        midi: rec.midi,
+        db,
+        reverb: true,
+        label: solfege,
+        color,
+        hit: true,
+        short: rec.short,
+        shortDurationSec: rec.short ? MUSIC_BOX_SONG_VANISH_DURATION_SEC : undefined,
+        fadeOutSec: rec.short ? MUSIC_BOX_SONG_VANISH_FADE_SEC : undefined,
+        click: rec.short ? true : undefined,
+        harmony,
+        pass: passNum,
+        sourceIndex: i,
       });
-    } else if (slotInBar === 4) {
-      bassEvents.push({
-        timeSec,
-        midi: MUSIC_BOX_BASS_VOICING[chordName].fifth,
-        db: ACCOMP_ARP_DB,
-        role: "fifth",
-        chord: chordName,
-      });
+
+      if (pass === 1) {
+        pass1Notes.push({
+          index: i,
+          midi: rec.midi,
+          noteName: rec.noteName,
+          octave: rec.octave,
+          color,
+          cloudKind: rec.cloudKind,
+          short: rec.short,
+          onBeat: Boolean(rec.onBeat),
+          heightUnits: rec.heightUnits,
+          timeSec,
+          pass2TimeSec: pass2StartSec + i * eighthSec,
+        });
+      }
     }
-
-    const solfege = musicBoxSolfege(rec.midi);
-    const color = museColorForMidi(rec.midi).hex;
-    notes.push({
-      timeSec,
-      durationSec: eighthSec,
-      midi: rec.midi,
-      db: slotInBar === 0 ? ACCENT_DB : (rec.short ? MUSIC_BOX_SONG_VANISH_DB : 0),
-      reverb: true,
-      label: solfege,
-      color,
-      hit: true,
-      short: rec.short,
-      shortDurationSec: rec.short ? MUSIC_BOX_SONG_VANISH_DURATION_SEC : undefined,
-      fadeOutSec: rec.short ? MUSIC_BOX_SONG_VANISH_FADE_SEC : undefined,
-      click: rec.short ? true : undefined,
-    });
   }
 
-  const endingTimeSec = slice.length * eighthSec;
+  const endingTimeSec = passCount > 0 ? pass2StartSec + pass1DurationSec : 0;
   notes.push({
     timeSec: endingTimeSec,
     durationSec: MUSIC_BOX_ENDING_TAIL_SLOTS * eighthSec,
@@ -517,6 +633,7 @@ export function buildMusicBoxSong(recorded: readonly MusicBoxRecordedNote[]): Bu
     fadeOutSec: MUSIC_BOX_ENDING_FADE_TAIL_SEC,
     chord: MUSIC_BOX_ENDING_CHORD.slice(0, 3), // C4, E4, G4
     chordDb: -3,
+    sendToDelay: true,
   });
 
   const totalSec = endingTimeSec + MUSIC_BOX_ENDING_TAIL_SLOTS * eighthSec;
@@ -525,6 +642,14 @@ export function buildMusicBoxSong(recorded: readonly MusicBoxRecordedNote[]): Bu
   return {
     notes,
     bassEvents,
+    padEvents,
+    pass1Notes,
+    passCount,
+    pass1DurationSec,
+    passGapSec,
+    pass2StartSec,
+    ivBassMode,
+    masterDb: MUSIC_BOX_SONG_MASTER_DB,
     totalSec,
     fadeInSec,
     title: "音乐盒成曲",

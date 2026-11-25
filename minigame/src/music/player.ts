@@ -65,6 +65,7 @@ export class CloudMusicPlayer {
   private readonly isMusicEnabled: () => boolean;
   private readonly webCtx: WebAudioContextLike | null;
   private readonly masterGain: WebAudioGainLike | null;
+  private currentMasterDb: number;
   private readonly buffers = new Map<number, unknown>();
   private readonly activeSources = new Map<WebAudioBufferSourceLike, { when: number; accompaniment: boolean }>();
   private readonly droneSources: { source: WebAudioBufferSourceLike; gain: WebAudioGainLike }[] = [];
@@ -88,6 +89,7 @@ export class CloudMusicPlayer {
     this.host = host;
     this.sampleDir = options.sampleDir;
     this.isMusicEnabled = options.isMusicEnabled;
+    this.currentMasterDb = options.masterDb ?? -3.5;
 
     let ctx: WebAudioContextLike | null = null;
     try {
@@ -102,7 +104,7 @@ export class CloudMusicPlayer {
       this.supportsClick = typeof ctx.createBuffer === "function" && typeof ctx.createBiquadFilter === "function";
       this.supportsDelay = typeof ctx.createDelay === "function";
       this.masterGain = ctx.createGain();
-      this.masterGain.gain.value = dbToGain(options.masterDb ?? -3.5);
+      this.masterGain.gain.value = dbToGain(this.currentMasterDb);
       this.masterGain.connect(ctx.destination);
     } else {
       this.mode = "fallback";
@@ -134,6 +136,20 @@ export class CloudMusicPlayer {
 
   get currentTime(): number {
     return this.webCtx ? this.webCtx.currentTime : 0;
+  }
+
+  get masterDb(): number {
+    return this.currentMasterDb;
+  }
+
+  /** Adjusts WebAudio master gain headroom in dB (e.g. matching 403 end-of-run song peak to BGM). */
+  setMasterDb(db: number) {
+    this.currentMasterDb = db;
+    if (this.masterGain && this.webCtx) {
+      const linear = dbToGain(db);
+      this.masterGain.gain.value = linear;
+      this.masterGain.gain.setValueAtTime?.(linear, this.webCtx.currentTime);
+    }
   }
 
   /** Pre-reads and decodes all C4-C6 semitone samples into RAM for <= 50 ms landing latency. */
@@ -191,10 +207,15 @@ export class CloudMusicPlayer {
     accompaniment: boolean,
     durationSec = 0,
     fadeOutSec = 0.04,
+    sustain = false,
+    sendToDelay?: boolean,
   ) {
     const ctx = this.webCtx!;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
+    if (sustain && durationSec > 0) {
+      source.loop = true;
+    }
     if (source.playbackRate) {
       if (glissandoSec > 0 && startRate !== endRate
         && source.playbackRate.setValueAtTime && source.playbackRate.exponentialRampToValueAtTime) {
@@ -216,7 +237,8 @@ export class CloudMusicPlayer {
     }
     source.connect(gain);
     gain.connect(this.masterGain ?? ctx.destination);
-    if (!accompaniment && this.delayEnabled && this.delayBus) {
+    const routeDelay = sendToDelay !== undefined ? sendToDelay : !accompaniment;
+    if (routeDelay && this.delayEnabled && this.delayBus) {
       gain.connect(this.delayBus.input);
     }
     this.activeSources.set(source, { when, accompaniment });
@@ -434,11 +456,14 @@ export class CloudMusicPlayer {
       try {
         this.scheduleWebVoice(
           picked.buffer, when, db, startRate, endRate, glissSec, accompaniment,
-          options.durationSec ?? 0, options.fadeOutSec ?? 0.04,
+          options.durationSec ?? 0, options.fadeOutSec ?? 0.04, Boolean(options.sustain), options.sendToDelay,
         );
         if (options.reverb) {
           for (const tap of REVERB_TAPS) {
-            this.scheduleWebVoice(picked.buffer, when + tap.delaySec, db + tap.db, endRate, endRate, 0, accompaniment);
+            this.scheduleWebVoice(
+              picked.buffer, when + tap.delaySec, db + tap.db, endRate, endRate, 0, accompaniment,
+              0, 0.04, false, false,
+            );
           }
         }
       } catch {
