@@ -6,12 +6,13 @@ export const MUSIC_ENGINE_VERSION = 1;
 
 export * from "./types.ts";
 export * from "./theory.ts";
+export * from "./clock.ts";
 export * from "./player.ts";
 export * from "./scheduler.ts";
 export * from "./harmony.ts";
+export * from "./profiles.ts";
 export * from "./replay.ts";
-export * from "./song.ts";
-export * from "./ladder.ts";
+export * from "./musicBox.ts";
 
 interface WxAudioGlobals {
   createWebAudioContext?(): WebAudioContextLike;

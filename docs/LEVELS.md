@@ -112,3 +112,13 @@ Boss 外形和名字见 `docs/BOSSES.md`；机制全部照搬原版对应类。
 | 301 / 302 / 303 | 1552 / 1764 / 2020 | 5（2/0、2/2、2/2） | 5 朵 `-5` 云 + `(52, 128)` 旗 | 100 / 100 / 100 |
 
 复核用 `node tools/levels/design_side1.ts --check`、`node tools/levels/design_side2.ts --check` 和 `node tools/levels/design_side3.ts --check`。
+
+## 7. M3.5「云之歌」三关（`minigame/subpkg_side4/levels.json`）[本作] TODO(verify)
+
+由 `node tools/levels/design_side4.ts` 程序化生成，全部运行 Muse 音乐盒玩法、0 敌人、四角色无二段跳全通（`verifyNoDoubleJumpRoute`）且星星 100% 可达（`auditLevel`）：
+
+| 关卡 | 名称 | 高度（逻辑单位 / 约米） | 云朵组成（普通 / 宽平台 / 消失 / 弹簧） | 可达星星 |
+| --- | --- | ---: | --- | ---: |
+| 401 | B · 白云起音 | 813（~81 m） | 共 28 朵（仅普通云：主路径 20 + 宽平台 4 + 起/终点；消失 0、弹簧 0） | 50 / 50 |
+| 402 | G · 高云逐响 | 1496（~150 m） | 共 41 朵（主路径 33 + 宽平台 4 + 消失 4 + 弹簧 4） | 65 / 65 |
+| 403 | M · 漫云成曲 | 2279（227 m） | 共 59 朵（主路径 51 + 宽平台 4 + 消失 6 + 弹簧 5，M3.4g 逐字节未改） | 80 / 80 |

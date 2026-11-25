@@ -1,0 +1,667 @@
+// M3.4f / M3.4g Chunk 33: Level 403 "音乐盒" Muse-aligned realtime controller.
+// Default Muse Mode M (fixed per-cloud pentatonic color/degree, 3-segment octaves 4/5/6 up to A6),
+// 116 BPM 16th-note snap, dotted-8th DelayNode + multi-tap reverb, C3 tonic drone (-18 dB),
+// per-layer C3 root pluck (-15 dB short), <= 40 ms on-beat reward (+3 dB + upper pentatonic 3rd -6 dB),
+// vanish short+click, spring 4-note arpeggio tracking bounce height, same-cloud anti-noise, and muted BGM default.
+import { MARKER, OBJECT, VANISH_TICKS, VIEW } from "../core/constants.ts";
+import type { StageObject, World, WorldMod, WorldSound } from "../core/types.ts";
+import type { SideLevel } from "../platform/side.ts";
+import {
+  ACCENT_DB, assignMuseCloudDegrees, buildMusicBoxSong, colorForMusicBoxRow, computeMusicBoxSnap,
+  createDefaultMusicBoxSettings, createPlayDropCounts, describeMusicBoxPitch,
+  getLevelMusicProfile, isMusicBoxOnBeat, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_DELAY_FEEDBACK,
+  MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_LAYER_ROOT_DB,
+  MUSIC_BOX_LAYER_ROOT_DURATION_SEC, MUSIC_BOX_LIVE_MASTER_DB,
+  MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK, MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
+  MUSIC_BOX_SONG_MASTER_DB, MUSIC_BOX_SPRING_JUMP_HEIGHT, MUSIC_BOX_SPRING_STAGGER_SEC,
+  MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB, MUSIC_BOX_VANISH_DURATION_SEC,
+  MUSIC_BOX_VANISH_FADE_SEC, MUSIC_BOX_VANISH_ONBEAT_FADE_SEC, museColorForDegree,
+  museColorForMidi, NEUTRAL_CLOUD_COLOR, profileSolfegeForMidi, recordPlayDrop, ReplayScheduler,
+  resolveMusicBoxPitch, resolveMusicBoxProgress, resolveMusicBoxRepeat, resolveMusicBoxSegment,
+  resolveProfileHarmony, resolveSpringArpeggio, serializeCustomBgm,
+} from "../music/index.ts";
+import type {
+  BuiltMusicBoxSong, CloudMusicPlayer, LevelMusicProfile, MusicBoxBgmMode, MusicBoxCloudKind,
+  MusicBoxIvBassMode, MusicBoxOctaveCap, MusicBoxPitchMode, MusicBoxRecordedNote, MusicBoxSettings,
+  MusicBoxSnapMode, MusicHost, PlayDropCounts, PlayNoteOptions, ReplayPanelArt, SerializedCustomBgm,
+} from "../music/index.ts";
+import { getCustomBgmFallbackCount } from "./customBgm.ts";
+import { MusicBoxClearUi } from "./musicBoxClearUi.ts";
+import type { MusicBoxClearUiSnapshot } from "./musicBoxClearUi.ts";
+import { MusicBoxDebugPanel } from "./musicBoxPanel.ts";
+import type { MusicBoxDebugSnapshot } from "./musicBoxPanel.ts";
+
+const RECENT_NOTES_MAX = 8;
+// M3.5b Chunk 47b: Floating solfege popup constants copied from legacy 402 songPlay.ts. TODO(verify)
+const DESIGN_WIDTH = 768;
+const DESIGN_HEIGHT = 1024;
+const SX = DESIGN_WIDTH / VIEW;
+const SY = DESIGN_HEIGHT / VIEW;
+export const POPUP_LIFE_TICKS = 22;
+export const POPUP_RISE_PX = 44;
+
+export interface SolfegePopup {
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+  readonly color: string;
+  age: number;
+}
+
+/** M3.5b Chunk 47 + M3.5c Chunk 50: Cloud Song strips main cloud/jump/medal SFX so clouds emit only musical notes (keeps hurt/clear/etc.). TODO(verify) */
+function stripCloudSfx(sounds: WorldSound[]) {
+  for (let i = sounds.length - 1; i >= 0; i--) {
+    const s = sounds[i];
+    if (s === "jump" || s === "spring" || s === "double_jump" || s === "vanish" || s === "medal") {
+      sounds.splice(i, 1);
+    }
+  }
+}
+
+export function extractLevelVerticalBounds(rows: readonly (readonly number[])[]): {
+  readonly startY: number;
+  readonly goalY: number;
+} {
+  let startY = 0;
+  let goalY = Infinity;
+  let minY = Infinity;
+  for (const [, y, type, param] of rows) {
+    if (type === OBJECT.platform && param === MARKER.start) startY = y;
+    if (param === MARKER.goal && y < goalY) goalY = y;
+    if (y < minY) minY = y;
+  }
+  if (!Number.isFinite(goalY)) goalY = minY;
+  return { startY, goalY };
+}
+
+export interface MusicBoxLevelMeta {
+  readonly mode?: "musicbox";
+  readonly startY?: number;
+  readonly goalY?: number;
+  readonly mainPathRows?: readonly number[];
+  readonly sections?: {
+    readonly widePlatformRows?: readonly number[];
+    readonly vanishChainRows?: readonly number[];
+    readonly springChainRows?: readonly number[];
+  };
+}
+
+export interface MusicBoxStats {
+  totalNotes: number;
+  onBeatCount: number;
+  springCount: number;
+  vanishCount: number;
+  maxSameCloudStreak: number;
+}
+
+interface ArtworkSpriteLike {
+  sprite(
+    ctx: CanvasRenderingContext2D,
+    key: string,
+    x: number,
+    y: number,
+    width?: number,
+    height?: number,
+    effect?: boolean | "gray" | "wet" | readonly [number, number, number],
+  ): void;
+}
+
+export interface MusicBoxPlayController extends WorldMod {
+  readonly levelId: number;
+  readonly profile: LevelMusicProfile;
+  readonly showDevTools: boolean;
+  readonly settings: MusicBoxSettings;
+  readonly panel: MusicBoxDebugPanel;
+  readonly clearUi: MusicBoxClearUi;
+  readonly scheduler: ReplayScheduler;
+  readonly cloudDegrees: ReadonlyMap<number, number>;
+  readonly recordedNotes: readonly MusicBoxRecordedNote[];
+  readonly recentNotes: readonly MusicBoxRecordedNote[];
+  readonly popups: readonly SolfegePopup[];
+  readonly stats: Readonly<MusicBoxStats>;
+  readonly liveDrops: Readonly<PlayDropCounts>;
+  readonly songDrops: Readonly<PlayDropCounts>;
+  getBuiltSong(): BuiltMusicBoxSong | null;
+  getDebugPanelSnapshot(): MusicBoxDebugSnapshot;
+  getClearUiSnapshot(): MusicBoxClearUiSnapshot;
+  setPitchMode(mode: MusicBoxPitchMode): void;
+  setOctaveCap(cap: MusicBoxOctaveCap): void;
+  setSnapMode(mode: MusicBoxSnapMode): void;
+  setBgmMode(mode: MusicBoxBgmMode): void;
+  setDroneEnabled(enabled: boolean): void;
+  setEchoEnabled(enabled: boolean): void;
+  setIvBassMode(mode: MusicBoxIvBassMode): void;
+  disposeBgm(): void;
+}
+
+// In-memory only (DEV_SPEC M3.4f Chunk 30 #4: never persisted to storage).
+const sessionSettings: MusicBoxSettings = createDefaultMusicBoxSettings();
+
+export function resetMusicBoxSessionSettings() {
+  Object.assign(sessionSettings, createDefaultMusicBoxSettings());
+}
+
+export interface MusicBoxBgmHooks {
+  readonly hasCustomBgm?: () => boolean;
+  readonly onSaveCustomBgm?: (record: SerializedCustomBgm) => void;
+}
+
+export function createMusicBoxPlayMod(
+  world: World,
+  level: SideLevel,
+  player: CloudMusicPlayer,
+  _isMusicEnabled?: () => boolean,
+  showDevTools = false,
+  _host?: MusicHost,
+  bgmHooks?: MusicBoxBgmHooks,
+): MusicBoxPlayController {
+  const profile = getLevelMusicProfile(level.id);
+  const meta = (level.side4 ?? {}) as MusicBoxLevelMeta;
+  const fallbackBounds = extractLevelVerticalBounds(level.rows);
+  const startY = meta.startY ?? fallbackBounds.startY;
+  const goalY = meta.goalY ?? fallbackBounds.goalY;
+  const cloudDegrees = assignMuseCloudDegrees(level.rows);
+
+  const objectToRowIndex = new WeakMap<StageObject, number>();
+  const syncObjectMap = (w: World) => {
+    for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);
+  };
+  syncObjectMap(world);
+  // M3.5c Chunk 50: disable 50-star extra life (no extra life, no extra_life SFX, no flash) in Cloud Song without editing core/constants.
+  world.extraLifeAwarded = true;
+
+  player.setRecorder(null);
+
+  const settings: MusicBoxSettings = sessionSettings;
+  const panel = new MusicBoxDebugPanel(showDevTools);
+  const clearUi = new MusicBoxClearUi();
+  const scheduler = new ReplayScheduler(player);
+  const recordedNotes: MusicBoxRecordedNote[] = [];
+  const recentNotes: MusicBoxRecordedNote[] = [];
+  const popups: SolfegePopup[] = [];
+  const checkpointLengths = new Map<number, number>();
+  const stats: MusicBoxStats = {
+    totalNotes: 0,
+    onBeatCount: 0,
+    springCount: 0,
+    vanishCount: 0,
+    maxSameCloudStreak: 0,
+  };
+  const liveDrops: PlayDropCounts = createPlayDropCounts();
+  const songDrops: PlayDropCounts = createPlayDropCounts();
+
+  const playLiveNote = (opts: PlayNoteOptions): boolean => {
+    const ok = player.playNote(opts);
+    if (!ok) recordPlayDrop(liveDrops, player.lastFailureReason ?? "other");
+    return ok;
+  };
+
+  let builtSong: BuiltMusicBoxSong | null = null;
+  let snapAnchorSec: number | null = null;
+  let lastCloudObj: StageObject | null = null;
+  let sameCloudStreak = 0;
+  let highestLandedY = Infinity;
+
+  // M3.5 Chunk 40: Fixed BGM mp3 files removed; Cloud Song stages never play fixed BGM.
+  const applyBgm = () => {};
+  const pauseBgm = () => {};
+  const disposeBgm = () => {};
+
+  const applyDelay = () => {
+    player.setDelayEffect({
+      enabled: settings.echoEnabled,
+      delaySec: profile.delaySec,
+      feedback: MUSIC_BOX_DELAY_FEEDBACK,
+      wetDb: MUSIC_BOX_DELAY_WET_DB,
+    });
+  };
+
+  const applyDrone = () => {
+    player.setDronePad(settings.droneEnabled, profile.droneMidis, MUSIC_BOX_DRONE_DB);
+  };
+
+  const pushRecordedNote = (entry: MusicBoxRecordedNote) => {
+    recordedNotes.push(entry);
+    recentNotes.push(entry);
+    if (recentNotes.length > RECENT_NOTES_MAX) recentNotes.shift();
+    stats.totalNotes++;
+  };
+
+  const pushPopup = (midi: number, obj: StageObject) => {
+    popups.push({
+      text: profileSolfegeForMidi(midi, profile),
+      x: obj.x + 12,
+      y: obj.y - 4,
+      color: museColorForMidi(midi, profile).hex,
+      age: 0,
+    });
+  };
+
+  // M3.5b Chunk 46: always restore live master loudness & Muse audio switches on attach (never inherit -12 dB from custom BGM).
+  player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
+  applyDelay();
+  applyDrone();
+  applyBgm();
+
+  const mod: MusicBoxPlayController = {
+    levelId: level.id,
+    profile,
+    showDevTools,
+    settings,
+    panel,
+    clearUi,
+    scheduler,
+    cloudDegrees,
+    recordedNotes,
+    recentNotes,
+    popups,
+    stats,
+    liveDrops,
+    songDrops,
+    getBuiltSong: () => builtSong,
+    getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount()),
+    getClearUiSnapshot: () => clearUi.snapshot(builtSong, scheduler),
+
+    setPitchMode(mode: MusicBoxPitchMode) {
+      settings.pitchMode = mode;
+    },
+
+    setOctaveCap(cap: MusicBoxOctaveCap) {
+      settings.octaveCap = cap;
+    },
+
+    setSnapMode(mode: MusicBoxSnapMode) {
+      settings.snapMode = mode;
+      snapAnchorSec = null;
+    },
+
+    setBgmMode(mode: MusicBoxBgmMode) {
+      settings.bgmMode = mode;
+      applyBgm();
+    },
+
+    setDroneEnabled(enabled: boolean) {
+      settings.droneEnabled = enabled;
+      applyDrone();
+    },
+
+    setEchoEnabled(enabled: boolean) {
+      settings.echoEnabled = enabled;
+      applyDelay();
+    },
+
+    setIvBassMode(mode: MusicBoxIvBassMode) {
+      settings.ivBassMode = mode;
+    },
+
+    disposeBgm,
+
+    onLand(w: World, obj: StageObject) {
+      const rowIndex = objectToRowIndex.get(obj) ?? 0;
+      const cloudKind: MusicBoxCloudKind = obj.type === OBJECT.vanish
+        ? "vanish"
+        : obj.type === OBJECT.spring
+          ? "spring"
+          : "normal";
+
+      if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
+        if (!checkpointLengths.has(obj.param)) checkpointLengths.set(obj.param, recordedNotes.length);
+      }
+
+      // Anti-noise repeat tracking (same cloud object increments streak; any other cloud resets)
+      if (obj === lastCloudObj) {
+        sameCloudStreak++;
+      } else {
+        lastCloudObj = obj;
+        sameCloudStreak = 0;
+      }
+      const sameCloudCount = sameCloudStreak + 1;
+      if (sameCloudCount > stats.maxSameCloudStreak) stats.maxSameCloudStreak = sameCloudCount;
+      if (cloudKind === "vanish") stats.vanishCount++;
+      else if (cloudKind === "spring") stats.springCount++;
+
+      const cap: MusicBoxOctaveCap = settings.pitchMode === "M" ? settings.octaveCap : "C6";
+      const baseMidi = resolveMusicBoxPitch({
+        mode: settings.pitchMode,
+        x: w.player.x,
+        y: obj.y,
+        rowIndex,
+        startY,
+        goalY,
+        viewWidth: VIEW,
+        octaveCap: cap,
+        fixedDegree: cloudDegrees.get(rowIndex),
+        profile,
+      });
+
+      const repeat = resolveMusicBoxRepeat(baseMidi, sameCloudStreak, cap, profile);
+      const heightUnits = Math.max(0, Math.round(startY - obj.y));
+
+      const now = player.currentTime;
+      const wasAnchored = snapAnchorSec !== null;
+      if (snapAnchorSec === null) snapAnchorSec = now;
+      const onBeat = player.mode === "webaudio" && wasAnchored && isMusicBoxOnBeat(now, snapAnchorSec, profile.bpm);
+      if (onBeat) stats.onBeatCount++;
+
+      const snap = player.mode === "webaudio"
+        ? computeMusicBoxSnap(now, snapAnchorSec, settings.snapMode, profile.bpm)
+        : { whenSec: now, delaySec: 0, gridSec: 0 };
+
+      // M3.5b Chunk 46–47: Cloud Song clouds emit only musical notes; strip jump/spring/double_jump/vanish SFX.
+      stripCloudSfx(w.sounds);
+
+      // Per-layer root pluck (M3.5d Chunk 52 #2): tonic root pluck on each new highest cloud row.
+      if (obj.y < highestLandedY - 1) {
+        highestLandedY = obj.y;
+        if (player.mode === "webaudio") {
+          player.playNote({
+            midi: profile.layerRootMidi,
+            db: MUSIC_BOX_LAYER_ROOT_DB,
+            whenSec: snap.whenSec,
+            accompaniment: true,
+            durationSec: MUSIC_BOX_LAYER_ROOT_DURATION_SEC,
+            fadeOutSec: 0.08,
+          });
+        }
+      }
+
+      const useLongReverb = settings.echoEnabled;
+      const onBeatBoost = onBeat ? ACCENT_DB : 0;
+
+      if (cloudKind === "spring") {
+        // Spring cloud: rapid ascending 4-note pentatonic arpeggio tracking bounce apex octave (Chunk 33 #7).
+        const apexY = Math.max(goalY, obj.y - MUSIC_BOX_SPRING_JUMP_HEIGHT);
+        const apexOctave = settings.pitchMode === "M"
+          ? MUSE_OCTAVE_SEGMENTS[resolveMusicBoxSegment(resolveMusicBoxProgress(apexY, startY, goalY))]
+          : undefined;
+        const arpMidis = resolveSpringArpeggio(repeat.midi, cap, apexOctave, profile);
+        if (arpMidis.length > 0) pushPopup(arpMidis[0], obj);
+        for (let i = 0; i < arpMidis.length; i++) {
+          const midi = arpMidis[i];
+          const noteWhen = snap.whenSec + i * MUSIC_BOX_SPRING_STAGGER_SEC;
+          const db = repeat.dbDelta + (i === 0 ? onBeatBoost : 0);
+          playLiveNote({
+            midi,
+            db,
+            whenSec: player.mode === "webaudio" ? noteWhen : undefined,
+            reverb: useLongReverb,
+          });
+          if (i === 0 && onBeat) {
+            player.playNote({
+              midi: resolveProfileHarmony(midi, profile, profile.chords[0], cap),
+              db: repeat.dbDelta + MUSIC_BOX_THIRD_DB,
+              whenSec: player.mode === "webaudio" ? noteWhen : undefined,
+              reverb: useLongReverb,
+            });
+          }
+          const desc = describeMusicBoxPitch(midi);
+          pushRecordedNote({
+            midi,
+            noteName: desc.noteName,
+            octave: desc.octave,
+            cloudKind: "spring",
+            landTimeSec: now,
+            startTimeSec: noteWhen,
+            delayMs: Math.round((noteWhen - now) * 1000 * 10) / 10,
+            heightUnits,
+            short: false,
+            onBeat: i === 0 ? onBeat : false,
+          });
+        }
+        return;
+      }
+
+      if (cloudKind === "vanish") {
+        // Vanishing cloud: same pitch, shorter, softer (-6 dB), plus shatter "嗒" click.
+        pushPopup(repeat.midi, obj);
+        const db = MUSIC_BOX_VANISH_DB + repeat.dbDelta + onBeatBoost;
+        playLiveNote({
+          midi: repeat.midi,
+          db,
+          whenSec: player.mode === "webaudio" ? snap.whenSec : undefined,
+          durationSec: MUSIC_BOX_VANISH_DURATION_SEC,
+          fadeOutSec: onBeat ? MUSIC_BOX_VANISH_ONBEAT_FADE_SEC : MUSIC_BOX_VANISH_FADE_SEC,
+          reverb: useLongReverb,
+        });
+        if (onBeat) {
+          player.playNote({
+            midi: resolveProfileHarmony(repeat.midi, profile, profile.chords[0], cap),
+            db: MUSIC_BOX_VANISH_DB + repeat.dbDelta + MUSIC_BOX_THIRD_DB,
+            whenSec: player.mode === "webaudio" ? snap.whenSec : undefined,
+            durationSec: MUSIC_BOX_VANISH_DURATION_SEC,
+            fadeOutSec: MUSIC_BOX_VANISH_ONBEAT_FADE_SEC,
+            reverb: useLongReverb,
+          });
+        }
+        const desc = describeMusicBoxPitch(repeat.midi);
+        pushRecordedNote({
+          midi: repeat.midi,
+          noteName: desc.noteName,
+          octave: desc.octave,
+          cloudKind: "vanish",
+          landTimeSec: now,
+          startTimeSec: snap.whenSec,
+          delayMs: Math.round(snap.delaySec * 1000 * 10) / 10,
+          heightUnits,
+          short: true,
+          onBeat,
+        });
+        return;
+      }
+
+      // Normal cloud: single note, 0 dB + anti-noise + on-beat reward (+3 dB + upper pentatonic 3rd -6 dB).
+      pushPopup(repeat.midi, obj);
+      playLiveNote({
+        midi: repeat.midi,
+        db: repeat.dbDelta + onBeatBoost,
+        whenSec: player.mode === "webaudio" ? snap.whenSec : undefined,
+        reverb: useLongReverb || onBeat,
+      });
+      if (onBeat) {
+        player.playNote({
+          midi: resolveProfileHarmony(repeat.midi, profile, profile.chords[0], cap),
+          db: repeat.dbDelta + MUSIC_BOX_THIRD_DB,
+          whenSec: player.mode === "webaudio" ? snap.whenSec : undefined,
+          reverb: useLongReverb || true,
+        });
+      }
+      const desc = describeMusicBoxPitch(repeat.midi);
+      pushRecordedNote({
+        midi: repeat.midi,
+        noteName: desc.noteName,
+        octave: desc.octave,
+        cloudKind: "normal",
+        landTimeSec: now,
+        startTimeSec: snap.whenSec,
+        delayMs: Math.round(snap.delaySec * 1000 * 10) / 10,
+        heightUnits,
+        short: false,
+        onBeat,
+      });
+    },
+
+    stepBefore() {
+      for (let i = popups.length - 1; i >= 0; i--) {
+        if (++popups[i].age >= POPUP_LIFE_TICKS) popups.splice(i, 1);
+      }
+    },
+
+    stepAfter(w: World) {
+      stripCloudSfx(w.sounds);
+    },
+
+    drawFront(ctx: CanvasRenderingContext2D, _art: unknown, _w: Readonly<World>, camera: number) {
+      if (popups.length === 0) return;
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 28px sans-serif";
+      for (const p of popups) {
+        const t = p.age / POPUP_LIFE_TICKS;
+        const sx = p.x * SX;
+        const sy = (p.y - camera) * SY - t * POPUP_RISE_PX;
+        ctx.globalAlpha = Math.max(0, 1 - t * t);
+        ctx.fillStyle = "#171c44";
+        ctx.fillText(p.text, sx + 2, sy + 2);
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.text, sx, sy);
+      }
+      ctx.restore();
+    },
+
+    drawCloud(ctx: CanvasRenderingContext2D, art: unknown, obj: StageObject, x: number, y: number): boolean {
+      const spriteArt = art as ArtworkSpriteLike;
+      const rowIndex = objectToRowIndex.get(obj) ?? 0;
+
+      if (obj.type === OBJECT.vanish) {
+        if (settings.pitchMode !== "M") return false;
+        const deg = cloudDegrees.get(rowIndex) ?? 0;
+        const visual = museColorForDegree(deg);
+        const frame = obj.vanish ? `plat_vanish_${VANISH_TICKS - obj.vanish}` : "plat_vanish";
+        ctx.save();
+        ctx.globalAlpha = obj.vanish > 0 ? 0.35 : 0.72;
+        spriteArt.sprite(ctx, frame, x, y, undefined, undefined, visual.rgb);
+        ctx.restore();
+        return true;
+      }
+
+      if (obj.type !== OBJECT.platform) return false;
+
+      if (settings.pitchMode === "M") {
+        const deg = cloudDegrees.get(rowIndex) ?? 0;
+        const visual = museColorForDegree(deg);
+        spriteArt.sprite(ctx, "plat_normal", x, y, undefined, undefined, visual.rgb);
+        return true;
+      }
+      if (settings.pitchMode === "C") {
+        const visual = colorForMusicBoxRow(rowIndex, obj.y, startY, goalY);
+        spriteArt.sprite(ctx, "plat_normal", x, y, undefined, undefined, visual.rgb);
+        return true;
+      }
+      // Modes A & B keep neutral cloud coloring (not bound to pitch).
+      spriteArt.sprite(ctx, "plat_normal", x, y, undefined, undefined, NEUTRAL_CLOUD_COLOR.rgb);
+      return true;
+    },
+
+    drawHud(ctx: CanvasRenderingContext2D) {
+      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount(), profile.hasFChord);
+    },
+
+    touchPlay(x: number, y: number): boolean {
+      return panel.touch(x, y, mod, profile.hasFChord);
+    },
+
+    onReset(w: World) {
+      syncObjectMap(w);
+      w.extraLifeAwarded = true;
+      popups.length = 0;
+      snapAnchorSec = null;
+      lastCloudObj = null;
+      sameCloudStreak = 0;
+      highestLandedY = Infinity;
+      builtSong = null;
+      clearUi.reset();
+      scheduler.stop();
+      const cpLen = w.checkpoint === MARKER.start ? undefined : checkpointLengths.get(w.checkpoint);
+      if (cpLen !== undefined && recordedNotes.length > cpLen) {
+        recordedNotes.length = cpLen;
+      } else if (w.checkpoint === MARKER.start) {
+        recordedNotes.length = 0;
+        recentNotes.length = 0;
+        stats.totalNotes = 0;
+        stats.onBeatCount = 0;
+        stats.springCount = 0;
+        stats.vanishCount = 0;
+        stats.maxSameCloudStreak = 0;
+        Object.assign(liveDrops, createPlayDropCounts());
+        Object.assign(songDrops, createPlayDropCounts());
+      }
+      player.stopAll();
+      player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
+      applyDelay();
+      applyDrone();
+      applyBgm();
+    },
+
+    onClear(_w: World) {
+      pauseBgm();
+      player.setDronePad(false);
+      player.setMasterDb(MUSIC_BOX_SONG_MASTER_DB);
+      // Enable dotted-eighth DelayNode bus at stage BPM for ending chord echo (2-3 decays).
+      player.setDelayEffect({
+        enabled: true,
+        delaySec: profile.delaySec,
+        feedback: MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
+        wetDb: MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
+      });
+      clearUi.reset();
+      Object.assign(songDrops, createPlayDropCounts());
+      builtSong = buildMusicBoxSong(recordedNotes, {
+        ivBassMode: settings.ivBassMode,
+        octaveCap: settings.pitchMode === "M" ? settings.octaveCap : "C6",
+        profile,
+      });
+      scheduler.start(builtSong.notes, builtSong.totalSec, {
+        fadeInSec: builtSong.fadeInSec,
+        bassEvents: builtSong.bassEvents,
+        padEvents: builtSong.padEvents,
+        onDrop: reason => recordPlayDrop(songDrops, reason),
+      });
+    },
+
+    stepClear(elapsedMs: number) {
+      clearUi.step(elapsedMs);
+      scheduler.step(elapsedMs);
+    },
+
+    drawClear(ctx: CanvasRenderingContext2D, art: unknown) {
+      if (!builtSong) return;
+      clearUi.draw(
+        ctx,
+        art as ReplayPanelArt | undefined,
+        builtSong,
+        scheduler,
+        true,
+        Boolean(bgmHooks?.hasCustomBgm?.()),
+      );
+    },
+
+    touchClear(x: number, y: number): boolean {
+      if (!builtSong) return false;
+      return clearUi.touch(x, y, builtSong, scheduler, {
+        restartSong: () => {
+          scheduler.restart();
+        },
+        pauseSong: () => {
+          scheduler.pause();
+        },
+        resumeSong: () => {
+          scheduler.resume();
+        },
+        hasCustomBgm: () => Boolean(bgmHooks?.hasCustomBgm?.()),
+        saveAsBgm: () => {
+          if (recordedNotes.length === 0 || !bgmHooks?.onSaveCustomBgm) return false;
+          bgmHooks.onSaveCustomBgm(serializeCustomBgm(recordedNotes, level.id));
+          return true;
+        },
+      });
+    },
+
+    onAudioStop() {
+      scheduler.stop();
+      pauseBgm();
+      player.setDronePad(false);
+      player.stopAll();
+    },
+
+    onAudioResume() {
+      player.resumeContext();
+      snapAnchorSec = null;
+      applyDelay();
+      applyDrone();
+      applyBgm();
+    },
+  };
+
+  return mod;
+}

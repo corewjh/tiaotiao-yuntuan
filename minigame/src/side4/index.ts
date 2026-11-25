@@ -1,67 +1,147 @@
-// M3.4 / M3.4d: Side 4 (Cloud Song prototype) gameplay module, bundled into minigame/subpkg_side4/side4.js.
+// M3.5: Cloud Song (云之歌) gameplay module, bundled into minigame/subpkg_side4/side4.js.
+// All 3 stages (401 B · 白云起音, 402 G · 高云逐响, 403 M · 漫云成曲) run the Muse music box engine.
 import type { BossClass } from "../core/boss/arena.ts";
 import type { World } from "../core/types.ts";
 import type { SideAttachContext, SideLevel } from "../platform/side.ts";
 import {
-  ACCOMP_DB, ACCENT_DB, buildLadderReplay, buildSongReplay, CloudMusicPlayer, cMajorDegree,
-  cMajorDiatonicToMidi, cMajorSolfege, colorForLadderNote, colorForSongNote, computeMedian,
-  computePassingToneMidi, createWxMusicHost, dbToGain, FALLBACK_POOL_SIZE, LADDER_BASS_FIFTH_DB,
-  LADDER_CHORDS, LADDER_COMBO_MAX_TICKS, LADDER_COMBO_MIN_STREAK, LADDER_CRESCENDO_FIFTH_DB,
-  LADDER_CRESCENDO_ROOT_DB, LADDER_CYCLE_LENGTH, LADDER_FALL_DECAY1_DB, LADDER_FALL_DECAY2_DB,
-  LADDER_FINALE_NOTES, LADDER_GOAL_BEATS, LADDER_GOAL_MIDI, LADDER_LAYER_MERGE_Y,
-  LADDER_PAIR_CHORDS, LADDER_PHRASES, LADDER_REPEAT_NORMAL_MAX, LADDER_REPEAT_ORNAMENT_DB,
-  LADDER_REPEAT_ORNAMENT_MAX, LADDER_ROUND_BREATH_BEATS, LADDER_ROUND_ROTATION,
-  ladderAccompanimentLevels, ladderChordByName, LadderMusicState,
-  ladderNoteForLayer, ladderVariantForRound, midiToCMajorDiatonic, midiToName, MUSIC_ENGINE_VERSION,
-  nameToMidi, NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB, parseChordVoicing, PASSING_NOTE_BEATS,
-  PASSING_NOTE_DB, PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC, pickAvoidanceChordTone,
-  pickRepeatChordTone, quantizeOrdinaryBeats, replaceLandingJump, ReplayScheduler,
-  resolveChordVoicing, resolveSample, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, SKIPPED_NOTE_STROKE,
-  SONG_CHORDS, SONG_SKIP_THRESHOLD,
+  ACCOMP_ARP_DB, ACCOMP_DB, ACCOMP_ROOT_DB, ACCENT_DB, assignMuseCloudDegrees, BEAT_BPM,
+  BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildMusicBoxSong, buildRecordedReplay,
+  CHORD_VOICINGS, CLICK_DB, CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CloudMusicPlayer, cMajorSolfege,
+  colorForMusicBoxRow, colorForSongNote, computeMusicBoxSnap, createDefaultMusicBoxSettings,
+  createWxMusicHost, CUSTOM_BGM_MAX_BYTES, dbToGain, degreeForMidiInProfile,
+  describeMusicBoxPitch, deserializeCustomBgmNotes, F_BASS_ALL_PENTATONIC, FALLBACK_POOL_SIZE,
+  getLevelMusicProfile, GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC, handleAudioResume,
+  hashRowToPentatonicDegree, isInProfileScale, isMusicBoxOnBeat, isPentatonicInRange,
+  isPentatonicPc, LEVEL_MUSIC_PROFILE, MAX_DEFER_SLOTS, midiToName, MUSE_DEGREE_COLORS,
+  MUSE_MAX_MIDI_A6, MUSE_MAX_MIDI_C6, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_16TH_SEC, MUSIC_BOX_32ND_SEC,
+  MUSIC_BOX_BANDS, MUSIC_BOX_BEAT_SEC, MUSIC_BOX_BGM_ATTEN_DB, MUSIC_BOX_BPM,
+  MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC, MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB,
+  MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_EIGHTH_SEC, MUSIC_BOX_ENDING_ARP_STAGGER_SEC,
+  MUSIC_BOX_ENDING_CHORD, MUSIC_BOX_LAST_NOTE_SLOTS, MUSIC_BOX_LAYER_ROOT_DB,
+  MUSIC_BOX_LAYER_ROOT_MIDI, MUSIC_BOX_LIVE_MASTER_DB, MUSIC_BOX_MAX_DURATION_SLOTS,
+  MUSIC_BOX_MIN_DURATION_SLOTS, MUSIC_BOX_ON_BEAT_TOLERANCE_SEC,
+  MUSIC_BOX_PAD_VOICING, MUSIC_BOX_PENTATONIC, MUSIC_BOX_PENTATONIC_MUSE, MUSIC_BOX_REPEAT_MIN_DB,
+  MUSIC_BOX_REPEAT_STEP_DB, MUSIC_BOX_SONG_CHORDS, MUSIC_BOX_SONG_MASTER_DB,
+  MUSIC_BOX_SONG_MAX_BARS_PER_PASS, MUSIC_BOX_SONG_MAX_NOTES, MUSIC_BOX_SONG_MAX_SEC,
+  MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS, MUSIC_BOX_SONG_PAD_DB,
+  MUSIC_BOX_SONG_PASS_GAP_SLOTS, MUSIC_BOX_SONG_SLOTS_PER_BAR, MUSIC_BOX_SONG_VANISH_DB,
+  MUSIC_BOX_SONG_VANISH_DURATION_SEC, MUSIC_BOX_SPRING_ARP_COUNT, MUSIC_BOX_SPRING_STAGGER_SEC,
+  MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB, MUSIC_BOX_VANISH_DURATION_SEC, MUSIC_ENGINE_VERSION,
+  museColorForDegree, museColorForMidi, nameToMidi, NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB,
+  PENTATONIC_PCS, profileSolfegeForMidi, quantizeLandingDurations, replaceLandingJump,
+  ReplayScheduler, resolveMusicBoxPitch,
+  resolveMusicBoxRepeat, resolvePentatonicThird, resolveProfileHarmony, resolveSample,
+  resolveSpringArpeggio,
+  SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, serializeCustomBgm,
 } from "../music/index.ts";
-import type { MusicHost, SongScoreData } from "../music/index.ts";
-import { createLadderPlayMod, extractLevelVerticalBounds } from "./ladderPlay.ts";
-import type { LadderLevelMeta } from "./ladderPlay.ts";
-import { createSongPlayMod, loadSongScore, SPRING_FLYOVER_STAGGER_SEC } from "./songPlay.ts";
-import type { SongLevelMeta } from "./songPlay.ts";
+import type { MusicHost } from "../music/index.ts";
+import {
+  CUSTOM_BGM_BAR_SEC, CUSTOM_BGM_LOOP_GAP_BARS, CUSTOM_BGM_MASTER_DB, CustomBgmController,
+  getCustomBgmFallbackCount, resetCustomBgmFallbackCount,
+} from "./customBgm.ts";
+import type { CustomBgmSnapshot, CustomBgmSyncState } from "./customBgm.ts";
+import {
+  MUSIC_BOX_CLEAR_UI, MusicBoxClearUi, pitchBarHeightPx, resolveMusicBoxPlaybackCursor,
+  SET_BGM_NOTICE_MS,
+} from "./musicBoxClearUi.ts";
+import { DEBUG_PANEL_UI, debugSwitchOptionRect, MusicBoxDebugPanel } from "./musicBoxPanel.ts";
+import {
+  createMusicBoxPlayMod, extractLevelVerticalBounds, resetMusicBoxSessionSettings,
+} from "./musicBoxPlay.ts";
+import {
+  CLOUD_SONG_TOAST_FADE_MS, CLOUD_SONG_TOAST_MS, CLOUD_SONG_TOAST_TEXT, dismissToast, drawToast,
+  getToastRemainingMs, showToast, stepToast,
+} from "./toast.ts";
 
 export const version = MUSIC_ENGINE_VERSION;
 export const SAMPLE_DIR = "subpkg_side4/samples";
 
 export {
-  ACCOMP_DB, ACCENT_DB, buildLadderReplay, buildSongReplay, CloudMusicPlayer, cMajorDegree,
-  cMajorDiatonicToMidi, cMajorSolfege, colorForLadderNote, colorForSongNote, computeMedian,
-  computePassingToneMidi, createLadderPlayMod, createSongPlayMod, createWxMusicHost, dbToGain,
-  extractLevelVerticalBounds, FALLBACK_POOL_SIZE, LADDER_BASS_FIFTH_DB, LADDER_CHORDS,
-  LADDER_COMBO_MAX_TICKS, LADDER_COMBO_MIN_STREAK, LADDER_CRESCENDO_FIFTH_DB,
-  LADDER_CRESCENDO_ROOT_DB, LADDER_CYCLE_LENGTH, LADDER_FALL_DECAY1_DB,
-  LADDER_FALL_DECAY2_DB, LADDER_FINALE_NOTES, LADDER_GOAL_BEATS, LADDER_GOAL_MIDI,
-  LADDER_LAYER_MERGE_Y, LADDER_PAIR_CHORDS, LADDER_PHRASES, LADDER_REPEAT_NORMAL_MAX,
-  LADDER_REPEAT_ORNAMENT_DB, LADDER_REPEAT_ORNAMENT_MAX, LADDER_ROUND_BREATH_BEATS,
-  LADDER_ROUND_ROTATION, ladderAccompanimentLevels, ladderChordByName, LadderMusicState, ladderNoteForLayer,
-  ladderVariantForRound, loadSongScore, midiToCMajorDiatonic, midiToName, nameToMidi,
-  NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB, parseChordVoicing, PASSING_NOTE_BEATS, PASSING_NOTE_DB,
-  PASSING_NOTE_MIN_SEMITONES, PASSING_NOTE_SEC, pickAvoidanceChordTone, pickRepeatChordTone,
-  quantizeOrdinaryBeats, replaceLandingJump, ReplayScheduler, resolveChordVoicing, resolveSample,
-  SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, SKIPPED_NOTE_STROKE, SONG_CHORDS, SONG_SKIP_THRESHOLD,
-  SPRING_FLYOVER_STAGGER_SEC,
+  ACCOMP_ARP_DB, ACCOMP_DB, ACCOMP_ROOT_DB, ACCENT_DB, assignMuseCloudDegrees, BEAT_BPM,
+  BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildMusicBoxSong, buildRecordedReplay,
+  CHORD_VOICINGS, CLICK_DB, CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CLOUD_SONG_TOAST_FADE_MS,
+  CLOUD_SONG_TOAST_MS, CLOUD_SONG_TOAST_TEXT, CloudMusicPlayer, cMajorSolfege, colorForMusicBoxRow,
+  colorForSongNote, computeMusicBoxSnap, createDefaultMusicBoxSettings, createMusicBoxPlayMod,
+  createWxMusicHost, CUSTOM_BGM_BAR_SEC, CUSTOM_BGM_LOOP_GAP_BARS, CUSTOM_BGM_MASTER_DB,
+  CUSTOM_BGM_MAX_BYTES, CustomBgmController, dbToGain, DEBUG_PANEL_UI, debugSwitchOptionRect,
+  degreeForMidiInProfile, describeMusicBoxPitch, deserializeCustomBgmNotes, dismissToast, drawToast,
+  extractLevelVerticalBounds, F_BASS_ALL_PENTATONIC, FALLBACK_POOL_SIZE, getCustomBgmFallbackCount,
+  getLevelMusicProfile, getToastRemainingMs, GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC,
+  handleAudioResume, hashRowToPentatonicDegree, isInProfileScale, isMusicBoxOnBeat,
+  isPentatonicInRange, isPentatonicPc, LEVEL_MUSIC_PROFILE, MAX_DEFER_SLOTS, midiToName,
+  MUSE_DEGREE_COLORS, MUSE_MAX_MIDI_A6, MUSE_MAX_MIDI_C6, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_16TH_SEC,
+  MUSIC_BOX_32ND_SEC, MUSIC_BOX_BANDS, MUSIC_BOX_BEAT_SEC, MUSIC_BOX_BGM_ATTEN_DB, MUSIC_BOX_BPM,
+  MUSIC_BOX_CLEAR_UI, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC, MUSIC_BOX_DELAY_WET_DB,
+  MUSIC_BOX_DRONE_DB, MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_EIGHTH_SEC, MUSIC_BOX_ENDING_ARP_STAGGER_SEC,
+  MUSIC_BOX_ENDING_CHORD, MUSIC_BOX_LAST_NOTE_SLOTS,
+  MUSIC_BOX_LAYER_ROOT_DB, MUSIC_BOX_LAYER_ROOT_MIDI, MUSIC_BOX_LIVE_MASTER_DB,
+  MUSIC_BOX_MAX_DURATION_SLOTS, MUSIC_BOX_MIN_DURATION_SLOTS,
+  MUSIC_BOX_ON_BEAT_TOLERANCE_SEC, MUSIC_BOX_PAD_VOICING, MUSIC_BOX_PENTATONIC,
+  MUSIC_BOX_PENTATONIC_MUSE, MUSIC_BOX_REPEAT_MIN_DB, MUSIC_BOX_REPEAT_STEP_DB,
+  MUSIC_BOX_SONG_CHORDS, MUSIC_BOX_SONG_MASTER_DB, MUSIC_BOX_SONG_MAX_BARS_PER_PASS,
+  MUSIC_BOX_SONG_MAX_NOTES, MUSIC_BOX_SONG_MAX_SEC, MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS,
+  MUSIC_BOX_SONG_PAD_DB, MUSIC_BOX_SONG_PASS_GAP_SLOTS, MUSIC_BOX_SONG_SLOTS_PER_BAR,
+  MUSIC_BOX_SONG_VANISH_DB, MUSIC_BOX_SONG_VANISH_DURATION_SEC, MUSIC_BOX_SPRING_ARP_COUNT,
+  MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB,
+  MUSIC_BOX_VANISH_DURATION_SEC, MusicBoxClearUi, MusicBoxDebugPanel, museColorForDegree,
+  museColorForMidi, nameToMidi, NEUTRAL_CLOUD_COLOR, OCTAVE_DOUBLE_DB, PENTATONIC_PCS,
+  pitchBarHeightPx, profileSolfegeForMidi, quantizeLandingDurations, replaceLandingJump, ReplayScheduler,
+  resetCustomBgmFallbackCount, resetMusicBoxSessionSettings, resolveMusicBoxPitch,
+  resolveMusicBoxPlaybackCursor, resolveMusicBoxRepeat, resolvePentatonicThird,
+  resolveProfileHarmony, resolveSample,
+  resolveSpringArpeggio, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, serializeCustomBgm, SET_BGM_NOTICE_MS,
+  showToast, stepToast,
 };
 
 let sharedPlayer: CloudMusicPlayer | null = null;
 let sharedHost: MusicHost | null = null;
-let musicEnabledFn: () => boolean = () => true;
+let sharedCustomBgm: CustomBgmController | null = null;
+let customBgmGate = false;
 
 function getPlayer(host?: MusicHost): { player: CloudMusicPlayer; host: MusicHost } {
   const activeHost = host ?? sharedHost ?? createWxMusicHost();
   sharedHost = activeHost;
   if (!sharedPlayer) {
+    // M3.5b Chunk 46: Cloud Song notes are gameplay itself and never gated by cloudSongEnabled / BGM / SFX switches.
     sharedPlayer = new CloudMusicPlayer(activeHost, {
       sampleDir: SAMPLE_DIR,
-      isMusicEnabled: () => musicEnabledFn(),
+      isMusicEnabled: () => true,
     });
     void sharedPlayer.preload();
   }
   return { player: sharedPlayer, host: activeHost };
+}
+
+function getCustomBgm(host?: MusicHost): CustomBgmController {
+  if (!sharedCustomBgm) {
+    const { player } = getPlayer(host);
+    sharedCustomBgm = new CustomBgmController(player);
+  }
+  return sharedCustomBgm;
+}
+
+export function syncCustomBgm(state: CustomBgmSyncState, host?: MusicHost) {
+  customBgmGate = Boolean(state.active && state.record && state.record.notes.length > 0);
+  if (!sharedCustomBgm && !customBgmGate) return;
+  getCustomBgm(host).sync(state);
+}
+
+export function stepCustomBgm(elapsedMs: number) {
+  sharedCustomBgm?.step(elapsedMs);
+}
+
+export function onCustomBgmHide() {
+  customBgmGate = false;
+  sharedCustomBgm?.onHide();
+}
+
+export function onCustomBgmShow(active: boolean) {
+  customBgmGate = active;
+  sharedCustomBgm?.onShow(active);
+}
+
+export function getCustomBgmSnapshot(): CustomBgmSnapshot | null {
+  return sharedCustomBgm ? sharedCustomBgm.snapshot() : null;
 }
 
 export function bossClass(_level: SideLevel): BossClass | null {
@@ -73,20 +153,24 @@ export function attach(
   level: SideLevel,
   context?: SideAttachContext,
   host?: MusicHost,
-  preloadedScore?: SongScoreData,
 ) {
-  musicEnabledFn = context?.isMusicEnabled ?? (() => true);
+  // M3.5b Chunk 46: stop custom BGM, clear gate, and restore music box live master/effects on the shared player.
+  customBgmGate = false;
+  sharedCustomBgm?.stop();
   const { player, host: activeHost } = getPlayer(host);
-  const meta = level.side4 as (SongLevelMeta & LadderLevelMeta) | undefined;
-  if (meta?.song && Array.isArray(meta.mainPathRows)) {
-    const score = preloadedScore ?? loadSongScore(meta.song, activeHost);
-    world.sideMod = createSongPlayMod(world, level, player, () => musicEnabledFn(), score);
-  } else {
-    world.sideMod = createLadderPlayMod(world, level, player, () => musicEnabledFn());
-  }
+  player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
+  player.setDelayEffect({ enabled: false });
+  player.setDronePad(false);
+  world.sideMod = createMusicBoxPlayMod(
+    world, level, player, () => true, Boolean(context?.showDevTools), activeHost,
+    { hasCustomBgm: context?.hasCustomBgm, onSaveCustomBgm: context?.onSaveCustomBgm },
+  );
 }
 
 export function dispose() {
+  customBgmGate = false;
+  sharedCustomBgm?.stop();
+  sharedCustomBgm = null;
   sharedPlayer?.dispose();
   sharedPlayer = null;
   sharedHost = null;

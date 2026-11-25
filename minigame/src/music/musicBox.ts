@@ -1,0 +1,951 @@
+// M3.4f / M3.4g / M3.5: Cloud Song Muse-aligned music box engine (pure logic, zero core/side* runtime imports).
+// All numeric parameters are design proposals: TODO(verify).
+import { colorForSongNote } from "./harmony.ts";
+import type { NoteVisualColor, SolfegeName } from "./harmony.ts";
+import {
+  CHORD_VOICINGS, degreeForMidiInProfile, F_BASS_ALL_PENTATONIC, getLevelMusicProfile,
+  isInProfileScale, profileSolfegeForMidi,
+} from "./profiles.ts";
+import type { LevelMusicProfile, SongChordName } from "./profiles.ts";
+import type { BuiltReplay } from "./replay.ts";
+import { ACCENT_DB, midiToName, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI } from "./theory.ts";
+import type { ReplayBassEvent, ReplayNote, ReplayPadEvent } from "./types.ts";
+
+/** Bass root / fifth accompaniment gains in dB (shared by end-of-run & custom BGM song builder). TODO(verify) */
+export const ACCOMP_ROOT_DB = -9;
+export const ACCOMP_ARP_DB = -12;
+
+/** C major pentatonic pitch classes: C=0, D=2, E=4, G=7, A=9 (never F=5 or B=11). */
+export const PENTATONIC_PCS: readonly number[] = [0, 2, 4, 7, 9];
+
+/** C4–C6 pentatonic (11 notes, used by M3.4f A/B/C and C6-cap mode). TODO(verify) */
+export const MUSIC_BOX_PENTATONIC: readonly number[] = [60, 62, 64, 67, 69, 72, 74, 76, 79, 81, 84];
+
+/** C4–A6 Muse pentatonic (15 notes: groups 4, 5, 6 up to A6=93 via playbackRate). TODO(verify) */
+export const MUSIC_BOX_PENTATONIC_MUSE: readonly number[] = [
+  60, 62, 64, 67, 69, // Group 4: C4 D4 E4 G4 A4
+  72, 74, 76, 79, 81, // Group 5: C5 D5 E5 G5 A5
+  84, 86, 88, 91, 93, // Group 6: C6 D6 E6 G6 A6
+];
+
+export const MUSE_MAX_MIDI_A6 = 93; // A6 (TODO(verify))
+export const MUSE_MAX_MIDI_C6 = SAMPLE_MAX_MIDI; // C6 = 84 (TODO(verify))
+
+/** Configurable 3-segment octave mapping for Muse Mode M (level height trisected into groups 4, 5, 6). TODO(verify) */
+export const MUSE_OCTAVE_SEGMENTS: readonly [number, number, number] = [4, 5, 6];
+
+/** Mode A 3-segment bands (M3.4f comparison mode). TODO(verify) */
+export const MUSIC_BOX_BANDS: readonly (readonly number[])[] = [
+  [60, 62, 64, 67, 69], // Seg 1: C4–A4
+  [72, 74, 76, 79, 81], // Seg 2: C5–A5
+  [76, 79, 81, 84],     // Seg 3: E5–C6
+];
+
+/** Mode C octave lookup by segment for the 5 pentatonic degrees [C, D, E, G, A] strictly within C4–C6. TODO(verify) */
+const MODE_C_BANDS: readonly (readonly number[])[] = [
+  [60, 62, 64, 67, 69],
+  [72, 74, 76, 79, 81],
+  [84, 74, 76, 79, 81],
+];
+
+const PENTATONIC_SOLFEGE: readonly SolfegeName[] = ["do", "re", "mi", "sol", "la"];
+const PENTATONIC_DEGREE_NAMES: readonly string[] = ["C", "D", "E", "G", "A"];
+
+/**
+ * Muse color palette (DEV_SPEC M3.4g Chunk 33 #1, TODO(verify)):
+ * 0 C = 天蓝 (Sky Blue), 1 D = 薄荷绿 (Mint Green), 2 E = 暖黄 (Warm Yellow),
+ * 3 G = 橙 (Orange), 4 A = 粉 (Pink).
+ */
+export interface MuseDegreeVisual {
+  readonly degree: number; // 0..4
+  readonly noteLetter: string;
+  readonly solfege: SolfegeName;
+  readonly colorName: string;
+  readonly rgb: readonly [number, number, number];
+  readonly hex: string;
+}
+
+export const MUSE_DEGREE_COLORS: readonly MuseDegreeVisual[] = [
+  { degree: 0, noteLetter: "C", solfege: "do",  colorName: "天蓝",   rgb: [94, 184, 248],  hex: "#5eb8f8" },
+  { degree: 1, noteLetter: "D", solfege: "re",  colorName: "薄荷绿", rgb: [96, 214, 168],  hex: "#60d6a8" },
+  { degree: 2, noteLetter: "E", solfege: "mi",  colorName: "暖黄",   rgb: [248, 212, 92],  hex: "#f8d45c" },
+  { degree: 3, noteLetter: "G", solfege: "sol", colorName: "橙",     rgb: [248, 152, 74],  hex: "#f8984a" },
+  { degree: 4, noteLetter: "A", solfege: "la",  colorName: "粉",     rgb: [244, 130, 178], hex: "#f482b2" },
+];
+
+/** 403 Tempo & snap grid constants (BPM 116; 32nd ≈ 65 ms, 16th ≈ 129 ms, 8th ≈ 259 ms). TODO(verify) */
+export const MUSIC_BOX_BPM = 116;
+export const MUSIC_BOX_BEAT_SEC = 60 / MUSIC_BOX_BPM;
+export const MUSIC_BOX_EIGHTH_SEC = MUSIC_BOX_BEAT_SEC / 2;
+export const MUSIC_BOX_16TH_SEC = MUSIC_BOX_BEAT_SEC / 4;
+export const MUSIC_BOX_32ND_SEC = MUSIC_BOX_BEAT_SEC / 8;
+
+/** On-beat reward tolerance (<= 40 ms to nearest 16th grid point -> +3 dB + upper pentatonic 3rd at -6 dB). TODO(verify) */
+export const MUSIC_BOX_ON_BEAT_TOLERANCE_SEC = 0.04;
+export const MUSIC_BOX_THIRD_DB = -6;
+
+/** Vanishing cloud short-note envelope & level (live: ~120 ms -6 dB; end-of-run song: 180 ms -3 dB + reverb + click). TODO(verify) */
+export const MUSIC_BOX_VANISH_DURATION_SEC = 0.12;
+export const MUSIC_BOX_VANISH_FADE_SEC = 0.04;
+export const MUSIC_BOX_VANISH_ONBEAT_FADE_SEC = 0.07;
+export const MUSIC_BOX_VANISH_DB = -6;
+export const MUSIC_BOX_SONG_VANISH_DURATION_SEC = 0.18;
+export const MUSIC_BOX_SONG_VANISH_FADE_SEC = 0.06;
+export const MUSIC_BOX_SONG_VANISH_DB = -3;
+
+/** Spring cloud ascending pentatonic arpeggio (4 notes, 70 ms stagger, follows spring jump height ~104). TODO(verify) */
+export const MUSIC_BOX_SPRING_ARP_COUNT = 4;
+export const MUSIC_BOX_SPRING_STAGGER_SEC = 0.07;
+export const MUSIC_BOX_SPRING_JUMP_HEIGHT = 104;
+
+/** Same-cloud repeat anti-noise attenuation (-3 dB per repeat, floor -12 dB). TODO(verify) */
+export const MUSIC_BOX_REPEAT_STEP_DB = -3;
+export const MUSIC_BOX_REPEAT_MIN_DB = -12;
+
+/** Muse ambient floor, per-layer root pluck, echo & BGM levels (403 only). TODO(verify) */
+export const MUSIC_BOX_BGM_BASE_VOL = 0.55;
+export const MUSIC_BOX_BGM_ATTEN_DB = -12;
+export const MUSIC_BOX_DRONE_MIDIS: readonly number[] = [48]; // C3 tonic drone (Muse Chunk 33 #5)
+export const MUSIC_BOX_DRONE_DB = -18;
+export const MUSIC_BOX_LAYER_ROOT_MIDI = 48; // C3 pluck on each new highest cloud row
+export const MUSIC_BOX_LAYER_ROOT_DB = -15;
+export const MUSIC_BOX_LAYER_ROOT_DURATION_SEC = 0.22;
+export const MUSIC_BOX_DELAY_SEC = MUSIC_BOX_BEAT_SEC * 0.75; // dotted eighth at 116 BPM ≈ 0.388 s
+export const MUSIC_BOX_DELAY_FEEDBACK = 0.25;
+export const MUSIC_BOX_DELAY_WET_DB = -12;
+
+export type MusicBoxPitchMode = "M" | "A" | "B" | "C";
+export type MusicBoxOctaveCap = "A6" | "C6";
+export type MusicBoxSnapMode = "off" | "32nd" | "16th";
+export type MusicBoxBgmMode = "original" | "-12db" | "mute";
+export type MusicBoxIvBassMode = "F" | "A";
+export type MusicBoxCloudKind = "normal" | "vanish" | "spring";
+
+export interface MusicBoxSettings {
+  pitchMode: MusicBoxPitchMode;
+  octaveCap: MusicBoxOctaveCap;
+  snapMode: MusicBoxSnapMode;
+  bgmMode: MusicBoxBgmMode;
+  droneEnabled: boolean;
+  echoEnabled: boolean;
+  ivBassMode: MusicBoxIvBassMode;
+}
+
+/** Muse-aligned default switches for Level 403 (DEV_SPEC M3.4g Chunks 33–34). TODO(verify) */
+export function createDefaultMusicBoxSettings(): MusicBoxSettings {
+  return {
+    pitchMode: "M",
+    octaveCap: "A6",
+    snapMode: "16th",
+    bgmMode: "mute",
+    droneEnabled: true,
+    echoEnabled: true,
+    ivBassMode: "F",
+  };
+}
+
+export function maxMidiForCap(cap: MusicBoxOctaveCap): number {
+  return cap === "C6" ? MUSE_MAX_MIDI_C6 : MUSE_MAX_MIDI_A6;
+}
+
+export function pentatonicPoolForCap(cap: MusicBoxOctaveCap, profile?: LevelMusicProfile): readonly number[] {
+  if (profile) return cap === "C6" ? profile.scalePoolC6 : profile.scalePoolA6;
+  return cap === "C6" ? MUSIC_BOX_PENTATONIC : MUSIC_BOX_PENTATONIC_MUSE;
+}
+
+export function isPentatonicPc(midi: number): boolean {
+  const pc = ((Math.round(midi) % 12) + 12) % 12;
+  return PENTATONIC_PCS.includes(pc);
+}
+
+export function isPentatonicInRange(midi: number, maxMidi = SAMPLE_MAX_MIDI): boolean {
+  return midi >= SAMPLE_MIN_MIDI && midi <= maxMidi && isPentatonicPc(midi);
+}
+
+export function resolveMusicBoxProgress(y: number, startY: number, goalY: number): number {
+  const span = Math.max(1, startY - goalY);
+  return Math.max(0, Math.min(1, (startY - y) / span));
+}
+
+export function resolveMusicBoxSegment(progress: number): 0 | 1 | 2 {
+  if (progress < 1 / 3) return 0;
+  if (progress < 2 / 3) return 1;
+  return 2;
+}
+
+/** Deterministic integer hash mapping cloud row index to pentatonic degree 0..4 (C, D, E, G, A). */
+export function hashRowToPentatonicDegree(rowIndex: number): number {
+  let h = (rowIndex + 1) * 2654435761;
+  h = ((h >>> 16) ^ h) * 0x45d9f3b;
+  h = (h >>> 16) ^ h;
+  return ((h % 5) + 5) % 5;
+}
+
+/**
+ * Assigns a fixed pentatonic degree 0..4 (C, D, E, G, A) to every landable cloud in 403
+ * (normal=0, vanish=1, spring=3) sorted bottom-to-top then left-to-right, guaranteeing
+ * adjacent clouds never share the same color/degree (DEV_SPEC M3.4g Chunk 33 #1).
+ */
+export function assignMuseCloudDegrees(rows: readonly (readonly number[])[]): Map<number, number> {
+  const clouds: { rowIndex: number; x: number; y: number }[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const type = rows[i][2];
+    if (type === 0 || type === 1 || type === 3) {
+      clouds.push({ rowIndex: i, x: rows[i][0], y: rows[i][1] });
+    }
+  }
+  clouds.sort((a, b) => b.y - a.y || a.x - b.x || a.rowIndex - b.rowIndex);
+  const map = new Map<number, number>();
+  let prevDeg = -1;
+  for (const c of clouds) {
+    let deg = hashRowToPentatonicDegree(c.rowIndex);
+    if (deg === prevDeg) deg = (deg + 1) % 5;
+    map.set(c.rowIndex, deg);
+    prevDeg = deg;
+  }
+  return map;
+}
+
+/** Returns the Muse color metadata for a pentatonic MIDI note or degree (0..4). */
+export function museColorForDegree(degree: number): MuseDegreeVisual {
+  return MUSE_DEGREE_COLORS[((degree % 5) + 5) % 5];
+}
+
+export function pentatonicDegreeForMidi(midi: number): number {
+  const pc = ((Math.round(midi) % 12) + 12) % 12;
+  const idx = PENTATONIC_PCS.indexOf(pc);
+  return idx >= 0 ? idx : 0;
+}
+
+export function museColorForMidi(midi: number, profile?: LevelMusicProfile): MuseDegreeVisual {
+  const deg = profile ? degreeForMidiInProfile(midi, profile) : pentatonicDegreeForMidi(midi);
+  return museColorForDegree(deg);
+}
+
+export function museMidiForDegreeAndOctave(degree: number, octave: number, cap: MusicBoxOctaveCap = "A6"): number {
+  const deg = ((degree % 5) + 5) % 5;
+  let midi = (octave + 1) * 12 + PENTATONIC_PCS[deg];
+  const maxMidi = maxMidiForCap(cap);
+  while (midi > maxMidi) midi -= 12;
+  while (midi < SAMPLE_MIN_MIDI) midi += 12;
+  return midi;
+}
+
+/**
+ * M3.5d Chunk 52 #4 (Hark 补, TODO(verify)): Key- and chord-aware harmony note strictly within the stage's pentatonic scale:
+ * 1) Picks the lowest pitch > midi in the stage pentatonic pool (<= cap) belonging to chordName's triad.
+ * 2) If none exists, picks the 2nd scale tone above midi (wrapping down an octave within the pool if above cap).
+ * Never emits any pitch outside profile.scalePcs.
+ */
+export function resolveProfileHarmony(
+  midi: number,
+  profile: LevelMusicProfile,
+  chordName?: SongChordName,
+  cap: MusicBoxOctaveCap = "A6",
+): number {
+  const pool = pentatonicPoolForCap(cap, profile);
+  const chord = CHORD_VOICINGS[chordName ?? profile.chords[0]];
+  for (let i = 0; i < pool.length; i++) {
+    const candidate = pool[i];
+    if (candidate > midi && chord.pcs.includes(((candidate % 12) + 12) % 12)) {
+      return candidate;
+    }
+  }
+  // Fallback: 2nd scale tone above midi inside the stage's pentatonic pool
+  let idx = pool.findIndex(m => m >= midi);
+  if (idx < 0) idx = pool.length - 1;
+  if (idx + 2 < pool.length) return pool[idx + 2];
+  // Near top of range (e.g. G6 / A6): pick highest lower chord tone in pool, or 2nd degree an octave down
+  for (let i = pool.length - 1; i >= 0; i--) {
+    const candidate = pool[i];
+    if (candidate < midi && chord.pcs.includes(((candidate % 12) + 12) % 12)) {
+      return candidate;
+    }
+  }
+  return pool[Math.max(0, idx - 3)];
+}
+
+/**
+ * Resolves the upper-third harmony note strictly within C major pentatonic (never F=5 or B=11):
+ * C -> E (+4), D -> G (+5, replaces F), E -> G (+3), G -> C' (+5, replaces B), A -> C' (+3).
+ * When a stage profile is provided (M3.5d Chunk 52), delegates to resolveProfileHarmony().
+ */
+export function resolvePentatonicThird(
+  midi: number,
+  cap: MusicBoxOctaveCap = "A6",
+  profile?: LevelMusicProfile,
+  chordName?: SongChordName,
+): number {
+  if (profile) return resolveProfileHarmony(midi, profile, chordName, cap);
+  const pc = ((Math.round(midi) % 12) + 12) % 12;
+  const delta = pc === 0 ? 4 : pc === 2 ? 5 : pc === 4 ? 3 : pc === 7 ? 5 : pc === 9 ? 3 : 4;
+  let third = midi + delta;
+  const maxMidi = maxMidiForCap(cap);
+  while (third > maxMidi) third -= 12;
+  while (third < SAMPLE_MIN_MIDI) third += 12;
+  return third;
+}
+
+/** Resolves the base pentatonic MIDI note for pitch mode M / A / B / C (using stage profile when provided). */
+export function resolveMusicBoxPitch(params: {
+  readonly mode: MusicBoxPitchMode;
+  readonly x: number;
+  readonly y: number;
+  readonly rowIndex: number;
+  readonly startY: number;
+  readonly goalY: number;
+  readonly viewWidth?: number;
+  readonly octaveCap?: MusicBoxOctaveCap;
+  readonly fixedDegree?: number;
+  readonly profile?: LevelMusicProfile;
+}): number {
+  const viewWidth = params.viewWidth ?? 128;
+  const cap = params.octaveCap ?? "A6";
+  const profile = params.profile ?? getLevelMusicProfile(401);
+  const progress = resolveMusicBoxProgress(params.y, params.startY, params.goalY);
+  const seg = resolveMusicBoxSegment(progress);
+
+  if (params.mode === "M") {
+    const deg = ((params.fixedDegree !== undefined ? params.fixedDegree : hashRowToPentatonicDegree(params.rowIndex)) % 5 + 5) % 5;
+    let midi = profile.layerMidis[seg][deg];
+    const maxMidi = maxMidiForCap(cap);
+    while (midi > maxMidi) midi -= 12;
+    while (midi < SAMPLE_MIN_MIDI) midi += 12;
+    return midi;
+  }
+
+  if (params.mode === "B") {
+    const pool = profile.scalePoolC6;
+    const idx = Math.min(pool.length - 1, Math.floor(progress * pool.length));
+    return pool[idx];
+  }
+
+  if (params.mode === "C") {
+    const deg = hashRowToPentatonicDegree(params.rowIndex);
+    let midi = profile.layerMidis[seg][deg];
+    while (midi > SAMPLE_MAX_MIDI) midi -= 12;
+    while (midi < SAMPLE_MIN_MIDI) midi += 12;
+    return midi;
+  }
+
+  // Mode A: 3 height segments, horizontal position left-to-right picks within the segment band.
+  const rawBand = params.profile
+    ? [...profile.layerMidis[seg]].map(m => (m > SAMPLE_MAX_MIDI ? m - 12 : m)).sort((a, b) => a - b)
+    : MUSIC_BOX_BANDS[seg];
+  const xNorm = Math.max(0, Math.min(1, params.x / Math.max(1, viewWidth)));
+  const bin = Math.min(rawBand.length - 1, Math.floor(xNorm * rawBand.length));
+  return rawBand[bin];
+}
+
+export function musicBoxSolfege(midi: number): SolfegeName {
+  const pc = ((Math.round(midi) % 12) + 12) % 12;
+  switch (pc) {
+    case 0: return "do";
+    case 2: return "re";
+    case 4: return "mi";
+    case 7: return "sol";
+    case 9: return "la";
+    default: return "do";
+  }
+}
+
+/** Debug Mode C cloud color (hashed pentatonic degree + octave brightness). */
+export function colorForMusicBoxRow(rowIndex: number, y: number, startY: number, goalY: number): NoteVisualColor {
+  const progress = resolveMusicBoxProgress(y, startY, goalY);
+  const seg = resolveMusicBoxSegment(progress);
+  const deg = hashRowToPentatonicDegree(rowIndex);
+  const midi = MODE_C_BANDS[seg][deg];
+  return colorForSongNote(PENTATONIC_SOLFEGE[deg], midi);
+}
+
+/**
+ * Resolves the anti-noise repeat pitch & attenuation when landing repeatedly on the same cloud:
+ * - streak 0 (first hit): root, 0 dB
+ * - streak >= 1: -3 dB per repeat down to -12 dB; alternates root and upper fifth (locked to C pentatonic <= cap).
+ */
+export function resolveMusicBoxRepeat(
+  baseMidi: number,
+  repeatStreak: number,
+  cap: MusicBoxOctaveCap = "C6",
+  profile?: LevelMusicProfile,
+): { readonly midi: number; readonly dbDelta: number } {
+  if (repeatStreak <= 0) return { midi: baseMidi, dbDelta: 0 };
+  const dbDelta = Math.max(MUSIC_BOX_REPEAT_MIN_DB, MUSIC_BOX_REPEAT_STEP_DB * repeatStreak);
+  if (repeatStreak % 2 === 0) return { midi: baseMidi, dbDelta };
+
+  const maxMidi = maxMidiForCap(cap);
+  const pool = pentatonicPoolForCap(cap, profile);
+  const exactFifth = baseMidi + 7;
+  const fifthInScale = profile
+    ? isInProfileScale(exactFifth, profile, maxMidi)
+    : isPentatonicInRange(exactFifth, maxMidi);
+  if (fifthInScale) return { midi: exactFifth, dbDelta };
+  const idx = pool.indexOf(baseMidi);
+  if (idx >= 0 && idx + 3 < pool.length) {
+    return { midi: pool[idx + 3], dbDelta };
+  }
+  const lowerIdx = Math.max(0, (idx >= 0 ? idx : 0) - 2);
+  return { midi: pool[lowerIdx], dbDelta };
+}
+
+/**
+ * Resolves up to 4 ascending pentatonic notes starting at baseMidi, capped by octaveCap (A6 or C6).
+ * When apexOctave is provided (spring jump bounce height), ensures the last note lands in apexOctave
+ * whenever the bounce reaches a higher octave layer (DEV_SPEC M3.4g Chunk 33 #7).
+ */
+export function resolveSpringArpeggio(
+  baseMidi: number,
+  cap: MusicBoxOctaveCap = "C6",
+  apexOctave?: number,
+  profile?: LevelMusicProfile,
+): readonly number[] {
+  const pool = pentatonicPoolForCap(cap, profile);
+  let startIdx = pool.indexOf(baseMidi);
+  if (startIdx < 0) {
+    startIdx = 0;
+    let best = Infinity;
+    for (let i = 0; i < pool.length; i++) {
+      const dist = Math.abs(pool[i] - baseMidi);
+      if (dist < best) {
+        best = dist;
+        startIdx = i;
+      }
+    }
+  }
+
+  let endIdx = Math.min(pool.length - 1, startIdx + MUSIC_BOX_SPRING_ARP_COUNT - 1);
+  if (apexOctave !== undefined) {
+    const maxMidi = maxMidiForCap(cap);
+    const apexMinMidi = Math.min(maxMidi, (apexOctave + 1) * 12);
+    const apexFirstIdx = pool.findIndex(m => m >= apexMinMidi);
+    if (apexFirstIdx > endIdx) {
+      endIdx = apexFirstIdx;
+    }
+  }
+
+  const span = endIdx - startIdx;
+  if (span < MUSIC_BOX_SPRING_ARP_COUNT - 1) {
+    return pool.slice(startIdx, endIdx + 1);
+  }
+  const out: number[] = [];
+  for (let k = 0; k < MUSIC_BOX_SPRING_ARP_COUNT; k++) {
+    const idx = k === MUSIC_BOX_SPRING_ARP_COUNT - 1
+      ? endIdx
+      : startIdx + Math.round((k * span) / (MUSIC_BOX_SPRING_ARP_COUNT - 1));
+    if (out.length === 0 || pool[idx] > out[out.length - 1]) {
+      out.push(pool[idx]);
+    }
+  }
+  return out;
+}
+
+/** Computes WebAudio trigger time for the snap switch (off = 0 ms latency; 32nd/16th <= grid length at stage BPM). */
+export function computeMusicBoxSnap(
+  nowSec: number,
+  anchorSec: number,
+  snapMode: MusicBoxSnapMode,
+  bpm = MUSIC_BOX_BPM,
+): { readonly whenSec: number; readonly delaySec: number; readonly gridSec: number } {
+  if (snapMode === "off") return { whenSec: nowSec, delaySec: 0, gridSec: 0 };
+  const beatSec = 60 / bpm;
+  const gridSec = snapMode === "32nd" ? beatSec / 8 : beatSec / 4;
+  const steps = Math.ceil((nowSec - anchorSec - 1e-9) / gridSec);
+  const whenSec = Math.max(nowSec, anchorSec + Math.max(0, steps) * gridSec);
+  return { whenSec, delaySec: Math.max(0, whenSec - nowSec), gridSec };
+}
+
+/** Checks whether landing time nowSec is within <= 40 ms of the nearest 16th-note grid point at stage BPM. */
+export function isMusicBoxOnBeat(nowSec: number, anchorSec: number, bpm = MUSIC_BOX_BPM): boolean {
+  const sixteenthSec = 60 / bpm / 4;
+  const nearestStep = Math.round((nowSec - anchorSec) / sixteenthSec);
+  const nearestGrid = anchorSec + nearestStep * sixteenthSec;
+  return Math.abs(nowSec - nearestGrid) <= MUSIC_BOX_ON_BEAT_TOLERANCE_SEC + 1e-9;
+}
+
+export interface MusicBoxRecordedNote {
+  readonly midi: number;
+  readonly noteName: string;
+  readonly octave: number;
+  readonly cloudKind: MusicBoxCloudKind;
+  readonly landTimeSec: number;
+  readonly startTimeSec: number;
+  readonly delayMs: number;
+  readonly heightUnits: number;
+  readonly short: boolean;
+  readonly onBeat?: boolean;
+  /** Optional pre-quantized duration in eighth-note slots (1..4; used by customBgm v2 deserialization). TODO(verify) */
+  readonly durationSlots?: MusicBoxDurationSlots;
+}
+
+export type MusicBoxDurationSlots = 1 | 2 | 3 | 4;
+export const MUSIC_BOX_MIN_DURATION_SLOTS = 1; // eighth note (TODO(verify))
+export const MUSIC_BOX_MAX_DURATION_SLOTS = 4; // half note (TODO(verify))
+export const MUSIC_BOX_LAST_NOTE_SLOTS: MusicBoxDurationSlots = 2; // quarter note for final note (Hark 补, TODO(verify))
+
+export function clampMusicBoxDurationSlots(raw: number): MusicBoxDurationSlots {
+  const n = Math.max(MUSIC_BOX_MIN_DURATION_SLOTS, Math.min(MUSIC_BOX_MAX_DURATION_SLOTS, Math.round(raw)));
+  return (n === 1 || n === 2 || n === 3 || n === 4 ? n : 1) as MusicBoxDurationSlots;
+}
+
+/**
+ * Quantizes real inter-landing intervals into 1..4 eighth-note slots using stage BPM (DEV_SPEC M3.5d Chunk 54).
+ * Final note defaults to 2 eighths (quarter note). Notes with explicit durationSlots keep their saved value.
+ * Hark 补, TODO(verify).
+ */
+export function quantizeLandingDurations(
+  recorded: readonly MusicBoxRecordedNote[],
+  eighthSec: number,
+): readonly MusicBoxDurationSlots[] {
+  const out: MusicBoxDurationSlots[] = [];
+  for (let i = 0; i < recorded.length; i++) {
+    const rec = recorded[i];
+    if (rec.durationSlots !== undefined) {
+      out.push(clampMusicBoxDurationSlots(rec.durationSlots));
+      continue;
+    }
+    if (i === recorded.length - 1) {
+      out.push(MUSIC_BOX_LAST_NOTE_SLOTS);
+      continue;
+    }
+    const dtSec = Math.max(0, recorded[i + 1].landTimeSec - rec.landTimeSec);
+    const rawSlots = eighthSec > 0 ? Math.round(dtSec / eighthSec) : 1;
+    out.push(clampMusicBoxDurationSlots(rawSlots));
+  }
+  return out;
+}
+
+export function describeMusicBoxPitch(midi: number): { readonly noteName: string; readonly octave: number } {
+  const full = midiToName(midi);
+  const match = /^([A-G][#b]?)(-?\d+)$/.exec(full);
+  return {
+    noteName: full,
+    octave: match ? Number(match[2]) : 4,
+  };
+}
+
+/** End-of-run composition constants (DEV_SPEC M3.4g Chunk 34). All design proposals: TODO(verify). */
+export const MUSIC_BOX_SONG_SLOTS_PER_BAR = 8; // 8 eighth notes = 4 beats per bar
+export const MUSIC_BOX_SONG_MAX_NOTES = 104;   // Max 104 notes per pass (TODO(verify))
+export const MUSIC_BOX_SONG_MAX_BARS_PER_PASS = 32; // Max 32 bars (256 eighth slots) per pass (M3.5d Chunk 54, TODO(verify))
+export const MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS = MUSIC_BOX_SONG_MAX_BARS_PER_PASS * MUSIC_BOX_SONG_SLOTS_PER_BAR;
+export const MUSIC_BOX_SONG_MAX_SEC = 60;      // Hard scheduling ceiling for legacy 116-BPM test (TODO(verify))
+export const MUSIC_BOX_SONG_PASS_GAP_SLOTS = 2; // 1 beat rest between pass 1 and pass 2 (TODO(verify))
+export const MUSIC_BOX_SONG_PAD_DB = -18;       // Per-bar open-fifth low-octave sustained pad (TODO(verify))
+export const MUSIC_BOX_SONG_CHORDS = ["C", "Am", "F", "G"] as const;
+export const MUSIC_BOX_ENDING_CHORD: readonly number[] = [60, 64, 67, 72]; // C4 E4 G4 C5
+export const MUSIC_BOX_ENDING_ARP_STAGGER_SEC = 0.08;   // 80 ms per note for ending tonic arpeggio (Hark 补, TODO(verify))
+export const MUSIC_BOX_ENDING_TAIL_SLOTS = 8;   // 4 beats for arpeggio fade + 2-3 dotted-8th echoes (TODO(verify))
+export const MUSIC_BOX_ENDING_FADE_DURATION_SEC = 1.6; // TODO(verify)
+export const MUSIC_BOX_ENDING_FADE_TAIL_SEC = 0.9;     // TODO(verify)
+export const MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK = 0.42; // ~2-3 audible dotted-8th decays (TODO(verify))
+export const MUSIC_BOX_SONG_ENDING_DELAY_WET_DB = -9;     // TODO(verify)
+export const MUSIC_BOX_LIVE_MASTER_DB = -3.5;             // Live play master headroom (TODO(verify))
+export const MUSIC_BOX_SONG_MASTER_DB = -6.0;             // End-of-run peak loudness target matching BGM (~-16 LUFS, TODO(verify))
+
+type LegacySongChordName = typeof MUSIC_BOX_SONG_CHORDS[number];
+
+const MUSIC_BOX_BASS_VOICING: Readonly<Record<LegacySongChordName, {
+  readonly root: number;
+  readonly fifth: number;
+}>> = {
+  C:  { root: 48, fifth: 55 }, // C3, G3 (low octave)
+  Am: { root: 57, fifth: 52 }, // A3, E3 (low octave)
+  F:  { root: 53, fifth: 48 }, // F3, C3 (low octave, Muse IV bass default)
+  G:  { root: 55, fifth: 50 }, // G3, D3 (low octave)
+};
+
+const MUSIC_BOX_BASS_VOICING_IV_A: Readonly<Record<LegacySongChordName, {
+  readonly root: number;
+  readonly fifth: number;
+}>> = {
+  C:  { root: 48, fifth: 55 }, // C3, G3
+  Am: { root: 57, fifth: 52 }, // A3, E3
+  F:  { root: 57, fifth: 52 }, // A3, E3 (all-pentatonic IV bass debug toggle)
+  G:  { root: 55, fifth: 50 }, // G3, D3
+};
+
+/**
+ * Per-bar low-octave open-fifth sustained pad voicings (strictly C D E G A pentatonic, < 60).
+ * Spec Chunk 34 #4: F bar uses A-E (pentatonic only — never F or B). TODO(verify)
+ */
+export const MUSIC_BOX_PAD_VOICING: Readonly<Record<LegacySongChordName, readonly [number, number]>> = {
+  C:  [48, 55], // C3, G3
+  Am: [45, 52], // A2, E3
+  F:  [45, 52], // A2, E3 (pentatonic only!)
+  G:  [43, 50], // G2, D3
+};
+
+export interface MusicBoxSongBarItem {
+  readonly index: number;
+  readonly midi: number;
+  readonly noteName: string;
+  readonly octave: number;
+  readonly color: string;
+  readonly cloudKind: MusicBoxCloudKind;
+  readonly short: boolean;
+  readonly onBeat: boolean;
+  readonly heightUnits: number;
+  /** Cumulative eighth-note slot offset within a single pass (0..totalMelodySlots-1). */
+  readonly slotOffset: number;
+  /** Quantized duration in eighth-note slots (1..4). TODO(verify) */
+  readonly durationSlots: MusicBoxDurationSlots;
+  /** Quantized duration in seconds (durationSlots * eighthSec). */
+  readonly durationSec: number;
+  readonly timeSec: number;
+  readonly pass2TimeSec: number;
+}
+
+export interface BuildMusicBoxSongOptions {
+  readonly ivBassMode?: MusicBoxIvBassMode;
+  readonly octaveCap?: MusicBoxOctaveCap;
+  readonly levelId?: number;
+  readonly profile?: LevelMusicProfile;
+}
+
+export interface BuiltMusicBoxSong extends BuiltReplay {
+  readonly bpm: number;
+  readonly eighthSec: number;
+  readonly barChords: readonly SongChordName[];
+  readonly padEvents: readonly ReplayPadEvent[];
+  readonly pass1Notes: readonly MusicBoxSongBarItem[];
+  readonly passCount: number;
+  readonly introDurationSec: number;
+  readonly introNoteCount: number;
+  readonly totalMelodySlots: number;
+  readonly pass1DurationSec: number;
+  readonly passGapSec: number;
+  readonly pass2StartSec: number;
+  readonly ivBassMode: MusicBoxIvBassMode;
+  readonly masterDb: number;
+  readonly endingChord: readonly number[];
+  readonly endingTimeSec: number;
+  readonly truncated: boolean;
+  readonly sourceNoteCount: number;
+  readonly melodyNoteCount: number;
+}
+
+export function buildMusicBoxSong(
+  recorded: readonly MusicBoxRecordedNote[],
+  options: BuildMusicBoxSongOptions = {},
+): BuiltMusicBoxSong {
+  const profile = options.profile ?? getLevelMusicProfile(options.levelId);
+  const ivBassMode: MusicBoxIvBassMode = options.ivBassMode ?? "F";
+  const octaveCap: MusicBoxOctaveCap = options.octaveCap ?? "A6";
+  const eighthSec = profile.eighthSec;
+  const sourceNoteCount = recorded.length;
+  const truncated = sourceNoteCount > MUSIC_BOX_SONG_MAX_NOTES;
+  const slice = truncated ? recorded.slice(sourceNoteCount - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
+  // M3.5e Chunk 56: uniform 1 eighth note per melody note at each stage's BPM (reverts Chunk 54 variable intervals). TODO(verify)
+  const totalMelodySlots = slice.length;
+
+  const passCount = slice.length > 0 ? 2 : 0;
+  // M3.5d Chunk 53: Bar 1 fixed 4-quarter-note intro motif (Pass 1 only; Pass 2 skips intro). TODO(verify)
+  const introDurationSec = slice.length > 0 ? MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec : 0;
+  const introNoteCount = slice.length > 0 ? profile.introMotif.length : 0;
+  const pass1DurationSec = totalMelodySlots * eighthSec;
+  const passGapSec = slice.length > 0 ? MUSIC_BOX_SONG_PASS_GAP_SLOTS * eighthSec : 0;
+  const pass2StartSec = introDurationSec + pass1DurationSec + passGapSec;
+  const barCount = totalMelodySlots > 0 ? Math.ceil(totalMelodySlots / MUSIC_BOX_SONG_SLOTS_PER_BAR) : 0;
+
+  const notes: ReplayNote[] = [];
+  const bassEvents: ReplayBassEvent[] = [];
+  const padEvents: ReplayPadEvent[] = [];
+  const barChords: SongChordName[] = [];
+  const pass1Notes: MusicBoxSongBarItem[] = [];
+
+  // Emit Bar-1 fixed intro motif (4 quarter notes = 2 eighths each) paired with chord[0] bass & sustained pad.
+  // Plays strictly once before Pass 1; player melody begins at Bar 2 with chord progression restarted from chord[0].
+  if (slice.length > 0) {
+    const introChord: SongChordName = profile.chords[0];
+    const introVoicing = CHORD_VOICINGS[introChord];
+    const introBassRoot = introChord === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : introVoicing.bassRoot;
+    const introBassFifth = introChord === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : introVoicing.bassFifth;
+    bassEvents.push(
+      {
+        timeSec: 0,
+        midi: introBassRoot,
+        db: ACCOMP_ROOT_DB,
+        role: "root",
+        chord: introChord,
+        pass: 1,
+      },
+      {
+        timeSec: 4 * eighthSec,
+        midi: introBassFifth,
+        db: ACCOMP_ARP_DB,
+        role: "fifth",
+        chord: introChord,
+        pass: 1,
+      },
+    );
+    padEvents.push({
+      timeSec: 0,
+      durationSec: introDurationSec,
+      midis: introVoicing.padMidis,
+      db: MUSIC_BOX_SONG_PAD_DB,
+      chord: introChord,
+      pass: 1,
+    });
+    const quarterSec = 2 * eighthSec;
+    for (let k = 0; k < profile.introMotif.length; k++) {
+      const introMidi = profile.introMotif[k];
+      notes.push({
+        timeSec: k * quarterSec,
+        durationSec: quarterSec,
+        midi: introMidi,
+        db: k === 0 ? ACCENT_DB : 0, // beat-1 accent +3 dB, TODO(verify)
+        reverb: true,
+        label: profileSolfegeForMidi(introMidi, profile),
+        color: museColorForMidi(introMidi, profile).hex,
+        hit: true,
+        harmony: null,
+        pass: 1,
+      });
+    }
+  }
+
+  for (let pass = 1; pass <= passCount; pass++) {
+    const passNum = pass as 1 | 2;
+    const passOffsetSec = pass === 1 ? introDurationSec : pass2StartSec;
+    const passEndSec = passOffsetSec + pass1DurationSec;
+
+    // M3.5d Chunk 54 #2: Harmony, bass, and sustained pads change strictly by bar time (every 8 eighth slots).
+    for (let b = 0; b < barCount; b++) {
+      const barStartSlot = b * MUSIC_BOX_SONG_SLOTS_PER_BAR;
+      const barTimeSec = passOffsetSec + barStartSlot * eighthSec;
+      const chordName: SongChordName = profile.chords[b % profile.chords.length];
+      const voicing = CHORD_VOICINGS[chordName];
+      const bassRoot = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : voicing.bassRoot;
+      const bassFifth = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : voicing.bassFifth;
+      if (pass === 1) barChords.push(chordName);
+      bassEvents.push({
+        timeSec: barTimeSec,
+        midi: bassRoot,
+        db: ACCOMP_ROOT_DB,
+        role: "root",
+        chord: chordName,
+        pass: passNum,
+      });
+      const remainingInPass = Math.max(eighthSec, passEndSec - barTimeSec);
+      const padDurationSec = Math.min(MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec, remainingInPass);
+      padEvents.push({
+        timeSec: barTimeSec,
+        durationSec: padDurationSec,
+        midis: voicing.padMidis,
+        db: MUSIC_BOX_SONG_PAD_DB,
+        chord: chordName,
+        pass: passNum,
+      });
+      if (barStartSlot + 4 < totalMelodySlots) {
+        bassEvents.push({
+          timeSec: passOffsetSec + (barStartSlot + 4) * eighthSec,
+          midi: bassFifth,
+          db: ACCOMP_ARP_DB,
+          role: "fifth",
+          chord: chordName,
+          pass: passNum,
+        });
+      }
+    }
+
+    for (let i = 0; i < slice.length; i++) {
+      const rec = slice[i];
+      const slotOffset = i;
+      const durationSlots: MusicBoxDurationSlots = 1;
+      const durationSec = eighthSec;
+      const barIndex = Math.floor(slotOffset / MUSIC_BOX_SONG_SLOTS_PER_BAR);
+      const slotInBar = slotOffset % MUSIC_BOX_SONG_SLOTS_PER_BAR;
+      const chordName: SongChordName = profile.chords[barIndex % profile.chords.length];
+      const timeSec = passOffsetSec + slotOffset * eighthSec;
+
+      const solfege = profileSolfegeForMidi(rec.midi, profile);
+      const color = museColorForMidi(rec.midi, profile).hex;
+      const isDownbeat = slotInBar === 0;
+      const db = isDownbeat ? ACCENT_DB : (rec.short ? MUSIC_BOX_SONG_VANISH_DB : 0);
+      // Pass 1: bar-downbeat notes get chord-in-scale harmony (-6 dB).
+      // Pass 2: every melody note gets chord-in-scale harmony (-6 dB, -9 dB on non-downbeat vanish).
+      const addThird = isDownbeat || pass === 2;
+      const thirdDb = (rec.short && !isDownbeat ? MUSIC_BOX_SONG_VANISH_DB : 0) + MUSIC_BOX_THIRD_DB;
+      const harmony = addThird
+        ? { midi: resolveProfileHarmony(rec.midi, profile, chordName, octaveCap), db: thirdDb }
+        : null;
+
+      notes.push({
+        timeSec,
+        durationSec,
+        midi: rec.midi,
+        db,
+        reverb: true,
+        label: solfege,
+        color,
+        hit: true,
+        short: rec.short,
+        shortDurationSec: rec.short ? MUSIC_BOX_SONG_VANISH_DURATION_SEC : undefined,
+        fadeOutSec: rec.short ? MUSIC_BOX_SONG_VANISH_FADE_SEC : undefined,
+        harmony,
+        pass: passNum,
+        sourceIndex: i,
+      });
+
+      if (pass === 1) {
+        pass1Notes.push({
+          index: i,
+          midi: rec.midi,
+          noteName: rec.noteName,
+          octave: rec.octave,
+          color,
+          cloudKind: rec.cloudKind,
+          short: rec.short,
+          onBeat: Boolean(rec.onBeat),
+          heightUnits: rec.heightUnits,
+          slotOffset,
+          durationSlots,
+          durationSec,
+          timeSec,
+          pass2TimeSec: pass2StartSec + slotOffset * eighthSec,
+        });
+      }
+    }
+  }
+
+  const endingTimeSec = passCount > 0 ? pass2StartSec + pass1DurationSec : 0;
+  // M3.5d Chunk 52 #6: Ending tonic arpeggio + DelayNode echo (401 C-E-G-C, 402 G-B-D-G, 403 A-C-E-A). TODO(verify)
+  for (let k = 0; k < profile.endingChord.length; k++) {
+    const endMidi = profile.endingChord[k];
+    const isTop = k === profile.endingChord.length - 1;
+    notes.push({
+      timeSec: endingTimeSec + k * MUSIC_BOX_ENDING_ARP_STAGGER_SEC,
+      durationSec: MUSIC_BOX_ENDING_TAIL_SLOTS * eighthSec,
+      midi: endMidi,
+      db: isTop ? 0 : -3,
+      reverb: true,
+      label: profileSolfegeForMidi(endMidi, profile),
+      color: museColorForMidi(endMidi, profile).hex,
+      hit: true,
+      short: true,
+      shortDurationSec: MUSIC_BOX_ENDING_FADE_DURATION_SEC,
+      fadeOutSec: MUSIC_BOX_ENDING_FADE_TAIL_SEC,
+      sendToDelay: true,
+    });
+  }
+
+  const totalSec = endingTimeSec + MUSIC_BOX_ENDING_TAIL_SLOTS * eighthSec;
+  const fadeInSec = truncated ? 1.0 : 0;
+
+  return {
+    notes,
+    bassEvents,
+    padEvents,
+    pass1Notes,
+    passCount,
+    introDurationSec,
+    introNoteCount,
+    totalMelodySlots,
+    pass1DurationSec,
+    passGapSec,
+    pass2StartSec,
+    ivBassMode,
+    masterDb: MUSIC_BOX_SONG_MASTER_DB,
+    totalSec,
+    fadeInSec,
+    title: "音乐盒成曲",
+    subtitle: truncated ? `末 ${slice.length}/${sourceNoteCount} 个音` : `共 ${slice.length} 个音`,
+    replayLabel: "重播这首",
+    bpm: profile.bpm,
+    eighthSec,
+    barChords,
+    endingChord: profile.endingChord,
+    endingTimeSec,
+    truncated,
+    sourceNoteCount,
+    melodyNoteCount: slice.length,
+  };
+}
+
+
+/** M3.5 Chunk 43: max serialized byte size for customBgm storage record (~2 KB). TODO(verify) */
+export const CUSTOM_BGM_MAX_BYTES = 2048;
+
+/**
+ * M3.5d Chunk 55: customBgm tuple v2 carries quantized durationSlots (1..4 eighths).
+ * Legacy v1 3-tuples (missing 4th field) remain fully supported and default to durationSlots = 1 (Hark 补, TODO(verify)).
+ */
+export type CustomBgmTupleV2 = readonly [number, 0 | 1 | 2, 0 | 1, MusicBoxDurationSlots];
+export type CustomBgmTuple = readonly [number, 0 | 1 | 2, 0 | 1] | CustomBgmTupleV2;
+
+export interface SerializedCustomBgm {
+  readonly levelId: number;
+  readonly savedAt: number;
+  readonly notes: readonly CustomBgmTupleV2[];
+}
+
+function encodeCloudKind(kind: MusicBoxCloudKind): 0 | 1 | 2 {
+  return kind === "vanish" ? 1 : kind === "spring" ? 2 : 0;
+}
+
+function decodeCloudKind(code: number): MusicBoxCloudKind {
+  return code === 1 ? "vanish" : code === 2 ? "spring" : "normal";
+}
+
+/**
+ * Serializes a run's recorded melody into a compact customBgm payload:
+ * keeps up to the last MUSIC_BOX_SONG_MAX_NOTES (104) notes and enforces JSON size <= CUSTOM_BGM_MAX_BYTES (2 KB).
+ * M3.5e Chunk 56: uniform 1-eighth rhythm (v2 duration slot saved as 1 and ignored on rebuild). TODO(verify)
+ */
+export function serializeCustomBgm(
+  recorded: readonly MusicBoxRecordedNote[],
+  levelId: number,
+  savedAt = Date.now(),
+  maxBytes = CUSTOM_BGM_MAX_BYTES,
+): SerializedCustomBgm {
+  const slice = recorded.length > MUSIC_BOX_SONG_MAX_NOTES
+    ? recorded.slice(recorded.length - MUSIC_BOX_SONG_MAX_NOTES)
+    : recorded;
+
+  const tuples: CustomBgmTupleV2[] = slice.map(rec => [
+    Math.round(rec.midi),
+    encodeCloudKind(rec.cloudKind),
+    rec.onBeat ? 1 : 0,
+    1,
+  ]);
+  while (tuples.length > 1 && JSON.stringify({ enabled: true, levelId, savedAt, notes: tuples }).length > maxBytes) {
+    tuples.shift();
+  }
+  return { levelId, savedAt, notes: tuples };
+}
+
+/**
+ * Reconstructs MusicBoxRecordedNote[] from a saved customBgm tuple array (v2 4-tuples or legacy v1 3-tuples).
+ * M3.5e Chunk 56: ignores any stored v2 duration field and always reconstructs as uniform 1 eighth at levelId's BPM;
+ * v1 3-tuples remain fully supported without error or clearing storage. TODO(verify)
+ */
+export function deserializeCustomBgmNotes(
+  tuples: readonly CustomBgmTuple[],
+  levelId?: number,
+): MusicBoxRecordedNote[] {
+  const profile = getLevelMusicProfile(levelId);
+  const out: MusicBoxRecordedNote[] = [];
+  for (let i = 0; i < tuples.length; i++) {
+    const entry = tuples[i];
+    if (!Array.isArray(entry) || typeof entry[0] !== "number" || !Number.isFinite(entry[0])) continue;
+    const midi = Math.round(entry[0]);
+    const cloudKind = decodeCloudKind(entry[1]);
+    const onBeat = entry[2] === 1;
+    const desc = describeMusicBoxPitch(midi);
+    const tSec = out.length * profile.eighthSec;
+    out.push({
+      midi,
+      noteName: desc.noteName,
+      octave: desc.octave,
+      cloudKind,
+      landTimeSec: tSec,
+      startTimeSec: tSec,
+      delayMs: 0,
+      heightUnits: 0,
+      short: cloudKind === "vanish",
+      onBeat,
+      durationSlots: 1,
+    });
+  }
+  return out;
+}

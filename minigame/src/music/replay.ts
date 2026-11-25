@@ -1,6 +1,6 @@
 // M3.4 / M3.4c: Shared clear-screen replay constants, types, and cloud-band replay UI.
 // Zero runtime imports from core or side*.
-import type { ReplayBassEvent, ReplayNote } from "./types.ts";
+import type { ReplayBassEvent, ReplayNote, ScheduledNoteRecord } from "./types.ts";
 import type { ReplayScheduler } from "./scheduler.ts";
 
 export const REPLAY_BPM = 100;
@@ -16,6 +16,62 @@ export interface BuiltReplay {
   readonly fadeInSec: number;
   readonly title: string;
   readonly subtitle?: string;
+  readonly replayLabel?: string;
+}
+
+/**
+ * Builds a verbatim replay from the actual melody & accompaniment notes scheduled during play
+ * (DEV_SPEC M3.4e Chunk 25: excludes "嗒" clicks, truncates to last 30 s with fade-in).
+ */
+export function buildRecordedReplay(
+  records: readonly ScheduledNoteRecord[],
+  options: { readonly title?: string; readonly subtitle?: string; readonly tailSec?: number } = {},
+): BuiltReplay {
+  const title = options.title ?? "你的演奏";
+  const subtitle = options.subtitle;
+  if (records.length === 0) {
+    return { notes: [], bassEvents: [], totalSec: 0, fadeInSec: 0, title, subtitle };
+  }
+
+  const tailSec = Math.max(0.3, options.tailSec ?? REPLAY_BEAT_SEC);
+  const sorted = [...records].sort((a, b) => a.timeSec - b.timeSec);
+  const firstSec = sorted[0].timeSec;
+  const lastSec = sorted[sorted.length - 1].timeSec;
+  const rawTotal = (lastSec - firstSec) + tailSec;
+  const truncated = rawTotal > MAX_REPLAY_SEC;
+  const windowStart = truncated ? (lastSec + tailSec) - MAX_REPLAY_SEC : firstSec;
+  const totalSec = truncated ? MAX_REPLAY_SEC : rawTotal;
+  const fadeInSec = truncated ? TRUNCATED_FADE_IN_SEC : Math.min(0.3, totalSec * 0.15);
+
+  const notes: ReplayNote[] = [];
+  const bassEvents: ReplayBassEvent[] = [];
+
+  for (const rec of sorted) {
+    if (rec.timeSec < windowStart - 1e-6) continue;
+    const timeSec = Math.max(0, rec.timeSec - windowStart);
+    if (rec.accompaniment) {
+      bassEvents.push({
+        timeSec,
+        midi: rec.midi,
+        db: rec.db,
+        role: rec.midi < 60 ? "root" : "fifth",
+        chord: "",
+      });
+    } else {
+      notes.push({
+        timeSec,
+        durationSec: 0.3,
+        midi: rec.midi,
+        db: rec.db,
+        reverb: rec.reverb,
+        hit: true,
+        label: rec.label,
+        color: rec.color,
+      });
+    }
+  }
+
+  return { notes, bassEvents, totalSec, fadeInSec, title, subtitle };
 }
 
 export interface ReplayButtonRect {
@@ -163,20 +219,23 @@ function drawReplayButton(
 
   const cx = rect.x + rect.w / 2;
   const cy = rect.y + rect.h / 2;
-  if (kind === "replay") drawLoopIcon(ctx, cx - 34, cy);
-  else drawSkipIcon(ctx, cx - 34, cy);
+  const compact = label.length > 2;
+  const iconX = compact ? rect.x + 22 : cx - 34;
+  const textX = compact ? cx + 14 : cx + 16;
+  if (kind === "replay") drawLoopIcon(ctx, iconX, cy);
+  else drawSkipIcon(ctx, iconX, cy);
 
   // Matches levelSelect drawButton's text() ink/font style with subtle light outline for crisp contrast.
   ctx.save();
-  ctx.font = "bold 28px sans-serif";
+  ctx.font = compact ? "bold 22px sans-serif" : "bold 28px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineJoin = "round";
   ctx.lineWidth = 3;
   ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-  ctx.strokeText(label, cx + 16, cy);
+  ctx.strokeText(label, textX, cy);
   ctx.fillStyle = REPLAY_INK;
-  ctx.fillText(label, cx + 16, cy);
+  ctx.fillText(label, textX, cy);
   ctx.restore();
 }
 
@@ -184,7 +243,7 @@ function drawReplayButton(
 export function drawReplayOverlay(
   ctx: CanvasRenderingContext2D,
   scheduler: Readonly<ReplayScheduler>,
-  meta: { readonly title: string; readonly subtitle?: string },
+  meta: { readonly title: string; readonly subtitle?: string; readonly replayLabel?: string },
   musicEnabled: boolean,
   art?: ReplayPanelArt,
 ) {
@@ -270,9 +329,9 @@ export function drawReplayOverlay(
   }
   ctx.restore();
 
-  // Action buttons: ui_btn_primary (重听) and ui_btn_secondary (跳过); centered when finished
+  // Action buttons: ui_btn_primary (重听 / 重播这首) and ui_btn_secondary (跳过); centered when finished
   const replayRect = replayButtonRect(scheduler.playing);
-  drawReplayButton(ctx, art, replayRect, "重听", "replay");
+  drawReplayButton(ctx, art, replayRect, meta.replayLabel ?? "重听", "replay");
   const skipRect = skipButtonRect(scheduler.playing);
   if (skipRect) drawReplayButton(ctx, art, skipRect, "跳过", "skip");
 

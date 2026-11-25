@@ -476,7 +476,6 @@
       menuTitle: "\u5916\u4F20 \xB7 \u5929\u6C14",
       unlockHint: "\u901A\u5173 2-3 \u89E3\u9501",
       stageNames: ["\u96E8", "\u70C8\u65E5", "\u98CE\u4E0E\u96F7", "\u96F7\u96E8\u4E91"],
-      music: "weather",
       art: {
         atlas: "atlas_boss_thunder_cloud",
         bossPortrait: "boss_thunder_cloud_idle",
@@ -500,7 +499,6 @@
       hintText: "\u8E29\u4E0A\u53BB\uFF0C\u4E16\u754C\u5C31\u5012\u8FC7\u6765",
       stageNames: ["\u7FFB\u8F6C\u4E91", "\u5F39\u7C27\u4E0E\u6D88\u5931\u4E91", "\u523A\u4E91\u8FF7\u5F84", "\u7FFB\u4E91\u517D"],
       stageLabel: { x: 250, size: 27 },
-      music: "flip",
       art: {
         atlas: "atlas_boss_flip_beast",
         bossPortrait: "boss_flip_beast_idle",
@@ -529,7 +527,6 @@
       title: "\u5916\u4F20 3 \xB7 \u4F20\u9001\u95E8",
       unlockHint: "\u901A\u5173 6-3 \u89E3\u9501",
       stageNames: ["\u4F20\u9001\u95E8", "\u8DE8\u5C4F\u4F20\u9001", "\u79FB\u52A8\u5165\u53E3", "\u95E8\u73AF\u517D"],
-      music: "portal",
       art: {
         atlas: "atlas_boss_ring_beast",
         bossPortrait: "boss_ring_beast_idle",
@@ -566,15 +563,16 @@
     },
     {
       chapter: 4,
-      ids: [401, 402],
+      ids: [401, 402, 403],
       devOnly: true,
       boss: false,
       packageName: "side4",
       root: "subpkg_side4",
       script: "side4.js",
-      title: "\u5916\u4F20 4 \xB7 \u4E91\u4E4B\u6B4C",
+      title: "\u4E91\u4E4B\u6B4C",
+      menuTitle: "\u4E91\u4E4B\u6B4C",
       unlockHint: "",
-      stageNames: ["\u97F3\u9636\u5929\u68AF", "\u8309\u8389\u82B1"],
+      stageNames: ["B \xB7 \u767D\u4E91\u8D77\u97F3", "G \xB7 \u9AD8\u4E91\u9010\u54CD", "M \xB7 \u6F2B\u4E91\u6210\u66F2"],
       art: { backgrounds: [] }
     }
   ];
@@ -586,6 +584,8 @@
     return def;
   }
   var sideStageIds = (chapter) => sideChapter(chapter).ids;
+  var isDevOnlySideStage = (id) => SIDE_CHAPTER_DEFS.some((d) => "devStages" in d && d.devStages.includes(id));
+  var visibleSideStageIds = (chapter, dev = false) => sideChapter(chapter).ids.filter((id) => dev || !isDevOnlySideStage(id));
   function sideChapterForLevel(id) {
     var _a6, _b6;
     return (_b6 = (_a6 = SIDE_CHAPTER_DEFS.find((def) => def.ids.some((level2) => level2 === id))) == null ? void 0 : _a6.chapter) != null ? _b6 : null;
@@ -595,10 +595,6 @@
     const { backgrounds } = sideChapter(chapter).art;
     if (!backgrounds.length) return "morning";
     return backgrounds[Math.min(stage, backgrounds.length) - 1][0];
-  }
-  function sideMusic(chapter) {
-    var _a6;
-    return (_a6 = sideChapter(chapter).music) != null ? _a6 : null;
   }
   function canEnterSide(chapter, progress2, savedUnlock) {
     const gate = sideChapter(chapter).mainlineGate;
@@ -610,20 +606,24 @@
     if (!key || unlocked || wallet.balance < SIDE_UNLOCK_PRICE) return null;
     return { wallet: { ...wallet, balance: wallet.balance - SIDE_UNLOCK_PRICE }, [key]: true };
   }
+  var SIDE4_PROGRESS_REV = 2;
   function restoreSideProgress(saved, chapter = 1) {
     const entries = saved && typeof saved === "object" ? saved : {};
+    const staleSide4 = chapter === 4 && entries.side4Rev !== SIDE4_PROGRESS_REV;
     const progress2 = {};
     const def = sideChapter(chapter);
-    const ids = def.ids;
+    const ids = visibleSideStageIds(chapter, false);
     for (const [index, id] of ids.entries()) {
       const previous = index > 0 ? progress2[ids[index - 1]] : null;
-      const entry = restoreStage(entries[id], previous === null);
+      const raw = staleSide4 && (id === 401 || id === 402) ? void 0 : entries[id];
+      const entry = restoreStage(raw, previous === null);
       entry.unlocked = def.devOnly === true || previous === null || previous.unlocked && previous.cleared;
       progress2[id] = entry;
     }
     return progress2;
   }
   function recordSideClear(progress2, id, result) {
+    if (!progress2[id] || isDevOnlySideStage(id)) return;
     recordStageClear(progress2[id], result);
     const next = nextSideLevel(progress2, id);
     if (next) progress2[next].unlocked = true;
@@ -3465,83 +3465,46 @@
     return device.platform === "devtools" && (version === void 0 || version === "develop");
   }
 
-  // minigame/src/platform/diagnostics.ts
-  function loadObservedSubpackage(options) {
-    if (!platform.loadSubpackage) {
-      options.fail();
-      return;
-    }
-    platform.loadSubpackage({ name: options.name, success: options.success, fail: options.fail });
-  }
-
   // minigame/src/platform/audio.ts
   var SFX_POOL_SIZE = 8;
   var MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"];
-  var MUSIC_KEY = "musicEnabled";
+  var CUSTOM_BGM_KEY = "customBgm";
   var SFX_KEY = "sfxEnabled";
-  var WORLD_MUSIC = ["morning", "night", "day", "dusk", "morning", "day", "dusk", "night"];
-  function musicForWorld(world2) {
-    return WORLD_MUSIC[world2 - 1];
+  function isCustomBgmScene(scene2, sideMenu2, sideChapter2) {
+    return scene2 !== "loading" && scene2 !== "error" && sideMenu2 !== 4 && sideChapter2 !== 4;
   }
-  var bgmPackage;
-  function loadBgmPackage() {
-    bgmPackage != null ? bgmPackage : bgmPackage = new Promise((resolve) => {
-      if (!platform.loadSubpackage) {
-        resolve(false);
-        return;
-      }
-      loadObservedSubpackage({ name: "bgm", success: () => resolve(true), fail: () => resolve(false) });
-    }).catch(() => false).then((loaded) => {
-      if (!loaded) bgmPackage = void 0;
-      return loaded;
-    });
-    return bgmPackage;
+  function readCustomBgm() {
+    try {
+      const raw = platform.getStorageSync(CUSTOM_BGM_KEY);
+      if (!raw || typeof raw !== "object" || !Array.isArray(raw.notes) || raw.notes.length === 0) return null;
+      return {
+        enabled: raw.enabled !== false,
+        levelId: typeof raw.levelId === "number" ? raw.levelId : 403,
+        savedAt: typeof raw.savedAt === "number" ? raw.savedAt : 0,
+        notes: raw.notes
+      };
+    } catch {
+      return null;
+    }
   }
   function createAudio() {
-    const bgm = platform.createInnerAudioContext();
-    bgm.loop = true;
-    bgm.volume = 0.55;
-    const readFlag = (key) => {
+    const readBool = (key, fallback) => {
       try {
-        return platform.getStorageSync(key) !== false;
+        const v = platform.getStorageSync(key);
+        return typeof v === "boolean" ? v : fallback;
       } catch {
-        return true;
+        return fallback;
       }
     };
-    const writeFlag = (key, value) => {
+    const write = (key, value) => {
       try {
         platform.setStorageSync(key, value);
       } catch (error) {
         console.warn("\u4FDD\u5B58\u58F0\u97F3\u8BBE\u7F6E\u5931\u8D25", error);
       }
     };
-    let musicEnabled = readFlag(MUSIC_KEY);
-    let sfxEnabled = readFlag(SFX_KEY);
-    let track = "title";
-    let foreground = true;
-    bgm.onError(() => {
-    });
-    async function setMusic(next) {
-      try {
-        if (track !== next) {
-          track = next;
-          if (bgm.src) bgm.stop();
-        }
-        if (!next || !musicEnabled || !foreground) return;
-        const side = SIDE_CHAPTER_DEFS.find((def) => "music" in def && def.music === next);
-        if (next !== "morning" && !side) {
-          if (!await loadBgmPackage()) return;
-        }
-        if (track !== next || !musicEnabled || !foreground) return;
-        const directory = next === "morning" ? "audio" : side ? side.root : "subpkg_bgm";
-        const src = `${directory}/bgm_${next}.mp3`;
-        const changed = bgm.src !== src;
-        if (changed) bgm.src = src;
-        if (changed || bgm.paused) bgm.play();
-      } catch (error) {
-        console.warn("\u80CC\u666F\u97F3\u4E50\u64AD\u653E\u5931\u8D25", error);
-      }
-    }
+    let sfxEnabled = readBool(SFX_KEY, true);
+    let customBgm = readCustomBgm();
     const voices = Array.from({ length: SFX_POOL_SIZE }, () => {
       const audio2 = platform.createInnerAudioContext();
       const voice = { audio: audio2, busy: false, order: 0 };
@@ -3562,30 +3525,34 @@
       }
     }
     return {
-      get musicEnabled() {
-        return musicEnabled;
-      },
       get sfxEnabled() {
         return sfxEnabled;
       },
-      setMusic,
+      get hasCustomBgm() {
+        return customBgm !== null;
+      },
+      get bgmEnabled() {
+        return customBgm !== null && customBgm.enabled;
+      },
+      get customBgm() {
+        return customBgm;
+      },
       startMusic() {
-        foreground = true;
-        void setMusic(track);
       },
       suspendMusic() {
-        foreground = false;
-        if (bgm.src) bgm.pause();
       },
-      toggleMusic() {
-        musicEnabled = !musicEnabled;
-        writeFlag(MUSIC_KEY, musicEnabled);
-        if (musicEnabled) void setMusic(track);
-        else if (bgm.src) bgm.pause();
+      toggleBgm() {
+        if (!customBgm) return;
+        customBgm = { ...customBgm, enabled: !customBgm.enabled };
+        write(CUSTOM_BGM_KEY, customBgm);
+      },
+      saveCustomBgm(record) {
+        customBgm = { ...record, enabled: true };
+        write(CUSTOM_BGM_KEY, customBgm);
       },
       toggleSfx() {
         sfxEnabled = !sfxEnabled;
-        writeFlag(SFX_KEY, sfxEnabled);
+        write(SFX_KEY, sfxEnabled);
         if (!sfxEnabled) stopEffects();
       },
       stopEffects,
@@ -3605,6 +3572,15 @@
     };
   }
 
+  // minigame/src/platform/diagnostics.ts
+  function loadObservedSubpackage(options) {
+    if (!platform.loadSubpackage) {
+      options.fail();
+      return;
+    }
+    platform.loadSubpackage({ name: options.name, success: options.success, fail: options.fail });
+  }
+
   // minigame/src/platform/side.ts
   var sideRoot = (chapter) => sideChapter(chapter).root;
   function loadSideModule(chapter) {
@@ -3612,6 +3588,7 @@
     const load = typeof __require === "function" ? __require : void 0;
     const mod = load == null ? void 0 : load(`./${def.root}/${def.script}`);
     if (!mod || typeof mod.version !== "number") throw new Error(`\u5916\u4F20 ${chapter} \u6A21\u5757\u52A0\u8F7D\u5931\u8D25`);
+    if (chapter === 4) side4Cache = mod;
     return mod;
   }
   function readLevels(chapter) {
@@ -3659,6 +3636,37 @@
     packageLoads.set(chapter, load);
     return load;
   }
+  var side4Cache = null;
+  var side4Pending = null;
+  function getLoadedSide4() {
+    return side4Cache;
+  }
+  function ensureSide4Module() {
+    if (side4Cache) return Promise.resolve(side4Cache);
+    if (side4Pending) return side4Pending;
+    side4Pending = new Promise((resolve) => {
+      try {
+        loadObservedSubpackage({
+          name: "side4",
+          fail: () => resolve(null),
+          success: () => {
+            try {
+              side4Cache = loadSideModule(4);
+              resolve(side4Cache);
+            } catch {
+              resolve(null);
+            }
+          }
+        });
+      } catch {
+        resolve(null);
+      }
+    }).then((mod) => {
+      if (!mod) side4Pending = null;
+      return mod;
+    });
+    return side4Pending;
+  }
 
   // minigame/src/platform/storage.ts
   var PROGRESS_KEY = "campaignProgress.v1";
@@ -3686,7 +3694,8 @@
     try {
       const saved = platform.getStorageSync(SIDE_PROGRESS_KEY);
       const previous = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
-      platform.setStorageSync(SIDE_PROGRESS_KEY, { ...previous, ...progress2 });
+      const rev = progress2[401] || progress2[402] || progress2[403] ? { side4Rev: SIDE4_PROGRESS_REV } : {};
+      platform.setStorageSync(SIDE_PROGRESS_KEY, { ...previous, ...progress2, ...rev });
     } catch (error) {
       console.warn("\u4FDD\u5B58\u5916\u4F20\u8FDB\u5EA6\u5931\u8D25", error);
     }
@@ -9305,30 +9314,45 @@
   }
 
   // minigame/src/scenes/soundSettings.ts
-  var SOUND_PANEL = { x: 154, y: 320, w: 460, h: 350 };
-  var ROWS = [
-    { action: "toggleMusic", label: "\u97F3\u4E50", y: 450 },
-    { action: "toggleSfx", label: "\u97F3\u6548", y: 560 }
-  ];
-  function soundSettingsActionAt(x, y) {
-    const row = ROWS.find((row2) => Math.abs(x - 384) <= 170 && Math.abs(y - row2.y) <= 42);
-    if (row) return row.action;
-    const p = SOUND_PANEL;
-    if (x < p.x || x > p.x + p.w || y < p.y || y > p.y + p.h) return "closeSound";
-  }
-  function soundBubbleIcon(music, sfx) {
-    return music || sfx ? "ui_icon_music_on" : "ui_icon_music_off";
-  }
-  function drawSoundSettings(ctx2, art2, music, sfx) {
-    const p = SOUND_PANEL;
-    art2.panel(ctx2, p.x, p.y, p.w, p.h);
-    text(ctx2, "\u58F0\u97F3\u8BBE\u7F6E", 384, 369, 38);
-    for (const [i, row] of ROWS.entries()) {
-      const enabled = i === 0 ? music : sfx;
-      art2.panel(ctx2, 214, row.y - 42, 340, 84, enabled ? "ui_btn_primary" : "ui_btn_secondary");
-      text(ctx2, `${row.label} ${enabled ? "\u5F00" : "\u5173"}`, 384, row.y, 36);
+  var SOUND_PANEL = { x: 154, y: 264, w: 460, h: 472 };
+  var BGM_EMPTY_NOTICE = "\u53BB\u4E91\u4E4B\u6B4C\u521B\u4F5C\u5427\uFF01";
+  var BGM_EMPTY_NOTICE_MS = 2e3;
+  function soundSettingsLayout(options = {}) {
+    const showCloud = options.showCloudSong !== false;
+    const bgm = showCloud && Boolean(options.bgm);
+    const sfx = options.sfx !== false;
+    if (!showCloud) {
+      return {
+        panel: { x: 154, y: 320, w: 460, h: 240 },
+        rows: [{ action: "toggleSfx", label: `\u97F3\u6548 ${sfx ? "\u5F00" : "\u5173"}`, y: 450, h: 84, w: 340, primary: sfx }]
+      };
     }
-    text(ctx2, "\u70B9\u9762\u677F\u5916\u5173\u95ED", 384, 635, 25);
+    const rows = [
+      { action: "enterCloudSong", label: "\u8FDB\u5165\u4E91\u4E4B\u6B4C", y: 394, h: 84, w: 340, primary: true },
+      { action: "toggleBgm", label: `BGM ${bgm ? "\u5F00" : "\u5173"}`, y: 504, h: 84, w: 340, primary: bgm },
+      { action: "toggleSfx", label: `\u97F3\u6548 ${sfx ? "\u5F00" : "\u5173"}`, y: 614, h: 84, w: 340, primary: sfx }
+    ];
+    return { panel: SOUND_PANEL, rows };
+  }
+  function soundSettingsActionAt(x, y, options = {}) {
+    const { panel, rows } = soundSettingsLayout(options);
+    const hit = rows.find((row) => Math.abs(x - 384) <= row.w / 2 && Math.abs(y - row.y) <= row.h / 2);
+    if (hit) return hit.action;
+    if (x < panel.x || x > panel.x + panel.w || y < panel.y || y > panel.y + panel.h) return "closeSound";
+  }
+  function soundBubbleIcon(bgm, sfx) {
+    return bgm || sfx ? "ui_icon_music_on" : "ui_icon_music_off";
+  }
+  function drawSoundSettings(ctx2, art2, sfx, bgm = false, showCloudSong = true, notice) {
+    const { panel, rows } = soundSettingsLayout({ showCloudSong, bgm, sfx });
+    art2.panel(ctx2, panel.x, panel.y, panel.w, panel.h);
+    text(ctx2, "\u58F0\u97F3\u8BBE\u7F6E", 384, panel.y + 49, 38);
+    for (const row of rows) {
+      art2.panel(ctx2, 384 - row.w / 2, row.y - row.h / 2, row.w, row.h, row.primary ? "ui_btn_primary" : "ui_btn_secondary");
+      text(ctx2, row.label, 384, row.y, 36);
+    }
+    if (notice) text(ctx2, notice, 384, panel.y + panel.h - 56, 24, "#8d511e");
+    text(ctx2, "\u70B9\u9762\u677F\u5916\u5173\u95ED", 384, panel.y + panel.h - 24, 25);
   }
 
   // minigame/src/scenes/menu.ts
@@ -9378,6 +9402,7 @@
     wheel: [RESUME, ...PAUSE_EXITS]
   };
   var ENDLESS_EXIT_SHIFT = 95;
+  var PAUSE_BGM_EXIT_SHIFT = 92;
   var ENDLESS_PAUSE_BUTTONS = {
     drag: [{ ...RESUME, y: 277 }, ...PAUSE_EXITS.map((button2) => ({ ...button2, y: button2.y - ENDLESS_EXIT_SHIFT }))],
     wheel: [RESUME, ...PAUSE_EXITS.map((button2) => ({ ...button2, y: button2.y - ENDLESS_EXIT_SHIFT }))]
@@ -9386,14 +9411,22 @@
     title: [START],
     gameover: GAME_OVER
   };
+  function pauseBgmBox(endless = false) {
+    return { x: CENTER4, y: endless ? PAUSE_DIFFICULTY.y : PAUSE_EXITS[0].y, w: PAUSE_DIFFICULTY.w };
+  }
+  function pauseButtons(scheme, endless, showBgm) {
+    if (!showBgm) return (endless ? ENDLESS_PAUSE_BUTTONS : PAUSE_BUTTONS)[scheme];
+    if (endless) return PAUSE_BUTTONS[scheme];
+    return [PAUSE_BUTTONS[scheme][0], ...PAUSE_EXITS.map((button2) => ({ ...button2, y: button2.y + PAUSE_BGM_EXIT_SHIFT }))];
+  }
   function clearContinuation(levelId, progress2) {
     if (levelId === FINAL_LEVEL_ID) return "select";
     const next = levelId + 1;
     return next === FINAL_LEVEL_ID && !progress2[next].unlocked ? "selectFinalRequirements" : next;
   }
-  function menuButtons(scene2, clear, scheme, endless = false) {
+  function menuButtons(scene2, clear, scheme, endless = false, showBgm = false) {
     var _a6;
-    if (scene2 === "paused") return (endless ? ENDLESS_PAUSE_BUTTONS : PAUSE_BUTTONS)[scheme];
+    if (scene2 === "paused") return pauseButtons(scheme, endless, showBgm);
     if (scene2 !== "clear" || !clear) return (_a6 = MENU_BUTTONS[scene2]) != null ? _a6 : [];
     if (typeof clear.continuation === "number") {
       return [
@@ -9418,14 +9451,14 @@
     var _a6;
     return (_a6 = SENSITIVITY_OPTIONS.find((option) => inButton(x, y, { x: option.x, y: rowY, w: SENSITIVITY_OPTION_WIDTH }, SENSITIVITY_OPTION_HEIGHT))) == null ? void 0 : _a6.action;
   }
-  function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null, scheme = "drag", endless = false, soundPanel2 = false, canLeaveLoad2 = false, sideError = false) {
+  function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null, scheme = "drag", endless = false, soundPanel2 = false, canLeaveLoad2 = false, sideError = false, showPauseBgm = false) {
     var _a6, _b6, _c, _d;
     if (scene2 === "clear" && clear) {
       const { settlement } = clear;
       if (isScoreRolling(settlement) || (clear.fx ? !resultCrownsReady(clear.fx, settlement) : shownCrowns(settlement) < settlement.crowns)) return "skipSettlement";
     }
     if (scene2 === "title") {
-      if (soundPanel2) return soundSettingsActionAt(x, y);
+      if (soundPanel2) return soundSettingsActionAt(x, y, typeof soundPanel2 === "object" ? soundPanel2 : void 0);
       if (controlPanel2) {
         if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
         const sensitivity = scheme === "drag" ? sensitivityAt(x, y, TITLE_SENSITIVITY_Y) : void 0;
@@ -9450,8 +9483,9 @@
       if (sensitivity) return sensitivity;
       if (inButton(x, y, PAUSE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
       if (!endless && inButton(x, y, PAUSE_DIFFICULTY, PAUSE_CONTROL_HEIGHT)) return "toggleDifficulty";
+      if (showPauseBgm && inButton(x, y, pauseBgmBox(endless), PAUSE_CONTROL_HEIGHT)) return "toggleBgm";
     }
-    return (_d = menuButtons(scene2, clear, scheme, endless).find((button2) => inButton(x, y, button2))) == null ? void 0 : _d.action;
+    return (_d = menuButtons(scene2, clear, scheme, endless, showPauseBgm).find((button2) => inButton(x, y, button2))) == null ? void 0 : _d.action;
   }
   function drawBubble(ctx2, art2, bubble, icon) {
     art2.sprite(ctx2, "ui_bubble", bubble.x, bubble.y, bubble.size);
@@ -9522,11 +9556,10 @@
       ctx2.restore();
     }
   }
-  function drawAutoJumpSetting(ctx2, art2, box, enabled) {
+  function drawToggleRow(ctx2, art2, box, label, enabled) {
     const { x, y, w } = box;
-    const frame2 = enabled ? "ui_btn_primary" : "ui_btn_secondary";
-    art2.panel(ctx2, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, frame2);
-    text(ctx2, `\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3 ${enabled ? "\u5F00" : "\u5173"}`, x, y, 30);
+    art2.panel(ctx2, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, enabled ? "ui_btn_primary" : "ui_btn_secondary");
+    text(ctx2, `${label} ${enabled ? "\u5F00" : "\u5173"}`, x, y, 30);
   }
   function drawSensitivitySetting(ctx2, art2, y, sensitivity) {
     text(ctx2, "\u7075\u654F\u5EA6\uFF1A", CENTER4 - 145, y, 30);
@@ -9567,10 +9600,10 @@
       art2.panel(ctx2, button2.x - button2.w / 2, button2.y - BUTTON_HEIGHT / 2, button2.w, BUTTON_HEIGHT, frame2);
       art2.sprite(ctx2, `txt_${button2.label}`, button2.x, button2.y);
     }
-    drawAutoJumpSetting(ctx2, art2, TITLE_AUTO_JUMP, autoDoubleJump);
+    drawToggleRow(ctx2, art2, TITLE_AUTO_JUMP, "\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3", autoDoubleJump);
     if (scheme === "drag") drawSensitivitySetting(ctx2, art2, TITLE_SENSITIVITY_Y, sensitivity);
   }
-  function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false, view = DEFAULT_FX_VIEW, entrance = ENTRANCE.done, character) {
+  function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false, view = DEFAULT_FX_VIEW, entrance = ENTRANCE.done, character, pauseBgm) {
     var _a6, _b6, _c, _d;
     const gameOverPop = scene2 === "gameover" ? panelPop(entrance) : null;
     if (gameOverPop && !gameOverPop.done) {
@@ -9602,7 +9635,9 @@
     if (scene2 === "title") {
       drawTitle2(ctx2, art2, titleTime2, scheme, autoDoubleJump, entrance);
     } else if (scene2 === "paused") {
-      const panelTop = scheme === "drag" ? 138 : 196, panelBottom = endless ? 926 - ENDLESS_EXIT_SHIFT : 926;
+      const showBgm = Boolean(pauseBgm == null ? void 0 : pauseBgm.show);
+      const panelTop = scheme === "drag" ? 138 : 196;
+      const panelBottom = endless ? showBgm ? 926 : 926 - ENDLESS_EXIT_SHIFT : showBgm ? 1012 : 926;
       art2.panel(ctx2, 68, panelTop, 632, panelBottom - panelTop, "ui_pause_panel");
       art2.sprite(ctx2, "txt_paused", CENTER4, panelTop + 56);
       const { x, y, w } = PAUSE_CONTROL[scheme];
@@ -9613,11 +9648,12 @@
       text(ctx2, "\u8F6E\u76D8", x + 109, y, 30, scheme === "wheel" ? "#171c44" : "#596579");
       selectedMark(ctx2, x + (scheme === "drag" ? -24 : 109), y, 60);
       if (scheme === "drag") drawSensitivitySetting(ctx2, art2, PAUSE_SENSITIVITY_Y, sensitivity);
-      drawAutoJumpSetting(ctx2, art2, PAUSE_AUTO_JUMP, autoDoubleJump);
+      drawToggleRow(ctx2, art2, PAUSE_AUTO_JUMP, "\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3", autoDoubleJump);
       if (!endless) {
         drawDifficultySetting(ctx2, art2, PAUSE_DIFFICULTY, difficulty2);
         text(ctx2, "\u4E0B\u6B21\u8FDB\u5173\u6216\u91CD\u751F\u751F\u6548", CENTER4, 677, 25);
       }
+      if (showBgm) drawToggleRow(ctx2, art2, pauseBgmBox(endless), "BGM", Boolean(pauseBgm == null ? void 0 : pauseBgm.enabled));
     } else if (scene2 === "clear" && clear) {
       const { settlement } = clear;
       const threeButtons = typeof clear.continuation === "number";
@@ -9689,7 +9725,7 @@
     }
     const buttonFx = scene2 === "clear" ? clear == null ? void 0 : clear.fx : void 0;
     const ready = buttonFx && clear ? !isScoreRolling(clear.settlement) && resultCrownsReady(buttonFx, clear.settlement) : true;
-    for (const [index, b] of menuButtons(scene2, clear, scheme, endless).entries()) {
+    for (const [index, b] of menuButtons(scene2, clear, scheme, endless, Boolean(pauseBgm == null ? void 0 : pauseBgm.show)).entries()) {
       const frame2 = b.action === "start" ? "ui_title_start" : b.secondary ? "ui_btn_secondary" : "ui_btn_primary";
       const style = buttonFx ? clearButtonStyle(index, buttonFx.time, ready, revealAge(buttonFx, buttonFx.readyAt), buttonFx.skipped) : null;
       const styled = style !== null && (style.dy !== 0 || style.alpha !== 1 || style.scale !== 1);
@@ -10351,8 +10387,8 @@
 
   // minigame/src/scenes/side.ts
   var SIDE_CHAPTERS = SIDE_CHAPTER_DEFS.filter((def) => !("devOnly" in def && def.devOnly));
-  function visibleSideChapters(showDevOnly = false) {
-    return showDevOnly ? SIDE_CHAPTER_DEFS : SIDE_CHAPTERS;
+  function visibleSideChapters(_showDevOnly = false) {
+    return SIDE_CHAPTERS;
   }
   var STAGE_LABEL = { x: 243, size: 30 };
   var BACK4 = { x: 250, y: 778, w: 268, h: 74 };
@@ -10383,7 +10419,7 @@
         text(ctx2, meta.title, 282, cy, 28);
         text(ctx2, meta.unlockHint, 554, cy, 24, "#495678");
       } else {
-        const ids = sideStageIds(meta.chapter);
+        const ids = visibleSideStageIds(meta.chapter, false);
         const cleared = ids.filter((id) => progress2[id].cleared).length;
         const crowns = ids.reduce((sum, id) => sum + progress2[id].bestCrowns, 0);
         text(ctx2, meta.title, 250, cy, 28);
@@ -10393,12 +10429,12 @@
       }
     }
   }
-  function sideActionAt(x, y, unlocked, chapter = 1) {
+  function sideActionAt(x, y, unlocked, chapter = 1, dev = false) {
     if (inside4(x, y, BACK4)) return "back";
     if (!unlocked) return inside4(x, y, BUY) ? "buy" : void 0;
-    return sideStageIds(chapter).find((_, i) => inside4(x, y, rowBox2(i)));
+    return visibleSideStageIds(chapter, dev).find((_, i) => inside4(x, y, rowBox2(i)));
   }
-  function drawSideMenu(ctx2, art2, unlocked, balance, progress2, notice, chapter = 1) {
+  function drawSideMenu(ctx2, art2, unlocked, balance, progress2, notice, chapter = 1, dev = false) {
     var _a6, _b6;
     ctx2.fillStyle = "rgba(23,28,68,0.50)";
     ctx2.fillRect(-1e3, -1e3, 2768, 3024);
@@ -10406,7 +10442,7 @@
     const meta = sideChapter(chapter);
     text(ctx2, (_a6 = meta.menuTitle) != null ? _a6 : meta.title, 384, 231, 43);
     art2.panel(ctx2, BACK4.x, BACK4.y, BACK4.w, BACK4.h, "ui_btn_secondary");
-    text(ctx2, "\u8FD4\u56DE\u5916\u4F20", 384, 815, 30);
+    text(ctx2, chapter === 4 ? "\u8FD4\u56DE\u9996\u9875" : "\u8FD4\u56DE\u5916\u4F20", 384, 815, 30);
     if (!unlocked) {
       art2.sprite(ctx2, "ui_lock", 384, 362, 82);
       text(ctx2, meta.unlockHint, 384, 455, 32);
@@ -10415,15 +10451,18 @@
       art2.sprite(ctx2, "medal_0", 308, 636, 38);
       text(ctx2, String(balance), 397, 636, 30);
     } else {
-      for (const [index, id] of sideStageIds(chapter).entries()) {
+      for (const [index, id] of visibleSideStageIds(chapter, dev).entries()) {
         const entry = progress2[id];
         const box = rowBox2(index);
-        art2.panel(ctx2, box.x, box.y, box.w, box.h, entry.unlocked ? "ui_btn_primary" : "ui_btn_secondary");
-        if (!entry.unlocked) art2.sprite(ctx2, "ui_lock", 133, box.y + 49, 30);
+        const open = !entry || entry.unlocked;
+        art2.panel(ctx2, box.x, box.y, box.w, box.h, open ? "ui_btn_primary" : "ui_btn_secondary");
+        if (!open) art2.sprite(ctx2, "ui_lock", 133, box.y + 49, 30);
         const label = (_b6 = meta.stageLabel) != null ? _b6 : STAGE_LABEL;
         text(ctx2, `${index + 1} \xB7 ${meta.stageNames[index]}`, label.x, box.y + 49, label.size);
-        drawCrowns(ctx2, art2, entry.bestCrowns, 435, box.y + 49, 30);
-        text(ctx2, entry.cleared ? String(entry.bestScore) : "\u2014", 585, box.y + 49, 27);
+        if (entry) {
+          drawCrowns(ctx2, art2, entry.bestCrowns, 435, box.y + 49, 30);
+          text(ctx2, entry.cleared ? String(entry.bestScore) : "\u2014", 585, box.y + 49, 27);
+        } else text(ctx2, "Demo", 560, box.y + 49, 25, "#495678");
       }
     }
     if (notice) text(ctx2, notice, 384, 747, 27, "#6f3154");
@@ -10477,6 +10516,7 @@
   var visible = true;
   var controlPanel = false;
   var soundPanel = false;
+  var soundNoticeMs = 0;
   var endlessEntryOpen = false;
   var pickingStartingPerk = false;
   var startingPerk;
@@ -10677,7 +10717,6 @@
         return;
       }
     }
-    void audio.setMusic(musicForWorld(selected.world));
     level = selected;
     selection.page = level.world - 1;
     world = createWorld(
@@ -10696,12 +10735,12 @@
     return selection.unlockAll || canPlayEndless(progress);
   }
   function sideStageOpen(chapter, id) {
-    return selection.unlockAll || sideProgress[chapter][id].unlocked;
+    return isDevOnlySideStage(id) ? devBuild : selection.unlockAll || sideProgress[chapter][id].unlocked;
   }
   function sideProgressView(chapter) {
     if (!selection.unlockAll) return sideProgress[chapter];
     const view = { ...sideProgress[chapter] };
-    for (const id of sideStageIds(chapter)) view[id] = { ...view[id], unlocked: true };
+    for (const id of sideStageIds(chapter)) if (view[id]) view[id] = { ...view[id], unlocked: true };
     return view;
   }
   function sideAccess(chapter) {
@@ -10733,11 +10772,16 @@
       sideLevel = { ...selected, chapter };
       const character = (_b6 = selection.devCharacter) != null ? _b6 : characters.character;
       world = createWorld(selected.rows, void 0, (_d = (_c = sideModule.bossClass) == null ? void 0 : _c.call(sideModule, selected)) != null ? _d : null, character, levelSession);
-      (_e = sideModule.attach) == null ? void 0 : _e.call(sideModule, world, selected, { isMusicEnabled: () => audio.musicEnabled, isSfxEnabled: () => audio.sfxEnabled });
+      (_e = sideModule.attach) == null ? void 0 : _e.call(sideModule, world, selected, {
+        isMusicEnabled: () => true,
+        isSfxEnabled: () => audio.sfxEnabled,
+        showDevTools: devBuild,
+        hasCustomBgm: () => audio.hasCustomBgm,
+        onSaveCustomBgm: (record) => audio.saveCustomBgm(record)
+      });
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;
-      void audio.setMusic(sideMusic(chapter));
       if (visible) audio.play("jump");
     } catch (error) {
       if (token !== loadToken) return;
@@ -10774,17 +10818,20 @@
     walletCapsule = endless ? depositStars(endless.medals) : void 0;
     crownMilestoneNotice = void 0;
     if (world.result === "clear" && world.settlement) {
-      const firstClear = sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared;
+      const demo = !!sideLevel && isDevOnlySideStage(sideLevel.id);
+      const firstClear = !demo && (sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared);
       resultFx = createResultFx(world.character);
-      if (sideLevel) {
-        const chapterProgress = sideProgress[sideLevel.chapter];
-        recordSideClear(chapterProgress, sideLevel.id, world.settlement);
-        saveSideProgress(chapterProgress);
-      } else {
-        recordClear(progress, level.id, world.settlement);
-        saveProgress(progress);
+      if (!demo) {
+        if (sideLevel) {
+          const chapterProgress = sideProgress[sideLevel.chapter];
+          recordSideClear(chapterProgress, sideLevel.id, world.settlement);
+          saveSideProgress(chapterProgress);
+        } else {
+          recordClear(progress, level.id, world.settlement);
+          saveProgress(progress);
+        }
+        walletCapsule = depositStars(world.settlement.medals, firstClear);
       }
-      walletCapsule = depositStars(world.settlement.medals, firstClear);
       if (!sideLevel) {
         const milestones = grantCrownMilestones(progress, shopOwned);
         if (milestones.length) {
@@ -10852,7 +10899,6 @@
     scene = "playing";
     previousTime = void 0;
     accumulator = 0;
-    void audio.setMusic(musicForWorld(run.endless.world));
     if (visible) audio.play("jump");
   }
   function clearMenu() {
@@ -10905,7 +10951,19 @@
     (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
     world = null;
     levelSession = null;
-    void audio.setMusic("title");
+  }
+  function syncCustomBgm(elapsed = 0) {
+    var _a6, _b6, _c;
+    const record = audio.customBgm;
+    const eligible = Boolean(record && audio.bgmEnabled && isCustomBgmScene(scene, sideMenu, (_a6 = sideLevel == null ? void 0 : sideLevel.chapter) != null ? _a6 : null));
+    const active = eligible && visible && !(world == null ? void 0 : world.paused);
+    const mod = getLoadedSide4();
+    if (!mod) {
+      if (active) void ensureSide4Module();
+      return;
+    }
+    (_b6 = mod.syncCustomBgm) == null ? void 0 : _b6.call(mod, { active, paused: eligible && !active, record });
+    if (active && elapsed > 0) (_c = mod.stepCustomBgm) == null ? void 0 : _c.call(mod, elapsed);
   }
   function pauseGame() {
     var _a6, _b6;
@@ -10914,6 +10972,7 @@
     controls.reset();
     audio.stopEffects();
     (_b6 = (_a6 = world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
+    syncCustomBgm();
   }
   function choose(action) {
     var _a6, _b6, _c, _d, _e, _f, _g;
@@ -10961,19 +11020,34 @@
     }
     if (action === "music") {
       soundPanel = true;
+      soundNoticeMs = 0;
       controlPanel = false;
       audio.play("ui_tap");
       return;
     }
     if (action === "closeSound") {
       soundPanel = false;
+      soundNoticeMs = 0;
       audio.play("ui_back");
       return;
     }
-    if (action === "toggleMusic" || action === "toggleSfx") {
-      if (action === "toggleMusic") {
-        audio.toggleMusic();
-        if (!audio.musicEnabled) (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
+    if (action === "toggleSfx" || action === "toggleBgm" || action === "enterCloudSong") {
+      if (action === "enterCloudSong" && devBuild) {
+        soundPanel = false;
+        soundNoticeMs = 0;
+        scene = "select";
+        sideHub = false;
+        sideMenu = 4;
+        sideNotice = null;
+        void ensureSide4Module().then((mod) => {
+          var _a7;
+          if (sideMenu === 4) (_a7 = mod == null ? void 0 : mod.showToast) == null ? void 0 : _a7.call(mod);
+        });
+      } else if (action === "toggleBgm") {
+        if (audio.hasCustomBgm) {
+          audio.toggleBgm();
+          syncCustomBgm();
+        } else soundNoticeMs = BGM_EMPTY_NOTICE_MS;
       } else audio.toggleSfx();
       audio.play("ui_tap");
       return;
@@ -10987,6 +11061,8 @@
       controls.reset();
       world.paused = false;
       previousTime = void 0;
+      (_b6 = (_a6 = world.sideMod) == null ? void 0 : _a6.onAudioResume) == null ? void 0 : _b6.call(_a6);
+      syncCustomBgm();
       audio.play("ui_tap");
       return;
     }
@@ -11010,7 +11086,6 @@
       sideHub = false;
       sideMenu = null;
       void preloadStoryPackage();
-      void audio.setMusic("title");
     } else if (action === "retry" && (world == null ? void 0 : world.endless)) {
       if (shopItems.starter > 0) openEndlessEntry();
       else startEndless();
@@ -11087,12 +11162,13 @@
   }
   function touchSide(x, y, chapter) {
     const unlocked = sideAccess(chapter);
-    const action = sideActionAt(x, y, unlocked, chapter);
+    const action = sideActionAt(x, y, unlocked, chapter, devBuild);
     if (action === void 0) return;
     sideNotice = null;
     if (action === "back") {
       sideMenu = null;
-      sideHub = true;
+      if (chapter === 4) scene = "title";
+      else sideHub = true;
       art.releaseSide(chapter);
     } else if (action === "buy") {
       const purchase = buySide(chapter, purchaseWallet(), unlocked);
@@ -11192,7 +11268,7 @@
     }
   }
   platform.onTouchStart(({ changedTouches }) => {
-    var _a6, _b6, _c;
+    var _a6, _b6, _c, _d, _e;
     const pressedAt = Date.now();
     const active = activeScene();
     if (resultTapBlocked(active, sceneAge)) return;
@@ -11226,6 +11302,7 @@
       }
       if (active === "select") {
         if (sideMenu) {
+          if (sideMenu === 4) (_b6 = (_a6 = getLoadedSide4()) == null ? void 0 : _a6.dismissToast) == null ? void 0 : _b6.call(_a6);
           touchSide(x / screen.scale, y / screen.scale, sideMenu);
           return;
         }
@@ -11256,7 +11333,7 @@
         if (action2) choose(action2);
         return;
       }
-      if (active === "perkChoice" && ((_a6 = world == null ? void 0 : world.endless) == null ? void 0 : _a6.perks)) {
+      if (active === "perkChoice" && ((_c = world == null ? void 0 : world.endless) == null ? void 0 : _c.perks)) {
         const perks = world.endless.perks;
         const choice = perkChoiceAt(perks, x / screen.scale, y / screen.scale);
         if (choice === "reroll") {
@@ -11268,7 +11345,7 @@
         }
         return;
       }
-      if (active === "clear" && ((_c = (_b6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _b6.touchClear) == null ? void 0 : _c.call(_b6, x / screen.scale, y / screen.scale))) {
+      if (active === "clear" && ((_e = (_d = world == null ? void 0 : world.sideMod) == null ? void 0 : _d.touchClear) == null ? void 0 : _e.call(_d, x / screen.scale, y / screen.scale))) {
         audio.play("ui_tap");
         return;
       }
@@ -11282,13 +11359,18 @@
         clearMenu(),
         controls.scheme,
         !!(world == null ? void 0 : world.endless),
-        soundPanel,
+        soundPanel ? { showCloudSong: devBuild, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
         canLeaveLoad(),
-        isSideLevel(retryLevel != null ? retryLevel : 0)
+        isSideLevel(retryLevel != null ? retryLevel : 0),
+        audio.hasCustomBgm && (sideLevel == null ? void 0 : sideLevel.chapter) !== 4
       );
       if (active === "clear") skipWalletCapsule(walletCapsule);
       if (action) {
         choose(action);
+        return;
+      }
+      if (active === "playing" && world && world.sideMod && world.sideMod.touchPlay && world.sideMod.touchPlay(x / screen.scale, y / screen.scale)) {
+        audio.play("ui_tap");
         return;
       }
       const insideWheel = x >= 0 && x <= screen.width && y >= screen.height && y < screen.height + JOYSTICK.area;
@@ -11335,12 +11417,16 @@
     else {
       audio.stopEffects();
       (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
+      syncCustomBgm();
     }
   });
   platform.onShow(() => {
+    var _a6, _b6;
     visible = true;
     previousTime = void 0;
     audio.startMusic();
+    (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioResume) == null ? void 0 : _b6.call(_a6);
+    syncCustomBgm();
   });
   function renderVictoryOverlay(tone) {
     if (!victory || !victoryStill) return;
@@ -11357,7 +11443,7 @@
     context.restore();
   }
   function render(alpha) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const active = activeScene();
@@ -11474,7 +11560,8 @@
       });
       const open = characterIntro.open;
       if (sideMenu) {
-        drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu);
+        drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu, devBuild);
+        if (sideMenu === 4) (_f = (_e = getLoadedSide4()) == null ? void 0 : _e.drawToast) == null ? void 0 : _f.call(_e, context, art);
       } else if (sideHub) {
         drawSideHub(context, art, (chapter) => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }), devBuild);
       } else if (shopView) {
@@ -11489,8 +11576,8 @@
         starWallet.balance
       );
     } else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
-    else if (active === "perkChoice" && ((_e = world == null ? void 0 : world.endless) == null ? void 0 : _e.perks)) drawPerkChoice(context, art, world.endless.perks);
-    else if (active === "endlessResult" && ((_f = world == null ? void 0 : world.endless) == null ? void 0 : _f.result)) {
+    else if (active === "perkChoice" && ((_g = world == null ? void 0 : world.endless) == null ? void 0 : _g.perks)) drawPerkChoice(context, art, world.endless.perks);
+    else if (active === "endlessResult" && ((_h = world == null ? void 0 : world.endless) == null ? void 0 : _h.result)) {
       const pop = panelPop(entranceTime());
       if (!pop.done) {
         context.save();
@@ -11505,7 +11592,7 @@
         world.endless.result,
         newEndlessRecord,
         void 0,
-        (_g = world.endless.perks) == null ? void 0 : _g.build,
+        (_i = world.endless.perks) == null ? void 0 : _i.build,
         walletCapsule,
         world.character
       );
@@ -11524,9 +11611,10 @@
         !!(world == null ? void 0 : world.endless),
         { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale },
         entranceTime(),
-        world == null ? void 0 : world.character
+        world == null ? void 0 : world.character,
+        { show: audio.hasCustomBgm && (sideLevel == null ? void 0 : sideLevel.chapter) !== 4, enabled: audio.bgmEnabled }
       );
-      if (active === "clear") (_i = (_h = world == null ? void 0 : world.sideMod) == null ? void 0 : _h.drawClear) == null ? void 0 : _i.call(_h, context, art);
+      if (active === "clear") (_k = (_j = world == null ? void 0 : world.sideMod) == null ? void 0 : _j.drawClear) == null ? void 0 : _k.call(_j, context, art);
     }
     if (endlessEntryOpen) {
       context.fillStyle = "rgba(23,28,68,0.38)";
@@ -11541,7 +11629,7 @@
       );
     }
     if (active === "title") {
-      drawBubble(context, art, music, soundBubbleIcon(audio.musicEnabled, audio.sfxEnabled));
+      drawBubble(context, art, music, soundBubbleIcon(devBuild && audio.bgmEnabled, audio.sfxEnabled));
       art.sprite(context, "ui_bubble", control.x, control.y, control.size);
       art.sprite(context, "txt_controls", control.x, control.y);
       art.sprite(context, "ui_bubble", screen.story.x, screen.story.y, screen.story.size);
@@ -11555,13 +11643,13 @@
       if (soundPanel) {
         context.fillStyle = "rgba(23,28,68,0.38)";
         context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-        drawSoundSettings(context, art, audio.musicEnabled, audio.sfxEnabled);
+        drawSoundSettings(context, art, audio.sfxEnabled, audio.bgmEnabled, devBuild, soundNoticeMs > 0 ? BGM_EMPTY_NOTICE : void 0);
       }
     }
     context.restore();
   }
   function frame(now) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k;
     requestAnimationFrame(frame);
     if (!visible) return;
     const elapsed = previousTime === void 0 ? 0 : Math.max(0, now - previousTime);
@@ -11574,6 +11662,9 @@
     }
     if (victory && world) advanceVictory(victory, elapsed, world);
     if (scene === "title") titleTime += elapsed;
+    if (soundNoticeMs > 0) soundNoticeMs = Math.max(0, soundNoticeMs - elapsed);
+    if (sideMenu === 4) (_b6 = (_a6 = getLoadedSide4()) == null ? void 0 : _a6.stepToast) == null ? void 0 : _b6.call(_a6, elapsed);
+    syncCustomBgm(elapsed);
     if (scene === "story" && story) {
       accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
       const ticks = Math.floor(accumulator / TICK_MS);
@@ -11584,16 +11675,14 @@
       accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
       for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
         accumulator -= TICK_MS;
-        const wasFighting = ((_a6 = world.arena) == null ? void 0 : _a6.phase) === "fight";
-        const previousEndlessWorld = (_b6 = world.endless) == null ? void 0 : _b6.world;
+        const wasFighting = ((_c = world.arena) == null ? void 0 : _c.phase) === "fight";
+        const previousEndlessWorld = (_d = world.endless) == null ? void 0 : _d.world;
         stepPlay(world, controls, victory !== null);
-        const fighting = ((_c = world.arena) == null ? void 0 : _c.phase) === "fight";
-        if (!sideLevel && fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
+        const fighting = ((_e = world.arena) == null ? void 0 : _e.phase) === "fight";
         if (!wasFighting && fighting && world.session.bossHp === null && showSideBossLine(0, "playing")) break;
         if (world.endless && world.endless.world !== previousEndlessWorld) {
           void art.loadTone(backgroundTone(LEVELS[(world.endless.world - 1) * 3].background)).catch(() => {
           });
-          void audio.setMusic(musicForWorld(world.endless.world));
         }
         const power = powerHintEvent(world);
         if (power) powerHint = refreshPowerHint(powerHint, power);
@@ -11602,7 +11691,7 @@
             resultFx.friendPending = true;
           } else audio.play(sound, world.character);
         }
-        if ((_e = (_d = world.endless) == null ? void 0 : _d.perks) == null ? void 0 : _e.offers.length) {
+        if ((_g = (_f = world.endless) == null ? void 0 : _f.perks) == null ? void 0 : _g.offers.length) {
           accumulator = 0;
           audio.stopEffects();
           break;
@@ -11627,10 +11716,10 @@
       victory = null;
       victoryStill = null;
       if (resultFx) resultFx.cloudEntrance = true;
-      if (!showSideBossLine(1, "clear")) (_g = (_f = world.sideMod) == null ? void 0 : _f.onClear) == null ? void 0 : _g.call(_f, world);
+      if (!showSideBossLine(1, "clear")) (_i = (_h = world.sideMod) == null ? void 0 : _h.onClear) == null ? void 0 : _i.call(_h, world);
     }
     if (scene === "clear" && (world == null ? void 0 : world.settlement) && resultFx && !victory) {
-      (_i = (_h = world.sideMod) == null ? void 0 : _h.stepClear) == null ? void 0 : _i.call(_h, resultWasVisible ? elapsed : 0);
+      (_k = (_j = world.sideMod) == null ? void 0 : _j.stepClear) == null ? void 0 : _k.call(_j, resultWasVisible ? elapsed : 0);
       for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);
       if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
         audio.play("new_friend");
@@ -11673,7 +11762,10 @@
   (_b3 = (_a3 = platform).onAudioInterruptionBegin) == null ? void 0 : _b3.call(_a3, () => audio.stopEffects());
   var _a4, _b4;
   (_b4 = (_a4 = platform).onAudioInterruptionEnd) == null ? void 0 : _b4.call(_a4, () => {
-    if (visible) audio.startMusic();
+    if (visible) {
+      audio.startMusic();
+      syncCustomBgm();
+    }
   });
   var _a5, _b5;
   (_b5 = (_a5 = platform).onMemoryWarning) == null ? void 0 : _b5.call(_a5, (result) => {

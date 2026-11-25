@@ -1,6 +1,5 @@
-import { loadObservedSubpackage } from "./diagnostics.ts";
-import { SIDE_CHAPTER_DEFS } from "../core/sideChapters.ts";
-import type { SideMusic } from "../core/sideChapters.ts";
+// M3.5 / M3.5b: Fixed BGM removed; cloudSongEnabled is no longer read or written;
+// customBgm stores saved melody + BGM switch state. TODO(verify)
 import type { CharacterId, WorldSound } from "../core/types.ts";
 import { platform } from "./wx.ts";
 import type { AudioContext } from "./wx.ts";
@@ -8,29 +7,29 @@ import type { AudioContext } from "./wx.ts";
 type Sound = WorldSound | "ui_tap" | "ui_back" | "medal_1" | "medal_2" | "medal_3";
 const SFX_POOL_SIZE = 8;
 const MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"] as const;
-const MUSIC_KEY = "musicEnabled";
+export const CUSTOM_BGM_KEY = "customBgm";
 const SFX_KEY = "sfxEnabled";
-const WORLD_MUSIC = ["morning", "night", "day", "dusk", "morning", "day", "dusk", "night"] as const;
-type Track = "title" | "boss" | SideMusic | typeof WORLD_MUSIC[number];
 
-export function musicForWorld(world: number): Track {
-  return WORLD_MUSIC[world - 1];
+/**
+ * Compact saved note tuple:
+ * - v1 (legacy): [midi, cloudKind (0=normal, 1=vanish, 2=spring), onBeat (0|1)] (duration defaults to 1 eighth)
+ * - v2 (M3.5d Chunk 55): [midi, cloudKind, onBeat, durationSlots (1..4 eighths)]
+ * Type-only extension (0 B added to main-package bundle). TODO(verify)
+ */
+export type CustomBgmNoteTuple =
+  | readonly [number, 0 | 1 | 2, 0 | 1]
+  | readonly [number, 0 | 1 | 2, 0 | 1, 1 | 2 | 3 | 4];
+
+export interface CustomBgmRecord {
+  readonly enabled: boolean;
+  readonly levelId: number;
+  readonly savedAt: number;
+  readonly notes: readonly CustomBgmNoteTuple[];
 }
 
-let bgmPackage: Promise<boolean> | undefined;
-
-function loadBgmPackage() {
-  bgmPackage ??= new Promise<boolean>(resolve => {
-    if (!platform.loadSubpackage) {
-      resolve(false);
-      return;
-    }
-    loadObservedSubpackage({ name: "bgm", success: () => resolve(true), fail: () => resolve(false) });
-  }).catch(() => false).then(loaded => {
-    if (!loaded) bgmPackage = undefined;
-    return loaded;
-  });
-  return bgmPackage;
+/** Scenes eligible to loop custom BGM: everything except loading/error and Cloud Song menu/stages. */
+export function isCustomBgmScene(scene: string, sideMenu: number | null, sideChapter: number | null): boolean {
+  return scene !== "loading" && scene !== "error" && sideMenu !== 4 && sideChapter !== 4;
 }
 
 interface Voice {
@@ -39,44 +38,34 @@ interface Voice {
   order: number;
 }
 
+function readCustomBgm(): CustomBgmRecord | null {
+  try {
+    const raw = platform.getStorageSync(CUSTOM_BGM_KEY) as Partial<CustomBgmRecord> | null | undefined;
+    if (!raw || typeof raw !== "object" || !Array.isArray(raw.notes) || raw.notes.length === 0) return null;
+    return {
+      enabled: raw.enabled !== false,
+      levelId: typeof raw.levelId === "number" ? raw.levelId : 403,
+      savedAt: typeof raw.savedAt === "number" ? raw.savedAt : 0,
+      notes: raw.notes,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function createAudio() {
-  const bgm = platform.createInnerAudioContext();
-  bgm.loop = true;
-  bgm.volume = 0.55;
-  // M2.8f G26: storage can throw on some clients; fall back to "on" and keep playing.
-  const readFlag = (key: string) => { try { return platform.getStorageSync(key) !== false; } catch { return true; } };
-  const writeFlag = (key: string, value: boolean) => {
+  // M3.5b Chunk 48: cloudSongEnabled is no longer read or written; sfxEnabled defaults true.
+  const readBool = (key: string, fallback: boolean) => {
+    try {
+      const v = platform.getStorageSync(key);
+      return typeof v === "boolean" ? v : fallback;
+    } catch { return fallback; }
+  };
+  const write = (key: string, value: unknown) => {
     try { platform.setStorageSync(key, value); } catch (error) { console.warn("保存声音设置失败", error); }
   };
-  let musicEnabled = readFlag(MUSIC_KEY);
-  let sfxEnabled = readFlag(SFX_KEY);
-  let track: Track | null = "title";
-  let foreground = true;
-  bgm.onError(() => {});
-
-  async function setMusic(next: Track | null) {
-    try {
-      if (track !== next) {
-        track = next;
-        if (bgm.src) bgm.stop();
-      }
-      if (!next || !musicEnabled || !foreground) return;
-      // TODO(verify): Check subpackage BGM playback and silent entry after a download failure on device.
-      // Side chapters keep their music in their own package (core/sideChapters.ts).
-      const side = SIDE_CHAPTER_DEFS.find(def => "music" in def && def.music === next);
-      if (next !== "morning" && !side) {
-        if (!await loadBgmPackage()) return;
-      }
-      if (track !== next || !musicEnabled || !foreground) return;
-      const directory = next === "morning" ? "audio" : side ? side.root : "subpkg_bgm";
-      const src = `${directory}/bgm_${next}.mp3`;
-      const changed = bgm.src !== src;
-      if (changed) bgm.src = src;
-      if (changed || bgm.paused) bgm.play();
-    } catch (error) {
-      console.warn("背景音乐播放失败", error);
-    }
-  }
+  let sfxEnabled = readBool(SFX_KEY, true);
+  let customBgm: CustomBgmRecord | null = readCustomBgm();
 
   const voices = Array.from({ length: SFX_POOL_SIZE }, (): Voice => {
     const audio = platform.createInnerAudioContext();
@@ -96,26 +85,24 @@ export function createAudio() {
   }
 
   return {
-    get musicEnabled() { return musicEnabled; },
     get sfxEnabled() { return sfxEnabled; },
-    setMusic,
-    startMusic() {
-      foreground = true;
-      void setMusic(track);
+    get hasCustomBgm() { return customBgm !== null; },
+    get bgmEnabled() { return customBgm !== null && customBgm.enabled; },
+    get customBgm() { return customBgm; },
+    startMusic() {},
+    suspendMusic() {},
+    toggleBgm() {
+      if (!customBgm) return;
+      customBgm = { ...customBgm, enabled: !customBgm.enabled };
+      write(CUSTOM_BGM_KEY, customBgm);
     },
-    suspendMusic() {
-      foreground = false;
-      if (bgm.src) bgm.pause();
-    },
-    toggleMusic() {
-      musicEnabled = !musicEnabled;
-      writeFlag(MUSIC_KEY, musicEnabled);
-      if (musicEnabled) void setMusic(track);
-      else if (bgm.src) bgm.pause();
+    saveCustomBgm(record: Omit<CustomBgmRecord, "enabled">) {
+      customBgm = { ...record, enabled: true };
+      write(CUSTOM_BGM_KEY, customBgm);
     },
     toggleSfx() {
       sfxEnabled = !sfxEnabled;
-      writeFlag(SFX_KEY, sfxEnabled);
+      write(SFX_KEY, sfxEnabled);
       if (!sfxEnabled) stopEffects();
     },
     stopEffects,

@@ -6,6 +6,7 @@ import { sideChapter, sideStageIds } from "../core/sideChapters.ts";
 import type { SideChapter } from "../core/sideChapters.ts";
 import type { World } from "../core/types.ts";
 import type { WeatherOptions } from "../core/weather.ts";
+import type { CustomBgmRecord } from "./audio.ts";
 import { loadObservedSubpackage } from "./diagnostics.ts";
 import { platform } from "./wx.ts";
 
@@ -24,6 +25,9 @@ export interface SideLevel {
 export interface SideAttachContext {
   readonly isMusicEnabled: () => boolean;
   readonly isSfxEnabled: () => boolean;
+  readonly showDevTools?: boolean;
+  readonly hasCustomBgm?: () => boolean;
+  readonly onSaveCustomBgm?: (record: Omit<CustomBgmRecord, "enabled">) => void;
 }
 
 /** The shape every side gameplay module exports, bundled or shipped as `<root>/<script>`. */
@@ -37,6 +41,16 @@ export interface SideModule {
   create?(images: readonly HTMLImageElement[]): unknown;
   /** Optional cleanup releasing references to effect textures created by create(). */
   dispose?(): void;
+  /** M3.5 Chunk 41: Cloud Song page welcome toast hooks (implemented in subpkg_side4). */
+  showToast?(): void;
+  dismissToast?(): void;
+  stepToast?(elapsedMs: number): void;
+  drawToast?(ctx: CanvasRenderingContext2D, art?: unknown): void;
+  /** M3.5 Chunk 44: Custom BGM looping playback hooks (implemented in subpkg_side4). */
+  syncCustomBgm?(state: { active: boolean; paused?: boolean; record: CustomBgmRecord | null }): void;
+  stepCustomBgm?(elapsedMs: number): void;
+  onCustomBgmHide?(): void;
+  onCustomBgmShow?(active: boolean): void;
 }
 
 export const sideRoot = (chapter: SideChapter) => sideChapter(chapter).root;
@@ -47,6 +61,7 @@ export function loadSideModule(chapter: SideChapter): SideModule {
   const load = typeof require === "function" ? require : undefined;
   const mod = load?.(`./${def.root}/${def.script}`) as SideModule | undefined;
   if (!mod || typeof mod.version !== "number") throw new Error(`外传 ${chapter} 模块加载失败`);
+  if (chapter === 4) side4Cache = mod;
   return mod;
 }
 
@@ -98,4 +113,34 @@ export function loadSideLevels(timeoutMs = 15000, chapter: SideChapter = 1) {
   });
   packageLoads.set(chapter, load);
   return load;
+}
+
+let side4Cache: SideModule | null = null;
+let side4Pending: Promise<SideModule | null> | null = null;
+
+/** Synchronously returns cached side4 module if already loaded. */
+export function getLoadedSide4(): SideModule | null {
+  return side4Cache;
+}
+
+/** Lazily loads subpkg_side4 and its CJS module without blocking or throwing on failure (reused by toast & custom BGM). */
+export function ensureSide4Module(): Promise<SideModule | null> {
+  if (side4Cache) return Promise.resolve(side4Cache);
+  if (side4Pending) return side4Pending;
+  side4Pending = new Promise<SideModule | null>(resolve => {
+    try {
+      loadObservedSubpackage({
+        name: "side4",
+        fail: () => resolve(null),
+        success: () => {
+          try { side4Cache = loadSideModule(4); resolve(side4Cache); }
+          catch { resolve(null); }
+        },
+      });
+    } catch { resolve(null); }
+  }).then(mod => {
+    if (!mod) side4Pending = null;
+    return mod;
+  });
+  return side4Pending;
 }

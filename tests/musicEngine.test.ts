@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
-import { readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import test from "node:test";
 import { OBJECT } from "../minigame/src/core/constants.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { WorldSound } from "../minigame/src/core/types.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
 import {
-  ACCOMP_DB, CloudMusicPlayer, dbToGain, FALLBACK_POOL_SIZE, midiToName, nameToMidi,
-  replaceLandingJump, ReplayScheduler, resolveSample, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI,
+  ACCOMP_DB, BEAT_BPM, BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildRecordedReplay,
+  CLICK_DB, CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CloudMusicPlayer, dbToGain, FALLBACK_POOL_SIZE,
+  GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC, handleAudioResume, MAX_DEFER_SLOTS, MAX_REPLAY_SEC,
+  midiToName, nameToMidi, replaceLandingJump, ReplayScheduler, resolveSample, SAMPLE_MAX_MIDI,
+  SAMPLE_MIN_MIDI, TRUNCATED_FADE_IN_SEC,
 } from "../minigame/src/music/index.ts";
 import type {
-  InnerAudioLike, MusicHost, WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
+  InnerAudioLike, MusicHost, ScheduledNoteRecord, WebAudioBiquadFilterLike, WebAudioBufferLike,
+  WebAudioBufferSourceLike, WebAudioContextLike, WebAudioGainLike,
 } from "../minigame/src/music/index.ts";
 import * as side4 from "../minigame/src/side4/index.ts";
 
@@ -328,7 +332,7 @@ test("ReplayScheduler schedules notes with lookahead, fade-in, skip, and restart
   player.dispose();
 });
 
-test("side4 onLand replaces jump when music is ON, keeps jump when music is OFF, and preserves spring/other cues", async () => {
+test("M3.5b Chunk 46: side4 onLand always replaces jump and plays notes regardless of music/sfx switches", async () => {
   const fake = createFakeWebAudioHost();
   let musicEnabled = true;
   let sfxEnabled = false; // SFX off must NOT stop musical notes
@@ -361,10 +365,10 @@ test("side4 onLand replaces jump when music is ON, keeps jump when music is OFF,
   world.player.vy = 4;
   world.player.state = "fall";
   stepWorld(world, NO_INPUT);
-  assert.ok(!world.sounds.includes("jump"), "normal landing jump must be replaced when music is ON");
+  assert.ok(!world.sounds.includes("jump"), "normal landing jump must be replaced in Cloud Song");
   assert.ok(fake.scheduled.length >= 1, "note must play even when sfxEnabled is false");
 
-  // Drop onto spring cloud at y=200: spring SFX remains AND musical note plays
+  // Drop onto spring cloud at y=200: musical arpeggio plays
   fake.scheduled.length = 0;
   world.player.x = 64;
   world.player.y = 201;
@@ -372,10 +376,9 @@ test("side4 onLand replaces jump when music is ON, keeps jump when music is OFF,
   world.player.vy = 4;
   world.player.state = "fall";
   stepWorld(world, NO_INPUT);
-  assert.ok(world.sounds.includes("spring"), "spring SFX must remain untouched");
   assert.ok(fake.scheduled.length >= 1);
 
-  // Turn music OFF -> jump SFX stays in world.sounds, no musical note plays
+  // Even when musicEnabled=false (legacy cloudSongEnabled=false), Cloud Song still replaces jump and plays notes
   musicEnabled = false;
   sfxEnabled = true;
   fake.scheduled.length = 0;
@@ -385,8 +388,275 @@ test("side4 onLand replaces jump when music is ON, keeps jump when music is OFF,
   world.player.vy = 4;
   world.player.state = "fall";
   stepWorld(world, NO_INPUT);
-  assert.ok(world.sounds.includes("jump"), "jump SFX must play normally when music is OFF");
-  assert.equal(fake.scheduled.length, 0);
+  assert.ok(!world.sounds.includes("jump"), "Cloud Song always replaces jump regardless of music switch");
+  assert.ok(fake.scheduled.length >= 1, "Cloud Song notes are gameplay and always play when music switch is OFF");
 
   side4.dispose();
+});
+
+test("M3.4e Chunk 21: BeatGridClock quantizes landings (<=60ms immediate, else next half-beat; max 1/slot, defer <=2, drop excess)", () => {
+  assert.equal(BEAT_BPM, 100);
+  assert.equal(BEAT_SEC, 0.6);
+  assert.equal(HALF_BEAT_SEC, 0.3);
+  assert.equal(GRID_SNAP_TOLERANCE_SEC, 0.06);
+  assert.equal(MAX_DEFER_SLOTS, 2);
+  assert.ok(BEAT_LOOKAHEAD_SEC >= 0.1 && BEAT_LOOKAHEAD_SEC <= 0.2);
+
+  const clock = new BeatGridClock();
+  assert.equal(clock.anchored, false);
+
+  // First landing anchors beat 0 / slot 0 at t = 1.00 and sounds immediately
+  const first = clock.quantizeLanding(1.0);
+  assert.equal(first.dropped, false);
+  assert.equal(first.anchoredNow, true);
+  assert.equal(first.immediate, true);
+  assert.equal(first.slot, 0);
+  assert.equal(first.whenSec, 1.0);
+  assert.equal(clock.originSec, 1.0);
+
+  // Landing at +0.34 s (40 ms after slot 1 at 1.30) -> <= 60 ms -> immediate at 1.34
+  const snap1 = clock.quantizeLanding(1.34);
+  assert.equal(snap1.dropped, false);
+  assert.equal(snap1.immediate, true);
+  assert.equal(snap1.slot, 1);
+  assert.ok(Math.abs(snap1.whenSec - 1.34) < 1e-9);
+
+  // Exact 60 ms boundary after slot 2 (1.60 + 0.06 = 1.66) -> <= 60 ms -> immediate at 1.66
+  const snapEdge = clock.quantizeLanding(1.66);
+  assert.equal(snapEdge.dropped, false);
+  assert.equal(snapEdge.immediate, true);
+  assert.equal(snapEdge.slot, 2);
+  assert.ok(Math.abs(snapEdge.whenSec - 1.66) < 1e-9);
+
+  // 61 ms after slot 3 (1.90 + 0.061 = 1.961) -> > 60 ms -> waits for next half-beat slot 4 (2.20)
+  const nextGrid = clock.quantizeLanding(1.961);
+  assert.equal(nextGrid.dropped, false);
+  assert.equal(nextGrid.immediate, false);
+  assert.equal(nextGrid.slot, 4);
+  assert.equal(nextGrid.deferredSlots, 0);
+  assert.ok(Math.abs(nextGrid.whenSec - 2.2) < 1e-9);
+
+  // Three more rapid landings targeting slot 4 -> defer +1 (slot 5 = 2.5), +2 (slot 6 = 2.8), 4th dropped
+  const d1 = clock.quantizeLanding(1.98);
+  assert.equal(d1.dropped, false);
+  assert.equal(d1.slot, 5);
+  assert.equal(d1.deferredSlots, 1);
+  assert.ok(Math.abs(d1.whenSec - 2.5) < 1e-9);
+
+  const d2 = clock.quantizeLanding(2.0);
+  assert.equal(d2.dropped, false);
+  assert.equal(d2.slot, 6);
+  assert.equal(d2.deferredSlots, 2);
+  assert.ok(Math.abs(d2.whenSec - 2.8) < 1e-9);
+
+  const d3 = clock.quantizeLanding(2.02);
+  assert.equal(d3.dropped, true);
+
+  // Spring flyover alignment is exempt from the 1-note-per-slot cap
+  const springStart = clock.quantizeSpringStart(2.05);
+  assert.equal(springStart.slot, 4);
+  assert.ok(Math.abs(springStart.whenSec - 2.2) < 1e-9);
+});
+
+test("M3.4e Chunk 21: synthesized '嗒' click (10ms white noise, 3kHz HPF, -24dB), graceful skip, and resume recovery", async () => {
+  let now = 5.0;
+  let resumeCalls = 0;
+  const createdBuffers: { channels: number; length: number; sampleRate: number; data: Float32Array }[] = [];
+  const createdFilters: { type: string; frequency: number }[] = [];
+  const scheduled: { isClick: boolean; startTime: number; gainValue: number; stopped: boolean }[] = [];
+
+  const ctx: WebAudioContextLike = {
+    get currentTime() { return now; },
+    state: "running",
+    sampleRate: 44100,
+    destination: { kind: "dest" },
+    resume() { resumeCalls++; },
+    createBuffer(channels: number, length: number, sampleRate: number): WebAudioBufferLike {
+      const data = new Float32Array(length);
+      createdBuffers.push({ channels, length, sampleRate, data });
+      return { length, sampleRate, getChannelData: () => data };
+    },
+    createBiquadFilter(): WebAudioBiquadFilterLike {
+      let freq = 0;
+      const entry = { type: "lowpass", frequency: 0 };
+      createdFilters.push(entry);
+      const filter: WebAudioBiquadFilterLike = {
+        get type() { return entry.type; },
+        set type(v: string) { entry.type = v; },
+        frequency: {
+          get value() { return freq; },
+          set value(v: number) { freq = v; entry.frequency = v; },
+          setValueAtTime(v: number) { freq = v; entry.frequency = v; },
+        },
+        connect(dest: unknown) { (filter as { _next?: unknown })._next = dest; },
+        disconnect() {},
+      };
+      return filter;
+    },
+    createGain(): WebAudioGainLike {
+      let value = 1;
+      return {
+        gain: {
+          get value() { return value; },
+          set value(v: number) { value = v; },
+          setValueAtTime(v: number) { value = v; },
+        },
+        connect() {},
+        disconnect() {},
+      };
+    },
+    createBufferSource(): WebAudioBufferSourceLike {
+      let destNode: unknown = null;
+      let record: { isClick: boolean; startTime: number; gainValue: number; stopped: boolean } | null = null;
+      const src: WebAudioBufferSourceLike = {
+        buffer: null,
+        connect(dest: unknown) { destNode = dest; },
+        disconnect() {},
+        start(when = 0) {
+          const isClick = Boolean((destNode as { _next?: unknown })?._next);
+          const gainNode = (isClick ? (destNode as { _next?: WebAudioGainLike })._next : destNode) as WebAudioGainLike;
+          record = { isClick, startTime: when, gainValue: gainNode?.gain.value ?? 1, stopped: false };
+          scheduled.push(record);
+        },
+        stop() { if (record) record.stopped = true; },
+      };
+      return src;
+    },
+    decodeAudioData(data: ArrayBuffer) {
+      return Promise.resolve({ midi: new Uint8Array(data)[0] });
+    },
+  };
+
+  const host: MusicHost = {
+    createWebAudioContext: () => ctx,
+    createInnerAudioContext() { throw new Error("unused"); },
+    readSampleBinary: (path: string) => {
+      const m = /n(\d+)\.mp3$/.exec(path);
+      return m ? new Uint8Array([Number(m[1])]).buffer : null;
+    },
+  };
+
+  const player = new CloudMusicPlayer(host, {
+    sampleDir: "subpkg_side4/samples",
+    isMusicEnabled: () => true,
+  });
+  await player.preload();
+
+  const recordedNotes: ScheduledNoteRecord[] = [];
+  player.setRecorder(note => recordedNotes.push(note));
+
+  assert.equal(player.supportsClick, true);
+  assert.equal(player.playClick(), true);
+  assert.equal(createdBuffers.length, 1);
+  assert.equal(createdBuffers[0].length, Math.round(44100 * CLICK_DURATION_SEC));
+  assert.ok(createdBuffers[0].data.some(v => Math.abs(v) > 0.1), "click buffer must contain non-zero noise");
+  assert.equal(createdFilters.length, 1);
+  assert.equal(createdFilters[0].type, "highpass");
+  assert.equal(createdFilters[0].frequency, CLICK_HIGHPASS_HZ);
+  assert.equal(scheduled.length, 1);
+  assert.equal(scheduled[0].isClick, true);
+  assert.equal(scheduled[0].startTime, 5.0);
+  assert.ok(Math.abs(scheduled[0].gainValue - dbToGain(CLICK_DB)) < 1e-9);
+  assert.equal(recordedNotes.length, 0, "'嗒' click must never be recorded into replay stream");
+
+  // Schedule one already-started note at t=5.0 and two future notes at t=5.3 and t=5.6
+  const clock = new BeatGridClock();
+  clock.quantizeLanding(5.0);
+  player.playNote({ midi: 60, whenSec: 5.0 });
+  player.playNote({ midi: 64, whenSec: 5.3 });
+  player.playNote({ midi: 67, whenSec: 5.6 });
+  assert.equal(scheduled.length, 4);
+
+  // Resume from background/lockscreen -> calls resume(), discards only future unplayed notes, suspends grid
+  const discarded = handleAudioResume(player, clock);
+  assert.equal(resumeCalls, 1);
+  assert.equal(discarded, 2);
+  assert.equal(scheduled[1].stopped, false, "already-started note at t=5.0 stays untouched");
+  assert.equal(scheduled[2].stopped, true, "future note at t=5.3 must be discarded");
+  assert.equal(scheduled[3].stopped, true, "future note at t=5.6 must be discarded");
+  assert.equal(clock.anchored, false, "grid must be suspended until next landing");
+
+  // Next landing at t=12.7 rebuilds grid from 12.7
+  now = 12.7;
+  const rebuilt = clock.quantizeLanding(now);
+  assert.equal(rebuilt.dropped, false);
+  assert.equal(rebuilt.anchoredNow, true);
+  assert.equal(rebuilt.whenSec, 12.7);
+  assert.equal(clock.originSec, 12.7);
+
+  // Host lacking createBuffer / createBiquadFilter gracefully skips '嗒' click
+  const bare = createFakeWebAudioHost();
+  const barePlayer = new CloudMusicPlayer(bare.host, {
+    sampleDir: "subpkg_side4/samples",
+    isMusicEnabled: () => true,
+  });
+  assert.equal(barePlayer.supportsClick, false);
+  assert.equal(barePlayer.playClick(), false);
+
+  // Fallback host skips click & accompaniment and plays melody immediately
+  const fb = createFakeFallbackHost();
+  const fbPlayer = new CloudMusicPlayer(fb.host, {
+    sampleDir: "subpkg_side4/samples",
+    isMusicEnabled: () => true,
+  });
+  assert.equal(fbPlayer.mode, "fallback");
+  assert.equal(fbPlayer.supportsClick, false);
+  assert.equal(fbPlayer.playClick(), false);
+  assert.equal(fbPlayer.playNote({ midi: 64, whenSec: 99.0 }), true);
+  assert.equal(fb.created[0].plays.length, 1);
+
+  player.dispose();
+  barePlayer.dispose();
+  fbPlayer.dispose();
+});
+
+test("M3.4e Chunk 21: music/ and side4/ never use setTimeout or setInterval for beat scheduling", () => {
+  for (const dir of ["../minigame/src/music/", "../minigame/src/side4/"]) {
+    const dirUrl = new URL(dir, import.meta.url);
+    for (const file of readdirSync(dirUrl)) {
+      if (!file.endsWith(".ts")) continue;
+      const src = readFileSync(new URL(file, dirUrl), "utf8");
+      assert.ok(!/\bsetTimeout\s*\(/.test(src), `${dir}${file} must not call setTimeout`);
+      assert.ok(!/\bsetInterval\s*\(/.test(src), `${dir}${file} must not call setInterval`);
+    }
+  }
+});
+
+test("M3.4e Chunk 25: buildRecordedReplay replays exact scheduled melody & accompaniment timestamps/dB, truncates >30s with fade-in, and excludes clicks", () => {
+  // Short run (<= 30 s): preserves exact relative timestamps & dB for both melody and accompaniment
+  const shortRecords: ScheduledNoteRecord[] = [
+    { timeSec: 10.0, midi: 48, db: -9, accompaniment: true, reverb: false },
+    { timeSec: 10.0, midi: 60, db: 0, accompaniment: false, reverb: false, label: "do", color: "#b23442" },
+    { timeSec: 10.6, midi: 64, db: -12, accompaniment: true, reverb: false },
+    { timeSec: 10.9, midi: 67, db: 3, accompaniment: false, reverb: false, label: "sol", color: "#48c6d0" },
+  ];
+  const shortReplay = buildRecordedReplay(shortRecords);
+  assert.equal(shortReplay.notes.length, 2);
+  assert.equal(shortReplay.bassEvents?.length, 2);
+  assert.ok(Math.abs(shortReplay.notes[0].timeSec - 0) < 1e-9);
+  assert.ok(Math.abs(shortReplay.notes[1].timeSec - 0.9) < 1e-9);
+  assert.equal(shortReplay.notes[1].db, 3);
+  assert.ok(Math.abs(shortReplay.bassEvents![0].timeSec - 0) < 1e-9);
+  assert.equal(shortReplay.bassEvents![0].db, -9);
+  assert.ok(Math.abs(shortReplay.bassEvents![1].timeSec - 0.6) < 1e-9);
+  assert.equal(shortReplay.bassEvents![1].db, -12);
+  assert.ok(shortReplay.fadeInSec > 0);
+
+  // Long run (45 s > 30 s): truncates strictly to last 30 s with 1.5 s fade-in
+  const longRecords: ScheduledNoteRecord[] = [];
+  for (let i = 0; i < 90; i++) {
+    longRecords.push({
+      timeSec: 5.0 + i * 0.5,
+      midi: i % 2 === 0 ? 60 : 48,
+      db: i % 2 === 0 ? 0 : -9,
+      accompaniment: i % 2 === 1,
+      reverb: false,
+    });
+  }
+  const longReplay = buildRecordedReplay(longRecords);
+  assert.equal(longReplay.totalSec, MAX_REPLAY_SEC);
+  assert.equal(longReplay.fadeInSec, TRUNCATED_FADE_IN_SEC);
+  assert.ok(longReplay.notes.every(n => n.timeSec >= 0 && n.timeSec <= MAX_REPLAY_SEC));
+  assert.ok(longReplay.bassEvents!.every(b => b.timeSec >= 0 && b.timeSec <= MAX_REPLAY_SEC));
+  assert.ok(longReplay.notes.length < 45, "earlier notes beyond last 30 s must be truncated");
 });

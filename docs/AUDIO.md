@@ -42,35 +42,25 @@
 | `sfx_score_tick` | 结算界面分数滚动 | 很短的“嗒”，可高速连续播放 |
 
 ## 3. BGM
-| 文件名 | 用在哪 | 感觉 |
-|---|---|---|
-| `bgm_title` | 标题与选关 | 温柔、期待，钢琴/钟琴/木琴为主 |
-| `bgm_morning` | 清晨关卡（关卡与时段的对应待定，下同） | 轻快、明亮，中速 |
-| `bgm_day` | 白天关卡 | 更有活力，节奏略快 |
-| `bgm_dusk` | 黄昏关卡 | 温暖、略带冒险感 |
-| `bgm_night` | 星夜关卡 | 梦幻、神秘，但不阴森 |
-| `bgm_boss` | Boss 关 | 紧张、节奏强，保持卡通感 |
-| `bgm_weather` | 外传 1 天气四关与雷雨云精战 | 126BPM D 大调，雨滴木琴琶音、弹跳低音，中段远雷低鼓与风声滑音 |
-| `bgm_flip` | 外传 2 重力翻转四关与翻云兽战 | 132BPM C 大调，主旋律后半为前半的倒影，拨奏弦乐与倒放式点缀 |
-| `bgm_portal` | 外传 3 传送门四关与门环兽战 | 120BPM A 大调，主旋律在低音区与高音区之间跳跃，钢片琴琶音与上行滑音点缀 |
-
-2026-11-21 两首外传 BGM 由 Muse 程序化合成后替换（原 bgm_weather 为 tools/audio/side1.py 合成，原 bgm_flip 复用 bgm_night）：
-- `subpkg_side1/bgm_weather.mp3`：76.2 秒，整曲末尾接回开头（76.19→0.00 秒，尾音折叠 1.0 秒，无淡入淡出），实测 −16.4 LUFS、峰值 −4.4 dB，1,220,066 B。
-- `subpkg_side2/bgm_flip.mp3`：72.8 秒，整曲末尾接回开头（72.73→0.00 秒，同上），实测 −16.4 LUFS、峰值 −4.4 dB，1,164,896 B。
-- `subpkg_side3/bgm_portal.mp3`：80.0 秒，整曲末尾接回开头（80.00→0.00 秒），实测 −16.4 LUFS、峰值 −5.5 dB，1,281,088 B（2026-11-22 由 Muse 原创合成，替换临时复用的 bgm_dusk）。
-- 三首均为原创合成，授权可在本作内商用。`tools/audio/side1.py` 保留但已不是 bgm_weather 的来源，不要重跑覆盖。
+**本作不再有固定配乐**（2026-11-25 M3.5 块 40 需求方定）：
+- 已删除全部固定配乐 MP3：`minigame/audio/bgm_morning.mp3`、整个 `minigame/subpkg_bgm/`（`bgm_title` / `bgm_day` / `bgm_dusk` / `bgm_night` / `bgm_boss`）、`minigame/subpkg_side1/bgm_weather.mp3`、`minigame/subpkg_side2/bgm_flip.mp3` 与 `minigame/subpkg_side3/bgm_portal.mp3`。
+- 标题、主线各世界、Boss、无尽、外传 1–3 与剧情均不再播放固定配乐；玩家在「云之歌」关卡中创作并设为 BGM 后，可在这些场景循环播放自创 BGM（详见 M3.5 块 43–44b）。全部音效（`minigame/audio/sfx_*.mp3`）保持不变。
 
 ## 4. 交付
-先交 `sfx_jump`、`sfx_double_jump`、`sfx_medal`、`sfx_enemy_hit`、`sfx_hurt` 和 `bgm_morning` 给需求方试听，确认风格后再做其余。
+音效按上表放 `minigame/audio/`；云之歌八音盒单音采样 `n60.mp3..n84.mp3` 放 `minigame/subpkg_side4/samples/`。
 
-## 5. 外传 4「云之歌」音频与加一首歌流程
-外传 4 共 2 关（401「音阶天梯」、402「茉莉花」），不播放 BGM，共用 `minigame/subpkg_side4/samples/n60.mp3..n84.mp3`（C4–C6 共 25 音八音盒采样，WebAudio 预解码常驻内存，不可用时退回 6 路 `InnerAudioContext` 且关闭伴奏）：
-- **401 音阶天梯**：每 12 层一轮按 `A → C → B → C` 轮换三条预写乐句，最后 3 攀爬层收尾 `1' 3' 5'`，终点 `C6` 加厚；弹簧飞过同帧连奏间隔 `150 ms`（十六分音符）；第 2、3 轮叠高八度弱音（不超 C6）；伴奏逐轮渐强（第 0、1 轮根音 `-9 dB` / 五音 `-12 dB`，第 2、3 轮及收尾 `-6 dB` / `-9 dB`）；结算回放按玩家本局普通落地中位间隔 `m` 量化（`< 0.75m` 半拍、`< 1.5m` 一拍、其余两拍），每轮末加 1 拍呼吸、同层第 3–6 下为 1/4 拍 `-6 dB` 装饰音（7+ 不发声）、连续下掉逐级衰减，复用现有采样不新增音频文件。
-- **402 名曲关**：踩中与弹簧飞过（同帧 `150 ms` 间隔）的音在回放中以 `0 dB` + 短混响播放；跳过的音在回放中留作空拍（保留原谱时值、对应位置和弦伴奏照常播放，音符条绘为灰色空心圆 `#9AA3B5`）。
-
-新增名曲关无需改动引擎或关卡运行时代码，按以下四步执行：
-
-1. **写源文件**：在 `tools/songs/<slug>.song.json` 新建曲谱源文件，填写 `slug`、`title`、`levelId`、`key`、`tonicMidi`（1 的 MIDI，如 F4 = 65）、`bpm`、`timeSignature`、`melody`（简谱字符串：`'` 高八度、`,` 低八度、`_` 八分音符、`-` 延长一拍、`.` 附点、`|` 分小节）、`chords`（每小节半小节和弦数组）、`thickenedBars`，以及确属有意的整拍小二度碰撞白名单 `allowClash`（格式 `"小节:拍"`）。
-2. **跑设计器**：执行 `node tools/levels/design_side4.ts --song <slug>`（不带参数则重建 401 音阶天梯与全部歌曲）。设计器会自动校验拍数、C4–C6 音域、和弦解析与整拍小二度冲突，校验通过后生成 `minigame/subpkg_side4/song_<slug>.json` 并更新 `minigame/subpkg_side4/levels.json`（含四角色无二段跳可达检查与 ≥ 100 颗星补星）。
-3. **跑测试**：执行 `npm run build && npm run typecheck && npm run size && npm test`，确认曲谱校验、关卡可达与主包增量全过。
-4. **真机听一遍**：在微信开发者工具上传体验版或真机预览进入新关试玩与听结算回放，核对节奏、和声、空拍/低音伴奏、唱名配色与延迟表现。
+## 5. 「云之歌」与自创 BGM 音频（M3.5 / M3.5b / M3.5c / M3.5d）
+「云之歌」共 3 关（`401 B · 白云起音`、`402 G · 高云逐响`、`403 M · 漫云成曲`，均用 Muse 音乐盒引擎），全部共用 `minigame/subpkg_side4/samples/n60.mp3..n84.mp3`（C4–C6 共 25 音八音盒采样，WebAudio 预解码常驻内存，零新增音频文件）：
+- **三关音乐档案（M3.5d 块 51，`TODO(verify)`）**：
+  - `401`：C 大调五声（`C D E G A`）、`116 BPM`、`C–Am–F–G`、`delay = 0.388 s`、垫底 `C3+G3`、升层根音 `C3`、前奏 `C5–E5–G5–A5`、收尾琶音 `C4–E4–G4–C5`。
+  - `402`：G 大调五声（`G A B D E`）、`126 BPM`、`G–Em–C–D`、`delay = 0.357 s`、垫底 `G3+D4`、升层根音 `G3`、前奏 `G4–B4–D5–E5`、收尾琶音 `G4–B4–D5–G5`。
+  - `403`：A 小调五声（`A C D E G`）、`104 BPM`、`Am–F–C–G`、`delay = 0.433 s`、垫底 `A2+E3`、升层根音 `A3`、前奏 `A4–C5–E5–G5`、收尾琶音 `A4–C5–E5–A5`。
+- **统一时钟与独立发声（M3.5b 块 46–47 / M3.5c 块 50）**：全部排程使用同一 WebAudio 上下文 `source.start(when)`（禁用 `setTimeout`/`setInterval` 与 `ConvolverNode`），切后台/锁屏恢复上下文并丢弃未播排程。云之歌关内音符即玩法本身，一律发声，不受 BGM 或音效开关控制；关内踩普通云、弹簧云、消失云、二段跳与吃星星均剥离主线 `jump / spring / double_jump / vanish / medal` 音效（不改主线与外传 1–3），且不触发 50 星加命（无 `extra_life` 音效），保留弹簧 4 音琶音及受伤、过关等其他音效。
+- **采样与音域**：默认 Muse 模式 `M` 按本关五声音阶映射低/中/高三层（全落在 `C4–A6` 即 MIDI `60–93`，超过 `C6` 的部分由 `n84` 按 `playbackRate` 升调至最多 `1.6818×`，低音与垫底由 `n60` 降调）。
+- **关内实时发声（M3.5d 块 51–52）**：按本关 BPM 十六分格点吸附；距最近 16 分格 `≤ 40 ms` 触发踩准奖励（`+3 dB`、延音拉长、叠当前和弦内本关五声音阶上方最近音 `-6 dB`）；附点八分 `DelayNode`（`0.75 × 60 / BPM`、`feedback = 0.25`、`wet = -12 dB`）+ 多 tap 混响；本关主和弦根音+五度（`-18 dB`）长音垫底与每层新云本关主音（`-15 dB`）短拨弦；消失云仅发截短音符（`-6 dB`、~120 ms，无碎裂「嗒」）；弹簧云 4 音本关五声上行琶音（`70 ms` 间隔）；连踩同云防吵（每次 `-3 dB` 下限 `-12 dB`）。无 WebAudio 时关内退回 ≤ 6 路 `InnerAudioContext`（仅旋律、无伴奏与对齐）。
+- **局末成曲与「设为 BGM」（M3.5d 块 52–53 / M3.5e 块 56）**：第 1 小节固定放本关 4 个四分音符前奏（配第 1 和弦低音+垫底，仅第 1 遍）；第 2 小节起回到等长八分音符（每音 `1 × eighthSec`，按各关 BPM 计算，每 8 个音换 1 小节和弦；撤回块 54 的落地间隔量化），低音（第 1 拍根音 `-9 dB` / 第 3 拍五度 `-12 dB`）、开放五度垫底（`-18 dB`）与首音加重均按小节对齐，消失云保留同音截短 `0.18 s / -3 dB` + 余音（无「嗒」）。**整曲播两遍**（间空 1 拍，第 2 遍每音叠 `-6 dB` 和声），末落本关主和弦 4 音上行琶音（`80 ms` 错峰）+ `DelayNode` 余音（`feedback = 0.42`、`wet = -9 dB`）。单遍截断末 `104` 音（13 小节），成曲主音量 `-6.0 dB`（`TODO(verify)`）。结算面板「设为 BGM」连同 `levelId` 存入 `customBgm`（`≤ 2 KB`）。
+- **全游戏自创 BGM 播放（M3.5 块 44 / 44b / M3.5d 块 55 / M3.5e 块 56）**：
+  - 由 `minigame/src/side4/customBgm.ts`（打包进 `subpkg_side4/side4.js`）实现，主包仅做按需懒加载与轻量状态同步。
+  - 在标题、选关、主线、Boss、无尽、外传 1–3 与剧情过场循环播放（云之歌三关与云之歌关卡页禁播）；读档按 `levelId` 选用对应关卡档案重建（调、BPM、和声、前奏、收尾、`DelayNode` 与每两遍间空 1 完整小节全随关卡档案走），v2 时值字段重建时忽略、一律按 1 个八分处理，v1 旧版 3 元组照旧兼容、不报错、不清档；主音量 `-12 dB`（`TODO(verify)`）不盖过音效。
+  - 仅使用 WebAudio 排程（不用 `setTimeout`/`setInterval`/`ConvolverNode`）；切后台暂停、回前台对齐下一小节强拍续播；关闭 BGM 开关（声音设置或暂停菜单）立即停止；若宿主无 WebAudio 则不播 BGM，并在云之歌局内调试面板记一次 `BGM退` fallback。
+- **重建三关与验收**：运行 `node tools/levels/design_side4.ts` 重建 `minigame/subpkg_side4/levels.json`（含四角色无二段跳可达检查与全星可达审计），再跑 `npm run build && npm run typecheck && npm test && npm run size`。

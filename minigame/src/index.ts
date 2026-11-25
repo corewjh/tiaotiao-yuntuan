@@ -5,8 +5,8 @@ import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
 import { grantCrownMilestones } from "./core/crownMilestones.ts";
 import { canPlayEndless, newEndlessBest, nextEndlessSeed } from "./core/endlessProgress.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
-import { buySide, bySideChapter, canEnterSide, isSideLevel, nextSideLevel, recordSideClear, sideChapter,
-  sideChapterForLevel, sideMusic, sideSky, sideStageIds } from "./core/sideChapters.ts";
+import { buySide, bySideChapter, canEnterSide, isDevOnlySideStage, isSideLevel, nextSideLevel, recordSideClear,
+  sideChapter, sideChapterForLevel, sideSky, sideStageIds } from "./core/sideChapters.ts";
 import type { SideChapter } from "./core/sideChapters.ts";
 import type { UpgradePerkId } from "./core/perks.ts";
 import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
@@ -20,8 +20,8 @@ import type { CharacterId, Difficulty, World } from "./core/types.ts";
 import { createEndlessWorld, createWorld, isWorldFrozen } from "./core/world.ts";
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
-import { createAudio, musicForWorld } from "./platform/audio.ts";
-import { loadSideLevels, loadSideModule } from "./platform/side.ts";
+import { createAudio, isCustomBgmScene } from "./platform/audio.ts";
+import { ensureSide4Module, getLoadedSide4, loadSideLevels, loadSideModule } from "./platform/side.ts";
 import type { SideLevel } from "./platform/side.ts";
 import { loadStoryImage, playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
 import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadDragSensitivity, loadEndlessBest, loadProgress,
@@ -60,7 +60,7 @@ import type { PowerHint } from "./scenes/powerHint.ts";
 import { drawPowerBanner, drawPowerGlow } from "./render/powerHint.ts";
 import { drawLevelUp } from "./render/levelUp.ts";
 import { advanceLevelUp, createLevelUp, levelUpPulse } from "./scenes/levelUp.ts";
-import { drawSoundSettings, soundBubbleIcon } from "./scenes/soundSettings.ts";
+import { BGM_EMPTY_NOTICE, BGM_EMPTY_NOTICE_MS, drawSoundSettings, soundBubbleIcon } from "./scenes/soundSettings.ts";
 import { playOverlays } from "./scenes/playOverlay.ts";
 import { ENTRANCE, pageSlide, panelPop, resultTapBlocked, selectEntrance } from "./scenes/entrance.ts";
 import { clearFxGradients } from "./render/celebration.ts";
@@ -109,6 +109,7 @@ let playedThisSession = false;
 let visible = true;
 let controlPanel = false;
 let soundPanel = false;
+let soundNoticeMs = 0;
 let endlessEntryOpen = false;
 let pickingStartingPerk = false;
 let startingPerk: UpgradePerkId | undefined;
@@ -299,7 +300,6 @@ async function startLevel(id: number, entry: "enter" | "retry") {
       return;
     }
   }
-  void audio.setMusic(musicForWorld(selected.world));
   level = selected;
   selection.page = level.world - 1;
   world = createWorld(level.rows, undefined, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null,
@@ -316,13 +316,13 @@ function endlessOpen() {
 }
 
 function sideStageOpen(chapter: SideChapter, id: number) {
-  return selection.unlockAll || sideProgress[chapter][id].unlocked;
+  return isDevOnlySideStage(id) ? devBuild : selection.unlockAll || sideProgress[chapter][id].unlocked;
 }
 
 function sideProgressView(chapter: SideChapter) {
   if (!selection.unlockAll) return sideProgress[chapter];
   const view = { ...sideProgress[chapter] };
-  for (const id of sideStageIds(chapter)) view[id] = { ...view[id], unlocked: true };
+  for (const id of sideStageIds(chapter)) if (view[id]) view[id] = { ...view[id], unlocked: true };
   return view;
 }
 
@@ -355,11 +355,13 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     sideLevel = { ...selected, chapter };
     const character = selection.devCharacter ?? characters.character;
     world = createWorld(selected.rows, undefined, sideModule.bossClass?.(selected) ?? null, character, levelSession);
-    sideModule.attach?.(world, selected, { isMusicEnabled: () => audio.musicEnabled, isSfxEnabled: () => audio.sfxEnabled });
+    sideModule.attach?.(world, selected, {
+      isMusicEnabled: () => true, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild,
+      hasCustomBgm: () => audio.hasCustomBgm, onSaveCustomBgm: record => audio.saveCustomBgm(record),
+    });
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
-    void audio.setMusic(sideMusic(chapter));
     if (visible) audio.play("jump");
   } catch (error) {
     if (token !== loadToken) return;
@@ -399,17 +401,20 @@ function finishLevel() {
   walletCapsule = endless ? depositStars(endless.medals) : undefined;
   crownMilestoneNotice = undefined;
   if (world.result === "clear" && world.settlement) {
-    const firstClear = sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared;
+    const demo = !!sideLevel && isDevOnlySideStage(sideLevel.id);
+    const firstClear = !demo && (sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared);
     resultFx = createResultFx(world.character);
-    if (sideLevel) {
-      const chapterProgress = sideProgress[sideLevel.chapter];
-      recordSideClear(chapterProgress, sideLevel.id, world.settlement);
-      saveSideProgress(chapterProgress);
-    } else {
-      recordClear(progress, level.id, world.settlement);
-      saveProgress(progress);
+    if (!demo) {
+      if (sideLevel) {
+        const chapterProgress = sideProgress[sideLevel.chapter];
+        recordSideClear(chapterProgress, sideLevel.id, world.settlement);
+        saveSideProgress(chapterProgress);
+      } else {
+        recordClear(progress, level.id, world.settlement);
+        saveProgress(progress);
+      }
+      walletCapsule = depositStars(world.settlement.medals, firstClear);
     }
-    walletCapsule = depositStars(world.settlement.medals, firstClear);
     if (!sideLevel) {
       const milestones = grantCrownMilestones(progress, shopOwned);
       if (milestones.length) {
@@ -479,7 +484,6 @@ function startEndless() {
   scene = "playing";
   previousTime = undefined;
   accumulator = 0;
-  void audio.setMusic(musicForWorld(run.endless!.world));
   if (visible) audio.play("jump");
 }
 
@@ -527,7 +531,19 @@ async function openLevelSelect(showFinalRequirements: boolean) {
   world?.sideMod?.onAudioStop?.();
   world = null;
   levelSession = null;
-  void audio.setMusic("title");
+}
+
+function syncCustomBgm(elapsed = 0) {
+  const record = audio.customBgm;
+  const eligible = Boolean(record && audio.bgmEnabled && isCustomBgmScene(scene, sideMenu, sideLevel?.chapter ?? null));
+  const active = eligible && visible && !world?.paused;
+  const mod = getLoadedSide4();
+  if (!mod) {
+    if (active) void ensureSide4Module();
+    return;
+  }
+  mod.syncCustomBgm?.({ active, paused: eligible && !active, record });
+  if (active && elapsed > 0) mod.stepCustomBgm?.(elapsed);
 }
 
 function pauseGame() {
@@ -536,6 +552,7 @@ function pauseGame() {
   controls.reset();
   audio.stopEffects();
   world.sideMod?.onAudioStop?.();
+  syncCustomBgm();
 }
 
 function choose(action: Action) {
@@ -583,19 +600,24 @@ function choose(action: Action) {
   }
   if (action === "music") {
     soundPanel = true;
+    soundNoticeMs = 0;
     controlPanel = false;
     audio.play("ui_tap");
     return;
   }
   if (action === "closeSound") {
     soundPanel = false;
+    soundNoticeMs = 0;
     audio.play("ui_back");
     return;
   }
-  if (action === "toggleMusic" || action === "toggleSfx") {
-    if (action === "toggleMusic") {
-      audio.toggleMusic();
-      if (!audio.musicEnabled) world?.sideMod?.onAudioStop?.();
+  if (action === "toggleSfx" || action === "toggleBgm" || action === "enterCloudSong") {
+    if (action === "enterCloudSong" && devBuild) {
+      soundPanel = false; soundNoticeMs = 0; scene = "select"; sideHub = false; sideMenu = 4; sideNotice = null;
+      void ensureSide4Module().then(mod => { if (sideMenu === 4) mod?.showToast?.(); });
+    } else if (action === "toggleBgm") {
+      if (audio.hasCustomBgm) { audio.toggleBgm(); syncCustomBgm(); }
+      else soundNoticeMs = BGM_EMPTY_NOTICE_MS;
     } else audio.toggleSfx();
     audio.play("ui_tap");
     return;
@@ -609,6 +631,8 @@ function choose(action: Action) {
     controls.reset();
     world.paused = false;
     previousTime = undefined;
+    world.sideMod?.onAudioResume?.();
+    syncCustomBgm();
     audio.play("ui_tap");
     return;
   }
@@ -632,7 +656,6 @@ function choose(action: Action) {
     sideHub = false;
     sideMenu = null;
     void preloadStoryPackage();
-    void audio.setMusic("title");
   } else if (action === "retry" && world?.endless) {
     if (shopItems.starter > 0) openEndlessEntry();
     else startEndless();
@@ -712,12 +735,13 @@ function touchSideHub(x: number, y: number) {
 
 function touchSide(x: number, y: number, chapter: SideChapter) {
   const unlocked = sideAccess(chapter);
-  const action = sideActionAt(x, y, unlocked, chapter);
+  const action = sideActionAt(x, y, unlocked, chapter, devBuild);
   if (action === undefined) return;
   sideNotice = null;
   if (action === "back") {
     sideMenu = null;
-    sideHub = true;
+    if (chapter === 4) scene = "title";
+    else sideHub = true;
     art.releaseSide(chapter);
   } else if (action === "buy") {
     const purchase = buySide(chapter, purchaseWallet(), unlocked);
@@ -839,6 +863,7 @@ platform.onTouchStart(({ changedTouches }) => {
     }
     if (active === "select") {
       if (sideMenu) {
+        if (sideMenu === 4) getLoadedSide4()?.dismissToast?.();
         touchSide(x / screen.scale, y / screen.scale, sideMenu);
         return;
       }
@@ -886,11 +911,16 @@ platform.onTouchStart(({ changedTouches }) => {
       return;
     }
     const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
-      retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless, soundPanel, canLeaveLoad(),
-      isSideLevel(retryLevel ?? 0));
+      retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless,
+      soundPanel ? { showCloudSong: devBuild, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
+      canLeaveLoad(), isSideLevel(retryLevel ?? 0), audio.hasCustomBgm && sideLevel?.chapter !== 4);
     if (active === "clear") skipWalletCapsule(walletCapsule);
     if (action) {
       choose(action);
+      return;
+    }
+    if (active === "playing" && world && world.sideMod && world.sideMod.touchPlay && world.sideMod.touchPlay(x / screen.scale, y / screen.scale)) {
+      audio.play("ui_tap");
       return;
     }
     // M2.8f G5: drag uses relative motion, so it accepts the whole window (tall-phone bottoms, tablet
@@ -940,12 +970,15 @@ platform.onHide(() => {
   else {
     audio.stopEffects();
     world?.sideMod?.onAudioStop?.();
+    syncCustomBgm();
   }
 });
 platform.onShow(() => {
   visible = true;
   previousTime = undefined;
   audio.startMusic();
+  world?.sideMod?.onAudioResume?.();
+  syncCustomBgm();
 });
 
 function renderVictoryOverlay(tone: ReturnType<typeof backgroundTone>) {
@@ -1043,7 +1076,8 @@ function render(alpha: number) {
       endlessOpen: endlessOpen() });
     const open = characterIntro.open;
     if (sideMenu) {
-      drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu);
+      drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu, devBuild);
+      if (sideMenu === 4) getLoadedSide4()?.drawToast?.(context, art);
     } else if (sideHub) {
       drawSideHub(context, art, chapter => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }), devBuild);
     } else if (shopView) {
@@ -1068,7 +1102,8 @@ function render(alpha: number) {
   else {
     drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,
       difficulty, controls.dragSensitivity, !!world?.endless,
-      { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale }, entranceTime(), world?.character);
+      { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale }, entranceTime(), world?.character,
+      { show: audio.hasCustomBgm && sideLevel?.chapter !== 4, enabled: audio.bgmEnabled });
     if (active === "clear") world?.sideMod?.drawClear?.(context, art);
   }
   if (endlessEntryOpen) {
@@ -1079,7 +1114,7 @@ function render(alpha: number) {
       { count: shopItems.starter, selected: startingPerk, saveError: startingPerkSaveError });
   }
   if (active === "title") {
-    drawBubble(context, art, music, soundBubbleIcon(audio.musicEnabled, audio.sfxEnabled));
+    drawBubble(context, art, music, soundBubbleIcon(devBuild && audio.bgmEnabled, audio.sfxEnabled));
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
     art.sprite(context, "txt_controls", control.x, control.y);
     art.sprite(context, "ui_bubble", screen.story.x, screen.story.y, screen.story.size);
@@ -1093,7 +1128,7 @@ function render(alpha: number) {
     if (soundPanel) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-      drawSoundSettings(context, art, audio.musicEnabled, audio.sfxEnabled);
+      drawSoundSettings(context, art, audio.sfxEnabled, audio.bgmEnabled, devBuild, soundNoticeMs > 0 ? BGM_EMPTY_NOTICE : undefined);
     }
   }
   context.restore();
@@ -1112,6 +1147,9 @@ function frame(now: number) {
   }
   if (victory && world) advanceVictory(victory, elapsed, world);
   if (scene === "title") titleTime += elapsed;
+  if (soundNoticeMs > 0) soundNoticeMs = Math.max(0, soundNoticeMs - elapsed);
+  if (sideMenu === 4) getLoadedSide4()?.stepToast?.(elapsed);
+  syncCustomBgm(elapsed);
   if (scene === "story" && story) {
     accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
     const ticks = Math.floor(accumulator / TICK_MS);
@@ -1126,11 +1164,9 @@ function frame(now: number) {
       const previousEndlessWorld = world.endless?.world;
       stepPlay(world, controls, victory !== null);
       const fighting = world.arena?.phase === "fight";
-      if (!sideLevel && fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
       if (!wasFighting && fighting && world.session.bossHp === null && showSideBossLine(0, "playing")) break;
       if (world.endless && world.endless.world !== previousEndlessWorld) {
         void art.loadTone(backgroundTone(LEVELS[(world.endless.world - 1) * 3].background)).catch(() => {});
-        void audio.setMusic(musicForWorld(world.endless.world));
       }
       const power = powerHintEvent(world);
       if (power) powerHint = refreshPowerHint(powerHint, power);
@@ -1208,7 +1244,7 @@ function loadMainAssets() {
 loadMainAssets();
 // M2.8f G15: calls/alarms can interrupt audio without onHide; resume the BGM when they end.
 platform.onAudioInterruptionBegin?.(() => audio.stopEffects());
-platform.onAudioInterruptionEnd?.(() => { if (visible) audio.startMusic(); });
+platform.onAudioInterruptionEnd?.(() => { if (visible) { audio.startMusic(); syncCustomBgm(); } });
 // M2.8f G17 + M2.13 §3.6: log memory pressure and drop caches plus textures unused by the current scene.
 platform.onMemoryWarning?.(result => {
   console.warn("内存告警", result?.level);

@@ -51,10 +51,6 @@ test("Side 2 has its own generated atlas, sky, and matching music copy", () => {
     }
   }
   assert.equal(readFileSync(new URL("subpkg_side2/bg_flip_sky.jpg", root)).readUInt16BE(0), 0xffd8);
-  // 2026-11-21: bgm_flip is its own track now, no longer a copy of bgm_night.
-  const flipBgm = readFileSync(new URL("subpkg_side2/bgm_flip.mp3", root));
-  assert.ok(flipBgm.length > 0 && flipBgm.length <= 1.5 * 1024 * 1024);
-  assert.ok(!flipBgm.equals(readFileSync(new URL("subpkg_bgm/bgm_night.mp3", root))));
 });
 
 test("the app retries Side 2 independently and preserves Side 1, campaign, and crown inventory on a first clear", async t => {
@@ -108,7 +104,7 @@ test("the app retries Side 2 independently and preserves Side 1, campaign, and c
     getSystemInfoSync: () => ({ windowWidth: 768, windowHeight: 1160, pixelRatio: 1, platform: "devtools" }),
     loadSubpackage: ({ name, success, fail }: { name: string; success(): void; fail(): void }) => {
       packages.push(name);
-      if (name === "bgm" || name === "side2" && ++downloads > 1) success();
+      if (name === "side2" && ++downloads > 1) success();
       else fail();
     },
     getFileSystemManager: () => ({ readFileSync: (path: string) => {
@@ -160,7 +156,7 @@ test("the app retries Side 2 independently and preserves Side 1, campaign, and c
     assert.equal(downloads, 2);
     assert.deepEqual(reads, ["subpkg_side2/levels.json", "subpkg_side2/atlas_boss_flip_beast.json",
       "subpkg_side2/atlas_boss_flip_beast.json"]);
-    assert.ok(playing.includes("subpkg_side2/bgm_flip.mp3"));
+    assert.ok(!playing.some(src => src.includes("bgm_")));
 
     frame(110);
     const progress = storage.get("sideProgress.v1") as ReturnType<typeof restoreSideProgress>;

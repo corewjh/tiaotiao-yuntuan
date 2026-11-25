@@ -4,7 +4,7 @@ import { restoreEndlessBest } from "../core/endlessProgress.ts";
 import type { EndlessBest } from "../core/endlessProgress.ts";
 import { restoreProgress } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
-import { restoreSideProgress, SIDE_UNLOCK_KEYS, sideChapter } from "../core/sideChapters.ts";
+import { restoreSideProgress, SIDE_UNLOCK_KEYS, SIDE4_PROGRESS_REV, sideChapter } from "../core/sideChapters.ts";
 import type { SideChapter, SidePurchase } from "../core/sideChapters.ts";
 import { restoreShopEquip, restoreShopItems } from "../core/shop.ts";
 import type { ShopEquip, ShopItems } from "../core/shop.ts";
@@ -42,7 +42,8 @@ export function saveSideProgress(progress: CampaignProgress) {
   try {
     const saved = platform.getStorageSync(SIDE_PROGRESS_KEY);
     const previous = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
-    platform.setStorageSync(SIDE_PROGRESS_KEY, { ...previous, ...progress });
+    const rev = progress[401] || progress[402] || progress[403] ? { side4Rev: SIDE4_PROGRESS_REV } : {};
+    platform.setStorageSync(SIDE_PROGRESS_KEY, { ...previous, ...progress, ...rev });
   } catch (error) { console.warn("保存外传进度失败", error); }
 }
 
