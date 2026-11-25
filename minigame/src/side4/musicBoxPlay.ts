@@ -10,15 +10,15 @@ import {
   ACCENT_DB, assignMuseCloudDegrees, buildMusicBoxSong, colorForMusicBoxRow, computeMusicBoxSnap,
   createDefaultMusicBoxSettings, createPlayDropCounts, describeMusicBoxPitch,
   getLevelMusicProfile, isMusicBoxOnBeat, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_DELAY_FEEDBACK,
-  MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_LAYER_ROOT_DB,
-  MUSIC_BOX_LAYER_ROOT_DURATION_SEC, MUSIC_BOX_LAYER_ROOT_MIDI, MUSIC_BOX_LIVE_MASTER_DB,
+  MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_LAYER_ROOT_DB,
+  MUSIC_BOX_LAYER_ROOT_DURATION_SEC, MUSIC_BOX_LIVE_MASTER_DB,
   MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK, MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
   MUSIC_BOX_SONG_MASTER_DB, MUSIC_BOX_SPRING_JUMP_HEIGHT, MUSIC_BOX_SPRING_STAGGER_SEC,
   MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB, MUSIC_BOX_VANISH_DURATION_SEC,
   MUSIC_BOX_VANISH_FADE_SEC, MUSIC_BOX_VANISH_ONBEAT_FADE_SEC, museColorForDegree,
   museColorForMidi, NEUTRAL_CLOUD_COLOR, profileSolfegeForMidi, recordPlayDrop, ReplayScheduler,
   resolveMusicBoxPitch, resolveMusicBoxProgress, resolveMusicBoxRepeat, resolveMusicBoxSegment,
-  resolvePentatonicThird, resolveSpringArpeggio, serializeCustomBgm,
+  resolveProfileHarmony, resolveSpringArpeggio, serializeCustomBgm,
 } from "../music/index.ts";
 import type {
   BuiltMusicBoxSong, CloudMusicPlayer, LevelMusicProfile, MusicBoxBgmMode, MusicBoxCloudKind,
@@ -217,7 +217,7 @@ export function createMusicBoxPlayMod(
   };
 
   const applyDrone = () => {
-    player.setDronePad(settings.droneEnabled, MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_DRONE_DB);
+    player.setDronePad(settings.droneEnabled, profile.droneMidis, MUSIC_BOX_DRONE_DB);
   };
 
   const pushRecordedNote = (entry: MusicBoxRecordedNote) => {
@@ -350,13 +350,12 @@ export function createMusicBoxPlayMod(
       // M3.5b Chunk 46–47: Cloud Song clouds emit only musical notes; strip jump/spring/double_jump/vanish SFX.
       stripCloudSfx(w.sounds);
 
-      // Per-layer root pluck (Muse Chunk 33 #5): every time the player lands on a strictly higher row,
-      // add a short low C3 (-15 dB) pluck to ground the climbing progression.
+      // Per-layer root pluck (M3.5d Chunk 52 #2): tonic root pluck on each new highest cloud row.
       if (obj.y < highestLandedY - 1) {
         highestLandedY = obj.y;
         if (player.mode === "webaudio") {
           player.playNote({
-            midi: MUSIC_BOX_LAYER_ROOT_MIDI,
+            midi: profile.layerRootMidi,
             db: MUSIC_BOX_LAYER_ROOT_DB,
             whenSec: snap.whenSec,
             accompaniment: true,
@@ -389,7 +388,7 @@ export function createMusicBoxPlayMod(
           });
           if (i === 0 && onBeat) {
             player.playNote({
-              midi: resolvePentatonicThird(midi, cap),
+              midi: resolveProfileHarmony(midi, profile, profile.chords[0], cap),
               db: repeat.dbDelta + MUSIC_BOX_THIRD_DB,
               whenSec: player.mode === "webaudio" ? noteWhen : undefined,
               reverb: useLongReverb,
@@ -426,7 +425,7 @@ export function createMusicBoxPlayMod(
         });
         if (onBeat) {
           player.playNote({
-            midi: resolvePentatonicThird(repeat.midi, cap),
+            midi: resolveProfileHarmony(repeat.midi, profile, profile.chords[0], cap),
             db: MUSIC_BOX_VANISH_DB + repeat.dbDelta + MUSIC_BOX_THIRD_DB,
             whenSec: player.mode === "webaudio" ? snap.whenSec : undefined,
             durationSec: MUSIC_BOX_VANISH_DURATION_SEC,
@@ -460,7 +459,7 @@ export function createMusicBoxPlayMod(
       });
       if (onBeat) {
         player.playNote({
-          midi: resolvePentatonicThird(repeat.midi, cap),
+          midi: resolveProfileHarmony(repeat.midi, profile, profile.chords[0], cap),
           db: repeat.dbDelta + MUSIC_BOX_THIRD_DB,
           whenSec: player.mode === "webaudio" ? snap.whenSec : undefined,
           reverb: useLongReverb || true,
@@ -545,11 +544,11 @@ export function createMusicBoxPlayMod(
     },
 
     drawHud(ctx: CanvasRenderingContext2D) {
-      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount());
+      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount(), profile.hasFChord);
     },
 
     touchPlay(x: number, y: number): boolean {
-      return panel.touch(x, y, mod);
+      return panel.touch(x, y, mod, profile.hasFChord);
     },
 
     onReset(w: World) {

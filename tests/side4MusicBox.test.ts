@@ -21,7 +21,7 @@ import {
   MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB,
   MUSIC_BOX_VANISH_DURATION_SEC, museColorForDegree, NEUTRAL_CLOUD_COLOR,
   ReplayScheduler, resolveMusicBoxPitch, resolveMusicBoxRepeat,
-  resolvePentatonicThird, resolveSpringArpeggio, SAMPLE_MIN_MIDI,
+  resolvePentatonicThird, resolveProfileHarmony, resolveSpringArpeggio, SAMPLE_MIN_MIDI,
 } from "../minigame/src/music/index.ts";
 import type {
   InnerAudioLike, MusicBoxRecordedNote, MusicHost, WebAudioBiquadFilterLike,
@@ -484,7 +484,7 @@ test("M3.4f Chunk 28: default 0 ms latency, 32nd/16th snap wait <= grid length, 
   });
   assert.equal(fake.bgmInstances.length, 0, "default muted BGM must not start InnerAudio");
   assert.equal(fake.delays.length, 1, "default echo ON must wire WebAudio DelayNode");
-  assert.ok(fake.voices.some(v => v.loop && v.midi === 48 && Math.abs(v.gain - dbToGain(MUSIC_BOX_DRONE_DB)) < 1e-6));
+  assert.ok(fake.voices.some(v => v.loop && v.midi === LEVEL_MUSIC_PROFILE[403].droneMidis[0] && Math.abs(v.gain - dbToGain(MUSIC_BOX_DRONE_DB)) < 1e-6));
 
   // Switch to M3.4f comparison profile (Mode A, snap off, echo off, drone off); fixed BGM mp3 removed in M3.5 Chunk 40
   mod.setPitchMode("A");
@@ -566,8 +566,8 @@ test("M3.4f Chunk 28: default 0 ms latency, 32nd/16th snap wait <= grid length, 
   fake.voices.length = 0;
   mod.setDroneEnabled(true);
   const droneVoices = fake.voices.filter(v => v.loop);
-  assert.equal(droneVoices.length, 1, "Muse drone pad loops C3 tonic");
-  assert.deepEqual(droneVoices.map(v => v.midi), [48]);
+  assert.equal(droneVoices.length, LEVEL_MUSIC_PROFILE[403].droneMidis.length, "M3.5d Chunk 52: drone loops stage tonic root + fifth");
+  assert.deepEqual(droneVoices.map(v => v.midi), [...LEVEL_MUSIC_PROFILE[403].droneMidis]);
   assert.ok(droneVoices.every(v => Math.abs(v.gain - dbToGain(MUSIC_BOX_DRONE_DB)) < 1e-6));
   mod.setDroneEnabled(false);
 
@@ -620,13 +620,13 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
   assert.equal(song.bpm, 116);
   assert.equal(song.melodyNoteCount, 40);
   assert.equal(song.passCount, 2);
-  assert.equal(song.notes.length, 81); // 40 pass-1 + 40 pass-2 + 1 ending chord carrier
+  assert.equal(song.notes.length, 84); // 40 pass-1 + 40 pass-2 + 4 ending arpeggio notes
   assert.equal(song.truncated, false);
   assert.equal(song.replayLabel, "重播这首");
   assert.deepEqual([...song.barChords], ["C", "Am", "F", "G", "C"]);
   assert.deepEqual([...song.endingChord], [60, 64, 67, 72]);
 
-  // Every note (pass 1, pass 2 after 1-beat gap, and ending chord) lies strictly on the 116 BPM eighth-note grid
+  // Every note (pass 1, pass 2 after 1-beat gap, and ending arpeggio start) lies strictly on the 116 BPM eighth-note grid
   for (let i = 0; i < 40; i++) {
     assert.ok(Math.abs(song.notes[i].timeSec - i * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
     assert.ok(Math.abs(song.notes[40 + i].timeSec - (40 + MUSIC_BOX_SONG_PASS_GAP_SLOTS + i) * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
@@ -670,10 +670,13 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
     assert.ok(Math.abs(evFifth.timeSec - (b * 8 + 4) * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
   }
 
-  // Ending chord note carries C4-E4-G4-C5 with fadeout + dotted-8th DelayNode echo send
-  const ending = song.notes[80];
-  assert.deepEqual([ending.midi, ...(ending.chord ?? [])].sort((a, b) => a - b), [...MUSIC_BOX_ENDING_CHORD]);
-  assert.ok(ending.short && (ending.fadeOutSec ?? 0) > 0 && ending.sendToDelay === true);
+  // Ending tonic arpeggio carries C4-E4-G4-C5 ascending notes with fadeout + dotted-8th DelayNode echo send
+  const endingNotes = song.notes.slice(80, 84);
+  assert.deepEqual(endingNotes.map(n => n.midi), [...MUSIC_BOX_ENDING_CHORD]);
+  for (let i = 0; i < endingNotes.length; i++) {
+    assert.ok(endingNotes[i].short && (endingNotes[i].fadeOutSec ?? 0) > 0 && endingNotes[i].sendToDelay === true);
+    if (i > 0) assert.ok(endingNotes[i].timeSec > endingNotes[i - 1].timeSec, "ending arpeggio must ascend in time");
+  }
 
   // 2. Super-long sequence (200 notes) caps cleanly to MUSIC_BOX_SONG_MAX_NOTES (<= 60 s across 2 passes)
   const seq200 = Array.from({ length: 200 }, (_, i) => makeRec(i, MUSIC_BOX_PENTATONIC[i % 11], i % 5 === 0 ? "vanish" : "normal"));
@@ -718,15 +721,15 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
   assert.ok(clearLabels.includes("重播"), "clear panel must show 重播 button");
   assert.ok(clearLabels.includes("暂停"), "clear panel must show 暂停 button");
 
-  // Step through full playback and verify ending C4-E4-G4-C5 chord voices play
+  // Step through full playback and verify stage 403 ending tonic arpeggio (A4-C5-E5-A5) plays
   for (let ms = 60; ms <= Math.ceil(built.totalSec * 1000) + 180; ms += 60) {
     fake.setTime(5.0 + ms / 1000);
     mod.stepClear!(60);
   }
   assert.equal(mod.scheduler.finished, true);
-  const endVoices = fake.voices.filter(v => v.midi !== null && Math.abs(v.startTime - (5.0 + built.endingTimeSec)) < 0.08);
-  for (const m of MUSIC_BOX_ENDING_CHORD) {
-    assert.ok(endVoices.some(v => v.midi === m), `ending chord voice MIDI ${m} must play`);
+  const endVoices = fake.voices.filter(v => v.midi !== null && v.startTime >= 5.0 + built.endingTimeSec - 0.05);
+  for (const m of LEVEL_MUSIC_PROFILE[403].endingChord) {
+    assert.ok(endVoices.some(v => v.midi === m), `ending arpeggio voice MIDI ${m} must play`);
   }
 
   // Clicking "重播" restarts playback from note 1; clicking "暂停" pauses playback
@@ -1065,24 +1068,26 @@ test("M3.4g Chunk 33: Muse Mode M assigns distinct adjacent colors, covers octav
   const cloud1 = world.objects[meta403.mainPathRows![1]];
   const cloud2 = world.objects[meta403.mainPathRows![2]];
 
-  // Landing 0 at t = 10.0 anchors grid & plucks C3 (-15 dB) for new highest row
+  // Landing 0 at t = 10.0 anchors grid & plucks stage tonic root (-15 dB) for new highest row (M3.5d Chunk 52: 403 -> A3)
+  const profile403 = LEVEL_MUSIC_PROFILE[403];
   fake.voices.length = 0;
   fake.setTime(10.0);
   mod.onLand!(world, cloud0);
   assert.ok(
-    fake.voices.some(v => v.midi === MUSIC_BOX_LAYER_ROOT_MIDI && Math.abs(v.gain - dbToGain(MUSIC_BOX_LAYER_ROOT_DB)) < 1e-6),
-    "new highest cloud row must trigger C3 -15 dB root pluck",
+    fake.voices.some(v => v.midi === profile403.layerRootMidi && Math.abs(v.gain - dbToGain(MUSIC_BOX_LAYER_ROOT_DB)) < 1e-6),
+    "new highest cloud row must trigger stage tonic root -15 dB pluck",
   );
 
-  // Landing 1 on exact 16th grid (+2*16th + 20ms <= 40ms) -> on-beat reward: +3 dB melody + upper 3rd at -6 dB + C3 pluck
+  // Landing 1 on exact 16th grid (+2*16th + 20ms <= 40ms) -> on-beat reward: +3 dB melody + profile harmony at -6 dB + tonic root pluck
   fake.voices.length = 0;
-  const onBeatTime = 10.0 + 2 * MUSIC_BOX_16TH_SEC + 0.02;
+  const s16_403 = profile403.sixteenthSec;
+  const onBeatTime = 10.0 + 2 * s16_403 + 0.02;
   fake.setTime(onBeatTime);
   const scoreBefore = world.score;
   const medalsBefore = world.medals;
   mod.onLand!(world, cloud1);
   const expectedMidi1 = mod.recordedNotes.at(-1)!.midi;
-  const expectedThird1 = resolvePentatonicThird(expectedMidi1, "A6");
+  const expectedThird1 = resolveProfileHarmony(expectedMidi1, profile403, profile403.chords[0], "A6");
   assert.equal(mod.recordedNotes.at(-1)!.onBeat, true);
   assert.equal(mod.stats.onBeatCount, 1);
   assert.ok(fake.voices.some(v => v.midi === expectedMidi1 && Math.abs(v.gain - dbToGain(ACCENT_DB)) < 1e-5));
@@ -1091,20 +1096,19 @@ test("M3.4g Chunk 33: Muse Mode M assigns distinct adjacent colors, covers octav
   assert.equal(world.medals, medalsBefore, "on-beat reward must not touch stars");
 
   // Re-landing on lower cloud0 must NOT trigger a new layer root pluck
-  const s16_403 = LEVEL_MUSIC_PROFILE[403].sixteenthSec;
   fake.voices.length = 0;
   fake.setTime(10.0 + 4 * s16_403 + s16_403 / 2); // off-beat at 403's 104 BPM
   mod.onLand!(world, cloud0);
-  assert.ok(!fake.voices.some(v => v.midi === MUSIC_BOX_LAYER_ROOT_MIDI), "landing lower must not pluck C3 root");
+  assert.ok(!fake.voices.some(v => v.midi === profile403.layerRootMidi), "landing lower must not pluck tonic root");
 
-  // Off-beat landing on higher cloud2 -> normal 0 dB melody, NO 3rd harmony, YES layer root pluck
+  // Off-beat landing on higher cloud2 -> normal 0 dB melody, NO harmony, YES layer root pluck
   fake.voices.length = 0;
   fake.setTime(10.0 + 6 * s16_403 + s16_403 / 2);
   mod.onLand!(world, cloud2);
   const expectedMidi2 = mod.recordedNotes.at(-1)!.midi;
   assert.equal(mod.recordedNotes.at(-1)!.onBeat, false);
   assert.ok(fake.voices.some(v => v.midi === expectedMidi2 && Math.abs(v.gain - 1) < 1e-5));
-  assert.ok(fake.voices.some(v => v.midi === MUSIC_BOX_LAYER_ROOT_MIDI));
+  assert.ok(fake.voices.some(v => v.midi === profile403.layerRootMidi));
 
   // M3.4h Chunk 38: Vanishing cloud uses plat_vanish / plat_vanish_N frames with Muse tint, never strokeRect or setLineDash
   const vanishRowIdx = meta403.sections!.vanishChainRows![0];
@@ -1172,33 +1176,36 @@ test("M3.4g Chunk 34: Muse 6-step song plays twice with 1-beat gap, pass-2 third
   assert.equal(song.passCount, 2);
   assert.equal(song.melodyNoteCount, 32);
   assert.equal(song.pass1Notes.length, 32);
-  assert.equal(song.notes.length, 65); // 32 pass1 + 32 pass2 + 1 ending chord
+  assert.equal(song.notes.length, 68); // 32 pass1 + 32 pass2 + 4 ending arpeggio notes
   assert.equal(song.barChords.length, 4); // C, Am, F, G
   assert.ok(Math.abs(song.passGapSec - MUSIC_BOX_SONG_PASS_GAP_SLOTS * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
   assert.ok(Math.abs(song.pass2StartSec - (song.pass1DurationSec + song.passGapSec)) < 1e-9);
 
-  // Pass 1: downbeats (0, 8, 16, 24) get +3 dB and upper pentatonic 3rd (-6 dB); other pass-1 notes have no 3rd
+  // Pass 1: downbeats (0, 8, 16, 24) get +3 dB and key/chord-aware harmony (-6 dB); other pass-1 notes have no harmony
+  const profile401 = LEVEL_MUSIC_PROFILE[401];
   for (let i = 0; i < 32; i++) {
     const n1 = song.notes[i];
     assert.equal(n1.pass, 1);
     assert.equal(n1.sourceIndex, i);
+    const barChord = song.barChords[Math.floor(i / MUSIC_BOX_SONG_SLOTS_PER_BAR)];
     if (i % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0) {
       assert.equal(n1.db, ACCENT_DB);
-      assert.ok(n1.harmony, `pass 1 bar downbeat ${i} must have upper pentatonic 3rd`);
-      assert.equal(n1.harmony!.midi, resolvePentatonicThird(n1.midi, "A6"));
+      assert.ok(n1.harmony, `pass 1 bar downbeat ${i} must have key/chord-aware harmony`);
+      assert.equal(n1.harmony!.midi, resolveProfileHarmony(n1.midi, profile401, barChord, "A6"));
       assert.equal(n1.harmony!.db, MUSIC_BOX_THIRD_DB);
     } else {
-      assert.equal(n1.harmony, null, `pass 1 non-downbeat ${i} should not double third`);
+      assert.equal(n1.harmony, null, `pass 1 non-downbeat ${i} should not double harmony`);
     }
   }
 
-  // Pass 2: EVERY melody note has upper pentatonic 3rd harmony
+  // Pass 2: EVERY melody note has key/chord-aware harmony
   for (let i = 0; i < 32; i++) {
     const n2 = song.notes[32 + i];
     assert.equal(n2.pass, 2);
     assert.equal(n2.sourceIndex, i);
-    assert.ok(n2.harmony, `pass 2 melody note ${i} must carry upper pentatonic 3rd`);
-    assert.equal(n2.harmony!.midi, resolvePentatonicThird(n2.midi, "A6"));
+    const barChord = song.barChords[Math.floor(i / MUSIC_BOX_SONG_SLOTS_PER_BAR)];
+    assert.ok(n2.harmony, `pass 2 melody note ${i} must carry key/chord-aware harmony`);
+    assert.equal(n2.harmony!.midi, resolveProfileHarmony(n2.midi, profile401, barChord, "A6"));
     if (i % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0) {
       assert.equal(n2.db, ACCENT_DB);
     }
@@ -1846,4 +1853,52 @@ test("M3.5d Chunk 51: LEVEL_MUSIC_PROFILE defines distinct key/BPM/chords/intro/
   assert.equal(profileSolfegeForMidi(67, p402), "do");
   assert.equal(profileSolfegeForMidi(71, p402), "mi");
   assert.equal(profileSolfegeForMidi(62, p402), "sol");
+});
+
+test("M3.5d Chunk 52: key-aware drone, layer root, chord-in-scale harmony, ending tonic arpeggio, and 402 IV-bass disable", async () => {
+  const { MusicBoxDebugPanel } = await import("../minigame/src/side4/musicBoxPanel.ts");
+  for (const id of [401, 402, 403] as const) {
+    const p = LEVEL_MUSIC_PROFILE[id];
+    // Chord-aware harmony stays strictly within stage pentatonic scale across every pitch & chord
+    for (const chord of p.chords) {
+      for (const midi of p.scalePoolA6) {
+        const harm = resolveProfileHarmony(midi, p, chord, "A6");
+        assert.equal(isInProfileScale(harm, p, MUSE_MAX_MIDI_A6), true, `stage ${id} chord ${chord} midi ${midi} -> harm ${harm} out of scale`);
+      }
+    }
+    // Drone & ending arpeggio match stage tonic
+    const lv = side4Levels.levels.find(l => l.id === id)!;
+    const fake = createMusicBoxFakeHost();
+    const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+    await player.preload();
+    const w = createWorld(lv.rows);
+    const mod = createMusicBoxPlayMod(w, lv, player, () => true, true, fake.host);
+    // Drone plays stage tonic root + fifth
+    for (const dm of p.droneMidis) {
+      assert.ok(fake.voices.some(v => v.loop && v.midi === dm), `stage ${id} drone must include MIDI ${dm}`);
+    }
+    // First climb landing plucks stage tonic layer root
+    fake.voices.length = 0;
+    mod.onLand!(w, w.objects.find(o => o.type === OBJECT.platform)!);
+    assert.ok(fake.voices.some(v => v.midi === p.layerRootMidi), `stage ${id} layer root must pluck MIDI ${p.layerRootMidi}`);
+    // Clear song uses stage's ending tonic arpeggio
+    mod.onClear!(w);
+    assert.deepEqual([...mod.getBuiltSong()!.endingChord], [...p.endingChord]);
+    player.dispose();
+  }
+
+  // Debug panel IV低音 F/A toggle: works on 401/403 (hasFChord=true), disabled on 402 (hasFChord=false)
+  const panel = new MusicBoxDebugPanel(true);
+  panel.expanded = true;
+  let ivMode: "F" | "A" = "F";
+  const handlers = {
+    setPitchMode() {}, setOctaveCap() {}, setSnapMode() {}, setBgmMode() {},
+    setDroneEnabled() {}, setEchoEnabled() {},
+    setIvBassMode(m: "F" | "A") { ivMode = m; },
+  };
+  const optA = debugSwitchOptionRect(6, 1);
+  panel.touch(optA.x + 5, optA.y + 5, handlers, false);
+  assert.equal(ivMode, "F", "402 (no F chord) must ignore IV-bass toggle taps");
+  panel.touch(optA.x + 5, optA.y + 5, handlers, true);
+  assert.equal(ivMode, "A", "401/403 (has F chord) must accept IV-bass toggle taps");
 });

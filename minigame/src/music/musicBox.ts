@@ -232,11 +232,51 @@ export function museMidiForDegreeAndOctave(degree: number, octave: number, cap: 
 }
 
 /**
+ * M3.5d Chunk 52 #4 (Hark 补, TODO(verify)): Key- and chord-aware harmony note strictly within the stage's pentatonic scale:
+ * 1) Picks the lowest pitch > midi in the stage pentatonic pool (<= cap) belonging to chordName's triad.
+ * 2) If none exists, picks the 2nd scale tone above midi (wrapping down an octave within the pool if above cap).
+ * Never emits any pitch outside profile.scalePcs.
+ */
+export function resolveProfileHarmony(
+  midi: number,
+  profile: LevelMusicProfile,
+  chordName?: SongChordName,
+  cap: MusicBoxOctaveCap = "A6",
+): number {
+  const pool = pentatonicPoolForCap(cap, profile);
+  const chord = CHORD_VOICINGS[chordName ?? profile.chords[0]];
+  for (let i = 0; i < pool.length; i++) {
+    const candidate = pool[i];
+    if (candidate > midi && chord.pcs.includes(((candidate % 12) + 12) % 12)) {
+      return candidate;
+    }
+  }
+  // Fallback: 2nd scale tone above midi inside the stage's pentatonic pool
+  let idx = pool.findIndex(m => m >= midi);
+  if (idx < 0) idx = pool.length - 1;
+  if (idx + 2 < pool.length) return pool[idx + 2];
+  // Near top of range (e.g. G6 / A6): pick highest lower chord tone in pool, or 2nd degree an octave down
+  for (let i = pool.length - 1; i >= 0; i--) {
+    const candidate = pool[i];
+    if (candidate < midi && chord.pcs.includes(((candidate % 12) + 12) % 12)) {
+      return candidate;
+    }
+  }
+  return pool[Math.max(0, idx - 3)];
+}
+
+/**
  * Resolves the upper-third harmony note strictly within C major pentatonic (never F=5 or B=11):
  * C -> E (+4), D -> G (+5, replaces F), E -> G (+3), G -> C' (+5, replaces B), A -> C' (+3).
- * Stays within [C4, capMidi] (wrapping down an octave if above cap so every note always has a valid third).
+ * When a stage profile is provided (M3.5d Chunk 52), delegates to resolveProfileHarmony().
  */
-export function resolvePentatonicThird(midi: number, cap: MusicBoxOctaveCap = "A6"): number {
+export function resolvePentatonicThird(
+  midi: number,
+  cap: MusicBoxOctaveCap = "A6",
+  profile?: LevelMusicProfile,
+  chordName?: SongChordName,
+): number {
+  if (profile) return resolveProfileHarmony(midi, profile, chordName, cap);
   const pc = ((Math.round(midi) % 12) + 12) % 12;
   const delta = pc === 0 ? 4 : pc === 2 ? 5 : pc === 4 ? 3 : pc === 7 ? 5 : pc === 9 ? 3 : 4;
   let third = midi + delta;
@@ -452,7 +492,8 @@ export const MUSIC_BOX_SONG_PASS_GAP_SLOTS = 2; // 1 beat rest between pass 1 an
 export const MUSIC_BOX_SONG_PAD_DB = -18;       // Per-bar open-fifth low-octave sustained pad (TODO(verify))
 export const MUSIC_BOX_SONG_CHORDS = ["C", "Am", "F", "G"] as const;
 export const MUSIC_BOX_ENDING_CHORD: readonly number[] = [60, 64, 67, 72]; // C4 E4 G4 C5
-export const MUSIC_BOX_ENDING_TAIL_SLOTS = 8;   // 4 beats (~2.07 s) for chord fade + 2-3 dotted-8th echoes (TODO(verify))
+export const MUSIC_BOX_ENDING_ARP_STAGGER_SEC = 0.08;   // 80 ms per note for ending tonic arpeggio (Hark 补, TODO(verify))
+export const MUSIC_BOX_ENDING_TAIL_SLOTS = 8;   // 4 beats for arpeggio fade + 2-3 dotted-8th echoes (TODO(verify))
 export const MUSIC_BOX_ENDING_FADE_DURATION_SEC = 1.6; // TODO(verify)
 export const MUSIC_BOX_ENDING_FADE_TAIL_SEC = 0.9;     // TODO(verify)
 export const MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK = 0.42; // ~2-3 audible dotted-8th decays (TODO(verify))
@@ -517,7 +558,7 @@ export interface BuildMusicBoxSongOptions {
 export interface BuiltMusicBoxSong extends BuiltReplay {
   readonly bpm: number;
   readonly eighthSec: number;
-  readonly barChords: readonly string[];
+  readonly barChords: readonly SongChordName[];
   readonly padEvents: readonly ReplayPadEvent[];
   readonly pass1Notes: readonly MusicBoxSongBarItem[];
   readonly passCount: number;
@@ -552,7 +593,7 @@ export function buildMusicBoxSong(
   const notes: ReplayNote[] = [];
   const bassEvents: ReplayBassEvent[] = [];
   const padEvents: ReplayPadEvent[] = [];
-  const barChords: string[] = [];
+  const barChords: SongChordName[] = [];
   const pass1Notes: MusicBoxSongBarItem[] = [];
 
   for (let pass = 1; pass <= passCount; pass++) {
@@ -610,7 +651,7 @@ export function buildMusicBoxSong(
       const addThird = isDownbeat || pass === 2;
       const thirdDb = (rec.short && !isDownbeat ? MUSIC_BOX_SONG_VANISH_DB : 0) + MUSIC_BOX_THIRD_DB;
       const harmony = addThird
-        ? { midi: resolvePentatonicThird(rec.midi, octaveCap), db: thirdDb }
+        ? { midi: resolveProfileHarmony(rec.midi, profile, chordName, octaveCap), db: thirdDb }
         : null;
 
       notes.push({
@@ -649,22 +690,25 @@ export function buildMusicBoxSong(
   }
 
   const endingTimeSec = passCount > 0 ? pass2StartSec + pass1DurationSec : 0;
-  notes.push({
-    timeSec: endingTimeSec,
-    durationSec: MUSIC_BOX_ENDING_TAIL_SLOTS * eighthSec,
-    midi: MUSIC_BOX_ENDING_CHORD[3], // C5 top voice (updated per-stage in Chunk 52)
-    db: 0,
-    reverb: true,
-    label: "do",
-    color: museColorForMidi(MUSIC_BOX_ENDING_CHORD[3], profile).hex,
-    hit: true,
-    short: true,
-    shortDurationSec: MUSIC_BOX_ENDING_FADE_DURATION_SEC,
-    fadeOutSec: MUSIC_BOX_ENDING_FADE_TAIL_SEC,
-    chord: MUSIC_BOX_ENDING_CHORD.slice(0, 3), // C4, E4, G4
-    chordDb: -3,
-    sendToDelay: true,
-  });
+  // M3.5d Chunk 52 #6: Ending tonic arpeggio + DelayNode echo (401 C-E-G-C, 402 G-B-D-G, 403 A-C-E-A). TODO(verify)
+  for (let k = 0; k < profile.endingChord.length; k++) {
+    const endMidi = profile.endingChord[k];
+    const isTop = k === profile.endingChord.length - 1;
+    notes.push({
+      timeSec: endingTimeSec + k * MUSIC_BOX_ENDING_ARP_STAGGER_SEC,
+      durationSec: MUSIC_BOX_ENDING_TAIL_SLOTS * eighthSec,
+      midi: endMidi,
+      db: isTop ? 0 : -3,
+      reverb: true,
+      label: profileSolfegeForMidi(endMidi, profile),
+      color: museColorForMidi(endMidi, profile).hex,
+      hit: true,
+      short: true,
+      shortDurationSec: MUSIC_BOX_ENDING_FADE_DURATION_SEC,
+      fadeOutSec: MUSIC_BOX_ENDING_FADE_TAIL_SEC,
+      sendToDelay: true,
+    });
+  }
 
   const totalSec = endingTimeSec + MUSIC_BOX_ENDING_TAIL_SLOTS * eighthSec;
   const fadeInSec = truncated ? 1.0 : 0;
@@ -688,7 +732,7 @@ export function buildMusicBoxSong(
     bpm: profile.bpm,
     eighthSec,
     barChords,
-    endingChord: MUSIC_BOX_ENDING_CHORD,
+    endingChord: profile.endingChord,
     endingTimeSec,
     truncated,
     sourceNoteCount,

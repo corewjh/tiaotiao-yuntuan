@@ -188,7 +188,7 @@ export class MusicBoxDebugPanel {
     };
   }
 
-  touch(x: number, y: number, handlers: MusicBoxPanelHandlers): boolean {
+  touch(x: number, y: number, handlers: MusicBoxPanelHandlers, hasFChord = true): boolean {
     if (!this.visible) return false;
     if (inside(x, y, DEBUG_PANEL_UI.toggleBtn)) {
       this.expanded = !this.expanded;
@@ -198,6 +198,8 @@ export class MusicBoxDebugPanel {
     if (!inside(x, y, DEBUG_PANEL_UI.panelBox)) return false;
 
     for (let r = 0; r < SWITCH_ROWS.length; r++) {
+      // M3.5d Chunk 52 #5: IV低音 F/A toggle only applies to stages with F chord (401, 403); disabled on 402.
+      if (r === 6 && !hasFChord) continue;
       const row = SWITCH_ROWS[r];
       for (let o = 0; o < row.options.length; o++) {
         if (inside(x, y, debugSwitchOptionRect(r, o))) {
@@ -218,6 +220,7 @@ export class MusicBoxDebugPanel {
     liveDrops: Readonly<PlayDropCounts>,
     songDrops: Readonly<PlayDropCounts>,
     customBgmFallbackCount = 0,
+    hasFChord = true,
   ) {
     if (!this.visible) return;
     ctx.save();
@@ -268,11 +271,19 @@ export class MusicBoxDebugPanel {
     for (let r = 0; r < SWITCH_ROWS.length; r++) {
       const row = SWITCH_ROWS[r];
       const ry = DEBUG_PANEL_UI.rowStartY + r * DEBUG_PANEL_UI.rowStepY;
+      const disabled = r === 6 && !hasFChord;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = "#dce8ff";
+      ctx.fillStyle = disabled ? "#7c8bb0" : "#dce8ff";
       ctx.font = "bold 17px sans-serif";
       ctx.fillText(row.label, box.x + 14, ry + DEBUG_PANEL_UI.rowHeight / 2);
+
+      if (disabled) {
+        ctx.fillStyle = "#8a99bd";
+        ctx.font = "15px sans-serif";
+        ctx.fillText("本关无 F 和弦（不适用）", DEBUG_PANEL_UI.optStartX + 6, ry + DEBUG_PANEL_UI.rowHeight / 2);
+        continue;
+      }
 
       for (let o = 0; o < row.options.length; o++) {
         const opt = row.options[o];

@@ -65,6 +65,7 @@ __export(index_exports, {
   MUSIC_BOX_DRONE_DB: () => MUSIC_BOX_DRONE_DB,
   MUSIC_BOX_DRONE_MIDIS: () => MUSIC_BOX_DRONE_MIDIS,
   MUSIC_BOX_EIGHTH_SEC: () => MUSIC_BOX_EIGHTH_SEC,
+  MUSIC_BOX_ENDING_ARP_STAGGER_SEC: () => MUSIC_BOX_ENDING_ARP_STAGGER_SEC,
   MUSIC_BOX_ENDING_CHORD: () => MUSIC_BOX_ENDING_CHORD,
   MUSIC_BOX_LAYER_ROOT_DB: () => MUSIC_BOX_LAYER_ROOT_DB,
   MUSIC_BOX_LAYER_ROOT_MIDI: () => MUSIC_BOX_LAYER_ROOT_MIDI,
@@ -145,6 +146,7 @@ __export(index_exports, {
   resolveMusicBoxPlaybackCursor: () => resolveMusicBoxPlaybackCursor,
   resolveMusicBoxRepeat: () => resolveMusicBoxRepeat,
   resolvePentatonicThird: () => resolvePentatonicThird,
+  resolveProfileHarmony: () => resolveProfileHarmony,
   resolveSample: () => resolveSample,
   resolveSpringArpeggio: () => resolveSpringArpeggio,
   serializeCustomBgm: () => serializeCustomBgm,
@@ -1615,7 +1617,28 @@ function museColorForMidi(midi, profile) {
   const deg = profile ? degreeForMidiInProfile(midi, profile) : pentatonicDegreeForMidi(midi);
   return museColorForDegree(deg);
 }
-function resolvePentatonicThird(midi, cap = "A6") {
+function resolveProfileHarmony(midi, profile, chordName, cap = "A6") {
+  const pool = pentatonicPoolForCap(cap, profile);
+  const chord = CHORD_VOICINGS[chordName != null ? chordName : profile.chords[0]];
+  for (let i = 0; i < pool.length; i++) {
+    const candidate = pool[i];
+    if (candidate > midi && chord.pcs.includes((candidate % 12 + 12) % 12)) {
+      return candidate;
+    }
+  }
+  let idx = pool.findIndex((m) => m >= midi);
+  if (idx < 0) idx = pool.length - 1;
+  if (idx + 2 < pool.length) return pool[idx + 2];
+  for (let i = pool.length - 1; i >= 0; i--) {
+    const candidate = pool[i];
+    if (candidate < midi && chord.pcs.includes((candidate % 12 + 12) % 12)) {
+      return candidate;
+    }
+  }
+  return pool[Math.max(0, idx - 3)];
+}
+function resolvePentatonicThird(midi, cap = "A6", profile, chordName) {
+  if (profile) return resolveProfileHarmony(midi, profile, chordName, cap);
   const pc = (Math.round(midi) % 12 + 12) % 12;
   const delta = pc === 0 ? 4 : pc === 2 ? 5 : pc === 4 ? 3 : pc === 7 ? 5 : pc === 9 ? 3 : 4;
   let third = midi + delta;
@@ -1744,6 +1767,7 @@ var MUSIC_BOX_SONG_PASS_GAP_SLOTS = 2;
 var MUSIC_BOX_SONG_PAD_DB = -18;
 var MUSIC_BOX_SONG_CHORDS = ["C", "Am", "F", "G"];
 var MUSIC_BOX_ENDING_CHORD = [60, 64, 67, 72];
+var MUSIC_BOX_ENDING_ARP_STAGGER_SEC = 0.08;
 var MUSIC_BOX_ENDING_TAIL_SLOTS = 8;
 var MUSIC_BOX_ENDING_FADE_DURATION_SEC = 1.6;
 var MUSIC_BOX_ENDING_FADE_TAIL_SEC = 0.9;
@@ -1828,7 +1852,7 @@ function buildMusicBoxSong(recorded, options = {}) {
       const db = isDownbeat ? ACCENT_DB : rec.short ? MUSIC_BOX_SONG_VANISH_DB : 0;
       const addThird = isDownbeat || pass === 2;
       const thirdDb = (rec.short && !isDownbeat ? MUSIC_BOX_SONG_VANISH_DB : 0) + MUSIC_BOX_THIRD_DB;
-      const harmony = addThird ? { midi: resolvePentatonicThird(rec.midi, octaveCap), db: thirdDb } : null;
+      const harmony = addThird ? { midi: resolveProfileHarmony(rec.midi, profile, chordName, octaveCap), db: thirdDb } : null;
       notes.push({
         timeSec,
         durationSec: eighthSec,
@@ -1863,24 +1887,24 @@ function buildMusicBoxSong(recorded, options = {}) {
     }
   }
   const endingTimeSec = passCount > 0 ? pass2StartSec + pass1DurationSec : 0;
-  notes.push({
-    timeSec: endingTimeSec,
-    durationSec: MUSIC_BOX_ENDING_TAIL_SLOTS * eighthSec,
-    midi: MUSIC_BOX_ENDING_CHORD[3],
-    // C5 top voice (updated per-stage in Chunk 52)
-    db: 0,
-    reverb: true,
-    label: "do",
-    color: museColorForMidi(MUSIC_BOX_ENDING_CHORD[3], profile).hex,
-    hit: true,
-    short: true,
-    shortDurationSec: MUSIC_BOX_ENDING_FADE_DURATION_SEC,
-    fadeOutSec: MUSIC_BOX_ENDING_FADE_TAIL_SEC,
-    chord: MUSIC_BOX_ENDING_CHORD.slice(0, 3),
-    // C4, E4, G4
-    chordDb: -3,
-    sendToDelay: true
-  });
+  for (let k = 0; k < profile.endingChord.length; k++) {
+    const endMidi = profile.endingChord[k];
+    const isTop = k === profile.endingChord.length - 1;
+    notes.push({
+      timeSec: endingTimeSec + k * MUSIC_BOX_ENDING_ARP_STAGGER_SEC,
+      durationSec: MUSIC_BOX_ENDING_TAIL_SLOTS * eighthSec,
+      midi: endMidi,
+      db: isTop ? 0 : -3,
+      reverb: true,
+      label: profileSolfegeForMidi(endMidi, profile),
+      color: museColorForMidi(endMidi, profile).hex,
+      hit: true,
+      short: true,
+      shortDurationSec: MUSIC_BOX_ENDING_FADE_DURATION_SEC,
+      fadeOutSec: MUSIC_BOX_ENDING_FADE_TAIL_SEC,
+      sendToDelay: true
+    });
+  }
   const totalSec = endingTimeSec + MUSIC_BOX_ENDING_TAIL_SLOTS * eighthSec;
   const fadeInSec = truncated ? 1 : 0;
   return {
@@ -1902,7 +1926,7 @@ function buildMusicBoxSong(recorded, options = {}) {
     bpm: profile.bpm,
     eighthSec,
     barChords,
-    endingChord: MUSIC_BOX_ENDING_CHORD,
+    endingChord: profile.endingChord,
     endingTimeSec,
     truncated,
     sourceNoteCount,
@@ -2709,7 +2733,7 @@ var MusicBoxDebugPanel = class {
       recentNotes: recentNotes.slice(-8)
     };
   }
-  touch(x, y, handlers) {
+  touch(x, y, handlers, hasFChord = true) {
     if (!this.visible) return false;
     if (inside(x, y, DEBUG_PANEL_UI.toggleBtn)) {
       this.expanded = !this.expanded;
@@ -2718,6 +2742,7 @@ var MusicBoxDebugPanel = class {
     if (!this.expanded) return false;
     if (!inside(x, y, DEBUG_PANEL_UI.panelBox)) return false;
     for (let r = 0; r < SWITCH_ROWS.length; r++) {
+      if (r === 6 && !hasFChord) continue;
       const row = SWITCH_ROWS[r];
       for (let o = 0; o < row.options.length; o++) {
         if (inside(x, y, debugSwitchOptionRect(r, o))) {
@@ -2728,7 +2753,7 @@ var MusicBoxDebugPanel = class {
     }
     return true;
   }
-  draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, customBgmFallbackCount = 0) {
+  draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, customBgmFallbackCount = 0, hasFChord = true) {
     if (!this.visible) return;
     ctx.save();
     if (!this.expanded) {
@@ -2770,11 +2795,18 @@ var MusicBoxDebugPanel = class {
     for (let r = 0; r < SWITCH_ROWS.length; r++) {
       const row = SWITCH_ROWS[r];
       const ry = DEBUG_PANEL_UI.rowStartY + r * DEBUG_PANEL_UI.rowStepY;
+      const disabled = r === 6 && !hasFChord;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = "#dce8ff";
+      ctx.fillStyle = disabled ? "#7c8bb0" : "#dce8ff";
       ctx.font = "bold 17px sans-serif";
       ctx.fillText(row.label, box.x + 14, ry + DEBUG_PANEL_UI.rowHeight / 2);
+      if (disabled) {
+        ctx.fillStyle = "#8a99bd";
+        ctx.font = "15px sans-serif";
+        ctx.fillText("\u672C\u5173\u65E0 F \u548C\u5F26\uFF08\u4E0D\u9002\u7528\uFF09", DEBUG_PANEL_UI.optStartX + 6, ry + DEBUG_PANEL_UI.rowHeight / 2);
+        continue;
+      }
       for (let o = 0; o < row.options.length; o++) {
         const opt = row.options[o];
         const rect = debugSwitchOptionRect(r, o);
@@ -3033,7 +3065,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     });
   };
   const applyDrone = () => {
-    player.setDronePad(settings.droneEnabled, MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_DRONE_DB);
+    player.setDronePad(settings.droneEnabled, profile.droneMidis, MUSIC_BOX_DRONE_DB);
   };
   const pushRecordedNote = (entry) => {
     recordedNotes.push(entry);
@@ -3141,7 +3173,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         highestLandedY = obj.y;
         if (player.mode === "webaudio") {
           player.playNote({
-            midi: MUSIC_BOX_LAYER_ROOT_MIDI,
+            midi: profile.layerRootMidi,
             db: MUSIC_BOX_LAYER_ROOT_DB,
             whenSec: snap.whenSec,
             accompaniment: true,
@@ -3169,7 +3201,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
           });
           if (i === 0 && onBeat) {
             player.playNote({
-              midi: resolvePentatonicThird(midi, cap),
+              midi: resolveProfileHarmony(midi, profile, profile.chords[0], cap),
               db: repeat.dbDelta + MUSIC_BOX_THIRD_DB,
               whenSec: player.mode === "webaudio" ? noteWhen : void 0,
               reverb: useLongReverb
@@ -3204,7 +3236,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         });
         if (onBeat) {
           player.playNote({
-            midi: resolvePentatonicThird(repeat.midi, cap),
+            midi: resolveProfileHarmony(repeat.midi, profile, profile.chords[0], cap),
             db: MUSIC_BOX_VANISH_DB + repeat.dbDelta + MUSIC_BOX_THIRD_DB,
             whenSec: player.mode === "webaudio" ? snap.whenSec : void 0,
             durationSec: MUSIC_BOX_VANISH_DURATION_SEC,
@@ -3236,7 +3268,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       });
       if (onBeat) {
         player.playNote({
-          midi: resolvePentatonicThird(repeat.midi, cap),
+          midi: resolveProfileHarmony(repeat.midi, profile, profile.chords[0], cap),
           db: repeat.dbDelta + MUSIC_BOX_THIRD_DB,
           whenSec: player.mode === "webaudio" ? snap.whenSec : void 0,
           reverb: useLongReverb || true
@@ -3313,10 +3345,10 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       return true;
     },
     drawHud(ctx) {
-      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount());
+      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount(), profile.hasFChord);
     },
     touchPlay(x, y) {
-      return panel.touch(x, y, mod);
+      return panel.touch(x, y, mod, profile.hasFChord);
     },
     onReset(w) {
       syncObjectMap(w);
