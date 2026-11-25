@@ -39,14 +39,12 @@ test("every chapter row owns disjoint ids, its own unlock key, package and music
     assert.ok(isSideLevel(def.ids.at(-1)!));
     assert.deepEqual(sideStageIds(def.chapter), def.ids);
     if (!devOnly) {
-      assert.ok("music" in def && typeof def.music === "string", `chapter ${def.chapter} must declare music`);
-      assert.ok(readFileSync(new URL(`${def.root}/bgm_${def.music}.mp3`, root)).length > 0);
+      assert.ok(!("music" in def), `chapter ${def.chapter} must not declare fixed BGM music`);
       assert.ok("atlas" in def.art && typeof def.art.atlas === "string", `chapter ${def.chapter} must declare atlas`);
       const atlas = JSON.parse(readFileSync(new URL(`${def.root}/${def.art.atlas}.json`, root), "utf8"));
       for (const frame of def.art.requiredFrames) assert.ok(atlas.frames[frame], `${def.root} ${frame}`);
     } else {
       const entry = sideChapter(def.chapter);
-      if (entry.music) assert.ok(readFileSync(new URL(`${entry.root}/bgm_${entry.music}.mp3`, root)).length > 0);
       if (entry.art.atlas) {
         const atlas = JSON.parse(readFileSync(new URL(`${entry.root}/${entry.art.atlas}.json`, root), "utf8"));
         for (const frame of entry.art.requiredFrames ?? []) assert.ok(atlas.frames[frame], `${entry.root} ${frame}`);

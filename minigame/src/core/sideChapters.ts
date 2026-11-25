@@ -56,8 +56,6 @@ export interface SideChapterDef {
   readonly stageNames: readonly string[];
   /** Chapter-page stage label position and size (default x243, 30 px). */
   readonly stageLabel?: { readonly x: number; readonly size: number };
-  /** BGM track name (`<root>/bgm_<music>.mp3`); omitted when the chapter plays no BGM. */
-  readonly music?: string;
   readonly art: SideArtSpec;
 }
 
@@ -66,7 +64,7 @@ export const SIDE_CHAPTER_DEFS = [
     chapter: 1, ids: [101, 102, 103, 104], mainlineGate: 6, unlockKey: "sideUnlocked",
     packageName: "side1", root: "subpkg_side1", script: "side1.js",
     title: "外传 1 · 天气", menuTitle: "外传 · 天气", unlockHint: "通关 2-3 解锁",
-    stageNames: ["雨", "烈日", "风与雷", "雷雨云"], music: "weather",
+    stageNames: ["雨", "烈日", "风与雷", "雷雨云"],
     art: {
       atlas: "atlas_boss_thunder_cloud",
       bossPortrait: "boss_thunder_cloud_idle",
@@ -81,7 +79,7 @@ export const SIDE_CHAPTER_DEFS = [
     chapter: 2, ids: [201, 202, 203, 204], mainlineGate: 12, unlockKey: "side2Unlocked",
     packageName: "side2", root: "subpkg_side2", script: "side2.js",
     title: "外传 2 · 重力翻转", unlockHint: "通关 4-3 解锁", hintText: "踩上去，世界就倒过来",
-    stageNames: ["翻转云", "弹簧与消失云", "刺云迷径", "翻云兽"], stageLabel: { x: 250, size: 27 }, music: "flip",
+    stageNames: ["翻转云", "弹簧与消失云", "刺云迷径", "翻云兽"], stageLabel: { x: 250, size: 27 },
     art: {
       atlas: "atlas_boss_flip_beast",
       bossPortrait: "boss_flip_beast_idle",
@@ -95,7 +93,7 @@ export const SIDE_CHAPTER_DEFS = [
     chapter: 3, ids: [301, 302, 303, 304], mainlineGate: 18, unlockKey: "side3Unlocked",
     packageName: "side3", root: "subpkg_side3", script: "side3.js",
     title: "外传 3 · 传送门", unlockHint: "通关 6-3 解锁",
-    stageNames: ["传送门", "跨屏传送", "移动入口", "门环兽"], music: "portal",
+    stageNames: ["传送门", "跨屏传送", "移动入口", "门环兽"],
     art: {
       atlas: "atlas_boss_ring_beast",
       bossPortrait: "boss_ring_beast_idle",
@@ -120,7 +118,6 @@ type Def = typeof SIDE_CHAPTER_DEFS[number];
 export type SideChapter = Def["chapter"];
 export type SidePackageName = Def["packageName"];
 export type SideUnlockKey = Extract<Def, { readonly unlockKey: string }>["unlockKey"];
-export type SideMusic = Extract<Def, { readonly music: string }>["music"];
 export type SideSky = Def["art"]["backgrounds"][number][0];
 
 export const SIDE_CHAPTER_LIST: readonly SideChapter[] = SIDE_CHAPTER_DEFS.map(def => def.chapter);
@@ -153,11 +150,6 @@ export function sideSky(chapter: SideChapter, stage = Infinity): SideSky | "morn
   const { backgrounds } = sideChapter(chapter).art;
   if (!backgrounds.length) return "morning";
   return backgrounds[Math.min(stage, backgrounds.length) - 1][0] as SideSky;
-}
-
-/** The chapter's BGM track name, or null when the chapter runs without BGM. */
-export function sideMusic(chapter: SideChapter): SideMusic | null {
-  return (sideChapter(chapter).music as SideMusic | undefined) ?? null;
 }
 
 export function canEnterSide(chapter: SideChapter, progress: CampaignProgress, savedUnlock: boolean) {

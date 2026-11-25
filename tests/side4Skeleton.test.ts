@@ -6,7 +6,7 @@ import { TICK_MS } from "../minigame/src/core/constants.ts";
 import { restoreProgress } from "../minigame/src/core/progress.ts";
 import {
   buySide, canEnterSide, isDevOnlySideStage, isSideLevel, recordSideClear, restoreSideProgress, sideChapter,
-  sideChapterForLevel, sideMusic, sideSky, sideStageIds, visibleSideStageIds,
+  sideChapterForLevel, sideSky, sideStageIds, visibleSideStageIds,
 } from "../minigame/src/core/sideChapters.ts";
 import { localWalletDay, WALLET_DAILY_CAP } from "../minigame/src/core/starWallet.ts";
 import type { TouchEvent } from "../minigame/src/platform/wx.ts";
@@ -46,7 +46,6 @@ test("Side 4 row uses generic devOnly and boss:false flags with ids 401-403 (403
   assert.equal(isDevOnlySideStage(403), true);
   assert.equal(def.unlockKey, undefined);
   assert.equal(def.mainlineGate, undefined);
-  assert.equal(sideMusic(4), null);
   assert.equal(sideSky(4, 1), "morning");
   assert.equal(canEnterSide(4, restoreProgress(), false), true);
   assert.equal(buySide(4, wallet, false), null);

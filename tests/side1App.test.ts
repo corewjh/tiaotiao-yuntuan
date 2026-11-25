@@ -85,7 +85,7 @@ test("the app retries a weather download and image failure, then saves progress 
     },
     getSystemInfoSync: () => ({ windowWidth: 768, windowHeight: 1160, pixelRatio: 1, platform: "devtools" }),
     loadSubpackage: ({ name, success, fail }: { name: string; success(): void; fail(): void }) => {
-      if (name === "bgm" || name === "side1" && ++downloads > 1) success();
+      if (name === "side1" && ++downloads > 1) success();
       else fail();
     },
     getFileSystemManager: () => ({ readFileSync: (path: string) => {
@@ -137,7 +137,7 @@ test("the app retries a weather download and image failure, then saves progress 
     assert.equal(downloads, 2); // assets retry after the package and JSON succeeded
     assert.deepEqual(reads, ["subpkg_side1/levels.json", "subpkg_side1/atlas_boss_thunder_cloud.json",
       "subpkg_side1/atlas_boss_thunder_cloud.json"]);
-    assert.ok(playing.includes("subpkg_side1/bgm_weather.mp3"));
+    assert.ok(!playing.some(src => src.includes("bgm_")));
     frame(110);
     const progress = storage.get("sideProgress.v1") as ReturnType<typeof restoreSideProgress>;
     assert.equal(progress[101].cleared, true);

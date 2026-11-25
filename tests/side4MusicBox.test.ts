@@ -452,15 +452,13 @@ test("M3.4f Chunk 28: default 0 ms latency, 32nd/16th snap wait <= grid length, 
   assert.equal(fake.delays.length, 1, "default echo ON must wire WebAudio DelayNode");
   assert.ok(fake.voices.some(v => v.loop && v.midi === 48 && Math.abs(v.gain - dbToGain(MUSIC_BOX_DRONE_DB)) < 1e-6));
 
-  // Switch to M3.4f comparison profile (Mode A, snap off, echo off, drone off, BGM -12 dB) to verify all comparison modes
+  // Switch to M3.4f comparison profile (Mode A, snap off, echo off, drone off); fixed BGM mp3 removed in M3.5 Chunk 40
   mod.setPitchMode("A");
   mod.setSnapMode("off");
   mod.setEchoEnabled(false);
   mod.setDroneEnabled(false);
   mod.setBgmMode("-12db");
-  assert.equal(fake.bgmInstances.length, 1);
-  assert.equal(fake.bgmInstances[0].playing, true);
-  assert.ok(Math.abs(fake.bgmInstances[0].volume - MUSIC_BOX_BGM_BASE_VOL * dbToGain(MUSIC_BOX_BGM_ATTEN_DB)) < 1e-6);
+  assert.equal(fake.bgmInstances.length, 0, "M3.5 Chunk 40: fixed bgm_morning.mp3 removed, never starts InnerAudio");
 
   // 1. Mode A + snap off normal cloud landing -> exact 0 ms latency, 0 dB (+ C3 layer root pluck on new highest row)
   const normalObj = world.objects[meta403.mainPathRows![0]];
@@ -523,11 +521,10 @@ test("M3.4f Chunk 28: default 0 ms latency, 32nd/16th snap wait <= grid length, 
     if (i > 0) assert.ok(arpVoices[i].midi! > arpVoices[i - 1].midi!);
   }
 
-  // 5. Debug switches: BGM original/mute, drone C3 at -18 dB, DelayNode echo (0.388 s, fb 0.25, wet -12 dB)
+  // 5. Debug switches: BGM stays silent (fixed BGM removed), drone C3 at -18 dB, DelayNode echo (0.388 s, fb 0.25, wet -12 dB)
   mod.setBgmMode("original");
-  assert.ok(Math.abs(fake.bgmInstances[0].volume - MUSIC_BOX_BGM_BASE_VOL) < 1e-6);
   mod.setBgmMode("mute");
-  assert.equal(fake.bgmInstances[0].playing, false);
+  assert.equal(fake.bgmInstances.length, 0);
 
   fake.voices.length = 0;
   mod.setDroneEnabled(true);

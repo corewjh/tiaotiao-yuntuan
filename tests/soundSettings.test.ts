@@ -59,21 +59,21 @@ test("M2.8e: muting effects stops active voices once and every muted cue leaves 
     audio.play(cue, 3);
   }
   assert.deepEqual(voices.map(({ src, plays, stops }) => ({ src, plays, stops })), muted);
-  assert.equal(voices.length, 9);
+  assert.equal(voices.length, 8);
   audio.toggleSfx(); audio.play("medal");
   assert.ok(voices.some(voice => voice.src === "audio/sfx_medal_1.mp3"));
 });
 
-test("M2.8e: the music switch never changes effects, and the effects switch never pauses BGM", async () => {
+test("M2.8e: the music switch never changes effects, and no fixed BGM InnerAudioContext plays", () => {
   storage.clear(); voices.length = 0;
-  const audio = createAudio(), bgm = voices[0];
-  await audio.setMusic("morning");
+  const audio = createAudio();
   audio.toggleSfx();
-  assert.equal(bgm.paused, false); assert.equal(audio.musicEnabled, true);
+  assert.equal(audio.musicEnabled, true);
   audio.toggleSfx(); audio.toggleMusic();
-  assert.equal(bgm.paused, true); assert.equal(audio.sfxEnabled, true);
+  assert.equal(audio.sfxEnabled, true);
   audio.play("ui_tap");
   assert.ok(voices.some(voice => voice.src === "audio/sfx_ui_tap.mp3" && !voice.paused));
+  assert.ok(!voices.some(voice => voice.src.includes("bgm_")));
 });
 
 test("M2.8e: title settings route two separate rows, swallow inner blank taps, and close on outside taps", () => {

@@ -32,8 +32,6 @@ test("Side 3 has its own generated atlas, purple-teal starry sky, and subpackage
     }
   }
   assert.equal(readFileSync(new URL("subpkg_side3/bg_portal_sky.jpg", root)).readUInt16BE(0), 0xffd8);
-  const bgm = readFileSync(new URL("subpkg_side3/bgm_portal.mp3", root));
-  assert.ok(bgm.length > 0 && bgm.length <= 1.5 * 1024 * 1024);
 });
 
 test("the app loads Side 3 independently via subpkg_side3/side3.js and preserves Side 1, Side 2, and campaign", async t => {
@@ -97,7 +95,7 @@ test("the app loads Side 3 independently via subpkg_side3/side3.js and preserves
     getSystemInfoSync: () => ({ windowWidth: 768, windowHeight: 1160, pixelRatio: 1, platform: "devtools" }),
     loadSubpackage: ({ name, success, fail }: { name: string; success(): void; fail(): void }) => {
       packages.push(name);
-      if (name === "bgm" || name === "side3" && ++downloads > 1) success();
+      if (name === "side3" && ++downloads > 1) success();
       else fail();
     },
     getFileSystemManager: () => ({ readFileSync: (path: string) => {
@@ -147,7 +145,7 @@ test("the app loads Side 3 independently via subpkg_side3/side3.js and preserves
     failSky = false;
     click(384, 512);
     await flush();
-    assert.ok(playing.includes("subpkg_side3/bgm_portal.mp3"));
+    assert.ok(!playing.some(src => src.includes("bgm_")));
     assert.ok(reads.includes("subpkg_side3/levels.json"));
     assert.ok(reads.includes("subpkg_side3/atlas_boss_ring_beast.json"));
 

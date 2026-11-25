@@ -8,20 +8,20 @@ import type { StageObject, World, WorldMod } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
 import {
   ACCENT_DB, assignMuseCloudDegrees, buildMusicBoxSong, colorForMusicBoxRow, computeMusicBoxSnap,
-  createDefaultMusicBoxSettings, createPlayDropCounts, dbToGain, describeMusicBoxPitch,
-  isMusicBoxOnBeat, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_BGM_ATTEN_DB, MUSIC_BOX_BGM_BASE_VOL,
-  MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC, MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB,
-  MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_LAYER_ROOT_DB, MUSIC_BOX_LAYER_ROOT_DURATION_SEC,
-  MUSIC_BOX_LAYER_ROOT_MIDI, MUSIC_BOX_LIVE_MASTER_DB, MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
-  MUSIC_BOX_SONG_ENDING_DELAY_WET_DB, MUSIC_BOX_SONG_MASTER_DB, MUSIC_BOX_SPRING_JUMP_HEIGHT,
-  MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB,
-  MUSIC_BOX_VANISH_DURATION_SEC, MUSIC_BOX_VANISH_FADE_SEC, MUSIC_BOX_VANISH_ONBEAT_FADE_SEC,
-  museColorForDegree, NEUTRAL_CLOUD_COLOR, recordPlayDrop, replaceLandingJump, ReplayScheduler,
-  resolveMusicBoxPitch, resolveMusicBoxProgress, resolveMusicBoxRepeat, resolveMusicBoxSegment,
-  resolvePentatonicThird, resolveSpringArpeggio,
+  createDefaultMusicBoxSettings, createPlayDropCounts, describeMusicBoxPitch,
+  isMusicBoxOnBeat, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC,
+  MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_LAYER_ROOT_DB,
+  MUSIC_BOX_LAYER_ROOT_DURATION_SEC, MUSIC_BOX_LAYER_ROOT_MIDI, MUSIC_BOX_LIVE_MASTER_DB,
+  MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK, MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
+  MUSIC_BOX_SONG_MASTER_DB, MUSIC_BOX_SPRING_JUMP_HEIGHT, MUSIC_BOX_SPRING_STAGGER_SEC,
+  MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB, MUSIC_BOX_VANISH_DURATION_SEC,
+  MUSIC_BOX_VANISH_FADE_SEC, MUSIC_BOX_VANISH_ONBEAT_FADE_SEC, museColorForDegree,
+  NEUTRAL_CLOUD_COLOR, recordPlayDrop, replaceLandingJump, ReplayScheduler, resolveMusicBoxPitch,
+  resolveMusicBoxProgress, resolveMusicBoxRepeat, resolveMusicBoxSegment, resolvePentatonicThird,
+  resolveSpringArpeggio,
 } from "../music/index.ts";
 import type {
-  BuiltMusicBoxSong, CloudMusicPlayer, InnerAudioLike, MusicBoxBgmMode, MusicBoxCloudKind,
+  BuiltMusicBoxSong, CloudMusicPlayer, MusicBoxBgmMode, MusicBoxCloudKind,
   MusicBoxIvBassMode, MusicBoxOctaveCap, MusicBoxPitchMode, MusicBoxRecordedNote, MusicBoxSettings,
   MusicBoxSnapMode, MusicHost, PlayDropCounts, PlayNoteOptions, ReplayPanelArt,
 } from "../music/index.ts";
@@ -31,7 +31,6 @@ import type { MusicBoxClearUiSnapshot } from "./musicBoxClearUi.ts";
 import { MusicBoxDebugPanel } from "./musicBoxPanel.ts";
 import type { MusicBoxDebugSnapshot } from "./musicBoxPanel.ts";
 
-const BGM_MORNING_SRC = "audio/bgm_morning.mp3";
 const RECENT_NOTES_MAX = 8;
 
 export interface MusicBoxLevelMeta {
@@ -105,7 +104,7 @@ export function createMusicBoxPlayMod(
   player: CloudMusicPlayer,
   isMusicEnabled: () => boolean,
   showDevTools = false,
-  host?: MusicHost,
+  _host?: MusicHost,
 ): MusicBoxPlayController {
   const meta = (level.side4 ?? {}) as MusicBoxLevelMeta;
   const fallbackBounds = extractLevelVerticalBounds(level.rows);
@@ -149,69 +148,11 @@ export function createMusicBoxPlayMod(
   let lastCloudObj: StageObject | null = null;
   let sameCloudStreak = 0;
   let highestLandedY = Infinity;
-  let bgmAudio: InnerAudioLike | null = null;
-  let bgmPlaying = false;
 
-  const ensureBgm = (): InnerAudioLike | null => {
-    if (bgmAudio) return bgmAudio;
-    if (!host) return null;
-    try {
-      const ctx = host.createInnerAudioContext();
-      ctx.loop = true;
-      ctx.src = BGM_MORNING_SRC;
-      ctx.onError(() => {});
-      ctx.onEnded(() => {});
-      bgmAudio = ctx;
-      return ctx;
-    } catch {
-      return null;
-    }
-  };
-
-  const applyBgm = () => {
-    if (!isMusicEnabled() || settings.bgmMode === "mute") {
-      if (bgmAudio && bgmPlaying) {
-        try {
-          if (bgmAudio.pause) bgmAudio.pause();
-          else bgmAudio.stop();
-        } catch { /* ignore */ }
-      }
-      bgmPlaying = false;
-      return;
-    }
-    const ctx = ensureBgm();
-    if (!ctx) return;
-    const vol = settings.bgmMode === "original"
-      ? MUSIC_BOX_BGM_BASE_VOL
-      : MUSIC_BOX_BGM_BASE_VOL * dbToGain(MUSIC_BOX_BGM_ATTEN_DB);
-    ctx.volume = Math.max(0, Math.min(1, vol));
-    if (!bgmPlaying) {
-      try {
-        ctx.play();
-        bgmPlaying = true;
-      } catch {
-        bgmPlaying = false;
-      }
-    }
-  };
-
-  const pauseBgm = () => {
-    if (bgmAudio && bgmPlaying) {
-      try {
-        if (bgmAudio.pause) bgmAudio.pause();
-        else bgmAudio.stop();
-      } catch { /* ignore */ }
-    }
-    bgmPlaying = false;
-  };
-
-  const disposeBgm = () => {
-    pauseBgm();
-    if (bgmAudio) {
-      try { bgmAudio.destroy?.(); } catch { /* ignore */ }
-      bgmAudio = null;
-    }
-  };
+  // M3.5 Chunk 40: Fixed BGM mp3 files removed; Cloud Song stages never play fixed BGM.
+  const applyBgm = () => {};
+  const pauseBgm = () => {};
+  const disposeBgm = () => {};
 
   const applyDelay = () => {
     player.setDelayEffect({

@@ -145,8 +145,9 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 | `bg_weather_storm.jpg` | 768 × 1024 紫灰风雷天空，风雷和 Boss 关共用 | 44,416 |
 | `atlas_boss_thunder_cloud.png` | 828 × 420，雷雨云三个动作、雨滴弹、小旋风及复用的主线血条 | 234,775 |
 | `atlas_boss_thunder_cloud.json` | 八帧矩形与锚点 | 1,629 |
-| `bgm_weather.mp3` | Muse 原创合成 76.2 秒循环，立体声 44.1 kHz、128 kbps（2026-11-21 替换） | 1,220,066 |
 | `plat_thin.png` | 144 × 56，薄云及透明云絮 | 8,161 |
+
+（原 `bgm_weather.mp3` 已于 M3.5 块 40 移除，本作不再有固定配乐。）
 
 试玩版薄云由内置 ImageGen 参考 `art/style/icon_1024.png` 生成。提示词见 `m31Weather.playtestThinCloud`。红边由 Canvas 在进入消融倒计时时绘制。
 
@@ -186,7 +187,8 @@ M2.10 的 15 张无尽卡牌图标使用 `perk_<id>`，原图按 `art/prompts.js
 | `bg_flip_sky.jpg` | 768 × 1024，天空云海 | 29,645 B |
 | `atlas_boss_flip_beast.png` | 720 × 410，翻云兽三个动作、云弹、翻转云和复用的血条 | 250,090 B |
 | `atlas_boss_flip_beast.json` | 八个矩形和锚点 | 786 B |
-| `bgm_flip.mp3` | Muse 原创合成 72.8 秒循环，立体声 44.1 kHz、128 kbps（2026-11-21 替换） | 1,164,896 B |
+
+（原 `bgm_flip.mp3` 已于 M3.5 块 40 移除，本作不再有固定配乐。）
 
 `plat_flip` 以 144 × 48 的帧收录于图集。云弹帧为 128 × 108，三个 Boss 姿态分别为 236 × 224。血条像素和锚点复制自 `atlas_boss_shared`，运行时由外传 2 分包读取。
 
@@ -228,7 +230,6 @@ M3.3b：两个 `fx.js` 删除，代码并入玩法模块 `subpkg_side1/side1.js`
 | `atlas_boss_ring_beast.png` | 960×410 | 266,646 B | 门环兽 4 姿态（idle / attack / hurt / defeat，各 236×224）、环弹 `boss_shot_ring_0`（72×72）、Boss 血条 3 帧 |
 | `atlas_boss_ring_beast.json` | — | 793 B | 图集帧表（8 帧） |
 | `bg_portal_sky.jpg` | 768×1024 | 95,963 B | 偏紫青星光云海背景（JPEG quality 86） |
-| `bgm_portal.mp3` | — | 1,281,088 B | Muse 原创合成 80.0 秒循环，立体声 44.1 kHz、128 kbps（2026-11-22 替换临时复用的 bgm_dusk） |
 | `levels.json` | — | 7,791 B | 外传 3 共 4 关数据（301–304） |
 | `side3.js` | — | 79,097 B（M3.3b 后 91,013 B） | 外传 3 玩法、Boss 与表现模块（CommonJS，`npm run build` 生成） |
 | `game.js` | — | 96 B | 分包入口 |

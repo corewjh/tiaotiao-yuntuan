@@ -44,25 +44,13 @@ test("the optional progress API is not required for successful package loading",
   } finally { mockWx.loadSubpackage = loader; }
 });
 
-test("BGM loading keeps title silent until download, allows morning immediately, and retries failures", async () => {
+test("fixed BGM package is removed and toggling music/sfx never requests subpkg_bgm", () => {
+  const before = loads.length;
   const audio = createAudio();
-  const bgm = voices[0];
-  const title = audio.setMusic("title");
-  assert.equal(bgm.src, "");
-  const pending = loads.at(-1)!;
-  await audio.setMusic("morning");
-  assert.equal(bgm.src, "audio/bgm_morning.mp3");
-  pending.fail();
-  await title;
-  assert.equal(bgm.src, "audio/bgm_morning.mp3");
-  const retry = audio.setMusic("night");
-  assert.equal(loads.at(-1)!.name, "bgm");
-  loads.at(-1)!.success();
-  await retry;
-  assert.equal(bgm.src, "subpkg_bgm/bgm_night.mp3");
-  assert.equal(bgm.paused, false);
+  assert.equal(loads.length, before);
   audio.suspendMusic();
-  assert.equal(bgm.paused, true);
+  audio.startMusic();
+  assert.equal(loads.length, before);
   audio.toggleMusic();
   assert.equal(audio.musicEnabled, false);
 });

@@ -6,7 +6,7 @@ import { grantCrownMilestones } from "./core/crownMilestones.ts";
 import { canPlayEndless, newEndlessBest, nextEndlessSeed } from "./core/endlessProgress.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
 import { buySide, bySideChapter, canEnterSide, isDevOnlySideStage, isSideLevel, nextSideLevel, recordSideClear,
-  sideChapter, sideChapterForLevel, sideMusic, sideSky, sideStageIds } from "./core/sideChapters.ts";
+  sideChapter, sideChapterForLevel, sideSky, sideStageIds } from "./core/sideChapters.ts";
 import type { SideChapter } from "./core/sideChapters.ts";
 import type { UpgradePerkId } from "./core/perks.ts";
 import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
@@ -20,7 +20,7 @@ import type { CharacterId, Difficulty, World } from "./core/types.ts";
 import { createEndlessWorld, createWorld, isWorldFrozen } from "./core/world.ts";
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
-import { createAudio, musicForWorld } from "./platform/audio.ts";
+import { createAudio } from "./platform/audio.ts";
 import { loadSideLevels, loadSideModule } from "./platform/side.ts";
 import type { SideLevel } from "./platform/side.ts";
 import { loadStoryImage, playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
@@ -299,7 +299,6 @@ async function startLevel(id: number, entry: "enter" | "retry") {
       return;
     }
   }
-  void audio.setMusic(musicForWorld(selected.world));
   level = selected;
   selection.page = level.world - 1;
   world = createWorld(level.rows, undefined, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null,
@@ -359,7 +358,6 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
-    void audio.setMusic(sideMusic(chapter));
     if (visible) audio.play("jump");
   } catch (error) {
     if (token !== loadToken) return;
@@ -482,7 +480,6 @@ function startEndless() {
   scene = "playing";
   previousTime = undefined;
   accumulator = 0;
-  void audio.setMusic(musicForWorld(run.endless!.world));
   if (visible) audio.play("jump");
 }
 
@@ -530,7 +527,6 @@ async function openLevelSelect(showFinalRequirements: boolean) {
   world?.sideMod?.onAudioStop?.();
   world = null;
   levelSession = null;
-  void audio.setMusic("title");
 }
 
 function pauseGame() {
@@ -636,7 +632,6 @@ function choose(action: Action) {
     sideHub = false;
     sideMenu = null;
     void preloadStoryPackage();
-    void audio.setMusic("title");
   } else if (action === "retry" && world?.endless) {
     if (shopItems.starter > 0) openEndlessEntry();
     else startEndless();
@@ -1135,11 +1130,9 @@ function frame(now: number) {
       const previousEndlessWorld = world.endless?.world;
       stepPlay(world, controls, victory !== null);
       const fighting = world.arena?.phase === "fight";
-      if (!sideLevel && fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
       if (!wasFighting && fighting && world.session.bossHp === null && showSideBossLine(0, "playing")) break;
       if (world.endless && world.endless.world !== previousEndlessWorld) {
         void art.loadTone(backgroundTone(LEVELS[(world.endless.world - 1) * 3].background)).catch(() => {});
-        void audio.setMusic(musicForWorld(world.endless.world));
       }
       const power = powerHintEvent(world);
       if (power) powerHint = refreshPowerHint(powerHint, power);

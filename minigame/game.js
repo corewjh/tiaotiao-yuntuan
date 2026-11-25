@@ -476,7 +476,6 @@
       menuTitle: "\u5916\u4F20 \xB7 \u5929\u6C14",
       unlockHint: "\u901A\u5173 2-3 \u89E3\u9501",
       stageNames: ["\u96E8", "\u70C8\u65E5", "\u98CE\u4E0E\u96F7", "\u96F7\u96E8\u4E91"],
-      music: "weather",
       art: {
         atlas: "atlas_boss_thunder_cloud",
         bossPortrait: "boss_thunder_cloud_idle",
@@ -500,7 +499,6 @@
       hintText: "\u8E29\u4E0A\u53BB\uFF0C\u4E16\u754C\u5C31\u5012\u8FC7\u6765",
       stageNames: ["\u7FFB\u8F6C\u4E91", "\u5F39\u7C27\u4E0E\u6D88\u5931\u4E91", "\u523A\u4E91\u8FF7\u5F84", "\u7FFB\u4E91\u517D"],
       stageLabel: { x: 250, size: 27 },
-      music: "flip",
       art: {
         atlas: "atlas_boss_flip_beast",
         bossPortrait: "boss_flip_beast_idle",
@@ -529,7 +527,6 @@
       title: "\u5916\u4F20 3 \xB7 \u4F20\u9001\u95E8",
       unlockHint: "\u901A\u5173 6-3 \u89E3\u9501",
       stageNames: ["\u4F20\u9001\u95E8", "\u8DE8\u5C4F\u4F20\u9001", "\u79FB\u52A8\u5165\u53E3", "\u95E8\u73AF\u517D"],
-      music: "portal",
       art: {
         atlas: "atlas_boss_ring_beast",
         bossPortrait: "boss_ring_beast_idle",
@@ -598,10 +595,6 @@
     const { backgrounds } = sideChapter(chapter).art;
     if (!backgrounds.length) return "morning";
     return backgrounds[Math.min(stage, backgrounds.length) - 1][0];
-  }
-  function sideMusic(chapter) {
-    var _a6;
-    return (_a6 = sideChapter(chapter).music) != null ? _a6 : null;
   }
   function canEnterSide(chapter, progress2, savedUnlock) {
     const gate = sideChapter(chapter).mainlineGate;
@@ -3469,42 +3462,12 @@
     return device.platform === "devtools" && (version === void 0 || version === "develop");
   }
 
-  // minigame/src/platform/diagnostics.ts
-  function loadObservedSubpackage(options) {
-    if (!platform.loadSubpackage) {
-      options.fail();
-      return;
-    }
-    platform.loadSubpackage({ name: options.name, success: options.success, fail: options.fail });
-  }
-
   // minigame/src/platform/audio.ts
   var SFX_POOL_SIZE = 8;
   var MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"];
   var MUSIC_KEY = "musicEnabled";
   var SFX_KEY = "sfxEnabled";
-  var WORLD_MUSIC = ["morning", "night", "day", "dusk", "morning", "day", "dusk", "night"];
-  function musicForWorld(world2) {
-    return WORLD_MUSIC[world2 - 1];
-  }
-  var bgmPackage;
-  function loadBgmPackage() {
-    bgmPackage != null ? bgmPackage : bgmPackage = new Promise((resolve) => {
-      if (!platform.loadSubpackage) {
-        resolve(false);
-        return;
-      }
-      loadObservedSubpackage({ name: "bgm", success: () => resolve(true), fail: () => resolve(false) });
-    }).catch(() => false).then((loaded) => {
-      if (!loaded) bgmPackage = void 0;
-      return loaded;
-    });
-    return bgmPackage;
-  }
   function createAudio() {
-    const bgm = platform.createInnerAudioContext();
-    bgm.loop = true;
-    bgm.volume = 0.55;
     const readFlag = (key) => {
       try {
         return platform.getStorageSync(key) !== false;
@@ -3521,31 +3484,6 @@
     };
     let musicEnabled = readFlag(MUSIC_KEY);
     let sfxEnabled = readFlag(SFX_KEY);
-    let track = "title";
-    let foreground = true;
-    bgm.onError(() => {
-    });
-    async function setMusic(next) {
-      try {
-        if (track !== next) {
-          track = next;
-          if (bgm.src) bgm.stop();
-        }
-        if (!next || !musicEnabled || !foreground) return;
-        const side = SIDE_CHAPTER_DEFS.find((def) => "music" in def && def.music === next);
-        if (next !== "morning" && !side) {
-          if (!await loadBgmPackage()) return;
-        }
-        if (track !== next || !musicEnabled || !foreground) return;
-        const directory = next === "morning" ? "audio" : side ? side.root : "subpkg_bgm";
-        const src = `${directory}/bgm_${next}.mp3`;
-        const changed = bgm.src !== src;
-        if (changed) bgm.src = src;
-        if (changed || bgm.paused) bgm.play();
-      } catch (error) {
-        console.warn("\u80CC\u666F\u97F3\u4E50\u64AD\u653E\u5931\u8D25", error);
-      }
-    }
     const voices = Array.from({ length: SFX_POOL_SIZE }, () => {
       const audio2 = platform.createInnerAudioContext();
       const voice = { audio: audio2, busy: false, order: 0 };
@@ -3572,20 +3510,13 @@
       get sfxEnabled() {
         return sfxEnabled;
       },
-      setMusic,
       startMusic() {
-        foreground = true;
-        void setMusic(track);
       },
       suspendMusic() {
-        foreground = false;
-        if (bgm.src) bgm.pause();
       },
       toggleMusic() {
         musicEnabled = !musicEnabled;
         writeFlag(MUSIC_KEY, musicEnabled);
-        if (musicEnabled) void setMusic(track);
-        else if (bgm.src) bgm.pause();
       },
       toggleSfx() {
         sfxEnabled = !sfxEnabled;
@@ -3607,6 +3538,15 @@
         voice.audio.play();
       }
     };
+  }
+
+  // minigame/src/platform/diagnostics.ts
+  function loadObservedSubpackage(options) {
+    if (!platform.loadSubpackage) {
+      options.fail();
+      return;
+    }
+    platform.loadSubpackage({ name: options.name, success: options.success, fail: options.fail });
   }
 
   // minigame/src/platform/side.ts
@@ -10684,7 +10624,6 @@
         return;
       }
     }
-    void audio.setMusic(musicForWorld(selected.world));
     level = selected;
     selection.page = level.world - 1;
     world = createWorld(
@@ -10744,7 +10683,6 @@
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;
-      void audio.setMusic(sideMusic(chapter));
       if (visible) audio.play("jump");
     } catch (error) {
       if (token !== loadToken) return;
@@ -10862,7 +10800,6 @@
     scene = "playing";
     previousTime = void 0;
     accumulator = 0;
-    void audio.setMusic(musicForWorld(run.endless.world));
     if (visible) audio.play("jump");
   }
   function clearMenu() {
@@ -10915,7 +10852,6 @@
     (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
     world = null;
     levelSession = null;
-    void audio.setMusic("title");
   }
   function pauseGame() {
     var _a6, _b6;
@@ -11021,7 +10957,6 @@
       sideHub = false;
       sideMenu = null;
       void preloadStoryPackage();
-      void audio.setMusic("title");
     } else if (action === "retry" && (world == null ? void 0 : world.endless)) {
       if (shopItems.starter > 0) openEndlessEntry();
       else startEndless();
@@ -11605,12 +11540,10 @@
         const previousEndlessWorld = (_b6 = world.endless) == null ? void 0 : _b6.world;
         stepPlay(world, controls, victory !== null);
         const fighting = ((_c = world.arena) == null ? void 0 : _c.phase) === "fight";
-        if (!sideLevel && fighting !== wasFighting) void audio.setMusic(fighting ? "boss" : musicForWorld(level.world));
         if (!wasFighting && fighting && world.session.bossHp === null && showSideBossLine(0, "playing")) break;
         if (world.endless && world.endless.world !== previousEndlessWorld) {
           void art.loadTone(backgroundTone(LEVELS[(world.endless.world - 1) * 3].background)).catch(() => {
           });
-          void audio.setMusic(musicForWorld(world.endless.world));
         }
         const power = powerHintEvent(world);
         if (power) powerHint = refreshPowerHint(powerHint, power);

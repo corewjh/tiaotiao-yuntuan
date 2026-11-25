@@ -2005,7 +2005,6 @@ var MUSIC_BOX_SPRING_STAGGER_SEC = 0.07;
 var MUSIC_BOX_SPRING_JUMP_HEIGHT = 104;
 var MUSIC_BOX_REPEAT_STEP_DB = -3;
 var MUSIC_BOX_REPEAT_MIN_DB = -12;
-var MUSIC_BOX_BGM_BASE_VOL = 0.55;
 var MUSIC_BOX_BGM_ATTEN_DB = -12;
 var MUSIC_BOX_DRONE_MIDIS = [48];
 var MUSIC_BOX_DRONE_DB = -18;
@@ -3833,13 +3832,12 @@ var MusicBoxDebugPanel = class {
 };
 
 // minigame/src/side4/musicBoxPlay.ts
-var BGM_MORNING_SRC = "audio/bgm_morning.mp3";
 var RECENT_NOTES_MAX = 8;
 var sessionSettings = createDefaultMusicBoxSettings();
 function resetMusicBoxSessionSettings() {
   Object.assign(sessionSettings, createDefaultMusicBoxSettings());
 }
-function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTools = false, host) {
+function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTools = false, _host) {
   var _a, _b, _c;
   const meta = (_a = level.side4) != null ? _a : {};
   const fallbackBounds = extractLevelVerticalBounds(level.rows);
@@ -3879,70 +3877,11 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
   let lastCloudObj = null;
   let sameCloudStreak = 0;
   let highestLandedY = Infinity;
-  let bgmAudio = null;
-  let bgmPlaying = false;
-  const ensureBgm = () => {
-    if (bgmAudio) return bgmAudio;
-    if (!host) return null;
-    try {
-      const ctx = host.createInnerAudioContext();
-      ctx.loop = true;
-      ctx.src = BGM_MORNING_SRC;
-      ctx.onError(() => {
-      });
-      ctx.onEnded(() => {
-      });
-      bgmAudio = ctx;
-      return ctx;
-    } catch {
-      return null;
-    }
-  };
   const applyBgm = () => {
-    if (!isMusicEnabled() || settings.bgmMode === "mute") {
-      if (bgmAudio && bgmPlaying) {
-        try {
-          if (bgmAudio.pause) bgmAudio.pause();
-          else bgmAudio.stop();
-        } catch {
-        }
-      }
-      bgmPlaying = false;
-      return;
-    }
-    const ctx = ensureBgm();
-    if (!ctx) return;
-    const vol = settings.bgmMode === "original" ? MUSIC_BOX_BGM_BASE_VOL : MUSIC_BOX_BGM_BASE_VOL * dbToGain(MUSIC_BOX_BGM_ATTEN_DB);
-    ctx.volume = Math.max(0, Math.min(1, vol));
-    if (!bgmPlaying) {
-      try {
-        ctx.play();
-        bgmPlaying = true;
-      } catch {
-        bgmPlaying = false;
-      }
-    }
   };
   const pauseBgm = () => {
-    if (bgmAudio && bgmPlaying) {
-      try {
-        if (bgmAudio.pause) bgmAudio.pause();
-        else bgmAudio.stop();
-      } catch {
-      }
-    }
-    bgmPlaying = false;
   };
   const disposeBgm = () => {
-    var _a2;
-    pauseBgm();
-    if (bgmAudio) {
-      try {
-        (_a2 = bgmAudio.destroy) == null ? void 0 : _a2.call(bgmAudio);
-      } catch {
-      }
-      bgmAudio = null;
-    }
   };
   const applyDelay = () => {
     player.setDelayEffect({
