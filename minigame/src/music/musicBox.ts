@@ -889,12 +889,17 @@ export function buildMusicBoxSong(
 /** M3.5 Chunk 43: max serialized byte size for customBgm storage record (~2 KB). TODO(verify) */
 export const CUSTOM_BGM_MAX_BYTES = 2048;
 
-export type CustomBgmTuple = readonly [number, 0 | 1 | 2, 0 | 1];
+/**
+ * M3.5d Chunk 55: customBgm tuple v2 carries quantized durationSlots (1..4 eighths).
+ * Legacy v1 3-tuples (missing 4th field) remain fully supported and default to durationSlots = 1 (Hark 补, TODO(verify)).
+ */
+export type CustomBgmTupleV2 = readonly [number, 0 | 1 | 2, 0 | 1, MusicBoxDurationSlots];
+export type CustomBgmTuple = readonly [number, 0 | 1 | 2, 0 | 1] | CustomBgmTupleV2;
 
 export interface SerializedCustomBgm {
   readonly levelId: number;
   readonly savedAt: number;
-  readonly notes: readonly CustomBgmTuple[];
+  readonly notes: readonly CustomBgmTupleV2[];
 }
 
 function encodeCloudKind(kind: MusicBoxCloudKind): 0 | 1 | 2 {
@@ -906,8 +911,9 @@ function decodeCloudKind(code: number): MusicBoxCloudKind {
 }
 
 /**
- * Serializes a run's recorded melody into a compact customBgm payload:
- * keeps up to the last MUSIC_BOX_SONG_MAX_NOTES (104) notes and enforces JSON size <= CUSTOM_BGM_MAX_BYTES (2 KB).
+ * Serializes a run's recorded melody into a compact customBgm v2 payload:
+ * quantizes durations (1..4 eighths, final note = 2) using levelId's BPM,
+ * enforces <= 104 notes, <= 32 bars (256 eighth slots), and JSON size <= CUSTOM_BGM_MAX_BYTES (2 KB).
  * TODO(verify)
  */
 export function serializeCustomBgm(
@@ -916,13 +922,32 @@ export function serializeCustomBgm(
   savedAt = Date.now(),
   maxBytes = CUSTOM_BGM_MAX_BYTES,
 ): SerializedCustomBgm {
-  const sliced = recorded.length > MUSIC_BOX_SONG_MAX_NOTES
+  const profile = getLevelMusicProfile(levelId);
+  let slice = recorded.length > MUSIC_BOX_SONG_MAX_NOTES
     ? recorded.slice(recorded.length - MUSIC_BOX_SONG_MAX_NOTES)
     : recorded;
-  const tuples: CustomBgmTuple[] = sliced.map(rec => [
+  let durations = quantizeLandingDurations(slice, profile.eighthSec);
+
+  if (slice.length > 0) {
+    let sumSlots = 0;
+    let keepStart = slice.length;
+    for (let i = slice.length - 1; i >= 0; i--) {
+      const nextSum = sumSlots + durations[i];
+      if (keepStart < slice.length && nextSum > MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS) break;
+      sumSlots = nextSum;
+      keepStart = i;
+    }
+    if (keepStart > 0) {
+      slice = slice.slice(keepStart);
+      durations = durations.slice(keepStart);
+    }
+  }
+
+  const tuples: CustomBgmTupleV2[] = slice.map((rec, i) => [
     Math.round(rec.midi),
     encodeCloudKind(rec.cloudKind),
     rec.onBeat ? 1 : 0,
+    durations[i],
   ]);
   while (tuples.length > 1 && JSON.stringify({ enabled: true, levelId, savedAt, notes: tuples }).length > maxBytes) {
     tuples.shift();
@@ -930,28 +955,43 @@ export function serializeCustomBgm(
   return { levelId, savedAt, notes: tuples };
 }
 
-/** Reconstructs MusicBoxRecordedNote[] from a saved customBgm tuple array so buildMusicBoxSong can rebuild the 2-pass piece. */
-export function deserializeCustomBgmNotes(tuples: readonly CustomBgmTuple[]): MusicBoxRecordedNote[] {
+/**
+ * Reconstructs MusicBoxRecordedNote[] from a saved customBgm tuple array (v2 4-tuples or legacy v1 3-tuples).
+ * Missing duration field on legacy v1 records defaults to 1 eighth without error or clearing storage (Hark 补, TODO(verify)).
+ */
+export function deserializeCustomBgmNotes(
+  tuples: readonly CustomBgmTuple[],
+  levelId?: number,
+): MusicBoxRecordedNote[] {
+  const profile = getLevelMusicProfile(levelId);
   const out: MusicBoxRecordedNote[] = [];
+  let slotOffset = 0;
   for (let i = 0; i < tuples.length; i++) {
     const entry = tuples[i];
-    if (!Array.isArray(entry) || typeof entry[0] !== "number") continue;
+    if (!Array.isArray(entry) || typeof entry[0] !== "number" || !Number.isFinite(entry[0])) continue;
     const midi = Math.round(entry[0]);
     const cloudKind = decodeCloudKind(entry[1]);
     const onBeat = entry[2] === 1;
+    const rawDur = entry.length >= 4 && typeof entry[3] === "number" && Number.isFinite(entry[3])
+      ? entry[3]
+      : 1; // legacy v1 3-tuple -> durationSlots = 1 (Hark 补, TODO(verify))
+    const durationSlots = clampMusicBoxDurationSlots(rawDur);
     const desc = describeMusicBoxPitch(midi);
+    const tSec = slotOffset * profile.eighthSec;
     out.push({
       midi,
       noteName: desc.noteName,
       octave: desc.octave,
       cloudKind,
-      landTimeSec: i * MUSIC_BOX_EIGHTH_SEC,
-      startTimeSec: i * MUSIC_BOX_EIGHTH_SEC,
+      landTimeSec: tSec,
+      startTimeSec: tSec,
       delayMs: 0,
       heightUnits: 0,
       short: cloudKind === "vanish",
       onBeat,
+      durationSlots,
     });
+    slotOffset += durationSlots;
   }
   return out;
 }

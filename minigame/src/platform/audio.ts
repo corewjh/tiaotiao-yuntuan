@@ -10,8 +10,15 @@ const MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"] as const;
 export const CUSTOM_BGM_KEY = "customBgm";
 const SFX_KEY = "sfxEnabled";
 
-/** Compact saved note tuple: [midi, cloudKind (0=normal, 1=vanish, 2=spring), onBeat (0|1)]. TODO(verify) */
-export type CustomBgmNoteTuple = readonly [number, 0 | 1 | 2, 0 | 1];
+/**
+ * Compact saved note tuple:
+ * - v1 (legacy): [midi, cloudKind (0=normal, 1=vanish, 2=spring), onBeat (0|1)] (duration defaults to 1 eighth)
+ * - v2 (M3.5d Chunk 55): [midi, cloudKind, onBeat, durationSlots (1..4 eighths)]
+ * Type-only extension (0 B added to main-package bundle). TODO(verify)
+ */
+export type CustomBgmNoteTuple =
+  | readonly [number, 0 | 1 | 2, 0 | 1]
+  | readonly [number, 0 | 1 | 2, 0 | 1, 1 | 2 | 3 | 4];
 
 export interface CustomBgmRecord {
   readonly enabled: boolean;

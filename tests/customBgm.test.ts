@@ -8,14 +8,17 @@ import { sideChapterForLevel } from "../minigame/src/core/sideChapters.ts";
 import type { CustomBgmRecord } from "../minigame/src/platform/audio.ts";
 import type { SideLevel } from "../minigame/src/platform/side.ts";
 import {
-  attach as attachSide4, CloudMusicPlayer, CUSTOM_BGM_BAR_SEC, CUSTOM_BGM_LOOP_GAP_BARS,
-  CUSTOM_BGM_MASTER_DB, CustomBgmController, createMusicBoxPlayMod, dispose as disposeSide4,
-  getCustomBgmFallbackCount, getCustomBgmSnapshot, MUSIC_BOX_LIVE_MASTER_DB,
-  resetCustomBgmFallbackCount, SAMPLE_DIR, serializeCustomBgm, stepCustomBgm, syncCustomBgm,
+  attach as attachSide4, buildMusicBoxSong, CloudMusicPlayer, CUSTOM_BGM_BAR_SEC,
+  CUSTOM_BGM_LOOP_GAP_BARS, CUSTOM_BGM_MASTER_DB, CUSTOM_BGM_MAX_BYTES, CustomBgmController,
+  createMusicBoxPlayMod, deserializeCustomBgmNotes, dispose as disposeSide4,
+  getCustomBgmFallbackCount, getCustomBgmSnapshot, isInProfileScale, LEVEL_MUSIC_PROFILE,
+  MUSE_DEGREE_COLORS, MUSE_MAX_MIDI_A6, MUSIC_BOX_LIVE_MASTER_DB, MUSIC_BOX_SONG_SLOTS_PER_BAR,
+  museColorForMidi, quantizeLandingDurations, resetCustomBgmFallbackCount, SAMPLE_DIR,
+  SAMPLE_MIN_MIDI, serializeCustomBgm, stepCustomBgm, syncCustomBgm,
 } from "../minigame/src/side4/index.ts";
 import type { MusicBoxPlayController } from "../minigame/src/side4/musicBoxPlay.ts";
 import type {
-  InnerAudioLike, MusicHost, WebAudioContextLike, WebAudioGainLike,
+  InnerAudioLike, MusicBoxRecordedNote, MusicHost, WebAudioContextLike, WebAudioGainLike,
 } from "../minigame/src/music/index.ts";
 
 const wxStub = ((globalThis as Record<string, unknown>).wx ??= {}) as Record<string, unknown>;
@@ -244,10 +247,11 @@ test("M3.5 Chunk 44: loops with 1 full bar gap, zero overlapping notes and zero 
   ctrl.sync({ active: true, record: rec });
   const song = ctrl.builtSong!;
   assert.ok(song);
+  const barSec403 = MUSIC_BOX_SONG_SLOTS_PER_BAR * LEVEL_MUSIC_PROFILE[403].eighthSec;
   const snap0 = ctrl.snapshot();
   assert.ok(
-    Math.abs(snap0.loopTotalSec - (song.totalSec + CUSTOM_BGM_LOOP_GAP_BARS * CUSTOM_BGM_BAR_SEC)) < 1e-6,
-    "loop total must equal 2-pass song total + 1 empty bar",
+    Math.abs(snap0.loopTotalSec - (song.totalSec + CUSTOM_BGM_LOOP_GAP_BARS * barSec403)) < 1e-6,
+    "loop total must equal 2-pass song total + 1 empty bar at saved stage BPM",
   );
 
   const loopTotalMs = snap0.loopTotalSec * 1000;
@@ -274,8 +278,8 @@ test("M3.5 Chunk 44: loops with 1 full bar gap, zero overlapping notes and zero 
   // Verify 1-bar silent breathing room between ending chord and next bar 1 (no overlap!)
   const gapSec = firstLoop1When - lastLoop0When;
   assert.ok(
-    gapSec >= CUSTOM_BGM_BAR_SEC,
-    `expected >= 1 full bar (${CUSTOM_BGM_BAR_SEC.toFixed(2)}s) between ending chord and next loop start, got ${gapSec.toFixed(3)}s`,
+    gapSec >= barSec403,
+    `expected >= 1 full bar (${barSec403.toFixed(2)}s at 403 BPM) between ending chord and next loop start, got ${gapSec.toFixed(3)}s`,
   );
 
   // Verify zero dropped notes: loop 1 schedules the exact same number of WebAudio events as loop 0
@@ -306,7 +310,8 @@ test("M3.5 Chunk 44: background pause silences voices; foreground resume continu
     env.advanceSec(0.06);
     ctrl.step(60);
   }
-  assert.ok(ctrl.snapshot().elapsedSec > 0.5 && ctrl.snapshot().elapsedSec < CUSTOM_BGM_BAR_SEC);
+  const barSec403 = MUSIC_BOX_SONG_SLOTS_PER_BAR * LEVEL_MUSIC_PROFILE[403].eighthSec;
+  assert.ok(ctrl.snapshot().elapsedSec > 0.5 && ctrl.snapshot().elapsedSec < barSec403);
 
   // Background hide pauses cleanly
   ctrl.sync({ active: false, paused: true, record: rec });
@@ -720,4 +725,158 @@ test("M3.5b Chunk 46 regression: real-device flow (403 -> set BGM -> toggle BGM 
   assert.equal(env2.stopAllCount, stopsAfterFirst, "repeated stop() / inactive sync must not invoke stopAll again");
 
   disposeSide4();
+});
+
+test("M3.5d Chunk 55: 3-stage musical identity, C4-A6 pentatonic invariant, degree colors, rhythm/intro/bar-chords, customBgm v2 round-trip & v1 legacy compat", async () => {
+  // 1. Same landing sequence passed to 401/402/403 yields distinct Bar-1 intro, BPM, chord sequence, and ending arpeggio
+  const sharedTimes = [0, 0.24, 0.78, 1.56, 2.70, 3.00, 3.55, 4.35, 5.50];
+  const makeStageRun = (levelId: 401 | 402 | 403): MusicBoxRecordedNote[] => {
+    const p = LEVEL_MUSIC_PROFILE[levelId];
+    return sharedTimes.map((t, i) => ({
+      midi: p.scalePoolA6[(i * 2) % p.scalePoolA6.length],
+      noteName: "C5",
+      octave: 5,
+      cloudKind: i % 4 === 2 ? "vanish" : i % 5 === 3 ? "spring" : "normal",
+      landTimeSec: t,
+      startTimeSec: t,
+      delayMs: 0,
+      heightUnits: i * 80,
+      short: i % 4 === 2,
+      onBeat: i % 2 === 0,
+    }));
+  };
+
+  const songs = {
+    401: buildMusicBoxSong(makeStageRun(401), { levelId: 401 }),
+    402: buildMusicBoxSong(makeStageRun(402), { levelId: 402 }),
+    403: buildMusicBoxSong(makeStageRun(403), { levelId: 403 }),
+  };
+
+  // Distinct Bar-1 intro notes, BPM, chords, ending arpeggio across all 3 stages
+  assert.notEqual(songs[401].bpm, songs[402].bpm);
+  assert.notEqual(songs[402].bpm, songs[403].bpm);
+  assert.notEqual(songs[401].bpm, songs[403].bpm);
+  assert.deepEqual(songs[401].notes.slice(0, 4).map(n => n.midi), [...LEVEL_MUSIC_PROFILE[401].introMotif]);
+  assert.deepEqual(songs[402].notes.slice(0, 4).map(n => n.midi), [...LEVEL_MUSIC_PROFILE[402].introMotif]);
+  assert.deepEqual(songs[403].notes.slice(0, 4).map(n => n.midi), [...LEVEL_MUSIC_PROFILE[403].introMotif]);
+  assert.notDeepEqual(songs[401].notes.slice(0, 4).map(n => n.midi), songs[402].notes.slice(0, 4).map(n => n.midi));
+  assert.notDeepEqual(songs[402].notes.slice(0, 4).map(n => n.midi), songs[403].notes.slice(0, 4).map(n => n.midi));
+  assert.notDeepEqual(songs[401].barChords.slice(0, 2), songs[402].barChords.slice(0, 2));
+  assert.notDeepEqual(songs[402].barChords.slice(0, 2), songs[403].barChords.slice(0, 2));
+  assert.notDeepEqual([...songs[401].endingChord], [...songs[402].endingChord]);
+  assert.notDeepEqual([...songs[402].endingChord], [...songs[403].endingChord]);
+
+  // 2. Every melody/intro/harmony/ending note stays strictly inside stage pentatonic scale and [C4=60, A6=93]
+  for (const id of [401, 402, 403] as const) {
+    const p = LEVEL_MUSIC_PROFILE[id];
+    const s = songs[id];
+    for (const n of s.notes) {
+      assert.ok(n.midi >= SAMPLE_MIN_MIDI && n.midi <= MUSE_MAX_MIDI_A6, `stage ${id} note MIDI ${n.midi} outside C4-A6`);
+      assert.equal(isInProfileScale(n.midi, p, MUSE_MAX_MIDI_A6), true, `stage ${id} note MIDI ${n.midi} outside pentatonic scale`);
+      if (n.harmony) {
+        assert.ok(n.harmony.midi >= SAMPLE_MIN_MIDI && n.harmony.midi <= MUSE_MAX_MIDI_A6);
+        assert.equal(isInProfileScale(n.harmony.midi, p, MUSE_MAX_MIDI_A6), true);
+      }
+    }
+    // Intro appears strictly once (Pass 1 only, never in Pass 2)
+    const introOnly = s.notes.filter(n => n.pass === 1 && n.sourceIndex === undefined);
+    assert.equal(introOnly.length, 4);
+    assert.equal(s.notes.filter(n => n.pass === 2 && n.sourceIndex === undefined).length, 0);
+
+    // 3. Degree-based color mapping across all 3 stages: degree k always maps to MUSE_DEGREE_COLORS[k]
+    for (let deg = 0; deg < 5; deg++) {
+      const midi = p.layerMidis[0][deg];
+      assert.equal(museColorForMidi(midi, p).hex, MUSE_DEGREE_COLORS[deg].hex, `stage ${id} degree ${deg} color mismatch`);
+    }
+  }
+
+  // 4. Quantization produces all 4 durations (1, 2, 3, 4) and chords switch strictly every 8 eighths
+  const e401 = LEVEL_MUSIC_PROFILE[401].eighthSec;
+  const qCheck = quantizeLandingDurations([
+    { midi: 72, noteName: "C5", octave: 5, cloudKind: "normal", landTimeSec: 0, startTimeSec: 0, delayMs: 0, heightUnits: 0, short: false },
+    { midi: 74, noteName: "D5", octave: 5, cloudKind: "normal", landTimeSec: 1 * e401, startTimeSec: 1 * e401, delayMs: 0, heightUnits: 10, short: false },
+    { midi: 76, noteName: "E5", octave: 5, cloudKind: "normal", landTimeSec: 3 * e401, startTimeSec: 3 * e401, delayMs: 0, heightUnits: 20, short: false },
+    { midi: 79, noteName: "G5", octave: 5, cloudKind: "normal", landTimeSec: 6 * e401, startTimeSec: 6 * e401, delayMs: 0, heightUnits: 30, short: false },
+    { midi: 81, noteName: "A5", octave: 5, cloudKind: "normal", landTimeSec: 10 * e401, startTimeSec: 10 * e401, delayMs: 0, heightUnits: 40, short: false },
+  ], e401);
+  assert.deepEqual([...qCheck], [1, 2, 3, 4, 2]);
+
+  // 5. customBgm v2 round-trip (4-tuples [midi, kind, onBeat, dur] <= 2 KB) preserves stage profile & rhythm
+  for (const id of [401, 402, 403] as const) {
+    const p = LEVEL_MUSIC_PROFILE[id];
+    const run = makeStageRun(id);
+    const saved = serializeCustomBgm(run, id, 1700000100000 + id);
+    assert.equal(saved.levelId, id);
+    assert.ok(JSON.stringify({ enabled: true, ...saved }).length <= CUSTOM_BGM_MAX_BYTES);
+    assert.ok(saved.notes.every(tuple => tuple.length === 4 && tuple[3] >= 1 && tuple[3] <= 4));
+
+    const env = createFakeWebAudioHost();
+    const player = new CloudMusicPlayer(env.host, { sampleDir: SAMPLE_DIR, isMusicEnabled: () => true });
+    await player.preload();
+    const ctrl = new CustomBgmController(player);
+    ctrl.sync({ active: true, record: { enabled: true, ...saved } });
+
+    const rebuilt = ctrl.builtSong!;
+    assert.ok(rebuilt);
+    assert.equal(rebuilt.bpm, p.bpm, `stage ${id} customBgm must rebuild at stage BPM ${p.bpm}`);
+    assert.deepEqual(rebuilt.notes.slice(0, 4).map(n => n.midi), [...p.introMotif]);
+    assert.deepEqual([...rebuilt.endingChord], [...p.endingChord]);
+    assert.equal(rebuilt.barChords[0], p.chords[0]);
+    assert.deepEqual(
+      rebuilt.pass1Notes.map(n => n.durationSlots),
+      saved.notes.map(t => t[3]),
+      `stage ${id} customBgm v2 must preserve quantized durations`,
+    );
+    const expectedBarSec = MUSIC_BOX_SONG_SLOTS_PER_BAR * p.eighthSec;
+    assert.ok(Math.abs(ctrl.snapshot().loopTotalSec - (rebuilt.totalSec + CUSTOM_BGM_LOOP_GAP_BARS * expectedBarSec)) < 1e-6);
+    player.dispose();
+  }
+
+  // 6. Legacy v1 3-tuple customBgm compatibility: duration defaults to 1, still uses levelId profile, zero error, never clears storage
+  const storage = new Map<string, unknown>();
+  const legacyV1: CustomBgmRecord = {
+    enabled: true,
+    levelId: 402,
+    savedAt: 1699999999999,
+    notes: [
+      [67, 0, 1],
+      [69, 1, 0],
+      [71, 2, 0],
+      [74, 0, 1],
+    ],
+  };
+  storage.set(CUSTOM_BGM_KEY, legacyV1);
+  const prevGet = wxStub.getStorageSync;
+  const prevSet = wxStub.setStorageSync;
+  const prevCreate = wxStub.createInnerAudioContext;
+  wxStub.getStorageSync = (k: string) => storage.get(k);
+  wxStub.setStorageSync = (k: string, v: unknown) => { storage.set(k, v); };
+  wxStub.createInnerAudioContext = () => ({
+    src: "", volume: 1, loop: false, play() {}, stop() {}, destroy() {}, onEnded() {}, onError() {},
+  });
+  try {
+    const audio = createAudio();
+    assert.equal(audio.hasCustomBgm, true, "legacy v1 3-tuple record must load without clearing storage");
+    assert.equal(audio.bgmEnabled, true);
+    assert.deepEqual(storage.get(CUSTOM_BGM_KEY), legacyV1, "reading legacy v1 record must never wipe storage");
+
+    const restoredV1 = deserializeCustomBgmNotes(audio.customBgm!.notes, audio.customBgm!.levelId);
+    assert.equal(restoredV1.length, 4);
+    assert.deepEqual(restoredV1.map(n => n.durationSlots), [1, 1, 1, 1], "legacy v1 missing duration must default to 1 eighth");
+
+    const env = createFakeWebAudioHost();
+    const player = new CloudMusicPlayer(env.host, { sampleDir: SAMPLE_DIR, isMusicEnabled: () => true });
+    await player.preload();
+    const ctrl = new CustomBgmController(player);
+    ctrl.sync({ active: true, record: audio.customBgm });
+    const rebuiltV1 = ctrl.builtSong!;
+    assert.equal(rebuiltV1.bpm, LEVEL_MUSIC_PROFILE[402].bpm, "legacy v1 must use levelId 402 profile BPM");
+    assert.deepEqual([...rebuiltV1.endingChord], [...LEVEL_MUSIC_PROFILE[402].endingChord]);
+    assert.equal(rebuiltV1.totalMelodySlots, 4, "legacy v1 4 notes × duration 1 = 4 slots");
+    player.dispose();
+  } finally {
+    wxStub.getStorageSync = prevGet;
+    wxStub.setStorageSync = prevSet;
+    wxStub.createInnerAudioContext = prevCreate;
+  }
 });

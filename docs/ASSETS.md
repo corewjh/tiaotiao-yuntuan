@@ -262,7 +262,7 @@ M3.3b：两个 `fx.js` 删除，代码并入玩法模块 `subpkg_side1/side1.js`
 | `samples/n75.mp3` – `samples/n80.mp3` | Eb5–Ab5（6 音），22.05 kHz 单声道 48 kbps | 各 4,545 B | 中高音区 6 个半音 |
 | `samples/n81.mp3` – `samples/n84.mp3` | A5–C6（4 音），22.05 kHz 单声道 48 kbps | 各 4,388 B | 高音区 4 个半音 |
 | 采样小计（25 音） | C4–C6 全半音 | 117,702 B | 单音最大 5,015 B ≤ 6 KB；总计 ≤ 200 KB |
-| `side4.js` | CommonJS（含 `src/music/` + `src/side4/`） | 118,878 B | Muse 音乐盒引擎、踩云唱名飘字、紧凑结算面板与「设为 BGM」、欢迎提示与自创 BGM 循环播放器（`npm run build` 生成） |
+| `side4.js` | CommonJS（含 `src/music/` + `src/side4/`） | 132,758 B | Muse 音乐盒引擎、三关音乐档案（分调/分速/分和声/固定前奏/真实节奏）、踩云首调唱名飘字、紧凑结算面板与「设为 BGM」、欢迎提示与自创 BGM v2 循环播放器（`npm run build` 生成） |
 | `levels.json` | JSON | 5,500 B | 云之歌三关（401 B · 白云起音 / 402 G · 高云逐响 / 403 M · 漫云成曲） |
 | `game.js` | JS | 51 B | 分包入口 |
-| `subpkg_side4` 合计 | — | 242,131 B | 全部进分包，新增图片与音频解码占用 0 B |
+| `subpkg_side4` 合计 | — | 256,011 B | 全部进分包，新增图片与音频解码占用 0 B |

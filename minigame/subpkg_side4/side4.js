@@ -2061,38 +2061,62 @@ function decodeCloudKind(code) {
   return code === 1 ? "vanish" : code === 2 ? "spring" : "normal";
 }
 function serializeCustomBgm(recorded, levelId, savedAt = Date.now(), maxBytes = CUSTOM_BGM_MAX_BYTES) {
-  const sliced = recorded.length > MUSIC_BOX_SONG_MAX_NOTES ? recorded.slice(recorded.length - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
-  const tuples = sliced.map((rec) => [
+  const profile = getLevelMusicProfile(levelId);
+  let slice = recorded.length > MUSIC_BOX_SONG_MAX_NOTES ? recorded.slice(recorded.length - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
+  let durations = quantizeLandingDurations(slice, profile.eighthSec);
+  if (slice.length > 0) {
+    let sumSlots = 0;
+    let keepStart = slice.length;
+    for (let i = slice.length - 1; i >= 0; i--) {
+      const nextSum = sumSlots + durations[i];
+      if (keepStart < slice.length && nextSum > MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS) break;
+      sumSlots = nextSum;
+      keepStart = i;
+    }
+    if (keepStart > 0) {
+      slice = slice.slice(keepStart);
+      durations = durations.slice(keepStart);
+    }
+  }
+  const tuples = slice.map((rec, i) => [
     Math.round(rec.midi),
     encodeCloudKind(rec.cloudKind),
-    rec.onBeat ? 1 : 0
+    rec.onBeat ? 1 : 0,
+    durations[i]
   ]);
   while (tuples.length > 1 && JSON.stringify({ enabled: true, levelId, savedAt, notes: tuples }).length > maxBytes) {
     tuples.shift();
   }
   return { levelId, savedAt, notes: tuples };
 }
-function deserializeCustomBgmNotes(tuples) {
+function deserializeCustomBgmNotes(tuples, levelId) {
+  const profile = getLevelMusicProfile(levelId);
   const out = [];
+  let slotOffset = 0;
   for (let i = 0; i < tuples.length; i++) {
     const entry = tuples[i];
-    if (!Array.isArray(entry) || typeof entry[0] !== "number") continue;
+    if (!Array.isArray(entry) || typeof entry[0] !== "number" || !Number.isFinite(entry[0])) continue;
     const midi = Math.round(entry[0]);
     const cloudKind = decodeCloudKind(entry[1]);
     const onBeat = entry[2] === 1;
+    const rawDur = entry.length >= 4 && typeof entry[3] === "number" && Number.isFinite(entry[3]) ? entry[3] : 1;
+    const durationSlots = clampMusicBoxDurationSlots(rawDur);
     const desc = describeMusicBoxPitch(midi);
+    const tSec = slotOffset * profile.eighthSec;
     out.push({
       midi,
       noteName: desc.noteName,
       octave: desc.octave,
       cloudKind,
-      landTimeSec: i * MUSIC_BOX_EIGHTH_SEC,
-      startTimeSec: i * MUSIC_BOX_EIGHTH_SEC,
+      landTimeSec: tSec,
+      startTimeSec: tSec,
       delayMs: 0,
       heightUnits: 0,
       short: cloudKind === "vanish",
-      onBeat
+      onBeat,
+      durationSlots
     });
+    slotOffset += durationSlots;
   }
   return out;
 }
@@ -2144,15 +2168,16 @@ function resetCustomBgmFallbackCount() {
   moduleFallbackCount = 0;
 }
 function makeRecordKey(record) {
-  var _a, _b;
+  var _a, _b, _c, _d;
   if (!record || !Array.isArray(record.notes) || record.notes.length === 0) return null;
   const first = record.notes[0];
   const last = record.notes[record.notes.length - 1];
-  return `${record.savedAt}:${record.levelId}:${record.notes.length}:${(_a = first == null ? void 0 : first[0]) != null ? _a : 0}:${(_b = last == null ? void 0 : last[0]) != null ? _b : 0}`;
+  return `${record.savedAt}:${record.levelId}:${record.notes.length}:${(_a = first == null ? void 0 : first[0]) != null ? _a : 0}:${(_b = first == null ? void 0 : first[3]) != null ? _b : 1}:${(_c = last == null ? void 0 : last[0]) != null ? _c : 0}:${(_d = last == null ? void 0 : last[3]) != null ? _d : 1}`;
 }
 var CustomBgmController = class {
   constructor(player) {
     this.song = null;
+    this.profileDelaySec = MUSIC_BOX_DELAY_SEC;
     this.recordKey = null;
     this.lastRecord = null;
     this.loopTotalSec = 0;
@@ -2192,16 +2217,20 @@ var CustomBgmController = class {
     this.waitingPreload = false;
     this.fallbackRecorded = false;
     this.loopCount = 0;
-    const notes = deserializeCustomBgmNotes(record.notes);
+    const profile = getLevelMusicProfile(record.levelId);
+    const notes = deserializeCustomBgmNotes(record.notes, record.levelId);
     if (notes.length === 0) {
       this.song = null;
+      this.profileDelaySec = MUSIC_BOX_DELAY_SEC;
       this.recordKey = null;
       this.lastRecord = null;
       this.loopTotalSec = 0;
       return;
     }
-    this.song = buildMusicBoxSong(notes, { ivBassMode: "F", octaveCap: "A6" });
-    this.loopTotalSec = this.song.totalSec + CUSTOM_BGM_LOOP_GAP_BARS * CUSTOM_BGM_BAR_SEC;
+    this.song = buildMusicBoxSong(notes, { ivBassMode: "F", octaveCap: "A6", profile });
+    this.profileDelaySec = profile.delaySec;
+    const barSec = MUSIC_BOX_SONG_SLOTS_PER_BAR * profile.eighthSec;
+    this.loopTotalSec = this.song.totalSec + CUSTOM_BGM_LOOP_GAP_BARS * barSec;
     this.recordKey = key;
     this.lastRecord = record;
   }
@@ -2211,7 +2240,7 @@ var CustomBgmController = class {
     this.player.setMasterDb(CUSTOM_BGM_MASTER_DB);
     this.player.setDelayEffect({
       enabled: true,
-      delaySec: MUSIC_BOX_DELAY_SEC,
+      delaySec: this.profileDelaySec,
       feedback: MUSIC_BOX_DELAY_FEEDBACK,
       wetDb: MUSIC_BOX_DELAY_WET_DB
     });

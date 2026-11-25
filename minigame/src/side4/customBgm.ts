@@ -5,8 +5,9 @@
 // All numeric constants are design proposals: TODO(verify).
 import type { CustomBgmRecord } from "../platform/audio.ts";
 import {
-  buildMusicBoxSong, deserializeCustomBgmNotes, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC,
-  MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_EIGHTH_SEC, MUSIC_BOX_SONG_SLOTS_PER_BAR, ReplayScheduler,
+  buildMusicBoxSong, deserializeCustomBgmNotes, getLevelMusicProfile, MUSIC_BOX_DELAY_FEEDBACK,
+  MUSIC_BOX_DELAY_SEC, MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_EIGHTH_SEC, MUSIC_BOX_SONG_SLOTS_PER_BAR,
+  ReplayScheduler,
 } from "../music/index.ts";
 import type { BuiltMusicBoxSong, CloudMusicPlayer } from "../music/index.ts";
 
@@ -52,13 +53,14 @@ function makeRecordKey(record: CustomBgmRecord | null): string | null {
   if (!record || !Array.isArray(record.notes) || record.notes.length === 0) return null;
   const first = record.notes[0];
   const last = record.notes[record.notes.length - 1];
-  return `${record.savedAt}:${record.levelId}:${record.notes.length}:${first?.[0] ?? 0}:${last?.[0] ?? 0}`;
+  return `${record.savedAt}:${record.levelId}:${record.notes.length}:${first?.[0] ?? 0}:${first?.[3] ?? 1}:${last?.[0] ?? 0}:${last?.[3] ?? 1}`;
 }
 
 export class CustomBgmController {
   private readonly player: CloudMusicPlayer;
   private readonly scheduler: ReplayScheduler;
   private song: BuiltMusicBoxSong | null = null;
+  private profileDelaySec = MUSIC_BOX_DELAY_SEC;
   private recordKey: string | null = null;
   private lastRecord: CustomBgmRecord | null = null;
   private loopTotalSec = 0;
@@ -105,16 +107,21 @@ export class CustomBgmController {
     this.waitingPreload = false;
     this.fallbackRecorded = false;
     this.loopCount = 0;
-    const notes = deserializeCustomBgmNotes(record.notes);
+    const profile = getLevelMusicProfile(record.levelId);
+    const notes = deserializeCustomBgmNotes(record.notes, record.levelId);
     if (notes.length === 0) {
       this.song = null;
+      this.profileDelaySec = MUSIC_BOX_DELAY_SEC;
       this.recordKey = null;
       this.lastRecord = null;
       this.loopTotalSec = 0;
       return;
     }
-    this.song = buildMusicBoxSong(notes, { ivBassMode: "F", octaveCap: "A6" });
-    this.loopTotalSec = this.song.totalSec + CUSTOM_BGM_LOOP_GAP_BARS * CUSTOM_BGM_BAR_SEC;
+    // M3.5d Chunk 55: reconstruct saved melody with the saved stage's key, BPM, chords, intro, ending, delay, and bar length.
+    this.song = buildMusicBoxSong(notes, { ivBassMode: "F", octaveCap: "A6", profile });
+    this.profileDelaySec = profile.delaySec;
+    const barSec = MUSIC_BOX_SONG_SLOTS_PER_BAR * profile.eighthSec;
+    this.loopTotalSec = this.song.totalSec + CUSTOM_BGM_LOOP_GAP_BARS * barSec;
     this.recordKey = key;
     this.lastRecord = record;
   }
@@ -125,7 +132,7 @@ export class CustomBgmController {
     this.player.setMasterDb(CUSTOM_BGM_MASTER_DB);
     this.player.setDelayEffect({
       enabled: true,
-      delaySec: MUSIC_BOX_DELAY_SEC,
+      delaySec: this.profileDelaySec,
       feedback: MUSIC_BOX_DELAY_FEEDBACK,
       wetDb: MUSIC_BOX_DELAY_WET_DB,
     });
