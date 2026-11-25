@@ -914,7 +914,7 @@ platform.onTouchStart(({ changedTouches }) => {
     const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
       retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless,
       soundPanel ? { showCloudSong: devBuild, music: audio.musicEnabled, hasBgm: audio.hasCustomBgm, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
-      canLeaveLoad(), isSideLevel(retryLevel ?? 0));
+      canLeaveLoad(), isSideLevel(retryLevel ?? 0), audio.hasCustomBgm && sideLevel?.chapter !== 4);
     if (active === "clear") skipWalletCapsule(walletCapsule);
     if (action) {
       choose(action);
@@ -1103,7 +1103,8 @@ function render(alpha: number) {
   else {
     drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,
       difficulty, controls.dragSensitivity, !!world?.endless,
-      { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale }, entranceTime(), world?.character);
+      { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale }, entranceTime(), world?.character,
+      { show: audio.hasCustomBgm && sideLevel?.chapter !== 4, enabled: audio.bgmEnabled });
     if (active === "clear") world?.sideMod?.drawClear?.(context, art);
   }
   if (endlessEntryOpen) {

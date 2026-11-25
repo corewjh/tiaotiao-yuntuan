@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { createWorld } from "../minigame/src/core/world.ts";
+import { sideChapterForLevel } from "../minigame/src/core/sideChapters.ts";
 import type { CustomBgmRecord } from "../minigame/src/platform/audio.ts";
 import type { SideLevel } from "../minigame/src/platform/side.ts";
 import {
@@ -15,8 +16,10 @@ import type {
   InnerAudioLike, MusicHost, WebAudioContextLike, WebAudioGainLike,
 } from "../minigame/src/music/index.ts";
 
-(globalThis as Record<string, unknown>).wx ??= {};
-const { isCustomBgmScene } = await import("../minigame/src/platform/audio.ts");
+const wxStub = ((globalThis as Record<string, unknown>).wx ??= {}) as Record<string, unknown>;
+const { createAudio, CUSTOM_BGM_KEY, isCustomBgmScene } = await import("../minigame/src/platform/audio.ts");
+const { DESIGN_HEIGHT } = await import("../minigame/src/render/artwork.ts");
+const { actionAt, CONTROL_BUBBLE, drawMenu, MUSIC_BUBBLE, PAUSE_BUBBLE, pauseBgmBox } = await import("../minigame/src/scenes/menu.ts");
 
 interface ScheduledEvent {
   readonly when: number;
@@ -371,4 +374,206 @@ test("M3.5 Chunk 44: side4 module custom BGM playback works independently of clo
   assert.equal(/\bsetTimeout\b/.test(src), false, "customBgm.ts must not use setTimeout");
   assert.equal(/\bsetInterval\b/.test(src), false, "customBgm.ts must not use setInterval");
   assert.equal(/\bConvolverNode\b|\bcreateConvolver\b/.test(src), false, "customBgm.ts must not use ConvolverNode");
+});
+
+function createRecordingCanvasAndArt() {
+  const texts: string[] = [];
+  const panels: { x: number; y: number; w: number; h: number; frame?: string }[] = [];
+  const sprites: { key: string; x: number; y: number; w?: number; h?: number }[] = [];
+  const ctx = {
+    save() {},
+    restore() {},
+    translate() {},
+    scale() {},
+    fillRect() {},
+    strokeText() {},
+    fillText(label: string) { texts.push(label); },
+    measureText(s: string) { return { width: s.length * 14 }; },
+    globalAlpha: 1,
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    lineJoin: "round",
+    font: "",
+    textAlign: "center",
+    textBaseline: "middle",
+  } as unknown as CanvasRenderingContext2D;
+  const art = {
+    panel(_ctx: unknown, x: number, y: number, w: number, h: number, frame?: string) {
+      panels.push({ x, y, w, h, frame });
+    },
+    sprite(_ctx: unknown, key: string, x: number, y: number, w?: number, h?: number) {
+      sprites.push({ key, x, y, w, h });
+    },
+    hasSprite: () => true,
+  } as unknown as Parameters<typeof drawMenu>[1];
+  return { ctx, art, texts, panels, sprites };
+}
+
+test("M3.5 Chunk 44b: pause menu shows BGM row in mainline, boss, endless, side 1-3 (incl. Boss) when saved; hides without BGM or in Cloud Song", () => {
+  const bubbles = { music: MUSIC_BUBBLE, control: CONTROL_BUBBLE, pause: PAUSE_BUBBLE };
+  const eligibleStages: readonly { label: string; levelId: number; endless: boolean }[] = [
+    { label: "mainline-1", levelId: 1, endless: false },
+    { label: "boss-3", levelId: 3, endless: false },
+    { label: "endless", levelId: 0, endless: true },
+    { label: "side1-101", levelId: 101, endless: false },
+    { label: "side1-boss-104", levelId: 104, endless: false },
+    { label: "side2-201", levelId: 201, endless: false },
+    { label: "side2-boss-204", levelId: 204, endless: false },
+    { label: "side3-301", levelId: 301, endless: false },
+    { label: "side3-boss-304", levelId: 304, endless: false },
+  ];
+
+  for (const stage of eligibleStages) {
+    const chapter = stage.levelId > 0 ? (sideChapterForLevel(stage.levelId) ?? null) : null;
+    const showWithBgm = true && isCustomBgmScene("playing", null, chapter);
+    assert.equal(showWithBgm, true, `${stage.label} must be eligible for pause BGM row`);
+
+    const box = pauseBgmBox(stage.endless);
+    // Visible both when BGM is ON and when BGM is OFF (so user can re-enable in pause menu)
+    for (const bgmEnabled of [true, false]) {
+      const rec = createRecordingCanvasAndArt();
+      drawMenu(
+        rec.ctx, rec.art, "paused", 0, null, "drag", true, "normal", "mid", stage.endless,
+        undefined, undefined, undefined, { show: showWithBgm, enabled: bgmEnabled },
+      );
+      const expectedText = bgmEnabled ? "BGM 开" : "BGM 关";
+      assert.ok(rec.texts.includes(expectedText), `${stage.label} must draw "${expectedText}"`);
+      const bgmPanel = rec.panels.find(p => Math.abs(p.y + p.h / 2 - box.y) < 1 && Math.abs(p.w - box.w) < 1);
+      assert.equal(bgmPanel?.frame, bgmEnabled ? "ui_btn_primary" : "ui_btn_secondary");
+      assert.equal(
+        actionAt("paused", box.x, box.y, bubbles, false, false, null, "drag", stage.endless, false, false, false, showWithBgm),
+        "toggleBgm",
+        `${stage.label} pause BGM button must hit toggleBgm`,
+      );
+    }
+  }
+
+  // Hidden when no custom BGM is saved
+  for (const endless of [false, true]) {
+    const box = pauseBgmBox(endless);
+    const rec = createRecordingCanvasAndArt();
+    drawMenu(
+      rec.ctx, rec.art, "paused", 0, null, "drag", true, "normal", "mid", endless,
+      undefined, undefined, undefined, { show: false, enabled: false },
+    );
+    assert.equal(rec.texts.some(t => t.startsWith("BGM ")), false);
+    assert.notEqual(
+      actionAt("paused", box.x, box.y, bubbles, false, false, null, "drag", endless, false, false, false, false),
+      "toggleBgm",
+    );
+  }
+
+  // Hidden in all 3 Cloud Song stages (401, 402, 403) even when custom BGM exists
+  for (const id of [401, 402, 403]) {
+    const chapter = sideChapterForLevel(id) ?? null;
+    assert.equal(chapter, 4);
+    const show = true && isCustomBgmScene("playing", null, chapter);
+    assert.equal(show, false, `Cloud Song stage ${id} must never show pause BGM row`);
+  }
+});
+
+test("M3.5 Chunk 44b: pause menu BGM button never overlaps resume, difficulty, or exit buttons in drag/wheel & normal/endless", () => {
+  const bubbles = { music: MUSIC_BUBBLE, control: CONTROL_BUBBLE, pause: PAUSE_BUBBLE };
+
+  for (const scheme of ["drag", "wheel"] as const) {
+    for (const endless of [false, true]) {
+      const rec = createRecordingCanvasAndArt();
+      drawMenu(
+        rec.ctx, rec.art, "paused", 0, null, scheme, true, "normal", "mid", endless,
+        undefined, undefined, undefined, { show: true, enabled: true },
+      );
+
+      const resumeBtn = rec.sprites.find(s => s.key === "txt_resume");
+      const bgmBox = pauseBgmBox(endless);
+      const retryBtn = rec.sprites.find(s => s.key === "txt_restart_level");
+      const homeBtn = rec.sprites.find(s => s.key === "txt_home");
+
+      assert.ok(resumeBtn, `${scheme}/${endless}: resume button missing`);
+      assert.ok(homeBtn, `${scheme}/${endless}: home button missing`);
+      const retryY = endless ? 735 : 827;
+      if (!endless) assert.ok(retryBtn && Math.abs(retryBtn.y - retryY) < 1);
+      const homeY = endless ? 849 : 941;
+      assert.ok(Math.abs(homeBtn.y - homeY) < 1, `${scheme}/${endless}: expected homeY=${homeY}, got ${homeBtn.y}`);
+
+      // Verify hit-testing resolves every button distinctly
+      assert.equal(actionAt("paused", 384, resumeBtn.y, bubbles, false, false, null, scheme, endless, false, false, false, true), "resume");
+      assert.equal(actionAt("paused", bgmBox.x, bgmBox.y, bubbles, false, false, null, scheme, endless, false, false, false, true), "toggleBgm");
+      assert.equal(actionAt("paused", 384, retryY, bubbles, false, false, null, scheme, endless, false, false, false, true), "retry");
+      assert.equal(actionAt("paused", 384, homeY, bubbles, false, false, null, scheme, endless, false, false, false, true), "title");
+
+      // Check vertical intervals do not overlap and stay inside DESIGN_HEIGHT (1024)
+      const rects: { name: string; top: number; bottom: number }[] = [
+        { name: "resume", top: resumeBtn.y - 46, bottom: resumeBtn.y + 46 },
+        { name: "autoJump", top: 534 - 38, bottom: 534 + 38 },
+        ...(endless ? [] : [{ name: "difficulty", top: 620 - 38, bottom: 620 + 38 }]),
+        { name: "bgm", top: bgmBox.y - 38, bottom: bgmBox.y + 38 },
+        { name: "retry", top: retryY - 46, bottom: retryY + 46 },
+        { name: "home", top: homeY - 46, bottom: homeY + 46 },
+      ].sort((a, b) => a.top - b.top);
+
+      for (let i = 1; i < rects.length; i++) {
+        assert.ok(
+          rects[i - 1].bottom <= rects[i].top,
+          `${scheme}/${endless}: ${rects[i - 1].name} (bottom ${rects[i - 1].bottom}) overlaps ${rects[i].name} (top ${rects[i].top})`,
+        );
+      }
+      assert.ok(rects[rects.length - 1].bottom <= DESIGN_HEIGHT, `${scheme}/${endless}: bottom button exceeds DESIGN_HEIGHT`);
+    }
+  }
+});
+
+test("M3.5 Chunk 44b: toggling BGM in pause syncs storage with Sound Settings and applies on resume", async () => {
+  const storage = new Map<string, unknown>();
+  const prevGet = wxStub.getStorageSync;
+  const prevSet = wxStub.setStorageSync;
+  const prevCreate = wxStub.createInnerAudioContext;
+  wxStub.getStorageSync = (k: string) => storage.get(k);
+  wxStub.setStorageSync = (k: string, v: unknown) => { storage.set(k, v); };
+  wxStub.createInnerAudioContext = () => ({
+    src: "", volume: 1, loop: false, play() {}, stop() {}, destroy() {}, onEnded() {}, onError() {},
+  });
+
+  try {
+    const audio = createAudio();
+    const rec = sampleRecord(8);
+    audio.saveCustomBgm({ levelId: rec.levelId, savedAt: rec.savedAt, notes: rec.notes });
+    assert.equal(audio.hasCustomBgm, true);
+    assert.equal(audio.bgmEnabled, true);
+
+    const env = createFakeWebAudioHost();
+    const player = new CloudMusicPlayer(env.host, { sampleDir: SAMPLE_DIR, isMusicEnabled: () => true });
+    await player.preload();
+    const ctrl = new CustomBgmController(player);
+
+    // Playing -> active
+    ctrl.sync({ active: true, paused: false, record: audio.customBgm });
+    assert.equal(ctrl.isActive, true);
+
+    // Pause -> BGM paused
+    ctrl.sync({ active: false, paused: true, record: audio.customBgm });
+    assert.equal(ctrl.isActive, false);
+
+    // Toggle BGM OFF in pause menu -> writes same customBgm storage key (synced with Sound Settings)
+    audio.toggleBgm();
+    assert.equal(audio.bgmEnabled, false);
+    assert.equal((storage.get(CUSTOM_BGM_KEY) as CustomBgmRecord).enabled, false);
+    // Re-reading from storage reflects the exact same state
+    assert.equal(createAudio().bgmEnabled, false);
+
+    // Resume with BGM OFF -> stays silent
+    ctrl.sync({ active: audio.bgmEnabled, paused: false, record: audio.customBgm });
+    assert.equal(ctrl.isActive, false);
+
+    // Pause again, toggle BGM ON, then resume -> starts playing again
+    audio.toggleBgm();
+    assert.equal(audio.bgmEnabled, true);
+    assert.equal((storage.get(CUSTOM_BGM_KEY) as CustomBgmRecord).enabled, true);
+    ctrl.sync({ active: audio.bgmEnabled, paused: false, record: audio.customBgm });
+    assert.equal(ctrl.isActive, true);
+  } finally {
+    wxStub.getStorageSync = prevGet;
+    wxStub.setStorageSync = prevSet;
+    wxStub.createInnerAudioContext = prevCreate;
+  }
 });

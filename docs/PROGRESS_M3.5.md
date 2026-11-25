@@ -61,3 +61,13 @@
 - **测试**：新增 `tests/customBgm.test.ts`（6 项：全场景白/黑名单、有/无存档与开关启停及 `-12 dB` 主音量、两遍+空一小节跨 2+ 轮循环无重叠无漏音、切后台暂停与回前台下一小节续播、InnerAudio 回退禁播并在调试面板记 fallback、`side4` 独立播放与无定时器/无 ConvolverNode 静态检查）。
 - **验证**：`npm test`（605/605）、`npm run typecheck`、`npm run build`、`npm run size` 全过。
   - 主包：`2,667,755 B`（`minigame/game.js`: `656,965 B` → **`658,042 B`**，块 44 主包新增 **`+1,077 B`**，累计 `6,512 B / 8,192 B`，余量 `1,680 B`）；`subpkg_side4` `240,980 B`。
+
+## 块 44b：暂停菜单的 BGM 开关（已完成）
+- **复用行渲染与双布局适配**：`minigame/src/scenes/menu.ts` 将 `drawAutoJumpSetting` 抽成共用 `drawToggleRow()`，在暂停菜单现有选项下方新增「BGM 开 / 关」行（`ui_btn_primary` / `ui_btn_secondary`），同时覆盖普通暂停与无尽暂停（`ENDLESS_PAUSE_BUTTONS`），以及外传 1–3（含外传 Boss，全部共用 `scenes/menu.ts` 暂停菜单）：
+  - 普通暂停：放在难度行下方 `y = 735`，退出按钮整体下移 `PAUSE_BGM_EXIT_SHIFT = 92`（`retry = 827`、`title = 941`，面板底 `1012 ≤ 1024`，`TODO(verify)`），无任何重叠。
+  - 无尽暂停：放在自动跳行下方 `y = 620`，复用普通暂停退出位置（`retry = 735`、`title = 849`，面板底 `926`），无任何重叠。
+  - 未显示 BGM 行时，原有坐标逐像素不变。
+- **显示条件与状态同步**：`minigame/src/index.ts` 仅在 `audio.hasCustomBgm && sideLevel?.chapter !== 4` 时显示暂停菜单 BGM 行（只要设过 BGM 即使关着也显示，方便再打开；云之歌三关与无 BGM 存档时不显示，`TODO(verify)`）。点击走同一 `toggleBgm` 写入 `customBgm.enabled` 与声音设置同步；暂停期间 BGM 保持停止，点「继续」后按新开关状态播或不播。
+- **测试**：在 `tests/customBgm.test.ts` 新增 3 项块 44b 断言（主线/Boss/无尽/外传 1–3 及外传 Boss 全部显示且开/关皆可点、无 BGM 与云之歌 401/402/403 不显示、`drag/wheel × 普通/无尽` 四组合几何与命中零重叠且不越 `1024`、暂停切换写入同一存档键并在继续后生效）。
+- **验证**：`npm test`（608/608）、`npm run typecheck`、`npm run build`、`npm run size` 全过。
+  - 主包：`2,668,930 B`（`minigame/game.js`: `658,042 B` → **`659,217 B`**，块 44b 主包新增 **`+1,175 B`**，M3.5 累计新增 **`7,687 B / 8,192 B`**，余量 `505 B`）；`subpkg_side4` `240,980 B`。

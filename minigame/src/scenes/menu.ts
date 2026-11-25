@@ -99,6 +99,8 @@ const PAUSE_BUTTONS: Record<ControlScheme, readonly Button[]> = {
 };
 // [本作] M2.8f G20: endless hides the difficulty row, so its exits move up and the panel shortens.
 const ENDLESS_EXIT_SHIFT = 95;
+// M3.5 Chunk 44b: when normal pause adds the BGM row below difficulty, shift exits down so nothing overlaps. TODO(verify)
+const PAUSE_BGM_EXIT_SHIFT = 92;
 const ENDLESS_PAUSE_BUTTONS: Record<ControlScheme, readonly Button[]> = {
   drag: [{ ...RESUME, y: 277 }, ...PAUSE_EXITS.map(button => ({ ...button, y: button.y - ENDLESS_EXIT_SHIFT }))],
   wheel: [RESUME, ...PAUSE_EXITS.map(button => ({ ...button, y: button.y - ENDLESS_EXIT_SHIFT }))],
@@ -107,14 +109,25 @@ const MENU_BUTTONS: Partial<Record<Scene, readonly Button[]>> = {
   title: [START], gameover: GAME_OVER,
 };
 
+/** M3.5 Chunk 44b: BGM toggle row box inside pause menu (sits below difficulty in normal, below auto-jump in endless). TODO(verify) */
+export function pauseBgmBox(endless = false): ButtonBox {
+  return { x: CENTER, y: endless ? PAUSE_DIFFICULTY.y : PAUSE_EXITS[0].y, w: PAUSE_DIFFICULTY.w };
+}
+
+function pauseButtons(scheme: ControlScheme, endless: boolean, showBgm: boolean): readonly Button[] {
+  if (!showBgm) return (endless ? ENDLESS_PAUSE_BUTTONS : PAUSE_BUTTONS)[scheme];
+  if (endless) return PAUSE_BUTTONS[scheme];
+  return [PAUSE_BUTTONS[scheme][0], ...PAUSE_EXITS.map(button => ({ ...button, y: button.y + PAUSE_BGM_EXIT_SHIFT }))];
+}
+
 export function clearContinuation(levelId: number, progress: CampaignProgress): ClearContinuation {
   if (levelId === FINAL_LEVEL_ID) return "select";
   const next = levelId + 1;
   return next === FINAL_LEVEL_ID && !progress[next].unlocked ? "selectFinalRequirements" : next;
 }
 
-function menuButtons(scene: Scene, clear: ClearMenu | null, scheme: ControlScheme, endless = false): readonly Button[] {
-  if (scene === "paused") return (endless ? ENDLESS_PAUSE_BUTTONS : PAUSE_BUTTONS)[scheme];
+function menuButtons(scene: Scene, clear: ClearMenu | null, scheme: ControlScheme, endless = false, showBgm = false): readonly Button[] {
+  if (scene === "paused") return pauseButtons(scheme, endless, showBgm);
   if (scene !== "clear" || !clear) return MENU_BUTTONS[scene] ?? [];
   if (typeof clear.continuation === "number") {
     return [
@@ -147,7 +160,7 @@ function sensitivityAt(x: number, y: number, rowY: number) {
 export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubbles, controlPanel: boolean,
                          canRetryLoad = false, clear: ClearMenu | null = null,
                          scheme: ControlScheme = "drag", endless = false, soundPanel: boolean | SoundSettingsOptions = false,
-                         canLeaveLoad = false, sideError = false): Action | undefined {
+                         canLeaveLoad = false, sideError = false, showPauseBgm = false): Action | undefined {
   if (scene === "clear" && clear) {
     const { settlement } = clear;
     if (isScoreRolling(settlement) || (clear.fx ? !resultCrownsReady(clear.fx, settlement)
@@ -182,8 +195,9 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
     if (sensitivity) return sensitivity;
     if (inButton(x, y, PAUSE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
     if (!endless && inButton(x, y, PAUSE_DIFFICULTY, PAUSE_CONTROL_HEIGHT)) return "toggleDifficulty";
+    if (showPauseBgm && inButton(x, y, pauseBgmBox(endless), PAUSE_CONTROL_HEIGHT)) return "toggleBgm";
   }
-  return menuButtons(scene, clear, scheme, endless).find(button => inButton(x, y, button))?.action;
+  return menuButtons(scene, clear, scheme, endless, showPauseBgm).find(button => inButton(x, y, button))?.action;
 }
 
 export function drawBubble(ctx: CanvasRenderingContext2D, art: Artwork, bubble: Bubble, icon: string) {
@@ -262,11 +276,10 @@ function drawRuleArrows(ctx: CanvasRenderingContext2D, art: Artwork, x: number, 
   }
 }
 
-function drawAutoJumpSetting(ctx: CanvasRenderingContext2D, art: Artwork, box: ButtonBox, enabled: boolean) {
+function drawToggleRow(ctx: CanvasRenderingContext2D, art: Artwork, box: ButtonBox, label: string, enabled: boolean) {
   const { x, y, w } = box;
-  const frame = enabled ? "ui_btn_primary" : "ui_btn_secondary";
-  art.panel(ctx, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, frame);
-  text(ctx, `上推自动二段跳 ${enabled ? "开" : "关"}`, x, y, 30);
+  art.panel(ctx, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, enabled ? "ui_btn_primary" : "ui_btn_secondary");
+  text(ctx, `${label} ${enabled ? "开" : "关"}`, x, y, 30);
 }
 
 function drawSensitivitySetting(ctx: CanvasRenderingContext2D, art: Artwork, y: number,
@@ -308,14 +321,15 @@ export function drawControlPanel(ctx: CanvasRenderingContext2D, art: Artwork, sc
     art.panel(ctx, button.x - button.w / 2, button.y - BUTTON_HEIGHT / 2, button.w, BUTTON_HEIGHT, frame);
     art.sprite(ctx, `txt_${button.label}`, button.x, button.y);
   }
-  drawAutoJumpSetting(ctx, art, TITLE_AUTO_JUMP, autoDoubleJump);
+  drawToggleRow(ctx, art, TITLE_AUTO_JUMP, "上推自动二段跳", autoDoubleJump);
   if (scheme === "drag") drawSensitivitySetting(ctx, art, TITLE_SENSITIVITY_Y, sensitivity);
 }
 
 export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Scene, titleTime: number,
                          clear: ClearMenu | null, scheme: ControlScheme, autoDoubleJump: boolean,
                          difficulty: Difficulty = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false,
-                         view: FxViewport = DEFAULT_FX_VIEW, entrance: number = ENTRANCE.done, character?: CharacterId) {
+                         view: FxViewport = DEFAULT_FX_VIEW, entrance: number = ENTRANCE.done, character?: CharacterId,
+                         pauseBgm?: { readonly show: boolean; readonly enabled: boolean }) {
   const gameOverPop = scene === "gameover" ? panelPop(entrance) : null;
   if (gameOverPop && !gameOverPop.done) {
     ctx.save(); ctx.globalAlpha *= gameOverPop.alpha;
@@ -335,7 +349,9 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
   if (scene === "title") {
     drawTitle(ctx, art, titleTime, scheme, autoDoubleJump, entrance);
   } else if (scene === "paused") {
-    const panelTop = scheme === "drag" ? 138 : 196, panelBottom = endless ? 926 - ENDLESS_EXIT_SHIFT : 926;
+    const showBgm = Boolean(pauseBgm?.show);
+    const panelTop = scheme === "drag" ? 138 : 196;
+    const panelBottom = endless ? (showBgm ? 926 : 926 - ENDLESS_EXIT_SHIFT) : (showBgm ? 1012 : 926);
     art.panel(ctx, 68, panelTop, 632, panelBottom - panelTop, "ui_pause_panel");
     art.sprite(ctx, "txt_paused", CENTER, panelTop + 56);
     const { x, y, w } = PAUSE_CONTROL[scheme];
@@ -346,11 +362,12 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     text(ctx, "轮盘", x + 109, y, 30, scheme === "wheel" ? "#171c44" : "#596579");
     selectedMark(ctx, x + (scheme === "drag" ? -24 : 109), y, 60);
     if (scheme === "drag") drawSensitivitySetting(ctx, art, PAUSE_SENSITIVITY_Y, sensitivity);
-    drawAutoJumpSetting(ctx, art, PAUSE_AUTO_JUMP, autoDoubleJump);
+    drawToggleRow(ctx, art, PAUSE_AUTO_JUMP, "上推自动二段跳", autoDoubleJump);
     if (!endless) {
       drawDifficultySetting(ctx, art, PAUSE_DIFFICULTY, difficulty);
       text(ctx, "下次进关或重生生效", CENTER, 677, 25);
     }
+    if (showBgm) drawToggleRow(ctx, art, pauseBgmBox(endless), "BGM", Boolean(pauseBgm?.enabled));
   } else if (scene === "clear" && clear) {
     const { settlement } = clear;
     const threeButtons = typeof clear.continuation === "number";
@@ -416,7 +433,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
   }
   const buttonFx = scene === "clear" ? clear?.fx : undefined;
   const ready = buttonFx && clear ? !isScoreRolling(clear.settlement) && resultCrownsReady(buttonFx, clear.settlement) : true;
-  for (const [index, b] of menuButtons(scene, clear, scheme, endless).entries()) {
+  for (const [index, b] of menuButtons(scene, clear, scheme, endless, Boolean(pauseBgm?.show)).entries()) {
     const frame = b.action === "start" ? "ui_title_start" : b.secondary ? "ui_btn_secondary" : "ui_btn_primary";
     const style = buttonFx
       ? clearButtonStyle(index, buttonFx.time, ready, revealAge(buttonFx, buttonFx.readyAt), buttonFx.skipped) : null;

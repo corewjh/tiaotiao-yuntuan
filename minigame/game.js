@@ -9415,6 +9415,7 @@
     wheel: [RESUME, ...PAUSE_EXITS]
   };
   var ENDLESS_EXIT_SHIFT = 95;
+  var PAUSE_BGM_EXIT_SHIFT = 92;
   var ENDLESS_PAUSE_BUTTONS = {
     drag: [{ ...RESUME, y: 277 }, ...PAUSE_EXITS.map((button2) => ({ ...button2, y: button2.y - ENDLESS_EXIT_SHIFT }))],
     wheel: [RESUME, ...PAUSE_EXITS.map((button2) => ({ ...button2, y: button2.y - ENDLESS_EXIT_SHIFT }))]
@@ -9423,14 +9424,22 @@
     title: [START],
     gameover: GAME_OVER
   };
+  function pauseBgmBox(endless = false) {
+    return { x: CENTER4, y: endless ? PAUSE_DIFFICULTY.y : PAUSE_EXITS[0].y, w: PAUSE_DIFFICULTY.w };
+  }
+  function pauseButtons(scheme, endless, showBgm) {
+    if (!showBgm) return (endless ? ENDLESS_PAUSE_BUTTONS : PAUSE_BUTTONS)[scheme];
+    if (endless) return PAUSE_BUTTONS[scheme];
+    return [PAUSE_BUTTONS[scheme][0], ...PAUSE_EXITS.map((button2) => ({ ...button2, y: button2.y + PAUSE_BGM_EXIT_SHIFT }))];
+  }
   function clearContinuation(levelId, progress2) {
     if (levelId === FINAL_LEVEL_ID) return "select";
     const next = levelId + 1;
     return next === FINAL_LEVEL_ID && !progress2[next].unlocked ? "selectFinalRequirements" : next;
   }
-  function menuButtons(scene2, clear, scheme, endless = false) {
+  function menuButtons(scene2, clear, scheme, endless = false, showBgm = false) {
     var _a6;
-    if (scene2 === "paused") return (endless ? ENDLESS_PAUSE_BUTTONS : PAUSE_BUTTONS)[scheme];
+    if (scene2 === "paused") return pauseButtons(scheme, endless, showBgm);
     if (scene2 !== "clear" || !clear) return (_a6 = MENU_BUTTONS[scene2]) != null ? _a6 : [];
     if (typeof clear.continuation === "number") {
       return [
@@ -9455,7 +9464,7 @@
     var _a6;
     return (_a6 = SENSITIVITY_OPTIONS.find((option) => inButton(x, y, { x: option.x, y: rowY, w: SENSITIVITY_OPTION_WIDTH }, SENSITIVITY_OPTION_HEIGHT))) == null ? void 0 : _a6.action;
   }
-  function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null, scheme = "drag", endless = false, soundPanel2 = false, canLeaveLoad2 = false, sideError = false) {
+  function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null, scheme = "drag", endless = false, soundPanel2 = false, canLeaveLoad2 = false, sideError = false, showPauseBgm = false) {
     var _a6, _b6, _c, _d;
     if (scene2 === "clear" && clear) {
       const { settlement } = clear;
@@ -9487,8 +9496,9 @@
       if (sensitivity) return sensitivity;
       if (inButton(x, y, PAUSE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
       if (!endless && inButton(x, y, PAUSE_DIFFICULTY, PAUSE_CONTROL_HEIGHT)) return "toggleDifficulty";
+      if (showPauseBgm && inButton(x, y, pauseBgmBox(endless), PAUSE_CONTROL_HEIGHT)) return "toggleBgm";
     }
-    return (_d = menuButtons(scene2, clear, scheme, endless).find((button2) => inButton(x, y, button2))) == null ? void 0 : _d.action;
+    return (_d = menuButtons(scene2, clear, scheme, endless, showPauseBgm).find((button2) => inButton(x, y, button2))) == null ? void 0 : _d.action;
   }
   function drawBubble(ctx2, art2, bubble, icon) {
     art2.sprite(ctx2, "ui_bubble", bubble.x, bubble.y, bubble.size);
@@ -9559,11 +9569,10 @@
       ctx2.restore();
     }
   }
-  function drawAutoJumpSetting(ctx2, art2, box, enabled) {
+  function drawToggleRow(ctx2, art2, box, label, enabled) {
     const { x, y, w } = box;
-    const frame2 = enabled ? "ui_btn_primary" : "ui_btn_secondary";
-    art2.panel(ctx2, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, frame2);
-    text(ctx2, `\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3 ${enabled ? "\u5F00" : "\u5173"}`, x, y, 30);
+    art2.panel(ctx2, x - w / 2, y - PAUSE_CONTROL_HEIGHT / 2, w, PAUSE_CONTROL_HEIGHT, enabled ? "ui_btn_primary" : "ui_btn_secondary");
+    text(ctx2, `${label} ${enabled ? "\u5F00" : "\u5173"}`, x, y, 30);
   }
   function drawSensitivitySetting(ctx2, art2, y, sensitivity) {
     text(ctx2, "\u7075\u654F\u5EA6\uFF1A", CENTER4 - 145, y, 30);
@@ -9604,10 +9613,10 @@
       art2.panel(ctx2, button2.x - button2.w / 2, button2.y - BUTTON_HEIGHT / 2, button2.w, BUTTON_HEIGHT, frame2);
       art2.sprite(ctx2, `txt_${button2.label}`, button2.x, button2.y);
     }
-    drawAutoJumpSetting(ctx2, art2, TITLE_AUTO_JUMP, autoDoubleJump);
+    drawToggleRow(ctx2, art2, TITLE_AUTO_JUMP, "\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3", autoDoubleJump);
     if (scheme === "drag") drawSensitivitySetting(ctx2, art2, TITLE_SENSITIVITY_Y, sensitivity);
   }
-  function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false, view = DEFAULT_FX_VIEW, entrance = ENTRANCE.done, character) {
+  function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false, view = DEFAULT_FX_VIEW, entrance = ENTRANCE.done, character, pauseBgm) {
     var _a6, _b6, _c, _d;
     const gameOverPop = scene2 === "gameover" ? panelPop(entrance) : null;
     if (gameOverPop && !gameOverPop.done) {
@@ -9639,7 +9648,9 @@
     if (scene2 === "title") {
       drawTitle2(ctx2, art2, titleTime2, scheme, autoDoubleJump, entrance);
     } else if (scene2 === "paused") {
-      const panelTop = scheme === "drag" ? 138 : 196, panelBottom = endless ? 926 - ENDLESS_EXIT_SHIFT : 926;
+      const showBgm = Boolean(pauseBgm == null ? void 0 : pauseBgm.show);
+      const panelTop = scheme === "drag" ? 138 : 196;
+      const panelBottom = endless ? showBgm ? 926 : 926 - ENDLESS_EXIT_SHIFT : showBgm ? 1012 : 926;
       art2.panel(ctx2, 68, panelTop, 632, panelBottom - panelTop, "ui_pause_panel");
       art2.sprite(ctx2, "txt_paused", CENTER4, panelTop + 56);
       const { x, y, w } = PAUSE_CONTROL[scheme];
@@ -9650,11 +9661,12 @@
       text(ctx2, "\u8F6E\u76D8", x + 109, y, 30, scheme === "wheel" ? "#171c44" : "#596579");
       selectedMark(ctx2, x + (scheme === "drag" ? -24 : 109), y, 60);
       if (scheme === "drag") drawSensitivitySetting(ctx2, art2, PAUSE_SENSITIVITY_Y, sensitivity);
-      drawAutoJumpSetting(ctx2, art2, PAUSE_AUTO_JUMP, autoDoubleJump);
+      drawToggleRow(ctx2, art2, PAUSE_AUTO_JUMP, "\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3", autoDoubleJump);
       if (!endless) {
         drawDifficultySetting(ctx2, art2, PAUSE_DIFFICULTY, difficulty2);
         text(ctx2, "\u4E0B\u6B21\u8FDB\u5173\u6216\u91CD\u751F\u751F\u6548", CENTER4, 677, 25);
       }
+      if (showBgm) drawToggleRow(ctx2, art2, pauseBgmBox(endless), "BGM", Boolean(pauseBgm == null ? void 0 : pauseBgm.enabled));
     } else if (scene2 === "clear" && clear) {
       const { settlement } = clear;
       const threeButtons = typeof clear.continuation === "number";
@@ -9726,7 +9738,7 @@
     }
     const buttonFx = scene2 === "clear" ? clear == null ? void 0 : clear.fx : void 0;
     const ready = buttonFx && clear ? !isScoreRolling(clear.settlement) && resultCrownsReady(buttonFx, clear.settlement) : true;
-    for (const [index, b] of menuButtons(scene2, clear, scheme, endless).entries()) {
+    for (const [index, b] of menuButtons(scene2, clear, scheme, endless, Boolean(pauseBgm == null ? void 0 : pauseBgm.show)).entries()) {
       const frame2 = b.action === "start" ? "ui_title_start" : b.secondary ? "ui_btn_secondary" : "ui_btn_primary";
       const style = buttonFx ? clearButtonStyle(index, buttonFx.time, ready, revealAge(buttonFx, buttonFx.readyAt), buttonFx.skipped) : null;
       const styled = style !== null && (style.dy !== 0 || style.alpha !== 1 || style.scale !== 1);
@@ -11366,7 +11378,8 @@
         !!(world == null ? void 0 : world.endless),
         soundPanel ? { showCloudSong: devBuild, music: audio.musicEnabled, hasBgm: audio.hasCustomBgm, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
         canLeaveLoad(),
-        isSideLevel(retryLevel != null ? retryLevel : 0)
+        isSideLevel(retryLevel != null ? retryLevel : 0),
+        audio.hasCustomBgm && (sideLevel == null ? void 0 : sideLevel.chapter) !== 4
       );
       if (active === "clear") skipWalletCapsule(walletCapsule);
       if (action) {
@@ -11615,7 +11628,8 @@
         !!(world == null ? void 0 : world.endless),
         { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale },
         entranceTime(),
-        world == null ? void 0 : world.character
+        world == null ? void 0 : world.character,
+        { show: audio.hasCustomBgm && (sideLevel == null ? void 0 : sideLevel.chapter) !== 4, enabled: audio.bgmEnabled }
       );
       if (active === "clear") (_k = (_j = world == null ? void 0 : world.sideMod) == null ? void 0 : _j.drawClear) == null ? void 0 : _k.call(_j, context, art);
     }
