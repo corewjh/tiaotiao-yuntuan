@@ -9,7 +9,8 @@ import {
 import { createWorld } from "../minigame/src/core/world.ts";
 import {
   ACCENT_DB, assignMuseCloudDegrees, buildMusicBoxSong, CloudMusicPlayer, computeMusicBoxSnap,
-  dbToGain, isMusicBoxOnBeat, isPentatonicInRange, isPentatonicPc, MUSE_DEGREE_COLORS,
+  dbToGain, isInProfileScale, isMusicBoxOnBeat, isPentatonicInRange, isPentatonicPc,
+  LEVEL_MUSIC_PROFILE, MUSE_DEGREE_COLORS,
   MUSE_MAX_MIDI_A6, MUSIC_BOX_16TH_SEC, MUSIC_BOX_32ND_SEC, MUSIC_BOX_BGM_ATTEN_DB,
   MUSIC_BOX_BGM_BASE_VOL, MUSIC_BOX_BPM, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC,
   MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_EIGHTH_SEC, MUSIC_BOX_ENDING_CHORD,
@@ -20,7 +21,7 @@ import {
   MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB,
   MUSIC_BOX_VANISH_DURATION_SEC, museColorForDegree, NEUTRAL_CLOUD_COLOR,
   ReplayScheduler, resolveMusicBoxPitch, resolveMusicBoxRepeat,
-  resolvePentatonicThird, resolveSpringArpeggio,
+  resolvePentatonicThird, resolveSpringArpeggio, SAMPLE_MIN_MIDI,
 } from "../minigame/src/music/index.ts";
 import type {
   InnerAudioLike, MusicBoxRecordedNote, MusicHost, WebAudioBiquadFilterLike,
@@ -504,13 +505,15 @@ test("M3.4f Chunk 28: default 0 ms latency, 32nd/16th snap wait <= grid length, 
   assert.equal(m0.startTime, 2.137);
   assert.ok(Math.abs(m0.gain - 1) < 1e-6);
 
-  // 2. Repeated landings on the SAME cloud (off-beat timestamps) -> -3, -6, -9, -12, -12 dB & alternating C4/G4; different cloud resets
+  const beat403 = LEVEL_MUSIC_PROFILE[403].beatSec;
+  const offBeatOffset403 = LEVEL_MUSIC_PROFILE[403].sixteenthSec / 2;
+  // 2. Repeated landings on the SAME cloud (off-beat timestamps for 403's 104 BPM) -> -3, -6, -9, -12, -12 dB & alternating C4/G4; different cloud resets
   const expectedDbs = [-3, -6, -9, -12, -12];
   const expectedMidis = [67, 60, 67, 60, 67];
   for (let i = 0; i < expectedDbs.length; i++) {
     fake.voices.length = 0;
-    // Choose timestamps strictly > 40 ms off nearest 16th grid from 2.137 (offset +0.065 + i * 0.51724 = half a 16th off)
-    fake.setTime(2.137 + 0.065 + i * 0.51724);
+    // Choose timestamps strictly > 40 ms off nearest 16th grid from 2.137 (half a 16th off at 403's 104 BPM)
+    fake.setTime(2.137 + offBeatOffset403 + i * beat403);
     mod.onLand!(world, normalObj);
     const repVoice = fake.voices.find(v => v.midi === expectedMidis[i])!;
     assert.ok(repVoice, `repeat ${i}: expected midi ${expectedMidis[i]}`);
@@ -518,7 +521,7 @@ test("M3.4f Chunk 28: default 0 ms latency, 32nd/16th snap wait <= grid length, 
   }
   const otherNormalObj = world.objects[meta403.mainPathRows![1]];
   fake.voices.length = 0;
-  fake.setTime(2.137 + 0.065 + 6 * 0.51724);
+  fake.setTime(2.137 + offBeatOffset403 + 6 * beat403);
   mod.onLand!(world, otherNormalObj);
   const resetVoice = fake.voices.find(v => v.midi !== null && v.midi >= 60)!;
   assert.ok(Math.abs(resetVoice.gain - 1) < 1e-6, "landing on a different cloud must reset repeat attenuation");
@@ -527,7 +530,7 @@ test("M3.4f Chunk 28: default 0 ms latency, 32nd/16th snap wait <= grid length, 
   const vanishObj = world.objects[meta403.sections!.vanishChainRows![0]];
   fake.voices.length = 0;
   const filtersBefore = fake.filterCount;
-  const vanishTime = 2.137 + 0.065 + 8 * 0.51724;
+  const vanishTime = 2.137 + offBeatOffset403 + 8 * beat403;
   fake.setTime(vanishTime);
   mod.onLand!(world, vanishObj);
   const noteVoice = fake.voices.find(v => v.midi !== null && v.midi >= 60)!;
@@ -570,7 +573,7 @@ test("M3.4f Chunk 28: default 0 ms latency, 32nd/16th snap wait <= grid length, 
 
   mod.setEchoEnabled(true);
   assert.equal(fake.delays.length, 1, "echo must use WebAudio DelayNode (not ConvolverNode)");
-  assert.ok(Math.abs(fake.delays[0].delayTime - MUSIC_BOX_DELAY_SEC) < 1e-6);
+  assert.ok(Math.abs(fake.delays[0].delayTime - LEVEL_MUSIC_PROFILE[403].delaySec) < 1e-6);
   assert.ok(fake.gains.some(g => Math.abs(g.value - MUSIC_BOX_DELAY_FEEDBACK) < 1e-6));
   assert.ok(fake.gains.some(g => Math.abs(g.value - dbToGain(MUSIC_BOX_DELAY_WET_DB)) < 1e-6));
   mod.setEchoEnabled(false);
@@ -1088,14 +1091,15 @@ test("M3.4g Chunk 33: Muse Mode M assigns distinct adjacent colors, covers octav
   assert.equal(world.medals, medalsBefore, "on-beat reward must not touch stars");
 
   // Re-landing on lower cloud0 must NOT trigger a new layer root pluck
+  const s16_403 = LEVEL_MUSIC_PROFILE[403].sixteenthSec;
   fake.voices.length = 0;
-  fake.setTime(10.0 + 4 * MUSIC_BOX_16TH_SEC + 0.064); // off-beat
+  fake.setTime(10.0 + 4 * s16_403 + s16_403 / 2); // off-beat at 403's 104 BPM
   mod.onLand!(world, cloud0);
   assert.ok(!fake.voices.some(v => v.midi === MUSIC_BOX_LAYER_ROOT_MIDI), "landing lower must not pluck C3 root");
 
-  // Off-beat landing on higher cloud2 -> normal 0 dB melody, NO 3rd harmony, YES C3 root pluck
+  // Off-beat landing on higher cloud2 -> normal 0 dB melody, NO 3rd harmony, YES layer root pluck
   fake.voices.length = 0;
-  fake.setTime(10.0 + 6 * MUSIC_BOX_16TH_SEC + 0.064);
+  fake.setTime(10.0 + 6 * s16_403 + s16_403 / 2);
   mod.onLand!(world, cloud2);
   const expectedMidi2 = mod.recordedNotes.at(-1)!.midi;
   assert.equal(mod.recordedNotes.at(-1)!.onBeat, false);
@@ -1256,7 +1260,7 @@ test("M3.4g Chunk 34: Muse 6-step song plays twice with 1-beat gap, pass-2 third
   fake.setTime(10.0);
   mod.onClear!(world);
   assert.equal(player.masterDb, MUSIC_BOX_SONG_MASTER_DB);
-  assert.ok(fake.delays.length >= 1 && Math.abs(fake.delays[0].delayTime - MUSIC_BOX_DELAY_SEC) < 1e-6);
+  assert.ok(fake.delays.length >= 1 && Math.abs(fake.delays[0].delayTime - LEVEL_MUSIC_PROFILE[403].delaySec) < 1e-6);
   for (let ms = 60; ms <= Math.ceil(mod.getBuiltSong()!.totalSec * 1000) + 180; ms += 60) {
     fake.setTime(10.0 + ms / 1000);
     mod.stepClear!(60);
@@ -1660,7 +1664,8 @@ test("M3.5b Chunk 47: Cloud Song strips jump/spring/double_jump/vanish SFX while
 test("M3.5b Chunk 47b: landing on normal/vanish/spring clouds spawns matching solfege popups (1st note only for spring, no 3rd on beat), fades over 22 ticks, and clears on reset", async () => {
   const { stepWorld } = await import("../minigame/src/core/world.ts");
   const { NO_INPUT } = await import("../minigame/src/core/types.ts");
-  const { musicBoxSolfege, museColorForMidi } = await import("../minigame/src/music/index.ts");
+  const { profileSolfegeForMidi, museColorForMidi } = await import("../minigame/src/music/index.ts");
+  const p402 = LEVEL_MUSIC_PROFILE[402];
   const fake = createMusicBoxFakeHost();
   const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
   await player.preload();
@@ -1676,28 +1681,28 @@ test("M3.5b Chunk 47b: landing on normal/vanish/spring clouds spawns matching so
   const mod = createMusicBoxPlayMod(world, lv, player, () => true, false, fake.host);
   world.sideMod = mod;
 
-  // 1) Normal cloud -> 1 popup with matching solfege & color at (x+12, y-4)
+  // 1) Normal cloud -> 1 popup with matching movable-do solfege & color at (x+12, y-4)
   const normalObj = world.objects[0];
   mod.onLand!(world, normalObj);
   assert.equal(mod.popups.length, 1);
   const p0 = mod.popups[0];
   const midi0 = mod.recordedNotes[0].midi;
-  assert.equal(p0.text, musicBoxSolfege(midi0));
-  assert.equal(p0.color, museColorForMidi(midi0).hex);
+  assert.equal(p0.text, profileSolfegeForMidi(midi0, p402));
+  assert.equal(p0.color, museColorForMidi(midi0, p402).hex);
   assert.equal(p0.x, normalObj.x + 12);
   assert.equal(p0.y, normalObj.y - 4);
   assert.ok(["do", "re", "mi", "sol", "la"].includes(p0.text));
 
   // 2) Vanish cloud (on-beat triggering upper 3rd) -> only 1 popup (primary note, no 3rd popup)
-  fake.setTime(0.51724); // exact 4 × 16th -> on-beat
+  fake.setTime(p402.beatSec); // exact on-beat at 402's 126 BPM
   const vanishObj = world.objects[1];
   const beforeVanish = mod.recordedNotes.length;
   mod.onLand!(world, vanishObj);
   assert.equal(mod.popups.length, 2, "on-beat vanish landing must spawn exactly 1 popup (no extra 3rd)");
   const p1 = mod.popups[1];
   const midi1 = mod.recordedNotes[beforeVanish].midi;
-  assert.equal(p1.text, musicBoxSolfege(midi1));
-  assert.equal(p1.color, museColorForMidi(midi1).hex);
+  assert.equal(p1.text, profileSolfegeForMidi(midi1, p402));
+  assert.equal(p1.color, museColorForMidi(midi1, p402).hex);
   assert.equal(p1.x, vanishObj.x + 12);
   assert.equal(p1.y, vanishObj.y - 4);
 
@@ -1708,8 +1713,8 @@ test("M3.5b Chunk 47b: landing on normal/vanish/spring clouds spawns matching so
   assert.equal(mod.popups.length, 3, "spring 4-note arpeggio must spawn exactly 1 popup for the first note");
   const p2 = mod.popups[2];
   const midi2 = mod.recordedNotes[beforeSpring].midi;
-  assert.equal(p2.text, musicBoxSolfege(midi2));
-  assert.equal(p2.color, museColorForMidi(midi2).hex);
+  assert.equal(p2.text, profileSolfegeForMidi(midi2, p402));
+  assert.equal(p2.color, museColorForMidi(midi2, p402).hex);
   assert.equal(p2.x, springObj.x + 12);
   assert.equal(p2.y, springObj.y - 4);
 
@@ -1803,4 +1808,42 @@ test("M3.5c Chunk 50: Cloud Song strips medal SFX and disables 50-star extra lif
   assert.equal(mainWorld.sounds.includes("extra_life"), true, "mainline must keep extra_life SFX at 50 stars");
   assert.equal(mainWorld.lives, mainLivesBefore + 1, "mainline must keep 50-star extra life");
   player.dispose();
+});
+
+test("M3.5d Chunk 51: LEVEL_MUSIC_PROFILE defines distinct key/BPM/chords/intro/degree-colors/movable-do solfege within [C4, A6] for 401/402/403", async () => {
+  const { profileSolfegeForMidi, museColorForMidi } = await import("../minigame/src/music/index.ts");
+  const p401 = LEVEL_MUSIC_PROFILE[401];
+  const p402 = LEVEL_MUSIC_PROFILE[402];
+  const p403 = LEVEL_MUSIC_PROFILE[403];
+
+  assert.equal(p401.bpm, 116); assert.deepEqual(p401.chords, ["C", "Am", "F", "G"]);
+  assert.equal(p402.bpm, 126); assert.deepEqual(p402.chords, ["G", "Em", "C", "D"]);
+  assert.equal(p403.bpm, 104); assert.deepEqual(p403.chords, ["Am", "F", "C", "G"]);
+
+  // All 3 stages' 3 layers strictly fall in [C4=60, A6=93] and belong to their stage pentatonic scale
+  for (const p of [p401, p402, p403]) {
+    for (let seg = 0; seg < 3; seg++) {
+      for (let deg = 0; deg < 5; deg++) {
+        const midi = p.layerMidis[seg][deg];
+        assert.ok(midi >= SAMPLE_MIN_MIDI && midi <= MUSE_MAX_MIDI_A6, `stage ${p.levelId} seg ${seg} deg ${deg} midi=${midi} out of [60, 93]`);
+        assert.equal(isInProfileScale(midi, p, MUSE_MAX_MIDI_A6), true);
+        // Color follows degree index 0..4 (蓝 绿 黄 橙 粉), NOT fixed note name
+        assert.equal(museColorForMidi(midi, p).hex, MUSE_DEGREE_COLORS[deg].hex);
+      }
+    }
+    assert.ok(Math.abs(p.delaySec - 0.75 * 60 / p.bpm) < 1e-9);
+  }
+
+  // Same color (degree 0 = Sky Blue) maps to different pitch names across 401 (C), 402 (G), 403 (A)
+  assert.equal(museColorForMidi(60, p401).colorName, "天蓝"); // C4
+  assert.equal(museColorForMidi(67, p402).colorName, "天蓝"); // G4
+  assert.equal(museColorForMidi(69, p403).colorName, "天蓝"); // A4
+
+  // Movable-do solfege: 401/403 use C=do (so 403 A="la"); 402 uses G=do (so 402 G="do")
+  assert.equal(profileSolfegeForMidi(60, p401), "do");
+  assert.equal(profileSolfegeForMidi(69, p403), "la");
+  assert.equal(profileSolfegeForMidi(60, p403), "do");
+  assert.equal(profileSolfegeForMidi(67, p402), "do");
+  assert.equal(profileSolfegeForMidi(71, p402), "mi");
+  assert.equal(profileSolfegeForMidi(62, p402), "sol");
 });

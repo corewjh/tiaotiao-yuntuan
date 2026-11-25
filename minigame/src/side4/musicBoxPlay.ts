@@ -9,19 +9,19 @@ import type { SideLevel } from "../platform/side.ts";
 import {
   ACCENT_DB, assignMuseCloudDegrees, buildMusicBoxSong, colorForMusicBoxRow, computeMusicBoxSnap,
   createDefaultMusicBoxSettings, createPlayDropCounts, describeMusicBoxPitch,
-  isMusicBoxOnBeat, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC,
+  getLevelMusicProfile, isMusicBoxOnBeat, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_DELAY_FEEDBACK,
   MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_LAYER_ROOT_DB,
   MUSIC_BOX_LAYER_ROOT_DURATION_SEC, MUSIC_BOX_LAYER_ROOT_MIDI, MUSIC_BOX_LIVE_MASTER_DB,
   MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK, MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
   MUSIC_BOX_SONG_MASTER_DB, MUSIC_BOX_SPRING_JUMP_HEIGHT, MUSIC_BOX_SPRING_STAGGER_SEC,
   MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB, MUSIC_BOX_VANISH_DURATION_SEC,
-  MUSIC_BOX_VANISH_FADE_SEC, MUSIC_BOX_VANISH_ONBEAT_FADE_SEC, musicBoxSolfege, museColorForDegree,
-  museColorForMidi, NEUTRAL_CLOUD_COLOR, recordPlayDrop, ReplayScheduler, resolveMusicBoxPitch,
-  resolveMusicBoxProgress, resolveMusicBoxRepeat, resolveMusicBoxSegment, resolvePentatonicThird,
-  resolveSpringArpeggio, serializeCustomBgm,
+  MUSIC_BOX_VANISH_FADE_SEC, MUSIC_BOX_VANISH_ONBEAT_FADE_SEC, museColorForDegree,
+  museColorForMidi, NEUTRAL_CLOUD_COLOR, profileSolfegeForMidi, recordPlayDrop, ReplayScheduler,
+  resolveMusicBoxPitch, resolveMusicBoxProgress, resolveMusicBoxRepeat, resolveMusicBoxSegment,
+  resolvePentatonicThird, resolveSpringArpeggio, serializeCustomBgm,
 } from "../music/index.ts";
 import type {
-  BuiltMusicBoxSong, CloudMusicPlayer, MusicBoxBgmMode, MusicBoxCloudKind,
+  BuiltMusicBoxSong, CloudMusicPlayer, LevelMusicProfile, MusicBoxBgmMode, MusicBoxCloudKind,
   MusicBoxIvBassMode, MusicBoxOctaveCap, MusicBoxPitchMode, MusicBoxRecordedNote, MusicBoxSettings,
   MusicBoxSnapMode, MusicHost, PlayDropCounts, PlayNoteOptions, ReplayPanelArt, SerializedCustomBgm,
 } from "../music/index.ts";
@@ -108,6 +108,7 @@ interface ArtworkSpriteLike {
 
 export interface MusicBoxPlayController extends WorldMod {
   readonly levelId: number;
+  readonly profile: LevelMusicProfile;
   readonly showDevTools: boolean;
   readonly settings: MusicBoxSettings;
   readonly panel: MusicBoxDebugPanel;
@@ -154,6 +155,7 @@ export function createMusicBoxPlayMod(
   _host?: MusicHost,
   bgmHooks?: MusicBoxBgmHooks,
 ): MusicBoxPlayController {
+  const profile = getLevelMusicProfile(level.id);
   const meta = (level.side4 ?? {}) as MusicBoxLevelMeta;
   const fallbackBounds = extractLevelVerticalBounds(level.rows);
   const startY = meta.startY ?? fallbackBounds.startY;
@@ -208,7 +210,7 @@ export function createMusicBoxPlayMod(
   const applyDelay = () => {
     player.setDelayEffect({
       enabled: settings.echoEnabled,
-      delaySec: MUSIC_BOX_DELAY_SEC,
+      delaySec: profile.delaySec,
       feedback: MUSIC_BOX_DELAY_FEEDBACK,
       wetDb: MUSIC_BOX_DELAY_WET_DB,
     });
@@ -227,10 +229,10 @@ export function createMusicBoxPlayMod(
 
   const pushPopup = (midi: number, obj: StageObject) => {
     popups.push({
-      text: musicBoxSolfege(midi),
+      text: profileSolfegeForMidi(midi, profile),
       x: obj.x + 12,
       y: obj.y - 4,
-      color: museColorForMidi(midi).hex,
+      color: museColorForMidi(midi, profile).hex,
       age: 0,
     });
   };
@@ -243,6 +245,7 @@ export function createMusicBoxPlayMod(
 
   const mod: MusicBoxPlayController = {
     levelId: level.id,
+    profile,
     showDevTools,
     settings,
     panel,
@@ -328,19 +331,20 @@ export function createMusicBoxPlayMod(
         viewWidth: VIEW,
         octaveCap: cap,
         fixedDegree: cloudDegrees.get(rowIndex),
+        profile,
       });
 
-      const repeat = resolveMusicBoxRepeat(baseMidi, sameCloudStreak, cap);
+      const repeat = resolveMusicBoxRepeat(baseMidi, sameCloudStreak, cap, profile);
       const heightUnits = Math.max(0, Math.round(startY - obj.y));
 
       const now = player.currentTime;
       const wasAnchored = snapAnchorSec !== null;
       if (snapAnchorSec === null) snapAnchorSec = now;
-      const onBeat = player.mode === "webaudio" && wasAnchored && isMusicBoxOnBeat(now, snapAnchorSec);
+      const onBeat = player.mode === "webaudio" && wasAnchored && isMusicBoxOnBeat(now, snapAnchorSec, profile.bpm);
       if (onBeat) stats.onBeatCount++;
 
       const snap = player.mode === "webaudio"
-        ? computeMusicBoxSnap(now, snapAnchorSec, settings.snapMode)
+        ? computeMusicBoxSnap(now, snapAnchorSec, settings.snapMode, profile.bpm)
         : { whenSec: now, delaySec: 0, gridSec: 0 };
 
       // M3.5b Chunk 46–47: Cloud Song clouds emit only musical notes; strip jump/spring/double_jump/vanish SFX.
@@ -371,7 +375,7 @@ export function createMusicBoxPlayMod(
         const apexOctave = settings.pitchMode === "M"
           ? MUSE_OCTAVE_SEGMENTS[resolveMusicBoxSegment(resolveMusicBoxProgress(apexY, startY, goalY))]
           : undefined;
-        const arpMidis = resolveSpringArpeggio(repeat.midi, cap, apexOctave);
+        const arpMidis = resolveSpringArpeggio(repeat.midi, cap, apexOctave, profile);
         if (arpMidis.length > 0) pushPopup(arpMidis[0], obj);
         for (let i = 0; i < arpMidis.length; i++) {
           const midi = arpMidis[i];
@@ -584,10 +588,10 @@ export function createMusicBoxPlayMod(
       pauseBgm();
       player.setDronePad(false);
       player.setMasterDb(MUSIC_BOX_SONG_MASTER_DB);
-      // Enable dotted-eighth DelayNode bus for ending C-E-G-C chord echo (2-3 decays, Chunk 34 #6).
+      // Enable dotted-eighth DelayNode bus at stage BPM for ending chord echo (2-3 decays).
       player.setDelayEffect({
         enabled: true,
-        delaySec: MUSIC_BOX_DELAY_SEC,
+        delaySec: profile.delaySec,
         feedback: MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
         wetDb: MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
       });
@@ -596,6 +600,7 @@ export function createMusicBoxPlayMod(
       builtSong = buildMusicBoxSong(recordedNotes, {
         ivBassMode: settings.ivBassMode,
         octaveCap: settings.pitchMode === "M" ? settings.octaveCap : "C6",
+        profile,
       });
       scheduler.start(builtSong.notes, builtSong.totalSec, {
         fadeInSec: builtSong.fadeInSec,

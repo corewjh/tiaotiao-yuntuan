@@ -28,6 +28,7 @@ __export(index_exports, {
   BEAT_LOOKAHEAD_SEC: () => BEAT_LOOKAHEAD_SEC,
   BEAT_SEC: () => BEAT_SEC,
   BeatGridClock: () => BeatGridClock,
+  CHORD_VOICINGS: () => CHORD_VOICINGS,
   CLICK_DB: () => CLICK_DB,
   CLICK_DURATION_SEC: () => CLICK_DURATION_SEC,
   CLICK_HIGHPASS_HZ: () => CLICK_HIGHPASS_HZ,
@@ -42,8 +43,10 @@ __export(index_exports, {
   CustomBgmController: () => CustomBgmController,
   DEBUG_PANEL_UI: () => DEBUG_PANEL_UI,
   FALLBACK_POOL_SIZE: () => FALLBACK_POOL_SIZE,
+  F_BASS_ALL_PENTATONIC: () => F_BASS_ALL_PENTATONIC,
   GRID_SNAP_TOLERANCE_SEC: () => GRID_SNAP_TOLERANCE_SEC,
   HALF_BEAT_SEC: () => HALF_BEAT_SEC,
+  LEVEL_MUSIC_PROFILE: () => LEVEL_MUSIC_PROFILE,
   MAX_DEFER_SLOTS: () => MAX_DEFER_SLOTS,
   MUSE_DEGREE_COLORS: () => MUSE_DEGREE_COLORS,
   MUSE_MAX_MIDI_A6: () => MUSE_MAX_MIDI_A6,
@@ -110,6 +113,7 @@ __export(index_exports, {
   createWxMusicHost: () => createWxMusicHost,
   dbToGain: () => dbToGain,
   debugSwitchOptionRect: () => debugSwitchOptionRect,
+  degreeForMidiInProfile: () => degreeForMidiInProfile,
   describeMusicBoxPitch: () => describeMusicBoxPitch,
   deserializeCustomBgmNotes: () => deserializeCustomBgmNotes,
   dismissToast: () => dismissToast,
@@ -118,9 +122,11 @@ __export(index_exports, {
   extractLevelVerticalBounds: () => extractLevelVerticalBounds,
   getCustomBgmFallbackCount: () => getCustomBgmFallbackCount,
   getCustomBgmSnapshot: () => getCustomBgmSnapshot,
+  getLevelMusicProfile: () => getLevelMusicProfile,
   getToastRemainingMs: () => getToastRemainingMs,
   handleAudioResume: () => handleAudioResume,
   hashRowToPentatonicDegree: () => hashRowToPentatonicDegree,
+  isInProfileScale: () => isInProfileScale,
   isMusicBoxOnBeat: () => isMusicBoxOnBeat,
   isPentatonicInRange: () => isPentatonicInRange,
   isPentatonicPc: () => isPentatonicPc,
@@ -131,6 +137,7 @@ __export(index_exports, {
   onCustomBgmHide: () => onCustomBgmHide,
   onCustomBgmShow: () => onCustomBgmShow,
   pitchBarHeightPx: () => pitchBarHeightPx,
+  profileSolfegeForMidi: () => profileSolfegeForMidi,
   replaceLandingJump: () => replaceLandingJump,
   resetCustomBgmFallbackCount: () => resetCustomBgmFallbackCount,
   resetMusicBoxSessionSettings: () => resetMusicBoxSessionSettings,
@@ -1253,6 +1260,163 @@ var ReplayScheduler = class {
   }
 };
 
+// minigame/src/music/profiles.ts
+var CHORD_VOICINGS = {
+  C: { name: "C", pcs: [0, 4, 7], bassRoot: 48, bassFifth: 55, padMidis: [48, 55] },
+  // C3, G3
+  Am: { name: "Am", pcs: [9, 0, 4], bassRoot: 57, bassFifth: 52, padMidis: [45, 52] },
+  // A3/E3 bass, A2+E3 pad
+  F: { name: "F", pcs: [5, 9, 0], bassRoot: 53, bassFifth: 48, padMidis: [45, 52] },
+  // F3/C3 bass, A2+E3 pentatonic pad
+  G: { name: "G", pcs: [7, 11, 2], bassRoot: 55, bassFifth: 50, padMidis: [43, 50] },
+  // G3/D3 bass, G2+D3 pad
+  Em: { name: "Em", pcs: [4, 7, 11], bassRoot: 52, bassFifth: 59, padMidis: [52, 59] },
+  // E3, B3
+  D: { name: "D", pcs: [2, 6, 9], bassRoot: 50, bassFifth: 57, padMidis: [50, 57] }
+  // D3, A3 (no F# in pad)
+};
+var F_BASS_ALL_PENTATONIC = { root: 57, fifth: 52 };
+function buildScalePool(pcs, minMidi, maxMidi) {
+  const out = [];
+  for (let m = minMidi; m <= maxMidi; m++) {
+    if (pcs.includes((m % 12 + 12) % 12)) out.push(m);
+  }
+  return out;
+}
+function makeProfile(spec) {
+  const beatSec = 60 / spec.bpm;
+  return {
+    ...spec,
+    beatSec,
+    eighthSec: beatSec / 2,
+    sixteenthSec: beatSec / 4,
+    thirtySecondSec: beatSec / 8,
+    delaySec: beatSec * 0.75,
+    hasFChord: spec.chords.includes("F"),
+    scalePoolA6: buildScalePool(spec.scalePcs, SAMPLE_MIN_MIDI, 93),
+    scalePoolC6: buildScalePool(spec.scalePcs, SAMPLE_MIN_MIDI, SAMPLE_MAX_MIDI)
+  };
+}
+var LEVEL_MUSIC_PROFILE = {
+  401: makeProfile({
+    levelId: 401,
+    name: "B \xB7 \u767D\u4E91\u8D77\u97F3",
+    modeName: "C \u5927\u8C03\u4E94\u58F0",
+    scalePcs: [0, 2, 4, 7, 9],
+    // C D E G A
+    tonicPc: 0,
+    doPc: 0,
+    // C = do
+    bpm: 116,
+    chords: ["C", "Am", "F", "G"],
+    layerMidis: [
+      [60, 62, 64, 67, 69],
+      // Low: C4 D4 E4 G4 A4
+      [72, 74, 76, 79, 81],
+      // Mid: C5 D5 E5 G5 A5
+      [84, 86, 88, 91, 93]
+      // High: C6 D6 E6 G6 A6
+    ],
+    droneMidis: [48, 55],
+    // C3 + G3 (TODO(verify))
+    layerRootMidi: 48,
+    // C3 (TODO(verify))
+    endingChord: [60, 64, 67, 72],
+    // C4 E4 G4 C5 (TODO(verify))
+    introMotif: [72, 76, 79, 81]
+    // C5 E5 G5 A5 (TODO(verify))
+  }),
+  402: makeProfile({
+    levelId: 402,
+    name: "G \xB7 \u9AD8\u4E91\u9010\u54CD",
+    modeName: "G \u5927\u8C03\u4E94\u58F0",
+    scalePcs: [7, 9, 11, 2, 4],
+    // G A B D E
+    tonicPc: 7,
+    doPc: 7,
+    // G = do
+    bpm: 126,
+    chords: ["G", "Em", "C", "D"],
+    layerMidis: [
+      [67, 69, 71, 62, 64],
+      // Low: G4 A4 B4 D4 E4 (range D4–B4)
+      [79, 81, 83, 74, 76],
+      // Mid: G5 A5 B5 D5 E5 (range D5–B5)
+      [91, 93, 83, 86, 88]
+      // High: G6 A6 B5 D6 E6 (range B5–A6, B6 wrapped to B5 <= A6)
+    ],
+    droneMidis: [55, 62],
+    // G3 + D4 (TODO(verify))
+    layerRootMidi: 55,
+    // G3 (TODO(verify))
+    endingChord: [67, 71, 74, 79],
+    // G4 B4 D5 G5 (TODO(verify))
+    introMotif: [67, 71, 74, 76]
+    // G4 B4 D5 E5 (TODO(verify))
+  }),
+  403: makeProfile({
+    levelId: 403,
+    name: "M \xB7 \u6F2B\u4E91\u6210\u66F2",
+    modeName: "A \u5C0F\u8C03\u4E94\u58F0",
+    scalePcs: [9, 0, 2, 4, 7],
+    // A C D E G
+    tonicPc: 9,
+    doPc: 0,
+    // C = do -> A displays as "la" (Hark 补, TODO(verify))
+    bpm: 104,
+    chords: ["Am", "F", "C", "G"],
+    layerMidis: [
+      [69, 60, 62, 64, 67],
+      // Low: A4 C4 D4 E4 G4 (range C4–A4)
+      [81, 72, 74, 76, 79],
+      // Mid: A5 C5 D5 E5 G5 (range C5–A5)
+      [93, 84, 86, 88, 91]
+      // High: A6 C6 D6 E6 G6 (range C6–A6)
+    ],
+    droneMidis: [45, 52],
+    // A2 + E3 (TODO(verify))
+    layerRootMidi: 57,
+    // A3 (TODO(verify))
+    endingChord: [69, 72, 76, 81],
+    // A4 C5 E5 A5 (TODO(verify))
+    introMotif: [69, 72, 76, 79]
+    // A4 C5 E5 G5 (TODO(verify))
+  })
+};
+function getLevelMusicProfile(levelId) {
+  if (levelId === 402) return LEVEL_MUSIC_PROFILE[402];
+  if (levelId === 403) return LEVEL_MUSIC_PROFILE[403];
+  return LEVEL_MUSIC_PROFILE[401];
+}
+function degreeForMidiInProfile(midi, profile) {
+  const pc = (Math.round(midi) % 12 + 12) % 12;
+  const idx = profile.scalePcs.indexOf(pc);
+  return idx >= 0 ? idx : 0;
+}
+function profileSolfegeForMidi(midi, profile) {
+  const rel = ((Math.round(midi) - profile.doPc) % 12 + 12) % 12;
+  switch (rel) {
+    case 0:
+      return "do";
+    case 2:
+      return "re";
+    case 4:
+      return "mi";
+    case 7:
+      return "sol";
+    case 9:
+      return "la";
+    default:
+      return "do";
+  }
+}
+function isInProfileScale(midi, profile, maxMidi = 93) {
+  const rounded = Math.round(midi);
+  if (rounded < SAMPLE_MIN_MIDI || rounded > maxMidi) return false;
+  const pc = (rounded % 12 + 12) % 12;
+  return profile.scalePcs.includes(pc);
+}
+
 // minigame/src/music/replay.ts
 var REPLAY_BPM = 100;
 var REPLAY_BEAT_SEC = 60 / REPLAY_BPM;
@@ -1394,7 +1558,8 @@ function createDefaultMusicBoxSettings() {
 function maxMidiForCap(cap) {
   return cap === "C6" ? MUSE_MAX_MIDI_C6 : MUSE_MAX_MIDI_A6;
 }
-function pentatonicPoolForCap(cap) {
+function pentatonicPoolForCap(cap, profile) {
+  if (profile) return cap === "C6" ? profile.scalePoolC6 : profile.scalePoolA6;
   return cap === "C6" ? MUSIC_BOX_PENTATONIC : MUSIC_BOX_PENTATONIC_MUSE;
 }
 function isPentatonicPc(midi) {
@@ -1446,16 +1611,9 @@ function pentatonicDegreeForMidi(midi) {
   const idx = PENTATONIC_PCS.indexOf(pc);
   return idx >= 0 ? idx : 0;
 }
-function museColorForMidi(midi) {
-  return museColorForDegree(pentatonicDegreeForMidi(midi));
-}
-function museMidiForDegreeAndOctave(degree, octave, cap = "A6") {
-  const deg = (degree % 5 + 5) % 5;
-  let midi = (octave + 1) * 12 + PENTATONIC_PCS[deg];
-  const maxMidi = maxMidiForCap(cap);
-  while (midi > maxMidi) midi -= 12;
-  while (midi < SAMPLE_MIN_MIDI) midi += 12;
-  return midi;
+function museColorForMidi(midi, profile) {
+  const deg = profile ? degreeForMidiInProfile(midi, profile) : pentatonicDegreeForMidi(midi);
+  return museColorForDegree(deg);
 }
 function resolvePentatonicThird(midi, cap = "A6") {
   const pc = (Math.round(midi) % 12 + 12) % 12;
@@ -1467,48 +1625,36 @@ function resolvePentatonicThird(midi, cap = "A6") {
   return third;
 }
 function resolveMusicBoxPitch(params) {
-  var _a, _b;
+  var _a, _b, _c;
   const viewWidth = (_a = params.viewWidth) != null ? _a : 128;
   const cap = (_b = params.octaveCap) != null ? _b : "A6";
+  const profile = (_c = params.profile) != null ? _c : getLevelMusicProfile(401);
   const progress = resolveMusicBoxProgress(params.y, params.startY, params.goalY);
   const seg = resolveMusicBoxSegment(progress);
   if (params.mode === "M") {
-    const deg = params.fixedDegree !== void 0 ? params.fixedDegree : hashRowToPentatonicDegree(params.rowIndex);
-    const octave = MUSE_OCTAVE_SEGMENTS[seg];
-    return museMidiForDegreeAndOctave(deg, octave, cap);
+    const deg = ((params.fixedDegree !== void 0 ? params.fixedDegree : hashRowToPentatonicDegree(params.rowIndex)) % 5 + 5) % 5;
+    let midi = profile.layerMidis[seg][deg];
+    const maxMidi = maxMidiForCap(cap);
+    while (midi > maxMidi) midi -= 12;
+    while (midi < SAMPLE_MIN_MIDI) midi += 12;
+    return midi;
   }
   if (params.mode === "B") {
-    const idx = Math.min(
-      MUSIC_BOX_PENTATONIC.length - 1,
-      Math.floor(progress * MUSIC_BOX_PENTATONIC.length)
-    );
-    return MUSIC_BOX_PENTATONIC[idx];
+    const pool = profile.scalePoolC6;
+    const idx = Math.min(pool.length - 1, Math.floor(progress * pool.length));
+    return pool[idx];
   }
   if (params.mode === "C") {
     const deg = hashRowToPentatonicDegree(params.rowIndex);
-    return MODE_C_BANDS[seg][deg];
+    let midi = profile.layerMidis[seg][deg];
+    while (midi > SAMPLE_MAX_MIDI) midi -= 12;
+    while (midi < SAMPLE_MIN_MIDI) midi += 12;
+    return midi;
   }
-  const band = MUSIC_BOX_BANDS[seg];
+  const rawBand = params.profile ? [...profile.layerMidis[seg]].map((m) => m > SAMPLE_MAX_MIDI ? m - 12 : m).sort((a, b) => a - b) : MUSIC_BOX_BANDS[seg];
   const xNorm = Math.max(0, Math.min(1, params.x / Math.max(1, viewWidth)));
-  const bin = Math.min(band.length - 1, Math.floor(xNorm * band.length));
-  return band[bin];
-}
-function musicBoxSolfege(midi) {
-  const pc = (Math.round(midi) % 12 + 12) % 12;
-  switch (pc) {
-    case 0:
-      return "do";
-    case 2:
-      return "re";
-    case 4:
-      return "mi";
-    case 7:
-      return "sol";
-    case 9:
-      return "la";
-    default:
-      return "do";
-  }
+  const bin = Math.min(rawBand.length - 1, Math.floor(xNorm * rawBand.length));
+  return rawBand[bin];
 }
 function colorForMusicBoxRow(rowIndex, y, startY, goalY) {
   const progress = resolveMusicBoxProgress(y, startY, goalY);
@@ -1517,14 +1663,15 @@ function colorForMusicBoxRow(rowIndex, y, startY, goalY) {
   const midi = MODE_C_BANDS[seg][deg];
   return colorForSongNote(PENTATONIC_SOLFEGE[deg], midi);
 }
-function resolveMusicBoxRepeat(baseMidi, repeatStreak, cap = "C6") {
+function resolveMusicBoxRepeat(baseMidi, repeatStreak, cap = "C6", profile) {
   if (repeatStreak <= 0) return { midi: baseMidi, dbDelta: 0 };
   const dbDelta = Math.max(MUSIC_BOX_REPEAT_MIN_DB, MUSIC_BOX_REPEAT_STEP_DB * repeatStreak);
   if (repeatStreak % 2 === 0) return { midi: baseMidi, dbDelta };
   const maxMidi = maxMidiForCap(cap);
-  const pool = pentatonicPoolForCap(cap);
+  const pool = pentatonicPoolForCap(cap, profile);
   const exactFifth = baseMidi + 7;
-  if (isPentatonicInRange(exactFifth, maxMidi)) return { midi: exactFifth, dbDelta };
+  const fifthInScale = profile ? isInProfileScale(exactFifth, profile, maxMidi) : isPentatonicInRange(exactFifth, maxMidi);
+  if (fifthInScale) return { midi: exactFifth, dbDelta };
   const idx = pool.indexOf(baseMidi);
   if (idx >= 0 && idx + 3 < pool.length) {
     return { midi: pool[idx + 3], dbDelta };
@@ -1532,8 +1679,8 @@ function resolveMusicBoxRepeat(baseMidi, repeatStreak, cap = "C6") {
   const lowerIdx = Math.max(0, (idx >= 0 ? idx : 0) - 2);
   return { midi: pool[lowerIdx], dbDelta };
 }
-function resolveSpringArpeggio(baseMidi, cap = "C6", apexOctave) {
-  const pool = pentatonicPoolForCap(cap);
+function resolveSpringArpeggio(baseMidi, cap = "C6", apexOctave, profile) {
+  const pool = pentatonicPoolForCap(cap, profile);
   let startIdx = pool.indexOf(baseMidi);
   if (startIdx < 0) {
     startIdx = 0;
@@ -1568,16 +1715,18 @@ function resolveSpringArpeggio(baseMidi, cap = "C6", apexOctave) {
   }
   return out;
 }
-function computeMusicBoxSnap(nowSec, anchorSec, snapMode) {
+function computeMusicBoxSnap(nowSec, anchorSec, snapMode, bpm = MUSIC_BOX_BPM) {
   if (snapMode === "off") return { whenSec: nowSec, delaySec: 0, gridSec: 0 };
-  const gridSec = snapMode === "32nd" ? MUSIC_BOX_32ND_SEC : MUSIC_BOX_16TH_SEC;
+  const beatSec = 60 / bpm;
+  const gridSec = snapMode === "32nd" ? beatSec / 8 : beatSec / 4;
   const steps = Math.ceil((nowSec - anchorSec - 1e-9) / gridSec);
   const whenSec = Math.max(nowSec, anchorSec + Math.max(0, steps) * gridSec);
   return { whenSec, delaySec: Math.max(0, whenSec - nowSec), gridSec };
 }
-function isMusicBoxOnBeat(nowSec, anchorSec) {
-  const nearestStep = Math.round((nowSec - anchorSec) / MUSIC_BOX_16TH_SEC);
-  const nearestGrid = anchorSec + nearestStep * MUSIC_BOX_16TH_SEC;
+function isMusicBoxOnBeat(nowSec, anchorSec, bpm = MUSIC_BOX_BPM) {
+  const sixteenthSec = 60 / bpm / 4;
+  const nearestStep = Math.round((nowSec - anchorSec) / sixteenthSec);
+  const nearestGrid = anchorSec + nearestStep * sixteenthSec;
   return Math.abs(nowSec - nearestGrid) <= MUSIC_BOX_ON_BEAT_TOLERANCE_SEC + 1e-9;
 }
 function describeMusicBoxPitch(midi) {
@@ -1602,26 +1751,6 @@ var MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK = 0.42;
 var MUSIC_BOX_SONG_ENDING_DELAY_WET_DB = -9;
 var MUSIC_BOX_LIVE_MASTER_DB = -3.5;
 var MUSIC_BOX_SONG_MASTER_DB = -6;
-var MUSIC_BOX_BASS_VOICING = {
-  C: { root: 48, fifth: 55 },
-  // C3, G3 (low octave)
-  Am: { root: 57, fifth: 52 },
-  // A3, E3 (low octave)
-  F: { root: 53, fifth: 48 },
-  // F3, C3 (low octave, Muse IV bass default)
-  G: { root: 55, fifth: 50 }
-  // G3, D3 (low octave)
-};
-var MUSIC_BOX_BASS_VOICING_IV_A = {
-  C: { root: 48, fifth: 55 },
-  // C3, G3
-  Am: { root: 57, fifth: 52 },
-  // A3, E3
-  F: { root: 57, fifth: 52 },
-  // A3, E3 (all-pentatonic IV bass debug toggle)
-  G: { root: 55, fifth: 50 }
-  // G3, D3
-};
 var MUSIC_BOX_PAD_VOICING = {
   C: [48, 55],
   // C3, G3
@@ -1633,14 +1762,14 @@ var MUSIC_BOX_PAD_VOICING = {
   // G2, D3
 };
 function buildMusicBoxSong(recorded, options = {}) {
-  var _a, _b;
-  const ivBassMode = (_a = options.ivBassMode) != null ? _a : "F";
-  const octaveCap = (_b = options.octaveCap) != null ? _b : "A6";
-  const bassTable = ivBassMode === "A" ? MUSIC_BOX_BASS_VOICING_IV_A : MUSIC_BOX_BASS_VOICING;
+  var _a, _b, _c;
+  const profile = (_a = options.profile) != null ? _a : getLevelMusicProfile(options.levelId);
+  const ivBassMode = (_b = options.ivBassMode) != null ? _b : "F";
+  const octaveCap = (_c = options.octaveCap) != null ? _c : "A6";
   const sourceNoteCount = recorded.length;
   const truncated = sourceNoteCount > MUSIC_BOX_SONG_MAX_NOTES;
   const slice = truncated ? recorded.slice(sourceNoteCount - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
-  const eighthSec = MUSIC_BOX_EIGHTH_SEC;
+  const eighthSec = profile.eighthSec;
   const passCount = slice.length > 0 ? 2 : 0;
   const pass1DurationSec = slice.length * eighthSec;
   const passGapSec = slice.length > 0 ? MUSIC_BOX_SONG_PASS_GAP_SLOTS * eighthSec : 0;
@@ -1658,13 +1787,16 @@ function buildMusicBoxSong(recorded, options = {}) {
       const rec = slice[i];
       const barIndex = Math.floor(i / MUSIC_BOX_SONG_SLOTS_PER_BAR);
       const slotInBar = i % MUSIC_BOX_SONG_SLOTS_PER_BAR;
-      const chordName = MUSIC_BOX_SONG_CHORDS[barIndex % MUSIC_BOX_SONG_CHORDS.length];
+      const chordName = profile.chords[barIndex % profile.chords.length];
+      const voicing = CHORD_VOICINGS[chordName];
+      const bassRoot = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : voicing.bassRoot;
+      const bassFifth = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : voicing.bassFifth;
       const timeSec = passOffsetSec + i * eighthSec;
       if (slotInBar === 0) {
         if (pass === 1) barChords.push(chordName);
         bassEvents.push({
           timeSec,
-          midi: bassTable[chordName].root,
+          midi: bassRoot,
           db: ACCOMP_ROOT_DB,
           role: "root",
           chord: chordName,
@@ -1675,7 +1807,7 @@ function buildMusicBoxSong(recorded, options = {}) {
         padEvents.push({
           timeSec,
           durationSec: padDurationSec,
-          midis: MUSIC_BOX_PAD_VOICING[chordName],
+          midis: voicing.padMidis,
           db: MUSIC_BOX_SONG_PAD_DB,
           chord: chordName,
           pass: passNum
@@ -1683,15 +1815,15 @@ function buildMusicBoxSong(recorded, options = {}) {
       } else if (slotInBar === 4) {
         bassEvents.push({
           timeSec,
-          midi: bassTable[chordName].fifth,
+          midi: bassFifth,
           db: ACCOMP_ARP_DB,
           role: "fifth",
           chord: chordName,
           pass: passNum
         });
       }
-      const solfege = musicBoxSolfege(rec.midi);
-      const color = museColorForMidi(rec.midi).hex;
+      const solfege = profileSolfegeForMidi(rec.midi, profile);
+      const color = museColorForMidi(rec.midi, profile).hex;
       const isDownbeat = slotInBar === 0;
       const db = isDownbeat ? ACCENT_DB : rec.short ? MUSIC_BOX_SONG_VANISH_DB : 0;
       const addThird = isDownbeat || pass === 2;
@@ -1735,11 +1867,11 @@ function buildMusicBoxSong(recorded, options = {}) {
     timeSec: endingTimeSec,
     durationSec: MUSIC_BOX_ENDING_TAIL_SLOTS * eighthSec,
     midi: MUSIC_BOX_ENDING_CHORD[3],
-    // C5 top voice
+    // C5 top voice (updated per-stage in Chunk 52)
     db: 0,
     reverb: true,
     label: "do",
-    color: museColorForMidi(MUSIC_BOX_ENDING_CHORD[3]).hex,
+    color: museColorForMidi(MUSIC_BOX_ENDING_CHORD[3], profile).hex,
     hit: true,
     short: true,
     shortDurationSec: MUSIC_BOX_ENDING_FADE_DURATION_SEC,
@@ -1767,7 +1899,7 @@ function buildMusicBoxSong(recorded, options = {}) {
     title: "\u97F3\u4E50\u76D2\u6210\u66F2",
     subtitle: truncated ? `\u672B ${slice.length}/${sourceNoteCount} \u4E2A\u97F3` : `\u5171 ${slice.length} \u4E2A\u97F3`,
     replayLabel: "\u91CD\u64AD\u8FD9\u9996",
-    bpm: MUSIC_BOX_BPM,
+    bpm: profile.bpm,
     eighthSec,
     barChords,
     endingChord: MUSIC_BOX_ENDING_CHORD,
@@ -2845,6 +2977,7 @@ function resetMusicBoxSessionSettings() {
 }
 function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevTools = false, _host, bgmHooks) {
   var _a, _b, _c;
+  const profile = getLevelMusicProfile(level.id);
   const meta = (_a = level.side4) != null ? _a : {};
   const fallbackBounds = extractLevelVerticalBounds(level.rows);
   const startY = (_b = meta.startY) != null ? _b : fallbackBounds.startY;
@@ -2894,7 +3027,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   const applyDelay = () => {
     player.setDelayEffect({
       enabled: settings.echoEnabled,
-      delaySec: MUSIC_BOX_DELAY_SEC,
+      delaySec: profile.delaySec,
       feedback: MUSIC_BOX_DELAY_FEEDBACK,
       wetDb: MUSIC_BOX_DELAY_WET_DB
     });
@@ -2910,10 +3043,10 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   };
   const pushPopup = (midi, obj) => {
     popups.push({
-      text: musicBoxSolfege(midi),
+      text: profileSolfegeForMidi(midi, profile),
       x: obj.x + 12,
       y: obj.y - 4,
-      color: museColorForMidi(midi).hex,
+      color: museColorForMidi(midi, profile).hex,
       age: 0
     });
   };
@@ -2923,6 +3056,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   applyBgm();
   const mod = {
     levelId: level.id,
+    profile,
     showDevTools,
     settings,
     panel,
@@ -2991,16 +3125,17 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         goalY,
         viewWidth: VIEW,
         octaveCap: cap,
-        fixedDegree: cloudDegrees.get(rowIndex)
+        fixedDegree: cloudDegrees.get(rowIndex),
+        profile
       });
-      const repeat = resolveMusicBoxRepeat(baseMidi, sameCloudStreak, cap);
+      const repeat = resolveMusicBoxRepeat(baseMidi, sameCloudStreak, cap, profile);
       const heightUnits = Math.max(0, Math.round(startY - obj.y));
       const now = player.currentTime;
       const wasAnchored = snapAnchorSec !== null;
       if (snapAnchorSec === null) snapAnchorSec = now;
-      const onBeat = player.mode === "webaudio" && wasAnchored && isMusicBoxOnBeat(now, snapAnchorSec);
+      const onBeat = player.mode === "webaudio" && wasAnchored && isMusicBoxOnBeat(now, snapAnchorSec, profile.bpm);
       if (onBeat) stats.onBeatCount++;
-      const snap = player.mode === "webaudio" ? computeMusicBoxSnap(now, snapAnchorSec, settings.snapMode) : { whenSec: now, delaySec: 0, gridSec: 0 };
+      const snap = player.mode === "webaudio" ? computeMusicBoxSnap(now, snapAnchorSec, settings.snapMode, profile.bpm) : { whenSec: now, delaySec: 0, gridSec: 0 };
       stripCloudSfx(w.sounds);
       if (obj.y < highestLandedY - 1) {
         highestLandedY = obj.y;
@@ -3020,7 +3155,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       if (cloudKind === "spring") {
         const apexY = Math.max(goalY, obj.y - MUSIC_BOX_SPRING_JUMP_HEIGHT);
         const apexOctave = settings.pitchMode === "M" ? MUSE_OCTAVE_SEGMENTS[resolveMusicBoxSegment(resolveMusicBoxProgress(apexY, startY, goalY))] : void 0;
-        const arpMidis = resolveSpringArpeggio(repeat.midi, cap, apexOctave);
+        const arpMidis = resolveSpringArpeggio(repeat.midi, cap, apexOctave, profile);
         if (arpMidis.length > 0) pushPopup(arpMidis[0], obj);
         for (let i = 0; i < arpMidis.length; i++) {
           const midi = arpMidis[i];
@@ -3220,7 +3355,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       player.setMasterDb(MUSIC_BOX_SONG_MASTER_DB);
       player.setDelayEffect({
         enabled: true,
-        delaySec: MUSIC_BOX_DELAY_SEC,
+        delaySec: profile.delaySec,
         feedback: MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
         wetDb: MUSIC_BOX_SONG_ENDING_DELAY_WET_DB
       });
@@ -3228,7 +3363,8 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       Object.assign(songDrops, createPlayDropCounts());
       builtSong = buildMusicBoxSong(recordedNotes, {
         ivBassMode: settings.ivBassMode,
-        octaveCap: settings.pitchMode === "M" ? settings.octaveCap : "C6"
+        octaveCap: settings.pitchMode === "M" ? settings.octaveCap : "C6",
+        profile
       });
       scheduler.start(builtSong.notes, builtSong.totalSec, {
         fadeInSec: builtSong.fadeInSec,

@@ -152,3 +152,16 @@
 - **测试**：在 `tests/side4MusicBox.test.ts` 新增块 50 断言（云之歌吃星无 `medal`、满 50 颗 `lives` 不变且无 `extra_life` / 闪光、`onReset` 后仍保持、主线吃星与加命不变）。
 - **文档**：同步 `docs/GAME_RULES.md` §18 与本节。
 - **验证**：`npm test`（612/612）、`npm run typecheck`、`npm run build`、`npm run size` 全过；主包 `minigame/game.js = 658,102 B`（`+0 B`）。
+
+---
+
+# M3.5d 三关成曲各有「身份」（基于 `origin/main` `515db84`）
+
+## 块 51：每关音乐档案 `LEVEL_MUSIC_PROFILE`（已完成）
+- **新增档案表（全在 `src/music/profiles.ts` → `subpkg_side4`，主包 `+0 B`）**：
+  - `401 B · 白云起音`：C 大调五声（`C D E G A`）、`116 BPM`、`C–Am–F–G`、首调 `C=do`、附点八分延迟 `0.3879 s`；三层音域（`TODO(verify)`）：低层 `C4–A4`（`60–69`）、中层 `C5–A5`（`72–81`）、高层 `C6–A6`（`84–93`）。
+  - `402 G · 高云逐响`：G 大调五声（`G A B D E`）、`126 BPM`、`G–Em–C–D`、首调 `G=do`、附点八分延迟 `0.3571 s`；三层音域（`TODO(verify)`）：低层 `D4–B4`（`62–71`）、中层 `D5–B5`（`74–83`）、高层 `B5–A6`（`83–93`，其中 `B6=95` 降八度至 `B5=83` 确保全部落于 `C4–A6`）。
+  - `403 M · 漫云成曲`：A 小调五声（`A C D E G`）、`104 BPM`、`Am–F–C–G`、首调 `C=do`（故 `A` 飘字显示 `la`，`TODO(verify)`）、附点八分延迟 `0.4327 s`；三层音域（`TODO(verify)`）：低层 `C4–A4`（`60–69`）、中层 `C5–A5`（`72–81`）、高层 `C6–A6`（`84–93`）。
+- **颜色按级数与全局速度联动**：`museColorForMidi(midi, profile)` 按级数 `0..4`（蓝/绿/黄/橙/粉）着色；节拍吸附、踩准网格、DelayNode 附点八分延迟、飘字唱名与成曲 BPM 均读取本关档案。
+- **测试**：按授权改写 `tests/side4MusicBox.test.ts` 中 4 处硬编码 116 BPM / 固定 C 调唱名断言，新增块 51 档案与三层音域/色级/首调唱名校验。
+- **验证**：`npm test`（613/613）、`npm run typecheck`、`npm run build`、`npm run size` 全过；主包 `+0 B`。

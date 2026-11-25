@@ -10,6 +10,7 @@ export * from "./clock.ts";
 export * from "./player.ts";
 export * from "./scheduler.ts";
 export * from "./harmony.ts";
+export * from "./profiles.ts";
 export * from "./replay.ts";
 export * from "./musicBox.ts";
 
