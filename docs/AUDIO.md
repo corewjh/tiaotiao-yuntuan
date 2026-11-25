@@ -49,19 +49,14 @@
 ## 4. 交付
 音效按上表放 `minigame/audio/`；云之歌八音盒单音采样 `n60.mp3..n84.mp3` 放 `minigame/subpkg_side4/samples/`。
 
-## 5. 外传 4「云之歌」音频与加一首歌流程
-外传 4 含 2 关正式原型（401、402「茉莉花」）与 1 关开发版/体验版可行性 Demo（403「音乐盒」），全部共用 `minigame/subpkg_side4/samples/n60.mp3..n84.mp3`（C4–C6 共 25 音八音盒采样，WebAudio 预解码常驻内存，零新增音频文件；不可用时退回 6 路 `InnerAudioContext` 且关闭伴奏与对齐）：
-- **统一时钟与「嗒」声（M3.4e / M3.4f）**：全部排程使用同一 WebAudio 上下文 `source.start(when)`（禁用 `setTimeout`/`setInterval` 与 `ConvolverNode`），切后台/锁屏经 `onAudioResume` 恢复上下文并丢弃未播排程。代码现场合成 ~10 ms 白噪声经 3 kHz 高通滤波、`-24 dB` 无音高「嗒」声（宿主不支持 `createBuffer`/`createBiquadFilter` 时静默跳过）。
-- **401 槽位序列与稳定伴奏（M3.4e）**：不放 BGM；BPM 100 半拍网格（`0.3 s`），伴奏稳定循环 4 小节 `C → Am → F → G`（第 1 拍低音根音 `-9 dB`，第 2/3/4 拍三音/五音/三音 `-12 dB`）；每次落地推进 1 槽（16 槽循环），第 2 轮起加高八度弱音（≤ C6）且每 16 槽渐强；支持距整拍 `≤ 150 ms` 踩准高八度弱音；结算为最后 30 秒实录回放并加淡入。
-- **402 名曲关（M3.4f 回到 M3.4d 听感）**：不放 BGM、不用网格与「伴奏等玩家」；落地当帧零延迟排程旋律、和弦伴奏（`-9 dB`）与 `*` 小节加厚（`+3 dB` + 高八度弱音）；弹簧飞过以 `150 ms` 连奏；结算回放按原谱 BPM 100 时值，跳过音留空拍（旋律静音、和弦伴奏照播、条带画灰色空心圆）。
-- **403「音乐盒」Demo（M3.4f + M3.4g Muse 对齐，仅开发版/体验版，数值 `TODO(verify)`）**：
-  - **采样与音域**：零新增音频文件，复用 `n60–n84` 采样；默认 Muse 模式 `M` 使用 C 大调五声音阶第 4 / 5 / 6 组（`C4–A6` 共 15 音，超过 `C6 = 84` 的 `D6–A6` 由 `n84` 按 `playbackRate` 升调至最多 `1.6818×`，调试可切 `C6` 封顶；低音与垫底由 `n60` 降调）。
-  - **实时音频默认值**：116 BPM 十六分格点吸附（`~129 ms`）；距最近 16 分格 `≤ 40 ms` 触发踩准奖励（`+3 dB`、延音拉长、叠五声高三度 `-6 dB`，遵循 `C→E / D→G / E→G / G→C / A→C`，绝不出现 `F/B`）；默认开启附点八分 `DelayNode`（`0.388 s`、`feedback = 0.25`、`wet = -12 dB`）+ 多 tap 混响；默认开启 `C3`（`-18 dB`）循环主音长音垫底，且每爬升到更高一层云追加低音 `C3`（`-15 dB`）短拨弦；原固定配乐已于 M3.5 块 40 全部删除，关内静音固定 BGM。特殊云：消失云 `-6 dB` 截短 ~120 ms 并叠白噪声「嗒」；弹簧云 4 音五声上行琶音（`70 ms` 间隔，跟随弹飞最高点八度层）；连踩同云每次 `-3 dB`（最低 `-12 dB`）交替根音与五声五度。
-  - **局末成曲与丢音诊断**：按落地顺序排上 116 BPM 八分格（`C–Am–F–G` 循环、第 1 拍低音根音 `-9 dB` / 第 3 拍低音五度 `-12 dB`，`F` 小节低音默认 `F3/C3`、调试 `IV低音` 可切纯五声 `A3/E3`）；每小节铺低八度开放五度循环长音垫底（`-18 dB`，`F` 小节用 `A2–E3` 纯五声）；小节首音 `+3 dB` + 上方五声三度 `-6 dB`；消失云在成曲中改为 `0.18 s`、`-3 dB`、带混响与「嗒」。**整曲播两遍**（间空 1 拍，第二遍每音叠 `-6 dB` 五声高三度），末尾落 `C4–E4–G4–C5` 渐弱主和弦并全声部送入 `0.388 s` 附点八分 `DelayNode`（`feedback = 0.42`、`wet = -9 dB`，2–3 次衰减）。单遍截断上限 104 音、淡入衰减封顶 `-9 dB`、总排程 `≤ 60 s`；成曲 `masterGain` 切至 `MUSIC_BOX_SONG_MASTER_DB = -6.0 dB`（目标对齐原 BGM 约 `-16 LUFS`，留真机耳听校准）。调试面板实时分类计数 `playNote` 失败（`no_sample / music_off / fallback / other`）。
-
-新增名曲关无需改动引擎或关卡运行时代码，按以下四步执行：
-
-1. **写源文件**：在 `tools/songs/<slug>.song.json` 新建曲谱源文件，填写 `slug`、`title`、`levelId`、`key`、`tonicMidi`（1 的 MIDI，如 F4 = 65）、`bpm`、`timeSignature`、`melody`（简谱字符串：`'` 高八度、`,` 低八度、`_` 八分音符、`-` 延长一拍、`.` 附点、`|` 分小节）、`chords`（每小节半小节和弦数组）、`thickenedBars`，以及确属有意的整拍小二度碰撞白名单 `allowClash`（格式 `"小节:拍"`）。
-2. **跑设计器**：执行 `node tools/levels/design_side4.ts --song <slug>`（生成 403 用 `--level 403`；不带参数重建 401/403 与全部歌曲）。设计器会自动校验拍数、C4–C6 音域、和弦解析与整拍小二度冲突，校验通过后生成 `minigame/subpkg_side4/song_<slug>.json` 并更新 `minigame/subpkg_side4/levels.json`（含四角色无二段跳可达检查与 ≥ 100 颗星补星）。
-3. **跑测试**：执行 `npm run build && npm run typecheck && npm run size && npm test`，确认曲谱校验、关卡可达与主包增量全过。
-4. **真机听一遍**：在微信开发者工具上传体验版或真机预览进入新关试玩与听结算回放，核对 402 即时听感以及 403 音高来源、节拍吸附、三种云记号、余音/垫底与局末成曲。
+## 5. 「云之歌」与自创 BGM 音频（M3.5）
+「云之歌」共 3 关（`401 B · 白云起音`、`402 G · 高云逐响`、`403 M · 漫云成曲`，均用 Muse 音乐盒引擎），全部共用 `minigame/subpkg_side4/samples/n60.mp3..n84.mp3`（C4–C6 共 25 音八音盒采样，WebAudio 预解码常驻内存，零新增音频文件）：
+- **统一时钟与「嗒」声**：全部排程使用同一 WebAudio 上下文 `source.start(when)`（禁用 `setTimeout`/`setInterval` 与 `ConvolverNode`），切后台/锁屏恢复上下文并丢弃未播排程。代码现场合成 ~10 ms 白噪声经 3 kHz 高通滤波、`-24 dB` 无音高「嗒」声（宿主不支持时静默跳过）。
+- **采样与音域**：默认 Muse 模式 `M` 使用 C 大调五声音阶第 4 / 5 / 6 组（`C4–A6` 共 15 音，`D6–A6` 由 `n84` 按 `playbackRate` 升调至最多 `1.6818×`，调试可切 `C6` 封顶；低音与垫底由 `n60` 降调）。
+- **关内实时发声**：116 BPM 十六分格点吸附（`~129 ms`）；距最近 16 分格 `≤ 40 ms` 触发踩准奖励（`+3 dB`、延音拉长、叠五声高三度 `-6 dB`）；附点八分 `DelayNode`（`0.388 s`、`feedback = 0.25`、`wet = -12 dB`）+ 多 tap 混响；`C3`（`-18 dB`）主音长音垫底与每层新云 `C3`（`-15 dB`）短拨弦；消失云 `-6 dB` 截短 ~120 ms +「嗒」；弹簧云 4 音五声上行琶音（`70 ms` 间隔）；连踩同云防吵（每次 `-3 dB` 下限 `-12 dB`）。无 WebAudio 时关内退回 ≤ 6 路 `InnerAudioContext`（仅旋律、无伴奏与对齐）。
+- **局末成曲与「设为 BGM」**：按落地顺序排上 116 BPM 八分格（`C–Am–F–G` 循环、第 1 拍低音根音 `-9 dB` / 第 3 拍低音五度 `-12 dB`，每小节开放五度垫底 `-18 dB`，小节首音 `+3 dB` + 五声高三度 `-6 dB`，消失云 `0.18 s / -3 dB` + 混响 + 「嗒」），**整曲播两遍**（间空 1 拍，第二遍每音叠 `-6 dB` 五声高三度），末落 `C4–E4–G4–C5` 主和弦 + `DelayNode` 余音（`feedback = 0.42`、`wet = -9 dB`）。单遍截断末 104 音（`≤ 60 s`），成曲主音量 `-6.0 dB`（`TODO(verify)`）。结算面板提供「设为 BGM」，压缩存储至 `customBgm`（`≤ 2 KB`）。
+- **全游戏自创 BGM 播放（M3.5 块 44 / 44b）**：
+  - 由 `minigame/src/side4/customBgm.ts`（打包进 `subpkg_side4/side4.js`）实现，主包仅做按需懒加载与轻量状态同步。
+  - 在标题、选关、主线、Boss、无尽、外传 1–3 与剧情过场循环播放（云之歌三关与云之歌关卡页禁播）；复用 `buildMusicBoxSong` 两遍结构，每两遍之间空 1 完整小节（`≈ 2.07 s`）；主音量 `-12 dB`（`TODO(verify)`）并开启 `DelayNode` 余音，不盖过音效。
+  - 仅使用 WebAudio 排程（不用 `setTimeout`/`setInterval`/`ConvolverNode`）；切后台暂停、回前台对齐下一小节强拍续播；关闭 BGM 开关（声音设置或暂停菜单）立即停止；若宿主无 WebAudio 则不播 BGM，并在云之歌局内调试面板记一次 `BGM退` fallback。
+- **重建三关与验收**：运行 `node tools/levels/design_side4.ts` 重建 `minigame/subpkg_side4/levels.json`（含四角色无二段跳可达检查与全星可达审计），再跑 `npm run build && npm run typecheck && npm test && npm run size`。
