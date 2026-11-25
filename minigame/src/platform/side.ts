@@ -24,6 +24,7 @@ export interface SideLevel {
 export interface SideAttachContext {
   readonly isMusicEnabled: () => boolean;
   readonly isSfxEnabled: () => boolean;
+  readonly showDevTools?: boolean;
 }
 
 /** The shape every side gameplay module exports, bundled or shipped as `<root>/<script>`. */

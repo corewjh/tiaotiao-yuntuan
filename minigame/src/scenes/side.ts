@@ -1,6 +1,6 @@
 // M3.3b: side hub and chapter pages (was scenes/side1.ts). Titles, stage names and hints come from core/sideChapters.ts.
 import type { CampaignProgress } from "../core/progress.ts";
-import { SIDE_CHAPTER_DEFS, SIDE_UNLOCK_PRICE, sideChapter, sideStageIds } from "../core/sideChapters.ts";
+import { SIDE_CHAPTER_DEFS, SIDE_UNLOCK_PRICE, sideChapter, visibleSideStageIds } from "../core/sideChapters.ts";
 import type { SideChapter } from "../core/sideChapters.ts";
 import type { Artwork } from "../render/artwork.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
@@ -54,7 +54,7 @@ export function drawSideHub(
       text(ctx, meta.title, 282, cy, 28);
       text(ctx, meta.unlockHint, 554, cy, 24, "#495678");
     } else {
-      const ids = sideStageIds(meta.chapter);
+      const ids = visibleSideStageIds(meta.chapter, false);
       const cleared = ids.filter(id => progress[id].cleared).length;
       const crowns = ids.reduce((sum, id) => sum + progress[id].bestCrowns, 0);
       text(ctx, meta.title, 250, cy, 28);
@@ -65,14 +65,14 @@ export function drawSideHub(
   }
 }
 
-export function sideActionAt(x: number, y: number, unlocked: boolean, chapter: SideChapter = 1) {
+export function sideActionAt(x: number, y: number, unlocked: boolean, chapter: SideChapter = 1, dev = false) {
   if (inside(x, y, BACK)) return "back";
   if (!unlocked) return inside(x, y, BUY) ? "buy" : undefined;
-  return sideStageIds(chapter).find((_, i) => inside(x, y, rowBox(i)));
+  return visibleSideStageIds(chapter, dev).find((_, i) => inside(x, y, rowBox(i)));
 }
 
 export function drawSideMenu(ctx: CanvasRenderingContext2D, art: Artwork, unlocked: boolean, balance: number,
-                             progress: CampaignProgress, notice: string | null, chapter: SideChapter = 1) {
+                             progress: CampaignProgress, notice: string | null, chapter: SideChapter = 1, dev = false) {
   ctx.fillStyle = "rgba(23,28,68,0.50)";
   ctx.fillRect(-1000, -1000, 2768, 3024);
   art.panel(ctx, 56, 176, 656, 706);
@@ -88,15 +88,18 @@ export function drawSideMenu(ctx: CanvasRenderingContext2D, art: Artwork, unlock
     art.sprite(ctx, "medal_0", 308, 636, 38);
     text(ctx, String(balance), 397, 636, 30);
   } else {
-    for (const [index, id] of sideStageIds(chapter).entries()) {
+    for (const [index, id] of visibleSideStageIds(chapter, dev).entries()) {
       const entry = progress[id];
       const box = rowBox(index);
-      art.panel(ctx, box.x, box.y, box.w, box.h, entry.unlocked ? "ui_btn_primary" : "ui_btn_secondary");
-      if (!entry.unlocked) art.sprite(ctx, "ui_lock", 133, box.y + 49, 30);
+      const open = !entry || entry.unlocked;
+      art.panel(ctx, box.x, box.y, box.w, box.h, open ? "ui_btn_primary" : "ui_btn_secondary");
+      if (!open) art.sprite(ctx, "ui_lock", 133, box.y + 49, 30);
       const label = meta.stageLabel ?? STAGE_LABEL;
       text(ctx, `${index + 1} · ${meta.stageNames[index]}`, label.x, box.y + 49, label.size);
-      drawCrowns(ctx, art, entry.bestCrowns, 435, box.y + 49, 30);
-      text(ctx, entry.cleared ? String(entry.bestScore) : "—", 585, box.y + 49, 27);
+      if (entry) {
+        drawCrowns(ctx, art, entry.bestCrowns, 435, box.y + 49, 30);
+        text(ctx, entry.cleared ? String(entry.bestScore) : "—", 585, box.y + 49, 27);
+      } else text(ctx, "Demo", 560, box.y + 49, 25, "#495678");
     }
   }
   if (notice) text(ctx, notice, 384, 747, 27, "#6f3154");

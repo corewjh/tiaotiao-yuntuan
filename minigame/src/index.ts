@@ -5,8 +5,8 @@ import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
 import { grantCrownMilestones } from "./core/crownMilestones.ts";
 import { canPlayEndless, newEndlessBest, nextEndlessSeed } from "./core/endlessProgress.ts";
 import { FINAL_LEVEL_ID, recordClear } from "./core/progress.ts";
-import { buySide, bySideChapter, canEnterSide, isSideLevel, nextSideLevel, recordSideClear, sideChapter,
-  sideChapterForLevel, sideMusic, sideSky, sideStageIds } from "./core/sideChapters.ts";
+import { buySide, bySideChapter, canEnterSide, isDevOnlySideStage, isSideLevel, nextSideLevel, recordSideClear,
+  sideChapter, sideChapterForLevel, sideMusic, sideSky, sideStageIds } from "./core/sideChapters.ts";
 import type { SideChapter } from "./core/sideChapters.ts";
 import type { UpgradePerkId } from "./core/perks.ts";
 import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
@@ -316,13 +316,13 @@ function endlessOpen() {
 }
 
 function sideStageOpen(chapter: SideChapter, id: number) {
-  return selection.unlockAll || sideProgress[chapter][id].unlocked;
+  return isDevOnlySideStage(id) ? devBuild : selection.unlockAll || sideProgress[chapter][id].unlocked;
 }
 
 function sideProgressView(chapter: SideChapter) {
   if (!selection.unlockAll) return sideProgress[chapter];
   const view = { ...sideProgress[chapter] };
-  for (const id of sideStageIds(chapter)) view[id] = { ...view[id], unlocked: true };
+  for (const id of sideStageIds(chapter)) if (view[id]) view[id] = { ...view[id], unlocked: true };
   return view;
 }
 
@@ -355,7 +355,7 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     sideLevel = { ...selected, chapter };
     const character = selection.devCharacter ?? characters.character;
     world = createWorld(selected.rows, undefined, sideModule.bossClass?.(selected) ?? null, character, levelSession);
-    sideModule.attach?.(world, selected, { isMusicEnabled: () => audio.musicEnabled, isSfxEnabled: () => audio.sfxEnabled });
+    sideModule.attach?.(world, selected, { isMusicEnabled: () => audio.musicEnabled, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild });
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
@@ -399,17 +399,20 @@ function finishLevel() {
   walletCapsule = endless ? depositStars(endless.medals) : undefined;
   crownMilestoneNotice = undefined;
   if (world.result === "clear" && world.settlement) {
-    const firstClear = sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared;
+    const demo = !!sideLevel && isDevOnlySideStage(sideLevel.id);
+    const firstClear = !demo && (sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared);
     resultFx = createResultFx(world.character);
-    if (sideLevel) {
-      const chapterProgress = sideProgress[sideLevel.chapter];
-      recordSideClear(chapterProgress, sideLevel.id, world.settlement);
-      saveSideProgress(chapterProgress);
-    } else {
-      recordClear(progress, level.id, world.settlement);
-      saveProgress(progress);
+    if (!demo) {
+      if (sideLevel) {
+        const chapterProgress = sideProgress[sideLevel.chapter];
+        recordSideClear(chapterProgress, sideLevel.id, world.settlement);
+        saveSideProgress(chapterProgress);
+      } else {
+        recordClear(progress, level.id, world.settlement);
+        saveProgress(progress);
+      }
+      walletCapsule = depositStars(world.settlement.medals, firstClear);
     }
-    walletCapsule = depositStars(world.settlement.medals, firstClear);
     if (!sideLevel) {
       const milestones = grantCrownMilestones(progress, shopOwned);
       if (milestones.length) {
@@ -713,7 +716,7 @@ function touchSideHub(x: number, y: number) {
 
 function touchSide(x: number, y: number, chapter: SideChapter) {
   const unlocked = sideAccess(chapter);
-  const action = sideActionAt(x, y, unlocked, chapter);
+  const action = sideActionAt(x, y, unlocked, chapter, devBuild);
   if (action === undefined) return;
   sideNotice = null;
   if (action === "back") {
@@ -1045,7 +1048,7 @@ function render(alpha: number) {
       endlessOpen: endlessOpen() });
     const open = characterIntro.open;
     if (sideMenu) {
-      drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu);
+      drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu, devBuild);
     } else if (sideHub) {
       drawSideHub(context, art, chapter => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }), devBuild);
     } else if (shopView) {

@@ -97,8 +97,8 @@ function createFakeHost() {
   return { host, voices, setTime(t: number) { now = t; } };
 }
 
-test("401 preserves mainline 1-1 geometry verbatim, keeps only [401, 402], and retains 52 layers + layerColors in levels.json", () => {
-  assert.deepEqual(side4Levels.levels.map(l => l.id), [401, 402], "levels.json must contain only 401 and 402");
+test("401 preserves mainline 1-1 geometry verbatim, lists [401, 402, 403], and retains 52 layers + layerColors in levels.json", () => {
+  assert.deepEqual(side4Levels.levels.map(l => l.id), [401, 402, 403], "levels.json must contain 401, 402, and 403");
   assert.equal(level401.id, 401);
   assert.equal(level401.stage, 1);
   assert.equal(level401.kind, "climb");

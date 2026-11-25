@@ -40,6 +40,7 @@ export interface SideChapterDef {
   readonly unlockKey?: string;
   /** When true, hidden in release builds and directly enterable in develop/trial builds. */
   readonly devOnly?: boolean;
+  readonly devStages?: readonly number[];
   /** Defaults to true (last stage is a Boss stage); false means all stages are climb stages. */
   readonly boss?: boolean;
   readonly packageName: string;
@@ -107,10 +108,10 @@ export const SIDE_CHAPTER_DEFS = [
     },
   },
   {
-    chapter: 4, ids: [401, 402], devOnly: true, boss: false,
+    chapter: 4, ids: [401, 402, 403], devOnly: true, devStages: [403], boss: false,
     packageName: "side4", root: "subpkg_side4", script: "side4.js",
     title: "外传 4 · 云之歌", unlockHint: "",
-    stageNames: ["音阶天梯", "茉莉花"],
+    stageNames: ["音阶天梯", "茉莉花", "音乐盒"],
     art: { backgrounds: [] },
   },
 ] as const satisfies readonly SideChapterDef[];
@@ -134,6 +135,12 @@ export function sideChapter(chapter: SideChapter): SideChapterDef & { readonly p
 }
 
 export const sideStageIds = (chapter: SideChapter) => sideChapter(chapter).ids;
+
+export const isDevOnlySideStage = (id: number) =>
+  SIDE_CHAPTER_DEFS.some(d => "devStages" in d && (d.devStages as readonly number[]).includes(id));
+
+export const visibleSideStageIds = (chapter: SideChapter, dev = false) =>
+  sideChapter(chapter).ids.filter(id => dev || !isDevOnlySideStage(id));
 
 export function sideChapterForLevel(id: number): SideChapter | null {
   return SIDE_CHAPTER_DEFS.find(def => def.ids.some(level => level === id))?.chapter ?? null;
@@ -172,7 +179,7 @@ export function restoreSideProgress(saved?: unknown, chapter: SideChapter = 1): 
   const entries = saved && typeof saved === "object" ? saved as Record<number, Parameters<typeof restoreStage>[0]> : {};
   const progress: CampaignProgress = {};
   const def = sideChapter(chapter);
-  const ids = def.ids;
+  const ids = visibleSideStageIds(chapter, false);
   for (const [index, id] of ids.entries()) {
     const previous = index > 0 ? progress[ids[index - 1]] : null;
     const entry = restoreStage(entries[id], previous === null);
@@ -183,6 +190,7 @@ export function restoreSideProgress(saved?: unknown, chapter: SideChapter = 1): 
 }
 
 export function recordSideClear(progress: CampaignProgress, id: number, result: Pick<Settlement, "crowns" | "total">) {
+  if (!progress[id] || isDevOnlySideStage(id)) return;
   recordStageClear(progress[id], result);
   const next = nextSideLevel(progress, id);
   if (next) progress[next].unlocked = true;

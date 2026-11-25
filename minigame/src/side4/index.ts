@@ -22,6 +22,8 @@ import {
 } from "./beatVisuals.ts";
 import { createLadderPlayMod, extractLevelVerticalBounds } from "./ladderPlay.ts";
 import type { LadderLevelMeta } from "./ladderPlay.ts";
+import { createMusicBoxPlayMod } from "./musicBoxPlay.ts";
+import type { MusicBoxLevelMeta } from "./musicBoxPlay.ts";
 import { createSongPlayMod, loadSongScore, SPRING_FLYOVER_STAGGER_SEC } from "./songPlay.ts";
 import type { SongLevelMeta } from "./songPlay.ts";
 
@@ -33,7 +35,8 @@ export {
   BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildRecordedReplay, buildSongReplay, chordArpNotes,
   chordTonesInRange, CLICK_DB, CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CLOUD_BREATH_AMPLITUDE,
   CLOUD_FLASH_SEC, CloudBeatVisuals, cloudBreathScale, CloudMusicPlayer,
-  cMajorSolfege, colorForLadderNote, colorForSongNote, createLadderPlayMod, createSongPlayMod,
+  cMajorSolfege, colorForLadderNote, colorForSongNote, createLadderPlayMod, createMusicBoxPlayMod,
+  createSongPlayMod,
   createWxMusicHost, dbToGain, extractLevelVerticalBounds, FALLBACK_POOL_SIZE,
   GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC, handleAudioResume, highestChordRootInRange,
   LADDER_LAYER_MERGE_Y, LiveAccompaniment, loadSongScore, MAX_DEFER_SLOTS, midiToName, nameToMidi,
@@ -75,8 +78,10 @@ export function attach(
 ) {
   musicEnabledFn = context?.isMusicEnabled ?? (() => true);
   const { player, host: activeHost } = getPlayer(host);
-  const meta = level.side4 as (SongLevelMeta & LadderLevelMeta) | undefined;
-  if (meta?.song && Array.isArray(meta.mainPathRows)) {
+  const meta = level.side4 as (SongLevelMeta & LadderLevelMeta & MusicBoxLevelMeta) | undefined;
+  if (meta?.mode === "musicbox" || level.id === 403) {
+    world.sideMod = createMusicBoxPlayMod(world, level, player, () => musicEnabledFn(), Boolean(context?.showDevTools));
+  } else if (meta?.song && Array.isArray(meta.mainPathRows)) {
     const score = preloadedScore ?? loadSongScore(meta.song, activeHost);
     world.sideMod = createSongPlayMod(world, level, player, () => musicEnabledFn(), score);
   } else {

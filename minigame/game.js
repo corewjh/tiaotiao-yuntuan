@@ -566,15 +566,16 @@
     },
     {
       chapter: 4,
-      ids: [401, 402],
+      ids: [401, 402, 403],
       devOnly: true,
+      devStages: [403],
       boss: false,
       packageName: "side4",
       root: "subpkg_side4",
       script: "side4.js",
       title: "\u5916\u4F20 4 \xB7 \u4E91\u4E4B\u6B4C",
       unlockHint: "",
-      stageNames: ["\u97F3\u9636\u5929\u68AF", "\u8309\u8389\u82B1"],
+      stageNames: ["\u97F3\u9636\u5929\u68AF", "\u8309\u8389\u82B1", "\u97F3\u4E50\u76D2"],
       art: { backgrounds: [] }
     }
   ];
@@ -586,6 +587,8 @@
     return def;
   }
   var sideStageIds = (chapter) => sideChapter(chapter).ids;
+  var isDevOnlySideStage = (id) => SIDE_CHAPTER_DEFS.some((d) => "devStages" in d && d.devStages.includes(id));
+  var visibleSideStageIds = (chapter, dev = false) => sideChapter(chapter).ids.filter((id) => dev || !isDevOnlySideStage(id));
   function sideChapterForLevel(id) {
     var _a6, _b6;
     return (_b6 = (_a6 = SIDE_CHAPTER_DEFS.find((def) => def.ids.some((level2) => level2 === id))) == null ? void 0 : _a6.chapter) != null ? _b6 : null;
@@ -614,7 +617,7 @@
     const entries = saved && typeof saved === "object" ? saved : {};
     const progress2 = {};
     const def = sideChapter(chapter);
-    const ids = def.ids;
+    const ids = visibleSideStageIds(chapter, false);
     for (const [index, id] of ids.entries()) {
       const previous = index > 0 ? progress2[ids[index - 1]] : null;
       const entry = restoreStage(entries[id], previous === null);
@@ -624,6 +627,7 @@
     return progress2;
   }
   function recordSideClear(progress2, id, result) {
+    if (!progress2[id] || isDevOnlySideStage(id)) return;
     recordStageClear(progress2[id], result);
     const next = nextSideLevel(progress2, id);
     if (next) progress2[next].unlocked = true;
@@ -10383,7 +10387,7 @@
         text(ctx2, meta.title, 282, cy, 28);
         text(ctx2, meta.unlockHint, 554, cy, 24, "#495678");
       } else {
-        const ids = sideStageIds(meta.chapter);
+        const ids = visibleSideStageIds(meta.chapter, false);
         const cleared = ids.filter((id) => progress2[id].cleared).length;
         const crowns = ids.reduce((sum, id) => sum + progress2[id].bestCrowns, 0);
         text(ctx2, meta.title, 250, cy, 28);
@@ -10393,12 +10397,12 @@
       }
     }
   }
-  function sideActionAt(x, y, unlocked, chapter = 1) {
+  function sideActionAt(x, y, unlocked, chapter = 1, dev = false) {
     if (inside4(x, y, BACK4)) return "back";
     if (!unlocked) return inside4(x, y, BUY) ? "buy" : void 0;
-    return sideStageIds(chapter).find((_, i) => inside4(x, y, rowBox2(i)));
+    return visibleSideStageIds(chapter, dev).find((_, i) => inside4(x, y, rowBox2(i)));
   }
-  function drawSideMenu(ctx2, art2, unlocked, balance, progress2, notice, chapter = 1) {
+  function drawSideMenu(ctx2, art2, unlocked, balance, progress2, notice, chapter = 1, dev = false) {
     var _a6, _b6;
     ctx2.fillStyle = "rgba(23,28,68,0.50)";
     ctx2.fillRect(-1e3, -1e3, 2768, 3024);
@@ -10415,15 +10419,18 @@
       art2.sprite(ctx2, "medal_0", 308, 636, 38);
       text(ctx2, String(balance), 397, 636, 30);
     } else {
-      for (const [index, id] of sideStageIds(chapter).entries()) {
+      for (const [index, id] of visibleSideStageIds(chapter, dev).entries()) {
         const entry = progress2[id];
         const box = rowBox2(index);
-        art2.panel(ctx2, box.x, box.y, box.w, box.h, entry.unlocked ? "ui_btn_primary" : "ui_btn_secondary");
-        if (!entry.unlocked) art2.sprite(ctx2, "ui_lock", 133, box.y + 49, 30);
+        const open = !entry || entry.unlocked;
+        art2.panel(ctx2, box.x, box.y, box.w, box.h, open ? "ui_btn_primary" : "ui_btn_secondary");
+        if (!open) art2.sprite(ctx2, "ui_lock", 133, box.y + 49, 30);
         const label = (_b6 = meta.stageLabel) != null ? _b6 : STAGE_LABEL;
         text(ctx2, `${index + 1} \xB7 ${meta.stageNames[index]}`, label.x, box.y + 49, label.size);
-        drawCrowns(ctx2, art2, entry.bestCrowns, 435, box.y + 49, 30);
-        text(ctx2, entry.cleared ? String(entry.bestScore) : "\u2014", 585, box.y + 49, 27);
+        if (entry) {
+          drawCrowns(ctx2, art2, entry.bestCrowns, 435, box.y + 49, 30);
+          text(ctx2, entry.cleared ? String(entry.bestScore) : "\u2014", 585, box.y + 49, 27);
+        } else text(ctx2, "Demo", 560, box.y + 49, 25, "#495678");
       }
     }
     if (notice) text(ctx2, notice, 384, 747, 27, "#6f3154");
@@ -10696,12 +10703,12 @@
     return selection.unlockAll || canPlayEndless(progress);
   }
   function sideStageOpen(chapter, id) {
-    return selection.unlockAll || sideProgress[chapter][id].unlocked;
+    return isDevOnlySideStage(id) ? devBuild : selection.unlockAll || sideProgress[chapter][id].unlocked;
   }
   function sideProgressView(chapter) {
     if (!selection.unlockAll) return sideProgress[chapter];
     const view = { ...sideProgress[chapter] };
-    for (const id of sideStageIds(chapter)) view[id] = { ...view[id], unlocked: true };
+    for (const id of sideStageIds(chapter)) if (view[id]) view[id] = { ...view[id], unlocked: true };
     return view;
   }
   function sideAccess(chapter) {
@@ -10733,7 +10740,7 @@
       sideLevel = { ...selected, chapter };
       const character = (_b6 = selection.devCharacter) != null ? _b6 : characters.character;
       world = createWorld(selected.rows, void 0, (_d = (_c = sideModule.bossClass) == null ? void 0 : _c.call(sideModule, selected)) != null ? _d : null, character, levelSession);
-      (_e = sideModule.attach) == null ? void 0 : _e.call(sideModule, world, selected, { isMusicEnabled: () => audio.musicEnabled, isSfxEnabled: () => audio.sfxEnabled });
+      (_e = sideModule.attach) == null ? void 0 : _e.call(sideModule, world, selected, { isMusicEnabled: () => audio.musicEnabled, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild });
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;
@@ -10774,17 +10781,20 @@
     walletCapsule = endless ? depositStars(endless.medals) : void 0;
     crownMilestoneNotice = void 0;
     if (world.result === "clear" && world.settlement) {
-      const firstClear = sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared;
+      const demo = !!sideLevel && isDevOnlySideStage(sideLevel.id);
+      const firstClear = !demo && (sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared);
       resultFx = createResultFx(world.character);
-      if (sideLevel) {
-        const chapterProgress = sideProgress[sideLevel.chapter];
-        recordSideClear(chapterProgress, sideLevel.id, world.settlement);
-        saveSideProgress(chapterProgress);
-      } else {
-        recordClear(progress, level.id, world.settlement);
-        saveProgress(progress);
+      if (!demo) {
+        if (sideLevel) {
+          const chapterProgress = sideProgress[sideLevel.chapter];
+          recordSideClear(chapterProgress, sideLevel.id, world.settlement);
+          saveSideProgress(chapterProgress);
+        } else {
+          recordClear(progress, level.id, world.settlement);
+          saveProgress(progress);
+        }
+        walletCapsule = depositStars(world.settlement.medals, firstClear);
       }
-      walletCapsule = depositStars(world.settlement.medals, firstClear);
       if (!sideLevel) {
         const milestones = grantCrownMilestones(progress, shopOwned);
         if (milestones.length) {
@@ -11088,7 +11098,7 @@
   }
   function touchSide(x, y, chapter) {
     const unlocked = sideAccess(chapter);
-    const action = sideActionAt(x, y, unlocked, chapter);
+    const action = sideActionAt(x, y, unlocked, chapter, devBuild);
     if (action === void 0) return;
     sideNotice = null;
     if (action === "back") {
@@ -11477,7 +11487,7 @@
       });
       const open = characterIntro.open;
       if (sideMenu) {
-        drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu);
+        drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu, devBuild);
       } else if (sideHub) {
         drawSideHub(context, art, (chapter) => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }), devBuild);
       } else if (shopView) {

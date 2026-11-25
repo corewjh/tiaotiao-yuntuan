@@ -5,7 +5,8 @@ import test from "node:test";
 import { TICK_MS } from "../minigame/src/core/constants.ts";
 import { restoreProgress } from "../minigame/src/core/progress.ts";
 import {
-  buySide, canEnterSide, isSideLevel, restoreSideProgress, sideChapter, sideChapterForLevel, sideMusic, sideSky, sideStageIds,
+  buySide, canEnterSide, isDevOnlySideStage, isSideLevel, recordSideClear, restoreSideProgress, sideChapter,
+  sideChapterForLevel, sideMusic, sideSky, sideStageIds, visibleSideStageIds,
 } from "../minigame/src/core/sideChapters.ts";
 import { localWalletDay, WALLET_DAILY_CAP } from "../minigame/src/core/starWallet.ts";
 import type { TouchEvent } from "../minigame/src/platform/wx.ts";
@@ -27,17 +28,22 @@ function collectTsFiles(dir: string): string[] {
   return out;
 }
 
-test("Side 4 row uses generic devOnly and boss:false flags with ids 401-402 and ignores legacy 403 saves", () => {
+test("Side 4 row uses generic devOnly and boss:false flags with ids 401-403 (403 devOnlyStages) and excludes 403 from saves", () => {
   const def = sideChapter(4);
   assert.equal(def.devOnly, true);
   assert.equal(def.boss, false);
-  assert.deepEqual([...sideStageIds(4)], [401, 402]);
-  assert.deepEqual([...def.stageNames], ["音阶天梯", "茉莉花"]);
+  assert.deepEqual([...sideStageIds(4)], [401, 402, 403]);
+  assert.deepEqual([...visibleSideStageIds(4, false)], [401, 402]);
+  assert.deepEqual([...visibleSideStageIds(4, true)], [401, 402, 403]);
+  assert.deepEqual([...def.stageNames], ["音阶天梯", "茉莉花", "音乐盒"]);
   assert.equal(sideChapterForLevel(401), 4);
   assert.equal(sideChapterForLevel(402), 4);
-  assert.equal(sideChapterForLevel(403), null);
+  assert.equal(sideChapterForLevel(403), 4);
   assert.equal(isSideLevel(401), true);
-  assert.equal(isSideLevel(403), false);
+  assert.equal(isSideLevel(403), true);
+  assert.equal(isDevOnlySideStage(401), false);
+  assert.equal(isDevOnlySideStage(402), false);
+  assert.equal(isDevOnlySideStage(403), true);
   assert.equal(def.unlockKey, undefined);
   assert.equal(def.mainlineGate, undefined);
   assert.equal(sideMusic(4), null);
@@ -45,7 +51,7 @@ test("Side 4 row uses generic devOnly and boss:false flags with ids 401-402 and 
   assert.equal(canEnterSide(4, restoreProgress(), false), true);
   assert.equal(buySide(4, wallet, false), null);
 
-  // Legacy dev saves that still carry a 403 entry must be ignored silently without errors.
+  // Demo stage 403 must never be restored into saved progress or counted by recordSideClear.
   const progress = restoreSideProgress({
     401: { cleared: true, crowns: 2, best: 1200 },
     403: { cleared: true, crowns: 3, best: 9999 },
@@ -55,6 +61,8 @@ test("Side 4 row uses generic devOnly and boss:false flags with ids 401-402 and 
   assert.equal(progress[401].cleared, true);
   assert.equal(progress[402].unlocked, true);
   assert.equal(progress[403], undefined);
+  recordSideClear(progress, 403, { crowns: 3, total: 9999 });
+  assert.deepEqual(Object.keys(progress), ["401", "402"]);
 });
 
 test("game.json declares subpkg_side4 and side4.js builds as CommonJS without violating layer imports", () => {
@@ -182,7 +190,7 @@ for (const envVersion of ["release", "trial", "develop"] as const) {
         assert.ok(labels.includes("外传 4 · 云之歌"));
         click(384, 681); // hub -> chapter 4 menu
         frame();
-        assert.ok(labels.includes("1 · 音阶天梯") && labels.includes("2 · 茉莉花"));
+        assert.ok(labels.includes("1 · 音阶天梯") && labels.includes("2 · 茉莉花") && labels.includes("3 · 音乐盒"));
         assert.ok(!labels.includes("3500 星星立即解锁"));
 
         if (envVersion === "trial") {

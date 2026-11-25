@@ -326,6 +326,18 @@ export interface Side4SongLevelMeta {
   readonly nonMainRows: readonly number[];
 }
 
+export interface Side4MusicBoxLevelMeta {
+  readonly mode: "musicbox";
+  readonly startY: number;
+  readonly goalY: number;
+  readonly mainPathRows: readonly number[];
+  readonly sections: {
+    readonly widePlatformRows: readonly number[];
+    readonly vanishChainRows: readonly number[];
+    readonly springChainRows: readonly number[];
+  };
+}
+
 /**
  * Simulates steering from cloud 0 -> 1 -> ... -> N-1 -> goal with NO double jumps (pressJump always null)
  * using the production fixed-step World engine. Verifies every step is reachable, never falls below camera,
@@ -560,25 +572,235 @@ export function buildSongLevel(source: SongSourceFile, song: SongScoreData) {
   };
 }
 
+/**
+ * Procedural generator for Level 403 "音乐盒" feasibility demo (DEV_SPEC M3.4f Chunk 27):
+ * - Height ~2300 units (comparable to 401/402), zero enemies, only normal/vanish/spring clouds
+ * - Follows LEVELS.md spacing: vertical gap <= 68 (<= 96 after spring), horizontal <= 60
+ * - Includes 3 intentional test scenes: wide normal cloud shelf, consecutive vanish chain, consecutive spring chain
+ * - Neutral cloud coloring by default (color-by-pitch is debug mode C only)
+ */
+export function buildLevel403() {
+  const levelId = 403;
+  const rng = mulberry32(levelId * 10000 + 2026);
+  const goalY = 128;
+  const minX = 6;
+  const maxX = VIEW - CLOUD_BOX.width - 6; // 98
+  const randInt = (lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1));
+
+  type CloudKind = "normal" | "vanish" | "spring";
+  interface MainNode {
+    x: number;
+    y: number;
+    type: number;
+    marker: number;
+    section?: "wide" | "vanish" | "spring";
+  }
+
+  // Build bottom-up in relative coordinates (dy subtracted upward), then normalize to goalY.
+  const specs: { kind: CloudKind; dyFromPrev: number; section?: "wide" | "vanish" | "spring"; checkpoint?: number }[] = [];
+  const pushSteps = (count: number, kind: CloudKind, dyLo: number, dyHi: number, section?: "wide" | "vanish" | "spring") => {
+    for (let i = 0; i < count; i++) {
+      specs.push({ kind, dyFromPrev: randInt(dyLo, dyHi), section });
+    }
+  };
+
+  // Start cloud (step 0)
+  specs.push({ kind: "normal", dyFromPrev: 0 });
+  // 1. Warmup normal climb (~320 units)
+  pushSteps(8, "normal", 36, 44);
+  // 2. Test scene 1: Wide normal cloud shelf + 2 normal follow-ups (~120 units)
+  specs.push({ kind: "normal", dyFromPrev: randInt(36, 42), section: "wide" });
+  pushSteps(2, "normal", 36, 42);
+  // 3. Mid climb A leading to checkpoint -2 (~295 units)
+  pushSteps(6, "normal", 38, 46);
+  specs.push({ kind: "normal", dyFromPrev: randInt(38, 44), checkpoint: MARKER.checkpoint });
+  // 4. Test scene 2: Consecutive vanishing clouds (6 vanish + 1 landing normal, ~265 units)
+  pushSteps(6, "vanish", 34, 42, "vanish");
+  specs.push({ kind: "normal", dyFromPrev: randInt(34, 40) });
+  // 5. Mid climb B leading to checkpoint -3 (~335 units)
+  pushSteps(7, "normal", 38, 46);
+  specs.push({ kind: "normal", dyFromPrev: randInt(38, 44), checkpoint: MARKER.upperCheckpoint });
+  // 6. Test scene 3: Consecutive springs (5 springs + 1 landing normal after last spring, ~480 units)
+  specs.push({ kind: "spring", dyFromPrev: randInt(36, 42), section: "spring" });
+  pushSteps(4, "spring", 76, 86, "spring");
+  specs.push({ kind: "normal", dyFromPrev: randInt(74, 84) });
+  // 7. Upper climb to goal (~460 units)
+  pushSteps(11, "normal", 38, 45);
+
+  const totalSpan = specs.reduce((s, item) => s + item.dyFromPrev, 0);
+  const topCloudY = goalY + 38;
+  const startY = topCloudY + totalSpan;
+
+  const mainNodes: MainNode[] = [];
+  const extraClouds: { x: number; y: number; type: number; section?: "wide" }[] = [];
+  let curY = startY;
+  let curX = Math.round((minX + maxX) / 2);
+  let dir = 1;
+
+  for (let i = 0; i < specs.length; i++) {
+    const item = specs[i];
+    if (i > 0) {
+      curY -= item.dyFromPrev;
+      const stepX = item.section === "vanish" || item.section === "spring" ? randInt(16, 36) : randInt(18, 42);
+      let nextX = curX + dir * stepX;
+      if (nextX < minX || nextX > maxX) {
+        dir = -dir;
+        nextX = curX + dir * stepX;
+      }
+      if (rng() < 0.25) dir = -dir;
+      curX = Math.max(minX, Math.min(maxX, Math.round(nextX)));
+    }
+    const type = item.kind === "vanish" ? OBJECT.vanish : item.kind === "spring" ? OBJECT.spring : OBJECT.platform;
+    const marker = i === 0 ? MARKER.start : (item.checkpoint ?? 0);
+
+    // Wide normal cloud platform: 4 evenly spaced clouds across the width on the same y.
+    if (item.section === "wide") {
+      const shelfCount = 4;
+      const shelfXs = Array.from(
+        { length: shelfCount },
+        (_, k) => Math.round(minX + k * ((maxX - minX) / (shelfCount - 1))),
+      );
+      // Anchor main node to the shelf cloud nearest curX so horizontal step stays <= 60.
+      let bestX = shelfXs[0];
+      for (const sx of shelfXs) {
+        if (Math.abs(sx - curX) < Math.abs(bestX - curX)) bestX = sx;
+      }
+      curX = bestX;
+      mainNodes.push({ x: curX, y: curY, type: OBJECT.platform, marker, section: "wide" });
+      for (const sx of shelfXs) {
+        if (sx !== curX) extraClouds.push({ x: sx, y: curY, type: OBJECT.platform, section: "wide" });
+      }
+      continue;
+    }
+
+    mainNodes.push({ x: curX, y: curY, type, marker, section: item.section });
+  }
+
+  // Validate LEVELS.md spacing rules on the generated main path before placing stars.
+  for (let i = 1; i < mainNodes.length; i++) {
+    const prev = mainNodes[i - 1];
+    const cur = mainNodes[i];
+    const dy = prev.y - cur.y;
+    const dx = Math.abs(cur.x - prev.x);
+    const maxDy = prev.type === OBJECT.spring ? 96 : 68;
+    if (dy <= 0 || dy > maxDy || dx > 60) {
+      throw new Error(`Level 403 spacing violation at step ${i}: dy=${dy} (max ${maxDy}), dx=${dx}`);
+    }
+  }
+
+  const baseRows: number[][] = [];
+  for (const c of mainNodes) {
+    baseRows.push([c.x, c.y, c.type, c.marker]);
+    if (c.marker === MARKER.checkpoint || c.marker === MARKER.upperCheckpoint) {
+      baseRows.push([c.x + 2, c.y + 1, OBJECT.checkpointFlag, 0]);
+    }
+  }
+  for (const c of extraClouds) {
+    baseRows.push([c.x, c.y, c.type, 0]);
+  }
+  for (const gx of [4, 28, 52, 76, 100]) baseRows.push([gx, goalY, OBJECT.platform, MARKER.goal]);
+  baseRows.push([52, goalY, OBJECT.finishFlag, 0]);
+
+  const routeCandidates: number[][] = [];
+  for (let i = 0; i < mainNodes.length; i++) {
+    const cur = mainNodes[i];
+    const cx = Math.max(2, Math.min(VIEW - STAR_BOX.width - 2, cur.x + Math.floor((CLOUD_BOX.width - STAR_BOX.width) / 2)));
+    routeCandidates.push([cx, cur.y - 14, OBJECT.medal, 0]);
+    if (i < mainNodes.length - 1) {
+      const nxt = mainNodes[i + 1];
+      const mx = Math.max(2, Math.min(VIEW - STAR_BOX.width - 2,
+        Math.round((cur.x + nxt.x) / 2 + (CLOUD_BOX.width - STAR_BOX.width) / 2)));
+      const my = Math.round((cur.y + nxt.y) / 2) - 8;
+      routeCandidates.push([mx, my, OBJECT.medal, 0]);
+    }
+  }
+
+  const starEdit = designLevelStars({ id: levelId, rows: baseRows }, 12, auditLevel, routeCandidates, 80);
+  const withStars = applyOverlay({ id: levelId, rows: baseRows }, starEdit);
+  const finalRows = withStars.rows;
+
+  const findRow = (x: number, y: number, type: number, marker: number) => {
+    const idx = finalRows.findIndex(r => r[0] === x && r[1] === y && r[2] === type && r[3] === marker);
+    if (idx < 0) throw new Error(`Level 403 failed to resolve cloud at (${x}, ${y}, type=${type})`);
+    return idx;
+  };
+
+  const mainPathRows = mainNodes.map(c => findRow(c.x, c.y, c.type, c.marker));
+  const widePlatformRows = [
+    ...mainNodes.filter(c => c.section === "wide").map(c => findRow(c.x, c.y, c.type, c.marker)),
+    ...extraClouds.filter(c => c.section === "wide").map(c => findRow(c.x, c.y, c.type, 0)),
+  ].sort((a, b) => a - b);
+  const vanishChainRows = mainNodes.filter(c => c.section === "vanish").map(c => findRow(c.x, c.y, c.type, c.marker));
+  const springChainRows = mainNodes.filter(c => c.section === "spring").map(c => findRow(c.x, c.y, c.type, c.marker));
+
+  for (const ch of [CHARACTER.white, CHARACTER.pink, CHARACTER.lazy, CHARACTER.egg] as const) {
+    const check = verifyNoDoubleJumpRoute(finalRows, mainPathRows, ch);
+    if (!check.cleared || check.damageTaken || check.fellOut) {
+      throw new Error(`Level 403 no-double-jump check failed for char ${ch}: ${JSON.stringify(check)}`);
+    }
+  }
+  const reach = auditLevel({ id: levelId, rows: finalRows });
+  if (!reach.goalReachable || reach.unreachable.length > 0) {
+    throw new Error(`Level 403 star audit failed: ${reach.reachable}/${reach.total}, goal=${reach.goalReachable}, unreachable=${reach.unreachable.length}`);
+  }
+
+  const side4: Side4MusicBoxLevelMeta = {
+    mode: "musicbox",
+    startY,
+    goalY,
+    mainPathRows,
+    sections: {
+      widePlatformRows,
+      vanishChainRows,
+      springChainRows,
+    },
+  };
+
+  return {
+    level: {
+      id: levelId,
+      stage: 3,
+      kind: "climb" as const,
+      rows: finalRows,
+      side4,
+    },
+    stats: {
+      height: startY - goalY,
+      mainCount: mainPathRows.length,
+      widePlatformCount: widePlatformRows.length,
+      vanishCount: vanishChainRows.length,
+      springCount: springChainRows.length,
+      reachableStars: reach.reachable,
+      totalStars: reach.total,
+    },
+  };
+}
+
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const songFlagIdx = process.argv.indexOf("--song");
   const singleSlug = songFlagIdx >= 0 ? process.argv[songFlagIdx + 1] : undefined;
+  const levelFlagIdx = process.argv.indexOf("--level");
+  const singleLevel = levelFlagIdx >= 0 ? Number(process.argv[levelFlagIdx + 1]) : undefined;
   if (songFlagIdx >= 0 && !singleSlug) {
-    throw new Error("Usage: node tools/levels/design_side4.ts [--song <slug>]");
+    throw new Error("Usage: node tools/levels/design_side4.ts [--song <slug>] [--level <id>]");
   }
 
-  const slugs = singleSlug ? [singleSlug] : listSongSlugs();
+  const slugs = singleSlug ? [singleSlug] : (singleLevel ? [] : listSongSlugs());
   const existing = JSON.parse(readFileSync(OUT_LEVELS, "utf8")) as {
     version: number;
     levels: { id: number; stage: number; kind: string; rows: number[][]; side4?: unknown }[];
   };
   const byId = new Map(existing.levels.map(l => [l.id, l]));
 
-  if (!singleSlug) {
-    byId.delete(403);
+  if (!singleSlug && (!singleLevel || singleLevel === 401)) {
     const level401 = buildLevel401();
     byId.set(level401.id, level401);
     console.log(`Built level 401 Scale Ladder (1-1 copy): ${level401.side4.layerCount} layers across ${level401.side4.clouds.length} landable clouds`);
+  }
+  if (!singleSlug && (!singleLevel || singleLevel === 403)) {
+    const built403 = buildLevel403();
+    byId.set(built403.level.id, built403.level);
+    console.log(`Built level 403 Music Box Demo`, built403.stats);
   }
 
   for (const slug of slugs) {

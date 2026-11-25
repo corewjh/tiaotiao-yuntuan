@@ -70,6 +70,7 @@ __export(index_exports, {
   colorForLadderNote: () => colorForLadderNote,
   colorForSongNote: () => colorForSongNote,
   createLadderPlayMod: () => createLadderPlayMod,
+  createMusicBoxPlayMod: () => createMusicBoxPlayMod,
   createSongPlayMod: () => createSongPlayMod,
   createWxMusicHost: () => createWxMusicHost,
   dbToGain: () => dbToGain,
@@ -2365,6 +2366,30 @@ function createLadderPlayMod(world, level, player, isMusicEnabled) {
   return mod;
 }
 
+// minigame/src/side4/musicBoxPlay.ts
+function createMusicBoxPlayMod(_world, level, player, _isMusicEnabled, showDevTools = false) {
+  player.setRecorder(null);
+  return {
+    levelId: level.id,
+    showDevTools,
+    drawCloud(ctx, art, obj, x, y) {
+      if (obj.type !== OBJECT.platform) return false;
+      const spriteArt = art;
+      spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, NEUTRAL_CLOUD_COLOR.rgb);
+      return true;
+    },
+    onReset() {
+      player.stopAll();
+    },
+    onAudioStop() {
+      player.stopAll();
+    },
+    onAudioResume() {
+      player.resumeContext();
+    }
+  };
+}
+
 // minigame/src/side4/index.ts
 var version = MUSIC_ENGINE_VERSION;
 var SAMPLE_DIR = "subpkg_side4/samples";
@@ -2392,7 +2417,9 @@ function attach(world, level, context, host, preloadedScore) {
   musicEnabledFn = (_a = context == null ? void 0 : context.isMusicEnabled) != null ? _a : (() => true);
   const { player, host: activeHost } = getPlayer(host);
   const meta = level.side4;
-  if ((meta == null ? void 0 : meta.song) && Array.isArray(meta.mainPathRows)) {
+  if ((meta == null ? void 0 : meta.mode) === "musicbox" || level.id === 403) {
+    world.sideMod = createMusicBoxPlayMod(world, level, player, () => musicEnabledFn(), Boolean(context == null ? void 0 : context.showDevTools));
+  } else if ((meta == null ? void 0 : meta.song) && Array.isArray(meta.mainPathRows)) {
     const score = preloadedScore != null ? preloadedScore : loadSongScore(meta.song, activeHost);
     world.sideMod = createSongPlayMod(world, level, player, () => musicEnabledFn(), score);
   } else {
