@@ -139,6 +139,7 @@ export class ReplayScheduler {
   }
 
   stop() {
+    if (!this.playing && !this.paused) return;
     this.player.stopAll();
     this.playing = false;
     this.paused = false;

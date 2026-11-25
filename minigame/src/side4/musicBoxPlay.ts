@@ -123,7 +123,7 @@ export function createMusicBoxPlayMod(
   world: World,
   level: SideLevel,
   player: CloudMusicPlayer,
-  isMusicEnabled: () => boolean,
+  _isMusicEnabled?: () => boolean,
   showDevTools = false,
   _host?: MusicHost,
   bgmHooks?: MusicBoxBgmHooks,
@@ -178,7 +178,7 @@ export function createMusicBoxPlayMod(
 
   const applyDelay = () => {
     player.setDelayEffect({
-      enabled: settings.echoEnabled && isMusicEnabled(),
+      enabled: settings.echoEnabled,
       delaySec: MUSIC_BOX_DELAY_SEC,
       feedback: MUSIC_BOX_DELAY_FEEDBACK,
       wetDb: MUSIC_BOX_DELAY_WET_DB,
@@ -186,7 +186,7 @@ export function createMusicBoxPlayMod(
   };
 
   const applyDrone = () => {
-    player.setDronePad(settings.droneEnabled && isMusicEnabled(), MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_DRONE_DB);
+    player.setDronePad(settings.droneEnabled, MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_DRONE_DB);
   };
 
   const pushRecordedNote = (entry: MusicBoxRecordedNote) => {
@@ -196,7 +196,8 @@ export function createMusicBoxPlayMod(
     stats.totalNotes++;
   };
 
-  // Apply initial Muse audio switches on attach (echo ON, C3 drone ON, BGM muted by default)
+  // M3.5b Chunk 46: always restore live master loudness & Muse audio switches on attach (never inherit -12 dB from custom BGM).
+  player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
   applyDelay();
   applyDrone();
   applyBgm();
@@ -291,7 +292,6 @@ export function createMusicBoxPlayMod(
 
       const repeat = resolveMusicBoxRepeat(baseMidi, sameCloudStreak, cap);
       const heightUnits = Math.max(0, Math.round(startY - obj.y));
-      const enabled = isMusicEnabled();
 
       const now = player.currentTime;
       const wasAnchored = snapAnchorSec !== null;
@@ -303,13 +303,14 @@ export function createMusicBoxPlayMod(
         ? computeMusicBoxSnap(now, snapAnchorSec, settings.snapMode)
         : { whenSec: now, delaySec: 0, gridSec: 0 };
 
-      if (enabled) replaceLandingJump(w.sounds, true);
+      // M3.5b Chunk 46: Cloud Song notes are gameplay itself; always replace main landing jump SFX.
+      replaceLandingJump(w.sounds, true);
 
       // Per-layer root pluck (Muse Chunk 33 #5): every time the player lands on a strictly higher row,
       // add a short low C3 (-15 dB) pluck to ground the climbing progression.
       if (obj.y < highestLandedY - 1) {
         highestLandedY = obj.y;
-        if (player.mode === "webaudio" && enabled) {
+        if (player.mode === "webaudio") {
           player.playNote({
             midi: MUSIC_BOX_LAYER_ROOT_MIDI,
             db: MUSIC_BOX_LAYER_ROOT_DB,
@@ -341,7 +342,7 @@ export function createMusicBoxPlayMod(
             whenSec: player.mode === "webaudio" ? noteWhen : undefined,
             reverb: useLongReverb,
           });
-          if (i === 0 && onBeat && enabled) {
+          if (i === 0 && onBeat) {
             player.playNote({
               midi: resolvePentatonicThird(midi, cap),
               db: repeat.dbDelta + MUSIC_BOX_THIRD_DB,
@@ -377,7 +378,7 @@ export function createMusicBoxPlayMod(
           fadeOutSec: onBeat ? MUSIC_BOX_VANISH_ONBEAT_FADE_SEC : MUSIC_BOX_VANISH_FADE_SEC,
           reverb: useLongReverb,
         });
-        if (onBeat && enabled) {
+        if (onBeat) {
           player.playNote({
             midi: resolvePentatonicThird(repeat.midi, cap),
             db: MUSIC_BOX_VANISH_DB + repeat.dbDelta + MUSIC_BOX_THIRD_DB,
@@ -387,7 +388,7 @@ export function createMusicBoxPlayMod(
             reverb: useLongReverb,
           });
         }
-        if (enabled) player.playClick(snap.whenSec);
+        player.playClick(snap.whenSec);
         const desc = describeMusicBoxPitch(repeat.midi);
         pushRecordedNote({
           midi: repeat.midi,
@@ -411,7 +412,7 @@ export function createMusicBoxPlayMod(
         whenSec: player.mode === "webaudio" ? snap.whenSec : undefined,
         reverb: useLongReverb || onBeat,
       });
-      if (onBeat && enabled) {
+      if (onBeat) {
         player.playNote({
           midi: resolvePentatonicThird(repeat.midi, cap),
           db: repeat.dbDelta + MUSIC_BOX_THIRD_DB,
@@ -523,22 +524,16 @@ export function createMusicBoxPlayMod(
         ivBassMode: settings.ivBassMode,
         octaveCap: settings.pitchMode === "M" ? settings.octaveCap : "C6",
       });
-      if (isMusicEnabled()) {
-        scheduler.start(builtSong.notes, builtSong.totalSec, {
-          fadeInSec: builtSong.fadeInSec,
-          bassEvents: builtSong.bassEvents,
-          padEvents: builtSong.padEvents,
-          onDrop: reason => recordPlayDrop(songDrops, reason),
-        });
-      }
+      scheduler.start(builtSong.notes, builtSong.totalSec, {
+        fadeInSec: builtSong.fadeInSec,
+        bassEvents: builtSong.bassEvents,
+        padEvents: builtSong.padEvents,
+        onDrop: reason => recordPlayDrop(songDrops, reason),
+      });
     },
 
     stepClear(elapsedMs: number) {
       clearUi.step(elapsedMs);
-      if (!isMusicEnabled()) {
-        if (scheduler.playing || scheduler.paused) scheduler.stop();
-        return;
-      }
       scheduler.step(elapsedMs);
     },
 
@@ -549,7 +544,7 @@ export function createMusicBoxPlayMod(
         art as ReplayPanelArt | undefined,
         builtSong,
         scheduler,
-        isMusicEnabled(),
+        true,
         Boolean(bgmHooks?.hasCustomBgm?.()),
       );
     },
@@ -558,13 +553,13 @@ export function createMusicBoxPlayMod(
       if (!builtSong) return false;
       return clearUi.touch(x, y, builtSong, scheduler, {
         restartSong: () => {
-          if (isMusicEnabled()) scheduler.restart();
+          scheduler.restart();
         },
         pauseSong: () => {
           scheduler.pause();
         },
         resumeSong: () => {
-          if (isMusicEnabled()) scheduler.resume();
+          scheduler.resume();
         },
         hasCustomBgm: () => Boolean(bgmHooks?.hasCustomBgm?.()),
         saveAsBgm: () => {

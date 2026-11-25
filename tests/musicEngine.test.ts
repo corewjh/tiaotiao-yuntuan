@@ -332,7 +332,7 @@ test("ReplayScheduler schedules notes with lookahead, fade-in, skip, and restart
   player.dispose();
 });
 
-test("side4 onLand replaces jump when music is ON, keeps jump when music is OFF, and preserves spring/other cues", async () => {
+test("M3.5b Chunk 46: side4 onLand always replaces jump and plays notes regardless of music/sfx switches", async () => {
   const fake = createFakeWebAudioHost();
   let musicEnabled = true;
   let sfxEnabled = false; // SFX off must NOT stop musical notes
@@ -365,10 +365,10 @@ test("side4 onLand replaces jump when music is ON, keeps jump when music is OFF,
   world.player.vy = 4;
   world.player.state = "fall";
   stepWorld(world, NO_INPUT);
-  assert.ok(!world.sounds.includes("jump"), "normal landing jump must be replaced when music is ON");
+  assert.ok(!world.sounds.includes("jump"), "normal landing jump must be replaced in Cloud Song");
   assert.ok(fake.scheduled.length >= 1, "note must play even when sfxEnabled is false");
 
-  // Drop onto spring cloud at y=200: spring SFX remains AND musical note plays
+  // Drop onto spring cloud at y=200: musical arpeggio plays
   fake.scheduled.length = 0;
   world.player.x = 64;
   world.player.y = 201;
@@ -376,10 +376,9 @@ test("side4 onLand replaces jump when music is ON, keeps jump when music is OFF,
   world.player.vy = 4;
   world.player.state = "fall";
   stepWorld(world, NO_INPUT);
-  assert.ok(world.sounds.includes("spring"), "spring SFX must remain untouched");
   assert.ok(fake.scheduled.length >= 1);
 
-  // Turn music OFF -> jump SFX stays in world.sounds, no musical note plays
+  // Even when musicEnabled=false (legacy cloudSongEnabled=false), Cloud Song still replaces jump and plays notes
   musicEnabled = false;
   sfxEnabled = true;
   fake.scheduled.length = 0;
@@ -389,8 +388,8 @@ test("side4 onLand replaces jump when music is ON, keeps jump when music is OFF,
   world.player.vy = 4;
   world.player.state = "fall";
   stepWorld(world, NO_INPUT);
-  assert.ok(world.sounds.includes("jump"), "jump SFX must play normally when music is OFF");
-  assert.equal(fake.scheduled.length, 0);
+  assert.ok(!world.sounds.includes("jump"), "Cloud Song always replaces jump regardless of music switch");
+  assert.ok(fake.scheduled.length >= 1, "Cloud Song notes are gameplay and always play when music switch is OFF");
 
   side4.dispose();
 });

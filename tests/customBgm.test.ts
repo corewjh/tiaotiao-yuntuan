@@ -8,10 +8,12 @@ import { sideChapterForLevel } from "../minigame/src/core/sideChapters.ts";
 import type { CustomBgmRecord } from "../minigame/src/platform/audio.ts";
 import type { SideLevel } from "../minigame/src/platform/side.ts";
 import {
-  CloudMusicPlayer, CUSTOM_BGM_BAR_SEC, CUSTOM_BGM_LOOP_GAP_BARS, CUSTOM_BGM_MASTER_DB,
-  CustomBgmController, createMusicBoxPlayMod, dispose as disposeSide4, getCustomBgmFallbackCount,
-  getCustomBgmSnapshot, resetCustomBgmFallbackCount, SAMPLE_DIR, stepCustomBgm, syncCustomBgm,
+  attach as attachSide4, CloudMusicPlayer, CUSTOM_BGM_BAR_SEC, CUSTOM_BGM_LOOP_GAP_BARS,
+  CUSTOM_BGM_MASTER_DB, CustomBgmController, createMusicBoxPlayMod, dispose as disposeSide4,
+  getCustomBgmFallbackCount, getCustomBgmSnapshot, MUSIC_BOX_LIVE_MASTER_DB,
+  resetCustomBgmFallbackCount, SAMPLE_DIR, serializeCustomBgm, stepCustomBgm, syncCustomBgm,
 } from "../minigame/src/side4/index.ts";
+import type { MusicBoxPlayController } from "../minigame/src/side4/musicBoxPlay.ts";
 import type {
   InnerAudioLike, MusicHost, WebAudioContextLike, WebAudioGainLike,
 } from "../minigame/src/music/index.ts";
@@ -130,6 +132,7 @@ function createFakeWebAudioHost() {
     advanceSec(dt: number) { nowSec += dt; },
     get resumeCalls() { return resumeCalls; },
     get stopAllCount() { return stopAllCount; },
+    get masterGainLinear() { return activeGains[0]?.value ?? 0; },
   };
 }
 
@@ -576,4 +579,145 @@ test("M3.5 Chunk 44b: toggling BGM in pause syncs storage with Sound Settings an
     wxStub.setStorageSync = prevSet;
     wxStub.createInnerAudioContext = prevCreate;
   }
+});
+
+test("M3.5b Chunk 46 regression: real-device flow (403 -> set BGM -> toggle BGM off/on -> mainline -> re-enter 401/402/403) + cloudSongEnabled=false", async () => {
+  const side4Levels = JSON.parse(
+    fs.readFileSync(path.resolve("minigame/subpkg_side4/levels.json"), "utf8"),
+  ).levels as SideLevel[];
+  const byId = (id: number) => side4Levels.find(l => l.id === id)!;
+
+  disposeSide4();
+  const env = createFakeWebAudioHost();
+  let cloudSongEnabled = true;
+  let savedRecord: CustomBgmRecord | null = null;
+  let bgmEnabled = false;
+
+  // Helper simulating index.ts frame() calling syncCustomBgm() each frame
+  const simulateFrameSync = (scene: string, sideMenu: number | null, sideChapter: number | null) => {
+    const eligible = Boolean(savedRecord && bgmEnabled && isCustomBgmScene(scene, sideMenu, sideChapter));
+    syncCustomBgm({ active: eligible, paused: false, record: savedRecord }, env.host);
+  };
+
+  // 1. Enter 403 -> land a cloud -> clear -> tap "Set as BGM"
+  const level403 = byId(403);
+  const w403 = createWorld(level403.rows, undefined, null, 0);
+  attachSide4(w403, level403, {
+    isMusicEnabled: () => cloudSongEnabled,
+    isSfxEnabled: () => true,
+    showDevTools: true,
+    hasCustomBgm: () => savedRecord !== null,
+    onSaveCustomBgm: rec => { savedRecord = { ...rec, enabled: true }; bgmEnabled = true; },
+  }, env.host);
+  await new Promise(resolve => setImmediate(resolve));
+  const mod403 = w403.sideMod as MusicBoxPlayController;
+  const normalCloud403 = w403.objects.find(o => o.type === 0)!;
+  w403.player.x = normalCloud403.x + 12;
+  mod403.onLand!(w403, normalCloud403);
+  mod403.onClear!(w403);
+  savedRecord = { ...serializeCustomBgm(mod403.recordedNotes, 403), enabled: true };
+  bgmEnabled = true;
+
+  // 2. Exit to title (custom BGM starts on sharedPlayer), toggle BGM OFF then ON, enter mainline then exit
+  simulateFrameSync("title", null, null);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(getCustomBgmSnapshot()?.playing, true, "custom BGM should play on title");
+  bgmEnabled = false;
+  simulateFrameSync("title", null, null);
+  bgmEnabled = true;
+  simulateFrameSync("title", null, null);
+  simulateFrameSync("playing", null, null); // mainline stage
+  simulateFrameSync("title", null, null);   // back to title
+
+  // 3. Re-enter 401, 402, 403 (with BGM ON and OFF) and verify normal cloud landing schedules live notes that are NOT killed by frame sync
+  const expectedLiveLinear = Math.pow(10, MUSIC_BOX_LIVE_MASTER_DB / 20);
+  for (const bgmState of [true, false]) {
+    bgmEnabled = bgmState;
+    for (const id of [401, 402, 403]) {
+      const lv = byId(id);
+      const w = createWorld(lv.rows, undefined, null, 0);
+      attachSide4(w, lv, {
+        isMusicEnabled: () => cloudSongEnabled,
+        isSfxEnabled: () => true,
+        showDevTools: true,
+        hasCustomBgm: () => savedRecord !== null,
+      }, env.host);
+      await new Promise(resolve => setImmediate(resolve));
+      // Master gain must be restored to MUSIC_BOX_LIVE_MASTER_DB (not stuck at -12 dB from custom BGM)
+      assert.ok(
+        Math.abs(env.masterGainLinear - expectedLiveLinear) < 1e-5,
+        `stage ${id} (bgm=${bgmState}): master gain must equal MUSIC_BOX_LIVE_MASTER_DB (${expectedLiveLinear.toFixed(4)}), got ${env.masterGainLinear.toFixed(4)}`,
+      );
+      const mod = w.sideMod as MusicBoxPlayController;
+      const cloud = w.objects.find(o => o.type === 0)!;
+      w.player.x = cloud.x + 12;
+      const before = env.scheduled.length;
+      mod.onLand!(w, cloud);
+      const afterLand = env.scheduled.slice(before);
+      assert.ok(afterLand.length > 0, `stage ${id} (bgm=${bgmState}): landing must schedule note(s)`);
+      // Simulate next game frame inside Cloud Song calling syncCustomBgm() as index.ts frame() does!
+      const stopBefore = env.stopAllCount;
+      simulateFrameSync("playing", 4, 4);
+      assert.equal(env.stopAllCount, stopBefore, `stage ${id} (bgm=${bgmState}): repeated syncCustomBgm(active=false) must be idempotent`);
+      assert.equal(
+        afterLand.some(e => e.stoppedEarly),
+        false,
+        `stage ${id} (bgm=${bgmState}): next frame syncCustomBgm must NOT kill freshly scheduled Cloud Song notes via sharedPlayer.stopAll()!`,
+      );
+
+      // Clear song replay must also keep playing undisturbed across per-frame syncCustomBgm calls!
+      mod.onClear!(w);
+      assert.equal(mod.scheduler.playing, true, `stage ${id}: clear song must start playing`);
+      const clearNotesStart = env.scheduled.length;
+      for (let f = 0; f < 6; f++) {
+        env.advanceSec(0.06);
+        simulateFrameSync("clear", 4, 4);
+        mod.stepClear!(60);
+      }
+      assert.equal(mod.scheduler.playing, true, `stage ${id}: per-frame syncCustomBgm must NOT stop clear replay`);
+      const replayScheduled = env.scheduled.slice(clearNotesStart);
+      assert.equal(
+        replayScheduled.some(e => e.stoppedEarly),
+        false,
+        `stage ${id}: per-frame syncCustomBgm must NOT kill clear replay voices!`,
+      );
+    }
+  }
+
+  // 4. Case with legacy cloudSongEnabled = false and all switches off (music=false, bgm=false, sfx=false)
+  cloudSongEnabled = false;
+  bgmEnabled = false;
+  for (const id of [401, 402, 403]) {
+    const lv = byId(id);
+    const wOff = createWorld(lv.rows, undefined, null, 0);
+    attachSide4(wOff, lv, {
+      isMusicEnabled: () => false,
+      isSfxEnabled: () => false,
+      showDevTools: true,
+    }, env.host);
+    await new Promise(resolve => setImmediate(resolve));
+    const beforeOff = env.scheduled.length;
+    const cloudOff = wOff.objects.find(o => o.type === 0)!;
+    wOff.player.x = cloudOff.x + 12;
+    (wOff.sideMod as MusicBoxPlayController).onLand!(wOff, cloudOff);
+    assert.ok(env.scheduled.length > beforeOff, `stage ${id}: Cloud Song must schedule notes when cloudSongEnabled=false and all switches off`);
+  }
+
+  // 5. Idempotency of ReplayScheduler.stop() and CustomBgmController.stop()
+  const env2 = createFakeWebAudioHost();
+  const p2 = new CloudMusicPlayer(env2.host, { sampleDir: SAMPLE_DIR, isMusicEnabled: () => true });
+  await p2.preload();
+  const ctrl2 = new CustomBgmController(p2);
+  ctrl2.stop();
+  ctrl2.stop();
+  assert.equal(env2.stopAllCount, 0, "stopping an already-stopped CustomBgmController must not invoke stopAll");
+  ctrl2.sync({ active: true, record: sampleRecord(8) });
+  ctrl2.stop();
+  const stopsAfterFirst = env2.stopAllCount;
+  assert.ok(stopsAfterFirst > 0);
+  ctrl2.stop();
+  ctrl2.sync({ active: false, paused: false, record: sampleRecord(8) });
+  assert.equal(env2.stopAllCount, stopsAfterFirst, "repeated stop() / inactive sync must not invoke stopAll again");
+
+  disposeSide4();
 });

@@ -98,3 +98,19 @@
   - `subpkg_side4`：`356,068 B` → **`240,980 B`**（`-115,088 B`）
 - **新增存档键（仅 2 个）**：`cloudSongEnabled`（默认 `false`）、`customBgm`（`{ enabled, levelId, savedAt, notes }`，`≤ 2 KB`）。
 - **验证**：`npm test`（608/608）、`npm run typecheck`、`npm run build`、`npm run size` 全过。
+
+---
+
+# M3.5b 云之歌真机修正进度记录（基于 `origin/main` `be9ef56`）
+
+## 块 46：云之歌音符不受开关控制 & 修复真机无音符 bug（已完成）
+- **定位并修复的三条原因**：
+  1. **直接触发真机现象的主因（每帧误杀共用 player）**：设为 BGM 并播过一次后，`sharedCustomBgm` 已创建且与云之歌共用 `sharedPlayer`。重进云之歌后，`index.ts` 的 `frame()` 每帧调用 `syncCustomBgm({ active: false, paused: false, record })`，无论 BGM 开关开或关，都会无条件调用 `CustomBgmController.stop()` → `ReplayScheduler.stop()` → `sharedPlayer.stopAll()`，每 16 ms 掐死云之歌刚排程的音符、垫底与成曲重播。
+     - **修法**：在 `ReplayScheduler.stop()` 加守卫（仅 `playing || paused` 时才调 `player.stopAll()`），并使 `CustomBgmController.stop()` 严格幂等。
+  2. **规则主因（音符受 `cloudSongEnabled` 门控）**：去掉 `side4/index.ts` 的 `musicEnabledFn` 与 `musicBoxPlay.ts` 的 `isMusicEnabled()` 门控；云之歌三关所有音符、垫底、余音与成曲重播不再读 `cloudSongEnabled` / BGM / 音效开关，`replaceLandingJump` 始终替换（`TODO(verify)`）。
+  3. **次要原因（共用 player 残留 `-12 dB`）**：在 `side4/index.ts` `attach()` 与 `createMusicBoxPlayMod()` 初始化时显式停掉 `sharedCustomBgm`、清 `customBgmGate` 并重置 `player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB)`、余音与垫底。
+- **测试**：
+  - 新增 `tests/customBgm.test.ts` 块 46 真机回归测试（模拟 403 → 设为 BGM → 关/开 BGM → 进主线退出 → 重进 401/402/403，校验主音量恢复 `MUSIC_BOX_LIVE_MASTER_DB`、下一帧 `syncCustomBgm` 不掐死云之歌实时音符也不打断成曲重播、旧 `cloudSongEnabled=false` 与全关状态正常发声、`stop()` 幂等）。
+  - 按授权改写 `tests/musicEngine.test.ts` 中「音乐关时云之歌静音且保留 jump」断言。
+- **验证**：`npm test`（609/609）、`npm run typecheck`、`npm run build`、`npm run size` 全过。
+  - 主包：`2,668,930 B`（`minigame/game.js`: `659,217 B`，块 46 主包新增 **`+0 B`**，累计 `7,687 B / 8,192 B`）；`subpkg_side4` 仅更新分包。

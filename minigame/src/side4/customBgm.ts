@@ -270,6 +270,8 @@ export class CustomBgmController {
     this.pausedState = false;
     this.waitingPreload = false;
     this.fallbackRecorded = false;
-    this.scheduler.stop();
+    if (this.scheduler.playing || this.scheduler.paused) {
+      this.scheduler.stop();
+    }
   }
 }

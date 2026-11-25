@@ -84,15 +84,15 @@ let sharedPlayer: CloudMusicPlayer | null = null;
 let sharedHost: MusicHost | null = null;
 let sharedCustomBgm: CustomBgmController | null = null;
 let customBgmGate = false;
-let musicEnabledFn: () => boolean = () => true;
 
 function getPlayer(host?: MusicHost): { player: CloudMusicPlayer; host: MusicHost } {
   const activeHost = host ?? sharedHost ?? createWxMusicHost();
   sharedHost = activeHost;
   if (!sharedPlayer) {
+    // M3.5b Chunk 46: Cloud Song notes are gameplay itself and never gated by cloudSongEnabled / BGM / SFX switches.
     sharedPlayer = new CloudMusicPlayer(activeHost, {
       sampleDir: SAMPLE_DIR,
-      isMusicEnabled: () => customBgmGate || musicEnabledFn(),
+      isMusicEnabled: () => true,
     });
     void sharedPlayer.preload();
   }
@@ -141,14 +141,15 @@ export function attach(
   context?: SideAttachContext,
   host?: MusicHost,
 ) {
+  // M3.5b Chunk 46: stop custom BGM, clear gate, and restore music box live master/effects on the shared player.
   customBgmGate = false;
   sharedCustomBgm?.stop();
-  musicEnabledFn = context?.isMusicEnabled ?? (() => true);
   const { player, host: activeHost } = getPlayer(host);
+  player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
   player.setDelayEffect({ enabled: false });
   player.setDronePad(false);
   world.sideMod = createMusicBoxPlayMod(
-    world, level, player, () => musicEnabledFn(), Boolean(context?.showDevTools), activeHost,
+    world, level, player, () => true, Boolean(context?.showDevTools), activeHost,
     { hasCustomBgm: context?.hasCustomBgm, onSaveCustomBgm: context?.onSaveCustomBgm },
   );
 }

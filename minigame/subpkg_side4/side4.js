@@ -1132,6 +1132,7 @@ var ReplayScheduler = class {
     this.padCursor = this.padEvents.length;
   }
   stop() {
+    if (!this.playing && !this.paused) return;
     this.player.stopAll();
     this.playing = false;
     this.paused = false;
@@ -2069,7 +2070,9 @@ var CustomBgmController = class {
     this.pausedState = false;
     this.waitingPreload = false;
     this.fallbackRecorded = false;
-    this.scheduler.stop();
+    if (this.scheduler.playing || this.scheduler.paused) {
+      this.scheduler.stop();
+    }
   }
 };
 
@@ -2827,7 +2830,7 @@ var sessionSettings = createDefaultMusicBoxSettings();
 function resetMusicBoxSessionSettings() {
   Object.assign(sessionSettings, createDefaultMusicBoxSettings());
 }
-function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTools = false, _host, bgmHooks) {
+function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevTools = false, _host, bgmHooks) {
   var _a, _b, _c;
   const meta = (_a = level.side4) != null ? _a : {};
   const fallbackBounds = extractLevelVerticalBounds(level.rows);
@@ -2875,14 +2878,14 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
   };
   const applyDelay = () => {
     player.setDelayEffect({
-      enabled: settings.echoEnabled && isMusicEnabled(),
+      enabled: settings.echoEnabled,
       delaySec: MUSIC_BOX_DELAY_SEC,
       feedback: MUSIC_BOX_DELAY_FEEDBACK,
       wetDb: MUSIC_BOX_DELAY_WET_DB
     });
   };
   const applyDrone = () => {
-    player.setDronePad(settings.droneEnabled && isMusicEnabled(), MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_DRONE_DB);
+    player.setDronePad(settings.droneEnabled, MUSIC_BOX_DRONE_MIDIS, MUSIC_BOX_DRONE_DB);
   };
   const pushRecordedNote = (entry) => {
     recordedNotes.push(entry);
@@ -2890,6 +2893,7 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
     if (recentNotes.length > RECENT_NOTES_MAX) recentNotes.shift();
     stats.totalNotes++;
   };
+  player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
   applyDelay();
   applyDrone();
   applyBgm();
@@ -2966,17 +2970,16 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
       });
       const repeat = resolveMusicBoxRepeat(baseMidi, sameCloudStreak, cap);
       const heightUnits = Math.max(0, Math.round(startY - obj.y));
-      const enabled = isMusicEnabled();
       const now = player.currentTime;
       const wasAnchored = snapAnchorSec !== null;
       if (snapAnchorSec === null) snapAnchorSec = now;
       const onBeat = player.mode === "webaudio" && wasAnchored && isMusicBoxOnBeat(now, snapAnchorSec);
       if (onBeat) stats.onBeatCount++;
       const snap = player.mode === "webaudio" ? computeMusicBoxSnap(now, snapAnchorSec, settings.snapMode) : { whenSec: now, delaySec: 0, gridSec: 0 };
-      if (enabled) replaceLandingJump(w.sounds, true);
+      replaceLandingJump(w.sounds, true);
       if (obj.y < highestLandedY - 1) {
         highestLandedY = obj.y;
-        if (player.mode === "webaudio" && enabled) {
+        if (player.mode === "webaudio") {
           player.playNote({
             midi: MUSIC_BOX_LAYER_ROOT_MIDI,
             db: MUSIC_BOX_LAYER_ROOT_DB,
@@ -3003,7 +3006,7 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
             whenSec: player.mode === "webaudio" ? noteWhen : void 0,
             reverb: useLongReverb
           });
-          if (i === 0 && onBeat && enabled) {
+          if (i === 0 && onBeat) {
             player.playNote({
               midi: resolvePentatonicThird(midi, cap),
               db: repeat.dbDelta + MUSIC_BOX_THIRD_DB,
@@ -3037,7 +3040,7 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
           fadeOutSec: onBeat ? MUSIC_BOX_VANISH_ONBEAT_FADE_SEC : MUSIC_BOX_VANISH_FADE_SEC,
           reverb: useLongReverb
         });
-        if (onBeat && enabled) {
+        if (onBeat) {
           player.playNote({
             midi: resolvePentatonicThird(repeat.midi, cap),
             db: MUSIC_BOX_VANISH_DB + repeat.dbDelta + MUSIC_BOX_THIRD_DB,
@@ -3047,7 +3050,7 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
             reverb: useLongReverb
           });
         }
-        if (enabled) player.playClick(snap.whenSec);
+        player.playClick(snap.whenSec);
         const desc2 = describeMusicBoxPitch(repeat.midi);
         pushRecordedNote({
           midi: repeat.midi,
@@ -3069,7 +3072,7 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
         whenSec: player.mode === "webaudio" ? snap.whenSec : void 0,
         reverb: useLongReverb || onBeat
       });
-      if (onBeat && enabled) {
+      if (onBeat) {
         player.playNote({
           midi: resolvePentatonicThird(repeat.midi, cap),
           db: repeat.dbDelta + MUSIC_BOX_THIRD_DB,
@@ -3172,21 +3175,15 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
         ivBassMode: settings.ivBassMode,
         octaveCap: settings.pitchMode === "M" ? settings.octaveCap : "C6"
       });
-      if (isMusicEnabled()) {
-        scheduler.start(builtSong.notes, builtSong.totalSec, {
-          fadeInSec: builtSong.fadeInSec,
-          bassEvents: builtSong.bassEvents,
-          padEvents: builtSong.padEvents,
-          onDrop: (reason) => recordPlayDrop(songDrops, reason)
-        });
-      }
+      scheduler.start(builtSong.notes, builtSong.totalSec, {
+        fadeInSec: builtSong.fadeInSec,
+        bassEvents: builtSong.bassEvents,
+        padEvents: builtSong.padEvents,
+        onDrop: (reason) => recordPlayDrop(songDrops, reason)
+      });
     },
     stepClear(elapsedMs) {
       clearUi.step(elapsedMs);
-      if (!isMusicEnabled()) {
-        if (scheduler.playing || scheduler.paused) scheduler.stop();
-        return;
-      }
       scheduler.step(elapsedMs);
     },
     drawClear(ctx, art) {
@@ -3197,7 +3194,7 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
         art,
         builtSong,
         scheduler,
-        isMusicEnabled(),
+        true,
         Boolean((_a2 = bgmHooks == null ? void 0 : bgmHooks.hasCustomBgm) == null ? void 0 : _a2.call(bgmHooks))
       );
     },
@@ -3205,13 +3202,13 @@ function createMusicBoxPlayMod(world, level, player, isMusicEnabled, showDevTool
       if (!builtSong) return false;
       return clearUi.touch(x, y, builtSong, scheduler, {
         restartSong: () => {
-          if (isMusicEnabled()) scheduler.restart();
+          scheduler.restart();
         },
         pauseSong: () => {
           scheduler.pause();
         },
         resumeSong: () => {
-          if (isMusicEnabled()) scheduler.resume();
+          scheduler.resume();
         },
         hasCustomBgm: () => {
           var _a2;
@@ -3285,7 +3282,6 @@ var sharedPlayer = null;
 var sharedHost = null;
 var sharedCustomBgm = null;
 var customBgmGate = false;
-var musicEnabledFn = () => true;
 function getPlayer(host) {
   var _a;
   const activeHost = (_a = host != null ? host : sharedHost) != null ? _a : createWxMusicHost();
@@ -3293,7 +3289,7 @@ function getPlayer(host) {
   if (!sharedPlayer) {
     sharedPlayer = new CloudMusicPlayer(activeHost, {
       sampleDir: SAMPLE_DIR,
-      isMusicEnabled: () => customBgmGate || musicEnabledFn()
+      isMusicEnabled: () => true
     });
     void sharedPlayer.preload();
   }
@@ -3329,18 +3325,17 @@ function bossClass(_level) {
   return null;
 }
 function attach(world, level, context, host) {
-  var _a;
   customBgmGate = false;
   sharedCustomBgm == null ? void 0 : sharedCustomBgm.stop();
-  musicEnabledFn = (_a = context == null ? void 0 : context.isMusicEnabled) != null ? _a : (() => true);
   const { player, host: activeHost } = getPlayer(host);
+  player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
   player.setDelayEffect({ enabled: false });
   player.setDronePad(false);
   world.sideMod = createMusicBoxPlayMod(
     world,
     level,
     player,
-    () => musicEnabledFn(),
+    () => true,
     Boolean(context == null ? void 0 : context.showDevTools),
     activeHost,
     { hasCustomBgm: context == null ? void 0 : context.hasCustomBgm, onSaveCustomBgm: context == null ? void 0 : context.onSaveCustomBgm }
