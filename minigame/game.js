@@ -3969,6 +3969,33 @@
     }
   }
 
+  // minigame/src/platform/tutorial.ts
+  var cache = null;
+  var pending = null;
+  function ensureTutorialModule() {
+    if (cache) return Promise.resolve(cache);
+    return pending || (pending = new Promise((done) => {
+      try {
+        const p = "./subpkg_tutorial/game.js";
+        loadObservedSubpackage({
+          name: "tutorial",
+          fail: () => done(null),
+          success: () => {
+            try {
+              const m = typeof __require === "function" ? __require(p) : null;
+              cache = m && typeof m.version === "number" ? m : null;
+            } catch {
+              cache = null;
+            }
+            done(cache);
+          }
+        });
+      } catch {
+        done(null);
+      }
+    }).then((m) => m || (pending = null)));
+  }
+
   // minigame/src/platform/devTools.ts
   function showsDevTools(envVersion, devKeyboard2) {
     return envVersion === "develop" || envVersion === "trial" || devKeyboard2;
@@ -6902,9 +6929,9 @@
         this.touchTone(tone);
         return Promise.resolve();
       }
-      let pending = this.toneLoads.get(tone);
-      if (pending) return pending;
-      pending = image(`assets/bg_${tone}_sky.jpg`, timeout).then((img) => {
+      let pending2 = this.toneLoads.get(tone);
+      if (pending2) return pending2;
+      pending2 = image(`assets/bg_${tone}_sky.jpg`, timeout).then((img) => {
         this.backgrounds.set(tone, img);
         this.touchTone(tone);
         while (this.toneOrder.length > MAX_TONE_BACKGROUNDS) {
@@ -6916,8 +6943,8 @@
         this.toneLoads.delete(tone);
         throw error;
       });
-      this.toneLoads.set(tone, pending);
-      return pending;
+      this.toneLoads.set(tone, pending2);
+      return pending2;
     }
     releaseUnusedTones(keep) {
       for (const tone of [...this.toneOrder]) {
@@ -6931,9 +6958,9 @@
       return [...this.backgrounds.keys()];
     }
     clearTintCaches() {
-      for (const cache of [this.highlights, this.grays, this.colors]) {
-        for (const canvas2 of cache.values()) disposeCanvas(canvas2);
-        cache.clear();
+      for (const cache2 of [this.highlights, this.grays, this.colors]) {
+        for (const canvas2 of cache2.values()) disposeCanvas(canvas2);
+        cache2.clear();
       }
     }
     tintCacheSizes() {
@@ -6976,9 +7003,9 @@
     }
     loadSingleBoss(id) {
       if (this.bossAtlases.has(id)) return Promise.resolve();
-      let pending = this.bossAtlasLoads.get(id);
-      if (pending) return pending;
-      pending = Promise.resolve().then(() => {
+      let pending2 = this.bossAtlasLoads.get(id);
+      if (pending2) return pending2;
+      pending2 = Promise.resolve().then(() => {
         const fs = platform.getFileSystemManager();
         const atlas = JSON.parse(fs.readFileSync(`${BOSS_PACKAGE}/atlas_boss_${id}.json`, "utf8"));
         return this.loadAtlas(BOSS_PACKAGE, atlas);
@@ -6989,8 +7016,8 @@
         this.bossAtlasLoads.delete(id);
         throw error;
       });
-      this.bossAtlasLoads.set(id, pending);
-      return pending;
+      this.bossAtlasLoads.set(id, pending2);
+      return pending2;
     }
     /** Decodes only the requested Boss atlas plus the resident shared atlas (M2.13 §3.2). */
     async loadBoss(id) {
@@ -7525,15 +7552,15 @@
   };
   var gradients = /* @__PURE__ */ new WeakMap();
   function cachedGradient(ctx2, key, build) {
-    let cache = gradients.get(ctx2);
-    if (!cache) {
-      cache = /* @__PURE__ */ new Map();
-      gradients.set(ctx2, cache);
+    let cache2 = gradients.get(ctx2);
+    if (!cache2) {
+      cache2 = /* @__PURE__ */ new Map();
+      gradients.set(ctx2, cache2);
     }
-    let gradient = cache.get(key);
+    let gradient = cache2.get(key);
     if (!gradient) {
       gradient = build();
-      cache.set(key, gradient);
+      cache2.set(key, gradient);
     }
     return gradient;
   }
@@ -9377,6 +9404,8 @@
   var PAUSE_DIFFICULTY = { x: CENTER4, y: 620, w: 396 };
   var TITLE_AUTO_JUMP = { x: CENTER4, y: 640, w: 396 };
   var TITLE_SENSITIVITY_Y = 724;
+  var TUTORIAL_RESET_NOTICE = "\u4E0B\u6B21\u8FDB\u5165 1-1 \u65F6\u91CD\u65B0\u63D0\u793A";
+  var controlResetTutorialBox = (scheme) => ({ x: CENTER4, y: scheme === "drag" ? 798 : 724, w: 396 });
   var SENSITIVITY_OPTIONS = [
     { action: "low", label: "\u4F4E", x: CENTER4 - 32 },
     { action: "mid", label: "\u4E2D", x: CENTER4 + 65 },
@@ -9467,6 +9496,7 @@
         if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
         const sensitivity = scheme === "drag" ? sensitivityAt(x, y, TITLE_SENSITIVITY_Y) : void 0;
         if (sensitivity) return sensitivity;
+        if (inButton(x, y, controlResetTutorialBox(scheme), 64)) return "resetTutorial";
         const option = (_a6 = CONTROL_OPTIONS.find((button2) => inButton(x, y, button2))) == null ? void 0 : _a6.action;
         if (option) return option;
         const panel = controlPanelBox(scheme);
@@ -9592,12 +9622,12 @@
     selectedMark(ctx2, box.x + (difficulty2 === "easy" ? -18 : 80), box.y, 54);
   }
   function controlPanelBox(scheme) {
-    return { x: 114, y: 288, w: 540, h: scheme === "drag" ? 496 : 448 };
+    return { x: 114, y: 288, w: 540, h: scheme === "drag" ? 590 : 516 };
   }
-  function drawControlPanel(ctx2, art2, scheme, autoDoubleJump, sensitivity) {
+  function drawControlPanel(ctx2, art2, scheme, autoDoubleJump, sensitivity, tutorialResetNotice = false) {
     const box = controlPanelBox(scheme);
     art2.panel(ctx2, box.x, box.y, box.w, box.h, "ui_pause_panel");
-    text(ctx2, "\u70B9\u9762\u677F\u5916\u5173\u95ED", CENTER4, box.y + box.h + 34, 24, "#ffffff");
+    text(ctx2, "\u70B9\u9762\u677F\u5916\u5173\u95ED", CENTER4, box.y + box.h + 30, 24, "#ffffff");
     art2.sprite(ctx2, "txt_controls", CENTER4, 345);
     for (const button2 of CONTROL_OPTIONS) {
       const frame2 = button2.action === scheme ? "ui_btn_primary" : "ui_btn_secondary";
@@ -9606,6 +9636,10 @@
     }
     drawToggleRow(ctx2, art2, TITLE_AUTO_JUMP, "\u4E0A\u63A8\u81EA\u52A8\u4E8C\u6BB5\u8DF3", autoDoubleJump);
     if (scheme === "drag") drawSensitivitySetting(ctx2, art2, TITLE_SENSITIVITY_Y, sensitivity);
+    const r = controlResetTutorialBox(scheme);
+    art2.panel(ctx2, 186, r.y - 32, 396, 64, "ui_btn_secondary");
+    text(ctx2, "\u91CD\u770B\u65B0\u624B\u63D0\u793A", CENTER4, r.y, 28);
+    if (tutorialResetNotice) text(ctx2, TUTORIAL_RESET_NOTICE, CENTER4, r.y + 52, 22, "#2f6b4f");
   }
   function drawMenu(ctx2, art2, scene2, titleTime2, clear, scheme, autoDoubleJump, difficulty2 = "normal", sensitivity = DEFAULT_DRAG_SENSITIVITY, endless = false, view = DEFAULT_FX_VIEW, entrance = ENTRANCE.done, character, pauseBgm) {
     var _a6, _b6, _c, _d;
@@ -10519,6 +10553,8 @@
   var playedThisSession = false;
   var visible = true;
   var controlPanel = false;
+  var tutNotice = false;
+  var tut = null;
   var soundPanel = false;
   var soundNoticeMs = 0;
   var endlessEntryOpen = false;
@@ -10627,6 +10663,27 @@
     screen = fitCanvas();
     controls.reset();
   });
+  var enterTut = () => {
+    const w = world;
+    if (!w) return;
+    const c = {
+      mode: w.endless ? "endless" : sideLevel ? `side${sideLevel.chapter}` : level.kind === "boss" ? "boss" : "mainline",
+      levelId: w.endless ? 0 : sideLevel ? sideLevel.id : level.id,
+      controlScheme: controls.scheme,
+      autoDoubleJump: controls.autoDoubleJump,
+      economyOpen: !sideLevel || sideLevel.chapter !== 4,
+      hasClearedMainline: LEVELS.some((e) => progress[e.id].cleared),
+      onPlayCue: () => audio.play("ui_tap", 0, 0.35)
+    };
+    if (tut) tut.onEnterStage(c);
+    else void ensureTutorialModule().then((m) => {
+      tut = m;
+      if (m && scene === "playing" && world === w) m.onEnterStage(c);
+    });
+  };
+  var leaveTut = () => {
+    if (tut) tut.onLeaveStage();
+  };
   function endlessHudFor(stage) {
     var _a6, _b6, _c;
     return layoutEndlessHud((_c = (_b6 = (_a6 = stage == null ? void 0 : stage.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0, screen.pause, screen.capsuleBounds);
@@ -10733,6 +10790,7 @@
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
+    enterTut();
     if (visible) audio.play("jump");
   }
   function endlessOpen() {
@@ -10799,6 +10857,7 @@
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;
+      enterTut();
       if (visible && !((_g = (_f = world.sideMod) == null ? void 0 : _f.isFrozen) == null ? void 0 : _g.call(_f))) audio.play("jump");
     } catch (error) {
       if (token !== loadToken) return;
@@ -10862,6 +10921,7 @@
     scene = endless ? "endlessResult" : world.result;
     if (scene === "clear" && !victory) (_e = (_d = world.sideMod) == null ? void 0 : _d.onClear) == null ? void 0 : _e.call(_d, world);
     powerHint = null;
+    leaveTut();
     controls.reset();
     accumulator = 0;
   }
@@ -10916,6 +10976,7 @@
     scene = "playing";
     previousTime = void 0;
     accumulator = 0;
+    enterTut();
     if (visible) audio.play("jump");
   }
   function clearMenu() {
@@ -10966,6 +11027,7 @@
     sideHub = false;
     sideNotice = null;
     (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
+    leaveTut();
     world = null;
     levelSession = null;
   }
@@ -11011,10 +11073,19 @@
       return;
     }
     if (action === "controls" || action === "closeControls") {
-      soundPanel = false;
+      soundPanel = tutNotice = false;
       controlPanel = action === "controls";
       audio.play(controlPanel ? "ui_tap" : "ui_back");
       return;
+    }
+    if (action === "resetTutorial") {
+      try {
+        platform.setStorageSync("tutorialSeen", {});
+      } catch {
+      }
+      if (tut) tut.resetSeen();
+      tutNotice = true;
+      return void audio.play("ui_tap");
     }
     if (action === "drag" || action === "wheel" || action === "toggleControls") {
       const scheme = action === "toggleControls" ? controls.scheme === "drag" ? "wheel" : "drag" : action;
@@ -11097,6 +11168,7 @@
       art.releaseAllSides();
       titleTime = 0;
       (_d = (_c = world == null ? void 0 : world.sideMod) == null ? void 0 : _c.onAudioStop) == null ? void 0 : _d.call(_c);
+      leaveTut();
       world = null;
       levelSession = null;
       sideLevel = null;
@@ -11399,9 +11471,12 @@
         choose(action);
         return;
       }
-      if (active === "playing" && world && world.sideMod && world.sideMod.touchPlay && world.sideMod.touchPlay(x / screen.scale, y / screen.scale)) {
-        audio.play("ui_tap");
-        return;
+      if (active === "playing" && world) {
+        const dx = x / screen.scale, dy = y / screen.scale;
+        if (tut && tut.handleTap(dx, dy) || world.sideMod && world.sideMod.touchPlay && world.sideMod.touchPlay(dx, dy)) {
+          audio.play("ui_tap");
+          return;
+        }
       }
       const insideWheel = x >= 0 && x <= screen.width && y >= screen.height && y < screen.height + JOYSTICK.area;
       if (active === "playing" && world && (controls.scheme === "drag" || insideWheel)) {
@@ -11595,6 +11670,7 @@
       ),
       { x: -x / scale, width: windowWidth / scale }
     );
+    if (stage && overlays.banner && tut) tut.draw(context, art, stage);
     if (active === "loading" || active === "error") drawLoading(
       context,
       art,
@@ -11691,7 +11767,7 @@
       if (controlPanel) {
         context.fillStyle = "rgba(23,28,68,0.38)";
         context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-        drawControlPanel(context, art, controls.scheme, controls.autoDoubleJump, controls.dragSensitivity);
+        drawControlPanel(context, art, controls.scheme, controls.autoDoubleJump, controls.dragSensitivity, tutNotice);
       }
       if (soundPanel) {
         context.fillStyle = "rgba(23,28,68,0.38)";
@@ -11713,6 +11789,7 @@
       if (cue) audio.play(cue, powerHint.character, POWER_HINT.exitVolume);
       if (world.player.invincible <= 0) powerHint = null;
     }
+    if (scene === "playing" && world && !victory && tut) tut.advance(elapsed, isWorldFrozen(world));
     if (victory && world) advanceVictory(victory, elapsed, world);
     if (scene === "title") titleTime += elapsed;
     if (soundNoticeMs > 0) soundNoticeMs = Math.max(0, soundNoticeMs - elapsed);
@@ -11739,6 +11816,7 @@
         }
         const power = powerHintEvent(world);
         if (power) powerHint = refreshPowerHint(powerHint, power);
+        if (tut) tut.onWorldTick(world, controls.scheme, controls.autoDoubleJump);
         for (const sound of world.sounds) {
           if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
             resultFx.friendPending = true;
@@ -11809,6 +11887,9 @@
     void art.load().then(() => {
       scene = "title";
       void preloadStoryPackage();
+      void ensureTutorialModule().then((m) => {
+        tut = m;
+      });
       if (visible) audio.startMusic();
     }).catch((error) => {
       scene = "error";

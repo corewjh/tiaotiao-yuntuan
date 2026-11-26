@@ -39,7 +39,7 @@ export interface ClearMenu {
 }
 export type Action = "start" | "retry" | "title" | "music" | "pause" | "resume" | "skipSettlement"
   | "controls" | "closeControls" | "toggleControls" | "toggleAutoJump" | "toggleDifficulty"
-  | "storyList" | ControlScheme | DragSensitivity | ClearContinuation | SoundAction;
+  | "resetTutorial" | "storyList" | ControlScheme | DragSensitivity | ClearContinuation | SoundAction;
 export interface Bubble { x: number; y: number; size: number }
 export const MUSIC_BUBBLE: Bubble = { x: 702, y: 66, size: 84 };
 export const CONTROL_BUBBLE: Bubble = { ...MUSIC_BUBBLE, x: 598 };
@@ -68,6 +68,8 @@ const PAUSE_AUTO_JUMP: ButtonBox = { x: CENTER, y: 534, w: 396 };
 const PAUSE_DIFFICULTY: ButtonBox = { x: CENTER, y: 620, w: 396 };
 const TITLE_AUTO_JUMP: ButtonBox = { x: CENTER, y: 640, w: 396 };
 const TITLE_SENSITIVITY_Y = 724;
+export const TUTORIAL_RESET_NOTICE = "下次进入 1-1 时重新提示";
+export const controlResetTutorialBox = (scheme: ControlScheme): ButtonBox => ({ x: CENTER, y: scheme === "drag" ? 798 : 724, w: 396 });
 const SENSITIVITY_OPTIONS = [
   { action: "low", label: "低", x: CENTER - 32 },
   { action: "mid", label: "中", x: CENTER + 65 },
@@ -172,6 +174,7 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
       if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
       const sensitivity = scheme === "drag" ? sensitivityAt(x, y, TITLE_SENSITIVITY_Y) : undefined;
       if (sensitivity) return sensitivity;
+      if (inButton(x, y, controlResetTutorialBox(scheme), 64)) return "resetTutorial";
       // M2.8f G12: blank taps inside the panel are swallowed; only taps outside it close (like the sound panel).
       const option = CONTROL_OPTIONS.find(button => inButton(x, y, button))?.action;
       if (option) return option;
@@ -308,13 +311,13 @@ export function drawDifficultySetting(ctx: CanvasRenderingContext2D, art: Artwor
 }
 
 function controlPanelBox(scheme: ControlScheme) {
-  return { x: 114, y: 288, w: 540, h: scheme === "drag" ? 496 : 448 };
+  return { x: 114, y: 288, w: 540, h: scheme === "drag" ? 590 : 516 };
 }
 export function drawControlPanel(ctx: CanvasRenderingContext2D, art: Artwork, scheme: ControlScheme,
-                                 autoDoubleJump: boolean, sensitivity: DragSensitivity) {
+                                 autoDoubleJump: boolean, sensitivity: DragSensitivity, tutorialResetNotice = false) {
   const box = controlPanelBox(scheme);
   art.panel(ctx, box.x, box.y, box.w, box.h, "ui_pause_panel");
-  text(ctx, "点面板外关闭", CENTER, box.y + box.h + 34, 24, "#ffffff"); // M2.8f G25
+  text(ctx, "点面板外关闭", CENTER, box.y + box.h + 30, 24, "#ffffff"); // M2.8f G25
   art.sprite(ctx, "txt_controls", CENTER, 345);
   for (const button of CONTROL_OPTIONS) {
     const frame = button.action === scheme ? "ui_btn_primary" : "ui_btn_secondary";
@@ -323,6 +326,10 @@ export function drawControlPanel(ctx: CanvasRenderingContext2D, art: Artwork, sc
   }
   drawToggleRow(ctx, art, TITLE_AUTO_JUMP, "上推自动二段跳", autoDoubleJump);
   if (scheme === "drag") drawSensitivitySetting(ctx, art, TITLE_SENSITIVITY_Y, sensitivity);
+  const r = controlResetTutorialBox(scheme);
+  art.panel(ctx, 186, r.y - 32, 396, 64, "ui_btn_secondary");
+  text(ctx, "重看新手提示", CENTER, r.y, 28);
+  if (tutorialResetNotice) text(ctx, TUTORIAL_RESET_NOTICE, CENTER, r.y + 52, 22, "#2f6b4f");
 }
 
 export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Scene, titleTime: number,
