@@ -1,22 +1,29 @@
-// M3.6 Chunk 60: Summit musical-staff-line zoom-out transition for Cloud Song (lives exclusively in subpkg_side4).
-// Zooms out to show the full climbed path, connects stepped clouds with a glowing musical staff line,
-// plays each lit cloud's note at the active mood's tempo (speeding up proportionally above 32 notes so total <= 4 s),
-// finishes with the mood's 4-note intro motif, hides HUD, ignores music/BGM switches, and skips cleanly on tap.
+// M3.6 Chunk 60 + M3.6f Chunk 71: Summit musical-staff-line zoom-out transition for Cloud Song (lives exclusively in subpkg_side4).
+// Zooms out (0.30 s) to show the full climbed path, connects the clouds corresponding to collected PhraseCard notes
+// in captured card order — each card at its own mood's eighth-note tempo & register, with a 1-beat silent gap
+// (no pad) between adjacent cards of different moods — finishes with the last card mood's 4-note intro motif,
+// falls back to the last 16 recorded notes at active mood tempo when zero cards were collected, hides HUD,
+// always displays semi-transparent "点击跳过" at the bottom clear of staff lines, and immediately stops audio on skip.
 // All numeric constants are design proposals: TODO(verify).
 import { OBJECT, VIEW } from "../core/constants.ts";
 import type { Settlement, World } from "../core/types.ts";
-import { ACCENT_DB, MUSIC_BOX_LIVE_MASTER_DB } from "../music/index.ts";
-import type { CloudMusicPlayer, LevelMusicProfile, MusicBoxCloudKind } from "../music/index.ts";
+import {
+  ACCENT_DB, midiForDegreeInMood, MOOD_MUSIC_PROFILE, museColorForMidi, MUSIC_BOX_LIVE_MASTER_DB,
+} from "../music/index.ts";
+import type {
+  CloudMusicPlayer, CloudSongMoodId, LevelMusicProfile, MusicBoxCloudKind,
+  MusicBoxRecordedNote, PhraseCard,
+} from "../music/index.ts";
 
 const DESIGN_WIDTH = 768;
 const DESIGN_HEIGHT = 1024;
 
-/** Transition timing bounds & speed-up threshold (strictly 2-4 s total). TODO(verify) */
-export const SUMMIT_MIN_DURATION_SEC = 2.05;
-export const SUMMIT_MAX_DURATION_SEC = 3.95;
+/** M3.6f Chunk 71: Transition timing & display constants (no duration compression / >32 speedup). TODO(verify) */
 export const SUMMIT_ZOOM_IN_SEC = 0.30;
 export const SUMMIT_INTRO_TAIL_SEC = 0.30;
-export const SUMMIT_SPEEDUP_THRESHOLD = 32;
+export const SUMMIT_FALLBACK_MAX_NOTES = 16;
+export const SUMMIT_SKIP_HINT_TEXT = "点击跳过";
+export const SUMMIT_SKIP_HINT_Y = DESIGN_HEIGHT - 44; // 980 px, well below bottom staff line (780 px)
 
 export interface SummitCloudNode {
   readonly x: number;
@@ -26,11 +33,29 @@ export interface SummitCloudNode {
   readonly cloudKind: MusicBoxCloudKind;
 }
 
+export interface SummitScheduledNode extends SummitCloudNode {
+  readonly timeSec: number;
+  readonly moodId: CloudSongMoodId;
+  readonly cardIndex: number;
+}
+
 export interface SummitTransitionTiming {
   readonly nodeCount: number;
   readonly zoomInSec: number;
   readonly stepSec: number;
   readonly notesDurationSec: number;
+  readonly introStartSec: number;
+  readonly introStepSec: number;
+  readonly introTotalSec: number;
+  readonly totalSec: number;
+}
+
+export interface SummitTransitionSchedule {
+  readonly nodes: readonly SummitScheduledNode[];
+  readonly endingMoodId: CloudSongMoodId;
+  readonly moodGapCount: number;
+  readonly usedFallback: boolean;
+  readonly zoomInSec: number;
   readonly introStartSec: number;
   readonly introStepSec: number;
   readonly introTotalSec: number;
@@ -47,41 +72,129 @@ export interface SummitTransitionSnapshot {
   readonly introPlayedCount: number;
   readonly nodeCount: number;
   readonly stepSec: number;
+  readonly moodGapCount: number;
+  readonly usedFallback: boolean;
+  readonly endingMoodId: CloudSongMoodId | null;
 }
 
 /**
- * Computes deterministic transition timing strictly within [2.05 s, 3.95 s] (2-4 s, TODO(verify)).
- * Uses the active mood's tempo (sixteenthSec / eighthSec) and scales stepSec proportionally
- * whenever nodeCount > 32 so total duration never exceeds 4.0 s.
+ * M3.6f Chunk 71: Computes natural (uncompressed) single-mood transition timing at uniform eighth-note tempo.
+ * No [2.05 s, 3.95 s] clamping and no >32 note speedup. TODO(verify)
  */
 export function computeSummitTransitionTiming(
   nodeCount: number,
   profile: LevelMusicProfile,
 ): SummitTransitionTiming {
   const n = Math.max(0, Math.floor(nodeCount));
-  const introStepSec = profile.eighthSec * 0.55;
+  const stepSec = profile.eighthSec;
+  const introStepSec = profile.eighthSec;
   const introCount = profile.introMotif.length;
   const introTotalSec = Math.max(0, introCount - 1) * introStepSec + SUMMIT_INTRO_TAIL_SEC;
-  const maxNotesWindowSec = Math.max(0.2, SUMMIT_MAX_DURATION_SEC - SUMMIT_ZOOM_IN_SEC - introTotalSec);
-
-  const baseStepSec = profile.sixteenthSec * 0.62;
-  let stepSec = 0;
-  if (n > 0) {
-    const rawStep = n > SUMMIT_SPEEDUP_THRESHOLD
-      ? baseStepSec * (SUMMIT_SPEEDUP_THRESHOLD / n)
-      : baseStepSec;
-    stepSec = Math.min(rawStep, maxNotesWindowSec / n);
-  }
   const notesDurationSec = n * stepSec;
   const introStartSec = SUMMIT_ZOOM_IN_SEC + notesDurationSec;
-  const rawTotalSec = introStartSec + introTotalSec;
-  const totalSec = Math.max(SUMMIT_MIN_DURATION_SEC, Math.min(SUMMIT_MAX_DURATION_SEC, rawTotalSec));
+  const totalSec = introStartSec + introTotalSec;
 
   return {
     nodeCount: n,
     zoomInSec: SUMMIT_ZOOM_IN_SEC,
     stepSec,
     notesDurationSec,
+    introStartSec,
+    introStepSec,
+    introTotalSec,
+    totalSec,
+  };
+}
+
+/**
+ * M3.6f Chunk 71: Builds the complete summit transition note schedule.
+ * - With phrase cards: plays ONLY the notes inside collected cards in captured order; each card uses its own
+ *   mood's eighth-note tempo and registerMidis; inserts 1 beat of silence (no pad) between adjacent cards with
+ *   different moods; ends with the LAST card mood's 4-note intro motif.
+ * - Without phrase cards: falls back to the last 16 recorded notes at activeProfile's eighth-note tempo,
+ *   ending with activeProfile's 4-note intro motif.
+ */
+export function buildSummitTransitionSchedule(
+  cards: readonly PhraseCard[],
+  recordedNotes: readonly MusicBoxRecordedNote[],
+  activeProfile: LevelMusicProfile,
+  startY = 2287,
+  goalY = 0,
+): SummitTransitionSchedule {
+  const nonEmptyCards = cards.filter(c => c.notes.length > 0);
+  const nodes: SummitScheduledNode[] = [];
+  let cursorSec = SUMMIT_ZOOM_IN_SEC;
+  let moodGapCount = 0;
+  let endingProfile: LevelMusicProfile = activeProfile;
+  const usedFallback = nonEmptyCards.length === 0;
+
+  if (!usedFallback) {
+    const totalCount = nonEmptyCards.reduce((sum, c) => sum + c.notes.length, 0);
+    let noteCursor = 0;
+    for (let c = 0; c < nonEmptyCards.length; c++) {
+      const card = nonEmptyCards[c];
+      const cardProfile = MOOD_MUSIC_PROFILE[card.moodId];
+      if (c > 0 && card.moodId !== nonEmptyCards[c - 1].moodId) {
+        // 1 beat of silence in the incoming mood (no pad sound). TODO(verify)
+        cursorSec += cardProfile.beatSec;
+        moodGapCount++;
+      }
+      for (const note of card.notes) {
+        const midi = midiForDegreeInMood(note.degree, cardProfile);
+        const color = museColorForMidi(midi, cardProfile).hex;
+        const frac = totalCount > 1 ? noteCursor / (totalCount - 1) : 0.5;
+        const fallbackY = startY - frac * (startY - goalY);
+        nodes.push({
+          x: note.cloudX ?? VIEW / 2,
+          y: note.cloudY ?? fallbackY,
+          midi,
+          color,
+          cloudKind: note.cloudKind,
+          moodId: card.moodId,
+          timeSec: cursorSec,
+          cardIndex: c,
+        });
+        cursorSec += cardProfile.eighthSec;
+        noteCursor++;
+      }
+    }
+    endingProfile = MOOD_MUSIC_PROFILE[nonEmptyCards[nonEmptyCards.length - 1].moodId];
+  } else {
+    const slice = recordedNotes.length > SUMMIT_FALLBACK_MAX_NOTES
+      ? recordedNotes.slice(recordedNotes.length - SUMMIT_FALLBACK_MAX_NOTES)
+      : recordedNotes;
+    const totalCount = slice.length;
+    for (let i = 0; i < totalCount; i++) {
+      const rec = slice[i];
+      const color = museColorForMidi(rec.midi, activeProfile).hex;
+      const frac = totalCount > 1 ? i / (totalCount - 1) : 0.5;
+      const fallbackY = startY - frac * (startY - goalY);
+      nodes.push({
+        x: rec.cloudX ?? VIEW / 2,
+        y: rec.cloudY ?? fallbackY,
+        midi: rec.midi,
+        color,
+        cloudKind: rec.cloudKind,
+        moodId: activeProfile.moodId,
+        timeSec: cursorSec,
+        cardIndex: -1,
+      });
+      cursorSec += activeProfile.eighthSec;
+    }
+  }
+
+  const introStartSec = cursorSec;
+  const introStepSec = endingProfile.eighthSec;
+  const introCount = endingProfile.introMotif.length;
+  const introTotalSec = Math.max(0, introCount - 1) * introStepSec + SUMMIT_INTRO_TAIL_SEC;
+  const totalSec = introStartSec + introTotalSec;
+
+  return {
+    nodes,
+    endingMoodId: endingProfile.moodId,
+    moodGapCount,
+    usedFallback,
+    zoomInSec: SUMMIT_ZOOM_IN_SEC,
     introStartSec,
     introStepSec,
     introTotalSec,
@@ -112,9 +225,8 @@ export class SummitTransitionController {
   litCount = 0;
   introPlayedCount = 0;
 
-  private nodes: readonly SummitCloudNode[] = [];
-  private profile: LevelMusicProfile | null = null;
-  private timing: SummitTransitionTiming | null = null;
+  private schedule: SummitTransitionSchedule | null = null;
+  private endingProfile: LevelMusicProfile | null = null;
   private startY = 0;
   private goalY = 0;
 
@@ -125,23 +237,22 @@ export class SummitTransitionController {
     this.elapsedSec = 0;
     this.litCount = 0;
     this.introPlayedCount = 0;
-    this.nodes = [];
-    this.profile = null;
-    this.timing = null;
+    this.schedule = null;
+    this.endingProfile = null;
   }
 
   start(
-    nodes: readonly SummitCloudNode[],
-    profile: LevelMusicProfile,
+    cards: readonly PhraseCard[],
+    recordedNotes: readonly MusicBoxRecordedNote[],
+    activeProfile: LevelMusicProfile,
     startY: number,
     goalY: number,
     player: CloudMusicPlayer,
   ) {
-    this.nodes = nodes.slice();
-    this.profile = profile;
     this.startY = startY;
     this.goalY = goalY;
-    this.timing = computeSummitTransitionTiming(this.nodes.length, profile);
+    this.schedule = buildSummitTransitionSchedule(cards, recordedNotes, activeProfile, startY, goalY);
+    this.endingProfile = MOOD_MUSIC_PROFILE[this.schedule.endingMoodId];
     this.active = true;
     this.finished = false;
     this.skipped = false;
@@ -154,16 +265,20 @@ export class SummitTransitionController {
   }
 
   snapshot(): SummitTransitionSnapshot {
+    const sched = this.schedule;
     return {
       active: this.active,
       finished: this.finished,
       skipped: this.skipped,
       elapsedSec: this.elapsedSec,
-      totalSec: this.timing?.totalSec ?? 0,
+      totalSec: sched?.totalSec ?? 0,
       litCount: this.litCount,
       introPlayedCount: this.introPlayedCount,
-      nodeCount: this.nodes.length,
-      stepSec: this.timing?.stepSec ?? 0,
+      nodeCount: sched?.nodes.length ?? 0,
+      stepSec: sched?.introStepSec ?? 0,
+      moodGapCount: sched?.moodGapCount ?? 0,
+      usedFallback: sched?.usedFallback ?? false,
+      endingMoodId: sched?.endingMoodId ?? null,
     };
   }
 
@@ -175,19 +290,19 @@ export class SummitTransitionController {
   }
 
   step(world: World, elapsedMs: number, player: CloudMusicPlayer) {
-    if (!this.active || !this.timing || !this.profile) return;
+    if (!this.active || !this.schedule || !this.endingProfile) return;
     if (world.paused) return;
 
     this.elapsedSec += Math.max(0, elapsedMs) / 1000;
-    const timing = this.timing;
-    const profile = this.profile;
+    const sched = this.schedule;
+    const endingProfile = this.endingProfile;
 
-    // Light up stepped clouds sequentially at mood tempo (independent of music/BGM switches)
+    // Light up scheduled clouds sequentially at each card's own mood tempo (independent of music/BGM switches)
     while (
-      this.litCount < this.nodes.length
-      && this.elapsedSec >= timing.zoomInSec + this.litCount * timing.stepSec - 1e-9
+      this.litCount < sched.nodes.length
+      && this.elapsedSec >= sched.nodes[this.litCount].timeSec - 1e-9
     ) {
-      const node = this.nodes[this.litCount];
+      const node = sched.nodes[this.litCount];
       this.litCount++;
       player.playNote({
         midi: node.midi,
@@ -196,12 +311,12 @@ export class SummitTransitionController {
       });
     }
 
-    // Play the mood's 4-note intro motif after the last cloud lights up
+    // Play the last card mood's 4-note intro motif after the last cloud lights up
     while (
-      this.introPlayedCount < profile.introMotif.length
-      && this.elapsedSec >= timing.introStartSec + this.introPlayedCount * timing.introStepSec - 1e-9
+      this.introPlayedCount < endingProfile.introMotif.length
+      && this.elapsedSec >= sched.introStartSec + this.introPlayedCount * sched.introStepSec - 1e-9
     ) {
-      const midi = profile.introMotif[this.introPlayedCount];
+      const midi = endingProfile.introMotif[this.introPlayedCount];
       const isFirst = this.introPlayedCount === 0;
       this.introPlayedCount++;
       player.playNote({
@@ -211,7 +326,7 @@ export class SummitTransitionController {
       });
     }
 
-    if (this.elapsedSec >= timing.totalSec - 1e-9) {
+    if (this.elapsedSec >= sched.totalSec - 1e-9) {
       this.completeWorld(world);
     }
   }
@@ -224,11 +339,18 @@ export class SummitTransitionController {
   }
 
   draw(ctx: CanvasRenderingContext2D, world: Readonly<World>) {
-    if (!this.active || !this.timing || !this.profile) return;
+    if (!this.active || !this.schedule || !this.endingProfile) return;
 
-    const timing = this.timing;
-    const profile = this.profile;
-    const zoomT = Math.min(1, this.elapsedSec / Math.max(0.05, timing.zoomInSec));
+    const sched = this.schedule;
+    const nodes = sched.nodes;
+    const lit = this.litCount;
+    const displayProfile = this.introPlayedCount > 0
+      ? this.endingProfile
+      : (lit > 0
+        ? MOOD_MUSIC_PROFILE[nodes[lit - 1].moodId]
+        : (nodes.length > 0 ? MOOD_MUSIC_PROFILE[nodes[0].moodId] : this.endingProfile));
+
+    const zoomT = Math.min(1, this.elapsedSec / Math.max(0.05, sched.zoomInSec));
     const ease = 1 - (1 - zoomT) * (1 - zoomT);
 
     // Full-canvas twilight veil so the zoomed-out glowing musical staff line stands out cleanly
@@ -236,7 +358,7 @@ export class SummitTransitionController {
     ctx.fillStyle = `rgba(19, 25, 62, ${(0.78 * ease).toFixed(3)})`;
     ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
 
-    // 5 subtle musical staff lines across the center canvas
+    // 5 subtle musical staff lines across the center canvas (y = 220..780)
     ctx.strokeStyle = `rgba(255, 255, 255, ${(0.16 * ease).toFixed(3)})`;
     ctx.lineWidth = 2;
     for (let i = 0; i < 5; i++) {
@@ -266,21 +388,19 @@ export class SummitTransitionController {
       ctx.fill();
     }
 
-    // Glowing musical staff line connecting lit stepped clouds in exact recording order
-    const lit = this.litCount;
+    // Glowing musical staff line connecting lit stepped clouds in card / fallback playback order
     if (lit >= 2) {
       const introGlow = this.introPlayedCount > 0 ? 1 : 0;
-      // Outer soft glow beam
       ctx.save();
-      ctx.strokeStyle = introGlow ? "#ffe48f" : profile.moodColor;
+      ctx.strokeStyle = introGlow ? "#ffe48f" : displayProfile.moodColor;
       ctx.globalAlpha = introGlow ? 0.58 : 0.42;
       ctx.lineWidth = introGlow ? 14 : 10;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.beginPath();
       for (let i = 0; i < lit; i++) {
-        const px = mapX(this.nodes[i].x);
-        const py = mapY(this.nodes[i].y);
+        const px = mapX(nodes[i].x);
+        const py = mapY(nodes[i].y);
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
@@ -296,7 +416,7 @@ export class SummitTransitionController {
 
     // Lit cloud nodes in their degree color with pulsing highlight on the newest node
     for (let i = 0; i < lit; i++) {
-      const node = this.nodes[i];
+      const node = nodes[i];
       const px = mapX(node.x);
       const py = mapY(node.y);
       const isLatest = i === lit - 1;
@@ -321,20 +441,20 @@ export class SummitTransitionController {
       ctx.restore();
     }
 
-    // Mood header & bottom skip hint (zero HUD metrics)
+    // Mood header & always-visible semi-transparent bottom skip hint (zero HUD metrics, clear of staff lines)
     ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
     ctx.font = "bold 32px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(
-      this.introPlayedCount > 0 ? `${profile.moodName} · 成曲完成` : `${profile.moodName} · 连缀乐谱`,
+      this.introPlayedCount > 0 ? `${displayProfile.moodName} · 成曲完成` : `${displayProfile.moodName} · 连缀乐谱`,
       DESIGN_WIDTH / 2,
       64,
     );
 
-    ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
-    ctx.font = "20px sans-serif";
-    ctx.fillText("轻触屏幕跳过", DESIGN_WIDTH / 2, DESIGN_HEIGHT - 56);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+    ctx.font = "22px sans-serif";
+    ctx.fillText(SUMMIT_SKIP_HINT_TEXT, DESIGN_WIDTH / 2, SUMMIT_SKIP_HINT_Y);
 
     ctx.restore();
   }

@@ -61,8 +61,9 @@ import {
   extractLevelVerticalBounds, resetMusicBoxSessionSettings,
 } from "./musicBoxPlay.ts";
 import {
-  computeSummitTransitionTiming, SUMMIT_INTRO_TAIL_SEC, SUMMIT_MAX_DURATION_SEC,
-  SUMMIT_MIN_DURATION_SEC, SUMMIT_SPEEDUP_THRESHOLD, SUMMIT_ZOOM_IN_SEC, SummitTransitionController,
+  buildSummitTransitionSchedule, computeSummitTransitionTiming, SUMMIT_FALLBACK_MAX_NOTES,
+  SUMMIT_INTRO_TAIL_SEC, SUMMIT_SKIP_HINT_TEXT, SUMMIT_SKIP_HINT_Y, SUMMIT_ZOOM_IN_SEC,
+  SummitTransitionController,
 } from "./summitTransition.ts";
 import {
   CLOUD_SONG_TOAST_FADE_MS, CLOUD_SONG_TOAST_MS, CLOUD_SONG_TOAST_TEXT, dismissToast, drawToast,
@@ -116,8 +117,9 @@ export {
   resolvePentatonicThird, resolveProfileHarmony, resolveSample, resolveSpringArpeggio,
   SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, sampleDirForLevel, saveLastCloudSongMood, serializeCustomBgm,
   serializeCustomBgmFromCards, SET_BGM_NOTICE_MS, showToast, stageNameForLevel, stepToast,
-  computeSummitTransitionTiming, SUMMIT_INTRO_TAIL_SEC, SUMMIT_MAX_DURATION_SEC,
-  SUMMIT_MIN_DURATION_SEC, SUMMIT_SPEEDUP_THRESHOLD, SUMMIT_ZOOM_IN_SEC, SummitTransitionController,
+  buildSummitTransitionSchedule, computeSummitTransitionTiming, SUMMIT_FALLBACK_MAX_NOTES,
+  SUMMIT_INTRO_TAIL_SEC, SUMMIT_SKIP_HINT_TEXT, SUMMIT_SKIP_HINT_Y, SUMMIT_ZOOM_IN_SEC,
+  SummitTransitionController,
 };
 
 let sharedPlayer: CloudMusicPlayer | null = null;

@@ -124,10 +124,10 @@ __export(index_exports, {
   SAMPLE_MAX_MIDI: () => SAMPLE_MAX_MIDI,
   SAMPLE_MIN_MIDI: () => SAMPLE_MIN_MIDI,
   SET_BGM_NOTICE_MS: () => SET_BGM_NOTICE_MS,
+  SUMMIT_FALLBACK_MAX_NOTES: () => SUMMIT_FALLBACK_MAX_NOTES,
   SUMMIT_INTRO_TAIL_SEC: () => SUMMIT_INTRO_TAIL_SEC,
-  SUMMIT_MAX_DURATION_SEC: () => SUMMIT_MAX_DURATION_SEC,
-  SUMMIT_MIN_DURATION_SEC: () => SUMMIT_MIN_DURATION_SEC,
-  SUMMIT_SPEEDUP_THRESHOLD: () => SUMMIT_SPEEDUP_THRESHOLD,
+  SUMMIT_SKIP_HINT_TEXT: () => SUMMIT_SKIP_HINT_TEXT,
+  SUMMIT_SKIP_HINT_Y: () => SUMMIT_SKIP_HINT_Y,
   SUMMIT_ZOOM_IN_SEC: () => SUMMIT_ZOOM_IN_SEC,
   SummitTransitionController: () => SummitTransitionController,
   assignMuseCloudDegrees: () => assignMuseCloudDegrees,
@@ -137,6 +137,7 @@ __export(index_exports, {
   buildPhraseCardPreviewSong: () => buildPhraseCardPreviewSong,
   buildRecordedReplay: () => buildRecordedReplay,
   buildSongFromPhraseCards: () => buildSongFromPhraseCards,
+  buildSummitTransitionSchedule: () => buildSummitTransitionSchedule,
   cMajorSolfege: () => cMajorSolfege,
   capturePhraseCard: () => capturePhraseCard,
   colorForMusicBoxRow: () => colorForMusicBoxRow,
@@ -2178,7 +2179,8 @@ function capturePhraseCard(recorded, fromIndex, cardId, activeMoodId) {
       short: rec.short,
       onBeat: Boolean(rec.onBeat),
       noteName: desc.noteName,
-      octave: desc.octave
+      octave: desc.octave,
+      ...rec.cloudX !== void 0 && rec.cloudY !== void 0 ? { cloudX: rec.cloudX, cloudY: rec.cloudY } : {}
     };
   });
   return { id: cardId, moodId: activeMoodId, notes };
@@ -4060,32 +4062,101 @@ var PERKS = {
 // minigame/src/side4/summitTransition.ts
 var DESIGN_WIDTH = 768;
 var DESIGN_HEIGHT = 1024;
-var SUMMIT_MIN_DURATION_SEC = 2.05;
-var SUMMIT_MAX_DURATION_SEC = 3.95;
 var SUMMIT_ZOOM_IN_SEC = 0.3;
 var SUMMIT_INTRO_TAIL_SEC = 0.3;
-var SUMMIT_SPEEDUP_THRESHOLD = 32;
+var SUMMIT_FALLBACK_MAX_NOTES = 16;
+var SUMMIT_SKIP_HINT_TEXT = "\u70B9\u51FB\u8DF3\u8FC7";
+var SUMMIT_SKIP_HINT_Y = DESIGN_HEIGHT - 44;
 function computeSummitTransitionTiming(nodeCount, profile) {
   const n = Math.max(0, Math.floor(nodeCount));
-  const introStepSec = profile.eighthSec * 0.55;
+  const stepSec = profile.eighthSec;
+  const introStepSec = profile.eighthSec;
   const introCount = profile.introMotif.length;
   const introTotalSec = Math.max(0, introCount - 1) * introStepSec + SUMMIT_INTRO_TAIL_SEC;
-  const maxNotesWindowSec = Math.max(0.2, SUMMIT_MAX_DURATION_SEC - SUMMIT_ZOOM_IN_SEC - introTotalSec);
-  const baseStepSec = profile.sixteenthSec * 0.62;
-  let stepSec = 0;
-  if (n > 0) {
-    const rawStep = n > SUMMIT_SPEEDUP_THRESHOLD ? baseStepSec * (SUMMIT_SPEEDUP_THRESHOLD / n) : baseStepSec;
-    stepSec = Math.min(rawStep, maxNotesWindowSec / n);
-  }
   const notesDurationSec = n * stepSec;
   const introStartSec = SUMMIT_ZOOM_IN_SEC + notesDurationSec;
-  const rawTotalSec = introStartSec + introTotalSec;
-  const totalSec = Math.max(SUMMIT_MIN_DURATION_SEC, Math.min(SUMMIT_MAX_DURATION_SEC, rawTotalSec));
+  const totalSec = introStartSec + introTotalSec;
   return {
     nodeCount: n,
     zoomInSec: SUMMIT_ZOOM_IN_SEC,
     stepSec,
     notesDurationSec,
+    introStartSec,
+    introStepSec,
+    introTotalSec,
+    totalSec
+  };
+}
+function buildSummitTransitionSchedule(cards, recordedNotes, activeProfile, startY = 2287, goalY = 0) {
+  var _a, _b, _c, _d;
+  const nonEmptyCards = cards.filter((c) => c.notes.length > 0);
+  const nodes = [];
+  let cursorSec = SUMMIT_ZOOM_IN_SEC;
+  let moodGapCount = 0;
+  let endingProfile = activeProfile;
+  const usedFallback = nonEmptyCards.length === 0;
+  if (!usedFallback) {
+    const totalCount = nonEmptyCards.reduce((sum, c) => sum + c.notes.length, 0);
+    let noteCursor = 0;
+    for (let c = 0; c < nonEmptyCards.length; c++) {
+      const card = nonEmptyCards[c];
+      const cardProfile = MOOD_MUSIC_PROFILE[card.moodId];
+      if (c > 0 && card.moodId !== nonEmptyCards[c - 1].moodId) {
+        cursorSec += cardProfile.beatSec;
+        moodGapCount++;
+      }
+      for (const note of card.notes) {
+        const midi = midiForDegreeInMood(note.degree, cardProfile);
+        const color = museColorForMidi(midi, cardProfile).hex;
+        const frac = totalCount > 1 ? noteCursor / (totalCount - 1) : 0.5;
+        const fallbackY = startY - frac * (startY - goalY);
+        nodes.push({
+          x: (_a = note.cloudX) != null ? _a : VIEW / 2,
+          y: (_b = note.cloudY) != null ? _b : fallbackY,
+          midi,
+          color,
+          cloudKind: note.cloudKind,
+          moodId: card.moodId,
+          timeSec: cursorSec,
+          cardIndex: c
+        });
+        cursorSec += cardProfile.eighthSec;
+        noteCursor++;
+      }
+    }
+    endingProfile = MOOD_MUSIC_PROFILE[nonEmptyCards[nonEmptyCards.length - 1].moodId];
+  } else {
+    const slice = recordedNotes.length > SUMMIT_FALLBACK_MAX_NOTES ? recordedNotes.slice(recordedNotes.length - SUMMIT_FALLBACK_MAX_NOTES) : recordedNotes;
+    const totalCount = slice.length;
+    for (let i = 0; i < totalCount; i++) {
+      const rec = slice[i];
+      const color = museColorForMidi(rec.midi, activeProfile).hex;
+      const frac = totalCount > 1 ? i / (totalCount - 1) : 0.5;
+      const fallbackY = startY - frac * (startY - goalY);
+      nodes.push({
+        x: (_c = rec.cloudX) != null ? _c : VIEW / 2,
+        y: (_d = rec.cloudY) != null ? _d : fallbackY,
+        midi: rec.midi,
+        color,
+        cloudKind: rec.cloudKind,
+        moodId: activeProfile.moodId,
+        timeSec: cursorSec,
+        cardIndex: -1
+      });
+      cursorSec += activeProfile.eighthSec;
+    }
+  }
+  const introStartSec = cursorSec;
+  const introStepSec = endingProfile.eighthSec;
+  const introCount = endingProfile.introMotif.length;
+  const introTotalSec = Math.max(0, introCount - 1) * introStepSec + SUMMIT_INTRO_TAIL_SEC;
+  const totalSec = introStartSec + introTotalSec;
+  return {
+    nodes,
+    endingMoodId: endingProfile.moodId,
+    moodGapCount,
+    usedFallback,
+    zoomInSec: SUMMIT_ZOOM_IN_SEC,
     introStartSec,
     introStepSec,
     introTotalSec,
@@ -4114,9 +4185,8 @@ var SummitTransitionController = class {
     this.elapsedSec = 0;
     this.litCount = 0;
     this.introPlayedCount = 0;
-    this.nodes = [];
-    this.profile = null;
-    this.timing = null;
+    this.schedule = null;
+    this.endingProfile = null;
     this.startY = 0;
     this.goalY = 0;
   }
@@ -4127,16 +4197,14 @@ var SummitTransitionController = class {
     this.elapsedSec = 0;
     this.litCount = 0;
     this.introPlayedCount = 0;
-    this.nodes = [];
-    this.profile = null;
-    this.timing = null;
+    this.schedule = null;
+    this.endingProfile = null;
   }
-  start(nodes, profile, startY, goalY, player) {
-    this.nodes = nodes.slice();
-    this.profile = profile;
+  start(cards, recordedNotes, activeProfile, startY, goalY, player) {
     this.startY = startY;
     this.goalY = goalY;
-    this.timing = computeSummitTransitionTiming(this.nodes.length, profile);
+    this.schedule = buildSummitTransitionSchedule(cards, recordedNotes, activeProfile, startY, goalY);
+    this.endingProfile = MOOD_MUSIC_PROFILE[this.schedule.endingMoodId];
     this.active = true;
     this.finished = false;
     this.skipped = false;
@@ -4147,17 +4215,21 @@ var SummitTransitionController = class {
     player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
   }
   snapshot() {
-    var _a, _b, _c, _d;
+    var _a, _b, _c, _d, _e, _f;
+    const sched = this.schedule;
     return {
       active: this.active,
       finished: this.finished,
       skipped: this.skipped,
       elapsedSec: this.elapsedSec,
-      totalSec: (_b = (_a = this.timing) == null ? void 0 : _a.totalSec) != null ? _b : 0,
+      totalSec: (_a = sched == null ? void 0 : sched.totalSec) != null ? _a : 0,
       litCount: this.litCount,
       introPlayedCount: this.introPlayedCount,
-      nodeCount: this.nodes.length,
-      stepSec: (_d = (_c = this.timing) == null ? void 0 : _c.stepSec) != null ? _d : 0
+      nodeCount: (_b = sched == null ? void 0 : sched.nodes.length) != null ? _b : 0,
+      stepSec: (_c = sched == null ? void 0 : sched.introStepSec) != null ? _c : 0,
+      moodGapCount: (_d = sched == null ? void 0 : sched.moodGapCount) != null ? _d : 0,
+      usedFallback: (_e = sched == null ? void 0 : sched.usedFallback) != null ? _e : false,
+      endingMoodId: (_f = sched == null ? void 0 : sched.endingMoodId) != null ? _f : null
     };
   }
   completeWorld(world) {
@@ -4167,13 +4239,13 @@ var SummitTransitionController = class {
     world.settlement = emptyCreativeSettlement();
   }
   step(world, elapsedMs, player) {
-    if (!this.active || !this.timing || !this.profile) return;
+    if (!this.active || !this.schedule || !this.endingProfile) return;
     if (world.paused) return;
     this.elapsedSec += Math.max(0, elapsedMs) / 1e3;
-    const timing = this.timing;
-    const profile = this.profile;
-    while (this.litCount < this.nodes.length && this.elapsedSec >= timing.zoomInSec + this.litCount * timing.stepSec - 1e-9) {
-      const node = this.nodes[this.litCount];
+    const sched = this.schedule;
+    const endingProfile = this.endingProfile;
+    while (this.litCount < sched.nodes.length && this.elapsedSec >= sched.nodes[this.litCount].timeSec - 1e-9) {
+      const node = sched.nodes[this.litCount];
       this.litCount++;
       player.playNote({
         midi: node.midi,
@@ -4181,8 +4253,8 @@ var SummitTransitionController = class {
         reverb: true
       });
     }
-    while (this.introPlayedCount < profile.introMotif.length && this.elapsedSec >= timing.introStartSec + this.introPlayedCount * timing.introStepSec - 1e-9) {
-      const midi = profile.introMotif[this.introPlayedCount];
+    while (this.introPlayedCount < endingProfile.introMotif.length && this.elapsedSec >= sched.introStartSec + this.introPlayedCount * sched.introStepSec - 1e-9) {
+      const midi = endingProfile.introMotif[this.introPlayedCount];
       const isFirst = this.introPlayedCount === 0;
       this.introPlayedCount++;
       player.playNote({
@@ -4191,7 +4263,7 @@ var SummitTransitionController = class {
         reverb: true
       });
     }
-    if (this.elapsedSec >= timing.totalSec - 1e-9) {
+    if (this.elapsedSec >= sched.totalSec - 1e-9) {
       this.completeWorld(world);
     }
   }
@@ -4202,10 +4274,12 @@ var SummitTransitionController = class {
     this.completeWorld(world);
   }
   draw(ctx, world) {
-    if (!this.active || !this.timing || !this.profile) return;
-    const timing = this.timing;
-    const profile = this.profile;
-    const zoomT = Math.min(1, this.elapsedSec / Math.max(0.05, timing.zoomInSec));
+    if (!this.active || !this.schedule || !this.endingProfile) return;
+    const sched = this.schedule;
+    const nodes = sched.nodes;
+    const lit = this.litCount;
+    const displayProfile = this.introPlayedCount > 0 ? this.endingProfile : lit > 0 ? MOOD_MUSIC_PROFILE[nodes[lit - 1].moodId] : nodes.length > 0 ? MOOD_MUSIC_PROFILE[nodes[0].moodId] : this.endingProfile;
+    const zoomT = Math.min(1, this.elapsedSec / Math.max(0.05, sched.zoomInSec));
     const ease = 1 - (1 - zoomT) * (1 - zoomT);
     ctx.save();
     ctx.fillStyle = `rgba(19, 25, 62, ${(0.78 * ease).toFixed(3)})`;
@@ -4234,19 +4308,18 @@ var SummitTransitionController = class {
       ctx.arc(cx, cy, 6, 0, Math.PI * 2);
       ctx.fill();
     }
-    const lit = this.litCount;
     if (lit >= 2) {
       const introGlow = this.introPlayedCount > 0 ? 1 : 0;
       ctx.save();
-      ctx.strokeStyle = introGlow ? "#ffe48f" : profile.moodColor;
+      ctx.strokeStyle = introGlow ? "#ffe48f" : displayProfile.moodColor;
       ctx.globalAlpha = introGlow ? 0.58 : 0.42;
       ctx.lineWidth = introGlow ? 14 : 10;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.beginPath();
       for (let i = 0; i < lit; i++) {
-        const px = mapX(this.nodes[i].x);
-        const py = mapY(this.nodes[i].y);
+        const px = mapX(nodes[i].x);
+        const py = mapY(nodes[i].y);
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
@@ -4258,7 +4331,7 @@ var SummitTransitionController = class {
       ctx.restore();
     }
     for (let i = 0; i < lit; i++) {
-      const node = this.nodes[i];
+      const node = nodes[i];
       const px = mapX(node.x);
       const py = mapY(node.y);
       const isLatest = i === lit - 1;
@@ -4284,13 +4357,13 @@ var SummitTransitionController = class {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(
-      this.introPlayedCount > 0 ? `${profile.moodName} \xB7 \u6210\u66F2\u5B8C\u6210` : `${profile.moodName} \xB7 \u8FDE\u7F00\u4E50\u8C31`,
+      this.introPlayedCount > 0 ? `${displayProfile.moodName} \xB7 \u6210\u66F2\u5B8C\u6210` : `${displayProfile.moodName} \xB7 \u8FDE\u7F00\u4E50\u8C31`,
       DESIGN_WIDTH / 2,
       64
     );
-    ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
-    ctx.font = "20px sans-serif";
-    ctx.fillText("\u8F7B\u89E6\u5C4F\u5E55\u8DF3\u8FC7", DESIGN_WIDTH / 2, DESIGN_HEIGHT - 56);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+    ctx.font = "22px sans-serif";
+    ctx.fillText(SUMMIT_SKIP_HINT_TEXT, DESIGN_WIDTH / 2, SUMMIT_SKIP_HINT_Y);
     ctx.restore();
   }
 };
@@ -4340,9 +4413,10 @@ function resetMusicBoxSessionSettings() {
   Object.assign(sessionSettings, createDefaultMusicBoxSettings());
 }
 function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevTools = false, _host, bgmHooks) {
-  var _a, _b, _c, _d, _e, _f;
+  var _a, _b, _c, _d, _e;
   const openPicker = Boolean(bgmHooks == null ? void 0 : bgmHooks.openMoodPicker);
   let activeMoodId = (_a = bgmHooks == null ? void 0 : bgmHooks.moodId) != null ? _a : openPicker ? loadLastCloudSongMood() : moodIdForLegacyLevel(level.id);
+  let openingMoodId = activeMoodId;
   let activeProfile = getMoodMusicProfile(activeMoodId);
   const moodPicker = new MoodPickerUi(openPicker, activeMoodId);
   const meta = (_b = level.side4) != null ? _b : {};
@@ -4360,10 +4434,10 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       cloudDegrees.set(rowIdx, deg);
     }
   }
-  const phraseCloudRows = new Set((_e = meta.phraseCloudRows) != null ? _e : []);
+  const phraseCloudOrder = (_e = meta.phraseCloudRows) != null ? _e : [];
+  const phraseCloudRows = new Set(phraseCloudOrder);
   const collectedPhraseRows = /* @__PURE__ */ new Set();
-  const moodCloudRows = new Set((_f = meta.moodCloudRows) != null ? _f : []);
-  const triggeredMoodRows = /* @__PURE__ */ new Set();
+  const triggeredPhraseMoodRows = /* @__PURE__ */ new Set();
   let phraseCards = [];
   let lastCaptureNoteIndex = 0;
   const objectToRowIndex = /* @__PURE__ */ new WeakMap();
@@ -4492,6 +4566,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   applyBgm();
   const applySelectedMood = (moodId, persist = true) => {
     activeMoodId = moodId;
+    if (persist) openingMoodId = moodId;
     activeProfile = getMoodMusicProfile(moodId);
     moodPicker.highlighted = moodId;
     moodPicker.open = false;
@@ -4571,7 +4646,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     },
     retryStage: () => {
       var _a2, _b2;
-      saveLastCloudSongMood(activeMoodId);
+      saveLastCloudSongMood(openingMoodId);
       (_a2 = mod.onAudioStop) == null ? void 0 : _a2.call(mod);
       (_b2 = bgmHooks == null ? void 0 : bgmHooks.onRetry) == null ? void 0 : _b2.call(bgmHooks);
     },
@@ -4620,7 +4695,6 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     scheduler,
     cloudDegrees,
     phraseCloudRows,
-    moodCloudRows,
     get phraseCards() {
       return phraseCards;
     },
@@ -4693,15 +4767,10 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
             });
           }
         }
-        return;
-      }
-      if (moodCloudRows.has(rowIndex)) {
-        stripCloudSfx(w.sounds);
-        if (landedCloudHistory[landedCloudHistory.length - 1] !== obj) {
-          landedCloudHistory.push(obj);
-        }
-        if (!triggeredMoodRows.has(rowIndex)) {
-          triggeredMoodRows.add(rowIndex);
+        const phraseIdx = phraseCloudOrder.indexOf(rowIndex);
+        const isLastPhraseCloud = phraseIdx >= 0 && phraseIdx === phraseCloudOrder.length - 1;
+        if (!isLastPhraseCloud && !triggeredPhraseMoodRows.has(rowIndex)) {
+          triggeredPhraseMoodRows.add(rowIndex);
           moodPicker.openMidRun(activeMoodId);
           applyDrone();
         }
@@ -4806,7 +4875,9 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
             onBeat: i === 0 ? onBeat : false,
             degree: degreeForMidiInProfile(midi, profile),
             octaveLayer,
-            moodId: activeMoodId
+            moodId: activeMoodId,
+            cloudX: obj.x + 12,
+            cloudY: obj.y + 4
           });
         }
         return;
@@ -4853,7 +4924,9 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
           onBeat,
           degree: degreeForMidiInProfile(repeat.midi, profile),
           octaveLayer,
-          moodId: activeMoodId
+          moodId: activeMoodId,
+          cloudX: obj.x + 12,
+          cloudY: obj.y + 4
         });
         return;
       }
@@ -4893,7 +4966,9 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         onBeat,
         degree: degreeForMidiInProfile(repeat.midi, profile),
         octaveLayer,
-        moodId: activeMoodId
+        moodId: activeMoodId,
+        cloudX: obj.x + 12,
+        cloudY: obj.y + 4
       });
     },
     onFallOut(w) {
@@ -4929,18 +5004,18 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       if (w.result === "finishing" && !transition.active && !transition.finished) {
         const clearIdx = w.sounds.indexOf("clear");
         if (clearIdx >= 0) w.sounds.splice(clearIdx, 1);
-        transition.start(recordedPath, activeProfile, startY, goalY, player);
+        transition.start(phraseCards, recordedNotes, activeProfile, startY, goalY, player);
       }
     },
     stepTransition(w, elapsedMs) {
       if (!transition.active && !transition.finished && w.result === "finishing") {
-        transition.start(recordedPath, activeProfile, startY, goalY, player);
+        transition.start(phraseCards, recordedNotes, activeProfile, startY, goalY, player);
       }
       transition.step(w, elapsedMs, player);
     },
     skipTransition(w) {
       if (!transition.active && !transition.finished && w.result === "finishing") {
-        transition.start(recordedPath, activeProfile, startY, goalY, player);
+        transition.start(phraseCards, recordedNotes, activeProfile, startY, goalY, player);
       }
       transition.skip(w, player);
     },
@@ -4987,31 +5062,6 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(collected ? "\u2713" : "\u266A", x, y - 2);
-        ctx.restore();
-        return true;
-      }
-      if (moodCloudRows.has(rowIndex)) {
-        const used = triggeredMoodRows.has(rowIndex);
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(x, y, used ? 44 : 58, 0, Math.PI * 2);
-        ctx.fillStyle = used ? "rgba(139, 102, 217, 0.16)" : "rgba(139, 102, 217, 0.28)";
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(x, y, used ? 34 : 44, 0, Math.PI * 2);
-        ctx.fillStyle = used ? "rgba(77, 174, 242, 0.14)" : "rgba(77, 174, 242, 0.24)";
-        ctx.fill();
-        ctx.restore();
-        const tint = used ? [216, 206, 248] : [172, 148, 255];
-        spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, tint);
-        const dotColors = [MOOD_MUSIC_PROFILE.morning.moodColor, MOOD_MUSIC_PROFILE.rainy.moodColor, MOOD_MUSIC_PROFILE.starry.moodColor];
-        ctx.save();
-        for (let i = 0; i < dotColors.length; i++) {
-          ctx.beginPath();
-          ctx.arc(x + (i - 1) * 14, y - 2, 5, 0, Math.PI * 2);
-          ctx.fillStyle = dotColors[i];
-          ctx.fill();
-        }
         ctx.restore();
         return true;
       }
@@ -5125,7 +5175,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       activePreviewSong = null;
       phraseCards = [];
       collectedPhraseRows.clear();
-      triggeredMoodRows.clear();
+      triggeredPhraseMoodRows.clear();
       lastCaptureNoteIndex = 0;
       clearUi.reset();
       scheduler.stop();

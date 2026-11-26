@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-/** M3.6e Chunk 66: Equal-height offline procedural designer for the 3 Cloud Song ("云之歌") pure-creation levels:
- *   401 B · 白云起音（八音盒） (~229 m, height 2287, normal clouds only, 5 phrase clouds + 1 mood cloud)
- *   402 G · 高云逐响（马林巴） (~229 m, height 2287, normal + vanish + spring clouds, 5 phrase clouds + 1 mood cloud)
- *   403 M · 漫云成曲（竖琴）   (~229 m, height 2287, normal + vanish + spring clouds, 5 phrase clouds + 1 mood cloud)
+/** M3.6f Chunk 70: Equal-height offline procedural designer for the 3 Cloud Song ("云之歌") pure-creation levels:
+ *   401 B · 白云起音（八音盒） (~229 m, height 2287, normal clouds only, 5 phrase clouds, 0 mood clouds)
+ *   402 G · 高云逐响（马林巴） (~229 m, height 2287, normal + vanish + spring clouds, 5 phrase clouds, 0 mood clouds)
+ *   403 M · 漫云成曲（竖琴）   (~229 m, height 2287, normal + vanish + spring clouds, 5 phrase clouds, 0 mood clouds)
  *
  * Every climbing row has 2-3 clouds with strictly distinct pentatonic degrees (0..4) written directly into
  * level metadata (`side4.cloudDegrees`), subtle pitch-ordered vertical stagger (<= 8 design px = 1 world unit),
@@ -48,10 +48,8 @@ export interface Side4MusicBoxLevelMeta {
   readonly climbRows: readonly (readonly number[])[];
   /** M3.6 Chunk 58: generator-assigned pentatonic degree (0..4) per row index (-1 for non-pitch / special rows). */
   readonly cloudDegrees: readonly number[];
-  /** M3.6b Chunk 62: row indices of solo glowing phrase clouds (401: 3, 402/403: 4). TODO(verify) */
+  /** M3.6e/f: row indices of 5 solo glowing phrase clouds (~1/5, ~2/5, ~3/5, ~4/5, top-1). TODO(verify) */
   readonly phraseCloudRows: readonly number[];
-  /** M3.6b Chunk 63: row indices of solo mood-switch clouds (populated in Chunk 63). TODO(verify) */
-  readonly moodCloudRows?: readonly number[];
   readonly sections: {
     readonly widePlatformRows: readonly number[];
     readonly vanishChainRows: readonly number[];
@@ -238,8 +236,8 @@ export function verifyEveryCloudReachable(
 }
 
 type CloudKind = "normal" | "vanish" | "spring";
-type SpecialRowKind = "phrase" | "mood";
-/** M3.6b Chunk 62: centered x for solo phrase/mood cloud rows (center = 52 + 12 = 64). TODO(verify) */
+type SpecialRowKind = "phrase";
+/** M3.6b Chunk 62: centered x for solo phrase cloud rows (center = 52 + 12 = 64). TODO(verify) */
 const SOLO_CLOUD_X = 52;
 
 interface RowSpec {
@@ -295,10 +293,10 @@ function normalizeInnerSpan(specs: RowSpec[], targetInnerSpan = TARGET_INNER_SPA
 }
 
 /**
- * M3.6e Chunk 66 (TODO(verify)): Marks 5 solo phrase-cloud rows (~1/5, ~2/5, ~3/5, ~4/5 height + final row before goal)
- * and 1 solo mood-switch cloud immediately after the ~2/5 phrase cloud (moodRow = phrase2of5Row + 1).
+ * M3.6f Chunk 70 (TODO(verify)): Marks 5 solo phrase-cloud rows (~1/5, ~2/5, ~3/5, ~4/5 height + final row before goal).
+ * Mood clouds are removed; phrase clouds 1–4 open the mid-run mood picker after capturing their card.
  */
-function markFivePhraseAndMoodRows(
+function markFivePhraseRows(
   specs: readonly RowSpec[],
   targetFractions: readonly [number, number, number, number] = [1 / 5, 2 / 5, 3 / 5, 4 / 5],
 ): RowSpec[] {
@@ -325,28 +323,8 @@ function markFivePhraseAndMoodRows(
   chosen.add(lastIdx);
   out[lastIdx] = { kind: "normal", count: 1, dyFromPrev: out[lastIdx].dyFromPrev, special: "phrase" };
 
-  // Phrase #2 (~2/5) + Mood cloud immediately after it (idx + 1). Place first so pair is guaranteed contiguous.
-  const target2of5 = targetFractions[1] * totalSpan;
-  let best2Idx = -1;
-  let best2Dist = Infinity;
-  for (let i = 1; i < lastIdx - 1; i++) {
-    if (!isEligibleNormal(i) || !isEligibleNormal(i + 1)) continue;
-    const dist = Math.abs(cumH[i] - target2of5);
-    if (dist < best2Dist) {
-      best2Dist = dist;
-      best2Idx = i;
-    }
-  }
-  if (best2Idx < 0) {
-    throw new Error("Unable to place 2/5 phrase cloud + adjacent mood cloud");
-  }
-  chosen.add(best2Idx);
-  chosen.add(best2Idx + 1);
-  out[best2Idx] = { kind: "normal", count: 1, dyFromPrev: out[best2Idx].dyFromPrev, special: "phrase" };
-  out[best2Idx + 1] = { kind: "normal", count: 1, dyFromPrev: out[best2Idx + 1].dyFromPrev, special: "mood" };
-
-  // Phrases #1 (~1/5), #3 (~3/5), #4 (~4/5).
-  for (const frac of [targetFractions[0], targetFractions[2], targetFractions[3]]) {
+  // Phrases #1 (~1/5), #2 (~2/5), #3 (~3/5), #4 (~4/5).
+  for (const frac of targetFractions) {
     const targetH = frac * totalSpan;
     let bestIdx = -1;
     let bestDist = Infinity;
@@ -456,7 +434,6 @@ function finalizeChoiceLevel(
   const cloudDegrees: number[] = [];
   const climbRows: number[][] = Array.from({ length: rowSpecs.length }, () => []);
   const phraseCloudRows: number[] = [];
-  const moodCloudRows: number[] = [];
   const widePlatformRows: number[] = [];
   const vanishChainRows: number[] = [];
   const springChainRows: number[] = [];
@@ -467,7 +444,6 @@ function finalizeChoiceLevel(
     cloudDegrees.push(c.degree);
     if (c.climbRow >= 0) climbRows[c.climbRow].push(rowIdx);
     if (c.special === "phrase") phraseCloudRows.push(rowIdx);
-    if (c.special === "mood") moodCloudRows.push(rowIdx);
     if (c.section === "wide") widePlatformRows.push(rowIdx);
     if (c.section === "vanish") vanishChainRows.push(rowIdx);
     if (c.section === "spring") springChainRows.push(rowIdx);
@@ -536,7 +512,6 @@ function finalizeChoiceLevel(
     climbRows,
     cloudDegrees,
     phraseCloudRows,
-    ...(moodCloudRows.length > 0 ? { moodCloudRows } : {}),
     sections: {
       widePlatformRows,
       vanishChainRows,
@@ -566,7 +541,6 @@ function finalizeChoiceLevel(
       totalClouds,
       climbClouds: climbCloudTotal,
       phraseCloudCount: phraseCloudRows.length,
-      moodCloudCount: moodCloudRows.length,
       degreeCounts: [...degreeCounts],
       checkedTransitions,
       vanishCount: vanishChainRows.length,
@@ -600,7 +574,7 @@ export function buildLevel401() {
     });
   }
   const normalized = normalizeInnerSpan(rows, TARGET_INNER_SPAN);
-  const withSpecials = markFivePhraseAndMoodRows(normalized);
+  const withSpecials = markFivePhraseRows(normalized);
   return finalizeChoiceLevel(levelId, 1, withSpecials, rng);
 }
 
@@ -637,7 +611,7 @@ export function buildLevel402() {
   push(11, "normal", 37, 41);
 
   const normalized = normalizeInnerSpan(rows, TARGET_INNER_SPAN);
-  const withSpecials = markFivePhraseAndMoodRows(normalized);
+  const withSpecials = markFivePhraseRows(normalized);
   return finalizeChoiceLevel(levelId, 2, withSpecials, rng);
 }
 
@@ -674,7 +648,7 @@ export function buildLevel403() {
   push(13, "normal", 37, 41);
 
   const normalized = normalizeInnerSpan(rows, TARGET_INNER_SPAN);
-  const withSpecials = markFivePhraseAndMoodRows(normalized);
+  const withSpecials = markFivePhraseRows(normalized);
   return finalizeChoiceLevel(levelId, 3, withSpecials, rng);
 }
 
@@ -701,7 +675,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     console.log(
       `Built level ${id}: height=${built.stats.height} (~${Math.round(built.stats.height / 10)}m), `
       + `rows=${built.stats.rowCount} (solo=${built.stats.count1Rows}, 2-cloud=${built.stats.count2Rows}, 3-cloud=${built.stats.count3Rows}), `
-      + `phraseClouds=${built.stats.phraseCloudCount}, moodClouds=${built.stats.moodCloudCount}, `
+      + `phraseClouds=${built.stats.phraseCloudCount}, `
       + `climbClouds=${built.stats.climbClouds}, degrees=[${built.stats.degreeCounts.join(",")}], `
       + `checkedTransitions=${built.stats.checkedTransitions}, vanish=${built.stats.vanishCount}, spring=${built.stats.springCount}, stars=0`,
     );

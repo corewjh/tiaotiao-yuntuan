@@ -502,6 +502,9 @@ export interface MusicBoxRecordedNote {
   readonly degree?: number;
   readonly octaveLayer?: 0 | 1 | 2;
   readonly moodId?: CloudSongMoodId;
+  /** M3.6f Chunk 71: runtime-only world coordinates of the cloud that emitted this note (not serialized to customBgm). */
+  readonly cloudX?: number;
+  readonly cloudY?: number;
 }
 
 export type MusicBoxDurationSlots = 1 | 2 | 3 | 4;
@@ -644,6 +647,9 @@ export interface PhraseCardNote {
   readonly onBeat: boolean;
   readonly noteName: string;
   readonly octave: number;
+  /** M3.6f Chunk 71: runtime-only world coordinates of the cloud that emitted this note (not serialized to customBgm). */
+  readonly cloudX?: number;
+  readonly cloudY?: number;
 }
 
 export interface PhraseCard {
@@ -1002,6 +1008,7 @@ export function capturePhraseCard(
       onBeat: Boolean(rec.onBeat),
       noteName: desc.noteName,
       octave: desc.octave,
+      ...(rec.cloudX !== undefined && rec.cloudY !== undefined ? { cloudX: rec.cloudX, cloudY: rec.cloudY } : {}),
     };
   });
   return { id: cardId, moodId: activeMoodId, notes };
