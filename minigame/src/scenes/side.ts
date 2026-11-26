@@ -97,10 +97,10 @@ export function drawSideMenu(ctx: CanvasRenderingContext2D, art: Artwork, unlock
       if (!open) art.sprite(ctx, "ui_lock", 133, box.y + 49, 30);
       const label = meta.stageLabel ?? STAGE_LABEL;
       text(ctx, `${index + 1} · ${meta.stageNames[index]}`, label.x, box.y + 49, label.size);
-      if (entry) {
+      if (entry && chapter !== 4) {
         drawCrowns(ctx, art, entry.bestCrowns, 435, box.y + 49, 30);
         text(ctx, entry.cleared ? String(entry.bestScore) : "—", 585, box.y + 49, 27);
-      } else text(ctx, "Demo", 560, box.y + 49, 25, "#495678");
+      } else if (chapter !== 4) text(ctx, "Demo", 560, box.y + 49, 25, "#495678");
     }
   }
   if (notice) text(ctx, notice, 384, 747, 27, "#6f3154");

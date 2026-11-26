@@ -114,6 +114,12 @@ export interface WorldMod {
   stepAfter?(world: World): void;
   /** Override the fall boundary. Undefined retains the default bottom-edge rule. */
   isOutOfView?(world: Readonly<World>): boolean | undefined;
+  /** M3.6 optional hook: return true to handle fall-out (e.g. cloud respawn) instead of enterDeath. */
+  onFallOut?(world: World): boolean;
+  /** M3.6 optional flag: disable countdown timer & timeout death when true. */
+  readonly noTimer?: boolean;
+  /** M3.6 optional flag: skip star wallet, daily cap, crowns, and progress recording on clear. */
+  readonly noEconomy?: boolean;
   onReset?(world: World): void;
   // Presentation hooks, called by render/renderer.ts in this order (M3.3b: lets side packages own their drawing).
   /** Side-stage sky overlay drawn after the background; return true when it replaced the default tint. */
@@ -131,6 +137,8 @@ export interface WorldMod {
   drawOverlay?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>): void;
   drawFront?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>, camera: number, alpha: number,
              playerX: number, playerY: number): void;
+  /** M3.6 optional hook: return true to replace default campaign HUD with a custom HUD. */
+  drawCustomHud?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>, camera: number, rightY: number): boolean;
   /** After the HUD, before the Boss health bar (warnings). */
   drawHud?(ctx: CanvasRenderingContext2D, art: unknown, world: Readonly<World>): void;
   /** Optional clear-screen replay hooks (used by Side 4 Cloud Song). */

@@ -1662,7 +1662,7 @@ test("M3.5b Chunk 47: Cloud Song strips jump/spring/double_jump/vanish SFX while
   stepWorld(cloudWorld, { ...NO_INPUT, pressJump: "M" });
   assert.equal(cloudWorld.sounds.includes("double_jump"), false, "double_jump SFX must be stripped in Cloud Song");
 
-  cloudWorld.sounds.push("medal", "hurt", "clear", "jump", "spring", "double_jump", "vanish");
+  cloudWorld.sounds.push("hurt", "clear", "jump", "spring", "double_jump", "vanish");
   cloudWorld.sideMod.stepAfter!(cloudWorld);
   assert.deepEqual(cloudWorld.sounds, ["hurt", "clear"]);
 
@@ -1768,49 +1768,147 @@ test("M3.5b Chunk 47b: landing on normal/vanish/spring clouds spawns matching so
   player.dispose();
 });
 
-test("M3.5c Chunk 50: Cloud Song strips medal SFX and disables 50-star extra life (including after reset); mainline & side 1-3 unchanged", async () => {
+test("M3.6 Chunk 57: Cloud Song has zero stars, no timer/lives/economy, ~0.5s cloud respawn with vanish fallback & blink, simplified 2-item HUD; mainline stars/extra-life/timer unchanged", async () => {
   const { stepWorld } = await import("../minigame/src/core/world.ts");
   const { NO_INPUT } = await import("../minigame/src/core/types.ts");
-  const { EXTRA_LIFE_MEDALS } = await import("../minigame/src/core/constants.ts");
+  const {
+    BLINK_TICKS, DEATH_MARGIN, EXTRA_LIFE_MEDALS, LAND_BASE, PLATFORM_OFFSET, TICKS_PER_SECOND, VIEW,
+  } = await import("../minigame/src/core/constants.ts");
+  const { drawWorld } = await import("../minigame/src/render/renderer.ts");
+  const { CLOUD_SONG_RESPAWN_DELAY_TICKS } = await import("../minigame/src/side4/musicBoxPlay.ts");
   const fake = createMusicBoxFakeHost();
   const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
   await player.preload();
 
+  // 1) All 3 Cloud Song stages contain ZERO stars (OBJECT.medal)
+  for (const lv of [level401, level402, level403]) {
+    const starCount = lv.rows.filter(r => r[2] === OBJECT.medal).length;
+    assert.equal(starCount, 0, `Cloud Song level ${lv.id} must have zero stars`);
+  }
+
+  // 2) No timer, no economy, no lives loss on fall-out; ~0.5s respawn onto last landed cloud with BLINK_TICKS,
+  //    preserving recordedNotes and NOT counting respawn as a note
   const rows = [
+    [52, 260, OBJECT.platform, -1],
+    [52, 220, OBJECT.platform, 0],
+    [52, 180, OBJECT.vanish, 0],
+    [52, 60, OBJECT.platform, -5],
+  ];
+  const cloudWorld = createWorld(rows);
+  const lv: SideLevel = { id: 402, stage: 2, kind: "climb", rows };
+  const mod = createMusicBoxPlayMod(cloudWorld, lv, player, () => true, false, fake.host);
+  cloudWorld.sideMod = mod;
+  assert.equal(mod.noTimer, true);
+  assert.equal(mod.noEconomy, true);
+  assert.equal(cloudWorld.extraLifeAwarded, true);
+
+  // Timer never decrements even after TICKS_PER_SECOND * 5 ticks, and seconds=1 never triggers time_warn/death
+  const initialSec = cloudWorld.seconds;
+  cloudWorld.seconds = 2;
+  for (let i = 0; i < TICKS_PER_SECOND * 3; i++) {
+    cloudWorld.player.y = 240;
+    cloudWorld.player.py = 240;
+    cloudWorld.player.vy = 0;
+    stepWorld(cloudWorld, NO_INPUT);
+    assert.equal(cloudWorld.sounds.includes("time_warn"), false);
+    assert.equal(cloudWorld.result, "playing");
+  }
+  assert.equal(cloudWorld.seconds, 2, "Cloud Song timer must never tick down");
+  cloudWorld.seconds = initialSec;
+
+  // Land on Normal Cloud 1 (row index 1), record 1 note
+  const startCloud = cloudWorld.objects[0];
+  const normalCloud = cloudWorld.objects[1];
+  const vanishCloud = cloudWorld.objects[2];
+  fake.setTime(2.0);
+  mod.onLand!(cloudWorld, normalCloud);
+  assert.equal(mod.recordedNotes.length, 1);
+
+  // Fall out below camera -> no death, lives unchanged, waits CLOUD_SONG_RESPAWN_DELAY_TICKS (~0.48s), respawns on normalCloud
+  const livesBefore = cloudWorld.lives;
+  const notesBefore = mod.recordedNotes.length;
+  cloudWorld.player.state = "fall";
+  cloudWorld.player.vy = 5;
+  cloudWorld.player.y = cloudWorld.camera + VIEW + DEATH_MARGIN + 5;
+  cloudWorld.player.py = cloudWorld.player.y - 5;
+  fake.voices.length = 0;
+  stepWorld(cloudWorld, NO_INPUT);
+  assert.equal(cloudWorld.lives, livesBefore, "falling out in Cloud Song must never deduct lives");
+  assert.equal(cloudWorld.result, "playing", "falling out in Cloud Song must never gameover");
+  assert.equal(cloudWorld.sounds.includes("death"), false);
+  assert.equal(mod.getRespawnState().pendingTicks, CLOUD_SONG_RESPAWN_DELAY_TICKS);
+
+  for (let t = 0; t < CLOUD_SONG_RESPAWN_DELAY_TICKS - 1; t++) {
+    stepWorld(cloudWorld, NO_INPUT);
+    assert.equal(mod.getRespawnState().respawnCount, 0);
+  }
+  // Final tick triggers respawn
+  stepWorld(cloudWorld, NO_INPUT);
+  assert.equal(mod.getRespawnState().respawnCount, 1);
+  assert.equal(cloudWorld.player.x, normalCloud.x + 12);
+  assert.equal(cloudWorld.player.blink, BLINK_TICKS, "respawn must grant mainline BLINK_TICKS invincibility");
+  assert.equal(mod.recordedNotes.length, notesBefore, "respawn must keep all notes and not count as a new note");
+  assert.equal(fake.voices.filter(v => !v.loop).length, 0, "respawn must not emit a note");
+
+  // 3) Vanish cloud fallback: land on vanishCloud (starts vanishing), then fall -> falls back to normalCloud!
+  fake.setTime(3.0);
+  vanishCloud.vanish = VANISH_TICKS;
+  mod.onLand!(cloudWorld, vanishCloud);
+  assert.equal(mod.recordedNotes.length, 2);
+  cloudWorld.player.state = "fall";
+  cloudWorld.player.vy = 5;
+  cloudWorld.player.y = cloudWorld.camera + VIEW + DEATH_MARGIN + 5;
+  cloudWorld.player.py = cloudWorld.player.y - 5;
+  stepWorld(cloudWorld, NO_INPUT);
+  for (let t = 0; t < CLOUD_SONG_RESPAWN_DELAY_TICKS; t++) stepWorld(cloudWorld, NO_INPUT);
+  assert.equal(mod.getRespawnState().respawnCount, 2);
+  assert.equal(cloudWorld.player.x, normalCloud.x + 12);
+  assert.ok(Math.abs(cloudWorld.player.py - (normalCloud.y + PLATFORM_OFFSET + LAND_BASE)) <= 12);
+  assert.equal(mod.recordedNotes.length, 2, "vanish fallback respawn must preserve recorded notes");
+
+  // 4) No intact cloud in history (only landed on a vanished cloud) -> falls back to start cloud
+  const worldStartFallback = createWorld(rows);
+  const modStartFallback = createMusicBoxPlayMod(worldStartFallback, lv, player, () => true, false, fake.host);
+  worldStartFallback.sideMod = modStartFallback;
+  const vanishOnly = worldStartFallback.objects[2];
+  const startOnly = worldStartFallback.objects[0];
+  vanishOnly.vanish = VANISH_TICKS;
+  modStartFallback.onLand!(worldStartFallback, vanishOnly);
+  worldStartFallback.player.state = "fall";
+  worldStartFallback.player.vy = 5;
+  worldStartFallback.player.y = worldStartFallback.camera + VIEW + DEATH_MARGIN + 5;
+  worldStartFallback.player.py = worldStartFallback.player.y - 5;
+  stepWorld(worldStartFallback, NO_INPUT);
+  for (let t = 0; t < CLOUD_SONG_RESPAWN_DELAY_TICKS; t++) stepWorld(worldStartFallback, NO_INPUT);
+  assert.equal(worldStartFallback.player.x, startOnly.x + 12);
+  assert.ok(Math.abs(worldStartFallback.player.py - (startOnly.y + PLATFORM_OFFSET + LAND_BASE)) <= 12);
+
+  // 5) Simplified HUD: only height progress (当前米数 / 总米数) and recorded note count; no medal/life/time/score icons
+  const hudTexts: string[] = [];
+  const hudSprites: string[] = [];
+  const hudArt = {
+    sprite: (_c: unknown, k: string) => hudSprites.push(k),
+    panel() {},
+    appearance: undefined,
+  } as unknown as Parameters<typeof drawWorld>[1];
+  cloudWorld.player.y = 160 + LAND_BASE;
+  cloudWorld.player.py = cloudWorld.player.y;
+  drawWorld(canvasMock({ fillText: t => hudTexts.push(String(t)) }), hudArt, cloudWorld, 1);
+  assert.ok(hudTexts.some(t => /\d+\s*\/\s*\d+\s*米/.test(t)), `HUD must show height progress, got ${JSON.stringify(hudTexts)}`);
+  assert.ok(hudTexts.some(t => t.includes(`已录 ${mod.recordedNotes.length} 音`)), `HUD must show recorded note count, got ${JSON.stringify(hudTexts)}`);
+  assert.equal(hudSprites.includes("ui_icon_medal"), false, "Cloud Song HUD must not draw star icon");
+  assert.equal(hudSprites.includes("ui_icon_life"), false, "Cloud Song HUD must not draw life icon");
+  assert.equal(hudSprites.includes("ui_icon_time"), false, "Cloud Song HUD must not draw timer icon");
+  assert.equal(hudSprites.includes("txt_score"), false, "Cloud Song HUD must not draw score label");
+
+  // 6) Mainline stars, 50-star extra life, and timer remain completely unchanged
+  const mainRows = [
     [52, 240, OBJECT.platform, -1],
     [60, 224, OBJECT.medal, 0],
     [60, 210, OBJECT.medal, 0],
     [52, 60, OBJECT.platform, -5],
   ];
-
-  // 1) Cloud Song: collecting star strips "medal" SFX, still counts star; reaching 50 stars does NOT add life or emit extra_life
-  const cloudWorld = createWorld(rows);
-  const lv: SideLevel = { id: 401, stage: 1, kind: "climb", rows };
-  const mod = createMusicBoxPlayMod(cloudWorld, lv, player, () => true, false, fake.host);
-  cloudWorld.sideMod = mod;
-  assert.equal(cloudWorld.extraLifeAwarded, true);
-
-  cloudWorld.medals = EXTRA_LIFE_MEDALS - 1;
-  const livesBefore = cloudWorld.lives;
-  cloudWorld.player.x = 60;
-  cloudWorld.player.y = 224;
-  cloudWorld.player.py = 228;
-  cloudWorld.player.vy = -2;
-  cloudWorld.player.state = "rise";
-  stepWorld(cloudWorld, NO_INPUT);
-  assert.equal(cloudWorld.medals, EXTRA_LIFE_MEDALS, "star count must still increment normally");
-  assert.equal(cloudWorld.sounds.includes("medal"), false, "Cloud Song must strip medal SFX");
-  assert.equal(cloudWorld.sounds.includes("extra_life"), false, "Cloud Song must not emit extra_life SFX at 50 stars");
-  assert.equal(cloudWorld.lives, livesBefore, "Cloud Song must not award extra life at 50 stars");
-  assert.equal(cloudWorld.extraLifeFlash, 0, "Cloud Song must not trigger extra-life flash");
-
-  // After onReset (simulating loseLife resetting extraLifeAwarded), Cloud Song must re-arm extraLifeAwarded = true
-  cloudWorld.extraLifeAwarded = false;
-  mod.onReset!(cloudWorld);
-  assert.equal(cloudWorld.extraLifeAwarded, true, "onReset must keep extraLifeAwarded = true in Cloud Song");
-
-  // 2) Mainline (and Side 1-3 without side4 mod) still emit medal SFX and award extra life + extra_life SFX at 50 stars
-  const mainWorld = createWorld(rows);
+  const mainWorld = createWorld(mainRows);
   mainWorld.medals = EXTRA_LIFE_MEDALS - 1;
   const mainLivesBefore = mainWorld.lives;
   mainWorld.player.x = 60;
@@ -1823,6 +1921,17 @@ test("M3.5c Chunk 50: Cloud Song strips medal SFX and disables 50-star extra lif
   assert.equal(mainWorld.sounds.includes("medal"), true, "mainline must keep medal SFX");
   assert.equal(mainWorld.sounds.includes("extra_life"), true, "mainline must keep extra_life SFX at 50 stars");
   assert.equal(mainWorld.lives, mainLivesBefore + 1, "mainline must keep 50-star extra life");
+
+  // Mainline timer still ticks down normally
+  const mainSecBefore = mainWorld.seconds;
+  for (let i = 0; i < TICKS_PER_SECOND; i++) {
+    mainWorld.player.y = 220;
+    mainWorld.player.py = 220;
+    mainWorld.player.vy = 0;
+    stepWorld(mainWorld, NO_INPUT);
+  }
+  assert.equal(mainWorld.seconds, mainSecBefore - 1, "mainline timer must still decrement normally");
+  assert.equal(startCloud.param, -1);
   player.dispose();
 });
 

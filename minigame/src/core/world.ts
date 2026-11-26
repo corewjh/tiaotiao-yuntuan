@@ -189,7 +189,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   world.sideMod?.stepBefore?.(world);
   if (entering && ++arena.frames > 1) world.camera = Math.max(world.cameraTop, world.camera - ENTRY_CAMERA_STEP);
 
-  if (!world.endless && !finishing && !entering && world.tick % TICKS_PER_SECOND === 0 && world.seconds > 0) {
+  if (!world.endless && !world.sideMod?.noTimer && !finishing && !entering && world.tick % TICKS_PER_SECOND === 0 && world.seconds > 0) {
     world.seconds--;
     if (world.seconds === 0 && p.state !== "dead") {
       p.px = p.x;
@@ -266,7 +266,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
       } else if ((mod && mod.isOutOfView && mod.isOutOfView(world)) ?? p.y > world.camera + VIEW + DEATH_MARGIN) {
         if ((fighting && (p.state === "fall" || p.state === "hurt" || flipArena)) || world.modifiers.consumeCatcher()) {
           rescueFromFall(world);
-        } else enterDeath(world);
+        } else if (!mod?.onFallOut?.(world)) enterDeath(world);
       }
     }
     if (arena && world.player.state !== "dead") {

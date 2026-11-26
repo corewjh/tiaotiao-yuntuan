@@ -32,9 +32,14 @@ __export(index_exports, {
   CLICK_DB: () => CLICK_DB,
   CLICK_DURATION_SEC: () => CLICK_DURATION_SEC,
   CLICK_HIGHPASS_HZ: () => CLICK_HIGHPASS_HZ,
+  CLOUD_SONG_HUD_UI: () => CLOUD_SONG_HUD_UI,
+  CLOUD_SONG_RESPAWN_BLINK_TICKS: () => CLOUD_SONG_RESPAWN_BLINK_TICKS,
+  CLOUD_SONG_RESPAWN_CAMERA_LINE: () => CLOUD_SONG_RESPAWN_CAMERA_LINE,
+  CLOUD_SONG_RESPAWN_DELAY_TICKS: () => CLOUD_SONG_RESPAWN_DELAY_TICKS,
   CLOUD_SONG_TOAST_FADE_MS: () => CLOUD_SONG_TOAST_FADE_MS,
   CLOUD_SONG_TOAST_MS: () => CLOUD_SONG_TOAST_MS,
   CLOUD_SONG_TOAST_TEXT: () => CLOUD_SONG_TOAST_TEXT,
+  CLOUD_SONG_UNITS_PER_METER: () => CLOUD_SONG_UNITS_PER_METER,
   CUSTOM_BGM_BAR_SEC: () => CUSTOM_BGM_BAR_SEC,
   CUSTOM_BGM_LOOP_GAP_BARS: () => CUSTOM_BGM_LOOP_GAP_BARS,
   CUSTOM_BGM_MASTER_DB: () => CUSTOM_BGM_MASTER_DB,
@@ -2986,9 +2991,13 @@ var MusicBoxDebugPanel = class {
 
 // minigame/src/core/constants.ts
 var VIEW = 128;
+var ORIGINAL_WIDTH = 240;
 var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
 var JUMP = { rise: -9, spring: -13, boost: -19, double: -5, triple: -7 };
+var TAKEOFF_SPEED_FRAMES = 2;
 var RUN = 4;
+var LAND_BASE = 2;
+var PLATFORM_OFFSET = 3;
 var AUTO_RISE_CAMERA_END = VIEW / 4;
 var OBJECT = {
   platform: 0,
@@ -3030,6 +3039,7 @@ var OBJECT_BOX_PIXELS = {
 };
 var VANISH_TICKS = 49;
 var INVINCIBLE_TICKS = 160;
+var BLINK_TICKS = 50;
 var HURT_RUN = RUN / 2;
 var MEDAL_LOSS = 10;
 var JOYSTICK = {
@@ -3104,10 +3114,22 @@ var SX = DESIGN_WIDTH / VIEW;
 var SY = DESIGN_HEIGHT / VIEW;
 var POPUP_LIFE_TICKS = 22;
 var POPUP_RISE_PX = 44;
+var CLOUD_SONG_RESPAWN_DELAY_TICKS = 8;
+var CLOUD_SONG_RESPAWN_BLINK_TICKS = BLINK_TICKS;
+var CLOUD_SONG_RESPAWN_CAMERA_LINE = 0.78;
+var CLOUD_SONG_UNITS_PER_METER = 10;
+var CLOUD_SONG_HUD_UI = {
+  barH: 76,
+  heightX: 246,
+  heightTextY: 34,
+  progressBar: { x: 156, y: 56, w: 180, h: 7 },
+  notesX: 468,
+  notesTextY: 38
+};
 function stripCloudSfx(sounds) {
   for (let i = sounds.length - 1; i >= 0; i--) {
     const s = sounds[i];
-    if (s === "jump" || s === "spring" || s === "double_jump" || s === "vanish" || s === "medal") {
+    if (s === "jump" || s === "spring" || s === "double_jump" || s === "vanish") {
       sounds.splice(i, 1);
     }
   }
@@ -3150,6 +3172,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   const recordedNotes = [];
   const recentNotes = [];
   const popups = [];
+  const landedCloudHistory = [];
   const checkpointLengths = /* @__PURE__ */ new Map();
   const stats = {
     totalNotes: 0,
@@ -3171,6 +3194,51 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   let lastCloudObj = null;
   let sameCloudStreak = 0;
   let highestLandedY = Infinity;
+  let respawnTicks = 0;
+  let respawnCount = 0;
+  const findRespawnTarget = (w) => {
+    var _a2, _b2;
+    for (let i = landedCloudHistory.length - 1; i >= 0; i--) {
+      const candidate = landedCloudHistory[i];
+      if (candidate.type === OBJECT.vanish) {
+        if (candidate.vanish === 0 && !candidate.consumed) return candidate;
+        continue;
+      }
+      return candidate;
+    }
+    return (_b2 = (_a2 = w.objects.find((o) => o.type === OBJECT.platform && o.param === MARKER.start)) != null ? _a2 : w.objects.find((o) => o.type === OBJECT.platform)) != null ? _b2 : null;
+  };
+  const performCloudRespawn = (w) => {
+    var _a2;
+    const target = findRespawnTarget(w);
+    if (!target) return;
+    target.consumed = false;
+    for (const o of w.objects) {
+      if (o.consumed && o.y <= target.y + 40 && o.type !== OBJECT.vanish) {
+        o.consumed = false;
+      }
+    }
+    const boxPx = (_a2 = OBJECT_BOX_PIXELS[target.type]) != null ? _a2 : OBJECT_BOX_PIXELS[OBJECT.platform];
+    const width = Math.trunc(boxPx[0] * VIEW / ORIGINAL_WIDTH);
+    const p = w.player;
+    p.x = p.px = target.x + Math.floor(width / 2);
+    p.y = p.py = target.y + PLATFORM_OFFSET + LAND_BASE;
+    p.vx = p.coast = 0;
+    p.state = "rise";
+    p.vy = JUMP.rise;
+    p.age = 0;
+    p.extraJumps = 0;
+    p.jumpBuffer = null;
+    p.heldGravity = TAKEOFF_SPEED_FRAMES - 1;
+    p.landed = false;
+    p.previouslyLanded = false;
+    p.blink = CLOUD_SONG_RESPAWN_BLINK_TICKS;
+    const desiredCam = Math.max(w.cameraTop, target.y - VIEW * CLOUD_SONG_RESPAWN_CAMERA_LINE);
+    if (desiredCam > w.camera) {
+      w.camera = w.previousCamera = desiredCam;
+    }
+    respawnCount++;
+  };
   const applyBgm = () => {
   };
   const pauseBgm = () => {
@@ -3211,6 +3279,8 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     levelId: level.id,
     profile,
     showDevTools,
+    noTimer: true,
+    noEconomy: true,
     settings,
     panel,
     clearUi,
@@ -3222,6 +3292,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     stats,
     liveDrops,
     songDrops,
+    getRespawnState: () => ({ pendingTicks: respawnTicks, respawnCount, historyLength: landedCloudHistory.length }),
     getBuiltSong: () => builtSong,
     getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount()),
     getClearUiSnapshot: () => clearUi.snapshot(builtSong, scheduler),
@@ -3257,6 +3328,9 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       const cloudKind = obj.type === OBJECT.vanish ? "vanish" : obj.type === OBJECT.spring ? "spring" : "normal";
       if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
         if (!checkpointLengths.has(obj.param)) checkpointLengths.set(obj.param, recordedNotes.length);
+      }
+      if (landedCloudHistory[landedCloudHistory.length - 1] !== obj) {
+        landedCloudHistory.push(obj);
       }
       if (obj === lastCloudObj) {
         sameCloudStreak++;
@@ -3409,9 +3483,32 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         onBeat
       });
     },
-    stepBefore() {
+    onFallOut(w) {
+      if (respawnTicks === 0) {
+        respawnTicks = CLOUD_SONG_RESPAWN_DELAY_TICKS;
+        const p = w.player;
+        p.state = "standing";
+        p.vx = 0;
+        p.vy = 0;
+        p.coast = 0;
+        p.jumpBuffer = null;
+      }
+      return true;
+    },
+    stepBefore(w) {
       for (let i = popups.length - 1; i >= 0; i--) {
         if (++popups[i].age >= POPUP_LIFE_TICKS) popups.splice(i, 1);
+      }
+      if (respawnTicks > 0) {
+        const p = w.player;
+        p.state = "standing";
+        p.vx = 0;
+        p.vy = 0;
+        p.coast = 0;
+        p.jumpBuffer = null;
+        if (--respawnTicks === 0) {
+          performCloudRespawn(w);
+        }
       }
     },
     stepAfter(w) {
@@ -3465,6 +3562,32 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, NEUTRAL_CLOUD_COLOR.rgb);
       return true;
     },
+    drawCustomHud(ctx, _art, w) {
+      const totalMeters = Math.max(1, Math.round((startY - goalY) / CLOUD_SONG_UNITS_PER_METER));
+      const rawMeters = Math.round((startY - (w.player.y - LAND_BASE)) / CLOUD_SONG_UNITS_PER_METER);
+      const currentMeters = Math.max(0, Math.min(totalMeters, rawMeters));
+      const ratio = Math.max(0, Math.min(1, (startY - (w.player.y - LAND_BASE)) / Math.max(1, startY - goalY)));
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.80)";
+      ctx.fillRect(0, 0, DESIGN_WIDTH, CLOUD_SONG_HUD_UI.barH);
+      ctx.fillStyle = "#171c44";
+      ctx.font = "bold 26px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${currentMeters} / ${totalMeters} \u7C73`, CLOUD_SONG_HUD_UI.heightX, CLOUD_SONG_HUD_UI.heightTextY);
+      const bar = CLOUD_SONG_HUD_UI.progressBar;
+      ctx.fillStyle = "rgba(43, 53, 102, 0.16)";
+      ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
+      if (ratio > 0) {
+        ctx.fillStyle = "#56CCF2";
+        ctx.fillRect(bar.x, bar.y, Math.max(bar.h, Math.round(bar.w * ratio)), bar.h);
+      }
+      ctx.fillStyle = "#171c44";
+      ctx.font = "bold 26px sans-serif";
+      ctx.fillText(`\u5DF2\u5F55 ${recordedNotes.length} \u97F3`, CLOUD_SONG_HUD_UI.notesX, CLOUD_SONG_HUD_UI.notesTextY);
+      ctx.restore();
+      return true;
+    },
     drawHud(ctx) {
       panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount(), profile.hasFChord);
     },
@@ -3475,6 +3598,9 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       syncObjectMap(w);
       w.extraLifeAwarded = true;
       popups.length = 0;
+      landedCloudHistory.length = 0;
+      respawnTicks = 0;
+      respawnCount = 0;
       snapAnchorSec = null;
       lastCloudObj = null;
       sameCloudStreak = 0;

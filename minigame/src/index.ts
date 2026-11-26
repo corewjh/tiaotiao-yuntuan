@@ -401,10 +401,10 @@ function finishLevel() {
   walletCapsule = endless ? depositStars(endless.medals) : undefined;
   crownMilestoneNotice = undefined;
   if (world.result === "clear" && world.settlement) {
-    const demo = !!sideLevel && isDevOnlySideStage(sideLevel.id);
-    const firstClear = !demo && (sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared);
+    const skipEconomy = Boolean(world.sideMod?.noEconomy) || (!!sideLevel && isDevOnlySideStage(sideLevel.id));
+    const firstClear = !skipEconomy && (sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared);
     resultFx = createResultFx(world.character);
-    if (!demo) {
+    if (!skipEconomy) {
       if (sideLevel) {
         const chapterProgress = sideProgress[sideLevel.chapter];
         recordSideClear(chapterProgress, sideLevel.id, world.settlement);

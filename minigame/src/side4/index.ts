@@ -46,7 +46,9 @@ import {
 } from "./musicBoxClearUi.ts";
 import { DEBUG_PANEL_UI, debugSwitchOptionRect, MusicBoxDebugPanel } from "./musicBoxPanel.ts";
 import {
-  createMusicBoxPlayMod, extractLevelVerticalBounds, resetMusicBoxSessionSettings,
+  CLOUD_SONG_HUD_UI, CLOUD_SONG_RESPAWN_BLINK_TICKS, CLOUD_SONG_RESPAWN_CAMERA_LINE,
+  CLOUD_SONG_RESPAWN_DELAY_TICKS, CLOUD_SONG_UNITS_PER_METER, createMusicBoxPlayMod,
+  extractLevelVerticalBounds, resetMusicBoxSessionSettings,
 } from "./musicBoxPlay.ts";
 import {
   CLOUD_SONG_TOAST_FADE_MS, CLOUD_SONG_TOAST_MS, CLOUD_SONG_TOAST_TEXT, dismissToast, drawToast,
@@ -59,8 +61,10 @@ export const SAMPLE_DIR = "subpkg_side4/samples";
 export {
   ACCOMP_ARP_DB, ACCOMP_DB, ACCOMP_ROOT_DB, ACCENT_DB, assignMuseCloudDegrees, BEAT_BPM,
   BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildMusicBoxSong, buildRecordedReplay,
-  CHORD_VOICINGS, CLICK_DB, CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CLOUD_SONG_TOAST_FADE_MS,
-  CLOUD_SONG_TOAST_MS, CLOUD_SONG_TOAST_TEXT, CloudMusicPlayer, cMajorSolfege, colorForMusicBoxRow,
+  CHORD_VOICINGS, CLICK_DB, CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CLOUD_SONG_HUD_UI,
+  CLOUD_SONG_RESPAWN_BLINK_TICKS, CLOUD_SONG_RESPAWN_CAMERA_LINE, CLOUD_SONG_RESPAWN_DELAY_TICKS,
+  CLOUD_SONG_TOAST_FADE_MS, CLOUD_SONG_TOAST_MS, CLOUD_SONG_TOAST_TEXT, CLOUD_SONG_UNITS_PER_METER,
+  CloudMusicPlayer, cMajorSolfege, colorForMusicBoxRow,
   colorForSongNote, computeMusicBoxSnap, createDefaultMusicBoxSettings, createMusicBoxPlayMod,
   createWxMusicHost, CUSTOM_BGM_BAR_SEC, CUSTOM_BGM_LOOP_GAP_BARS, CUSTOM_BGM_MASTER_DB,
   CUSTOM_BGM_MAX_BYTES, CustomBgmController, dbToGain, DEBUG_PANEL_UI, debugSwitchOptionRect,

@@ -17,14 +17,12 @@ import { objectBox } from "../../minigame/src/core/objects.ts";
 import { createWorld, stepWorld } from "../../minigame/src/core/world.ts";
 import type { CharacterId, InputSnapshot } from "../../minigame/src/core/types.ts";
 import { mulberry32 } from "../../minigame/src/music/index.ts";
-import { applyOverlay, designLevelStars } from "./design_extra_stars.ts";
 import { auditLevel } from "./star_reach.ts";
 
 const SIDE4_DIR = new URL("../../minigame/subpkg_side4/", import.meta.url);
 const OUT_LEVELS = new URL("levels.json", SIDE4_DIR);
 
 const CLOUD_BOX = objectBox(OBJECT.platform); // 24x9
-const STAR_BOX = objectBox(OBJECT.medal);
 
 export interface Side4MusicBoxLevelMeta {
   readonly mode: "musicbox";
@@ -199,23 +197,9 @@ function finalizeMusicBoxLevel(
   for (const gx of [4, 28, 52, 76, 100]) baseRows.push([gx, goalY, OBJECT.platform, MARKER.goal]);
   baseRows.push([52, goalY, OBJECT.finishFlag, 0]);
 
-  const routeCandidates: number[][] = [];
-  for (let i = 0; i < mainNodes.length; i++) {
-    const cur = mainNodes[i];
-    const cx = Math.max(2, Math.min(VIEW - STAR_BOX.width - 2, cur.x + Math.floor((CLOUD_BOX.width - STAR_BOX.width) / 2)));
-    routeCandidates.push([cx, cur.y - 14, OBJECT.medal, 0]);
-    if (i < mainNodes.length - 1) {
-      const nxt = mainNodes[i + 1];
-      const mx = Math.max(2, Math.min(VIEW - STAR_BOX.width - 2,
-        Math.round((cur.x + nxt.x) / 2 + (CLOUD_BOX.width - STAR_BOX.width) / 2)));
-      const my = Math.round((cur.y + nxt.y) / 2) - 8;
-      routeCandidates.push([mx, my, OBJECT.medal, 0]);
-    }
-  }
-
-  const starEdit = designLevelStars({ id: levelId, rows: baseRows }, 12, auditLevel, routeCandidates, starTarget);
-  const withStars = applyOverlay({ id: levelId, rows: baseRows }, starEdit);
-  const finalRows = withStars.rows;
+  // M3.6 Chunk 57: Cloud Song is pure music creation — generate zero stars (OBJECT.medal).
+  const finalRows = baseRows;
+  void starTarget;
 
   const findRow = (x: number, y: number, type: number, marker: number) => {
     const idx = finalRows.findIndex(r => r[0] === x && r[1] === y && r[2] === type && r[3] === marker);
