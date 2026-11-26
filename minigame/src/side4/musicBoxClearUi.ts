@@ -510,7 +510,7 @@ export class MusicBoxClearUi {
     // 3. Scrolling Muse pitch-bar strip (C4=25% .. A6=100% linear height)
     this.drawPitchStrip(ctx, song, snap.cursor);
 
-    // 4. Playback progress bar + pass/audition indicator + "n / N"
+    // 4. Playback progress bar + single-pass/audition indicator + "n / N"
     const playedCount = snap.cursor.playedCount;
     const auditioning = this.auditioningCardIndex !== null && cards[this.auditioningCardIndex];
     const passLabel = this.noticeMs > 0
@@ -519,13 +519,13 @@ export class MusicBoxClearUi {
         ? "音乐已关"
         : auditioning
           ? `试听乐句 #${auditioning.id}`
-          : snap.cursor.pass === 2
-            ? "第 2/2 遍"
-            : snap.cursor.inIntro
-              ? "前奏 · 第 1/2 遍"
-              : "第 1/2 遍";
+          : snap.cursor.inIntro
+            ? "前奏"
+            : scheduler.finished || snap.cursor.inEnding
+              ? "播放完毕"
+              : "成曲播放";
 
-    ctx.fillStyle = this.noticeMs > 0 ? "#239d78" : snap.cursor.pass === 2 ? PINK_ACTIVE : INK_MUTED;
+    ctx.fillStyle = this.noticeMs > 0 ? "#239d78" : INK_MUTED;
     ctx.font = "bold 18px sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";

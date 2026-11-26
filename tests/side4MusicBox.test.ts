@@ -674,8 +674,8 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
   const song = buildMusicBoxSong(seq40);
   assert.equal(song.bpm, 116);
   assert.equal(song.melodyNoteCount, 40);
-  assert.equal(song.passCount, 2);
-  assert.equal(song.notes.length, 88); // 4 intro + 40 pass-1 + 40 pass-2 + 4 ending arpeggio notes
+  assert.equal(song.passCount, 1);
+  assert.equal(song.notes.length, 48); // 4 intro + 40 pass-1 + 4 ending arpeggio notes (M3.6c Chunk 64 single-pass)
   assert.equal(song.introNoteCount, 4);
   assert.ok(Math.abs(song.introDurationSec - 8 * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
   assert.equal(song.totalMelodySlots, 40); // M3.5e Chunk 56: uniform 1 eighth note per melody note
@@ -684,13 +684,12 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
   assert.deepEqual([...song.barChords], ["C", "Am", "F", "G", "C"]);
   assert.deepEqual([...song.endingChord], [60, 64, 67, 72]);
 
-  // Bar 1 intro (4 quarter notes) + pass 1 (bar 2+, uniform eighth spacing) + pass 2 (no repeated intro) + ending arpeggio
+  // Bar 1 intro (4 quarter notes) + single pass (bar 2+, uniform eighth spacing) + ending arpeggio
   const introOffset = song.introNoteCount;
   for (let i = 0; i < 40; i++) {
     assert.ok(Math.abs(song.notes[introOffset + i].timeSec - (song.introDurationSec + i * MUSIC_BOX_EIGHTH_SEC)) < 1e-9);
-    assert.ok(Math.abs(song.notes[introOffset + 40 + i].timeSec - (song.pass2StartSec + i * MUSIC_BOX_EIGHTH_SEC)) < 1e-9);
   }
-  assert.ok(Math.abs(song.notes[introOffset + 80].timeSec - song.endingTimeSec) < 1e-9);
+  assert.ok(Math.abs(song.notes[introOffset + 40].timeSec - song.endingTimeSec) < 1e-9);
 
   // First melody note of each 8-slot bar gets +3 dB; vanish notes get -3 dB + 0.18s + reverb (no click, M3.5b Chunk 47); others 0 dB
   for (let i = 0; i < 40; i++) {
@@ -707,9 +706,9 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
     }
   }
 
-  // Bass events: 1 intro bar (2 events) + 5 bars × 2 passes × 2 events/bar = 22 events, all low octave (< 60)
+  // Bass events: 1 intro bar (2 events) + 5 bars × 1 pass × 2 events/bar = 12 events, all low octave (< 60)
   const bass = song.bassEvents!;
-  assert.equal(bass.length, 22);
+  assert.equal(bass.length, 12);
   const expectedChordCycle = MUSIC_BOX_SONG_CHORDS;
   const expectedRootPc: Record<string, number> = { C: 0, Am: 9, F: 5, G: 7 };
   const expectedFifthPc: Record<string, number> = { C: 7, Am: 4, F: 0, G: 2 };
@@ -731,7 +730,7 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
   }
 
   // Ending tonic arpeggio carries C4-E4-G4-C5 ascending notes with fadeout + dotted-8th DelayNode echo send
-  const endingNotes = song.notes.slice(introOffset + 80, introOffset + 84);
+  const endingNotes = song.notes.slice(introOffset + 40, introOffset + 44);
   assert.deepEqual(endingNotes.map(n => n.midi), [...MUSIC_BOX_ENDING_CHORD]);
   for (let i = 0; i < endingNotes.length; i++) {
     assert.ok(endingNotes[i].short && (endingNotes[i].fadeOutSec ?? 0) > 0 && endingNotes[i].sendToDelay === true);
@@ -1229,17 +1228,19 @@ test("M3.4g Chunk 34: Muse 6-step song plays twice with 1-beat gap, pass-2 third
   });
 
   const song = buildMusicBoxSong(seq32, { ivBassMode: "F", octaveCap: "A6" });
-  assert.equal(song.passCount, 2);
+  assert.equal(song.passCount, 1);
   assert.equal(song.melodyNoteCount, 32);
   assert.equal(song.pass1Notes.length, 32);
-  assert.equal(song.notes.length, 72); // 4 intro + 32 pass1 + 32 pass2 + 4 ending arpeggio notes
+  assert.equal(song.notes.length, 40); // 4 intro + 32 pass1 + 4 ending arpeggio notes (M3.6c Chunk 64 single-pass)
   assert.equal(song.introNoteCount, 4);
   assert.equal(song.totalMelodySlots, 32); // M3.5e Chunk 56: 32 notes × 1 eighth = 4 bars
   assert.equal(song.barChords.length, 4); // C, Am, F, G
-  assert.ok(Math.abs(song.passGapSec - MUSIC_BOX_SONG_PASS_GAP_SLOTS * MUSIC_BOX_EIGHTH_SEC) < 1e-9);
-  assert.ok(Math.abs(song.pass2StartSec - (song.introDurationSec + song.pass1DurationSec + song.passGapSec)) < 1e-9);
+  assert.equal(song.passGapSec, 0);
+  assert.equal(MUSIC_BOX_SONG_PASS_GAP_SLOTS, 0);
+  assert.ok(Math.abs(song.endingTimeSec - (song.introDurationSec + song.pass1DurationSec)) < 1e-9);
+  assert.equal(song.pass2StartSec, song.endingTimeSec);
 
-  // Pass 1 (after 4-note Bar-1 intro): downbeats (0, 8, 16, 24) get +3 dB and key/chord-aware harmony (-6 dB)
+  // Single pass (after 4-note Bar-1 intro): downbeats (0, 8, 16, 24) get +3 dB and key/chord-aware harmony (-6 dB); zero pass-2 notes
   const profile401 = LEVEL_MUSIC_PROFILE[401];
   const introOffset = song.introNoteCount;
   for (let i = 0; i < 32; i++) {
@@ -1249,29 +1250,17 @@ test("M3.4g Chunk 34: Muse 6-step song plays twice with 1-beat gap, pass-2 third
     const barChord = song.barChords[Math.floor(i / MUSIC_BOX_SONG_SLOTS_PER_BAR)];
     if (i % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0) {
       assert.equal(n1.db, ACCENT_DB);
-      assert.ok(n1.harmony, `pass 1 bar downbeat ${i} must have key/chord-aware harmony`);
+      assert.ok(n1.harmony, `bar downbeat ${i} must have key/chord-aware harmony`);
       assert.equal(n1.harmony!.midi, resolveProfileHarmony(n1.midi, profile401, barChord, "A6"));
       assert.equal(n1.harmony!.db, MUSIC_BOX_THIRD_DB);
     } else {
-      assert.equal(n1.harmony, null, `pass 1 non-downbeat ${i} should not double harmony`);
+      assert.equal(n1.harmony, null, `non-downbeat ${i} should not double harmony in single-pass song`);
     }
   }
+  assert.equal(song.notes.filter(n => n.pass === 2).length, 0, "M3.6c Chunk 64: single-pass song has zero pass-2 notes");
 
-  // Pass 2 (no repeated intro): EVERY melody note has key/chord-aware harmony
-  for (let i = 0; i < 32; i++) {
-    const n2 = song.notes[introOffset + 32 + i];
-    assert.equal(n2.pass, 2);
-    assert.equal(n2.sourceIndex, i);
-    const barChord = song.barChords[Math.floor(i / MUSIC_BOX_SONG_SLOTS_PER_BAR)];
-    assert.ok(n2.harmony, `pass 2 melody note ${i} must carry key/chord-aware harmony`);
-    assert.equal(n2.harmony!.midi, resolveProfileHarmony(n2.midi, profile401, barChord, "A6"));
-    if (i % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0) {
-      assert.equal(n2.db, ACCENT_DB);
-    }
-  }
-
-  // Per-bar open-fifth sustained pad: 1 intro bar + 4 bars × 2 passes = 9 pads, low octave (< 60), -18 dB, F bar uses A-E
-  assert.equal(song.padEvents.length, 9);
+  // Per-bar open-fifth sustained pad: 1 intro bar + 4 bars × 1 pass = 5 pads, low octave (< 60), -18 dB, F bar uses A-E
+  assert.equal(song.padEvents.length, 5);
   for (const pad of song.padEvents) {
     assert.equal(pad.db, MUSIC_BOX_SONG_PAD_DB);
     assert.equal(pad.midis.length, 2);
@@ -1410,18 +1399,17 @@ test("M3.6 Chunk 61: standalone Cloud Song clear panel has strictly 4 buttons (�
   const song = mod.getBuiltSong()!;
   assert.equal(song.pass1Notes.length, mod.recordedNotes.length, "1 pitch bar per single-pass melody note");
 
-  // 4. Playback cursor maps elapsedSec at note k -> activeIndex === k in both pass 1 and pass 2
+  // 4. Playback cursor maps elapsedSec at note k -> activeIndex === k across the single pass
   for (let k = 0; k < song.melodyNoteCount; k++) {
     const c1 = resolveMusicBoxPlaybackCursor(song, song.pass1Notes[k].timeSec, false);
     assert.equal(c1.pass, 1);
-    assert.equal(c1.activeIndex, k, `pass 1 at note ${k} time must highlight bar ${k}`);
+    assert.equal(c1.activeIndex, k, `at note ${k} time must highlight bar ${k}`);
     assert.equal(c1.playedCount, k + 1);
-
-    const c2 = resolveMusicBoxPlaybackCursor(song, song.pass1Notes[k].pass2TimeSec, false);
-    assert.equal(c2.pass, 2);
-    assert.equal(c2.activeIndex, k, `pass 2 at note ${k} time must highlight bar ${k}`);
-    assert.equal(c2.playedCount, k + 1);
   }
+  const cEnd = resolveMusicBoxPlaybackCursor(song, song.endingTimeSec, false);
+  assert.equal(cEnd.pass, 1);
+  assert.equal(cEnd.inEnding, true);
+  assert.equal(cEnd.playedCount, song.melodyNoteCount);
   const cDone = resolveMusicBoxPlaybackCursor(song, song.totalSec, true);
   assert.equal(cDone.playedCount, song.melodyNoteCount, "finished playback shows full progress bar");
 
@@ -1450,17 +1438,18 @@ test("M3.6 Chunk 61: standalone Cloud Song clear panel has strictly 4 buttons (�
   // No stars, wallet, crowns, time, score, or pause/next-level buttons
   assert.ok(!p1Texts.some(t => /星星|王冠|时间|总分|过程分|钱包|暂停|下一关/.test(t)));
 
-  // 6. Button actions: 播放成曲 restarts from 0; pass 2 labels 第 2/2 遍; 再来一次 triggers retry + preserves mood; 返回 exits
+  // 6. Button actions: 播放成曲 restarts from 0; single-pass shows 成曲播放 / 播放完毕; 再来一次 triggers retry + preserves mood; 返回 exits
   fake.voices.length = 0;
   fake.setTime(30.0);
   assert.equal(mod.touchClear!(MUSIC_BOX_CLEAR_UI.playSongBtn.x + 20, MUSIC_BOX_CLEAR_UI.playSongBtn.y + 20), true);
   assert.equal(mod.scheduler.playing, true);
   assert.equal(mod.scheduler.elapsedSec, 0, "播放成曲 must restart from note 1 (elapsedSec = 0)");
 
-  mod.scheduler.elapsedSec = song.pass2StartSec + song.eighthSec * 0.5;
-  const p2PassTexts: string[] = [];
-  mod.drawClear!(canvasMock({ fillText: t => p2PassTexts.push(String(t)) }), null);
-  assert.ok(p2PassTexts.some(t => t.includes("第 2/2 遍")), "pass 2 must label 第 2/2 遍");
+  mod.scheduler.elapsedSec = song.introDurationSec + song.eighthSec * 0.5;
+  const playTexts: string[] = [];
+  mod.drawClear!(canvasMock({ fillText: t => playTexts.push(String(t)) }), null);
+  assert.ok(playTexts.some(t => t.includes("成曲播放")), "single-pass playback must label 成曲播放");
+  assert.ok(!playTexts.some(t => t.includes("第 2/2 遍")), "single-pass playback must not label 第 2/2 遍");
 
   // Tap 再来一次 -> invokes onRetry, stops song, saves current mood ("starry") so re-entering highlights "starry"
   resetLastCloudSongMood();
@@ -2084,11 +2073,9 @@ test("M3.5d Chunk 53: fixed 4-quarter-note Bar-1 intro plays strictly once befor
     assert.equal(song.padEvents[1].chord, p.chords[0]);
     assert.ok(Math.abs(song.padEvents[1].timeSec - song.introDurationSec) < 1e-9);
 
-    // Pass 2: NO repeated intro — starts immediately with player note 0 at pass2StartSec
+    // M3.6c Chunk 64: Single-pass song — zero pass-2 notes, intro appears strictly once
     const pass2Notes = song.notes.filter(n => n.pass === 2);
-    assert.equal(pass2Notes.length, sampleRecorded.length);
-    assert.equal(pass2Notes[0].sourceIndex, 0);
-    assert.ok(Math.abs(pass2Notes[0].timeSec - song.pass2StartSec) < 1e-9);
+    assert.equal(pass2Notes.length, 0, `stage ${id}: single-pass song must have 0 pass-2 notes`);
     const introOnlyNotes = song.notes.filter(n => n.pass === 1 && n.sourceIndex === undefined);
     assert.equal(introOnlyNotes.length, 4, `stage ${id}: intro must appear strictly once`);
 
@@ -2131,11 +2118,11 @@ test("M3.5e Chunk 56: uniform stage-BPM eighth-note rhythm from Bar 2 onward acr
     assert.deepEqual([...song.barChords], [p.chords[0], p.chords[1]], `stage ${id}: 16 notes = 2 bars of 8 notes`);
     assert.deepEqual([...song.endingChord], [...p.endingChord]);
 
-    // Required M3.5e assertion: from Bar 2 onward (Pass 1 & Pass 2), adjacent player notes are strictly stage eighthSec apart
+    // Required M3.5e + M3.6c assertion: from Bar 2 onward (single pass), adjacent player notes are strictly stage eighthSec apart
     const pass1 = song.notes.filter(n => n.pass === 1 && n.sourceIndex !== undefined);
     const pass2 = song.notes.filter(n => n.pass === 2 && n.sourceIndex !== undefined);
     assert.equal(pass1.length, recorded.length);
-    assert.equal(pass2.length, recorded.length);
+    assert.equal(pass2.length, 0);
     assert.ok(Math.abs(pass1[0].timeSec - song.introDurationSec) < 1e-9, `stage ${id}: Pass 1 starts at Bar 2`);
     for (let i = 0; i < pass1.length; i++) {
       assert.ok(Math.abs(pass1[i].durationSec - e) < 1e-9);
@@ -2145,10 +2132,6 @@ test("M3.5e Chunk 56: uniform stage-BPM eighth-note rhythm from Bar 2 onward acr
         assert.ok(
           Math.abs((pass1[i].timeSec - pass1[i - 1].timeSec) - e) < 1e-9,
           `stage ${id} Pass 1 note ${i - 1}->${i} spacing must equal eighthSec (${e})`,
-        );
-        assert.ok(
-          Math.abs((pass2[i].timeSec - pass2[i - 1].timeSec) - e) < 1e-9,
-          `stage ${id} Pass 2 note ${i - 1}->${i} spacing must equal eighthSec (${e})`,
         );
       }
     }
@@ -2833,12 +2816,12 @@ test("M3.6b Chunk 63: mood cloud (1 per stage near 1/2 height) freezes world & o
       Math.abs((t1.pass1StartSec - t0.pass1EndSec) - MOOD_MUSIC_PROFILE.rainy.beatSec) < 1e-9,
       "transition gap must equal exactly 1 beat of the new mood (rainy)",
     );
-    // Verify the transition pad event itself in both passes uses rainy's tonic chord (Am) open-fifth pad
+    // Verify the transition pad event itself in the single pass uses rainy's tonic chord (Am) open-fifth pad
     const transPads = song.padEvents.filter(
       p => p.chord === MOOD_MUSIC_PROFILE.rainy.chords[0]
         && Math.abs(p.durationSec - MOOD_MUSIC_PROFILE.rainy.beatSec) < 1e-9,
     );
-    assert.equal(transPads.length, 2, "1-beat transition pad must appear in both pass 1 and pass 2");
+    assert.equal(transPads.length, 1, "1-beat transition pad must appear once in single-pass song");
     assert.deepEqual([...transPads[0].midis], [...CHORD_VOICINGS.Am.padMidis]);
 
     // Verify per-card eighth-note spacing switches directly without gradual tempo ramp
@@ -2877,4 +2860,113 @@ test("M3.6b Chunk 63: mood cloud (1 per stage near 1/2 height) freezes world & o
     if (prevWx === undefined) Reflect.deleteProperty(globalThis, "wx");
     else Object.defineProperty(globalThis, "wx", { configurable: true, value: prevWx });
   }
+});
+
+test("M3.6c Chunk 64: end-of-run composition plays strictly once (intro + 1 pass + ending), stops without looping on clear, customBgm loops 1 pass per cycle, and cross-mood transition pad remains intact", async () => {
+  const {
+    buildSongFromPhraseCards, CHORD_VOICINGS, CUSTOM_BGM_LOOP_GAP_BARS, CustomBgmController,
+    MOOD_MUSIC_PROFILE, MUSIC_BOX_SONG_SLOTS_PER_BAR, serializeCustomBgmFromCards,
+  } = await import("../minigame/src/side4/index.ts");
+
+  // 1. Recording fallback (no cards): passCount = 1, endingTimeSec = intro + 1 pass, totalSec = intro + 1 pass + 8-slot ending
+  const pMorning = MOOD_MUSIC_PROFILE.morning;
+  const pRainy = MOOD_MUSIC_PROFILE.rainy;
+  const seq16: MusicBoxRecordedNote[] = Array.from({ length: 16 }, (_, i) => ({
+    midi: pMorning.layerMidis[i % 3][i % 5],
+    noteName: "C5",
+    octave: 5,
+    cloudKind: "normal",
+    landTimeSec: i * 0.3,
+    startTimeSec: i * 0.3,
+    delayMs: 0,
+    heightUnits: i * 20,
+    short: false,
+    onBeat: false,
+    degree: i % 5,
+    octaveLayer: (i % 3) as 0 | 1 | 2,
+    moodId: "morning",
+  }));
+  const fallbackSong = buildMusicBoxSong(seq16, { moodId: "morning" });
+  assert.equal(fallbackSong.passCount, 1);
+  assert.equal(fallbackSong.passGapSec, 0);
+  assert.equal(fallbackSong.notes.filter(n => n.pass === 2).length, 0);
+  const expectedFallbackEnd = fallbackSong.introDurationSec + 16 * pMorning.eighthSec;
+  assert.ok(Math.abs(fallbackSong.endingTimeSec - expectedFallbackEnd) < 1e-9);
+  assert.equal(fallbackSong.pass2StartSec, fallbackSong.endingTimeSec);
+  assert.ok(Math.abs(fallbackSong.totalSec - (expectedFallbackEnd + 8 * pMorning.eighthSec)) < 1e-9);
+  // Non-downbeat notes must NOT receive second-pass harmony
+  const melodyOnly = fallbackSong.notes.filter(n => n.sourceIndex !== undefined);
+  assert.equal(melodyOnly.length, 16);
+  for (let i = 0; i < melodyOnly.length; i++) {
+    assert.equal(Boolean(melodyOnly[i].harmony), i % MUSIC_BOX_SONG_SLOTS_PER_BAR === 0);
+  }
+
+  // 2. Cross-mood phrase cards: passCount = 1, intro (morning) + card1 (morning) + 1-beat Am pad + card2 (rainy) + ending (rainy)
+  const card1 = {
+    id: 1,
+    moodId: "morning" as const,
+    notes: seq16.slice(0, 8).map(n => ({
+      midi: n.midi, degree: n.degree!, octaveLayer: n.octaveLayer!, moodId: "morning" as const,
+      cloudKind: "normal" as const, short: false, onBeat: false, noteName: n.noteName, octave: n.octave,
+    })),
+  };
+  const card2 = {
+    id: 2,
+    moodId: "rainy" as const,
+    notes: Array.from({ length: 8 }, (_, i) => ({
+      midi: pRainy.layerMidis[i % 3][i % 5], degree: i % 5, octaveLayer: (i % 3) as 0 | 1 | 2, moodId: "rainy" as const,
+      cloudKind: "normal" as const, short: false, onBeat: false, noteName: "A5", octave: 5,
+    })),
+  };
+  const cardSong = buildSongFromPhraseCards([card1, card2]);
+  assert.equal(cardSong.passCount, 1);
+  assert.equal(cardSong.passGapSec, 0);
+  assert.equal(cardSong.notes.filter(n => n.pass === 2).length, 0);
+  assert.equal(cardSong.notes.filter(n => n.sourceIndex !== undefined).length, 16);
+  assert.equal(cardSong.transitionPadCount, 1);
+  const expectedCardEnd = cardSong.introDurationSec + 8 * pMorning.eighthSec + pRainy.beatSec + 8 * pRainy.eighthSec;
+  assert.ok(Math.abs(cardSong.endingTimeSec - expectedCardEnd) < 1e-9);
+  assert.equal(cardSong.pass2StartSec, cardSong.endingTimeSec);
+  assert.ok(Math.abs(cardSong.totalSec - (expectedCardEnd + 8 * pRainy.eighthSec)) < 1e-9);
+  const rainyTransPads = cardSong.padEvents.filter(
+    p => p.chord === pRainy.chords[0]
+      && Math.abs(p.durationSec - pRainy.beatSec) < 1e-9
+      && p.midis[0] === CHORD_VOICINGS.Am.padMidis[0] && p.midis[1] === CHORD_VOICINGS.Am.padMidis[1],
+  );
+  assert.equal(rainyTransPads.length, 1, "cross-mood 1-beat tonic transition pad must still exist in single-pass song");
+
+  // 3. Clear screen playback stops at end of single pass (no looping); customBgm loops 1 pass per cycle + 1-bar gap
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  const clearSched = new ReplayScheduler(player);
+  clearSched.start(cardSong.notes, cardSong.totalSec, { bassEvents: cardSong.bassEvents, padEvents: cardSong.padEvents });
+  for (let ms = 0; ms < Math.ceil(cardSong.totalSec * 1000) + 600; ms += 60) {
+    fake.setTime(1 + ms / 1000);
+    clearSched.step(60);
+  }
+  assert.equal(clearSched.finished, true);
+  assert.equal(clearSched.playing, false, "clear screen playback must stop after 1 pass without looping");
+
+  const savedCards = serializeCustomBgmFromCards([card1, card2], 402, 1700000300000);
+  const bgmCtrl = new CustomBgmController(player);
+  fake.voices.length = 0;
+  fake.setTime(10.0);
+  bgmCtrl.sync({ active: true, record: { enabled: true, ...savedCards } });
+  const bgmSong = bgmCtrl.builtSong!;
+  assert.equal(bgmSong.passCount, 1);
+  const expectedGapBar = CUSTOM_BGM_LOOP_GAP_BARS * MUSIC_BOX_SONG_SLOTS_PER_BAR * pRainy.eighthSec;
+  assert.ok(Math.abs(bgmCtrl.snapshot().loopTotalSec - (bgmSong.totalSec + expectedGapBar)) < 1e-6);
+
+  // Step through 1 full customBgm loop -> loopCount increments to 1, starting the 2nd loop of the single-pass song
+  const loopMs = Math.ceil(bgmCtrl.snapshot().loopTotalSec * 1000);
+  for (let ms = 60; ms <= loopMs + 120; ms += 60) {
+    fake.setTime(10.0 + ms / 1000);
+    bgmCtrl.step(60);
+  }
+  assert.equal(bgmCtrl.snapshot().loopCount, 1, "customBgm must loop cleanly after playing 1 pass + 1-bar gap");
+  assert.equal(bgmCtrl.isActive, true);
+  bgmCtrl.stop();
+  player.dispose();
 });

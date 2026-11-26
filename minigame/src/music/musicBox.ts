@@ -534,7 +534,7 @@ export const MUSIC_BOX_SONG_MAX_NOTES = 104;   // Max 104 notes per pass (TODO(v
 export const MUSIC_BOX_SONG_MAX_BARS_PER_PASS = 32; // Max 32 bars (256 eighth slots) per pass (M3.5d Chunk 54, TODO(verify))
 export const MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS = MUSIC_BOX_SONG_MAX_BARS_PER_PASS * MUSIC_BOX_SONG_SLOTS_PER_BAR;
 export const MUSIC_BOX_SONG_MAX_SEC = 60;      // Hard scheduling ceiling for legacy 116-BPM test (TODO(verify))
-export const MUSIC_BOX_SONG_PASS_GAP_SLOTS = 2; // 1 beat rest between pass 1 and pass 2 (TODO(verify))
+export const MUSIC_BOX_SONG_PASS_GAP_SLOTS = 0; // M3.6c Chunk 64: single-pass song (no pass-2 gap)
 export const MUSIC_BOX_SONG_PAD_DB = -18;       // Per-bar open-fifth low-octave sustained pad (TODO(verify))
 export const MUSIC_BOX_SONG_CHORDS = ["C", "Am", "F", "G"] as const;
 export const MUSIC_BOX_ENDING_CHORD: readonly number[] = [60, 64, 67, 72]; // C4 E4 G4 C5
@@ -688,13 +688,16 @@ export function buildMusicBoxSong(
   // M3.5e Chunk 56: uniform 1 eighth note per melody note at each stage's BPM (reverts Chunk 54 variable intervals). TODO(verify)
   const totalMelodySlots = slice.length;
 
-  const passCount = slice.length > 0 ? 2 : 0;
-  // M3.5d Chunk 53: Bar 1 fixed 4-quarter-note intro motif (Pass 1 only; Pass 2 skips intro). TODO(verify)
+  // M3.6c Chunk 64: single-pass end-of-run song (intro -> 1 pass -> ending; no pass 2, no inter-pass gap, no pass-2 thirds).
+  const passCount = slice.length > 0 ? 1 : 0;
+  // M3.5d Chunk 53: Bar 1 fixed 4-quarter-note intro motif. TODO(verify)
   const introDurationSec = slice.length > 0 ? MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec : 0;
   const introNoteCount = slice.length > 0 ? profile.introMotif.length : 0;
   const pass1DurationSec = totalMelodySlots * eighthSec;
-  const passGapSec = slice.length > 0 ? MUSIC_BOX_SONG_PASS_GAP_SLOTS * eighthSec : 0;
-  const pass2StartSec = introDurationSec + pass1DurationSec + passGapSec;
+  const passGapSec = 0;
+  const endingTimeSec = passCount > 0 ? introDurationSec + pass1DurationSec : 0;
+  // M3.6c Chunk 64 #4: keep pass2StartSec equal to endingTimeSec for backward type compatibility.
+  const pass2StartSec = endingTimeSec;
   const barCount = totalMelodySlots > 0 ? Math.ceil(totalMelodySlots / MUSIC_BOX_SONG_SLOTS_PER_BAR) : 0;
 
   const notes: ReplayNote[] = [];
@@ -754,12 +757,12 @@ export function buildMusicBoxSong(
     }
   }
 
-  for (let pass = 1; pass <= passCount; pass++) {
-    const passNum = pass as 1 | 2;
-    const passOffsetSec = pass === 1 ? introDurationSec : pass2StartSec;
+  if (passCount > 0) {
+    const passNum = 1 as const;
+    const passOffsetSec = introDurationSec;
     const passEndSec = passOffsetSec + pass1DurationSec;
 
-    // M3.5d Chunk 54 #2: Harmony, bass, and sustained pads change strictly by bar time (every 8 eighth slots).
+    // Harmony, bass, and sustained pads change strictly by bar time (every 8 eighth slots).
     for (let b = 0; b < barCount; b++) {
       const barStartSlot = b * MUSIC_BOX_SONG_SLOTS_PER_BAR;
       const barTimeSec = passOffsetSec + barStartSlot * eighthSec;
@@ -767,7 +770,7 @@ export function buildMusicBoxSong(
       const voicing = CHORD_VOICINGS[chordName];
       const bassRoot = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : voicing.bassRoot;
       const bassFifth = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : voicing.bassFifth;
-      if (pass === 1) barChords.push(chordName);
+      barChords.push(chordName);
       bassEvents.push({
         timeSec: barTimeSec,
         midi: bassRoot,
@@ -812,12 +815,9 @@ export function buildMusicBoxSong(
       const color = museColorForMidi(rec.midi, profile).hex;
       const isDownbeat = slotInBar === 0;
       const db = isDownbeat ? ACCENT_DB : (rec.short ? MUSIC_BOX_SONG_VANISH_DB : 0);
-      // Pass 1: bar-downbeat notes get chord-in-scale harmony (-6 dB).
-      // Pass 2: every melody note gets chord-in-scale harmony (-6 dB, -9 dB on non-downbeat vanish).
-      const addThird = isDownbeat || pass === 2;
-      const thirdDb = (rec.short && !isDownbeat ? MUSIC_BOX_SONG_VANISH_DB : 0) + MUSIC_BOX_THIRD_DB;
-      const harmony = addThird
-        ? { midi: resolveProfileHarmony(rec.midi, profile, chordName, octaveCap), db: thirdDb }
+      // M3.6c Chunk 64: single-pass song — bar-downbeat notes keep chord-in-scale harmony (-6 dB); no pass-2 thirds.
+      const harmony = isDownbeat
+        ? { midi: resolveProfileHarmony(rec.midi, profile, chordName, octaveCap), db: MUSIC_BOX_THIRD_DB }
         : null;
 
       notes.push({
@@ -837,28 +837,25 @@ export function buildMusicBoxSong(
         sourceIndex: i,
       });
 
-      if (pass === 1) {
-        pass1Notes.push({
-          index: i,
-          midi: rec.midi,
-          noteName: rec.noteName,
-          octave: rec.octave,
-          color,
-          cloudKind: rec.cloudKind,
-          short: rec.short,
-          onBeat: Boolean(rec.onBeat),
-          heightUnits: rec.heightUnits,
-          slotOffset,
-          durationSlots,
-          durationSec,
-          timeSec,
-          pass2TimeSec: pass2StartSec + slotOffset * eighthSec,
-        });
-      }
+      pass1Notes.push({
+        index: i,
+        midi: rec.midi,
+        noteName: rec.noteName,
+        octave: rec.octave,
+        color,
+        cloudKind: rec.cloudKind,
+        short: rec.short,
+        onBeat: Boolean(rec.onBeat),
+        heightUnits: rec.heightUnits,
+        slotOffset,
+        durationSlots,
+        durationSec,
+        timeSec,
+        pass2TimeSec: endingTimeSec,
+      });
     }
   }
 
-  const endingTimeSec = passCount > 0 ? pass2StartSec + pass1DurationSec : 0;
   // M3.5d Chunk 52 #6: Ending tonic arpeggio + DelayNode echo (401 C-E-G-C, 402 G-B-D-G, 403 A-C-E-A). TODO(verify)
   for (let k = 0; k < profile.endingChord.length; k++) {
     const endMidi = profile.endingChord[k];
@@ -1150,9 +1147,9 @@ export function buildPhraseCardPreviewSong(
 }
 
 /**
- * M3.6b Chunk 62 & 63: Builds the full 2-pass end-of-run composition from ordered PhraseCards:
- * - Bar-1 intro uses the FIRST card's mood (Pass 1 only).
- * - Each card plays in its own mood (key, BPM, chord cycle, bass, open-fifth pads, harmony).
+ * M3.6b Chunk 62 & 63 + M3.6c Chunk 64: Builds the single-pass end-of-run composition from ordered PhraseCards:
+ * - Bar-1 intro uses the FIRST card's mood.
+ * - Single pass: each card plays once in its own mood (key, BPM, chord cycle, bass, open-fifth pads, downbeat harmony).
  * - Between any two adjacent cards with DIFFERENT moods (Chunk 63, Hark 补, TODO(verify)), inserts
  *   a 1-beat sustained tonic chord pad in the new mood with no gradual tempo ramp.
  * - Ending tonic arpeggio uses the LAST card's mood.
@@ -1172,7 +1169,7 @@ export function buildSongFromPhraseCards(
 
   const introDurationSec = MUSIC_BOX_SONG_SLOTS_PER_BAR * firstProfile.eighthSec;
   const introNoteCount = firstProfile.introMotif.length;
-  const passGapSec = MUSIC_BOX_SONG_PASS_GAP_SLOTS * lastProfile.eighthSec;
+  const passGapSec = 0;
 
   const notes: ReplayNote[] = [];
   const bassEvents: ReplayBassEvent[] = [];
@@ -1248,164 +1245,148 @@ export function buildSongFromPhraseCards(
   }
 
   let cursorSec = introDurationSec;
-  let pass1DurationSec = 0;
-  let pass2StartSec = 0;
   let transitionPadCount = 0;
 
-  for (let pass = 1; pass <= 2; pass++) {
-    const passNum = pass as 1 | 2;
-    const passStart = cursorSec;
-    if (pass === 2) pass2StartSec = cursorSec;
-    let noteCursor = 0;
-    let moodBarIndex = 0;
-    let prevMoodId: CloudSongMoodId | null = null;
+  // 2. Single pass across ordered phrase cards (M3.6c Chunk 64: no pass 2, no inter-pass gap, no pass-2 thirds)
+  const passNum = 1 as const;
+  const passStart = cursorSec;
+  let noteCursor = 0;
+  let moodBarIndex = 0;
+  let prevMoodId: CloudSongMoodId | null = null;
 
-    for (let c = 0; c < nonEmpty.length; c++) {
-      const card = nonEmpty[c];
-      const cardProfile = MOOD_MUSIC_PROFILE[card.moodId];
-      const eighthSec = cardProfile.eighthSec;
+  for (let c = 0; c < nonEmpty.length; c++) {
+    const card = nonEmpty[c];
+    const cardProfile = MOOD_MUSIC_PROFILE[card.moodId];
+    const eighthSec = cardProfile.eighthSec;
 
-      if (prevMoodId !== null && prevMoodId !== card.moodId) {
-        // M3.6b Chunk 63 (Hark 补, TODO(verify)): 1-beat tonic chord pad transition in new mood, no tempo ramp.
-        const transChord = cardProfile.chords[0];
-        const transVoicing = CHORD_VOICINGS[transChord];
-        const transDur = cardProfile.beatSec;
-        padEvents.push({
-          timeSec: cursorSec,
-          durationSec: transDur,
-          midis: transVoicing.padMidis,
-          db: MUSIC_BOX_SONG_PAD_DB,
-          chord: transChord,
-          pass: passNum,
-        });
-        if (pass === 1) {
-          cardTimingDraft[c].transitionPadSec = cursorSec;
-          transitionPadCount++;
-        }
-        cursorSec += transDur;
-        moodBarIndex = 0;
-      } else if (prevMoodId === null) {
-        moodBarIndex = 0;
-      }
-      prevMoodId = card.moodId;
+    if (prevMoodId !== null && prevMoodId !== card.moodId) {
+      // M3.6b Chunk 63 (Hark 补, TODO(verify)): 1-beat tonic chord pad transition in new mood, no tempo ramp.
+      const transChord = cardProfile.chords[0];
+      const transVoicing = CHORD_VOICINGS[transChord];
+      const transDur = cardProfile.beatSec;
+      padEvents.push({
+        timeSec: cursorSec,
+        durationSec: transDur,
+        midis: transVoicing.padMidis,
+        db: MUSIC_BOX_SONG_PAD_DB,
+        chord: transChord,
+        pass: passNum,
+      });
+      cardTimingDraft[c].transitionPadSec = cursorSec;
+      transitionPadCount++;
+      cursorSec += transDur;
+      moodBarIndex = 0;
+    } else if (prevMoodId === null) {
+      moodBarIndex = 0;
+    }
+    prevMoodId = card.moodId;
 
-      const cardStartSec = cursorSec;
-      const cardBars = Math.ceil(card.notes.length / MUSIC_BOX_SONG_SLOTS_PER_BAR);
-      const cardDurSec = card.notes.length * eighthSec;
+    const cardStartSec = cursorSec;
+    const cardBars = Math.ceil(card.notes.length / MUSIC_BOX_SONG_SLOTS_PER_BAR);
+    const cardDurSec = card.notes.length * eighthSec;
 
-      for (let b = 0; b < cardBars; b++) {
-        const barStartIdx = b * MUSIC_BOX_SONG_SLOTS_PER_BAR;
-        const barTimeSec = cardStartSec + barStartIdx * eighthSec;
-        const chordName: SongChordName = cardProfile.chords[(moodBarIndex + b) % cardProfile.chords.length];
-        const voicing = CHORD_VOICINGS[chordName];
-        const bassRoot = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : voicing.bassRoot;
-        const bassFifth = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : voicing.bassFifth;
-        if (pass === 1) barChords.push(chordName);
+    for (let b = 0; b < cardBars; b++) {
+      const barStartIdx = b * MUSIC_BOX_SONG_SLOTS_PER_BAR;
+      const barTimeSec = cardStartSec + barStartIdx * eighthSec;
+      const chordName: SongChordName = cardProfile.chords[(moodBarIndex + b) % cardProfile.chords.length];
+      const voicing = CHORD_VOICINGS[chordName];
+      const bassRoot = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : voicing.bassRoot;
+      const bassFifth = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : voicing.bassFifth;
+      barChords.push(chordName);
+      bassEvents.push({
+        timeSec: barTimeSec,
+        midi: bassRoot,
+        db: ACCOMP_ROOT_DB,
+        role: "root",
+        chord: chordName,
+        pass: passNum,
+      });
+      const remainingInCard = Math.max(eighthSec, cardStartSec + cardDurSec - barTimeSec);
+      padEvents.push({
+        timeSec: barTimeSec,
+        durationSec: Math.min(MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec, remainingInCard),
+        midis: voicing.padMidis,
+        db: MUSIC_BOX_SONG_PAD_DB,
+        chord: chordName,
+        pass: passNum,
+      });
+      if (barStartIdx + 4 < card.notes.length) {
         bassEvents.push({
-          timeSec: barTimeSec,
-          midi: bassRoot,
-          db: ACCOMP_ROOT_DB,
-          role: "root",
+          timeSec: cardStartSec + (barStartIdx + 4) * eighthSec,
+          midi: bassFifth,
+          db: ACCOMP_ARP_DB,
+          role: "fifth",
           chord: chordName,
           pass: passNum,
         });
-        const remainingInCard = Math.max(eighthSec, cardStartSec + cardDurSec - barTimeSec);
-        padEvents.push({
-          timeSec: barTimeSec,
-          durationSec: Math.min(MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec, remainingInCard),
-          midis: voicing.padMidis,
-          db: MUSIC_BOX_SONG_PAD_DB,
-          chord: chordName,
-          pass: passNum,
-        });
-        if (barStartIdx + 4 < card.notes.length) {
-          bassEvents.push({
-            timeSec: cardStartSec + (barStartIdx + 4) * eighthSec,
-            midi: bassFifth,
-            db: ACCOMP_ARP_DB,
-            role: "fifth",
-            chord: chordName,
-            pass: passNum,
-          });
-        }
-      }
-
-      for (let j = 0; j < card.notes.length; j++) {
-        const item = card.notes[j];
-        const midi = resolveCardNoteMidi(item, cardProfile, octaveCap);
-        const desc = describeMusicBoxPitch(midi);
-        const localBar = Math.floor(j / MUSIC_BOX_SONG_SLOTS_PER_BAR);
-        const slotInBar = j % MUSIC_BOX_SONG_SLOTS_PER_BAR;
-        const chordName: SongChordName = cardProfile.chords[(moodBarIndex + localBar) % cardProfile.chords.length];
-        const timeSec = cardStartSec + j * eighthSec;
-        const color = museColorForMidi(midi, cardProfile).hex;
-        const isDownbeat = slotInBar === 0;
-        const db = isDownbeat ? ACCENT_DB : (item.short ? MUSIC_BOX_SONG_VANISH_DB : 0);
-        const addThird = isDownbeat || pass === 2;
-        const thirdDb = (item.short && !isDownbeat ? MUSIC_BOX_SONG_VANISH_DB : 0) + MUSIC_BOX_THIRD_DB;
-        const harmony = addThird
-          ? { midi: resolveProfileHarmony(midi, cardProfile, chordName, octaveCap), db: thirdDb }
-          : null;
-
-        notes.push({
-          timeSec,
-          durationSec: eighthSec,
-          midi,
-          db,
-          reverb: true,
-          label: profileSolfegeForMidi(midi, cardProfile),
-          color,
-          hit: true,
-          short: item.short,
-          shortDurationSec: item.short ? MUSIC_BOX_SONG_VANISH_DURATION_SEC : undefined,
-          fadeOutSec: item.short ? MUSIC_BOX_SONG_VANISH_FADE_SEC : undefined,
-          harmony,
-          pass: passNum,
-          sourceIndex: noteCursor,
-        });
-
-        if (pass === 1) {
-          pass1Items.push({
-            index: noteCursor,
-            midi,
-            noteName: desc.noteName,
-            octave: desc.octave,
-            color,
-            cloudKind: item.cloudKind,
-            short: item.short,
-            onBeat: item.onBeat,
-            slotOffset: noteCursor,
-            durationSec: eighthSec,
-            timeSec,
-            pass2TimeSec: timeSec,
-            cardIndex: c,
-            moodId: card.moodId,
-          });
-        } else {
-          pass1Items[noteCursor].pass2TimeSec = timeSec;
-        }
-        noteCursor++;
-      }
-
-      moodBarIndex += cardBars;
-      cursorSec = cardStartSec + cardDurSec;
-      if (pass === 1) {
-        cardTimingDraft[c].pass1StartSec = cardStartSec;
-        cardTimingDraft[c].pass1EndSec = cursorSec;
-      } else {
-        cardTimingDraft[c].pass2StartSec = cardStartSec;
-        cardTimingDraft[c].pass2EndSec = cursorSec;
       }
     }
 
-    if (pass === 1) {
-      pass1DurationSec = cursorSec - passStart;
-      cursorSec += passGapSec;
+    for (let j = 0; j < card.notes.length; j++) {
+      const item = card.notes[j];
+      const midi = resolveCardNoteMidi(item, cardProfile, octaveCap);
+      const desc = describeMusicBoxPitch(midi);
+      const localBar = Math.floor(j / MUSIC_BOX_SONG_SLOTS_PER_BAR);
+      const slotInBar = j % MUSIC_BOX_SONG_SLOTS_PER_BAR;
+      const chordName: SongChordName = cardProfile.chords[(moodBarIndex + localBar) % cardProfile.chords.length];
+      const timeSec = cardStartSec + j * eighthSec;
+      const color = museColorForMidi(midi, cardProfile).hex;
+      const isDownbeat = slotInBar === 0;
+      const db = isDownbeat ? ACCENT_DB : (item.short ? MUSIC_BOX_SONG_VANISH_DB : 0);
+      const harmony = isDownbeat
+        ? { midi: resolveProfileHarmony(midi, cardProfile, chordName, octaveCap), db: MUSIC_BOX_THIRD_DB }
+        : null;
+
+      notes.push({
+        timeSec,
+        durationSec: eighthSec,
+        midi,
+        db,
+        reverb: true,
+        label: profileSolfegeForMidi(midi, cardProfile),
+        color,
+        hit: true,
+        short: item.short,
+        shortDurationSec: item.short ? MUSIC_BOX_SONG_VANISH_DURATION_SEC : undefined,
+        fadeOutSec: item.short ? MUSIC_BOX_SONG_VANISH_FADE_SEC : undefined,
+        harmony,
+        pass: passNum,
+        sourceIndex: noteCursor,
+      });
+
+      pass1Items.push({
+        index: noteCursor,
+        midi,
+        noteName: desc.noteName,
+        octave: desc.octave,
+        color,
+        cloudKind: item.cloudKind,
+        short: item.short,
+        onBeat: item.onBeat,
+        slotOffset: noteCursor,
+        durationSec: eighthSec,
+        timeSec,
+        pass2TimeSec: 0,
+        cardIndex: c,
+        moodId: card.moodId,
+      });
+      noteCursor++;
     }
+
+    moodBarIndex += cardBars;
+    cursorSec = cardStartSec + cardDurSec;
+    cardTimingDraft[c].pass1StartSec = cardStartSec;
+    cardTimingDraft[c].pass1EndSec = cursorSec;
   }
 
+  const pass1DurationSec = cursorSec - passStart;
   // 3. Ending tonic arpeggio in the LAST card's mood
   const endingTimeSec = cursorSec;
+  const pass2StartSec = endingTimeSec;
+  for (const timing of cardTimingDraft) {
+    timing.pass2StartSec = endingTimeSec;
+    timing.pass2EndSec = endingTimeSec;
+  }
   for (let k = 0; k < lastProfile.endingChord.length; k++) {
     const endMidi = lastProfile.endingChord[k];
     const isTop = k === lastProfile.endingChord.length - 1;
@@ -1440,7 +1421,7 @@ export function buildSongFromPhraseCards(
     durationSlots: 1,
     durationSec: item.durationSec,
     timeSec: item.timeSec,
-    pass2TimeSec: item.pass2TimeSec,
+    pass2TimeSec: endingTimeSec,
     cardIndex: item.cardIndex,
     moodId: item.moodId,
   }));
@@ -1450,7 +1431,7 @@ export function buildSongFromPhraseCards(
     bassEvents,
     padEvents,
     pass1Notes,
-    passCount: 2,
+    passCount: 1,
     introDurationSec,
     introNoteCount,
     totalMelodySlots: pass1Notes.length,

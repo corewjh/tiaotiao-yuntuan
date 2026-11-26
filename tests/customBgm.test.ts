@@ -299,11 +299,10 @@ test("M3.5 Chunk 44: background pause silences voices; foreground resume continu
   });
   await player.preload();
   const ctrl = new CustomBgmController(player);
-  const rec = sampleRecord(16); // 2 bars per pass -> padEvents at 0, barSec, pass2Start, pass2Start + barSec
-
+  const rec = sampleRecord(16); // 1 intro bar + 2 single-pass melody bars -> 3 padEvents
   ctrl.sync({ active: true, record: rec });
   const song = ctrl.builtSong!;
-  assert.ok(song.padEvents.length >= 4);
+  assert.equal(song.padEvents.length, 3);
 
   // Advance mid-way into bar 0 (~0.6 s)
   for (let i = 0; i < 10; i++) {

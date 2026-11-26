@@ -169,3 +169,33 @@
 ### M3.6b 授权范围内的旧测试改写清单（仅 `tests/side4MusicBox.test.ts`）
 1. **块 58 三关布局校验（`tests/side4MusicBox.test.ts:60`）**：允许独占一排的乐句云（`phraseCloudRows`）与心情云（`moodCloudRows`）为 1 朵且 `cloudDegrees = -1`，其余选音排仍严格校验 2–3 朵同排异色、相邻选音排不重色集、错落 `≤ 8 px`、五色 `±20%`、以及含特殊云在内的全关四角色逐朵可达。
 2. **其余旧测试全部零改动**（包括块 61 四按钮结算、块 43/55/59 `customBgm` 兼容、主线及外传 1–3 全部测试）。
+
+---
+
+# M3.6c 成曲只放一遍进度记录（块 64）
+
+- 分支：`neon/m3-6c-single-pass`（基于 `main` `57d3a10`）
+- 基线体积：主包 `2,672,233 B`（`minigame/game.js = 662,520 B`），`subpkg_side4 = 314,936 B`；主包预算上限 `+1 KB (1,024 B)`。
+
+## 块 64：成曲改为单遍播放（已完成）
+- **单遍成曲（`minigame/src/music/musicBox.ts`）**：
+  - `buildMusicBoxSong()`（无卡整段录音兜底）与 `buildSongFromPhraseCards()`（乐句卡拼接）均改为严格单遍：去掉第二遍、去掉两遍间 1 拍间隔（`MUSIC_BOX_SONG_PASS_GAP_SLOTS = 0`、`passGapSec = 0`）、去掉第二遍全音三度（保留小节首音 `+3 dB` 加重与 `-6 dB` 和声）。顺序为：首卡/当前心情前奏 → 各卡（或整段录音）一遍 → 末卡/当前心情收尾琶音。
+  - **跨心情过渡垫音保留**：`buildSongFromPhraseCards()` 中两张心情不同的卡之间仍插入 1 拍新心情主和弦开放五度垫音（`-18 dB`），不做渐变速。
+  - **数据结构取舍（DEV_SPEC 块 64 #4）**：`passCount` 固定为 `1`（空序列为 `0`）；为保持已有导出类型兼容，保留 `pass2StartSec`、`pass1Notes[].pass2TimeSec` 与 `cardTimings[].pass2StartSec / pass2EndSec`，并一律令其等于 `endingTimeSec`。
+- **作用范围核对**：
+  - 结算面板「播放成曲」（`minigame/src/side4/musicBoxClearUi.ts`）：播完单遍即停、不循环；进度标签去掉「第 1/2 遍 / 第 2/2 遍」，改为「前奏 / 成曲播放 / 播放完毕」。
+  - 自创 BGM（`minigame/src/side4/customBgm.ts`）：重建走单遍成曲，每轮循环只放一遍，循环机制（轮间空 1 小节）与 `customBgm` 存档格式均不变。
+  - 到顶乐谱线过渡（`minigame/src/side4/summitTransition.ts`）：独立按录音路径与心情速度计算，不依赖成曲总时长，仍保持 `2.05–3.95 s`（`2–4 s`）。
+  - 单卡试听（`buildPhraseCardPreviewSong`）：本就单遍，未改动。
+- **文档与测试**：同步更新 `docs/GAME_RULES.md` §18、`docs/AUDIO.md` §5 与本进度文档；按授权更新 `tests/side4MusicBox.test.ts` 与 `tests/customBgm.test.ts` 中断言两遍 / `pass2` / 两遍间隔 / 第二遍和声的旧用例，并新增块 64 测试（单遍总时长公式、结算播完即停、自创 BGM 单遍循环、跨心情过渡垫音保留）。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test`（`622/622`）、`npm run size` 全过。
+  - 主包：`2,672,233 B`（`minigame/game.js = 662,520 B`，本块新增 **`+0 B`**，上限 `+1,024 B`）；`subpkg_side4 = 313,671 B`（`-1,265 B`）。
+
+### M3.6c 授权范围内的旧测试改写清单
+1. `tests/customBgm.test.ts`（块 44 后台暂停/回前台续播用例）：16 音（1 前奏小节 + 2 单遍旋律小节）由两遍时的 `padEvents.length >= 4` 改为单遍 `padEvents.length === 3`。
+2. `tests/side4MusicBox.test.ts`（块 29 40 音成曲用例）：`passCount` `2 → 1`、`notes.length` `88 → 48`、`bassEvents.length` `22 → 12`、移除 pass-2 时刻断言、收尾索引 `introOffset + 40..44`。
+3. `tests/side4MusicBox.test.ts`（块 34 32 音 Muse 成曲用例）：`passCount` `2 → 1`、`notes.length` `72 → 40`、`passGapSec === 0`、`pass2StartSec === endingTimeSec`、移除 pass-2 三度循环并断言零 `pass === 2` 音符、`padEvents.length` `9 → 5`。
+4. `tests/side4MusicBox.test.ts`（块 61 结算面板用例）：移除 pass-2 游标与「第 2/2 遍」断言，改为校验单遍结束游标与「成曲播放」文案。
+5. `tests/side4MusicBox.test.ts`（块 53 前奏用例）：pass-2 音符数断言改为 `0`。
+6. `tests/side4MusicBox.test.ts`（块 56 等长八分用例）：pass-2 音符数断言改为 `0` 并移除 pass-2 间距循环（pass-1 精确 `eighthSec` 间距断言不变）。
+7. `tests/side4MusicBox.test.ts`（块 63 跨心情转调用例）：单遍中 1 拍过渡垫音出现次数由 `2` 改为 `1`。

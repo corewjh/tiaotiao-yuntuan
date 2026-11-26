@@ -1,5 +1,5 @@
-// M3.5 Chunk 44: Custom BGM looping playback engine (lives exclusively in subpkg_side4).
-// Rebuilds saved melody via buildMusicBoxSong (2-pass + C-Am-F-G bass + open-fifth pads),
+// M3.5 Chunk 44 + M3.6c Chunk 64: Custom BGM looping playback engine (lives exclusively in subpkg_side4).
+// Rebuilds saved melody via buildSongFromPhraseCards / buildMusicBoxSong (single-pass + chord bass + open-fifth pads),
 // loops with 1 full bar silence gap, WebAudio-only (no setTimeout/setInterval/ConvolverNode),
 // pauses on hide, resumes on next bar on show, and records fallback count for the debug panel.
 // All numeric constants are design proposals: TODO(verify).
