@@ -2577,23 +2577,25 @@ var MoodPickerUi = class {
 // minigame/src/side4/musicBoxClearUi.ts
 var SET_BGM_NOTICE_MS = 2e3;
 var MUSIC_BOX_CLEAR_UI = {
-  box: { x: 61, y: 2, w: 646, h: 200 },
-  pitchStrip: { x: 82, y: 12, w: 604, h: 100 },
+  box: { x: 61, y: 170, w: 646, h: 520 },
+  titleY: 222,
+  pitchStrip: { x: 82, y: 262, w: 604, h: 120 },
   visibleBarsPerScreen: 9,
-  pitchBarAvailH: 68,
+  pitchBarAvailH: 84,
   pitchBarMinRatio: 0.25,
   // C4 = 25% of available height, TODO(verify)
-  pitchBarMinH: 17,
-  // 68 * 0.25
-  pitchBarMaxH: 68,
+  pitchBarMinH: 21,
+  // 84 * 0.25
+  pitchBarMaxH: 84,
   // A6 = 100% of available height, TODO(verify)
-  playBar: { x: 194, y: 121, w: 382, h: 8 },
-  progressRowY: 125,
-  replayBtn: { x: 82, y: 138, w: 188, h: 56 },
-  pauseBtn: { x: 290, y: 138, w: 188, h: 56 },
-  setBgmBtn: { x: 498, y: 138, w: 188, h: 56 },
-  confirmYesBtn: { x: 176, y: 138, w: 184, h: 56 },
-  confirmNoBtn: { x: 408, y: 138, w: 184, h: 56 }
+  playBar: { x: 204, y: 404, w: 360, h: 9 },
+  progressRowY: 408,
+  playSongBtn: { x: 82, y: 446, w: 286, h: 80 },
+  setBgmBtn: { x: 400, y: 446, w: 286, h: 80 },
+  retryBtn: { x: 82, y: 548, w: 286, h: 80 },
+  backBtn: { x: 400, y: 548, w: 286, h: 80 },
+  confirmYesBtn: { x: 126, y: 488, w: 236, h: 80 },
+  confirmNoBtn: { x: 406, y: 488, w: 236, h: 80 }
 };
 var REPLAY_INK = "#171c44";
 var INK_MUTED = "#4d5c88";
@@ -2689,71 +2691,36 @@ function drawSpiralIcon(ctx, cx, cy, radius, color) {
   ctx.stroke();
   ctx.restore();
 }
-function drawLoopIcon(ctx, cx, cy) {
-  const r = 8;
-  ctx.save();
-  ctx.strokeStyle = REPLAY_INK;
-  ctx.fillStyle = REPLAY_INK;
-  ctx.lineWidth = 2.8;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, -Math.PI * 0.65, Math.PI * 0.85, false);
-  ctx.stroke();
-  const tipX = cx + Math.cos(-Math.PI * 0.65) * r;
-  const tipY = cy + Math.sin(-Math.PI * 0.65) * r;
-  ctx.beginPath();
-  ctx.moveTo(tipX - 3, tipY - 4);
-  ctx.lineTo(tipX + 5, tipY - 1);
-  ctx.lineTo(tipX - 1, tipY + 4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-function drawPauseIcon(ctx, cx, cy) {
-  ctx.save();
-  ctx.fillStyle = REPLAY_INK;
-  ctx.fillRect(cx - 6, cy - 8, 4, 16);
-  ctx.fillRect(cx + 2, cy - 8, 4, 16);
-  ctx.restore();
-}
 function drawPlayIcon(ctx, cx, cy) {
   ctx.save();
   ctx.fillStyle = REPLAY_INK;
   ctx.beginPath();
-  ctx.moveTo(cx - 5, cy - 8);
-  ctx.lineTo(cx + 8, cy);
-  ctx.lineTo(cx - 5, cy + 8);
+  ctx.moveTo(cx - 5, cy - 9);
+  ctx.lineTo(cx + 9, cy);
+  ctx.lineTo(cx - 5, cy + 9);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
 }
-function drawStyledButton(ctx, art, rect, label, kind, dimmed = false) {
+function drawStyledButton(ctx, art, rect, label, primary, withPlayIcon = false, dimmed = false) {
   var _a;
-  const primary = kind === "replay" || kind === "plainPrimary";
-  const hasIcon = kind === "replay" || kind === "pause" || kind === "resume";
   ctx.save();
   if (dimmed) ctx.globalAlpha *= 0.55;
   if (art) {
     art.panel(ctx, rect.x, rect.y, rect.w, rect.h, primary ? "ui_btn_primary" : "ui_btn_secondary");
   } else {
-    roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 16);
+    roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 18);
     ctx.fillStyle = primary ? "#ffe694" : "#e7eefc";
     ctx.fill();
     ctx.strokeStyle = "#2b3566";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.5;
     ctx.stroke();
   }
   const cx = rect.x + rect.w / 2;
   const cy = rect.y + rect.h / 2;
-  const compact = label.length > 2;
-  const textX = hasIcon ? compact ? cx + 12 : cx + 16 : cx;
-  if (hasIcon) {
-    const iconX = compact ? rect.x + 24 : cx - 34;
-    if (kind === "replay") drawLoopIcon(ctx, iconX, cy);
-    else if (kind === "pause") drawPauseIcon(ctx, iconX, cy);
-    else drawPlayIcon(ctx, iconX, cy);
-  }
-  ctx.font = compact ? "bold 22px sans-serif" : "bold 26px sans-serif";
+  const textX = withPlayIcon ? cx + 14 : cx;
+  if (withPlayIcon) drawPlayIcon(ctx, cx - 64, cy);
+  ctx.font = "bold 28px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineJoin = "round";
@@ -2791,7 +2758,7 @@ var MusicBoxClearUi = class {
       box: MUSIC_BOX_CLEAR_UI.box
     };
   }
-  touch(x, y, song, scheduler, actions) {
+  touch(x, y, song, _scheduler, actions) {
     if (!song) return false;
     if (this.confirmingReplace) {
       if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.confirmYesBtn)) {
@@ -2806,15 +2773,10 @@ var MusicBoxClearUi = class {
         this.confirmingReplace = false;
         return true;
       }
-      return hitRect(x, y, MUSIC_BOX_CLEAR_UI.box);
-    }
-    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.replayBtn)) {
-      actions.restartSong();
       return true;
     }
-    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.pauseBtn)) {
-      if (scheduler.playing) actions.pauseSong();
-      else if (scheduler.paused) actions.resumeSong();
+    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.playSongBtn)) {
+      actions.playSong();
       return true;
     }
     if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.setBgmBtn)) {
@@ -2828,39 +2790,54 @@ var MusicBoxClearUi = class {
       }
       return true;
     }
-    return hitRect(x, y, MUSIC_BOX_CLEAR_UI.box);
+    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.retryBtn)) {
+      actions.retryStage();
+      return true;
+    }
+    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.backBtn)) {
+      actions.goBack();
+      return true;
+    }
+    return false;
   }
-  draw(ctx, art, song, scheduler, musicEnabled, hasCustomBgm = false) {
-    const { box, playBar, progressRowY } = MUSIC_BOX_CLEAR_UI;
+  draw(ctx, art, song, scheduler, musicEnabled, hasCustomBgm = false, header) {
+    var _a, _b, _c;
+    const { box, titleY, playBar, progressRowY } = MUSIC_BOX_CLEAR_UI;
     const snap = this.snapshot(song, scheduler);
+    const totalCount = song.melodyNoteCount;
+    const recordedCount = (_a = header == null ? void 0 : header.recordedCount) != null ? _a : song.sourceNoteCount;
+    const moodName = (_b = header == null ? void 0 : header.moodName) != null ? _b : "\u6E05\u6668";
+    const moodColor = (_c = header == null ? void 0 : header.moodColor) != null ? _c : "#56CCF2";
     ctx.save();
     if (art) {
       art.panel(ctx, box.x, box.y, box.w, box.h, "ui_panel");
     } else {
-      roundRectPath(ctx, box.x, box.y, box.w, box.h, 18);
-      ctx.fillStyle = "rgba(255, 252, 245, 0.94)";
+      roundRectPath(ctx, box.x, box.y, box.w, box.h, 24);
+      ctx.fillStyle = "rgba(255, 252, 245, 0.96)";
       ctx.fill();
       ctx.strokeStyle = "#2b3566";
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5;
       ctx.stroke();
     }
+    ctx.fillStyle = REPLAY_INK;
+    ctx.font = "bold 34px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`${moodName} \xB7 \u5DF2\u5F55 ${recordedCount} \u97F3`, box.x + box.w / 2, titleY);
     if (this.confirmingReplace) {
       ctx.fillStyle = REPLAY_INK;
-      ctx.font = "bold 28px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("\u66FF\u6362\u5F53\u524D BGM\uFF1F", box.x + box.w / 2, box.y + 68);
-      drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmYesBtn, "\u786E\u8BA4\u66FF\u6362", "plainPrimary");
-      drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmNoBtn, "\u53D6\u6D88", "plainSecondary");
+      ctx.font = "bold 30px sans-serif";
+      ctx.fillText("\u66FF\u6362\u5F53\u524D BGM\uFF1F", box.x + box.w / 2, box.y + 210);
+      drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmYesBtn, "\u786E\u8BA4\u66FF\u6362", true);
+      drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmNoBtn, "\u53D6\u6D88", false);
       ctx.restore();
       return;
     }
     this.drawPitchStrip(ctx, song, snap.cursor);
-    const totalCount = song.melodyNoteCount;
     const playedCount = snap.cursor.playedCount;
-    const passLabel = this.noticeMs > 0 ? "\u5DF2\u8BBE\u4E3A\u6E38\u620F BGM" : !musicEnabled ? "\u97F3\u4E50\u5DF2\u5173" : scheduler.paused ? snap.cursor.pass === 2 ? "\u5DF2\u6682\u505C \xB7 \u7B2C 2/2 \u904D" : "\u5DF2\u6682\u505C" : snap.cursor.pass === 2 ? "\u7B2C 2/2 \u904D" : snap.cursor.inIntro ? "\u524D\u594F \xB7 \u7B2C 1/2 \u904D" : "\u7B2C 1/2 \u904D";
+    const passLabel = this.noticeMs > 0 ? "\u5DF2\u8BBE\u4E3A\u6E38\u620F BGM" : !musicEnabled ? "\u97F3\u4E50\u5DF2\u5173" : snap.cursor.pass === 2 ? "\u7B2C 2/2 \u904D" : snap.cursor.inIntro ? "\u524D\u594F \xB7 \u7B2C 1/2 \u904D" : "\u7B2C 1/2 \u904D";
     ctx.fillStyle = this.noticeMs > 0 ? "#239d78" : snap.cursor.pass === 2 ? PINK_ACTIVE : INK_MUTED;
-    ctx.font = "bold 17px sans-serif";
+    ctx.font = "bold 18px sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(passLabel, MUSIC_BOX_CLEAR_UI.pitchStrip.x, progressRowY);
@@ -2871,35 +2848,20 @@ var MusicBoxClearUi = class {
       MUSIC_BOX_CLEAR_UI.pitchStrip.x + MUSIC_BOX_CLEAR_UI.pitchStrip.w,
       progressRowY
     );
-    roundRectPath(ctx, playBar.x, playBar.y, playBar.w, playBar.h, 4);
+    roundRectPath(ctx, playBar.x, playBar.y, playBar.w, playBar.h, 4.5);
     ctx.fillStyle = "rgba(43, 53, 102, 0.16)";
     ctx.fill();
     const playRatio = scheduler.finished || snap.cursor.inEnding ? 1 : totalCount > 0 ? playedCount / totalCount : 1;
     if (playRatio > 0) {
-      roundRectPath(ctx, playBar.x, playBar.y, Math.max(playBar.h, Math.round(playBar.w * playRatio)), playBar.h, 4);
-      ctx.fillStyle = snap.cursor.pass === 2 ? PINK_ACTIVE : "#56CCF2";
+      roundRectPath(ctx, playBar.x, playBar.y, Math.max(playBar.h, Math.round(playBar.w * playRatio)), playBar.h, 4.5);
+      ctx.fillStyle = snap.cursor.pass === 2 ? PINK_ACTIVE : moodColor;
       ctx.fill();
     }
-    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.replayBtn, "\u91CD\u64AD", "replay", !musicEnabled);
-    const pauseKind = scheduler.paused ? "resume" : "pause";
-    const pauseLabel = scheduler.paused ? "\u7EE7\u7EED" : "\u6682\u505C";
-    drawStyledButton(
-      ctx,
-      art,
-      MUSIC_BOX_CLEAR_UI.pauseBtn,
-      pauseLabel,
-      pauseKind,
-      !musicEnabled || !scheduler.playing && !scheduler.paused
-    );
+    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.playSongBtn, "\u64AD\u653E\u6210\u66F2", true, true, !musicEnabled || totalCount === 0);
     const bgmLabel = this.bgmSaved ? "\u5DF2\u8BBE\u4E3A BGM" : hasCustomBgm ? "\u66FF\u6362 BGM" : "\u8BBE\u4E3A BGM";
-    drawStyledButton(
-      ctx,
-      art,
-      MUSIC_BOX_CLEAR_UI.setBgmBtn,
-      bgmLabel,
-      "plainSecondary",
-      this.bgmSaved || song.melodyNoteCount === 0
-    );
+    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.setBgmBtn, bgmLabel, false, false, this.bgmSaved || totalCount === 0);
+    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.retryBtn, "\u518D\u6765\u4E00\u6B21", false);
+    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.backBtn, "\u8FD4\u56DE", false);
     ctx.restore();
   }
   drawPitchStrip(ctx, song, cursor) {
@@ -2914,7 +2876,7 @@ var MusicBoxClearUi = class {
     const items = song.pass1Notes;
     if (items.length === 0) {
       ctx.fillStyle = INK_MUTED;
-      ctx.font = "bold 18px sans-serif";
+      ctx.font = "bold 20px sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("\u6682\u65E0\u97F3\u7B26", strip.x + strip.w / 2, strip.y + strip.h / 2);
@@ -2927,7 +2889,7 @@ var MusicBoxClearUi = class {
     const barStep = strip.w / MUSIC_BOX_CLEAR_UI.visibleBarsPerScreen;
     const baseBarW = 40;
     const anchorX = strip.x + strip.w * (2 / 3);
-    const baselineY = strip.y + strip.h - 24;
+    const baselineY = strip.y + strip.h - 26;
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const cx = anchorX + (i - cursor.continuousIndex) * barStep;
@@ -2961,7 +2923,7 @@ var MusicBoxClearUi = class {
       ctx.textBaseline = "middle";
       ctx.fillText(item.noteName, cx, baselineY + 10);
       if (item.cloudKind === "spring") {
-        drawSpiralIcon(ctx, cx, baselineY + 20, 4.5, isActive ? PINK_ACTIVE : "#2b8cb0");
+        drawSpiralIcon(ctx, cx, baselineY + 21, 4.5, isActive ? PINK_ACTIVE : "#2b8cb0");
       }
       ctx.restore();
     }
@@ -3787,6 +3749,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     showDevTools,
     noTimer: true,
     noEconomy: true,
+    customClear: true,
     customTransition: true,
     isFrozen: () => moodPicker.open,
     hidePause: () => moodPicker.open || transition.active,
@@ -4257,20 +4220,19 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         builtSong,
         scheduler,
         true,
-        Boolean((_a2 = bgmHooks == null ? void 0 : bgmHooks.hasCustomBgm) == null ? void 0 : _a2.call(bgmHooks))
+        Boolean((_a2 = bgmHooks == null ? void 0 : bgmHooks.hasCustomBgm) == null ? void 0 : _a2.call(bgmHooks)),
+        {
+          moodName: activeProfile.moodName,
+          moodColor: activeProfile.moodColor,
+          recordedCount: recordedNotes.length
+        }
       );
     },
     touchClear(x, y) {
       if (!builtSong) return false;
       return clearUi.touch(x, y, builtSong, scheduler, {
-        restartSong: () => {
+        playSong: () => {
           scheduler.restart();
-        },
-        pauseSong: () => {
-          scheduler.pause();
-        },
-        resumeSong: () => {
-          scheduler.resume();
         },
         hasCustomBgm: () => {
           var _a2;
@@ -4280,6 +4242,17 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
           if (recordedNotes.length === 0 || !(bgmHooks == null ? void 0 : bgmHooks.onSaveCustomBgm)) return false;
           bgmHooks.onSaveCustomBgm(serializeCustomBgm(recordedNotes, level.id, Date.now(), CUSTOM_BGM_MAX_BYTES, activeMoodId));
           return true;
+        },
+        retryStage: () => {
+          var _a2, _b2;
+          saveLastCloudSongMood(activeMoodId);
+          (_a2 = mod.onAudioStop) == null ? void 0 : _a2.call(mod);
+          (_b2 = bgmHooks == null ? void 0 : bgmHooks.onRetry) == null ? void 0 : _b2.call(bgmHooks);
+        },
+        goBack: () => {
+          var _a2, _b2;
+          (_a2 = mod.onAudioStop) == null ? void 0 : _a2.call(mod);
+          (_b2 = bgmHooks == null ? void 0 : bgmHooks.onExit) == null ? void 0 : _b2.call(bgmHooks);
         }
       });
     },

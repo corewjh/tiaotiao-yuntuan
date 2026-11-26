@@ -405,7 +405,7 @@ function finishLevel() {
   if (world.result === "clear" && world.settlement) {
     const skipEconomy = Boolean(world.sideMod?.noEconomy) || (!!sideLevel && isDevOnlySideStage(sideLevel.id));
     const firstClear = !skipEconomy && (sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared);
-    resultFx = createResultFx(world.character);
+    resultFx = world.sideMod?.customClear ? null : createResultFx(world.character);
     if (!skipEconomy) {
       if (sideLevel) {
         const chapterProgress = sideProgress[sideLevel.chapter];
@@ -908,6 +908,10 @@ platform.onTouchStart(({ changedTouches }) => {
       }
       return;
     }
+    if (active === "clear" && world?.sideMod?.customClear) {
+      if (world.sideMod.touchClear?.(x / screen.scale, y / screen.scale)) audio.play("ui_tap");
+      return;
+    }
     if (active === "clear" && world?.sideMod?.touchClear?.(x / screen.scale, y / screen.scale)) {
       audio.play("ui_tap");
       return;
@@ -1110,7 +1114,9 @@ function render(alpha: number) {
       walletCapsule, world.character);
     if (!pop.done) context.restore();
   }
-  else {
+  else if (active === "clear" && world?.sideMod?.customClear) {
+    world.sideMod.drawClear?.(context, art);
+  } else {
     drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,
       difficulty, controls.dragSensitivity, !!world?.endless,
       { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale }, entranceTime(), world?.character,
@@ -1215,7 +1221,9 @@ function frame(now: number) {
     if (resultFx) resultFx.cloudEntrance = true;
     if (!showSideBossLine(1, "clear")) world.sideMod?.onClear?.(world);
   }
-  if (scene === "clear" && world?.settlement && resultFx && !victory) {
+  if (scene === "clear" && world && !victory && world.sideMod?.customClear) {
+    world.sideMod.stepClear?.(resultWasVisible ? elapsed : 0);
+  } else if (scene === "clear" && world?.settlement && resultFx && !victory) {
     world.sideMod?.stepClear?.(resultWasVisible ? elapsed : 0);
     for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);
     if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {

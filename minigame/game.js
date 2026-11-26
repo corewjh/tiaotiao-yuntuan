@@ -10828,7 +10828,7 @@
     return createWalletCapsule(deposit.wallet, deposit.receipt, firstClear, medals);
   }
   function finishLevel() {
-    var _a6, _b6, _c, _d;
+    var _a6, _b6, _c, _d, _e;
     if (scene !== "playing" || !world || world.result !== "clear" && world.result !== "gameover") return;
     const endless = (_a6 = world.endless) == null ? void 0 : _a6.result;
     walletCapsule = endless ? depositStars(endless.medals) : void 0;
@@ -10836,7 +10836,7 @@
     if (world.result === "clear" && world.settlement) {
       const skipEconomy = Boolean((_b6 = world.sideMod) == null ? void 0 : _b6.noEconomy) || !!sideLevel && isDevOnlySideStage(sideLevel.id);
       const firstClear = !skipEconomy && (sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared);
-      resultFx = createResultFx(world.character);
+      resultFx = ((_c = world.sideMod) == null ? void 0 : _c.customClear) ? null : createResultFx(world.character);
       if (!skipEconomy) {
         if (sideLevel) {
           const chapterProgress = sideProgress[sideLevel.chapter];
@@ -10859,7 +10859,7 @@
       }
     }
     scene = endless ? "endlessResult" : world.result;
-    if (scene === "clear" && !victory) (_d = (_c = world.sideMod) == null ? void 0 : _c.onClear) == null ? void 0 : _d.call(_c, world);
+    if (scene === "clear" && !victory) (_e = (_d = world.sideMod) == null ? void 0 : _d.onClear) == null ? void 0 : _e.call(_d, world);
     powerHint = null;
     controls.reset();
     accumulator = 0;
@@ -11284,7 +11284,7 @@
     }
   }
   platform.onTouchStart(({ changedTouches }) => {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
     const pressedAt = Date.now();
     const active = activeScene();
     if (resultTapBlocked(active, sceneAge)) return;
@@ -11361,17 +11361,21 @@
         }
         return;
       }
-      if (active === "clear" && ((_e = (_d = world == null ? void 0 : world.sideMod) == null ? void 0 : _d.touchClear) == null ? void 0 : _e.call(_d, x / screen.scale, y / screen.scale))) {
+      if (active === "clear" && ((_d = world == null ? void 0 : world.sideMod) == null ? void 0 : _d.customClear)) {
+        if ((_f = (_e = world.sideMod).touchClear) == null ? void 0 : _f.call(_e, x / screen.scale, y / screen.scale)) audio.play("ui_tap");
+        return;
+      }
+      if (active === "clear" && ((_h = (_g = world == null ? void 0 : world.sideMod) == null ? void 0 : _g.touchClear) == null ? void 0 : _h.call(_g, x / screen.scale, y / screen.scale))) {
         audio.play("ui_tap");
         return;
       }
-      if (active === "playing" && (world == null ? void 0 : world.result) === "finishing" && ((_f = world.sideMod) == null ? void 0 : _f.customTransition)) {
-        (_h = (_g = world.sideMod).skipTransition) == null ? void 0 : _h.call(_g, world);
+      if (active === "playing" && (world == null ? void 0 : world.result) === "finishing" && ((_i = world.sideMod) == null ? void 0 : _i.customTransition)) {
+        (_k = (_j = world.sideMod).skipTransition) == null ? void 0 : _k.call(_j, world);
         finishLevel();
         return;
       }
-      if (active === "playing" && ((_j = (_i = world == null ? void 0 : world.sideMod) == null ? void 0 : _i.isFrozen) == null ? void 0 : _j.call(_i))) {
-        if ((_l = (_k = world.sideMod).touchPlay) == null ? void 0 : _l.call(_k, x / screen.scale, y / screen.scale)) audio.play("ui_tap");
+      if (active === "playing" && ((_m = (_l = world == null ? void 0 : world.sideMod) == null ? void 0 : _l.isFrozen) == null ? void 0 : _m.call(_l))) {
+        if ((_o = (_n = world.sideMod).touchPlay) == null ? void 0 : _o.call(_n, x / screen.scale, y / screen.scale)) audio.play("ui_tap");
         return;
       }
       const action = actionAt(
@@ -11468,7 +11472,7 @@
     context.restore();
   }
   function render(alpha) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const active = activeScene();
@@ -11622,6 +11626,8 @@
         world.character
       );
       if (!pop.done) context.restore();
+    } else if (active === "clear" && ((_l = world == null ? void 0 : world.sideMod) == null ? void 0 : _l.customClear)) {
+      (_n = (_m = world.sideMod).drawClear) == null ? void 0 : _n.call(_m, context, art);
     } else {
       drawMenu(
         context,
@@ -11639,7 +11645,7 @@
         world == null ? void 0 : world.character,
         { show: audio.hasCustomBgm && (sideLevel == null ? void 0 : sideLevel.chapter) !== 4, enabled: audio.bgmEnabled }
       );
-      if (active === "clear") (_m = (_l = world == null ? void 0 : world.sideMod) == null ? void 0 : _l.drawClear) == null ? void 0 : _m.call(_l, context, art);
+      if (active === "clear") (_p = (_o = world == null ? void 0 : world.sideMod) == null ? void 0 : _o.drawClear) == null ? void 0 : _p.call(_o, context, art);
     }
     if (endlessEntryOpen) {
       context.fillStyle = "rgba(23,28,68,0.38)";
@@ -11674,7 +11680,7 @@
     context.restore();
   }
   function frame(now) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
     requestAnimationFrame(frame);
     if (!visible) return;
     const elapsed = previousTime === void 0 ? 0 : Math.max(0, now - previousTime);
@@ -11747,8 +11753,10 @@
       if (resultFx) resultFx.cloudEntrance = true;
       if (!showSideBossLine(1, "clear")) (_m = (_l = world.sideMod) == null ? void 0 : _l.onClear) == null ? void 0 : _m.call(_l, world);
     }
-    if (scene === "clear" && (world == null ? void 0 : world.settlement) && resultFx && !victory) {
-      (_o = (_n = world.sideMod) == null ? void 0 : _n.stepClear) == null ? void 0 : _o.call(_n, resultWasVisible ? elapsed : 0);
+    if (scene === "clear" && world && !victory && ((_n = world.sideMod) == null ? void 0 : _n.customClear)) {
+      (_p = (_o = world.sideMod).stepClear) == null ? void 0 : _p.call(_o, resultWasVisible ? elapsed : 0);
+    } else if (scene === "clear" && (world == null ? void 0 : world.settlement) && resultFx && !victory) {
+      (_r = (_q = world.sideMod) == null ? void 0 : _q.stepClear) == null ? void 0 : _r.call(_q, resultWasVisible ? elapsed : 0);
       for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);
       if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
         audio.play("new_friend");

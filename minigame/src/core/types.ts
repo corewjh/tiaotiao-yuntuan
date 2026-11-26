@@ -120,6 +120,8 @@ export interface WorldMod {
   readonly noTimer?: boolean;
   /** M3.6 optional flag: skip star wallet, daily cap, crowns, and progress recording on clear. */
   readonly noEconomy?: boolean;
+  /** M3.6 optional flag: replace mainline clear menu completely with drawClear / touchClear. */
+  readonly customClear?: boolean;
   /** M3.6 optional flag: replace mainline victory cutscene & FINISH_FRAMES auto-clear with custom summit transition. */
   readonly customTransition?: boolean;
   /** M3.6 optional hook: advance custom summit transition while world.result === "finishing". */

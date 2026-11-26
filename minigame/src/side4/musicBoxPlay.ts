@@ -370,6 +370,7 @@ export function createMusicBoxPlayMod(
     showDevTools,
     noTimer: true,
     noEconomy: true,
+    customClear: true,
     customTransition: true,
     isFrozen: () => moodPicker.open,
     hidePause: () => moodPicker.open || transition.active,
@@ -899,26 +900,34 @@ export function createMusicBoxPlayMod(
         scheduler,
         true,
         Boolean(bgmHooks?.hasCustomBgm?.()),
+        {
+          moodName: activeProfile.moodName,
+          moodColor: activeProfile.moodColor,
+          recordedCount: recordedNotes.length,
+        },
       );
     },
 
     touchClear(x: number, y: number): boolean {
       if (!builtSong) return false;
       return clearUi.touch(x, y, builtSong, scheduler, {
-        restartSong: () => {
+        playSong: () => {
           scheduler.restart();
-        },
-        pauseSong: () => {
-          scheduler.pause();
-        },
-        resumeSong: () => {
-          scheduler.resume();
         },
         hasCustomBgm: () => Boolean(bgmHooks?.hasCustomBgm?.()),
         saveAsBgm: () => {
           if (recordedNotes.length === 0 || !bgmHooks?.onSaveCustomBgm) return false;
           bgmHooks.onSaveCustomBgm(serializeCustomBgm(recordedNotes, level.id, Date.now(), CUSTOM_BGM_MAX_BYTES, activeMoodId));
           return true;
+        },
+        retryStage: () => {
+          saveLastCloudSongMood(activeMoodId);
+          mod.onAudioStop?.();
+          bgmHooks?.onRetry?.();
+        },
+        goBack: () => {
+          mod.onAudioStop?.();
+          bgmHooks?.onExit?.();
         },
       });
     },

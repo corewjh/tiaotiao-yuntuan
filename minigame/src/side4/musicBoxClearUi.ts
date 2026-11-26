@@ -1,7 +1,7 @@
-// M3.4h Chunk 37 + M3.5 Chunk 43: Compact Cloud Song panel integrated above the default settlement card (y=207).
-// Styled consistently with replay.ts (art.panel ui_panel / ui_btn_primary / ui_btn_secondary, REPLAY_INK).
-// Includes scrolling pitch bars, progress bar, 重播, 暂停/继续, and 设为/替换/已设为 BGM with replace confirmation.
-// All layout & numeric constants are design proposals: TODO(verify).
+// M3.6 Chunk 61: Standalone pure-creation Cloud Song clear panel (lives exclusively in subpkg_side4).
+// Displays mood + recorded note title, scrolling Muse pitch bars, playback progress, and strictly 4 buttons:
+// 播放成曲, 设为/替换/已设为 BGM (with replace confirm), 再来一次 (re-opens mood picker), 返回.
+// Zero stars, wallet capsule, crowns, score, or timer. All layout constants: TODO(verify).
 import { MUSE_MAX_MIDI_A6, SAMPLE_MIN_MIDI } from "../music/index.ts";
 import type { BuiltMusicBoxSong, ReplayPanelArt, ReplayScheduler } from "../music/index.ts";
 
@@ -18,7 +18,7 @@ export interface MusicBoxPlaybackCursor {
   readonly activeIndex: number;
   /** Number of melody notes played in the current pass (0..N). */
   readonly playedCount: number;
-  /** Continuous fractional note index for smooth interpolation across variable durations. */
+  /** Continuous fractional note index for smooth interpolation. */
   readonly continuousIndex: number;
   /** Continuous eighth-note slot position within the current pass (0..totalMelodySlots). */
   readonly continuousSlot: number;
@@ -41,27 +41,27 @@ export interface MusicBoxClearUiSnapshot {
 export const SET_BGM_NOTICE_MS = 2000; // TODO(verify)
 
 /**
- * Compact layout placed above the default settlement card (settlement panel starts at y = 207 in menu.ts / resultCelebration.ts).
- * box bottom = 2 + 200 = 202 (5 px clear above y = 207).
- * Pitch bars map C4 (MIDI 60) -> 25% of available bar height (17 px) linearly to A6 (MIDI 93) -> 100% (68 px).
- * Three buttons span x = 82..686 (3 × 188 + 2 × 20 = 604 px).
+ * Centered pure-creation clear panel (M3.6 Chunk 61, 768×1024 design space, 4 buttons in 2×2 grid, zero overlap).
+ * Pitch bars map C4 (MIDI 60) -> 25% of available bar height linearly to A6 (MIDI 93) -> 100%.
  * TODO(verify)
  */
 export const MUSIC_BOX_CLEAR_UI = {
-  box: { x: 61, y: 2, w: 646, h: 200 } as ClearRect,
-  pitchStrip: { x: 82, y: 12, w: 604, h: 100 } as ClearRect,
+  box: { x: 61, y: 170, w: 646, h: 520 } as ClearRect,
+  titleY: 222,
+  pitchStrip: { x: 82, y: 262, w: 604, h: 120 } as ClearRect,
   visibleBarsPerScreen: 9,
-  pitchBarAvailH: 68,
+  pitchBarAvailH: 84,
   pitchBarMinRatio: 0.25, // C4 = 25% of available height, TODO(verify)
-  pitchBarMinH: 17,       // 68 * 0.25
-  pitchBarMaxH: 68,       // A6 = 100% of available height, TODO(verify)
-  playBar: { x: 194, y: 121, w: 382, h: 8 } as ClearRect,
-  progressRowY: 125,
-  replayBtn: { x: 82, y: 138, w: 188, h: 56 } as ClearRect,
-  pauseBtn: { x: 290, y: 138, w: 188, h: 56 } as ClearRect,
-  setBgmBtn: { x: 498, y: 138, w: 188, h: 56 } as ClearRect,
-  confirmYesBtn: { x: 176, y: 138, w: 184, h: 56 } as ClearRect,
-  confirmNoBtn: { x: 408, y: 138, w: 184, h: 56 } as ClearRect,
+  pitchBarMinH: 21,       // 84 * 0.25
+  pitchBarMaxH: 84,       // A6 = 100% of available height, TODO(verify)
+  playBar: { x: 204, y: 404, w: 360, h: 9 } as ClearRect,
+  progressRowY: 408,
+  playSongBtn: { x: 82, y: 446, w: 286, h: 80 } as ClearRect,
+  setBgmBtn: { x: 400, y: 446, w: 286, h: 80 } as ClearRect,
+  retryBtn: { x: 82, y: 548, w: 286, h: 80 } as ClearRect,
+  backBtn: { x: 400, y: 548, w: 286, h: 80 } as ClearRect,
+  confirmYesBtn: { x: 126, y: 488, w: 236, h: 80 } as ClearRect,
+  confirmNoBtn: { x: 406, y: 488, w: 236, h: 80 } as ClearRect,
 } as const;
 
 const REPLAY_INK = "#171c44";
@@ -112,7 +112,7 @@ function resolvePassCursorPosition(
   };
 }
 
-/** Maps scheduler elapsedSec into pass 1 / pass 2 active note index, progress count, and variable-duration slot cursor. */
+/** Maps scheduler elapsedSec into pass 1 / pass 2 active note index, progress count, and slot cursor. */
 export function resolveMusicBoxPlaybackCursor(
   song: BuiltMusicBoxSong,
   elapsedSec: number,
@@ -179,42 +179,13 @@ function drawSpiralIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number, r
   ctx.restore();
 }
 
-function drawLoopIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
-  const r = 8;
-  ctx.save();
-  ctx.strokeStyle = REPLAY_INK;
-  ctx.fillStyle = REPLAY_INK;
-  ctx.lineWidth = 2.8;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, -Math.PI * 0.65, Math.PI * 0.85, false);
-  ctx.stroke();
-  const tipX = cx + Math.cos(-Math.PI * 0.65) * r;
-  const tipY = cy + Math.sin(-Math.PI * 0.65) * r;
-  ctx.beginPath();
-  ctx.moveTo(tipX - 3, tipY - 4);
-  ctx.lineTo(tipX + 5, tipY - 1);
-  ctx.lineTo(tipX - 1, tipY + 4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawPauseIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
-  ctx.save();
-  ctx.fillStyle = REPLAY_INK;
-  ctx.fillRect(cx - 6, cy - 8, 4, 16);
-  ctx.fillRect(cx + 2, cy - 8, 4, 16);
-  ctx.restore();
-}
-
 function drawPlayIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
   ctx.save();
   ctx.fillStyle = REPLAY_INK;
   ctx.beginPath();
-  ctx.moveTo(cx - 5, cy - 8);
-  ctx.lineTo(cx + 8, cy);
-  ctx.lineTo(cx - 5, cy + 8);
+  ctx.moveTo(cx - 5, cy - 9);
+  ctx.lineTo(cx + 9, cy);
+  ctx.lineTo(cx - 5, cy + 9);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
@@ -225,36 +196,29 @@ function drawStyledButton(
   art: ReplayPanelArt | undefined,
   rect: ClearRect,
   label: string,
-  kind: "replay" | "pause" | "resume" | "plainPrimary" | "plainSecondary",
+  primary: boolean,
+  withPlayIcon = false,
   dimmed = false,
 ) {
-  const primary = kind === "replay" || kind === "plainPrimary";
-  const hasIcon = kind === "replay" || kind === "pause" || kind === "resume";
   ctx.save();
   if (dimmed) ctx.globalAlpha *= 0.55;
   if (art) {
     art.panel(ctx, rect.x, rect.y, rect.w, rect.h, primary ? "ui_btn_primary" : "ui_btn_secondary");
   } else {
-    roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 16);
+    roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 18);
     ctx.fillStyle = primary ? "#ffe694" : "#e7eefc";
     ctx.fill();
     ctx.strokeStyle = "#2b3566";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.5;
     ctx.stroke();
   }
 
   const cx = rect.x + rect.w / 2;
   const cy = rect.y + rect.h / 2;
-  const compact = label.length > 2;
-  const textX = hasIcon ? (compact ? cx + 12 : cx + 16) : cx;
-  if (hasIcon) {
-    const iconX = compact ? rect.x + 24 : cx - 34;
-    if (kind === "replay") drawLoopIcon(ctx, iconX, cy);
-    else if (kind === "pause") drawPauseIcon(ctx, iconX, cy);
-    else drawPlayIcon(ctx, iconX, cy);
-  }
+  const textX = withPlayIcon ? cx + 14 : cx;
+  if (withPlayIcon) drawPlayIcon(ctx, cx - 64, cy);
 
-  ctx.font = compact ? "bold 22px sans-serif" : "bold 26px sans-serif";
+  ctx.font = "bold 28px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineJoin = "round";
@@ -267,16 +231,23 @@ function drawStyledButton(
 }
 
 export interface MusicBoxClearUiActions {
-  restartSong(): void;
-  pauseSong(): void;
-  resumeSong(): void;
+  playSong(): void;
   hasCustomBgm(): boolean;
   saveAsBgm(): boolean;
+  retryStage(): void;
+  goBack(): void;
+}
+
+export interface MusicBoxClearHeader {
+  readonly moodName: string;
+  readonly moodColor: string;
+  readonly recordedCount: number;
 }
 
 /**
- * M3.4h / M3.5 compact clear-screen song panel rendered directly above menu.ts's default settlement card.
- * Keeps: scrolling Muse pitch bars, thin progress bar (n / N & 第 2/2 遍), 重播, 暂停/继续, and 设为/替换/已设为 BGM.
+ * M3.6 Chunk 61 standalone pure-creation clear panel:
+ * Title (moodName + recorded note count), scrolling pitch bars, progress bar, and strictly 4 buttons:
+ * 播放成曲, 设为/替换/已设为 BGM, 再来一次, 返回.
  */
 export class MusicBoxClearUi {
   bgmSaved = false;
@@ -316,7 +287,7 @@ export class MusicBoxClearUi {
     x: number,
     y: number,
     song: BuiltMusicBoxSong | null,
-    scheduler: Pick<ReplayScheduler, "playing" | "paused" | "finished">,
+    _scheduler: Pick<ReplayScheduler, "playing" | "paused" | "finished">,
     actions: MusicBoxClearUiActions,
   ): boolean {
     if (!song) return false;
@@ -334,16 +305,11 @@ export class MusicBoxClearUi {
         this.confirmingReplace = false;
         return true;
       }
-      return hitRect(x, y, MUSIC_BOX_CLEAR_UI.box);
-    }
-
-    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.replayBtn)) {
-      actions.restartSong();
       return true;
     }
-    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.pauseBtn)) {
-      if (scheduler.playing) actions.pauseSong();
-      else if (scheduler.paused) actions.resumeSong();
+
+    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.playSongBtn)) {
+      actions.playSong();
       return true;
     }
     if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.setBgmBtn)) {
@@ -357,8 +323,15 @@ export class MusicBoxClearUi {
       }
       return true;
     }
-    // Consume stray taps strictly inside this top panel; all taps below pass through to menu.ts's settlement card.
-    return hitRect(x, y, MUSIC_BOX_CLEAR_UI.box);
+    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.retryBtn)) {
+      actions.retryStage();
+      return true;
+    }
+    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.backBtn)) {
+      actions.goBack();
+      return true;
+    }
+    return false;
   }
 
   draw(
@@ -368,56 +341,62 @@ export class MusicBoxClearUi {
     scheduler: Pick<ReplayScheduler, "elapsedSec" | "playing" | "paused" | "finished">,
     musicEnabled: boolean,
     hasCustomBgm = false,
+    header?: MusicBoxClearHeader,
   ) {
-    const { box, playBar, progressRowY } = MUSIC_BOX_CLEAR_UI;
+    const { box, titleY, playBar, progressRowY } = MUSIC_BOX_CLEAR_UI;
     const snap = this.snapshot(song, scheduler);
+    const totalCount = song.melodyNoteCount;
+    const recordedCount = header?.recordedCount ?? song.sourceNoteCount;
+    const moodName = header?.moodName ?? "清晨";
+    const moodColor = header?.moodColor ?? "#56CCF2";
 
     ctx.save();
-    // 1. Unified game-style outer panel (ui_panel), no full-screen dark veil
+    // 1. Unified game-style outer panel (ui_panel)
     if (art) {
       art.panel(ctx, box.x, box.y, box.w, box.h, "ui_panel");
     } else {
-      roundRectPath(ctx, box.x, box.y, box.w, box.h, 18);
-      ctx.fillStyle = "rgba(255, 252, 245, 0.94)";
+      roundRectPath(ctx, box.x, box.y, box.w, box.h, 24);
+      ctx.fillStyle = "rgba(255, 252, 245, 0.96)";
       ctx.fill();
       ctx.strokeStyle = "#2b3566";
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5;
       ctx.stroke();
     }
 
+    // 2. Single header line: mood name + recorded note count (zero stars/wallet/crowns/time)
+    ctx.fillStyle = REPLAY_INK;
+    ctx.font = "bold 34px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`${moodName} · 已录 ${recordedCount} 音`, box.x + box.w / 2, titleY);
+
     if (this.confirmingReplace) {
-      // M3.5 Chunk 43: replace confirmation prompt inside the compact panel (never overlaps settlement card)
       ctx.fillStyle = REPLAY_INK;
-      ctx.font = "bold 28px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("替换当前 BGM？", box.x + box.w / 2, box.y + 68);
-      drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmYesBtn, "确认替换", "plainPrimary");
-      drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmNoBtn, "取消", "plainSecondary");
+      ctx.font = "bold 30px sans-serif";
+      ctx.fillText("替换当前 BGM？", box.x + box.w / 2, box.y + 210);
+      drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmYesBtn, "确认替换", true);
+      drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmNoBtn, "取消", false);
       ctx.restore();
       return;
     }
 
-    // 2. Scrolling Muse pitch-bar strip (C4=25% .. A6=100% linear height)
+    // 3. Scrolling Muse pitch-bar strip (C4=25% .. A6=100% linear height)
     this.drawPitchStrip(ctx, song, snap.cursor);
 
-    // 3. Thin progress bar + "n / N" + pass indicator ("第 2/2 遍")
-    const totalCount = song.melodyNoteCount;
+    // 4. Playback progress bar + pass indicator ("第 1/2 遍" / "第 2/2 遍") + "n / N"
     const playedCount = snap.cursor.playedCount;
     const passLabel = this.noticeMs > 0
       ? "已设为游戏 BGM"
       : !musicEnabled
         ? "音乐已关"
-        : scheduler.paused
-          ? (snap.cursor.pass === 2 ? "已暂停 · 第 2/2 遍" : "已暂停")
-          : snap.cursor.pass === 2
-            ? "第 2/2 遍"
-            : snap.cursor.inIntro
-              ? "前奏 · 第 1/2 遍"
-              : "第 1/2 遍";
+        : snap.cursor.pass === 2
+          ? "第 2/2 遍"
+          : snap.cursor.inIntro
+            ? "前奏 · 第 1/2 遍"
+            : "第 1/2 遍";
 
     ctx.fillStyle = this.noticeMs > 0 ? "#239d78" : snap.cursor.pass === 2 ? PINK_ACTIVE : INK_MUTED;
-    ctx.font = "bold 17px sans-serif";
+    ctx.font = "bold 18px sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(passLabel, MUSIC_BOX_CLEAR_UI.pitchStrip.x, progressRowY);
@@ -430,39 +409,24 @@ export class MusicBoxClearUi {
       progressRowY,
     );
 
-    roundRectPath(ctx, playBar.x, playBar.y, playBar.w, playBar.h, 4);
+    roundRectPath(ctx, playBar.x, playBar.y, playBar.w, playBar.h, 4.5);
     ctx.fillStyle = "rgba(43, 53, 102, 0.16)";
     ctx.fill();
     const playRatio = scheduler.finished || snap.cursor.inEnding
       ? 1
       : totalCount > 0 ? playedCount / totalCount : 1;
     if (playRatio > 0) {
-      roundRectPath(ctx, playBar.x, playBar.y, Math.max(playBar.h, Math.round(playBar.w * playRatio)), playBar.h, 4);
-      ctx.fillStyle = snap.cursor.pass === 2 ? PINK_ACTIVE : "#56CCF2";
+      roundRectPath(ctx, playBar.x, playBar.y, Math.max(playBar.h, Math.round(playBar.w * playRatio)), playBar.h, 4.5);
+      ctx.fillStyle = snap.cursor.pass === 2 ? PINK_ACTIVE : moodColor;
       ctx.fill();
     }
 
-    // 4. Three game-styled buttons: 重播, 暂停/继续, and 设为/替换/已设为 BGM (ui_btn_secondary)
-    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.replayBtn, "重播", "replay", !musicEnabled);
-    const pauseKind = scheduler.paused ? "resume" : "pause";
-    const pauseLabel = scheduler.paused ? "继续" : "暂停";
-    drawStyledButton(
-      ctx,
-      art,
-      MUSIC_BOX_CLEAR_UI.pauseBtn,
-      pauseLabel,
-      pauseKind,
-      !musicEnabled || (!scheduler.playing && !scheduler.paused),
-    );
+    // 5. Strictly 4 buttons: 播放成曲, 设为/替换/已设为 BGM, 再来一次, 返回
+    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.playSongBtn, "播放成曲", true, true, !musicEnabled || totalCount === 0);
     const bgmLabel = this.bgmSaved ? "已设为 BGM" : hasCustomBgm ? "替换 BGM" : "设为 BGM";
-    drawStyledButton(
-      ctx,
-      art,
-      MUSIC_BOX_CLEAR_UI.setBgmBtn,
-      bgmLabel,
-      "plainSecondary",
-      this.bgmSaved || song.melodyNoteCount === 0,
-    );
+    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.setBgmBtn, bgmLabel, false, false, this.bgmSaved || totalCount === 0);
+    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.retryBtn, "再来一次", false);
+    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.backBtn, "返回", false);
 
     ctx.restore();
   }
@@ -483,7 +447,7 @@ export class MusicBoxClearUi {
     const items = song.pass1Notes;
     if (items.length === 0) {
       ctx.fillStyle = INK_MUTED;
-      ctx.font = "bold 18px sans-serif";
+      ctx.font = "bold 20px sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("暂无音符", strip.x + strip.w / 2, strip.y + strip.h / 2);
@@ -495,11 +459,10 @@ export class MusicBoxClearUi {
     ctx.rect(strip.x + 3, strip.y + 3, strip.w - 6, strip.h - 6);
     ctx.clip();
 
-    // M3.5e Chunk 56: Equal-width scrolling pitch bars matching uniform eighth-note rhythm. TODO(verify)
     const barStep = strip.w / MUSIC_BOX_CLEAR_UI.visibleBarsPerScreen;
     const baseBarW = 40;
     const anchorX = strip.x + strip.w * (2 / 3);
-    const baselineY = strip.y + strip.h - 24;
+    const baselineY = strip.y + strip.h - 26;
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
@@ -539,7 +502,7 @@ export class MusicBoxClearUi {
       ctx.fillText(item.noteName, cx, baselineY + 10);
 
       if (item.cloudKind === "spring") {
-        drawSpiralIcon(ctx, cx, baselineY + 20, 4.5, isActive ? PINK_ACTIVE : "#2b8cb0");
+        drawSpiralIcon(ctx, cx, baselineY + 21, 4.5, isActive ? PINK_ACTIVE : "#2b8cb0");
       }
       ctx.restore();
     }
