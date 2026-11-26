@@ -61,7 +61,9 @@ export interface LevelMusicProfile {
   readonly chords: readonly [SongChordName, SongChordName, SongChordName, SongChordName];
   /** True when the chord cycle contains F (401, 403); false for 402. */
   readonly hasFChord: boolean;
-  /** Low / Mid / High layer MIDI tables (degree 0..4 per layer, strictly inside [C4=60, A6=93]). TODO(verify) */
+  /** M3.6d Chunk 65 (Hark 补, TODO(verify)): Fixed 5-note pitch register for this mood (blue->pink ascending, height-independent). */
+  readonly registerMidis: readonly [number, number, number, number, number];
+  /** Legacy 3-layer table kept for type compatibility (all 3 rows map to registerMidis in M3.6d). */
   readonly layerMidis: readonly [
     readonly [number, number, number, number, number],
     readonly [number, number, number, number, number],
@@ -103,11 +105,7 @@ function makeProfile(spec: {
   readonly doPc: number;
   readonly bpm: number;
   readonly chords: readonly [SongChordName, SongChordName, SongChordName, SongChordName];
-  readonly layerMidis: readonly [
-    readonly [number, number, number, number, number],
-    readonly [number, number, number, number, number],
-    readonly [number, number, number, number, number],
-  ];
+  readonly registerMidis: readonly [number, number, number, number, number];
   readonly droneMidis: readonly [number, number];
   readonly layerRootMidi: number;
   readonly endingChord: readonly [number, number, number, number];
@@ -116,6 +114,7 @@ function makeProfile(spec: {
   const beatSec = 60 / spec.bpm;
   return {
     ...spec,
+    layerMidis: [spec.registerMidis, spec.registerMidis, spec.registerMidis],
     beatSec,
     eighthSec: beatSec / 2,
     sixteenthSec: beatSec / 4,
@@ -128,11 +127,11 @@ function makeProfile(spec: {
 }
 
 /**
- * Per-stage music profiles for Cloud Song (DEV_SPEC M3.5d Chunk 51).
- * Actual 3-layer pitch ranges (all strictly inside [C4=60, A6=93]): TODO(verify)
- * - 401 (C major pentatonic C D E G A, 116 BPM): Low C4–A4 (60–69), Mid C5–A5 (72–81), High C6–A6 (84–93).
- * - 402 (G major pentatonic G A B D E, 126 BPM): Low D4–B4 (62–71), Mid D5–B5 (74–83), High B5–A6 (83–93; B6 wrapped to B5).
- * - 403 (A minor pentatonic A C D E G, 104 BPM): Low C4–A4 (60–69), Mid C5–A5 (72–81), High C6–A6 (84–93).
+ * Per-mood/stage music profiles for Cloud Song (DEV_SPEC M3.5d Chunk 51 + M3.6 Chunk 59 + M3.6d Chunk 65).
+ * M3.6d Chunk 65 fixed mood registers (Hark 补, TODO(verify); degree 0..4 = 蓝/绿/黄/橙/粉 strictly ascending):
+ * - morning (401, C major pentatonic, 116 BPM): C5 D5 E5 G5 A5 (72, 74, 76, 79, 81) — middle register.
+ * - starry  (402, G major pentatonic, 126 BPM): G5 A5 B5 D6 E6 (79, 81, 83, 86, 88) — high register (no B6 wrap).
+ * - rainy   (403, A minor pentatonic, 104 BPM): C4 D4 E4 G4 A4 (60, 62, 64, 67, 69) — low register.
  */
 export const LEVEL_MUSIC_PROFILE: Readonly<Record<CloudSongLevelId, LevelMusicProfile>> = {
   401: makeProfile({
@@ -144,16 +143,12 @@ export const LEVEL_MUSIC_PROFILE: Readonly<Record<CloudSongLevelId, LevelMusicPr
     moodBg: "rgba(94, 184, 248, 0.20)", // TODO(verify)
     name: "B · 白云起音",
     modeName: "C 大调五声",
-    scalePcs: [0, 2, 4, 7, 9], // C D E G A
+    scalePcs: [0, 2, 4, 7, 9], // C D E G A (0 蓝..4 粉)
     tonicPc: 0,
     doPc: 0, // C = do
     bpm: 116,
     chords: ["C", "Am", "F", "G"],
-    layerMidis: [
-      [60, 62, 64, 67, 69], // Low: C4 D4 E4 G4 A4
-      [72, 74, 76, 79, 81], // Mid: C5 D5 E5 G5 A5
-      [84, 86, 88, 91, 93], // High: C6 D6 E6 G6 A6
-    ],
+    registerMidis: [72, 74, 76, 79, 81], // C5 D5 E5 G5 A5 (Hark 补, TODO(verify))
     droneMidis: [48, 55],          // C3 + G3 (TODO(verify))
     layerRootMidi: 48,             // C3 (TODO(verify))
     endingChord: [60, 64, 67, 72], // C4 E4 G4 C5 (TODO(verify))
@@ -168,16 +163,12 @@ export const LEVEL_MUSIC_PROFILE: Readonly<Record<CloudSongLevelId, LevelMusicPr
     moodBg: "rgba(139, 102, 217, 0.20)", // TODO(verify)
     name: "G · 高云逐响",
     modeName: "G 大调五声",
-    scalePcs: [7, 9, 11, 2, 4], // G A B D E
+    scalePcs: [7, 9, 11, 2, 4], // G A B D E (0 蓝..4 粉)
     tonicPc: 7,
     doPc: 7, // G = do
     bpm: 126,
     chords: ["G", "Em", "C", "D"],
-    layerMidis: [
-      [67, 69, 71, 62, 64], // Low: G4 A4 B4 D4 E4 (range D4–B4)
-      [79, 81, 83, 74, 76], // Mid: G5 A5 B5 D5 E5 (range D5–B5)
-      [91, 93, 83, 86, 88], // High: G6 A6 B5 D6 E6 (range B5–A6, B6 wrapped to B5 <= A6)
-    ],
+    registerMidis: [79, 81, 83, 86, 88], // G5 A5 B5 D6 E6 (Hark 补, TODO(verify))
     droneMidis: [55, 62],          // G3 + D4 (TODO(verify))
     layerRootMidi: 55,             // G3 (TODO(verify))
     endingChord: [67, 71, 74, 79], // G4 B4 D5 G5 (TODO(verify))
@@ -192,16 +183,12 @@ export const LEVEL_MUSIC_PROFILE: Readonly<Record<CloudSongLevelId, LevelMusicPr
     moodBg: "rgba(92, 123, 201, 0.20)", // TODO(verify)
     name: "M · 漫云成曲",
     modeName: "A 小调五声",
-    scalePcs: [9, 0, 2, 4, 7], // A C D E G
+    scalePcs: [0, 2, 4, 7, 9], // C D E G A (A minor pentatonic ordered low->high: 0 蓝 C4 .. 4 粉 A4)
     tonicPc: 9,
     doPc: 0, // C = do -> A displays as "la" (Hark 补, TODO(verify))
     bpm: 104,
     chords: ["Am", "F", "C", "G"],
-    layerMidis: [
-      [69, 60, 62, 64, 67], // Low: A4 C4 D4 E4 G4 (range C4–A4)
-      [81, 72, 74, 76, 79], // Mid: A5 C5 D5 E5 G5 (range C5–A5)
-      [93, 84, 86, 88, 91], // High: A6 C6 D6 E6 G6 (range C6–A6)
-    ],
+    registerMidis: [60, 62, 64, 67, 69], // C4 D4 E4 G4 A4 (Hark 补, TODO(verify))
     droneMidis: [45, 52],          // A2 + E3 (TODO(verify))
     layerRootMidi: 57,             // A3 (TODO(verify))
     endingChord: [69, 72, 76, 81], // A4 C5 E5 A5 (TODO(verify))

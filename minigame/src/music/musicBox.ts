@@ -287,7 +287,34 @@ export function resolvePentatonicThird(
   return third;
 }
 
-/** Resolves the base pentatonic MIDI note for pitch mode M / A / B / C (using stage profile when provided). */
+/** M3.6d Chunk 65: Fixed compatibility value stored for octaveLayer (ignored on read; pitch comes from mood's registerMidis). */
+export const FIXED_REGISTER_OCTAVE_LAYER: 0 | 1 | 2 = 1;
+
+/** Resolves a degree (0..4) strictly inside `profile.registerMidis`, respecting octaveCap. */
+export function midiForDegreeInMood(
+  degree: number,
+  profile: LevelMusicProfile,
+  cap: MusicBoxOctaveCap = "A6",
+): number {
+  const deg = ((Math.round(degree) % 5) + 5) % 5;
+  let midi = profile.registerMidis[deg];
+  const maxMidi = maxMidiForCap(cap);
+  while (midi > maxMidi) midi -= 12;
+  while (midi < SAMPLE_MIN_MIDI) midi += 12;
+  return midi;
+}
+
+/** Projects any MIDI pitch onto its matching scale degree inside `profile.registerMidis`. */
+export function projectMidiToMoodRegister(
+  midi: number,
+  profile: LevelMusicProfile,
+  cap: MusicBoxOctaveCap = "A6",
+): number {
+  const deg = degreeForMidiInProfile(midi, profile);
+  return midiForDegreeInMood(deg, profile, cap);
+}
+
+/** Resolves the base pentatonic MIDI note for pitch mode M / A / B / C (M3.6d: Mode M uses mood's fixed registerMidis, ignoring height). */
 export function resolveMusicBoxPitch(params: {
   readonly mode: MusicBoxPitchMode;
   readonly x: number;
@@ -303,17 +330,15 @@ export function resolveMusicBoxPitch(params: {
   const viewWidth = params.viewWidth ?? 128;
   const cap = params.octaveCap ?? "A6";
   const profile = params.profile ?? getLevelMusicProfile(401);
-  const progress = resolveMusicBoxProgress(params.y, params.startY, params.goalY);
-  const seg = resolveMusicBoxSegment(progress);
 
   if (params.mode === "M") {
+    // M3.6d Chunk 65: Pitch is strictly bound to the active mood's 5-note registerMidis; height does not affect pitch.
     const deg = ((params.fixedDegree !== undefined ? params.fixedDegree : hashRowToPentatonicDegree(params.rowIndex)) % 5 + 5) % 5;
-    let midi = profile.layerMidis[seg][deg];
-    const maxMidi = maxMidiForCap(cap);
-    while (midi > maxMidi) midi -= 12;
-    while (midi < SAMPLE_MIN_MIDI) midi += 12;
-    return midi;
+    return midiForDegreeInMood(deg, profile, cap);
   }
+
+  const progress = resolveMusicBoxProgress(params.y, params.startY, params.goalY);
+  const seg = resolveMusicBoxSegment(progress);
 
   if (params.mode === "B") {
     const pool = profile.scalePoolC6;
@@ -323,15 +348,12 @@ export function resolveMusicBoxPitch(params: {
 
   if (params.mode === "C") {
     const deg = hashRowToPentatonicDegree(params.rowIndex);
-    let midi = profile.layerMidis[seg][deg];
-    while (midi > SAMPLE_MAX_MIDI) midi -= 12;
-    while (midi < SAMPLE_MIN_MIDI) midi += 12;
-    return midi;
+    return MODE_C_BANDS[seg][deg];
   }
 
-  // Mode A: 3 height segments, horizontal position left-to-right picks within the segment band.
+  // Mode A (legacy M3.4f comparison mode): 3 height segments, horizontal position left-to-right picks within the segment band.
   const rawBand = params.profile
-    ? [...profile.layerMidis[seg]].map(m => (m > SAMPLE_MAX_MIDI ? m - 12 : m)).sort((a, b) => a - b)
+    ? [...profile.registerMidis].map(m => (m > SAMPLE_MAX_MIDI ? m - 12 : m)).sort((a, b) => a - b)
     : MUSIC_BOX_BANDS[seg];
   const xNorm = Math.max(0, Math.min(1, params.x / Math.max(1, viewWidth)));
   const bin = Math.min(rawBand.length - 1, Math.floor(xNorm * rawBand.length));
@@ -810,20 +832,25 @@ export function buildMusicBoxSong(
       const slotInBar = slotOffset % MUSIC_BOX_SONG_SLOTS_PER_BAR;
       const chordName: SongChordName = profile.chords[barIndex % profile.chords.length];
       const timeSec = passOffsetSec + slotOffset * eighthSec;
+      // M3.6d Chunk 65: Every melody note resolves strictly inside the mood's fixed 5-note registerMidis.
+      const midi = rec.degree !== undefined
+        ? midiForDegreeInMood(rec.degree, profile, octaveCap)
+        : projectMidiToMoodRegister(rec.midi, profile, octaveCap);
+      const desc = describeMusicBoxPitch(midi);
 
-      const solfege = profileSolfegeForMidi(rec.midi, profile);
-      const color = museColorForMidi(rec.midi, profile).hex;
+      const solfege = profileSolfegeForMidi(midi, profile);
+      const color = museColorForMidi(midi, profile).hex;
       const isDownbeat = slotInBar === 0;
       const db = isDownbeat ? ACCENT_DB : (rec.short ? MUSIC_BOX_SONG_VANISH_DB : 0);
       // M3.6c Chunk 64: single-pass song — bar-downbeat notes keep chord-in-scale harmony (-6 dB); no pass-2 thirds.
       const harmony = isDownbeat
-        ? { midi: resolveProfileHarmony(rec.midi, profile, chordName, octaveCap), db: MUSIC_BOX_THIRD_DB }
+        ? { midi: resolveProfileHarmony(midi, profile, chordName, octaveCap), db: MUSIC_BOX_THIRD_DB }
         : null;
 
       notes.push({
         timeSec,
         durationSec,
-        midi: rec.midi,
+        midi,
         db,
         reverb: true,
         label: solfege,
@@ -839,9 +866,9 @@ export function buildMusicBoxSong(
 
       pass1Notes.push({
         index: i,
-        midi: rec.midi,
-        noteName: rec.noteName,
-        octave: rec.octave,
+        midi,
+        noteName: desc.noteName,
+        octave: desc.octave,
         color,
         cloudKind: rec.cloudKind,
         short: rec.short,
@@ -942,15 +969,9 @@ function decodeCloudKind(code: number): MusicBoxCloudKind {
   return code === 1 ? "vanish" : code === 2 ? "spring" : "normal";
 }
 
-function inferOctaveLayerForMidi(midi: number, profile: LevelMusicProfile): 0 | 1 | 2 {
-  for (let seg = 0; seg < 3; seg++) {
-    if (profile.layerMidis[seg].includes(midi)) return seg as 0 | 1 | 2;
-  }
-  return midi < 72 ? 0 : midi < 84 ? 1 : 2;
-}
-
 /**
- * M3.6b Chunk 62: Captures up to the last 8 notes recorded since `fromIndex` into a PhraseCard.
+ * M3.6b Chunk 62 + M3.6d Chunk 65: Captures up to the last 8 notes recorded since `fromIndex` into a PhraseCard.
+ * Stores degree, fixed compatibility octaveLayer (1), and recording mood; pitches stay inside the mood's registerMidis.
  * Returns null if zero new notes were recorded since the previous capture.
  */
 export function capturePhraseCard(
@@ -969,17 +990,18 @@ export function capturePhraseCard(
     const noteMood = rec.moodId ?? activeMoodId;
     const noteProfile = MOOD_MUSIC_PROFILE[noteMood];
     const degree = rec.degree !== undefined ? ((rec.degree % 5) + 5) % 5 : degreeForMidiInProfile(rec.midi, noteProfile);
-    const octaveLayer = rec.octaveLayer ?? inferOctaveLayerForMidi(rec.midi, noteProfile);
+    const midi = midiForDegreeInMood(degree, noteProfile);
+    const desc = describeMusicBoxPitch(midi);
     return {
-      midi: rec.midi,
+      midi,
       degree,
-      octaveLayer,
+      octaveLayer: FIXED_REGISTER_OCTAVE_LAYER,
       moodId: noteMood,
       cloudKind: rec.cloudKind,
       short: rec.short,
       onBeat: Boolean(rec.onBeat),
-      noteName: rec.noteName,
-      octave: rec.octave,
+      noteName: desc.noteName,
+      octave: desc.octave,
     };
   });
   return { id: cardId, moodId: activeMoodId, notes };
@@ -1004,13 +1026,9 @@ export function reorderPhraseCards(
   return next;
 }
 
+/** M3.6d Chunk 65: Every phrase card note resolves strictly inside its card mood's 5-note registerMidis. */
 function resolveCardNoteMidi(note: PhraseCardNote, cardProfile: LevelMusicProfile, octaveCap: MusicBoxOctaveCap): number {
-  if (note.moodId === cardProfile.moodId) return note.midi;
-  let midi = cardProfile.layerMidis[note.octaveLayer][((note.degree % 5) + 5) % 5];
-  const maxMidi = maxMidiForCap(octaveCap);
-  while (midi > maxMidi) midi -= 12;
-  while (midi < SAMPLE_MIN_MIDI) midi += 12;
-  return midi;
+  return midiForDegreeInMood(note.degree, cardProfile, octaveCap);
 }
 
 /**
@@ -1528,14 +1546,16 @@ export function deserializeCustomBgmCards(record: {
     for (; cursor < end; cursor++) {
       const entry = record.notes[cursor];
       if (!Array.isArray(entry) || typeof entry[0] !== "number" || !Number.isFinite(entry[0])) continue;
-      const midi = Math.round(entry[0]);
+      const rawMidi = Math.round(entry[0]);
+      const degree = degreeForMidiInProfile(rawMidi, cardProfile);
+      const midi = midiForDegreeInMood(degree, cardProfile);
       const cloudKind = decodeCloudKind(entry[1]);
       const onBeat = entry[2] === 1;
       const desc = describeMusicBoxPitch(midi);
       cardNotes.push({
         midi,
-        degree: degreeForMidiInProfile(midi, cardProfile),
-        octaveLayer: inferOctaveLayerForMidi(midi, cardProfile),
+        degree,
+        octaveLayer: FIXED_REGISTER_OCTAVE_LAYER,
         moodId: cardMood,
         cloudKind,
         short: cloudKind === "vanish",
@@ -1596,7 +1616,9 @@ export function deserializeCustomBgmNotes(
   for (let i = 0; i < tuples.length; i++) {
     const entry = tuples[i];
     if (!Array.isArray(entry) || typeof entry[0] !== "number" || !Number.isFinite(entry[0])) continue;
-    const midi = Math.round(entry[0]);
+    const rawMidi = Math.round(entry[0]);
+    const degree = degreeForMidiInProfile(rawMidi, profile);
+    const midi = midiForDegreeInMood(degree, profile);
     const cloudKind = decodeCloudKind(entry[1]);
     const onBeat = entry[2] === 1;
     const desc = describeMusicBoxPitch(midi);
@@ -1613,6 +1635,9 @@ export function deserializeCustomBgmNotes(
       short: cloudKind === "vanish",
       onBeat,
       durationSlots: 1,
+      degree,
+      octaveLayer: FIXED_REGISTER_OCTAVE_LAYER,
+      moodId: profile.moodId,
     });
   }
   return out;

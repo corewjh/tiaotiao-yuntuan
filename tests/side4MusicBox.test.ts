@@ -1095,17 +1095,19 @@ test("M3.4g Chunk 33: Muse Mode M assigns distinct adjacent colors, covers octav
     assert.ok(isPentatonicPc(tC6) && tC6 <= 84);
   }
 
-  // 3. Height trisection maps to groups 4, 5, 6 up to A6 (93); C6 cap toggle clamps <= 84
+  // 3. M3.6d Chunk 65: Mode M binds pitch strictly to mood's registerMidis (height-independent); C6 cap still clamps <= 84
   const startY = meta403.startY!;
   const goalY = meta403.goalY!;
   const seg0Midi = resolveMusicBoxPitch({ mode: "M", x: 64, y: startY, rowIndex: 0, startY, goalY, octaveCap: "A6", fixedDegree: 4 });
   const seg1Midi = resolveMusicBoxPitch({ mode: "M", x: 64, y: Math.round((startY + goalY) / 2), rowIndex: 0, startY, goalY, octaveCap: "A6", fixedDegree: 4 });
   const seg2Midi = resolveMusicBoxPitch({ mode: "M", x: 64, y: goalY, rowIndex: 0, startY, goalY, octaveCap: "A6", fixedDegree: 4 });
-  const seg2Capped = resolveMusicBoxPitch({ mode: "M", x: 64, y: goalY, rowIndex: 0, startY, goalY, octaveCap: "C6", fixedDegree: 4 });
-  assert.equal(seg0Midi, 69); // A4 (group 4)
-  assert.equal(seg1Midi, 81); // A5 (group 5)
-  assert.equal(seg2Midi, 93); // A6 (group 6!)
-  assert.equal(seg2Capped, 81); // A5 (clamped <= C6)
+  const starryTopA6 = resolveMusicBoxPitch({ mode: "M", x: 64, y: goalY, rowIndex: 0, startY, goalY, octaveCap: "A6", fixedDegree: 4, profile: LEVEL_MUSIC_PROFILE[402] });
+  const starryTopC6 = resolveMusicBoxPitch({ mode: "M", x: 64, y: goalY, rowIndex: 0, startY, goalY, octaveCap: "C6", fixedDegree: 4, profile: LEVEL_MUSIC_PROFILE[402] });
+  assert.equal(seg0Midi, 81); // morning degree 4 = A5 at start
+  assert.equal(seg1Midi, 81); // morning degree 4 = A5 at mid
+  assert.equal(seg2Midi, 81); // morning degree 4 = A5 at goal (height-independent)
+  assert.equal(starryTopA6, 88); // starry degree 4 = E6
+  assert.equal(starryTopC6, 76); // starry degree 4 clamped <= C6 -> E5
 
   // 4. On-beat <= 40 ms boundary check
   assert.equal(isMusicBoxOnBeat(10.0 + MUSIC_BOX_16TH_SEC + 0.039, 10.0), true);
@@ -1512,11 +1514,13 @@ test("M3.5 Chunk 43: clear panel '设为 BGM' saves exact notes (<=104 & <=2KB),
   assert.equal(payload200.savedAt, 1700000000000);
   assert.equal(payload200.notes.length, MUSIC_BOX_SONG_MAX_NOTES);
   assert.ok(JSON.stringify({ enabled: true, ...payload200 }).length <= CUSTOM_BGM_MAX_BYTES);
-  const restored200 = deserializeCustomBgmNotes(payload200.notes);
+  const restored200 = deserializeCustomBgmNotes(payload200.notes, payload200.levelId, payload200.moodId);
   assert.equal(restored200.length, MUSIC_BOX_SONG_MAX_NOTES);
   for (let i = 0; i < MUSIC_BOX_SONG_MAX_NOTES; i++) {
     const orig = seq200[200 - MUSIC_BOX_SONG_MAX_NOTES + i];
-    assert.equal(restored200[i].midi, orig.midi);
+    // M3.6d Chunk 65: deserialized notes map onto the saved mood's fixed 5-note registerMidis (preserving degree/pc, cloudKind, onBeat).
+    assert.equal(((restored200[i].midi % 12) + 12) % 12, ((orig.midi % 12) + 12) % 12);
+    assert.ok(LEVEL_MUSIC_PROFILE[403].registerMidis.includes(restored200[i].midi));
     assert.equal(restored200[i].cloudKind, orig.cloudKind);
     assert.equal(Boolean(restored200[i].onBeat), Boolean(orig.onBeat));
   }
@@ -1952,24 +1956,25 @@ test("M3.5d Chunk 51: LEVEL_MUSIC_PROFILE defines distinct key/BPM/chords/intro/
   assert.equal(p402.bpm, 126); assert.deepEqual(p402.chords, ["G", "Em", "C", "D"]);
   assert.equal(p403.bpm, 104); assert.deepEqual(p403.chords, ["Am", "F", "C", "G"]);
 
-  // All 3 stages' 3 layers strictly fall in [C4=60, A6=93] and belong to their stage pentatonic scale
+  // All 3 moods' fixed 5-note registerMidis stay strictly inside [C4=60, A6=93] and ascend blue -> pink
   for (const p of [p401, p402, p403]) {
-    for (let seg = 0; seg < 3; seg++) {
-      for (let deg = 0; deg < 5; deg++) {
-        const midi = p.layerMidis[seg][deg];
-        assert.ok(midi >= SAMPLE_MIN_MIDI && midi <= MUSE_MAX_MIDI_A6, `stage ${p.levelId} seg ${seg} deg ${deg} midi=${midi} out of [60, 93]`);
-        assert.equal(isInProfileScale(midi, p, MUSE_MAX_MIDI_A6), true);
-        // Color follows degree index 0..4 (蓝 绿 黄 橙 粉), NOT fixed note name
-        assert.equal(museColorForMidi(midi, p).hex, MUSE_DEGREE_COLORS[deg].hex);
-      }
+    assert.equal(p.registerMidis.length, 5);
+    for (let deg = 0; deg < 5; deg++) {
+      const midi = p.registerMidis[deg];
+      assert.ok(midi >= SAMPLE_MIN_MIDI && midi <= MUSE_MAX_MIDI_A6, `stage ${p.levelId} deg ${deg} midi=${midi} out of [60, 93]`);
+      assert.equal(isInProfileScale(midi, p, MUSE_MAX_MIDI_A6), true);
+      if (deg > 0) assert.ok(midi > p.registerMidis[deg - 1], `stage ${p.levelId} registerMidis must strictly ascend`);
+      // Color follows degree index 0..4 (蓝 绿 黄 橙 粉)
+      assert.equal(museColorForMidi(midi, p).hex, MUSE_DEGREE_COLORS[deg].hex);
     }
     assert.ok(Math.abs(p.delaySec - 0.75 * 60 / p.bpm) < 1e-9);
   }
 
-  // Same color (degree 0 = Sky Blue) maps to different pitch names across 401 (C), 402 (G), 403 (A)
-  assert.equal(museColorForMidi(60, p401).colorName, "天蓝"); // C4
-  assert.equal(museColorForMidi(67, p402).colorName, "天蓝"); // G4
-  assert.equal(museColorForMidi(69, p403).colorName, "天蓝"); // A4
+  // Degree 0 (Sky Blue) = lowest register note; degree 4 (Pink) = highest register note
+  assert.equal(museColorForMidi(72, p401).colorName, "天蓝"); // morning C5
+  assert.equal(museColorForMidi(79, p402).colorName, "天蓝"); // starry G5
+  assert.equal(museColorForMidi(60, p403).colorName, "天蓝"); // rainy C4 (lowest)
+  assert.equal(museColorForMidi(69, p403).colorName, "粉");   // rainy A4 (highest)
 
   // Movable-do solfege: 401/403 use C=do (so 403 A="la"); 402 uses G=do (so 402 G="do")
   assert.equal(profileSolfegeForMidi(60, p401), "do");
@@ -2470,7 +2475,7 @@ test("M3.6b Chunk 62: phrase clouds (401:3, 402/403:4) sit at target heights & t
   const cardLong = capturePhraseCard(fakeRecs(12), 0, 2, "morning")!;
   assert.equal(cardLong.notes.length, PHRASE_CARD_MAX_NOTES, ">8 notes captures only the last 8");
   assert.deepEqual(cardLong.notes.map(n => n.degree), [4, 0, 1, 2, 3, 4, 0, 1]);
-  assert.deepEqual(cardLong.notes.map(n => n.octaveLayer), [1, 2, 0, 1, 2, 0, 1, 2]);
+  assert.ok(cardLong.notes.every(n => n.octaveLayer === 1), "M3.6d Chunk 65: octaveLayer writes fixed compatibility value 1");
   assert.ok(cardLong.notes.every(n => n.moodId === "morning"));
 
   // 3. Card layout geometry: 3 and 4 cards sit cleanly above the 4 buttons inside box with zero overlap
@@ -2967,6 +2972,114 @@ test("M3.6c Chunk 64: end-of-run composition plays strictly once (intro + 1 pass
   }
   assert.equal(bgmCtrl.snapshot().loopCount, 1, "customBgm must loop cleanly after playing 1 pass + 1-bar gap");
   assert.equal(bgmCtrl.isActive, true);
+  bgmCtrl.stop();
+  player.dispose();
+});
+
+test("M3.6d Chunk 65: pitch register is bound to mood (rainy C4-A4, morning C5-A5, starry G5-E6), height-independent, updates on mid-run mood cloud switch, enforces per-card register in cross-mood songs, and reads legacy saves cleanly", async () => {
+  const {
+    buildSongFromPhraseCards, CustomBgmController, deserializeCustomBgmCards,
+    deserializeCustomBgmNotes, MOOD_MUSIC_PROFILE, moodCardRect,
+  } = await import("../minigame/src/side4/index.ts");
+
+  // 1. Exact 5-note ascending registerMidis per mood, mutually distinct
+  assert.deepEqual([...MOOD_MUSIC_PROFILE.rainy.registerMidis], [60, 62, 64, 67, 69]);
+  assert.deepEqual([...MOOD_MUSIC_PROFILE.morning.registerMidis], [72, 74, 76, 79, 81]);
+  assert.deepEqual([...MOOD_MUSIC_PROFILE.starry.registerMidis], [79, 81, 83, 86, 88]);
+  assert.notDeepEqual(MOOD_MUSIC_PROFILE.rainy.registerMidis, MOOD_MUSIC_PROFILE.morning.registerMidis);
+  assert.notDeepEqual(MOOD_MUSIC_PROFILE.morning.registerMidis, MOOD_MUSIC_PROFILE.starry.registerMidis);
+  assert.notDeepEqual(MOOD_MUSIC_PROFILE.rainy.registerMidis, MOOD_MUSIC_PROFILE.starry.registerMidis);
+
+  // 2. For every mood & every color degree (0..4), start height and goal height emit the EXACT same MIDI pitch
+  const startY = 2400;
+  const goalY = 128;
+  for (const moodId of ["rainy", "morning", "starry"] as const) {
+    const prof = MOOD_MUSIC_PROFILE[moodId];
+    for (let deg = 0; deg < 5; deg++) {
+      const bottom = resolveMusicBoxPitch({ mode: "M", x: 64, y: startY, rowIndex: 0, startY, goalY, fixedDegree: deg, profile: prof });
+      const mid = resolveMusicBoxPitch({ mode: "M", x: 64, y: 1200, rowIndex: 10, startY, goalY, fixedDegree: deg, profile: prof });
+      const top = resolveMusicBoxPitch({ mode: "M", x: 64, y: goalY, rowIndex: 40, startY, goalY, fixedDegree: deg, profile: prof });
+      assert.equal(bottom, prof.registerMidis[deg], `${moodId} deg ${deg} bottom pitch mismatch`);
+      assert.equal(mid, bottom, `${moodId} deg ${deg} mid pitch must equal bottom`);
+      assert.equal(top, bottom, `${moodId} deg ${deg} top pitch must equal bottom`);
+    }
+  }
+
+  // 3. Mid-run mood switch at mood cloud immediately moves new live/recorded notes into the new mood's registerMidis,
+  //    and cross-mood phrase-card composition keeps every card strictly inside its own mood's registerMidis
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  const meta402 = level402.side4 as MusicBoxLevelMeta;
+  const choiceRows402 = meta402.climbRows!.filter(r => r.length >= 2);
+  const moodRow402 = meta402.moodCloudRows![0];
+  const phraseRows402 = meta402.phraseCloudRows!;
+  const w = createWorld(level402.rows);
+  const mod = createMusicBoxPlayMod(w, level402, player, () => true, false, fake.host, { moodId: "rainy" });
+  w.sideMod = mod;
+
+  // Record 4 notes at bottom (rainy: 60..69), capture Card 1
+  for (let i = 0; i < 4; i++) {
+    fake.setTime(1 + i * 0.4);
+    mod.onLand!(w, w.objects[choiceRows402[i][0]]);
+  }
+  const rainyNotes = mod.recordedNotes.slice(0, 4);
+  assert.ok(rainyNotes.every(n => MOOD_MUSIC_PROFILE.rainy.registerMidis.includes(n.midi)), "pre-switch notes must sit in rainy register (60..69)");
+  mod.onLand!(w, w.objects[phraseRows402[0]]);
+
+  // Switch mood to starry (card index 2 -> 79..88) at mood cloud
+  mod.onLand!(w, w.objects[moodRow402]);
+  const starryBtn = moodCardRect(2);
+  mod.touchPlay!(starryBtn.x + 20, starryBtn.y + 20);
+  assert.equal(mod.moodId, "starry");
+
+  // Record 4 notes after switch -> strictly in starry register (79..88), capture Card 2
+  for (let i = 0; i < 4; i++) {
+    fake.setTime(5 + i * 0.4);
+    mod.onLand!(w, w.objects[choiceRows402[10 + i][0]]);
+  }
+  const starryNotes = mod.recordedNotes.slice(4, 8);
+  assert.ok(starryNotes.every(n => MOOD_MUSIC_PROFILE.starry.registerMidis.includes(n.midi)), "post-switch notes must sit in starry register (79..88)");
+  mod.onLand!(w, w.objects[phraseRows402[1]]);
+
+  const crossSong = buildSongFromPhraseCards(mod.phraseCards);
+  assert.equal(crossSong.transitionPadCount, 1);
+  for (const item of crossSong.pass1Notes) {
+    const expectedReg = item.cardIndex === 0
+      ? MOOD_MUSIC_PROFILE.rainy.registerMidis
+      : MOOD_MUSIC_PROFILE.starry.registerMidis;
+    assert.ok(expectedReg.includes(item.midi), `card ${item.cardIndex} note MIDI ${item.midi} outside ${item.moodId} register ${expectedReg}`);
+  }
+
+  // 4. Legacy saves (old octave-4 / octave-6 MIDIs, v1 3-tuples, v2 4-tuples, cards) load without error and project into mood registerMidis
+  const legacyV1Notes = deserializeCustomBgmNotes([[60, 0, 1], [86, 1, 0], [93, 0, 0]], 401);
+  assert.equal(legacyV1Notes.length, 3);
+  assert.deepEqual(legacyV1Notes.map(n => n.midi), [72, 74, 81]); // C5, D5, A5 in morning register
+
+  const legacyCards = deserializeCustomBgmCards({
+    levelId: 403,
+    moodId: "rainy",
+    notes: [[84, 0, 0, 1], [93, 0, 0, 1], [67, 0, 0, 1], [71, 0, 0, 1]],
+    cards: [{ moodId: "rainy", count: 2 }, { moodId: "starry", count: 2 }],
+  })!;
+  assert.equal(legacyCards.length, 2);
+  assert.deepEqual(legacyCards[0].notes.map(n => n.midi), [60, 69]); // C4, A4 in rainy register
+  assert.deepEqual(legacyCards[1].notes.map(n => n.midi), [79, 83]); // G5, B5 in starry register
+
+  const bgmCtrl = new CustomBgmController(player);
+  bgmCtrl.sync({
+    active: true,
+    record: {
+      enabled: true,
+      levelId: 403,
+      moodId: "rainy",
+      savedAt: 1700000400000,
+      notes: [[84, 0, 0, 1], [93, 0, 0, 1], [67, 0, 0, 1], [71, 0, 0, 1]],
+      cards: [{ moodId: "rainy", count: 2 }, { moodId: "starry", count: 2 }],
+    },
+  });
+  assert.deepEqual(bgmCtrl.builtSong!.pass1Notes.map(n => n.midi), [60, 69, 79, 83]);
   bgmCtrl.stop();
   player.dispose();
 });

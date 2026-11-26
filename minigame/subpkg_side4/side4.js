@@ -50,6 +50,7 @@ __export(index_exports, {
   DEBUG_PANEL_UI: () => DEBUG_PANEL_UI,
   DEFAULT_CLOUD_SONG_MOOD: () => DEFAULT_CLOUD_SONG_MOOD,
   FALLBACK_POOL_SIZE: () => FALLBACK_POOL_SIZE,
+  FIXED_REGISTER_OCTAVE_LAYER: () => FIXED_REGISTER_OCTAVE_LAYER,
   F_BASS_ALL_PENTATONIC: () => F_BASS_ALL_PENTATONIC,
   GRID_SNAP_TOLERANCE_SEC: () => GRID_SNAP_TOLERANCE_SEC,
   HALF_BEAT_SEC: () => HALF_BEAT_SEC,
@@ -166,6 +167,7 @@ __export(index_exports, {
   isPentatonicInRange: () => isPentatonicInRange,
   isPentatonicPc: () => isPentatonicPc,
   loadLastCloudSongMood: () => loadLastCloudSongMood,
+  midiForDegreeInMood: () => midiForDegreeInMood,
   midiToName: () => midiToName,
   moodCardRect: () => moodCardRect,
   moodIdForLegacyLevel: () => moodIdForLegacyLevel,
@@ -177,6 +179,7 @@ __export(index_exports, {
   phraseCardRect: () => phraseCardRect,
   pitchBarHeightPx: () => pitchBarHeightPx,
   profileSolfegeForMidi: () => profileSolfegeForMidi,
+  projectMidiToMoodRegister: () => projectMidiToMoodRegister,
   quantizeLandingDurations: () => quantizeLandingDurations,
   reorderPhraseCards: () => reorderPhraseCards,
   replaceLandingJump: () => replaceLandingJump,
@@ -1334,6 +1337,7 @@ function makeProfile(spec) {
   const beatSec = 60 / spec.bpm;
   return {
     ...spec,
+    layerMidis: [spec.registerMidis, spec.registerMidis, spec.registerMidis],
     beatSec,
     eighthSec: beatSec / 2,
     sixteenthSec: beatSec / 4,
@@ -1358,20 +1362,14 @@ var LEVEL_MUSIC_PROFILE = {
     name: "B \xB7 \u767D\u4E91\u8D77\u97F3",
     modeName: "C \u5927\u8C03\u4E94\u58F0",
     scalePcs: [0, 2, 4, 7, 9],
-    // C D E G A
+    // C D E G A (0 蓝..4 粉)
     tonicPc: 0,
     doPc: 0,
     // C = do
     bpm: 116,
     chords: ["C", "Am", "F", "G"],
-    layerMidis: [
-      [60, 62, 64, 67, 69],
-      // Low: C4 D4 E4 G4 A4
-      [72, 74, 76, 79, 81],
-      // Mid: C5 D5 E5 G5 A5
-      [84, 86, 88, 91, 93]
-      // High: C6 D6 E6 G6 A6
-    ],
+    registerMidis: [72, 74, 76, 79, 81],
+    // C5 D5 E5 G5 A5 (Hark 补, TODO(verify))
     droneMidis: [48, 55],
     // C3 + G3 (TODO(verify))
     layerRootMidi: 48,
@@ -1394,20 +1392,14 @@ var LEVEL_MUSIC_PROFILE = {
     name: "G \xB7 \u9AD8\u4E91\u9010\u54CD",
     modeName: "G \u5927\u8C03\u4E94\u58F0",
     scalePcs: [7, 9, 11, 2, 4],
-    // G A B D E
+    // G A B D E (0 蓝..4 粉)
     tonicPc: 7,
     doPc: 7,
     // G = do
     bpm: 126,
     chords: ["G", "Em", "C", "D"],
-    layerMidis: [
-      [67, 69, 71, 62, 64],
-      // Low: G4 A4 B4 D4 E4 (range D4–B4)
-      [79, 81, 83, 74, 76],
-      // Mid: G5 A5 B5 D5 E5 (range D5–B5)
-      [91, 93, 83, 86, 88]
-      // High: G6 A6 B5 D6 E6 (range B5–A6, B6 wrapped to B5 <= A6)
-    ],
+    registerMidis: [79, 81, 83, 86, 88],
+    // G5 A5 B5 D6 E6 (Hark 补, TODO(verify))
     droneMidis: [55, 62],
     // G3 + D4 (TODO(verify))
     layerRootMidi: 55,
@@ -1429,21 +1421,15 @@ var LEVEL_MUSIC_PROFILE = {
     // TODO(verify)
     name: "M \xB7 \u6F2B\u4E91\u6210\u66F2",
     modeName: "A \u5C0F\u8C03\u4E94\u58F0",
-    scalePcs: [9, 0, 2, 4, 7],
-    // A C D E G
+    scalePcs: [0, 2, 4, 7, 9],
+    // C D E G A (A minor pentatonic ordered low->high: 0 蓝 C4 .. 4 粉 A4)
     tonicPc: 9,
     doPc: 0,
     // C = do -> A displays as "la" (Hark 补, TODO(verify))
     bpm: 104,
     chords: ["Am", "F", "C", "G"],
-    layerMidis: [
-      [69, 60, 62, 64, 67],
-      // Low: A4 C4 D4 E4 G4 (range C4–A4)
-      [81, 72, 74, 76, 79],
-      // Mid: A5 C5 D5 E5 G5 (range C5–A5)
-      [93, 84, 86, 88, 91]
-      // High: A6 C6 D6 E6 G6 (range C6–A6)
-    ],
+    registerMidis: [60, 62, 64, 67, 69],
+    // C4 D4 E4 G4 A4 (Hark 补, TODO(verify))
     droneMidis: [45, 52],
     // A2 + E3 (TODO(verify))
     layerRootMidi: 57,
@@ -1618,7 +1604,6 @@ var MUSIC_BOX_SONG_VANISH_FADE_SEC = 0.06;
 var MUSIC_BOX_SONG_VANISH_DB = -3;
 var MUSIC_BOX_SPRING_ARP_COUNT = 4;
 var MUSIC_BOX_SPRING_STAGGER_SEC = 0.07;
-var MUSIC_BOX_SPRING_JUMP_HEIGHT = 104;
 var MUSIC_BOX_REPEAT_STEP_DB = -3;
 var MUSIC_BOX_REPEAT_MIN_DB = -12;
 var MUSIC_BOX_BGM_ATTEN_DB = -12;
@@ -1731,21 +1716,30 @@ function resolvePentatonicThird(midi, cap = "A6", profile, chordName) {
   while (third < SAMPLE_MIN_MIDI) third += 12;
   return third;
 }
+var FIXED_REGISTER_OCTAVE_LAYER = 1;
+function midiForDegreeInMood(degree, profile, cap = "A6") {
+  const deg = (Math.round(degree) % 5 + 5) % 5;
+  let midi = profile.registerMidis[deg];
+  const maxMidi = maxMidiForCap(cap);
+  while (midi > maxMidi) midi -= 12;
+  while (midi < SAMPLE_MIN_MIDI) midi += 12;
+  return midi;
+}
+function projectMidiToMoodRegister(midi, profile, cap = "A6") {
+  const deg = degreeForMidiInProfile(midi, profile);
+  return midiForDegreeInMood(deg, profile, cap);
+}
 function resolveMusicBoxPitch(params) {
   var _a, _b, _c;
   const viewWidth = (_a = params.viewWidth) != null ? _a : 128;
   const cap = (_b = params.octaveCap) != null ? _b : "A6";
   const profile = (_c = params.profile) != null ? _c : getLevelMusicProfile(401);
-  const progress = resolveMusicBoxProgress(params.y, params.startY, params.goalY);
-  const seg = resolveMusicBoxSegment(progress);
   if (params.mode === "M") {
     const deg = ((params.fixedDegree !== void 0 ? params.fixedDegree : hashRowToPentatonicDegree(params.rowIndex)) % 5 + 5) % 5;
-    let midi = profile.layerMidis[seg][deg];
-    const maxMidi = maxMidiForCap(cap);
-    while (midi > maxMidi) midi -= 12;
-    while (midi < SAMPLE_MIN_MIDI) midi += 12;
-    return midi;
+    return midiForDegreeInMood(deg, profile, cap);
   }
+  const progress = resolveMusicBoxProgress(params.y, params.startY, params.goalY);
+  const seg = resolveMusicBoxSegment(progress);
   if (params.mode === "B") {
     const pool = profile.scalePoolC6;
     const idx = Math.min(pool.length - 1, Math.floor(progress * pool.length));
@@ -1753,12 +1747,9 @@ function resolveMusicBoxPitch(params) {
   }
   if (params.mode === "C") {
     const deg = hashRowToPentatonicDegree(params.rowIndex);
-    let midi = profile.layerMidis[seg][deg];
-    while (midi > SAMPLE_MAX_MIDI) midi -= 12;
-    while (midi < SAMPLE_MIN_MIDI) midi += 12;
-    return midi;
+    return MODE_C_BANDS[seg][deg];
   }
-  const rawBand = params.profile ? [...profile.layerMidis[seg]].map((m) => m > SAMPLE_MAX_MIDI ? m - 12 : m).sort((a, b) => a - b) : MUSIC_BOX_BANDS[seg];
+  const rawBand = params.profile ? [...profile.registerMidis].map((m) => m > SAMPLE_MAX_MIDI ? m - 12 : m).sort((a, b) => a - b) : MUSIC_BOX_BANDS[seg];
   const xNorm = Math.max(0, Math.min(1, params.x / Math.max(1, viewWidth)));
   const bin = Math.min(rawBand.length - 1, Math.floor(xNorm * rawBand.length));
   return rawBand[bin];
@@ -2023,15 +2014,17 @@ function buildMusicBoxSong(recorded, options = {}) {
       const slotInBar = slotOffset % MUSIC_BOX_SONG_SLOTS_PER_BAR;
       const chordName = profile.chords[barIndex % profile.chords.length];
       const timeSec = passOffsetSec + slotOffset * eighthSec;
-      const solfege = profileSolfegeForMidi(rec.midi, profile);
-      const color = museColorForMidi(rec.midi, profile).hex;
+      const midi = rec.degree !== void 0 ? midiForDegreeInMood(rec.degree, profile, octaveCap) : projectMidiToMoodRegister(rec.midi, profile, octaveCap);
+      const desc = describeMusicBoxPitch(midi);
+      const solfege = profileSolfegeForMidi(midi, profile);
+      const color = museColorForMidi(midi, profile).hex;
       const isDownbeat = slotInBar === 0;
       const db = isDownbeat ? ACCENT_DB : rec.short ? MUSIC_BOX_SONG_VANISH_DB : 0;
-      const harmony = isDownbeat ? { midi: resolveProfileHarmony(rec.midi, profile, chordName, octaveCap), db: MUSIC_BOX_THIRD_DB } : null;
+      const harmony = isDownbeat ? { midi: resolveProfileHarmony(midi, profile, chordName, octaveCap), db: MUSIC_BOX_THIRD_DB } : null;
       notes.push({
         timeSec,
         durationSec,
-        midi: rec.midi,
+        midi,
         db,
         reverb: true,
         label: solfege,
@@ -2046,9 +2039,9 @@ function buildMusicBoxSong(recorded, options = {}) {
       });
       pass1Notes.push({
         index: i,
-        midi: rec.midi,
-        noteName: rec.noteName,
-        octave: rec.octave,
+        midi,
+        noteName: desc.noteName,
+        octave: desc.octave,
         color,
         cloudKind: rec.cloudKind,
         short: rec.short,
@@ -2118,33 +2111,28 @@ function encodeCloudKind(kind) {
 function decodeCloudKind(code) {
   return code === 1 ? "vanish" : code === 2 ? "spring" : "normal";
 }
-function inferOctaveLayerForMidi(midi, profile) {
-  for (let seg = 0; seg < 3; seg++) {
-    if (profile.layerMidis[seg].includes(midi)) return seg;
-  }
-  return midi < 72 ? 0 : midi < 84 ? 1 : 2;
-}
 function capturePhraseCard(recorded, fromIndex, cardId, activeMoodId) {
   const start = Math.max(0, fromIndex);
   if (start >= recorded.length) return null;
   const fresh = recorded.slice(start);
   const picked = fresh.length > PHRASE_CARD_MAX_NOTES ? fresh.slice(fresh.length - PHRASE_CARD_MAX_NOTES) : fresh;
   const notes = picked.map((rec) => {
-    var _a, _b;
+    var _a;
     const noteMood = (_a = rec.moodId) != null ? _a : activeMoodId;
     const noteProfile = MOOD_MUSIC_PROFILE[noteMood];
     const degree = rec.degree !== void 0 ? (rec.degree % 5 + 5) % 5 : degreeForMidiInProfile(rec.midi, noteProfile);
-    const octaveLayer = (_b = rec.octaveLayer) != null ? _b : inferOctaveLayerForMidi(rec.midi, noteProfile);
+    const midi = midiForDegreeInMood(degree, noteProfile);
+    const desc = describeMusicBoxPitch(midi);
     return {
-      midi: rec.midi,
+      midi,
       degree,
-      octaveLayer,
+      octaveLayer: FIXED_REGISTER_OCTAVE_LAYER,
       moodId: noteMood,
       cloudKind: rec.cloudKind,
       short: rec.short,
       onBeat: Boolean(rec.onBeat),
-      noteName: rec.noteName,
-      octave: rec.octave
+      noteName: desc.noteName,
+      octave: desc.octave
     };
   });
   return { id: cardId, moodId: activeMoodId, notes };
@@ -2159,12 +2147,7 @@ function reorderPhraseCards(cards, fromIndex, toIndex) {
   return next;
 }
 function resolveCardNoteMidi(note, cardProfile, octaveCap) {
-  if (note.moodId === cardProfile.moodId) return note.midi;
-  let midi = cardProfile.layerMidis[note.octaveLayer][(note.degree % 5 + 5) % 5];
-  const maxMidi = maxMidiForCap(octaveCap);
-  while (midi > maxMidi) midi -= 12;
-  while (midi < SAMPLE_MIN_MIDI) midi += 12;
-  return midi;
+  return midiForDegreeInMood(note.degree, cardProfile, octaveCap);
 }
 function buildPhraseCardPreviewSong(card, options = {}) {
   var _a, _b;
@@ -2586,14 +2569,16 @@ function deserializeCustomBgmCards(record) {
     for (; cursor < end; cursor++) {
       const entry = record.notes[cursor];
       if (!Array.isArray(entry) || typeof entry[0] !== "number" || !Number.isFinite(entry[0])) continue;
-      const midi = Math.round(entry[0]);
+      const rawMidi = Math.round(entry[0]);
+      const degree = degreeForMidiInProfile(rawMidi, cardProfile);
+      const midi = midiForDegreeInMood(degree, cardProfile);
       const cloudKind = decodeCloudKind(entry[1]);
       const onBeat = entry[2] === 1;
       const desc = describeMusicBoxPitch(midi);
       cardNotes.push({
         midi,
-        degree: degreeForMidiInProfile(midi, cardProfile),
-        octaveLayer: inferOctaveLayerForMidi(midi, cardProfile),
+        degree,
+        octaveLayer: FIXED_REGISTER_OCTAVE_LAYER,
         moodId: cardMood,
         cloudKind,
         short: cloudKind === "vanish",
@@ -2628,7 +2613,9 @@ function deserializeCustomBgmNotes(tuples, levelId, moodId) {
   for (let i = 0; i < tuples.length; i++) {
     const entry = tuples[i];
     if (!Array.isArray(entry) || typeof entry[0] !== "number" || !Number.isFinite(entry[0])) continue;
-    const midi = Math.round(entry[0]);
+    const rawMidi = Math.round(entry[0]);
+    const degree = degreeForMidiInProfile(rawMidi, profile);
+    const midi = midiForDegreeInMood(degree, profile);
     const cloudKind = decodeCloudKind(entry[1]);
     const onBeat = entry[2] === 1;
     const desc = describeMusicBoxPitch(midi);
@@ -2644,7 +2631,10 @@ function deserializeCustomBgmNotes(tuples, levelId, moodId) {
       heightUnits: 0,
       short: cloudKind === "vanish",
       onBeat,
-      durationSlots: 1
+      durationSlots: 1,
+      degree,
+      octaveLayer: FIXED_REGISTER_OCTAVE_LAYER,
+      moodId: profile.moodId
     });
   }
   return out;
@@ -4678,7 +4668,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       });
       const repeat = resolveMusicBoxRepeat(baseMidi, sameCloudStreak, cap, profile);
       const heightUnits = Math.max(0, Math.round(startY - obj.y));
-      const octaveLayer = resolveMusicBoxSegment(resolveMusicBoxProgress(obj.y, startY, goalY));
+      const octaveLayer = FIXED_REGISTER_OCTAVE_LAYER;
       const now = player.currentTime;
       const wasAnchored = snapAnchorSec !== null;
       if (snapAnchorSec === null) snapAnchorSec = now;
@@ -4702,9 +4692,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       const useLongReverb = settings.echoEnabled;
       const onBeatBoost = onBeat ? ACCENT_DB : 0;
       if (cloudKind === "spring") {
-        const apexY = Math.max(goalY, obj.y - MUSIC_BOX_SPRING_JUMP_HEIGHT);
-        const apexOctave = settings.pitchMode === "M" ? MUSE_OCTAVE_SEGMENTS[resolveMusicBoxSegment(resolveMusicBoxProgress(apexY, startY, goalY))] : void 0;
-        const arpMidis = resolveSpringArpeggio(repeat.midi, cap, apexOctave, profile);
+        const arpMidis = resolveSpringArpeggio(repeat.midi, cap, void 0, profile);
         if (arpMidis.length > 0) {
           pushPopup(arpMidis[0], obj);
           recordedPath.push({

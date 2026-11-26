@@ -199,3 +199,24 @@
 5. `tests/side4MusicBox.test.ts`（块 53 前奏用例）：pass-2 音符数断言改为 `0`。
 6. `tests/side4MusicBox.test.ts`（块 56 等长八分用例）：pass-2 音符数断言改为 `0` 并移除 pass-2 间距循环（pass-1 精确 `eighthSec` 间距断言不变）。
 7. `tests/side4MusicBox.test.ts`（块 63 跨心情转调用例）：单遍中 1 拍过渡垫音出现次数由 `2` 改为 `1`。
+
+---
+
+# M3.6d 音高与心情绑定进度记录（块 65）
+
+- 分支：`neon/m3-6d-mood-register`（基于 `main` `1cdfffa`）
+- 基线体积：主包 `2,672,233 B`（`minigame/game.js = 662,520 B`），`subpkg_side4 = 313,671 B`；主包预算上限 `+1 KB (1,024 B)`。
+
+## 块 65：音高与心情绑定，取消按高度分层（已完成）
+- **固定心情 5 音音区 `registerMidis`（`minigame/src/music/profiles.ts`，Hark 补 `TODO(verify)`）**：
+  - 每种心情固定 5 个由低到高排列的音（级数 `0..4` 依次对应天蓝、薄荷绿、暖黄、橙、粉，粉最高）：
+    - `rainy`（雨天，A 小调五声）：`[60, 62, 64, 67, 69]`（`C4 D4 E4 G4 A4`，偏低）。
+    - `morning`（清晨，C 大调五声）：`[72, 74, 76, 79, 81]`（`C5 D5 E5 G5 A5`，居中）。
+    - `starry`（星空，G 大调五声）：`[79, 81, 83, 86, 88]`（`G5 A5 B5 D6 E6`，偏高；原 `B6` 折回 `B5` 妥协作废）。
+- **取消高度决定音高（`minigame/src/music/musicBox.ts` + `minigame/src/side4/musicBoxPlay.ts`）**：
+  - Mode `M` 下 `resolveMusicBoxPitch()` 直接按 `midiForDegreeInMood(deg, profile, cap)` 取 `profile.registerMidis[deg]`，完全忽略 `y / startY / goalY`；弹簧云琶音去掉高度段 `apexOctave`；每到达新高行的根音拨弦、垫底、低音、和声循环、前奏与收尾保持按心情不变。
+  - 实时录音与 `capturePhraseCard()` 写入固定兼容值 `FIXED_REGISTER_OCTAVE_LAYER = 1`；`buildMusicBoxSong`、`buildPhraseCardPreviewSong`、`buildSongFromPhraseCards`、`deserializeCustomBgmNotes` 与 `deserializeCustomBgmCards` 全部忽略旧八度层并映射到各卡或存档心情的 `registerMidis`（旧档读取零报错）。
+  - 关卡布局、配色、云数与 `levels.json` 均未改动；不新增音频与存档键，`customBgm` 格式不变。
+- **测试**：按授权改写 `tests/side4MusicBox.test.ts` 中 4 处旧高度分层/`layerMidis`/旧八度反序列化断言（块 33、块 43、块 51、块 62 `octaveLayer`），新增块 65 专项测试（三心情起点与顶部同色同音、三音区互异且符合上表、局中换心情立即切新音区、跨心情成曲每卡落在各自音区、旧档兼容）。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test`（`623/623`）、`npm run size` 全过。
+  - 主包：`2,672,233 B`（`minigame/game.js = 662,520 B`，本块新增 **`+0 B`**）；`subpkg_side4 = 313,538 B`（`-133 B`）。

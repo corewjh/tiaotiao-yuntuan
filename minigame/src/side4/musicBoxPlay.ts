@@ -13,19 +13,18 @@ import {
   ACCENT_DB, assignMuseCloudDegrees, buildMusicBoxSong, buildPhraseCardPreviewSong,
   buildSongFromPhraseCards, capturePhraseCard, colorForMusicBoxRow, computeMusicBoxSnap,
   createDefaultMusicBoxSettings, createPlayDropCounts, CUSTOM_BGM_MAX_BYTES,
-  degreeForMidiInProfile, describeMusicBoxPitch, getMoodMusicProfile, isMusicBoxOnBeat,
-  MOOD_MUSIC_PROFILE, moodIdForLegacyLevel, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_DELAY_FEEDBACK,
+  degreeForMidiInProfile, describeMusicBoxPitch, FIXED_REGISTER_OCTAVE_LAYER, getMoodMusicProfile,
+  isMusicBoxOnBeat, MOOD_MUSIC_PROFILE, moodIdForLegacyLevel, MUSIC_BOX_DELAY_FEEDBACK,
   MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_LAYER_ROOT_DB,
   MUSIC_BOX_LAYER_ROOT_DURATION_SEC, MUSIC_BOX_LIVE_MASTER_DB,
   MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK, MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
-  MUSIC_BOX_SONG_MASTER_DB, MUSIC_BOX_SPRING_JUMP_HEIGHT, MUSIC_BOX_SPRING_STAGGER_SEC,
-  MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB, MUSIC_BOX_VANISH_DURATION_SEC,
-  MUSIC_BOX_VANISH_FADE_SEC, MUSIC_BOX_VANISH_ONBEAT_FADE_SEC, museColorForDegree,
-  museColorForMidi, NEUTRAL_CLOUD_COLOR, PHRASE_CAPTURE_CHIME_DB,
+  MUSIC_BOX_SONG_MASTER_DB, MUSIC_BOX_SPRING_STAGGER_SEC, MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB,
+  MUSIC_BOX_VANISH_DURATION_SEC, MUSIC_BOX_VANISH_FADE_SEC, MUSIC_BOX_VANISH_ONBEAT_FADE_SEC,
+  museColorForDegree, museColorForMidi, NEUTRAL_CLOUD_COLOR, PHRASE_CAPTURE_CHIME_DB,
   PHRASE_CAPTURE_CHIME_DURATION_SEC, PHRASE_CAPTURE_CHIME_FADE_SEC, profileSolfegeForMidi,
   recordPlayDrop, reorderPhraseCards as reorderPhraseCardList, ReplayScheduler,
-  resolveMusicBoxPitch, resolveMusicBoxProgress, resolveMusicBoxRepeat, resolveMusicBoxSegment,
-  resolveProfileHarmony, resolveSpringArpeggio, serializeCustomBgm, serializeCustomBgmFromCards,
+  resolveMusicBoxPitch, resolveMusicBoxRepeat, resolveProfileHarmony, resolveSpringArpeggio,
+  serializeCustomBgm, serializeCustomBgmFromCards,
 } from "../music/index.ts";
 import type {
   BuiltMusicBoxSong, CloudMusicPlayer, CloudSongMoodId, LevelMusicProfile, MusicBoxBgmMode,
@@ -633,7 +632,8 @@ export function createMusicBoxPlayMod(
 
       const repeat = resolveMusicBoxRepeat(baseMidi, sameCloudStreak, cap, profile);
       const heightUnits = Math.max(0, Math.round(startY - obj.y));
-      const octaveLayer = resolveMusicBoxSegment(resolveMusicBoxProgress(obj.y, startY, goalY));
+      // M3.6d Chunk 65: height no longer selects octave layer; write fixed compatibility value.
+      const octaveLayer = FIXED_REGISTER_OCTAVE_LAYER;
 
       const now = player.currentTime;
       const wasAnchored = snapAnchorSec !== null;
@@ -667,12 +667,8 @@ export function createMusicBoxPlayMod(
       const onBeatBoost = onBeat ? ACCENT_DB : 0;
 
       if (cloudKind === "spring") {
-        // Spring cloud: rapid ascending 4-note pentatonic arpeggio tracking bounce apex octave (Chunk 33 #7).
-        const apexY = Math.max(goalY, obj.y - MUSIC_BOX_SPRING_JUMP_HEIGHT);
-        const apexOctave = settings.pitchMode === "M"
-          ? MUSE_OCTAVE_SEGMENTS[resolveMusicBoxSegment(resolveMusicBoxProgress(apexY, startY, goalY))]
-          : undefined;
-        const arpMidis = resolveSpringArpeggio(repeat.midi, cap, apexOctave, profile);
+        // Spring cloud: rapid ascending 4-note pentatonic arpeggio starting at the mood's register pitch (no height-segment apex).
+        const arpMidis = resolveSpringArpeggio(repeat.midi, cap, undefined, profile);
         if (arpMidis.length > 0) {
           pushPopup(arpMidis[0], obj);
           recordedPath.push({
