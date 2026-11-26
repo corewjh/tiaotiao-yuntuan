@@ -45,6 +45,7 @@ __export(index_exports, {
   resetSeen: () => resetSeen,
   sanitizeTutorialSeen: () => sanitizeTutorialSeen,
   saveTutorialSeenToStorage: () => saveTutorialSeenToStorage,
+  sideEntryTip: () => sideEntryTip,
   tutorialBannerAlpha: () => tutorialBannerAlpha,
   tutorialModule: () => tutorialModule,
   tutorialSkipRect: () => tutorialSkipRect,
@@ -252,6 +253,20 @@ function mainlineCheckpointTip() {
     text: "\u6389\u4E0B\u53BB\u4F1A\u4ECE\u8FD9\u91CC\u91CD\u6765",
     icon: "flag"
   };
+}
+function sideEntryTip(mode) {
+  switch (mode) {
+    case "side1":
+      return { id: "side1", scope: "side", text: "\u96E8\u6C89\u65E5\u5316\u98CE\u63A8\u4E91\uFF0C\u96F7\u51FB\u53D8\u5F39\u7C27", icon: "spark" };
+    case "side2":
+      return { id: "side2", scope: "side", text: "\u5012\u5760\u649E\u4E91\u5E95\u5F39\u8DF3\uFF0C\u8FC7\u5173\u9700\u7FFB\u56DE", icon: "spark" };
+    case "side3":
+      return { id: "side3", scope: "side", text: "\u843D\u4E0A\u6F29\u6DA1\u4E91\uFF0C\u4ECE\u540C\u8272\u51FA\u53E3\u5F39\u51FA", icon: "ring" };
+    case "side4":
+      return { id: "side4", scope: "side", text: "\u9009\u989C\u8272\u5F39\u97F3\uFF0C\u8E29\u53D1\u5149\u4E91\u6536\u4E50\u53E5", icon: "spark" };
+    default:
+      return null;
+  }
 }
 
 // minigame/src/tutorial/manager.ts
@@ -502,8 +517,13 @@ var TutorialManager = class {
     const dt = Math.max(0, elapsedMs);
     if (this.stageCtx) {
       this.stageElapsedMs += dt;
-      if (this.stageCtx.mode === "mainline" && this.stageCtx.levelId === 1 && this.stageElapsedMs >= TUTORIAL_TIMING.startDelayMs && this.horizontalTravel < TUTORIAL_TIMING.moveDismissDistance) {
-        this.enqueue(mainlineMoveTip(this.controlScheme));
+      if (this.stageElapsedMs >= TUTORIAL_TIMING.startDelayMs) {
+        if (this.stageCtx.mode === "mainline" && this.stageCtx.levelId === 1 && this.horizontalTravel < TUTORIAL_TIMING.moveDismissDistance) {
+          this.enqueue(mainlineMoveTip(this.controlScheme));
+        } else {
+          const sideTip = sideEntryTip(this.stageCtx.mode);
+          if (sideTip) this.enqueue(sideTip);
+        }
       }
     }
     if (this.active) {

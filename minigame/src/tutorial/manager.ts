@@ -10,7 +10,7 @@ import type {
 } from "../platform/tutorial.ts";
 import {
   mainlineCheckpointTip, mainlineDjumpTip, mainlineEnemyTip, mainlineMoveTip, mainlineRingTip,
-  mainlineSpringTip, mainlineStarTip,
+  mainlineSpringTip, mainlineStarTip, sideEntryTip,
 } from "./copy.ts";
 
 export const TUTORIAL_SEEN_KEY = "tutorialSeen";
@@ -304,10 +304,14 @@ export class TutorialManager {
     const dt = Math.max(0, elapsedMs);
     if (this.stageCtx) {
       this.stageElapsedMs += dt;
-      if (this.stageCtx.mode === "mainline" && this.stageCtx.levelId === 1
-        && this.stageElapsedMs >= TUTORIAL_TIMING.startDelayMs
-        && this.horizontalTravel < TUTORIAL_TIMING.moveDismissDistance) {
-        this.enqueue(mainlineMoveTip(this.controlScheme));
+      if (this.stageElapsedMs >= TUTORIAL_TIMING.startDelayMs) {
+        if (this.stageCtx.mode === "mainline" && this.stageCtx.levelId === 1
+          && this.horizontalTravel < TUTORIAL_TIMING.moveDismissDistance) {
+          this.enqueue(mainlineMoveTip(this.controlScheme));
+        } else {
+          const sideTip = sideEntryTip(this.stageCtx.mode);
+          if (sideTip) this.enqueue(sideTip);
+        }
       }
     }
     if (this.active) {

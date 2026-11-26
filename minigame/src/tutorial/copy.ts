@@ -1,7 +1,7 @@
 // M3.7 Chunks 68–69: Tutorial copy builders (all <= 16 chars, aligned with GAME_RULES §6, §10, §15–17).
 // Lives exclusively in subpkg_tutorial (0 B in main package). All copy: TODO(verify).
 import type { ControlScheme } from "../input/controller.ts";
-import type { TutorialTipSpec } from "../platform/tutorial.ts";
+import type { TutorialMode, TutorialTipSpec } from "../platform/tutorial.ts";
 
 /** M3.7 Chunk 68: 1-1 move tip (0.5 s after start, early dismiss at >= 16 units travel). TODO(verify) */
 export function mainlineMoveTip(scheme: ControlScheme): TutorialTipSpec {
@@ -76,4 +76,24 @@ export function mainlineCheckpointTip(): TutorialTipSpec {
     text: "掉下去会从这里重来",
     icon: "flag",
   };
+}
+
+/**
+ * M3.7 Chunk 69: First-entry tips for Side 1–3 and Cloud Song (side4), all <= 16 chars, stored in subpkg_tutorial
+ * (never touching sideChapters.ts). Aligned with GAME_RULES §15–18; side2 intentionally avoids repeating the
+ * in-level hint sign ("踩上去，世界就倒过来"). TODO(verify)
+ */
+export function sideEntryTip(mode: TutorialMode): TutorialTipSpec | null {
+  switch (mode) {
+    case "side1":
+      return { id: "side1", scope: "side", text: "雨沉日化风推云，雷击变弹簧", icon: "spark" };
+    case "side2":
+      return { id: "side2", scope: "side", text: "倒坠撞云底弹跳，过关需翻回", icon: "spark" };
+    case "side3":
+      return { id: "side3", scope: "side", text: "落上漩涡云，从同色出口弹出", icon: "ring" };
+    case "side4":
+      return { id: "side4", scope: "side", text: "选颜色弹音，踩发光云收乐句", icon: "spark" };
+    default:
+      return null;
+  }
 }

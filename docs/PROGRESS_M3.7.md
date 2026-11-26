@@ -43,4 +43,27 @@
 | `enemy` | 第一只敌人进入屏幕 | 上升撞飞敌人，下落别踩到（12字，据 §6） | 同左 | 4 s 自动淡出 |
 | `checkpoint` | 第一次经过存档点 | 掉下去会从这里重来（9字） | 同左 | 4 s 自动淡出 |
 
-- **验证**：`npm run build`、`npm run typecheck`、`npm test`、`npm run size` 全过（回放测试已扩展至全部 14 个 `SCENARIOS` 逐帧比对，主包增量仍为 `+3,058 B ≤ 3 KB`）。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test`（`628/628`，回放测试覆盖全部 14 个 `SCENARIOS` 逐帧比对，未改任何旧测试）、`npm run size` 全过。
+  - 主包：`2,675,291 B`（本块新增 **`+0 B`**，累计 `+3,058 B ≤ 3 KB`）；`subpkg_tutorial`：`25,388 B`。
+
+---
+
+## 块 69：外传与云之歌首次进入提示（已完成）
+- **4 条外传 / 云之歌首次进入提示（`minigame/src/tutorial/copy.ts` + `manager.ts`，全部位于 `subpkg_tutorial`，未改 `sideChapters.ts`，主包新增 `+0 B`）**：
+  - 外传 1–3 与云之歌首次进入开局 `0.5 s`（`500 ms`）时弹出对应一条；云之歌在开局心情卡弹窗开启期间世界处于冻结（`isWorldFrozen = true`），提示计时暂停，关闭心情卡后再经 `0.5 s` 弹出。
+  - 外传 2 关内已有提示牌「踩上去，世界就倒过来」，横幅文案改为提醒倒坠撞云底弹跳与过关需翻回正常重力，避免重复。
+  - 点击「跳过」仅跳过当前这一条（不写 `skipped: true`，不影响其余外传与云之歌提示）。
+
+### 外传与云之歌最终文案表（供需求方审，均 ≤ 16 字，`TODO(verify)`）
+| id | 触发条件 | 最终文案 | 字数 | 规则依据 |
+|---|---|---|---|---|
+| `side1` | 首次进入外传 1（天气）开局 0.5 s | 雨沉日化风推云，雷击变弹簧 | 12 字 | `GAME_RULES.md` §15 |
+| `side2` | 首次进入外传 2（重力翻转）开局 0.5 s | 倒坠撞云底弹跳，过关需翻回 | 12 字 | `GAME_RULES.md` §16（避开提示牌重复） |
+| `side3` | 首次进入外传 3（传送门）开局 0.5 s | 落上漩涡云，从同色出口弹出 | 12 字 | `GAME_RULES.md` §17 |
+| `side4` | 首次进入云之歌且心情卡关闭后 0.5 s | 选颜色弹音，踩发光云收乐句 | 12 字 | `DEV_SPEC.md` M3.7 块 69 / `GAME_RULES.md` §18 |
+
+- **文档与测试**：同步新增 `docs/GAME_RULES.md` §19；在 `tests/tutorial.test.ts` 新增块 69 测试（4 条文案长度与去重、0.5 s 延迟、老玩家/主线跳过后仍可见、外传跳过互不影响、云之歌等心情卡关闭后 0.5 s 弹出）。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test`（`629/629`，未改任何旧测试）、`npm run size` 全过。
+  - 主包：`2,675,291 B`（本块新增 **`+0 B`**，相对 `main e529b31` 累计新增 **`+3,058 B` ≤ 3 KB / `3,072 B`**）。
+  - `subpkg_tutorial`：`26,320 B`。
+  - 未改动 `minigame/src/core/`、`minigame/src/core/sideChapters.ts`、关卡数据、物理、判定与计分规则。

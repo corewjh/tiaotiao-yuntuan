@@ -12,7 +12,7 @@ import type { TutorialSeen, TutorialStageContext } from "../minigame/src/platfor
 import {
   clearTutorialSeenInStorage, drawTutorialBanner, loadTutorialSeenFromStorage,
   mainlineCheckpointTip, mainlineDjumpTip, mainlineEnemyTip, mainlineMoveTip, mainlineRingTip,
-  mainlineSpringTip, mainlineStarTip, saveTutorialSeenToStorage, TUTORIAL_BANNER,
+  mainlineSpringTip, mainlineStarTip, saveTutorialSeenToStorage, sideEntryTip, TUTORIAL_BANNER,
   TUTORIAL_SEEN_KEY, TUTORIAL_TIMING, TutorialManager, tutorialSkipRect,
 } from "../minigame/src/tutorial/index.ts";
 import {
@@ -410,4 +410,65 @@ test("M3.7 Chunk 68: all 7 mainline tips (move, djump, star, spring, ring, enemy
     mgr.onWorldTick(wModeSpring);
     assert.equal(mgr.getSnapshot().activeId, "spring", `${mode} still shows unseen encounter tips`);
   }
+});
+
+test("M3.7 Chunk 69: side 1–3 and Cloud Song first-entry tips pop at 0.5 s, wait for Cloud Song mood picker to close, stay <= 16 chars, avoid duplicating side2 hint sign, and skip only current side tip", () => {
+  const sideModes = ["side1", "side2", "side3", "side4"] as const;
+  const side2HintSign = "踩上去，世界就倒过来";
+  for (const mode of sideModes) {
+    const tip = sideEntryTip(mode);
+    assert.ok(tip, `${mode} must define an entry tip`);
+    assert.equal(tip.scope, "side");
+    assert.ok(tip.text.length > 0 && tip.text.length <= 16, `${mode} copy "${tip.text}" exceeds 16 chars`);
+  }
+  assert.notEqual(sideEntryTip("side2")!.text, side2HintSign, "side2 banner must not duplicate in-level hint sign");
+  assert.equal(sideEntryTip("side4")!.text, "选颜色弹音，踩发光云收乐句");
+
+  // Veteran with mainline skipped still sees every side tip once at 0.5 s
+  let saved: TutorialSeen = { skipped: true };
+  const mgr = new TutorialManager();
+  const skip = tutorialSkipRect(TUTORIAL_BANNER.y);
+
+  for (const mode of ["side1", "side2", "side3"] as const) {
+    mgr.onEnterStage(makeCtx({
+      mode,
+      levelId: mode === "side1" ? 101 : mode === "side2" ? 201 : 301,
+      hasClearedMainline: true,
+      seen: saved,
+      veteranMainlineBlocked: true,
+      onSaveSeen: next => { saved = next; },
+    }));
+    mgr.advance(450, false);
+    assert.equal(mgr.getSnapshot().activeId, null, `${mode} must wait 0.5 s`);
+    mgr.advance(60, false);
+    assert.equal(mgr.getSnapshot().activeId, mode);
+    assert.equal(mgr.getSnapshot().activeText, sideEntryTip(mode)!.text);
+
+    // Skipping a side tip skips ONLY this one and leaves other side chapters eligible
+    assert.equal(mgr.handleTap(skip.x + skip.w / 2, skip.y + skip.h / 2), true);
+    assert.equal(mgr.getSnapshot().activeId, null);
+    assert.equal(saved[mode], true);
+
+    // Re-entering same side chapter does NOT pop it again
+    mgr.onEnterStage(makeCtx({ mode, levelId: 102, seen: saved, onSaveSeen: next => { saved = next; } }));
+    mgr.advance(1000, false);
+    assert.equal(mgr.getSnapshot().activeId, null, `${mode} must only pop once`);
+  }
+
+  // Cloud Song (side4): stays silent while mood picker freezes world, then pops 0.5 s after mood picker closes
+  mgr.onEnterStage(makeCtx({
+    mode: "side4",
+    levelId: 401,
+    hasClearedMainline: true,
+    seen: saved,
+    veteranMainlineBlocked: true,
+    onSaveSeen: next => { saved = next; },
+  }));
+  mgr.advance(3000, true); // mood picker open -> frozen=true
+  assert.equal(mgr.getSnapshot().activeId, null, "side4 tip must wait while mood picker is open");
+  mgr.advance(450, false); // mood picker closed, 0.45 s elapsed
+  assert.equal(mgr.getSnapshot().activeId, null);
+  mgr.advance(60, false);  // 0.51 s elapsed after close -> pops!
+  assert.equal(mgr.getSnapshot().activeId, "side4");
+  assert.equal(mgr.getSnapshot().activeText, "选颜色弹音，踩发光云收乐句");
 });
