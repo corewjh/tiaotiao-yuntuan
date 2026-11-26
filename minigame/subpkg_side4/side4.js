@@ -33,10 +33,12 @@ __export(index_exports, {
   CLICK_DURATION_SEC: () => CLICK_DURATION_SEC,
   CLICK_HIGHPASS_HZ: () => CLICK_HIGHPASS_HZ,
   CLOUD_SONG_HUD_UI: () => CLOUD_SONG_HUD_UI,
+  CLOUD_SONG_INSTRUMENTS: () => CLOUD_SONG_INSTRUMENTS,
   CLOUD_SONG_MOOD_ORDER: () => CLOUD_SONG_MOOD_ORDER,
   CLOUD_SONG_RESPAWN_BLINK_TICKS: () => CLOUD_SONG_RESPAWN_BLINK_TICKS,
   CLOUD_SONG_RESPAWN_CAMERA_LINE: () => CLOUD_SONG_RESPAWN_CAMERA_LINE,
   CLOUD_SONG_RESPAWN_DELAY_TICKS: () => CLOUD_SONG_RESPAWN_DELAY_TICKS,
+  CLOUD_SONG_STAGE_NAMES: () => CLOUD_SONG_STAGE_NAMES,
   CLOUD_SONG_TOAST_FADE_MS: () => CLOUD_SONG_TOAST_FADE_MS,
   CLOUD_SONG_TOAST_MS: () => CLOUD_SONG_TOAST_MS,
   CLOUD_SONG_TOAST_TEXT: () => CLOUD_SONG_TOAST_TEXT,
@@ -161,6 +163,7 @@ __export(index_exports, {
   getToastRemainingMs: () => getToastRemainingMs,
   handleAudioResume: () => handleAudioResume,
   hashRowToPentatonicDegree: () => hashRowToPentatonicDegree,
+  instrumentForLevel: () => instrumentForLevel,
   isCloudSongMoodId: () => isCloudSongMoodId,
   isInProfileScale: () => isInProfileScale,
   isMusicBoxOnBeat: () => isMusicBoxOnBeat,
@@ -193,10 +196,12 @@ __export(index_exports, {
   resolveProfileHarmony: () => resolveProfileHarmony,
   resolveSample: () => resolveSample,
   resolveSpringArpeggio: () => resolveSpringArpeggio,
+  sampleDirForLevel: () => sampleDirForLevel,
   saveLastCloudSongMood: () => saveLastCloudSongMood,
   serializeCustomBgm: () => serializeCustomBgm,
   serializeCustomBgmFromCards: () => serializeCustomBgmFromCards,
   showToast: () => showToast,
+  stageNameForLevel: () => stageNameForLevel,
   stepCustomBgm: () => stepCustomBgm,
   stepToast: () => stepToast,
   syncCustomBgm: () => syncCustomBgm,
@@ -474,34 +479,12 @@ var REVERB_TAPS = [
   { delaySec: 0.105, db: -16 },
   { delaySec: 0.17, db: -22 }
 ];
-function decodeBuffer(ctx, raw) {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const ok = (buf) => {
-      if (settled) return;
-      settled = true;
-      resolve(buf);
-    };
-    const fail = (err) => {
-      if (settled) return;
-      settled = true;
-      reject(err);
-    };
-    try {
-      const maybePromise = ctx.decodeAudioData(raw, ok, fail);
-      if (maybePromise && typeof maybePromise.then === "function") {
-        maybePromise.then(ok, fail);
-      }
-    } catch (error) {
-      fail(error);
-    }
-  });
-}
 var CloudMusicPlayer = class {
   constructor(host, options) {
     this.lastFailureReason = null;
     this.fallbackStolenCount = 0;
-    this.buffers = /* @__PURE__ */ new Map();
+    this.buffersByDir = /* @__PURE__ */ new Map();
+    this.preloadPromisesByDir = /* @__PURE__ */ new Map();
     this.activeSources = /* @__PURE__ */ new Map();
     this.droneSources = [];
     this.voices = [];
@@ -511,12 +494,11 @@ var CloudMusicPlayer = class {
     this.droneDesired = null;
     this.recorder = null;
     this.cancelRecorder = null;
-    this.preloadPromise = null;
     this.serial = 0;
     this.disposed = false;
     var _a, _b, _c;
     this.host = host;
-    this.sampleDir = options.sampleDir;
+    this.currentSampleDir = options.sampleDir;
     this.isMusicEnabled = options.isMusicEnabled;
     this.currentMasterDb = (_a = options.masterDb) != null ? _a : -3.5;
     let ctx = null;
@@ -556,8 +538,30 @@ var CloudMusicPlayer = class {
     this.recorder = recorder;
     this.cancelRecorder = onCancelAccompaniment != null ? onCancelAccompaniment : null;
   }
+  getBuffersForDir(dir) {
+    let map = this.buffersByDir.get(dir);
+    if (!map) {
+      map = /* @__PURE__ */ new Map();
+      this.buffersByDir.set(dir, map);
+    }
+    return map;
+  }
+  get sampleDir() {
+    return this.currentSampleDir;
+  }
   get decodedCount() {
-    return this.buffers.size;
+    var _a, _b;
+    return (_b = (_a = this.buffersByDir.get(this.currentSampleDir)) == null ? void 0 : _a.size) != null ? _b : 0;
+  }
+  /** M3.6e Chunk 66: Switches active instrument sample directory (sharing one WebAudioContext & per-dir decoded cache). */
+  setSampleDir(sampleDir) {
+    const changed = sampleDir !== this.currentSampleDir;
+    this.currentSampleDir = sampleDir;
+    const ready = this.preload();
+    if (changed && this.droneDesired && !this.disposed && this.decodedCount > 0) {
+      this.startDroneVoices(this.droneDesired.midis, this.droneDesired.db);
+    }
+    return ready;
   }
   get currentTime() {
     return this.webCtx ? this.webCtx.currentTime : 0;
@@ -575,47 +579,65 @@ var CloudMusicPlayer = class {
       (_b = (_a = this.masterGain.gain).setValueAtTime) == null ? void 0 : _b.call(_a, linear, this.webCtx.currentTime);
     }
   }
-  /** Pre-reads and decodes all C4-C6 semitone samples into RAM for <= 50 ms landing latency. */
+  /** Pre-reads and decodes all C4-C6 semitone samples for the current sampleDir into RAM for <= 50 ms landing latency. */
   preload() {
     if (this.mode !== "webaudio" || !this.webCtx || this.disposed) return Promise.resolve(0);
-    if (this.preloadPromise) return this.preloadPromise;
+    const targetDir = this.currentSampleDir;
+    const existing = this.preloadPromisesByDir.get(targetDir);
+    if (existing) return existing;
     const ctx = this.webCtx;
+    const dirBuffers = this.getBuffersForDir(targetDir);
     const jobs = [];
     for (let midi = SAMPLE_MIN_MIDI; midi <= SAMPLE_MAX_MIDI; midi++) {
-      const { path } = resolveSample(this.sampleDir, midi);
-      jobs.push(Promise.resolve().then(async () => {
-        if (this.disposed) return;
-        const raw = this.host.readSampleBinary(path);
-        if (!raw) return;
+      const { path } = resolveSample(targetDir, midi);
+      const raw = this.host.readSampleBinary(path);
+      if (!raw) continue;
+      jobs.push(new Promise((resolve) => {
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        const ok = (decoded) => {
+          if (!this.disposed && decoded) dirBuffers.set(midi, decoded);
+          done();
+        };
         try {
-          const decoded = await decodeBuffer(ctx, raw);
-          if (!this.disposed && decoded) this.buffers.set(midi, decoded);
+          const maybePromise = ctx.decodeAudioData(raw, ok, done);
+          if (maybePromise && typeof maybePromise.then === "function") {
+            maybePromise.then(ok, done);
+          }
         } catch {
+          done();
         }
       }));
     }
-    this.preloadPromise = Promise.all(jobs).then(() => {
-      if (this.droneDesired && !this.disposed) {
+    const promise = Promise.all(jobs).then(() => {
+      if (this.currentSampleDir === targetDir && this.droneDesired && !this.disposed) {
         this.startDroneVoices(this.droneDesired.midis, this.droneDesired.db);
       }
-      return this.buffers.size;
+      return dirBuffers.size;
     });
-    return this.preloadPromise;
+    this.preloadPromisesByDir.set(targetDir, promise);
+    return promise;
   }
   pickBuffer(targetMidi) {
-    const exact = resolveSample(this.sampleDir, targetMidi).sampleMidi;
-    const direct = this.buffers.get(exact);
+    const dirBuffers = this.buffersByDir.get(this.currentSampleDir);
+    if (!dirBuffers || dirBuffers.size === 0) return null;
+    const exact = resolveSample(this.currentSampleDir, targetMidi).sampleMidi;
+    const direct = dirBuffers.get(exact);
     if (direct !== void 0) return { buffer: direct, sampleMidi: exact };
     let bestMidi = -1;
     let bestDist = Infinity;
-    for (const midi of this.buffers.keys()) {
+    for (const midi of dirBuffers.keys()) {
       const dist = Math.abs(midi - targetMidi);
       if (dist < bestDist) {
         bestDist = dist;
         bestMidi = midi;
       }
     }
-    return bestMidi >= 0 ? { buffer: this.buffers.get(bestMidi), sampleMidi: bestMidi } : null;
+    return bestMidi >= 0 ? { buffer: dirBuffers.get(bestMidi), sampleMidi: bestMidi } : null;
   }
   scheduleWebVoice(buffer, when, db, startRate, endRate, glissandoSec, accompaniment, durationSec = 0, fadeOutSec = 0.04, sustain = false, sendToDelay) {
     var _a, _b, _c, _d, _e, _f, _g, _h;
@@ -1058,7 +1080,8 @@ var CloudMusicPlayer = class {
       this.delayBus = null;
     }
     this.stopAll();
-    this.buffers.clear();
+    this.buffersByDir.clear();
+    this.preloadPromisesByDir.clear();
     for (const voice of this.voices) {
       try {
         (_j = (_i = voice.audio).destroy) == null ? void 0 : _j.call(_i);
@@ -1309,6 +1332,29 @@ var ReplayScheduler = class {
 };
 
 // minigame/src/music/profiles.ts
+var CLOUD_SONG_INSTRUMENTS = {
+  music_box: { id: "music_box", name: "\u516B\u97F3\u76D2", sampleDir: "subpkg_side4/samples" },
+  marimba: { id: "marimba", name: "\u9A6C\u6797\u5DF4", sampleDir: "subpkg_side4/samples_marimba" },
+  harp: { id: "harp", name: "\u7AD6\u7434", sampleDir: "subpkg_side4/samples_harp" }
+};
+var CLOUD_SONG_STAGE_NAMES = {
+  401: "B \xB7 \u767D\u4E91\u8D77\u97F3\uFF08\u516B\u97F3\u76D2\uFF09",
+  402: "G \xB7 \u9AD8\u4E91\u9010\u54CD\uFF08\u9A6C\u6797\u5DF4\uFF09",
+  403: "M \xB7 \u6F2B\u4E91\u6210\u66F2\uFF08\u7AD6\u7434\uFF09"
+};
+function instrumentForLevel(levelId) {
+  if (levelId === 402) return CLOUD_SONG_INSTRUMENTS.marimba;
+  if (levelId === 403) return CLOUD_SONG_INSTRUMENTS.harp;
+  return CLOUD_SONG_INSTRUMENTS.music_box;
+}
+function sampleDirForLevel(levelId) {
+  return instrumentForLevel(levelId).sampleDir;
+}
+function stageNameForLevel(levelId) {
+  if (levelId === 402) return CLOUD_SONG_STAGE_NAMES[402];
+  if (levelId === 403) return CLOUD_SONG_STAGE_NAMES[403];
+  return CLOUD_SONG_STAGE_NAMES[401];
+}
 var CLOUD_SONG_MOOD_ORDER = ["morning", "rainy", "starry"];
 var DEFAULT_CLOUD_SONG_MOOD = "morning";
 var CHORD_VOICINGS = {
@@ -1359,7 +1405,7 @@ var LEVEL_MUSIC_PROFILE = {
     // TODO(verify)
     moodBg: "rgba(94, 184, 248, 0.20)",
     // TODO(verify)
-    name: "B \xB7 \u767D\u4E91\u8D77\u97F3",
+    name: "B \xB7 \u767D\u4E91\u8D77\u97F3\uFF08\u516B\u97F3\u76D2\uFF09",
     modeName: "C \u5927\u8C03\u4E94\u58F0",
     scalePcs: [0, 2, 4, 7, 9],
     // C D E G A (0 蓝..4 粉)
@@ -1389,7 +1435,7 @@ var LEVEL_MUSIC_PROFILE = {
     // TODO(verify)
     moodBg: "rgba(139, 102, 217, 0.20)",
     // TODO(verify)
-    name: "G \xB7 \u9AD8\u4E91\u9010\u54CD",
+    name: "G \xB7 \u9AD8\u4E91\u9010\u54CD\uFF08\u9A6C\u6797\u5DF4\uFF09",
     modeName: "G \u5927\u8C03\u4E94\u58F0",
     scalePcs: [7, 9, 11, 2, 4],
     // G A B D E (0 蓝..4 粉)
@@ -1419,7 +1465,7 @@ var LEVEL_MUSIC_PROFILE = {
     // TODO(verify)
     moodBg: "rgba(92, 123, 201, 0.20)",
     // TODO(verify)
-    name: "M \xB7 \u6F2B\u4E91\u6210\u66F2",
+    name: "M \xB7 \u6F2B\u4E91\u6210\u66F2\uFF08\u7AD6\u7434\uFF09",
     modeName: "A \u5C0F\u8C03\u4E94\u58F0",
     scalePcs: [0, 2, 4, 7, 9],
     // C D E G A (A minor pentatonic ordered low->high: 0 蓝 C4 .. 4 粉 A4)
@@ -2719,6 +2765,9 @@ var CustomBgmController = class {
   get builtSong() {
     return this.song;
   }
+  get sampleDir() {
+    return this.player.sampleDir;
+  }
   snapshot() {
     return {
       playing: this.scheduler.playing,
@@ -2728,11 +2777,13 @@ var CustomBgmController = class {
       loopTotalSec: this.loopTotalSec,
       fallbackCount: this.fallbackCount,
       mode: this.player.mode,
-      recordKey: this.recordKey
+      recordKey: this.recordKey,
+      sampleDir: this.player.sampleDir
     };
   }
   rebuild(record, key) {
     this.scheduler.stop();
+    void this.player.setSampleDir(sampleDirForLevel(record.levelId));
     this.pausedState = false;
     this.waitingPreload = false;
     this.fallbackRecorded = false;
@@ -2825,6 +2876,12 @@ var CustomBgmController = class {
       this.rebuild(state.record, key);
     } else {
       this.lastRecord = state.record;
+      if (state.active) {
+        const expectedDir = sampleDirForLevel(state.record.levelId);
+        if (this.player.sampleDir !== expectedDir) {
+          void this.player.setSampleDir(expectedDir);
+        }
+      }
     }
     if (!this.song) {
       this.stop();
@@ -3427,11 +3484,20 @@ var MusicBoxClearUi = class {
       ctx.lineWidth = 3.5;
       ctx.stroke();
     }
-    ctx.fillStyle = REPLAY_INK;
-    ctx.font = "bold 34px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(`${moodName} \xB7 \u5DF2\u5F55 ${recordedCount} \u97F3`, box.x + box.w / 2, titleY);
+    if (header == null ? void 0 : header.stageName) {
+      ctx.fillStyle = REPLAY_INK;
+      ctx.font = "bold 26px sans-serif";
+      ctx.fillText(header.stageName, box.x + box.w / 2, titleY - 14);
+      ctx.fillStyle = INK_MUTED;
+      ctx.font = "bold 20px sans-serif";
+      ctx.fillText(`${moodName} \xB7 \u5DF2\u5F55 ${recordedCount} \u97F3`, box.x + box.w / 2, titleY + 15);
+    } else {
+      ctx.fillStyle = REPLAY_INK;
+      ctx.font = "bold 34px sans-serif";
+      ctx.fillText(`${moodName} \xB7 \u5DF2\u5F55 ${recordedCount} \u97F3`, box.x + box.w / 2, titleY);
+    }
     if (this.confirmingReplace) {
       ctx.fillStyle = REPLAY_INK;
       ctx.font = "bold 30px sans-serif";
@@ -4526,8 +4592,13 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       builtSong = rebuildFinalSong();
     }
   });
+  const stageInstrument = instrumentForLevel(level.id);
+  const stageName = stageNameForLevel(level.id);
   const mod = {
     levelId: level.id,
+    stageName,
+    instrumentName: stageInstrument.name,
+    sampleDir: player.sampleDir,
     get moodId() {
       return activeMoodId;
     },
@@ -5105,6 +5176,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         true,
         Boolean((_a2 = bgmHooks == null ? void 0 : bgmHooks.hasCustomBgm) == null ? void 0 : _a2.call(bgmHooks)),
         {
+          stageName: stageNameForLevel(level.id),
           moodName: activeProfile.moodName,
           moodColor: activeProfile.moodColor,
           recordedCount: recordedNotes.length
@@ -5181,18 +5253,18 @@ function drawToast(ctx, art) {
 
 // minigame/src/side4/index.ts
 var version = MUSIC_ENGINE_VERSION;
-var SAMPLE_DIR = "subpkg_side4/samples";
+var SAMPLE_DIR = CLOUD_SONG_INSTRUMENTS.music_box.sampleDir;
 var sharedPlayer = null;
 var sharedHost = null;
 var sharedCustomBgm = null;
 var customBgmGate = false;
-function getPlayer(host) {
+function getPlayer(host, sampleDir = SAMPLE_DIR) {
   var _a;
   const activeHost = (_a = host != null ? host : sharedHost) != null ? _a : createWxMusicHost();
   sharedHost = activeHost;
   if (!sharedPlayer) {
     sharedPlayer = new CloudMusicPlayer(activeHost, {
-      sampleDir: SAMPLE_DIR,
+      sampleDir,
       isMusicEnabled: () => true
     });
     void sharedPlayer.preload();
@@ -5209,6 +5281,7 @@ function getCustomBgm(host) {
 function syncCustomBgm(state, host) {
   customBgmGate = Boolean(state.active && state.record && state.record.notes.length > 0);
   if (!sharedCustomBgm && !customBgmGate) return;
+  if (host) sharedHost = host;
   getCustomBgm(host).sync(state);
 }
 function stepCustomBgm(elapsedMs) {
@@ -5232,7 +5305,9 @@ function attach(world, level, context, host) {
   var _a;
   customBgmGate = false;
   sharedCustomBgm == null ? void 0 : sharedCustomBgm.stop();
-  const { player, host: activeHost } = getPlayer(host);
+  const stageDir = sampleDirForLevel(level.id);
+  const { player, host: activeHost } = getPlayer(host, stageDir);
+  void player.setSampleDir(stageDir);
   player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
   player.setDelayEffect({ enabled: false });
   player.setDronePad(false);

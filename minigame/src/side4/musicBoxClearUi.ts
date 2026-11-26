@@ -273,6 +273,7 @@ export interface MusicBoxClearUiActions {
 }
 
 export interface MusicBoxClearHeader {
+  readonly stageName?: string;
   readonly moodName: string;
   readonly moodColor: string;
   readonly recordedCount: number;
@@ -490,12 +491,21 @@ export class MusicBoxClearUi {
       ctx.stroke();
     }
 
-    // 2. Single header line: mood name + recorded note count (zero stars/wallet/crowns/time)
-    ctx.fillStyle = REPLAY_INK;
-    ctx.font = "bold 34px sans-serif";
+    // 2. Header: stage name (with instrument) + mood name + recorded note count (zero stars/wallet/crowns/time)
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(`${moodName} · 已录 ${recordedCount} 音`, box.x + box.w / 2, titleY);
+    if (header?.stageName) {
+      ctx.fillStyle = REPLAY_INK;
+      ctx.font = "bold 26px sans-serif";
+      ctx.fillText(header.stageName, box.x + box.w / 2, titleY - 14);
+      ctx.fillStyle = INK_MUTED;
+      ctx.font = "bold 20px sans-serif";
+      ctx.fillText(`${moodName} · 已录 ${recordedCount} 音`, box.x + box.w / 2, titleY + 15);
+    } else {
+      ctx.fillStyle = REPLAY_INK;
+      ctx.font = "bold 34px sans-serif";
+      ctx.fillText(`${moodName} · 已录 ${recordedCount} 音`, box.x + box.w / 2, titleY);
+    }
 
     if (this.confirmingReplace) {
       ctx.fillStyle = REPLAY_INK;

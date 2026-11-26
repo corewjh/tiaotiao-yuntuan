@@ -572,7 +572,7 @@
       title: "\u4E91\u4E4B\u6B4C",
       menuTitle: "\u4E91\u4E4B\u6B4C",
       unlockHint: "",
-      stageNames: ["B \xB7 \u767D\u4E91\u8D77\u97F3", "G \xB7 \u9AD8\u4E91\u9010\u54CD", "M \xB7 \u6F2B\u4E91\u6210\u66F2"],
+      stageNames: ["B \xB7 \u767D\u4E91\u8D77\u97F3\uFF08\u516B\u97F3\u76D2\uFF09", "G \xB7 \u9AD8\u4E91\u9010\u54CD\uFF08\u9A6C\u6797\u5DF4\uFF09", "M \xB7 \u6F2B\u4E91\u6210\u66F2\uFF08\u7AD6\u7434\uFF09"],
       art: { backgrounds: [] }
     }
   ];

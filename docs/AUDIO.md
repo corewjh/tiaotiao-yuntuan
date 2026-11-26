@@ -47,11 +47,18 @@
 - 标题、主线各世界、Boss、无尽、外传 1–3 与剧情均不再播放固定配乐；玩家在「云之歌」关卡中创作并设为 BGM 后，可在这些场景循环播放自创 BGM（详见 M3.5 块 43–44b）。全部音效（`minigame/audio/sfx_*.mp3`）保持不变。
 
 ## 4. 交付
-音效按上表放 `minigame/audio/`；云之歌八音盒单音采样 `n60.mp3..n84.mp3` 放 `minigame/subpkg_side4/samples/`。
+音效按上表放 `minigame/audio/`；云之歌三套乐器单音采样（`n60.mp3..n84.mp3`，mono 22.05 kHz、CBR 48 kbps）全部放 `minigame/subpkg_side4/`：
+- 401 八音盒：`minigame/subpkg_side4/samples/`
+- 402 马林巴：`minigame/subpkg_side4/samples_marimba/`
+- 403 竖琴：`minigame/subpkg_side4/samples_harp/`
 
-## 5. 「云之歌」与自创 BGM 音频（M3.5–M3.6d）
-「云之歌」共 3 关（`401 B · 白云起音`、`402 G · 高云逐响`、`403 M · 漫云成曲`，均用 Muse 音乐盒引擎），全部共用 `minigame/subpkg_side4/samples/n60.mp3..n84.mp3`（C4–C6 共 25 音八音盒采样，WebAudio 预解码常驻内存，零新增音频文件）：
-- **三张心情卡音乐档案与固定音区（M3.6 块 59 / M3.6b 块 63 / M3.6d 块 65，与 `levelId` 解耦，`TODO(verify)`）**：关卡只决定高度与云种类，开局与局中心情云弹出的三张心情卡决定调式、固定 5 音音区（`registerMidis`，取消按高度三段分层取音，由低到高依次对应蓝/绿/黄/橙/粉）、速度、和声、首调唱名、前奏与收尾：
+## 5. 「云之歌」与自创 BGM 音频（M3.5–M3.6e）
+「云之歌」共 3 关（`401 B · 白云起音（八音盒）`、`402 G · 高云逐响（马林巴）`、`403 M · 漫云成曲（竖琴）`），均由 `tools/audio/gen_cloud_song_samples.py`（纯 Python 标准库 + ffmpeg）合成 C4–C6（`n60–n84`）25 音采样，单文件 `≤ 6 KB`、每套 `≤ 200 KB`，由单个 WebAudio 上下文按关加载并分目录缓存（乐器只跟关卡走，不跟心情走；低音、垫底、实时发声、收卡提示音、单卡试听、成曲、到顶过渡均用本关乐器，`TODO(verify)`）：
+- **三套乐器采样实测（M3.6e 块 66，`TODO(verify)`）**：
+  - `samples/`（401 八音盒）：25 文件，钢片拨音。
+  - `samples_marimba/`（402 马林巴）：25 文件，合计 `65,512 B`（单文件最大 `2,821 B ≤ 6 KB`）；基频 + `3.93×`（第 4 倍频）+ `9.88×`（第 10 倍频）木质泛音与短敲击瞬态，起音 `1.5 ms`，快速衰减（`0.34–0.40 s`）。
+  - `samples_harp/`（403 竖琴）：25 文件，合计 `147,487 B`（单文件最大 `5,956 B ≤ 6 KB`）；1–9 次谐波拨弦叠加、高次谐波快衰、长余音包络（`tau = 0.46–0.58 s`，因 CBR 48 kbps = `6,000 B/s` 硬约束 6 KB 单文件上限，PCM 时长取 `0.90–0.94 s` 并辅以 WebAudio 延迟混响延展余音）。
+- **三张心情卡音乐档案与固定音区（M3.6 块 59 / M3.6b 块 63 / M3.6d 块 65，与 `levelId` 解耦，`TODO(verify)`）**：关卡决定乐器与云种类，开局与局中心情云弹出的三张心情卡决定调式、固定 5 音音区（`registerMidis`，取消按高度三段分层取音，由低到高依次对应蓝/绿/黄/橙/粉）、速度、和声、首调唱名、前奏与收尾：
   - `rainy`（雨天）：A 小调五声、音区 `C4 D4 E4 G4 A4 (60..69)`、`104 BPM`、`Am–F–C–G`、`delay = 0.433 s`、垫底 `A2+E3`、升层根音 `A3`、前奏 `A4–C5–E5–G5`、收尾琶音 `A4–C5–E5–A5`。
   - `morning`（清晨）：C 大调五声、音区 `C5 D5 E5 G5 A5 (72..81)`、`116 BPM`、`C–Am–F–G`、`delay = 0.388 s`、垫底 `C3+G3`、升层根音 `C3`、前奏 `C5–E5–G5–A5`、收尾琶音 `C4–E4–G4–C5`。
   - `starry`（星空）：G 大调五声、音区 `G5 A5 B5 D6 E6 (79..88)`、`126 BPM`、`G–Em–C–D`、`delay = 0.357 s`、垫底 `G3+D4`、升层根音 `G3`、前奏 `G4–B4–D5–E5`、收尾琶音 `G4–B4–D5–G5`。
@@ -61,8 +68,8 @@
 - **局末乐句卡试听、单遍跨心情成曲与「设为 BGM」（M3.5d–M3.6c 块 52–53 / 56 / 59 / 61–64）**：
   - 点击结算面板乐句卡时，以该卡心情单遍试听至多 8 个等长八分音符 + 主和弦伴奏（尾音 `0.35 s`，`TODO(verify)`）。
   - 完整成曲按当前乐句卡顺序拼接（零卡时退回整段录音），**只放一遍**（无第二遍、无两遍间隔、无第二遍三度）：第 1 小节固定放**首卡心情** 4 个四分音符前奏；之后逐卡按各自心情（调、BPM 等长八分、和声循环、低音 `-9/-12 dB` 与开放五度垫底 `-18 dB`，小节首音保留 `+3 dB` 加重与 `-6 dB` 和声）演奏一遍；**两张心情不同的卡之间仍插入 1 拍新心情主和弦开放五度垫音（`-18 dB`）作为过渡，不做渐变速**（`TODO(verify)`）；末落**末卡心情**主和弦 4 音上行琶音（`80 ms` 错峰）+ `DelayNode` 余音（`feedback = 0.42`、`wet = -9 dB`）。成曲主音量 `-6.0 dB`（`TODO(verify)`）；结算播完即停不循环。「设为 BGM」将卡序展平音符与每卡心情/音数元数据（`cards`）存入 `customBgm`（`≤ 2 KB`，格式不变），全游戏自创 BGM 每轮循环只放这一遍、每轮之间空 1 小节。
-- **全游戏自创 BGM 播放（M3.5 块 44 / 44b / M3.5d 块 55 / M3.5e 块 56 / M3.6–M3.6b 块 59 / 62–63）**：
+- **全游戏自创 BGM 播放（M3.5 块 44 / 44b / M3.5d 块 55 / M3.5e 块 56 / M3.6–M3.6e 块 59 / 62–66）**：
   - 由 `minigame/src/side4/customBgm.ts`（打包进 `subpkg_side4/side4.js`）实现，主包仅做按需懒加载与轻量状态同步。
-  - 在标题、选关、主线、Boss、无尽、外传 1–3 与剧情过场循环播放（云之歌三关与云之歌关卡页禁播）；读档若含 `cards` 则逐卡按卡片顺序与各自心情（含跨心情 1 拍过渡垫音）重建；无 `cards` 的旧档优先按 `moodId` 重建，无 `moodId` 时按 `levelId` 兼容映射（`401 → morning`、`402 → starry`、`403 → rainy`），v2 时值字段重建时忽略、一律按 1 个八分处理，v1 旧版 3 元组照旧兼容、不报错、不清档；主音量 `-12 dB`（`TODO(verify)`）不盖过音效。
+  - 在标题、选关、主线、Boss、无尽、外传 1–3 与剧情过场循环播放（云之歌三关与云之歌关卡页禁播）；读档按 `levelId` 路由对应乐器采样目录（`401` 八音盒 `samples/`、`402` 马林巴 `samples_marimba/`、`403` 竖琴 `samples_harp/`，旧档/缺省默认八音盒）；若含 `cards` 则逐卡按卡片顺序与各自心情（含跨心情 1 拍过渡垫音）重建；无 `cards` 的旧档优先按 `moodId` 重建，无 `moodId` 时按 `levelId` 兼容映射（`401 → morning`、`402 → starry`、`403 → rainy`），v2 时值字段重建时忽略、一律按 1 个八分处理，v1 旧版 3 元组照旧兼容、不报错、不清档；主音量 `-12 dB`（`TODO(verify)`）不盖过音效。
   - 仅使用 WebAudio 排程（不用 `setTimeout`/`setInterval`/`ConvolverNode`）；切后台暂停、回前台对齐下一小节强拍续播；关闭 BGM 开关（声音设置或暂停菜单）立即停止；若宿主无 WebAudio 则不播 BGM，并在云之歌局内调试面板记一次 `BGM退` fallback。
-- **重建三关与验收**：运行 `node tools/levels/design_side4.ts` 重建 `minigame/subpkg_side4/levels.json`（含乐句云、心情云、四角色无二段跳逐朵可达检查与零星星校验），再跑 `npm run build && npm run typecheck && npm test && npm run size`。
+- **重建三套采样、三关与验收**：运行 `python3 tools/audio/gen_cloud_song_samples.py` 重建三套采样，运行 `node tools/levels/design_side4.ts` 重建 `minigame/subpkg_side4/levels.json`（含 5 朵乐句云、1 朵心情云、四角色无二段跳逐朵可达检查与零星星校验），再跑 `npm run build && npm run typecheck && npm test && npm run size`。

@@ -72,9 +72,9 @@ test("M3.6 Chunk 58: 401/402/403 have 2-3 distinct-color clouds per row, generat
     OBJECT.platform, OBJECT.vanish, OBJECT.spring, OBJECT.finishFlag,
   ]);
   const expectedRanges: Readonly<Record<number, readonly [number, number]>> = {
-    401: [750, 860],
-    402: [1420, 1580],
-    403: [2150, 2400],
+    401: [2287, 2287],
+    402: [2287, 2287],
+    403: [2287, 2287],
   };
 
   for (const lv of [level401, level402, level403]) {
@@ -182,7 +182,7 @@ test("M3.5 Chunk 42: Cloud Song 3 stages (401 B · 白云起音 ~80m normal-only
   // Chapter table side4 has [401, 402, 403] with the 3 Cloud Song names, and Side Hub excludes chapter 4
   const def = sideChapter(4);
   assert.deepEqual([...visibleSideStageIds(4, true)], [401, 402, 403]);
-  assert.deepEqual([...def.stageNames], ["B · 白云起音", "G · 高云逐响", "M · 漫云成曲"]);
+  assert.deepEqual([...def.stageNames], ["B · 白云起音（八音盒）", "G · 高云逐响（马林巴）", "M · 漫云成曲（竖琴）"]);
   assert.deepEqual(visibleSideChapters(true).map(c => c.chapter), [1, 2, 3]);
   assert.deepEqual(visibleSideChapters(false).map(c => c.chapter), [1, 2, 3]);
 
@@ -192,9 +192,9 @@ test("M3.5 Chunk 42: Cloud Song 3 stages (401 B · 白云起音 ~80m normal-only
   const menuLabels: string[] = [];
   drawSideMenu(canvasMock({ fillText: t => menuLabels.push(t) }), art, true, 0, progress4, null, 4, true);
   assert.ok(menuLabels.includes("云之歌"));
-  assert.ok(menuLabels.some(t => t.includes("B · 白云起音")));
-  assert.ok(menuLabels.some(t => t.includes("G · 高云逐响")));
-  assert.ok(menuLabels.some(t => t.includes("M · 漫云成曲")));
+  assert.ok(menuLabels.some(t => t.includes("B · 白云起音（八音盒）")));
+  assert.ok(menuLabels.some(t => t.includes("G · 高云逐响（马林巴）")));
+  assert.ok(menuLabels.some(t => t.includes("M · 漫云成曲（竖琴）")));
   assert.equal(sideActionAt(384, 333, true, 4, true), 401);
   assert.equal(sideActionAt(384, 449, true, 4, true), 402);
   assert.equal(sideActionAt(384, 565, true, 4, true), 403);
@@ -210,11 +210,11 @@ test("M3.5 Chunk 42: Cloud Song 3 stages (401 B · 白云起音 ~80m normal-only
   drawSideHub(canvasMock({ fillText: t => hubLabels.push(t) }), art, state, true);
   assert.ok(!hubLabels.some(t => t.includes("云之歌")));
 
-  // 401 B · 白云起音: normal clouds ONLY (~80m), 0 enemies, reproducible, single-jump & all stars reachable
+  // 401 B · 白云起音（八音盒）: normal clouds ONLY (equal height 2287 ~229m), 0 enemies, reproducible, single-jump reachable
   assert.equal(JSON.stringify(buildLevel401().level), JSON.stringify(level401));
   const meta401 = level401.side4 as MusicBoxLevelMeta;
   const h401 = meta401.startY! - meta401.goalY!;
-  assert.ok(h401 >= 750 && h401 <= 860, `401 height ${h401} should be ~800 (~80 m)`);
+  assert.equal(h401, 2287, `401 height ${h401} should equal unified 2287 (~229 m)`);
   assert.ok(level401.rows.every(r => !isEnemy(r[2]) && r[2] !== OBJECT.vanish && r[2] !== OBJECT.spring), "401 must have normal clouds only");
   for (const ch of [CHARACTER.white, CHARACTER.pink, CHARACTER.lazy, CHARACTER.egg] as const) {
     const r401 = verifyNoDoubleJumpRoute(level401.rows, meta401.mainPathRows!, ch);
@@ -224,11 +224,11 @@ test("M3.5 Chunk 42: Cloud Song 3 stages (401 B · 白云起音 ~80m normal-only
   assert.equal(audit401.goalReachable, true);
   assert.equal(audit401.unreachable.length, 0);
 
-  // 402 G · 高云逐响: normal + vanish + spring (~150m), 0 enemies, reproducible, single-jump & all stars reachable
+  // 402 G · 高云逐响（马林巴）: normal + vanish + spring (equal height 2287 ~229m), 0 enemies, reproducible, single-jump reachable
   assert.equal(JSON.stringify(buildLevel402().level), JSON.stringify(level402));
   const meta402 = level402.side4 as MusicBoxLevelMeta;
   const h402 = meta402.startY! - meta402.goalY!;
-  assert.ok(h402 >= 1420 && h402 <= 1580, `402 height ${h402} should be ~1500 (~150 m)`);
+  assert.equal(h402, 2287, `402 height ${h402} should equal unified 2287 (~229 m)`);
   assert.ok(level402.rows.every(r => !isEnemy(r[2])), "402 must have 0 enemies");
   assert.ok(level402.rows.some(r => r[2] === OBJECT.spring), "402 must include spring clouds");
   assert.ok(level402.rows.some(r => r[2] === OBJECT.vanish), "402 must include vanish clouds");
@@ -2419,11 +2419,11 @@ test("M3.6b Chunk 62: phrase clouds (401:3, 402/403:4) sit at target heights & t
   } = await import("../minigame/src/side4/index.ts");
   const { createAudio, CUSTOM_BGM_KEY } = await import("../minigame/src/platform/audio.ts");
 
-  // 1. Phrase cloud counts, solo-row placement, approximate height fractions, top-1 placement, and 4-char reachability
+  // 1. Phrase cloud counts (M3.6e Chunk 66: 5 per stage at ~1/5, 2/5, 3/5, 4/5, top-1), solo-row placement, and 4-char reachability
   const expectedPhraseSpec: readonly { level: SideLevel; count: number; fracs: readonly number[] }[] = [
-    { level: level401, count: 3, fracs: [1 / 3, 2 / 3] },
-    { level: level402, count: 4, fracs: [1 / 4, 1 / 2, 3 / 4] },
-    { level: level403, count: 4, fracs: [1 / 4, 1 / 2, 3 / 4] },
+    { level: level401, count: 5, fracs: [1 / 5, 2 / 5, 3 / 5, 4 / 5] },
+    { level: level402, count: 5, fracs: [1 / 5, 2 / 5, 3 / 5, 4 / 5] },
+    { level: level403, count: 5, fracs: [1 / 5, 2 / 5, 3 / 5, 4 / 5] },
   ];
   for (const spec of expectedPhraseSpec) {
     const meta = spec.level.side4 as MusicBoxLevelMeta;
@@ -2683,20 +2683,21 @@ test("M3.6b Chunk 63: mood cloud (1 per stage near 1/2 height) freezes world & o
   } = await import("../minigame/src/side4/index.ts");
   const { createAudio, CUSTOM_BGM_KEY } = await import("../minigame/src/platform/audio.ts");
 
-  // 1. Every stage (401/402/403) has exactly 1 solo mood cloud near 1/2 height, disjoint from phrase clouds, 4-char reachable
+  // 1. Every stage (401/402/403) has exactly 1 solo mood cloud immediately after the 2/5 phrase cloud, disjoint from phrase clouds, 4-char reachable
   for (const lv of [level401, level402, level403]) {
     const meta = lv.side4 as MusicBoxLevelMeta;
     const mRows = meta.moodCloudRows ?? [];
-    const pRows = new Set(meta.phraseCloudRows ?? []);
+    const pList = meta.phraseCloudRows ?? [];
+    const pRows = new Set(pList);
     const climbRows = meta.climbRows ?? [];
     assert.equal(mRows.length, 1, `level ${lv.id} must have exactly 1 mood cloud`);
     const mIdx = mRows[0];
     assert.equal(pRows.has(mIdx), false, `level ${lv.id} mood cloud must be disjoint from phrase clouds`);
-    const owningRow = climbRows.find(r => r.includes(mIdx));
-    assert.ok(owningRow && owningRow.length === 1, `level ${lv.id} mood cloud must occupy a solo row`);
+    const moodClimbIdx = climbRows.findIndex(r => r.includes(mIdx));
+    const phrase2ClimbIdx = climbRows.findIndex(r => r.includes(pList[1]));
+    assert.ok(moodClimbIdx >= 0 && climbRows[moodClimbIdx].length === 1, `level ${lv.id} mood cloud must occupy a solo row`);
+    assert.equal(moodClimbIdx, phrase2ClimbIdx + 1, `level ${lv.id} mood cloud must sit immediately after 2/5 phrase cloud`);
     assert.equal(lv.rows[mIdx][2], OBJECT.platform);
-    const frac = (meta.startY! - lv.rows[mIdx][1]) / (meta.startY! - meta.goalY!);
-    assert.ok(Math.abs(frac - 0.5) <= 0.12, `level ${lv.id} mood cloud at ${(frac * 100).toFixed(1)}% must sit near 50%`);
     for (const ch of [CHARACTER.white, CHARACTER.pink, CHARACTER.lazy, CHARACTER.egg] as const) {
       assert.equal(verifyEveryCloudReachable(lv.rows, climbRows, ch).ok, true);
     }
@@ -2959,6 +2960,8 @@ test("M3.6c Chunk 64: end-of-run composition plays strictly once (intro + 1 pass
   fake.voices.length = 0;
   fake.setTime(10.0);
   bgmCtrl.sync({ active: true, record: { enabled: true, ...savedCards } });
+  // M3.6e Chunk 66: levelId=402 switches sample path to samples_marimba; flush async fake decode before stepping loop.
+  await new Promise(resolve => setImmediate(resolve));
   const bgmSong = bgmCtrl.builtSong!;
   assert.equal(bgmSong.passCount, 1);
   const expectedGapBar = CUSTOM_BGM_LOOP_GAP_BARS * MUSIC_BOX_SONG_SLOTS_PER_BAR * pRainy.eighthSec;
@@ -3082,4 +3085,131 @@ test("M3.6d Chunk 65: pitch register is bound to mood (rainy C4-A4, morning C5-A
   assert.deepEqual(bgmCtrl.builtSong!.pass1Notes.map(n => n.midi), [60, 69, 79, 83]);
   bgmCtrl.stop();
   player.dispose();
+});
+
+test("M3.6e Chunk 66: equal height across 401/402/403, 5 phrase clouds + adjacent mood cloud, per-stage instrument routing (music_box/marimba/harp), customBgm levelId instrument selection with music_box default, stage names, and 3 sample sets within size caps", async () => {
+  const fsMod = await import("node:fs");
+  const {
+    attach: attachSide4, CLOUD_SONG_INSTRUMENTS, CLOUD_SONG_STAGE_NAMES, dispose: disposeSide4,
+    getCustomBgmSnapshot, instrumentForLevel, LEVEL_MUSIC_PROFILE, sampleDirForLevel,
+    stageNameForLevel, syncCustomBgm,
+  } = await import("../minigame/src/side4/index.ts");
+
+  // 1. All 3 stages share identical height (2287, ~229 m) and preserve per-stage cloud type rules
+  const h401 = (level401.side4 as MusicBoxLevelMeta).startY! - (level401.side4 as MusicBoxLevelMeta).goalY!;
+  const h402 = (level402.side4 as MusicBoxLevelMeta).startY! - (level402.side4 as MusicBoxLevelMeta).goalY!;
+  const h403 = (level403.side4 as MusicBoxLevelMeta).startY! - (level403.side4 as MusicBoxLevelMeta).goalY!;
+  assert.equal(h401, 2287);
+  assert.equal(h402, h401, "402 must have exact same height as 401");
+  assert.equal(h403, h401, "403 must have exact same height as 401");
+
+  // 2. Every stage has 5 solo phrase clouds at ~1/5, ~2/5, ~3/5, ~4/5, top-1, and 1 solo mood cloud immediately after 2/5
+  const targetFracs = [1 / 5, 2 / 5, 3 / 5, 4 / 5] as const;
+  for (const lv of [level401, level402, level403]) {
+    const meta = lv.side4 as MusicBoxLevelMeta;
+    const climbRows = meta.climbRows ?? [];
+    const pRows = meta.phraseCloudRows ?? [];
+    const mRows = meta.moodCloudRows ?? [];
+    const span = meta.startY! - meta.goalY!;
+    assert.equal(pRows.length, 5, `level ${lv.id} must have 5 phrase clouds`);
+    assert.equal(mRows.length, 1, `level ${lv.id} must have 1 mood cloud`);
+    // Top-1 row is phrase #5
+    assert.deepEqual([...climbRows[climbRows.length - 1]], [pRows[4]], `level ${lv.id} top-1 must be phrase cloud #5`);
+    for (let i = 0; i < 4; i++) {
+      const frac = (meta.startY! - lv.rows[pRows[i]][1]) / span;
+      assert.ok(
+        Math.abs(frac - targetFracs[i]) <= 0.05,
+        `level ${lv.id} phrase cloud #${i + 1} at ${(frac * 100).toFixed(1)}% too far from ${(targetFracs[i] * 100).toFixed(0)}%`,
+      );
+    }
+    const phrase2ClimbRow = climbRows.findIndex(r => r.includes(pRows[1]));
+    const moodClimbRow = climbRows.findIndex(r => r.includes(mRows[0]));
+    assert.equal(moodClimbRow, phrase2ClimbRow + 1, `level ${lv.id} mood cloud must sit immediately after 2/5 phrase cloud`);
+  }
+
+  // 3. Stage names include instrument remarks in sideChapters, profiles, stage menu, and clear panel
+  assert.equal(LEVEL_MUSIC_PROFILE[401].name, "B · 白云起音（八音盒）");
+  assert.equal(LEVEL_MUSIC_PROFILE[402].name, "G · 高云逐响（马林巴）");
+  assert.equal(LEVEL_MUSIC_PROFILE[403].name, "M · 漫云成曲（竖琴）");
+  assert.equal(stageNameForLevel(401), CLOUD_SONG_STAGE_NAMES[401]);
+  assert.equal(stageNameForLevel(402), CLOUD_SONG_STAGE_NAMES[402]);
+  assert.equal(stageNameForLevel(403), CLOUD_SONG_STAGE_NAMES[403]);
+  assert.equal(sampleDirForLevel(401), "subpkg_side4/samples");
+  assert.equal(sampleDirForLevel(402), "subpkg_side4/samples_marimba");
+  assert.equal(sampleDirForLevel(403), "subpkg_side4/samples_harp");
+  assert.equal(sampleDirForLevel(undefined), "subpkg_side4/samples");
+  assert.equal(instrumentForLevel(999).id, "music_box");
+
+  // 4. Live attach routes each stage to its own instrument sampleDir and renders stage name on clear panel
+  disposeSide4();
+  const readPaths: string[] = [];
+  const fake = createMusicBoxFakeHost();
+  const trackingHost: MusicHost = {
+    ...fake.host,
+    readSampleBinary: (p: string) => {
+      readPaths.push(p);
+      return fake.host.readSampleBinary(p);
+    },
+  };
+  for (const [lv, expectedDir, expectedName] of [
+    [level401, "subpkg_side4/samples", "B · 白云起音（八音盒）"],
+    [level402, "subpkg_side4/samples_marimba", "G · 高云逐响（马林巴）"],
+    [level403, "subpkg_side4/samples_harp", "M · 漫云成曲（竖琴）"],
+  ] as const) {
+    const startIdx = readPaths.length;
+    const w = createWorld(lv.rows);
+    attachSide4(w, lv, { isMusicEnabled: () => true, isSfxEnabled: () => true, showDevTools: false }, trackingHost);
+    await new Promise(resolve => setImmediate(resolve));
+    const mod = w.sideMod as ReturnType<typeof createMusicBoxPlayMod>;
+    assert.equal(mod.sampleDir, expectedDir, `stage ${lv.id} must attach sampleDir ${expectedDir}`);
+    assert.equal(mod.stageName, expectedName);
+    const loadedNow = readPaths.slice(startIdx);
+    assert.ok(
+      loadedNow.some(p => p.startsWith(`${expectedDir}/n`)),
+      `stage ${lv.id} must preload samples from ${expectedDir}`,
+    );
+    // Clear panel displays stage name with instrument remark
+    mod.onLand!(w, w.objects[(lv.side4 as MusicBoxLevelMeta).climbRows![0][0]]);
+    mod.onClear!(w);
+    const clearTexts: string[] = [];
+    mod.drawClear!(canvasMock({ fillText: t => clearTexts.push(String(t)) }), null);
+    assert.ok(clearTexts.includes(expectedName), `stage ${lv.id} clear panel must display ${expectedName}`);
+  }
+
+  // 5. customBgm routes instrument by saved levelId (401/402/403) and defaults missing/legacy levelId to music_box
+  const makeRec = (levelId?: number) => ({
+    enabled: true,
+    levelId: levelId as number,
+    moodId: "morning" as const,
+    savedAt: 1700000500000 + (levelId ?? 0),
+    notes: [[72, 0, 0, 1], [76, 0, 0, 1], [79, 0, 0, 1]] as [number, 0 | 1 | 2, 0 | 1, 1 | 2 | 3 | 4][],
+  });
+  for (const [lid, expectedDir] of [
+    [401, CLOUD_SONG_INSTRUMENTS.music_box.sampleDir],
+    [402, CLOUD_SONG_INSTRUMENTS.marimba.sampleDir],
+    [403, CLOUD_SONG_INSTRUMENTS.harp.sampleDir],
+    [undefined, CLOUD_SONG_INSTRUMENTS.music_box.sampleDir],
+    [999, CLOUD_SONG_INSTRUMENTS.music_box.sampleDir],
+  ] as const) {
+    syncCustomBgm({ active: true, paused: false, record: makeRec(lid) }, trackingHost);
+    await new Promise(resolve => setImmediate(resolve));
+    const snap = getCustomBgmSnapshot()!;
+    assert.equal(snap.sampleDir, expectedDir, `customBgm levelId=${String(lid)} must use ${expectedDir}`);
+  }
+  disposeSide4();
+
+  // 6. All 3 sample sets on disk have 25 files (n60..n84), each <= 6 KB (6144 B), each set <= 200 KB (204800 B)
+  for (const inst of Object.values(CLOUD_SONG_INSTRUMENTS)) {
+    const dirUrl = new URL(`../minigame/${inst.sampleDir}/`, import.meta.url);
+    const files = fsMod.readdirSync(dirUrl).filter(f => f.endsWith(".mp3"));
+    assert.equal(files.length, 25, `${inst.sampleDir} must contain 25 MP3 files`);
+    let setTotal = 0;
+    for (let midi = 60; midi <= 84; midi++) {
+      const fpath = new URL(`n${midi}.mp3`, dirUrl);
+      const stat = fsMod.statSync(fpath);
+      assert.ok(stat.size > 0 && stat.size <= 6 * 1024, `${inst.sampleDir}/n${midi}.mp3 (${stat.size} B) exceeds 6 KB`);
+      setTotal += stat.size;
+    }
+    assert.ok(setTotal <= 200 * 1024, `${inst.sampleDir} total ${setTotal} B exceeds 200 KB`);
+  }
 });

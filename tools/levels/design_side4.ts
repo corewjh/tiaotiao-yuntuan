@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-/** M3.6 Chunk 58: Offline procedural designer for the 3 Cloud Song ("云之歌") pure-creation levels:
- *   401 B · 白云起音 (~80 m, normal clouds only, 0 enemies, 0 stars, 2-3 clouds/row)
- *   402 G · 高云逐响 (~150 m, normal + vanish + spring clouds, 0 enemies, 0 stars, 2-3 clouds/row)
- *   403 M · 漫云成曲 (~227 m, normal + vanish + spring clouds, 0 enemies, 0 stars, 2-3 clouds/row)
+/** M3.6e Chunk 66: Equal-height offline procedural designer for the 3 Cloud Song ("云之歌") pure-creation levels:
+ *   401 B · 白云起音（八音盒） (~229 m, height 2287, normal clouds only, 5 phrase clouds + 1 mood cloud)
+ *   402 G · 高云逐响（马林巴） (~229 m, height 2287, normal + vanish + spring clouds, 5 phrase clouds + 1 mood cloud)
+ *   403 M · 漫云成曲（竖琴）   (~229 m, height 2287, normal + vanish + spring clouds, 5 phrase clouds + 1 mood cloud)
  *
  * Every climbing row has 2-3 clouds with strictly distinct pentatonic degrees (0..4) written directly into
  * level metadata (`side4.cloudDegrees`), subtle pitch-ordered vertical stagger (<= 8 design px = 1 world unit),
@@ -261,36 +261,97 @@ interface PlacedCloud {
   readonly special?: SpecialRowKind;
 }
 
+/** M3.6e Chunk 66: Unified target height across all 3 Cloud Song stages (matches 403 height 2287, ~229 m). */
+export const CLOUD_SONG_TARGET_HEIGHT = 2287;
+const FIRST_STEP_DY = 38;
+const LAST_STEP_DY = 38;
+const TARGET_INNER_SPAN = CLOUD_SONG_TARGET_HEIGHT - FIRST_STEP_DY - LAST_STEP_DY; // 2211
+
 /**
- * M3.6b Chunk 62 (Hark 补, TODO(verify)): Marks solo phrase-cloud rows at target height fractions
- * (401: ~1/3, ~2/3; 402/403: ~1/4, ~1/2, ~3/4) plus the final climbing row directly below the goal.
+ * M3.6e Chunk 66: Adjusts normal single-jump row spacings within [36, 41] so every stage's
+ * total height (startY - goalY) equals CLOUD_SONG_TARGET_HEIGHT (2287) exactly. TODO(verify)
  */
-function markPhraseCloudRows(specs: readonly RowSpec[], targetFractions: readonly number[]): RowSpec[] {
+function normalizeInnerSpan(specs: RowSpec[], targetInnerSpan = TARGET_INNER_SPAN): RowSpec[] {
+  const out: { kind: CloudKind; count: 1 | 2 | 3; dyFromPrev: number; section?: "wide" | "vanish" | "spring"; special?: SpecialRowKind }[] =
+    specs.map(s => ({ ...s }));
+  let current = out.slice(1).reduce((s, r) => s + r.dyFromPrev, 0);
+  let diff = targetInnerSpan - current;
+  const maxPasses = 8;
+  for (let pass = 0; pass < maxPasses && diff !== 0; pass++) {
+    const step = diff > 0 ? 1 : -1;
+    for (let i = 1; i < out.length && diff !== 0; i++) {
+      const r = out[i];
+      if (r.kind !== "normal" || r.dyFromPrev >= 60) continue;
+      const nextDy = r.dyFromPrev + step;
+      if (nextDy < 36 || nextDy > 41) continue;
+      r.dyFromPrev = nextDy;
+      diff -= step;
+    }
+  }
+  if (diff !== 0) {
+    throw new Error(`Failed to normalize inner span to ${targetInnerSpan} (remaining diff=${diff})`);
+  }
+  return out;
+}
+
+/**
+ * M3.6e Chunk 66 (TODO(verify)): Marks 5 solo phrase-cloud rows (~1/5, ~2/5, ~3/5, ~4/5 height + final row before goal)
+ * and 1 solo mood-switch cloud immediately after the ~2/5 phrase cloud (moodRow = phrase2of5Row + 1).
+ */
+function markFivePhraseAndMoodRows(
+  specs: readonly RowSpec[],
+  targetFractions: readonly [number, number, number, number] = [1 / 5, 2 / 5, 3 / 5, 4 / 5],
+): RowSpec[] {
   const out: RowSpec[] = specs.map(s => ({ ...s }));
-  const firstStepDy = 38;
-  const lastStepDy = 38;
   const cumH: number[] = [];
-  let acc = firstStepDy;
+  let acc = FIRST_STEP_DY;
   for (let i = 0; i < out.length; i++) {
     if (i > 0) acc += out[i].dyFromPrev;
     cumH.push(acc);
   }
-  const totalSpan = acc + lastStepDy;
+  const totalSpan = acc + LAST_STEP_DY;
   const chosen = new Set<number>();
 
-  // Always reserve the final climbing row (right before goal) as the last phrase cloud.
+  const isEligibleNormal = (idx: number) => {
+    if (idx <= 0 || idx >= out.length - 1) return false;
+    const s = out[idx];
+    if (chosen.has(idx) || s.special || s.kind !== "normal" || s.section === "wide") return false;
+    if (s.dyFromPrev >= 60) return false; // avoid post-spring long-hop landing rows
+    return true;
+  };
+
+  // Phrase #5: always the final climbing row directly below the goal.
   const lastIdx = out.length - 1;
   chosen.add(lastIdx);
   out[lastIdx] = { kind: "normal", count: 1, dyFromPrev: out[lastIdx].dyFromPrev, special: "phrase" };
 
-  for (const frac of targetFractions) {
+  // Phrase #2 (~2/5) + Mood cloud immediately after it (idx + 1). Place first so pair is guaranteed contiguous.
+  const target2of5 = targetFractions[1] * totalSpan;
+  let best2Idx = -1;
+  let best2Dist = Infinity;
+  for (let i = 1; i < lastIdx - 1; i++) {
+    if (!isEligibleNormal(i) || !isEligibleNormal(i + 1)) continue;
+    const dist = Math.abs(cumH[i] - target2of5);
+    if (dist < best2Dist) {
+      best2Dist = dist;
+      best2Idx = i;
+    }
+  }
+  if (best2Idx < 0) {
+    throw new Error("Unable to place 2/5 phrase cloud + adjacent mood cloud");
+  }
+  chosen.add(best2Idx);
+  chosen.add(best2Idx + 1);
+  out[best2Idx] = { kind: "normal", count: 1, dyFromPrev: out[best2Idx].dyFromPrev, special: "phrase" };
+  out[best2Idx + 1] = { kind: "normal", count: 1, dyFromPrev: out[best2Idx + 1].dyFromPrev, special: "mood" };
+
+  // Phrases #1 (~1/5), #3 (~3/5), #4 (~4/5).
+  for (const frac of [targetFractions[0], targetFractions[2], targetFractions[3]]) {
     const targetH = frac * totalSpan;
     let bestIdx = -1;
     let bestDist = Infinity;
     for (let i = 1; i < lastIdx; i++) {
-      if (chosen.has(i)) continue;
-      const s = out[i];
-      if (s.special || s.kind !== "normal" || s.section === "wide") continue;
+      if (!isEligibleNormal(i)) continue;
       const dist = Math.abs(cumH[i] - targetH);
       if (dist < bestDist) {
         bestDist = dist;
@@ -303,44 +364,7 @@ function markPhraseCloudRows(specs: readonly RowSpec[], targetFractions: readonl
     chosen.add(bestIdx);
     out[bestIdx] = { kind: "normal", count: 1, dyFromPrev: out[bestIdx].dyFromPrev, special: "phrase" };
   }
-  return out;
-}
 
-/**
- * M3.6b Chunk 63 (Hark 补, TODO(verify)): Marks 1 solo mood-switch cloud near `targetFraction` (default 1/2 height)
- * on an eligible normal non-special row (preferring right above the ~1/2 phrase cloud so earlier cards lock old mood
- * and subsequent cards capture the newly selected mood).
- */
-function markMoodCloudRow(specs: readonly RowSpec[], targetFraction = 0.5): RowSpec[] {
-  const out: RowSpec[] = specs.map(s => ({ ...s }));
-  const firstStepDy = 38;
-  const lastStepDy = 38;
-  const cumH: number[] = [];
-  let acc = firstStepDy;
-  for (let i = 0; i < out.length; i++) {
-    if (i > 0) acc += out[i].dyFromPrev;
-    cumH.push(acc);
-  }
-  const totalSpan = acc + lastStepDy;
-  const targetH = targetFraction * totalSpan;
-  const lastIdx = out.length - 1;
-  let bestIdx = -1;
-  let bestScore = Infinity;
-  for (let i = 1; i < lastIdx; i++) {
-    const s = out[i];
-    if (s.special || s.kind !== "normal" || s.section === "wide") continue;
-    const dist = Math.abs(cumH[i] - targetH);
-    // Slight preference for placing just at/above midpoint (after the 1/2 phrase cloud on 402/403).
-    const score = dist + (cumH[i] < targetH ? 8 : 0);
-    if (score < bestScore) {
-      bestScore = score;
-      bestIdx = i;
-    }
-  }
-  if (bestIdx < 0) {
-    throw new Error(`Unable to place mood cloud near fraction ${targetFraction}`);
-  }
-  out[bestIdx] = { kind: "normal", count: 1, dyFromPrev: out[bestIdx].dyFromPrev, special: "mood" };
   return out;
 }
 
@@ -558,31 +582,35 @@ function makeCountPattern(index: number, rng: () => number): 2 | 3 {
 }
 
 /**
- * M3.6 Chunk 58 + M3.6b Chunk 62: Level 401 "B · 白云起音" — normal clouds only, ~80 m, 2-3 clouds/choice-row + 3 solo phrase clouds (~1/3, ~2/3, top-1). TODO(verify)
+ * M3.6e Chunk 66: Level 401 "B · 白云起音（八音盒）" — normal clouds ONLY, equal height 2287 (~229 m),
+ * 5 solo phrase clouds (~1/5, ~2/5, ~3/5, ~4/5, top-1) + 1 solo mood cloud immediately after ~2/5 phrase cloud. TODO(verify)
  */
 export function buildLevel401() {
   const levelId = 401;
-  const rng = mulberry32(levelId * 10000 + 3658);
+  const rng = mulberry32(levelId * 10000 + 3666);
   const randInt = (lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1));
   const rows: RowSpec[] = [];
-  for (let i = 0; i < 19; i++) {
+  // 57 normal rows × ~39.5 average dy = 2211 inner span -> exact height 2287.
+  for (let i = 0; i < 57; i++) {
     rows.push({
       kind: "normal",
-      count: i === 4 ? 3 : makeCountPattern(i, rng),
-      dyFromPrev: i === 0 ? 0 : randInt(38, 42),
-      section: i === 4 ? "wide" : undefined,
+      count: i === 6 ? 3 : makeCountPattern(i, rng),
+      dyFromPrev: i === 0 ? 0 : randInt(38, 41),
+      section: i === 6 ? "wide" : undefined,
     });
   }
-  const withSpecials = markMoodCloudRow(markPhraseCloudRows(rows, [1 / 3, 2 / 3]), 0.5);
+  const normalized = normalizeInnerSpan(rows, TARGET_INNER_SPAN);
+  const withSpecials = markFivePhraseAndMoodRows(normalized);
   return finalizeChoiceLevel(levelId, 1, withSpecials, rng);
 }
 
 /**
- * M3.6 Chunk 58 + M3.6b Chunks 62–63: Level 402 "G · 高云逐响" — normal + vanish + spring clouds, ~150 m, 2-3 clouds/choice-row + 4 solo phrase clouds + 1 solo mood cloud (~1/2). TODO(verify)
+ * M3.6e Chunk 66: Level 402 "G · 高云逐响（马林巴）" — normal + vanish + spring clouds (preserving ~11.5% vanish / ~11.5% spring proportions),
+ * equal height 2287 (~229 m), 5 solo phrase clouds + 1 solo mood cloud immediately after ~2/5 phrase cloud. TODO(verify)
  */
 export function buildLevel402() {
   const levelId = 402;
-  const rng = mulberry32(levelId * 10000 + 3658);
+  const rng = mulberry32(levelId * 10000 + 3666);
   const randInt = (lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1));
   const rows: RowSpec[] = [];
   const push = (n: number, kind: CloudKind, dyLo: number, dyHi: number, section?: "wide" | "vanish" | "spring") => {
@@ -597,26 +625,29 @@ export function buildLevel402() {
     }
   };
 
-  push(6, "normal", 37, 41);
+  // 52 rows total: 6 vanish (11.5%), 6 spring (11.5%), 40 normal — matches original 402 (4/34 = 11.8% each).
+  push(7, "normal", 37, 41);
   push(1, "normal", 37, 40, "wide");
-  push(3, "normal", 37, 41);
-  push(4, "vanish", 36, 40, "vanish");
-  push(6, "normal", 37, 41);
+  push(5, "normal", 37, 41);
+  push(6, "vanish", 36, 40, "vanish");
+  push(15, "normal", 37, 41);
   push(1, "spring", 37, 40, "spring");
-  push(3, "spring", 74, 82, "spring");
+  push(5, "spring", 74, 82, "spring");
   push(1, "normal", 74, 82);
-  push(9, "normal", 37, 41);
+  push(11, "normal", 37, 41);
 
-  const withSpecials = markMoodCloudRow(markPhraseCloudRows(rows, [1 / 4, 1 / 2, 3 / 4]), 0.5);
+  const normalized = normalizeInnerSpan(rows, TARGET_INNER_SPAN);
+  const withSpecials = markFivePhraseAndMoodRows(normalized);
   return finalizeChoiceLevel(levelId, 2, withSpecials, rng);
 }
 
 /**
- * M3.6 Chunk 58 + M3.6b Chunks 62–63: Level 403 "M · 漫云成曲" — normal + vanish + spring clouds, ~227 m, 2-3 clouds/choice-row + 4 solo phrase clouds + 1 solo mood cloud (~1/2). TODO(verify)
+ * M3.6e Chunk 66: Level 403 "M · 漫云成曲（竖琴）" — normal + vanish + spring clouds (preserving 6 vanish / 5 spring proportions),
+ * equal height 2287 (~229 m), 5 solo phrase clouds + 1 solo mood cloud immediately after ~2/5 phrase cloud. TODO(verify)
  */
 export function buildLevel403() {
   const levelId = 403;
-  const rng = mulberry32(levelId * 10000 + 3658);
+  const rng = mulberry32(levelId * 10000 + 3666);
   const randInt = (lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1));
   const rows: RowSpec[] = [];
   const push = (n: number, kind: CloudKind, dyLo: number, dyHi: number, section?: "wide" | "vanish" | "spring") => {
@@ -631,17 +662,19 @@ export function buildLevel403() {
     }
   };
 
+  // 53 rows total: 6 vanish (11.3%), 5 spring (9.4%), 42 normal — preserves original 403 counts & exact height 2287.
   push(8, "normal", 37, 41);
   push(1, "normal", 37, 40, "wide");
   push(7, "normal", 37, 41);
   push(6, "vanish", 36, 40, "vanish");
-  push(10, "normal", 37, 41);
+  push(12, "normal", 37, 41);
   push(1, "spring", 37, 40, "spring");
   push(4, "spring", 74, 82, "spring");
   push(1, "normal", 74, 82);
-  push(15, "normal", 37, 41);
+  push(13, "normal", 37, 41);
 
-  const withSpecials = markMoodCloudRow(markPhraseCloudRows(rows, [1 / 4, 1 / 2, 3 / 4]), 0.5);
+  const normalized = normalizeInnerSpan(rows, TARGET_INNER_SPAN);
+  const withSpecials = markFivePhraseAndMoodRows(normalized);
   return finalizeChoiceLevel(levelId, 3, withSpecials, rng);
 }
 

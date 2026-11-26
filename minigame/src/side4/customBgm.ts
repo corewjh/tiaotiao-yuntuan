@@ -8,6 +8,7 @@ import {
   buildMusicBoxSong, buildSongFromPhraseCards, deserializeCustomBgmCards, deserializeCustomBgmNotes,
   getMoodMusicProfile, MOOD_MUSIC_PROFILE, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC,
   MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_EIGHTH_SEC, MUSIC_BOX_SONG_SLOTS_PER_BAR, ReplayScheduler,
+  sampleDirForLevel,
 } from "../music/index.ts";
 import type { BuiltMusicBoxSong, CloudMusicPlayer } from "../music/index.ts";
 
@@ -35,6 +36,8 @@ export interface CustomBgmSnapshot {
   readonly fallbackCount: number;
   readonly mode: "webaudio" | "fallback";
   readonly recordKey: string | null;
+  /** M3.6e Chunk 66: active instrument sample directory selected by record.levelId. */
+  readonly sampleDir: string;
 }
 
 let moduleFallbackCount = 0;
@@ -91,6 +94,10 @@ export class CustomBgmController {
     return this.song;
   }
 
+  get sampleDir(): string {
+    return this.player.sampleDir;
+  }
+
   snapshot(): CustomBgmSnapshot {
     return {
       playing: this.scheduler.playing,
@@ -101,11 +108,14 @@ export class CustomBgmController {
       fallbackCount: this.fallbackCount,
       mode: this.player.mode,
       recordKey: this.recordKey,
+      sampleDir: this.player.sampleDir,
     };
   }
 
   private rebuild(record: CustomBgmRecord, key: string) {
     this.scheduler.stop();
+    // M3.6e Chunk 66: route custom BGM instrument by saved stage levelId (defaults to 401 music box for legacy/unknown).
+    void this.player.setSampleDir(sampleDirForLevel(record.levelId));
     this.pausedState = false;
     this.waitingPreload = false;
     this.fallbackRecorded = false;
@@ -206,6 +216,13 @@ export class CustomBgmController {
       this.rebuild(state.record, key);
     } else {
       this.lastRecord = state.record;
+      // Ensure instrument sampleDir stays aligned if a stage visit switched sharedPlayer's sampleDir.
+      if (state.active) {
+        const expectedDir = sampleDirForLevel(state.record.levelId);
+        if (this.player.sampleDir !== expectedDir) {
+          void this.player.setSampleDir(expectedDir);
+        }
+      }
     }
     if (!this.song) {
       this.stop();

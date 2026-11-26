@@ -14,7 +14,7 @@ import {
   buildSongFromPhraseCards, capturePhraseCard, colorForMusicBoxRow, computeMusicBoxSnap,
   createDefaultMusicBoxSettings, createPlayDropCounts, CUSTOM_BGM_MAX_BYTES,
   degreeForMidiInProfile, describeMusicBoxPitch, FIXED_REGISTER_OCTAVE_LAYER, getMoodMusicProfile,
-  isMusicBoxOnBeat, MOOD_MUSIC_PROFILE, moodIdForLegacyLevel, MUSIC_BOX_DELAY_FEEDBACK,
+  instrumentForLevel, isMusicBoxOnBeat, MOOD_MUSIC_PROFILE, moodIdForLegacyLevel, MUSIC_BOX_DELAY_FEEDBACK,
   MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_LAYER_ROOT_DB,
   MUSIC_BOX_LAYER_ROOT_DURATION_SEC, MUSIC_BOX_LIVE_MASTER_DB,
   MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK, MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
@@ -24,7 +24,7 @@ import {
   PHRASE_CAPTURE_CHIME_DURATION_SEC, PHRASE_CAPTURE_CHIME_FADE_SEC, profileSolfegeForMidi,
   recordPlayDrop, reorderPhraseCards as reorderPhraseCardList, ReplayScheduler,
   resolveMusicBoxPitch, resolveMusicBoxRepeat, resolveProfileHarmony, resolveSpringArpeggio,
-  serializeCustomBgm, serializeCustomBgmFromCards,
+  serializeCustomBgm, serializeCustomBgmFromCards, stageNameForLevel,
 } from "../music/index.ts";
 import type {
   BuiltMusicBoxSong, CloudMusicPlayer, CloudSongMoodId, LevelMusicProfile, MusicBoxBgmMode,
@@ -141,6 +141,9 @@ interface ArtworkSpriteLike {
 
 export interface MusicBoxPlayController extends WorldMod {
   readonly levelId: number;
+  readonly stageName: string;
+  readonly instrumentName: string;
+  readonly sampleDir: string;
   readonly moodId: CloudSongMoodId;
   readonly profile: LevelMusicProfile;
   readonly moodPicker: MoodPickerUi;
@@ -473,8 +476,14 @@ export function createMusicBoxPlayMod(
     },
   });
 
+  const stageInstrument = instrumentForLevel(level.id);
+  const stageName = stageNameForLevel(level.id);
+
   const mod: MusicBoxPlayController = {
     levelId: level.id,
+    stageName,
+    instrumentName: stageInstrument.name,
+    sampleDir: player.sampleDir,
     get moodId() { return activeMoodId; },
     get profile() { return activeProfile; },
     moodPicker,
@@ -1112,6 +1121,7 @@ export function createMusicBoxPlayMod(
         true,
         Boolean(bgmHooks?.hasCustomBgm?.()),
         {
+          stageName: stageNameForLevel(level.id),
           moodName: activeProfile.moodName,
           moodColor: activeProfile.moodColor,
           recordedCount: recordedNotes.length,

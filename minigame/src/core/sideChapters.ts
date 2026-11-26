@@ -109,7 +109,7 @@ export const SIDE_CHAPTER_DEFS = [
     chapter: 4, ids: [401, 402, 403], devOnly: true, boss: false,
     packageName: "side4", root: "subpkg_side4", script: "side4.js",
     title: "云之歌", menuTitle: "云之歌", unlockHint: "",
-    stageNames: ["B · 白云起音", "G · 高云逐响", "M · 漫云成曲"],
+    stageNames: ["B · 白云起音（八音盒）", "G · 高云逐响（马林巴）", "M · 漫云成曲（竖琴）"],
     art: { backgrounds: [] },
   },
 ] as const satisfies readonly SideChapterDef[];

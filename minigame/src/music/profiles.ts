@@ -4,6 +4,47 @@ import type { SolfegeName } from "./harmony.ts";
 import { SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI } from "./theory.ts";
 
 export type CloudSongLevelId = 401 | 402 | 403;
+/** M3.6e Chunk 66: 3 stage-bound instruments (401 八音盒, 402 马林巴, 403 竖琴). */
+export type CloudSongInstrumentId = "music_box" | "marimba" | "harp";
+
+export interface CloudSongInstrumentDef {
+  readonly id: CloudSongInstrumentId;
+  readonly name: string;
+  readonly sampleDir: string;
+}
+
+export const CLOUD_SONG_INSTRUMENTS: Readonly<Record<CloudSongInstrumentId, CloudSongInstrumentDef>> = {
+  music_box: { id: "music_box", name: "八音盒", sampleDir: "subpkg_side4/samples" },
+  marimba: { id: "marimba", name: "马林巴", sampleDir: "subpkg_side4/samples_marimba" },
+  harp: { id: "harp", name: "竖琴", sampleDir: "subpkg_side4/samples_harp" },
+};
+
+/** M3.6e Chunk 66: Stage display names with instrument remarks. */
+export const CLOUD_SONG_STAGE_NAMES: Readonly<Record<CloudSongLevelId, string>> = {
+  401: "B · 白云起音（八音盒）",
+  402: "G · 高云逐响（马林巴）",
+  403: "M · 漫云成曲（竖琴）",
+};
+
+/** M3.6e Chunk 66: Resolves instrument definition by stage levelId (defaults to 401 八音盒 for legacy/unknown saves). */
+export function instrumentForLevel(levelId?: number): CloudSongInstrumentDef {
+  if (levelId === 402) return CLOUD_SONG_INSTRUMENTS.marimba;
+  if (levelId === 403) return CLOUD_SONG_INSTRUMENTS.harp;
+  return CLOUD_SONG_INSTRUMENTS.music_box;
+}
+
+/** M3.6e Chunk 66: Resolves sample directory by stage levelId (defaults to subpkg_side4/samples). */
+export function sampleDirForLevel(levelId?: number): string {
+  return instrumentForLevel(levelId).sampleDir;
+}
+
+/** M3.6e Chunk 66: Resolves display stage name (with instrument suffix) by levelId. */
+export function stageNameForLevel(levelId?: number): string {
+  if (levelId === 402) return CLOUD_SONG_STAGE_NAMES[402];
+  if (levelId === 403) return CLOUD_SONG_STAGE_NAMES[403];
+  return CLOUD_SONG_STAGE_NAMES[401];
+}
+
 /** M3.6 Chunk 59: 3 selectable moods decoupled from stage id (morning=C 116, rainy=Am 104, starry=G 126). */
 export type CloudSongMoodId = "morning" | "rainy" | "starry";
 export const CLOUD_SONG_MOOD_ORDER: readonly CloudSongMoodId[] = ["morning", "rainy", "starry"];
@@ -141,7 +182,7 @@ export const LEVEL_MUSIC_PROFILE: Readonly<Record<CloudSongLevelId, LevelMusicPr
     moodDescription: "明亮轻快 · 阳光穿过薄云", // TODO(verify)
     moodColor: "#4daef2", // TODO(verify)
     moodBg: "rgba(94, 184, 248, 0.20)", // TODO(verify)
-    name: "B · 白云起音",
+    name: "B · 白云起音（八音盒）",
     modeName: "C 大调五声",
     scalePcs: [0, 2, 4, 7, 9], // C D E G A (0 蓝..4 粉)
     tonicPc: 0,
@@ -161,7 +202,7 @@ export const LEVEL_MUSIC_PROFILE: Readonly<Record<CloudSongLevelId, LevelMusicPr
     moodDescription: "清澈灵动 · 星光在云端闪烁", // TODO(verify)
     moodColor: "#8b66d9", // TODO(verify)
     moodBg: "rgba(139, 102, 217, 0.20)", // TODO(verify)
-    name: "G · 高云逐响",
+    name: "G · 高云逐响（马林巴）",
     modeName: "G 大调五声",
     scalePcs: [7, 9, 11, 2, 4], // G A B D E (0 蓝..4 粉)
     tonicPc: 7,
@@ -181,7 +222,7 @@ export const LEVEL_MUSIC_PROFILE: Readonly<Record<CloudSongLevelId, LevelMusicPr
     moodDescription: "温柔微凉 · 细雨轻敲云层", // TODO(verify)
     moodColor: "#5c7bc9", // TODO(verify)
     moodBg: "rgba(92, 123, 201, 0.20)", // TODO(verify)
-    name: "M · 漫云成曲",
+    name: "M · 漫云成曲（竖琴）",
     modeName: "A 小调五声",
     scalePcs: [0, 2, 4, 7, 9], // C D E G A (A minor pentatonic ordered low->high: 0 蓝 C4 .. 4 粉 A4)
     tonicPc: 9,

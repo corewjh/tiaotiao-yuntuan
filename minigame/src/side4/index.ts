@@ -1,5 +1,5 @@
-// M3.5: Cloud Song (云之歌) gameplay module, bundled into minigame/subpkg_side4/side4.js.
-// All 3 stages (401 B · 白云起音, 402 G · 高云逐响, 403 M · 漫云成曲) run the Muse music box engine.
+// M3.5 + M3.6e: Cloud Song (云之歌) gameplay module, bundled into minigame/subpkg_side4/side4.js.
+// All 3 stages (401 八音盒, 402 马林巴, 403 竖琴) run the Muse music engine with per-stage instrument samples.
 import type { BossClass } from "../core/boss/arena.ts";
 import type { World } from "../core/types.ts";
 import type { SideAttachContext, SideLevel } from "../platform/side.ts";
@@ -7,13 +7,14 @@ import {
   ACCOMP_ARP_DB, ACCOMP_DB, ACCOMP_ROOT_DB, ACCENT_DB, assignMuseCloudDegrees, BEAT_BPM,
   BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildMusicBoxSong, buildPhraseCardPreviewSong,
   buildRecordedReplay, buildSongFromPhraseCards, capturePhraseCard, CHORD_VOICINGS, CLICK_DB,
-  CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CLOUD_SONG_MOOD_ORDER, CloudMusicPlayer, cMajorSolfege,
+  CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CLOUD_SONG_INSTRUMENTS, CLOUD_SONG_MOOD_ORDER,
+  CLOUD_SONG_STAGE_NAMES, CloudMusicPlayer, cMajorSolfege,
   colorForMusicBoxRow, colorForSongNote, computeMusicBoxSnap, createDefaultMusicBoxSettings,
   createWxMusicHost, CUSTOM_BGM_MAX_BYTES, dbToGain, DEFAULT_CLOUD_SONG_MOOD,
   degreeForMidiInProfile, describeMusicBoxPitch, deserializeCustomBgmCards,
   deserializeCustomBgmNotes, F_BASS_ALL_PENTATONIC, FALLBACK_POOL_SIZE, FIXED_REGISTER_OCTAVE_LAYER,
   getLevelMusicProfile, getMoodMusicProfile, GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC,
-  handleAudioResume, hashRowToPentatonicDegree, isCloudSongMoodId, isInProfileScale,
+  handleAudioResume, hashRowToPentatonicDegree, instrumentForLevel, isCloudSongMoodId, isInProfileScale,
   isMusicBoxOnBeat, isPentatonicInRange, isPentatonicPc, LEVEL_MUSIC_PROFILE, MAX_DEFER_SLOTS,
   midiForDegreeInMood, midiToName, MOOD_MUSIC_PROFILE, moodIdForLegacyLevel, MUSE_DEGREE_COLORS, MUSE_MAX_MIDI_A6,
   MUSE_MAX_MIDI_C6, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_16TH_SEC, MUSIC_BOX_32ND_SEC, MUSIC_BOX_BANDS,
@@ -36,7 +37,8 @@ import {
   quantizeLandingDurations, reorderPhraseCards,
   replaceLandingJump, ReplayScheduler, resolveMusicBoxPitch, resolveMusicBoxRepeat,
   resolvePentatonicThird, resolveProfileHarmony, resolveSample, resolveSpringArpeggio,
-  SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, serializeCustomBgm, serializeCustomBgmFromCards,
+  SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, sampleDirForLevel, serializeCustomBgm,
+  serializeCustomBgmFromCards, stageNameForLevel,
 } from "../music/index.ts";
 import type { MusicHost } from "../music/index.ts";
 import {
@@ -68,14 +70,15 @@ import {
 } from "./toast.ts";
 
 export const version = MUSIC_ENGINE_VERSION;
-export const SAMPLE_DIR = "subpkg_side4/samples";
+export const SAMPLE_DIR = CLOUD_SONG_INSTRUMENTS.music_box.sampleDir;
 
 export {
   ACCOMP_ARP_DB, ACCOMP_DB, ACCOMP_ROOT_DB, ACCENT_DB, assignMuseCloudDegrees, BEAT_BPM,
   BEAT_LOOKAHEAD_SEC, BEAT_SEC, BeatGridClock, buildMusicBoxSong, buildPhraseCardPreviewSong,
   buildRecordedReplay, buildSongFromPhraseCards, capturePhraseCard, CHORD_VOICINGS, CLICK_DB,
-  CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CLOUD_SONG_HUD_UI, CLOUD_SONG_MOOD_ORDER,
-  CLOUD_SONG_RESPAWN_BLINK_TICKS, CLOUD_SONG_RESPAWN_CAMERA_LINE, CLOUD_SONG_RESPAWN_DELAY_TICKS,
+  CLICK_DURATION_SEC, CLICK_HIGHPASS_HZ, CLOUD_SONG_HUD_UI, CLOUD_SONG_INSTRUMENTS,
+  CLOUD_SONG_MOOD_ORDER, CLOUD_SONG_RESPAWN_BLINK_TICKS, CLOUD_SONG_RESPAWN_CAMERA_LINE,
+  CLOUD_SONG_RESPAWN_DELAY_TICKS, CLOUD_SONG_STAGE_NAMES,
   CLOUD_SONG_TOAST_FADE_MS, CLOUD_SONG_TOAST_MS, CLOUD_SONG_TOAST_TEXT, CLOUD_SONG_UNITS_PER_METER,
   CloudMusicPlayer, cMajorSolfege, colorForMusicBoxRow, colorForSongNote, computeMusicBoxSnap,
   createDefaultMusicBoxSettings, createMusicBoxPlayMod, createWxMusicHost, CUSTOM_BGM_BAR_SEC,
@@ -85,7 +88,7 @@ export {
   drawToast, extractLevelVerticalBounds, F_BASS_ALL_PENTATONIC, FALLBACK_POOL_SIZE,
   FIXED_REGISTER_OCTAVE_LAYER, getCustomBgmFallbackCount, getLevelMusicProfile,
   getMoodMusicProfile, getToastRemainingMs, GRID_SNAP_TOLERANCE_SEC, HALF_BEAT_SEC,
-  handleAudioResume, hashRowToPentatonicDegree, isCloudSongMoodId, isInProfileScale,
+  handleAudioResume, hashRowToPentatonicDegree, instrumentForLevel, isCloudSongMoodId, isInProfileScale,
   isMusicBoxOnBeat, isPentatonicInRange, isPentatonicPc, LEVEL_MUSIC_PROFILE, loadLastCloudSongMood,
   MAX_DEFER_SLOTS, midiForDegreeInMood, midiToName, MOOD_MUSIC_PROFILE,
   MOOD_PICKER_UI, moodCardRect, moodIdForLegacyLevel, MoodPickerUi, MUSE_DEGREE_COLORS,
@@ -111,8 +114,8 @@ export {
   resetCustomBgmFallbackCount, resetLastCloudSongMood, resetMusicBoxSessionSettings,
   resolveMusicBoxPitch, resolveMusicBoxPlaybackCursor, resolveMusicBoxRepeat,
   resolvePentatonicThird, resolveProfileHarmony, resolveSample, resolveSpringArpeggio,
-  SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, saveLastCloudSongMood, serializeCustomBgm,
-  serializeCustomBgmFromCards, SET_BGM_NOTICE_MS, showToast, stepToast,
+  SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI, sampleDirForLevel, saveLastCloudSongMood, serializeCustomBgm,
+  serializeCustomBgmFromCards, SET_BGM_NOTICE_MS, showToast, stageNameForLevel, stepToast,
   computeSummitTransitionTiming, SUMMIT_INTRO_TAIL_SEC, SUMMIT_MAX_DURATION_SEC,
   SUMMIT_MIN_DURATION_SEC, SUMMIT_SPEEDUP_THRESHOLD, SUMMIT_ZOOM_IN_SEC, SummitTransitionController,
 };
@@ -122,13 +125,13 @@ let sharedHost: MusicHost | null = null;
 let sharedCustomBgm: CustomBgmController | null = null;
 let customBgmGate = false;
 
-function getPlayer(host?: MusicHost): { player: CloudMusicPlayer; host: MusicHost } {
+function getPlayer(host?: MusicHost, sampleDir = SAMPLE_DIR): { player: CloudMusicPlayer; host: MusicHost } {
   const activeHost = host ?? sharedHost ?? createWxMusicHost();
   sharedHost = activeHost;
   if (!sharedPlayer) {
-    // M3.5b Chunk 46: Cloud Song notes are gameplay itself and never gated by cloudSongEnabled / BGM / SFX switches.
+    // M3.5b Chunk 46 + M3.6e Chunk 66: single shared WebAudio player with per-instrument decoded buffer cache.
     sharedPlayer = new CloudMusicPlayer(activeHost, {
-      sampleDir: SAMPLE_DIR,
+      sampleDir,
       isMusicEnabled: () => true,
     });
     void sharedPlayer.preload();
@@ -147,6 +150,7 @@ function getCustomBgm(host?: MusicHost): CustomBgmController {
 export function syncCustomBgm(state: CustomBgmSyncState, host?: MusicHost) {
   customBgmGate = Boolean(state.active && state.record && state.record.notes.length > 0);
   if (!sharedCustomBgm && !customBgmGate) return;
+  if (host) sharedHost = host;
   getCustomBgm(host).sync(state);
 }
 
@@ -178,10 +182,12 @@ export function attach(
   context?: SideAttachContext,
   host?: MusicHost,
 ) {
-  // M3.5b Chunk 46: stop custom BGM, clear gate, and restore music box live master/effects on the shared player.
+  // M3.5b Chunk 46 + M3.6e Chunk 66: stop custom BGM, switch sharedPlayer to this stage's instrument, and restore live master.
   customBgmGate = false;
   sharedCustomBgm?.stop();
-  const { player, host: activeHost } = getPlayer(host);
+  const stageDir = sampleDirForLevel(level.id);
+  const { player, host: activeHost } = getPlayer(host, stageDir);
+  void player.setSampleDir(stageDir);
   player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
   player.setDelayEffect({ enabled: false });
   player.setDronePad(false);
