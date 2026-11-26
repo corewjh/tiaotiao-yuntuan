@@ -11,9 +11,9 @@ import type { StageObject, World, WorldMod, WorldSound } from "../core/types.ts"
 import type { SideLevel } from "../platform/side.ts";
 import {
   ACCENT_DB, assignMuseCloudDegrees, buildMusicBoxSong, colorForMusicBoxRow, computeMusicBoxSnap,
-  createDefaultMusicBoxSettings, createPlayDropCounts, describeMusicBoxPitch,
-  getLevelMusicProfile, isMusicBoxOnBeat, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_DELAY_FEEDBACK,
-  MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_LAYER_ROOT_DB,
+  createDefaultMusicBoxSettings, createPlayDropCounts, CUSTOM_BGM_MAX_BYTES, describeMusicBoxPitch,
+  getMoodMusicProfile, isMusicBoxOnBeat, moodIdForLegacyLevel, MUSE_OCTAVE_SEGMENTS,
+  MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_LAYER_ROOT_DB,
   MUSIC_BOX_LAYER_ROOT_DURATION_SEC, MUSIC_BOX_LIVE_MASTER_DB,
   MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK, MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
   MUSIC_BOX_SONG_MASTER_DB, MUSIC_BOX_SPRING_JUMP_HEIGHT, MUSIC_BOX_SPRING_STAGGER_SEC,
@@ -24,11 +24,13 @@ import {
   resolveProfileHarmony, resolveSpringArpeggio, serializeCustomBgm,
 } from "../music/index.ts";
 import type {
-  BuiltMusicBoxSong, CloudMusicPlayer, LevelMusicProfile, MusicBoxBgmMode, MusicBoxCloudKind,
-  MusicBoxIvBassMode, MusicBoxOctaveCap, MusicBoxPitchMode, MusicBoxRecordedNote, MusicBoxSettings,
-  MusicBoxSnapMode, MusicHost, PlayDropCounts, PlayNoteOptions, ReplayPanelArt, SerializedCustomBgm,
+  BuiltMusicBoxSong, CloudMusicPlayer, CloudSongMoodId, LevelMusicProfile, MusicBoxBgmMode,
+  MusicBoxCloudKind, MusicBoxIvBassMode, MusicBoxOctaveCap, MusicBoxPitchMode,
+  MusicBoxRecordedNote, MusicBoxSettings, MusicBoxSnapMode, MusicHost, PlayDropCounts,
+  PlayNoteOptions, ReplayPanelArt, SerializedCustomBgm,
 } from "../music/index.ts";
 import { getCustomBgmFallbackCount } from "./customBgm.ts";
+import { loadLastCloudSongMood, MoodPickerUi, saveLastCloudSongMood } from "./moodPicker.ts";
 import { MusicBoxClearUi } from "./musicBoxClearUi.ts";
 import type { MusicBoxClearUiSnapshot } from "./musicBoxClearUi.ts";
 import { MusicBoxDebugPanel } from "./musicBoxPanel.ts";
@@ -130,7 +132,9 @@ interface ArtworkSpriteLike {
 
 export interface MusicBoxPlayController extends WorldMod {
   readonly levelId: number;
+  readonly moodId: CloudSongMoodId;
   readonly profile: LevelMusicProfile;
+  readonly moodPicker: MoodPickerUi;
   readonly showDevTools: boolean;
   readonly settings: MusicBoxSettings;
   readonly panel: MusicBoxDebugPanel;
@@ -147,6 +151,7 @@ export interface MusicBoxPlayController extends WorldMod {
   getBuiltSong(): BuiltMusicBoxSong | null;
   getDebugPanelSnapshot(): MusicBoxDebugSnapshot;
   getClearUiSnapshot(): MusicBoxClearUiSnapshot;
+  selectMood(moodId: CloudSongMoodId): void;
   setPitchMode(mode: MusicBoxPitchMode): void;
   setOctaveCap(cap: MusicBoxOctaveCap): void;
   setSnapMode(mode: MusicBoxSnapMode): void;
@@ -167,6 +172,10 @@ export function resetMusicBoxSessionSettings() {
 export interface MusicBoxBgmHooks {
   readonly hasCustomBgm?: () => boolean;
   readonly onSaveCustomBgm?: (record: SerializedCustomBgm) => void;
+  readonly openMoodPicker?: boolean;
+  readonly moodId?: CloudSongMoodId;
+  readonly onRetry?: () => void;
+  readonly onExit?: () => void;
 }
 
 export function createMusicBoxPlayMod(
@@ -178,7 +187,11 @@ export function createMusicBoxPlayMod(
   _host?: MusicHost,
   bgmHooks?: MusicBoxBgmHooks,
 ): MusicBoxPlayController {
-  const profile = getLevelMusicProfile(level.id);
+  const openPicker = Boolean(bgmHooks?.openMoodPicker);
+  let activeMoodId: CloudSongMoodId = bgmHooks?.moodId
+    ?? (openPicker ? loadLastCloudSongMood() : moodIdForLegacyLevel(level.id));
+  let activeProfile: LevelMusicProfile = getMoodMusicProfile(activeMoodId);
+  const moodPicker = new MoodPickerUi(openPicker, activeMoodId);
   const meta = (level.side4 ?? {}) as MusicBoxLevelMeta;
   const fallbackBounds = extractLevelVerticalBounds(level.rows);
   const startY = meta.startY ?? fallbackBounds.startY;
@@ -292,14 +305,18 @@ export function createMusicBoxPlayMod(
   const applyDelay = () => {
     player.setDelayEffect({
       enabled: settings.echoEnabled,
-      delaySec: profile.delaySec,
+      delaySec: activeProfile.delaySec,
       feedback: MUSIC_BOX_DELAY_FEEDBACK,
       wetDb: MUSIC_BOX_DELAY_WET_DB,
     });
   };
 
   const applyDrone = () => {
-    player.setDronePad(settings.droneEnabled, profile.droneMidis, MUSIC_BOX_DRONE_DB);
+    if (moodPicker.open) {
+      player.setDronePad(false);
+      return;
+    }
+    player.setDronePad(settings.droneEnabled, activeProfile.droneMidis, MUSIC_BOX_DRONE_DB);
   };
 
   const pushRecordedNote = (entry: MusicBoxRecordedNote) => {
@@ -311,10 +328,10 @@ export function createMusicBoxPlayMod(
 
   const pushPopup = (midi: number, obj: StageObject) => {
     popups.push({
-      text: profileSolfegeForMidi(midi, profile),
+      text: profileSolfegeForMidi(midi, activeProfile),
       x: obj.x + 12,
       y: obj.y - 4,
-      color: museColorForMidi(midi, profile).hex,
+      color: museColorForMidi(midi, activeProfile).hex,
       age: 0,
     });
   };
@@ -325,12 +342,28 @@ export function createMusicBoxPlayMod(
   applyDrone();
   applyBgm();
 
+  const applySelectedMood = (moodId: CloudSongMoodId) => {
+    activeMoodId = moodId;
+    activeProfile = getMoodMusicProfile(moodId);
+    moodPicker.highlighted = moodId;
+    moodPicker.open = false;
+    saveLastCloudSongMood(moodId);
+    snapAnchorSec = null;
+    player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
+    applyDelay();
+    applyDrone();
+  };
+
   const mod: MusicBoxPlayController = {
     levelId: level.id,
-    profile,
+    get moodId() { return activeMoodId; },
+    get profile() { return activeProfile; },
+    moodPicker,
     showDevTools,
     noTimer: true,
     noEconomy: true,
+    isFrozen: () => moodPicker.open,
+    hidePause: () => moodPicker.open,
     settings,
     panel,
     clearUi,
@@ -346,6 +379,10 @@ export function createMusicBoxPlayMod(
     getBuiltSong: () => builtSong,
     getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount()),
     getClearUiSnapshot: () => clearUi.snapshot(builtSong, scheduler),
+
+    selectMood(moodId: CloudSongMoodId) {
+      applySelectedMood(moodId);
+    },
 
     setPitchMode(mode: MusicBoxPitchMode) {
       settings.pitchMode = mode;
@@ -382,6 +419,7 @@ export function createMusicBoxPlayMod(
     disposeBgm,
 
     onLand(w: World, obj: StageObject) {
+      const profile = activeProfile;
       const rowIndex = objectToRowIndex.get(obj) ?? 0;
       const cloudKind: MusicBoxCloudKind = obj.type === OBJECT.vanish
         ? "vanish"
@@ -665,6 +703,7 @@ export function createMusicBoxPlayMod(
     },
 
     drawCustomHud(ctx: CanvasRenderingContext2D, _art: unknown, w: Readonly<World>): boolean {
+      if (moodPicker.open) return true;
       const totalMeters = Math.max(1, Math.round((startY - goalY) / CLOUD_SONG_UNITS_PER_METER));
       const rawMeters = Math.round((startY - (w.player.y - LAND_BASE)) / CLOUD_SONG_UNITS_PER_METER);
       const currentMeters = Math.max(0, Math.min(totalMeters, rawMeters));
@@ -684,7 +723,7 @@ export function createMusicBoxPlayMod(
       ctx.fillStyle = "rgba(43, 53, 102, 0.16)";
       ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
       if (ratio > 0) {
-        ctx.fillStyle = "#56CCF2";
+        ctx.fillStyle = activeProfile.moodColor;
         ctx.fillRect(bar.x, bar.y, Math.max(bar.h, Math.round(bar.w * ratio)), bar.h);
       }
 
@@ -695,12 +734,31 @@ export function createMusicBoxPlayMod(
       return true;
     },
 
-    drawHud(ctx: CanvasRenderingContext2D) {
-      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount(), profile.hasFChord);
+    drawHud(ctx: CanvasRenderingContext2D, art: unknown) {
+      if (moodPicker.open) {
+        moodPicker.draw(ctx, art as ReplayPanelArt | undefined);
+        return;
+      }
+      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount(), activeProfile.hasFChord);
     },
 
     touchPlay(x: number, y: number): boolean {
-      return panel.touch(x, y, mod, profile.hasFChord);
+      if (moodPicker.open) {
+        const res = moodPicker.touch(x, y);
+        if (!res) return false;
+        if (res.type === "select") {
+          applySelectedMood(res.moodId);
+          return true;
+        }
+        if (res.type === "back") {
+          moodPicker.open = false;
+          mod.onAudioStop?.();
+          bgmHooks?.onExit?.();
+          return true;
+        }
+        return true;
+      }
+      return panel.touch(x, y, mod, activeProfile.hasFChord);
     },
 
     onReset(w: World) {
@@ -742,10 +800,10 @@ export function createMusicBoxPlayMod(
       pauseBgm();
       player.setDronePad(false);
       player.setMasterDb(MUSIC_BOX_SONG_MASTER_DB);
-      // Enable dotted-eighth DelayNode bus at stage BPM for ending chord echo (2-3 decays).
+      // Enable dotted-eighth DelayNode bus at mood BPM for ending chord echo (2-3 decays).
       player.setDelayEffect({
         enabled: true,
-        delaySec: profile.delaySec,
+        delaySec: activeProfile.delaySec,
         feedback: MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
         wetDb: MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
       });
@@ -754,7 +812,7 @@ export function createMusicBoxPlayMod(
       builtSong = buildMusicBoxSong(recordedNotes, {
         ivBassMode: settings.ivBassMode,
         octaveCap: settings.pitchMode === "M" ? settings.octaveCap : "C6",
-        profile,
+        profile: activeProfile,
       });
       scheduler.start(builtSong.notes, builtSong.totalSec, {
         fadeInSec: builtSong.fadeInSec,
@@ -796,7 +854,7 @@ export function createMusicBoxPlayMod(
         hasCustomBgm: () => Boolean(bgmHooks?.hasCustomBgm?.()),
         saveAsBgm: () => {
           if (recordedNotes.length === 0 || !bgmHooks?.onSaveCustomBgm) return false;
-          bgmHooks.onSaveCustomBgm(serializeCustomBgm(recordedNotes, level.id));
+          bgmHooks.onSaveCustomBgm(serializeCustomBgm(recordedNotes, level.id, Date.now(), CUSTOM_BGM_MAX_BYTES, activeMoodId));
           return true;
         },
       });

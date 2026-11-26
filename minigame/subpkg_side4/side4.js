@@ -33,6 +33,7 @@ __export(index_exports, {
   CLICK_DURATION_SEC: () => CLICK_DURATION_SEC,
   CLICK_HIGHPASS_HZ: () => CLICK_HIGHPASS_HZ,
   CLOUD_SONG_HUD_UI: () => CLOUD_SONG_HUD_UI,
+  CLOUD_SONG_MOOD_ORDER: () => CLOUD_SONG_MOOD_ORDER,
   CLOUD_SONG_RESPAWN_BLINK_TICKS: () => CLOUD_SONG_RESPAWN_BLINK_TICKS,
   CLOUD_SONG_RESPAWN_CAMERA_LINE: () => CLOUD_SONG_RESPAWN_CAMERA_LINE,
   CLOUD_SONG_RESPAWN_DELAY_TICKS: () => CLOUD_SONG_RESPAWN_DELAY_TICKS,
@@ -47,12 +48,15 @@ __export(index_exports, {
   CloudMusicPlayer: () => CloudMusicPlayer,
   CustomBgmController: () => CustomBgmController,
   DEBUG_PANEL_UI: () => DEBUG_PANEL_UI,
+  DEFAULT_CLOUD_SONG_MOOD: () => DEFAULT_CLOUD_SONG_MOOD,
   FALLBACK_POOL_SIZE: () => FALLBACK_POOL_SIZE,
   F_BASS_ALL_PENTATONIC: () => F_BASS_ALL_PENTATONIC,
   GRID_SNAP_TOLERANCE_SEC: () => GRID_SNAP_TOLERANCE_SEC,
   HALF_BEAT_SEC: () => HALF_BEAT_SEC,
   LEVEL_MUSIC_PROFILE: () => LEVEL_MUSIC_PROFILE,
   MAX_DEFER_SLOTS: () => MAX_DEFER_SLOTS,
+  MOOD_MUSIC_PROFILE: () => MOOD_MUSIC_PROFILE,
+  MOOD_PICKER_UI: () => MOOD_PICKER_UI,
   MUSE_DEGREE_COLORS: () => MUSE_DEGREE_COLORS,
   MUSE_MAX_MIDI_A6: () => MUSE_MAX_MIDI_A6,
   MUSE_MAX_MIDI_C6: () => MUSE_MAX_MIDI_C6,
@@ -100,6 +104,7 @@ __export(index_exports, {
   MUSIC_BOX_THIRD_DB: () => MUSIC_BOX_THIRD_DB,
   MUSIC_BOX_VANISH_DB: () => MUSIC_BOX_VANISH_DB,
   MUSIC_BOX_VANISH_DURATION_SEC: () => MUSIC_BOX_VANISH_DURATION_SEC,
+  MoodPickerUi: () => MoodPickerUi,
   MusicBoxClearUi: () => MusicBoxClearUi,
   MusicBoxDebugPanel: () => MusicBoxDebugPanel,
   NEUTRAL_CLOUD_COLOR: () => NEUTRAL_CLOUD_COLOR,
@@ -134,14 +139,19 @@ __export(index_exports, {
   getCustomBgmFallbackCount: () => getCustomBgmFallbackCount,
   getCustomBgmSnapshot: () => getCustomBgmSnapshot,
   getLevelMusicProfile: () => getLevelMusicProfile,
+  getMoodMusicProfile: () => getMoodMusicProfile,
   getToastRemainingMs: () => getToastRemainingMs,
   handleAudioResume: () => handleAudioResume,
   hashRowToPentatonicDegree: () => hashRowToPentatonicDegree,
+  isCloudSongMoodId: () => isCloudSongMoodId,
   isInProfileScale: () => isInProfileScale,
   isMusicBoxOnBeat: () => isMusicBoxOnBeat,
   isPentatonicInRange: () => isPentatonicInRange,
   isPentatonicPc: () => isPentatonicPc,
+  loadLastCloudSongMood: () => loadLastCloudSongMood,
   midiToName: () => midiToName,
+  moodCardRect: () => moodCardRect,
+  moodIdForLegacyLevel: () => moodIdForLegacyLevel,
   museColorForDegree: () => museColorForDegree,
   museColorForMidi: () => museColorForMidi,
   nameToMidi: () => nameToMidi,
@@ -152,6 +162,7 @@ __export(index_exports, {
   quantizeLandingDurations: () => quantizeLandingDurations,
   replaceLandingJump: () => replaceLandingJump,
   resetCustomBgmFallbackCount: () => resetCustomBgmFallbackCount,
+  resetLastCloudSongMood: () => resetLastCloudSongMood,
   resetMusicBoxSessionSettings: () => resetMusicBoxSessionSettings,
   resolveMusicBoxPitch: () => resolveMusicBoxPitch,
   resolveMusicBoxPlaybackCursor: () => resolveMusicBoxPlaybackCursor,
@@ -160,6 +171,7 @@ __export(index_exports, {
   resolveProfileHarmony: () => resolveProfileHarmony,
   resolveSample: () => resolveSample,
   resolveSpringArpeggio: () => resolveSpringArpeggio,
+  saveLastCloudSongMood: () => saveLastCloudSongMood,
   serializeCustomBgm: () => serializeCustomBgm,
   showToast: () => showToast,
   stepCustomBgm: () => stepCustomBgm,
@@ -1274,6 +1286,8 @@ var ReplayScheduler = class {
 };
 
 // minigame/src/music/profiles.ts
+var CLOUD_SONG_MOOD_ORDER = ["morning", "rainy", "starry"];
+var DEFAULT_CLOUD_SONG_MOOD = "morning";
 var CHORD_VOICINGS = {
   C: { name: "C", pcs: [0, 4, 7], bassRoot: 48, bassFifth: 55, padMidis: [48, 55] },
   // C3, G3
@@ -1313,6 +1327,14 @@ function makeProfile(spec) {
 var LEVEL_MUSIC_PROFILE = {
   401: makeProfile({
     levelId: 401,
+    moodId: "morning",
+    moodName: "\u6E05\u6668",
+    moodDescription: "\u660E\u4EAE\u8F7B\u5FEB \xB7 \u9633\u5149\u7A7F\u8FC7\u8584\u4E91",
+    // TODO(verify)
+    moodColor: "#4daef2",
+    // TODO(verify)
+    moodBg: "rgba(94, 184, 248, 0.20)",
+    // TODO(verify)
     name: "B \xB7 \u767D\u4E91\u8D77\u97F3",
     modeName: "C \u5927\u8C03\u4E94\u58F0",
     scalePcs: [0, 2, 4, 7, 9],
@@ -1341,6 +1363,14 @@ var LEVEL_MUSIC_PROFILE = {
   }),
   402: makeProfile({
     levelId: 402,
+    moodId: "starry",
+    moodName: "\u661F\u7A7A",
+    moodDescription: "\u6E05\u6F88\u7075\u52A8 \xB7 \u661F\u5149\u5728\u4E91\u7AEF\u95EA\u70C1",
+    // TODO(verify)
+    moodColor: "#8b66d9",
+    // TODO(verify)
+    moodBg: "rgba(139, 102, 217, 0.20)",
+    // TODO(verify)
     name: "G \xB7 \u9AD8\u4E91\u9010\u54CD",
     modeName: "G \u5927\u8C03\u4E94\u58F0",
     scalePcs: [7, 9, 11, 2, 4],
@@ -1369,6 +1399,14 @@ var LEVEL_MUSIC_PROFILE = {
   }),
   403: makeProfile({
     levelId: 403,
+    moodId: "rainy",
+    moodName: "\u96E8\u5929",
+    moodDescription: "\u6E29\u67D4\u5FAE\u51C9 \xB7 \u7EC6\u96E8\u8F7B\u6572\u4E91\u5C42",
+    // TODO(verify)
+    moodColor: "#5c7bc9",
+    // TODO(verify)
+    moodBg: "rgba(92, 123, 201, 0.20)",
+    // TODO(verify)
     name: "M \xB7 \u6F2B\u4E91\u6210\u66F2",
     modeName: "A \u5C0F\u8C03\u4E94\u58F0",
     scalePcs: [9, 0, 2, 4, 7],
@@ -1396,10 +1434,25 @@ var LEVEL_MUSIC_PROFILE = {
     // A4 C5 E5 G5 (TODO(verify))
   })
 };
+var MOOD_MUSIC_PROFILE = {
+  morning: LEVEL_MUSIC_PROFILE[401],
+  rainy: LEVEL_MUSIC_PROFILE[403],
+  starry: LEVEL_MUSIC_PROFILE[402]
+};
+function isCloudSongMoodId(value) {
+  return value === "morning" || value === "rainy" || value === "starry";
+}
+function moodIdForLegacyLevel(levelId) {
+  if (levelId === 402) return "starry";
+  if (levelId === 403) return "rainy";
+  return "morning";
+}
+function getMoodMusicProfile(moodId, legacyLevelId) {
+  if (isCloudSongMoodId(moodId)) return MOOD_MUSIC_PROFILE[moodId];
+  return MOOD_MUSIC_PROFILE[moodIdForLegacyLevel(legacyLevelId)];
+}
 function getLevelMusicProfile(levelId) {
-  if (levelId === 402) return LEVEL_MUSIC_PROFILE[402];
-  if (levelId === 403) return LEVEL_MUSIC_PROFILE[403];
-  return LEVEL_MUSIC_PROFILE[401];
+  return MOOD_MUSIC_PROFILE[moodIdForLegacyLevel(levelId)];
 }
 function degreeForMidiInProfile(midi, profile) {
   const pc = (Math.round(midi) % 12 + 12) % 12;
@@ -1825,7 +1878,7 @@ var MUSIC_BOX_PAD_VOICING = {
 };
 function buildMusicBoxSong(recorded, options = {}) {
   var _a, _b, _c;
-  const profile = (_a = options.profile) != null ? _a : getLevelMusicProfile(options.levelId);
+  const profile = (_a = options.profile) != null ? _a : getMoodMusicProfile(options.moodId, options.levelId);
   const ivBassMode = (_b = options.ivBassMode) != null ? _b : "F";
   const octaveCap = (_c = options.octaveCap) != null ? _c : "A6";
   const eighthSec = profile.eighthSec;
@@ -2044,7 +2097,8 @@ function encodeCloudKind(kind) {
 function decodeCloudKind(code) {
   return code === 1 ? "vanish" : code === 2 ? "spring" : "normal";
 }
-function serializeCustomBgm(recorded, levelId, savedAt = Date.now(), maxBytes = CUSTOM_BGM_MAX_BYTES) {
+function serializeCustomBgm(recorded, levelId, savedAt = Date.now(), maxBytes = CUSTOM_BGM_MAX_BYTES, moodId) {
+  const resolvedMood = isCloudSongMoodId(moodId) ? moodId : moodIdForLegacyLevel(levelId);
   const slice = recorded.length > MUSIC_BOX_SONG_MAX_NOTES ? recorded.slice(recorded.length - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
   const tuples = slice.map((rec) => [
     Math.round(rec.midi),
@@ -2052,13 +2106,13 @@ function serializeCustomBgm(recorded, levelId, savedAt = Date.now(), maxBytes = 
     rec.onBeat ? 1 : 0,
     1
   ]);
-  while (tuples.length > 1 && JSON.stringify({ enabled: true, levelId, savedAt, notes: tuples }).length > maxBytes) {
+  while (tuples.length > 1 && JSON.stringify({ enabled: true, levelId, moodId: resolvedMood, savedAt, notes: tuples }).length > maxBytes) {
     tuples.shift();
   }
-  return { levelId, savedAt, notes: tuples };
+  return { levelId, moodId: resolvedMood, savedAt, notes: tuples };
 }
-function deserializeCustomBgmNotes(tuples, levelId) {
-  const profile = getLevelMusicProfile(levelId);
+function deserializeCustomBgmNotes(tuples, levelId, moodId) {
+  const profile = getMoodMusicProfile(moodId, levelId);
   const out = [];
   for (let i = 0; i < tuples.length; i++) {
     const entry = tuples[i];
@@ -2132,11 +2186,11 @@ function resetCustomBgmFallbackCount() {
   moduleFallbackCount = 0;
 }
 function makeRecordKey(record) {
-  var _a, _b, _c, _d;
+  var _a, _b, _c, _d, _e;
   if (!record || !Array.isArray(record.notes) || record.notes.length === 0) return null;
   const first = record.notes[0];
   const last = record.notes[record.notes.length - 1];
-  return `${record.savedAt}:${record.levelId}:${record.notes.length}:${(_a = first == null ? void 0 : first[0]) != null ? _a : 0}:${(_b = first == null ? void 0 : first[3]) != null ? _b : 1}:${(_c = last == null ? void 0 : last[0]) != null ? _c : 0}:${(_d = last == null ? void 0 : last[3]) != null ? _d : 1}`;
+  return `${record.savedAt}:${record.levelId}:${(_a = record.moodId) != null ? _a : ""}:${record.notes.length}:${(_b = first == null ? void 0 : first[0]) != null ? _b : 0}:${(_c = first == null ? void 0 : first[3]) != null ? _c : 1}:${(_d = last == null ? void 0 : last[0]) != null ? _d : 0}:${(_e = last == null ? void 0 : last[3]) != null ? _e : 1}`;
 }
 var CustomBgmController = class {
   constructor(player) {
@@ -2181,8 +2235,8 @@ var CustomBgmController = class {
     this.waitingPreload = false;
     this.fallbackRecorded = false;
     this.loopCount = 0;
-    const profile = getLevelMusicProfile(record.levelId);
-    const notes = deserializeCustomBgmNotes(record.notes, record.levelId);
+    const profile = getMoodMusicProfile(record.moodId, record.levelId);
+    const notes = deserializeCustomBgmNotes(record.notes, record.levelId, record.moodId);
     if (notes.length === 0) {
       this.song = null;
       this.profileDelaySec = MUSIC_BOX_DELAY_SEC;
@@ -2341,6 +2395,175 @@ var CustomBgmController = class {
     if (this.scheduler.playing || this.scheduler.paused) {
       this.scheduler.stop();
     }
+  }
+};
+
+// minigame/src/side4/moodPicker.ts
+var SIDE_PROGRESS_STORAGE_KEY = "sideProgress.v1";
+var sessionLastMood = null;
+function getWxStorage() {
+  const g = globalThis.wx;
+  return g && typeof g === "object" ? g : null;
+}
+function loadLastCloudSongMood() {
+  var _a, _b;
+  try {
+    const raw = (_b = (_a = getWxStorage()) == null ? void 0 : _a.getStorageSync) == null ? void 0 : _b.call(_a, SIDE_PROGRESS_STORAGE_KEY);
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      const saved = raw.side4Mood;
+      if (isCloudSongMoodId(saved)) {
+        sessionLastMood = saved;
+        return saved;
+      }
+    }
+  } catch {
+  }
+  return sessionLastMood != null ? sessionLastMood : DEFAULT_CLOUD_SONG_MOOD;
+}
+function saveLastCloudSongMood(moodId) {
+  var _a;
+  sessionLastMood = moodId;
+  try {
+    const wx = getWxStorage();
+    if (!(wx == null ? void 0 : wx.setStorageSync)) return;
+    const raw = (_a = wx.getStorageSync) == null ? void 0 : _a.call(wx, SIDE_PROGRESS_STORAGE_KEY);
+    const prev = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    wx.setStorageSync(SIDE_PROGRESS_STORAGE_KEY, { ...prev, side4Mood: moodId });
+  } catch {
+  }
+}
+function resetLastCloudSongMood() {
+  sessionLastMood = null;
+}
+var MOOD_PICKER_UI = {
+  panel: { x: 64, y: 146, w: 640, h: 732 },
+  titleY: 206,
+  cardX: 108,
+  cardW: 552,
+  cardH: 140,
+  cardStartY: 256,
+  cardGap: 20,
+  backBtn: { x: 244, y: 762, w: 280, h: 76 }
+};
+function moodCardRect(index) {
+  return {
+    x: MOOD_PICKER_UI.cardX,
+    y: MOOD_PICKER_UI.cardStartY + index * (MOOD_PICKER_UI.cardH + MOOD_PICKER_UI.cardGap),
+    w: MOOD_PICKER_UI.cardW,
+    h: MOOD_PICKER_UI.cardH
+  };
+}
+function inside(x, y, r) {
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+function roundRect(ctx, r, radius) {
+  const rad = Math.min(radius, r.w / 2, r.h / 2);
+  ctx.beginPath();
+  ctx.moveTo(r.x + rad, r.y);
+  ctx.lineTo(r.x + r.w - rad, r.y);
+  ctx.quadraticCurveTo(r.x + r.w, r.y, r.x + r.w, r.y + rad);
+  ctx.lineTo(r.x + r.w, r.y + r.h - rad);
+  ctx.quadraticCurveTo(r.x + r.w, r.y + r.h, r.x + r.w - rad, r.y + r.h);
+  ctx.lineTo(r.x + rad, r.y + r.h);
+  ctx.quadraticCurveTo(r.x, r.y + r.h, r.x, r.y + r.h - rad);
+  ctx.lineTo(r.x, r.y + rad);
+  ctx.quadraticCurveTo(r.x, r.y, r.x + rad, r.y);
+  ctx.closePath();
+}
+var MoodPickerUi = class {
+  constructor(open, highlighted) {
+    this.open = open;
+    this.highlighted = highlighted;
+  }
+  touch(x, y) {
+    if (!this.open) return null;
+    for (let i = 0; i < CLOUD_SONG_MOOD_ORDER.length; i++) {
+      if (inside(x, y, moodCardRect(i))) {
+        const moodId = CLOUD_SONG_MOOD_ORDER[i];
+        this.highlighted = moodId;
+        return { type: "select", moodId };
+      }
+    }
+    if (inside(x, y, MOOD_PICKER_UI.backBtn)) {
+      return { type: "back" };
+    }
+    return { type: "consume" };
+  }
+  draw(ctx, art) {
+    if (!this.open) return;
+    const { panel, titleY, backBtn } = MOOD_PICKER_UI;
+    ctx.save();
+    ctx.fillStyle = "rgba(23, 28, 68, 0.56)";
+    ctx.fillRect(-1e3, -1e3, 2768, 3024);
+    if (art) {
+      art.panel(ctx, panel.x, panel.y, panel.w, panel.h, "ui_panel");
+    } else {
+      roundRect(ctx, panel, 24);
+      ctx.fillStyle = "rgba(255, 252, 246, 0.96)";
+      ctx.fill();
+      ctx.strokeStyle = "#2b3566";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#171c44";
+    ctx.font = "bold 36px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("\u9009\u62E9\u6B64\u523B\u7684\u5FC3\u60C5", panel.x + panel.w / 2, titleY);
+    for (let i = 0; i < CLOUD_SONG_MOOD_ORDER.length; i++) {
+      const moodId = CLOUD_SONG_MOOD_ORDER[i];
+      const p = MOOD_MUSIC_PROFILE[moodId];
+      const rect = moodCardRect(i);
+      const isHighlighted = moodId === this.highlighted;
+      ctx.save();
+      roundRect(ctx, rect, 18);
+      ctx.fillStyle = p.moodBg;
+      ctx.fill();
+      ctx.strokeStyle = isHighlighted ? "#f5a623" : p.moodColor;
+      ctx.lineWidth = isHighlighted ? 5 : 2.5;
+      ctx.stroke();
+      roundRect(ctx, { x: rect.x + 12, y: rect.y + 18, w: 12, h: rect.h - 36 }, 6);
+      ctx.fillStyle = p.moodColor;
+      ctx.fill();
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#171c44";
+      ctx.font = "bold 32px sans-serif";
+      ctx.fillText(p.moodName, rect.x + 42, rect.y + 44);
+      ctx.fillStyle = "#364470";
+      ctx.font = "bold 21px sans-serif";
+      ctx.fillText(p.moodDescription, rect.x + 42, rect.y + 84);
+      ctx.fillStyle = "#5c6c99";
+      ctx.font = "17px sans-serif";
+      ctx.fillText(`${p.modeName} \xB7 ${p.bpm} BPM`, rect.x + 42, rect.y + 116);
+      if (isHighlighted) {
+        const badge = { x: rect.x + rect.w - 102, y: rect.y + 22, w: 84, h: 34 };
+        roundRect(ctx, badge, 12);
+        ctx.fillStyle = "#f5a623";
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 18px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("\u5DF2\u9009", badge.x + badge.w / 2, badge.y + badge.h / 2);
+      }
+      ctx.restore();
+    }
+    if (art) {
+      art.panel(ctx, backBtn.x, backBtn.y, backBtn.w, backBtn.h, "ui_btn_secondary");
+    } else {
+      roundRect(ctx, backBtn, 18);
+      ctx.fillStyle = "#e7eefc";
+      ctx.fill();
+      ctx.strokeStyle = "#2b3566";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#171c44";
+    ctx.font = "bold 28px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("\u8FD4\u56DE", backBtn.x + backBtn.w / 2, backBtn.y + backBtn.h / 2);
+    ctx.restore();
   }
 };
 
@@ -2810,7 +3033,7 @@ var SWITCH_ROWS = [
     ]
   }
 ];
-function inside(x, y, r) {
+function inside2(x, y, r) {
   return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 }
 function debugSwitchOptionRect(rowIndex, optionIndex) {
@@ -2861,17 +3084,17 @@ var MusicBoxDebugPanel = class {
   }
   touch(x, y, handlers, hasFChord = true) {
     if (!this.visible) return false;
-    if (inside(x, y, DEBUG_PANEL_UI.toggleBtn)) {
+    if (inside2(x, y, DEBUG_PANEL_UI.toggleBtn)) {
       this.expanded = !this.expanded;
       return true;
     }
     if (!this.expanded) return false;
-    if (!inside(x, y, DEBUG_PANEL_UI.panelBox)) return false;
+    if (!inside2(x, y, DEBUG_PANEL_UI.panelBox)) return false;
     for (let r = 0; r < SWITCH_ROWS.length; r++) {
       if (r === 6 && !hasFChord) continue;
       const row = SWITCH_ROWS[r];
       for (let o = 0; o < row.options.length; o++) {
-        if (inside(x, y, debugSwitchOptionRect(r, o))) {
+        if (inside2(x, y, debugSwitchOptionRect(r, o))) {
           row.options[o].apply(handlers);
           return true;
         }
@@ -3152,12 +3375,15 @@ function resetMusicBoxSessionSettings() {
   Object.assign(sessionSettings, createDefaultMusicBoxSettings());
 }
 function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevTools = false, _host, bgmHooks) {
-  var _a, _b, _c;
-  const profile = getLevelMusicProfile(level.id);
-  const meta = (_a = level.side4) != null ? _a : {};
+  var _a, _b, _c, _d;
+  const openPicker = Boolean(bgmHooks == null ? void 0 : bgmHooks.openMoodPicker);
+  let activeMoodId = (_a = bgmHooks == null ? void 0 : bgmHooks.moodId) != null ? _a : openPicker ? loadLastCloudSongMood() : moodIdForLegacyLevel(level.id);
+  let activeProfile = getMoodMusicProfile(activeMoodId);
+  const moodPicker = new MoodPickerUi(openPicker, activeMoodId);
+  const meta = (_b = level.side4) != null ? _b : {};
   const fallbackBounds = extractLevelVerticalBounds(level.rows);
-  const startY = (_b = meta.startY) != null ? _b : fallbackBounds.startY;
-  const goalY = (_c = meta.goalY) != null ? _c : fallbackBounds.goalY;
+  const startY = (_c = meta.startY) != null ? _c : fallbackBounds.startY;
+  const goalY = (_d = meta.goalY) != null ? _d : fallbackBounds.goalY;
   const cloudDegrees = /* @__PURE__ */ new Map();
   if (Array.isArray(meta.cloudDegrees) && meta.cloudDegrees.length === level.rows.length) {
     for (let i = 0; i < meta.cloudDegrees.length; i++) {
@@ -3259,13 +3485,17 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   const applyDelay = () => {
     player.setDelayEffect({
       enabled: settings.echoEnabled,
-      delaySec: profile.delaySec,
+      delaySec: activeProfile.delaySec,
       feedback: MUSIC_BOX_DELAY_FEEDBACK,
       wetDb: MUSIC_BOX_DELAY_WET_DB
     });
   };
   const applyDrone = () => {
-    player.setDronePad(settings.droneEnabled, profile.droneMidis, MUSIC_BOX_DRONE_DB);
+    if (moodPicker.open) {
+      player.setDronePad(false);
+      return;
+    }
+    player.setDronePad(settings.droneEnabled, activeProfile.droneMidis, MUSIC_BOX_DRONE_DB);
   };
   const pushRecordedNote = (entry) => {
     recordedNotes.push(entry);
@@ -3275,10 +3505,10 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   };
   const pushPopup = (midi, obj) => {
     popups.push({
-      text: profileSolfegeForMidi(midi, profile),
+      text: profileSolfegeForMidi(midi, activeProfile),
       x: obj.x + 12,
       y: obj.y - 4,
-      color: museColorForMidi(midi, profile).hex,
+      color: museColorForMidi(midi, activeProfile).hex,
       age: 0
     });
   };
@@ -3286,12 +3516,31 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   applyDelay();
   applyDrone();
   applyBgm();
+  const applySelectedMood = (moodId) => {
+    activeMoodId = moodId;
+    activeProfile = getMoodMusicProfile(moodId);
+    moodPicker.highlighted = moodId;
+    moodPicker.open = false;
+    saveLastCloudSongMood(moodId);
+    snapAnchorSec = null;
+    player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
+    applyDelay();
+    applyDrone();
+  };
   const mod = {
     levelId: level.id,
-    profile,
+    get moodId() {
+      return activeMoodId;
+    },
+    get profile() {
+      return activeProfile;
+    },
+    moodPicker,
     showDevTools,
     noTimer: true,
     noEconomy: true,
+    isFrozen: () => moodPicker.open,
+    hidePause: () => moodPicker.open,
     settings,
     panel,
     clearUi,
@@ -3307,6 +3556,9 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     getBuiltSong: () => builtSong,
     getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount()),
     getClearUiSnapshot: () => clearUi.snapshot(builtSong, scheduler),
+    selectMood(moodId) {
+      applySelectedMood(moodId);
+    },
     setPitchMode(mode) {
       settings.pitchMode = mode;
     },
@@ -3335,6 +3587,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     disposeBgm,
     onLand(w, obj) {
       var _a2;
+      const profile = activeProfile;
       const rowIndex = (_a2 = objectToRowIndex.get(obj)) != null ? _a2 : 0;
       const cloudKind = obj.type === OBJECT.vanish ? "vanish" : obj.type === OBJECT.spring ? "spring" : "normal";
       if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
@@ -3544,7 +3797,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       ctx.restore();
     },
     drawCloud(ctx, art, obj, x, y) {
-      var _a2, _b2, _c2, _d;
+      var _a2, _b2, _c2, _d2;
       const spriteArt = art;
       const rowIndex = (_a2 = objectToRowIndex.get(obj)) != null ? _a2 : 0;
       if (obj.type === OBJECT.vanish) {
@@ -3568,7 +3821,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       }
       if (obj.type !== OBJECT.platform || obj.param === MARKER.goal) return false;
       if (settings.pitchMode === "M") {
-        const deg = (_d = cloudDegrees.get(rowIndex)) != null ? _d : 0;
+        const deg = (_d2 = cloudDegrees.get(rowIndex)) != null ? _d2 : 0;
         const visual = museColorForDegree(deg);
         spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, visual.rgb);
         return true;
@@ -3582,6 +3835,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       return true;
     },
     drawCustomHud(ctx, _art, w) {
+      if (moodPicker.open) return true;
       const totalMeters = Math.max(1, Math.round((startY - goalY) / CLOUD_SONG_UNITS_PER_METER));
       const rawMeters = Math.round((startY - (w.player.y - LAND_BASE)) / CLOUD_SONG_UNITS_PER_METER);
       const currentMeters = Math.max(0, Math.min(totalMeters, rawMeters));
@@ -3598,7 +3852,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       ctx.fillStyle = "rgba(43, 53, 102, 0.16)";
       ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
       if (ratio > 0) {
-        ctx.fillStyle = "#56CCF2";
+        ctx.fillStyle = activeProfile.moodColor;
         ctx.fillRect(bar.x, bar.y, Math.max(bar.h, Math.round(bar.w * ratio)), bar.h);
       }
       ctx.fillStyle = "#171c44";
@@ -3607,11 +3861,31 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       ctx.restore();
       return true;
     },
-    drawHud(ctx) {
-      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount(), profile.hasFChord);
+    drawHud(ctx, art) {
+      if (moodPicker.open) {
+        moodPicker.draw(ctx, art);
+        return;
+      }
+      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount(), activeProfile.hasFChord);
     },
     touchPlay(x, y) {
-      return panel.touch(x, y, mod, profile.hasFChord);
+      var _a2, _b2;
+      if (moodPicker.open) {
+        const res = moodPicker.touch(x, y);
+        if (!res) return false;
+        if (res.type === "select") {
+          applySelectedMood(res.moodId);
+          return true;
+        }
+        if (res.type === "back") {
+          moodPicker.open = false;
+          (_a2 = mod.onAudioStop) == null ? void 0 : _a2.call(mod);
+          (_b2 = bgmHooks == null ? void 0 : bgmHooks.onExit) == null ? void 0 : _b2.call(bgmHooks);
+          return true;
+        }
+        return true;
+      }
+      return panel.touch(x, y, mod, activeProfile.hasFChord);
     },
     onReset(w) {
       syncObjectMap(w);
@@ -3653,7 +3927,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       player.setMasterDb(MUSIC_BOX_SONG_MASTER_DB);
       player.setDelayEffect({
         enabled: true,
-        delaySec: profile.delaySec,
+        delaySec: activeProfile.delaySec,
         feedback: MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
         wetDb: MUSIC_BOX_SONG_ENDING_DELAY_WET_DB
       });
@@ -3662,7 +3936,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       builtSong = buildMusicBoxSong(recordedNotes, {
         ivBassMode: settings.ivBassMode,
         octaveCap: settings.pitchMode === "M" ? settings.octaveCap : "C6",
-        profile
+        profile: activeProfile
       });
       scheduler.start(builtSong.notes, builtSong.totalSec, {
         fadeInSec: builtSong.fadeInSec,
@@ -3705,7 +3979,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         },
         saveAsBgm: () => {
           if (recordedNotes.length === 0 || !(bgmHooks == null ? void 0 : bgmHooks.onSaveCustomBgm)) return false;
-          bgmHooks.onSaveCustomBgm(serializeCustomBgm(recordedNotes, level.id));
+          bgmHooks.onSaveCustomBgm(serializeCustomBgm(recordedNotes, level.id, Date.now(), CUSTOM_BGM_MAX_BYTES, activeMoodId));
           return true;
         }
       });
@@ -3814,6 +4088,7 @@ function bossClass(_level) {
   return null;
 }
 function attach(world, level, context, host) {
+  var _a;
   customBgmGate = false;
   sharedCustomBgm == null ? void 0 : sharedCustomBgm.stop();
   const { player, host: activeHost } = getPlayer(host);
@@ -3827,7 +4102,13 @@ function attach(world, level, context, host) {
     () => true,
     Boolean(context == null ? void 0 : context.showDevTools),
     activeHost,
-    { hasCustomBgm: context == null ? void 0 : context.hasCustomBgm, onSaveCustomBgm: context == null ? void 0 : context.onSaveCustomBgm }
+    {
+      hasCustomBgm: context == null ? void 0 : context.hasCustomBgm,
+      onSaveCustomBgm: context == null ? void 0 : context.onSaveCustomBgm,
+      openMoodPicker: (_a = context == null ? void 0 : context.openMoodPicker) != null ? _a : Boolean(context == null ? void 0 : context.onExit),
+      onRetry: context == null ? void 0 : context.onRetry,
+      onExit: context == null ? void 0 : context.onExit
+    }
   );
 }
 function dispose() {

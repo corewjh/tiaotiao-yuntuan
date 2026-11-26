@@ -71,7 +71,7 @@ export function createEndlessWorld(seed: number, character: CharacterId = CHARAC
 }
 
 export function isWorldFrozen(world: Readonly<World>) {
-  return world.paused || (world.endless?.perks?.offers.length ?? 0) > 0;
+  return world.paused || (world.endless?.perks?.offers.length ?? 0) > 0 || Boolean(world.sideMod?.isFrozen?.());
 }
 
 function rescueFromFall(world: World) {

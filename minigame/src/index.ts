@@ -358,11 +358,13 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     sideModule.attach?.(world, selected, {
       isMusicEnabled: () => true, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild,
       hasCustomBgm: () => audio.hasCustomBgm, onSaveCustomBgm: record => audio.saveCustomBgm(record),
+      onRetry: () => { world?.sideMod?.onAudioStop?.(); void startSideLevel(id, chapter); },
+      onExit: () => { world?.sideMod?.onAudioStop?.(); world = null; sideLevel = null; scene = "select"; sideMenu = chapter; },
     });
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
-    if (visible) audio.play("jump");
+    if (visible && !world.sideMod?.isFrozen?.()) audio.play("jump");
   } catch (error) {
     if (token !== loadToken) return;
     console.warn("外传加载失败", error);
@@ -910,6 +912,10 @@ platform.onTouchStart(({ changedTouches }) => {
       audio.play("ui_tap");
       return;
     }
+    if (active === "playing" && world?.sideMod?.isFrozen?.()) {
+      if (world.sideMod.touchPlay?.(x / screen.scale, y / screen.scale)) audio.play("ui_tap");
+      return;
+    }
     const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
       retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless,
       soundPanel ? { showCloudSong: devBuild, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
@@ -1028,7 +1034,7 @@ function render(alpha: number) {
     context.scale(scale, scale);
     victoryPlayer = drawWorld(context, art, stage, victory ? 1 : stageAlpha, !!victory, screen.hudRightY,
       { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom, hint: sideHint() });
-    if (overlays.pauseBubble) drawBubble(context, art, pause, "ui_icon_pause");
+    if (overlays.pauseBubble && !stage.sideMod?.hidePause?.()) drawBubble(context, art, pause, "ui_icon_pause");
     context.restore();
     if (overlays.joystick && controls.scheme === "wheel") {
       drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);

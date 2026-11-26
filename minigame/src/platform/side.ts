@@ -28,6 +28,9 @@ export interface SideAttachContext {
   readonly showDevTools?: boolean;
   readonly hasCustomBgm?: () => boolean;
   readonly onSaveCustomBgm?: (record: Omit<CustomBgmRecord, "enabled">) => void;
+  readonly onRetry?: () => void;
+  readonly onExit?: () => void;
+  readonly openMoodPicker?: boolean;
 }
 
 /** The shape every side gameplay module exports, bundled or shipped as `<root>/<script>`. */

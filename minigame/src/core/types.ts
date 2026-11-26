@@ -120,6 +120,10 @@ export interface WorldMod {
   readonly noTimer?: boolean;
   /** M3.6 optional flag: skip star wallet, daily cap, crowns, and progress recording on clear. */
   readonly noEconomy?: boolean;
+  /** M3.6 optional hook: freeze world physics while an in-stage modal/transition (e.g. mood cards) is open. */
+  isFrozen?(): boolean;
+  /** M3.6 optional hook: hide the pause bubble while a modal or transition is active. */
+  hidePause?(): boolean;
   onReset?(world: World): void;
   // Presentation hooks, called by render/renderer.ts in this order (M3.3b: lets side packages own their drawing).
   /** Side-stage sky overlay drawn after the background; return true when it replaced the default tint. */

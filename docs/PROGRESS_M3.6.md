@@ -38,3 +38,19 @@
 - **测试**：按授权改写 `tests/side4MusicBox.test.ts` 中的旧单路线关卡断言为块 58 完整校验（三关零星零怪、2–3 朵/排、同排异色、相邻排不同色集、≤8 px 错落、五色均衡 ±20%、四角色逐朵可达、运行时读取生成器 `cloudDegrees`）。
 - **验证**：`npm run build`、`npm run typecheck`、`npm test`（`617/617`）、`npm run size` 全过。
   - 主包：`2,668,243 B`（`minigame/game.js = 658,530 B`，本块新增 **`+0 B`**，累计 **`+428 B / 5,120 B`**）；`subpkg_side4 = 261,087 B`。
+
+## 块 59：心情卡（开局选调，已完成）
+- **三张心情卡与档案解耦（全在 `src/music/profiles.ts` + `src/side4/moodPicker.ts`）**：
+  - `MOOD_MUSIC_PROFILE` 定义三种心情（均标 `TODO(verify)`）：
+    - `morning`（清晨）：C 大调五声，`116 BPM`，`C–Am–F–G`，前奏 `C5–E5–G5–A5`，收尾 `C4–E4–G4–C5`，主色 `#4daef2`，短描述「明亮轻快 · 阳光穿过薄云」。
+    - `rainy`（雨天）：A 小调五声，`104 BPM`，`Am–F–C–G`，前奏 `A4–C5–E5–G5`，收尾 `A4–C5–E5–A5`，主色 `#5c7bc9`，短描述「温柔微凉 · 细雨轻敲云层」。
+    - `starry`（星空）：G 大调五声，`126 BPM`，`G–Em–C–D`，前奏 `G4–B4–D5–E5`，收尾 `G4–B4–D5–G5`，主色 `#8b66d9`，短描述「清澈灵动 · 星光在云端闪烁」。
+  - 关卡只决定高度与云种类；调、速度、和声、颜色级数映射、首调唱名、垫底、层根音、前奏与收尾全部由所选心情决定。
+  - 进入云之歌任意一关前弹出三张心情卡（面板 `64, 146, 640×732`，三卡 `552×140` 间距 `20` 零重叠 + 底部「返回」按钮，`TODO(verify)`）；世界保持冻结（`WorldMod.isFrozen`）且隐藏暂停气泡（`WorldMod.hidePause`），选卡后立即生效并开局。
+  - **零新增存档键**：上次选择写入已有键 `sideProgress.v1` 的 `side4Mood` 字段（保留 1–3 章全部字段，首次进入默认高亮「清晨」，存储不可用时退回会话内存）。
+- **`customBgm` 扩展心情 id 与旧档兼容**：
+  - `CustomBgmRecord` 与 `SerializedCustomBgm` 增加可选 `moodId` 字段；`CustomBgmController` 与 `deserializeCustomBgmNotes` 优先按 `moodId` 重建曲目。
+  - 旧档仅有 `levelId` 无 `moodId` 时，经 `moodIdForLegacyLevel()` 兼容映射：`401 → morning`、`402 → starry`、`403 → rainy`，不报错、不清档。
+- **测试**：在 `tests/side4MusicBox.test.ts` 新增块 59 完整测试（三心情档案与卡片零重叠、首进默认「清晨」冻结世界、选卡解耦 `levelId` 生效、写入已有 `sideProgress.v1` 不增新键、`customBgm` 按 `moodId` 重建及旧档 `401/402/403` 兼容映射）。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test`（`618/618`）、`npm run size` 全过。
+  - 主包：`2,669,511 B`（`minigame/game.js = 659,798 B`，本块新增 **`+1,268 B`**，累计 **`+1,696 B / 5,120 B`**）；`subpkg_side4 = 271,080 B`。

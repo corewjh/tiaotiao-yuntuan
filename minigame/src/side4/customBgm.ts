@@ -5,7 +5,7 @@
 // All numeric constants are design proposals: TODO(verify).
 import type { CustomBgmRecord } from "../platform/audio.ts";
 import {
-  buildMusicBoxSong, deserializeCustomBgmNotes, getLevelMusicProfile, MUSIC_BOX_DELAY_FEEDBACK,
+  buildMusicBoxSong, deserializeCustomBgmNotes, getMoodMusicProfile, MUSIC_BOX_DELAY_FEEDBACK,
   MUSIC_BOX_DELAY_SEC, MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_EIGHTH_SEC, MUSIC_BOX_SONG_SLOTS_PER_BAR,
   ReplayScheduler,
 } from "../music/index.ts";
@@ -53,7 +53,7 @@ function makeRecordKey(record: CustomBgmRecord | null): string | null {
   if (!record || !Array.isArray(record.notes) || record.notes.length === 0) return null;
   const first = record.notes[0];
   const last = record.notes[record.notes.length - 1];
-  return `${record.savedAt}:${record.levelId}:${record.notes.length}:${first?.[0] ?? 0}:${first?.[3] ?? 1}:${last?.[0] ?? 0}:${last?.[3] ?? 1}`;
+  return `${record.savedAt}:${record.levelId}:${record.moodId ?? ""}:${record.notes.length}:${first?.[0] ?? 0}:${first?.[3] ?? 1}:${last?.[0] ?? 0}:${last?.[3] ?? 1}`;
 }
 
 export class CustomBgmController {
@@ -107,8 +107,9 @@ export class CustomBgmController {
     this.waitingPreload = false;
     this.fallbackRecorded = false;
     this.loopCount = 0;
-    const profile = getLevelMusicProfile(record.levelId);
-    const notes = deserializeCustomBgmNotes(record.notes, record.levelId);
+    // M3.6 Chunk 59: reconstruct saved melody by moodId (with legacy levelId fallback 401->morning, 402->starry, 403->rainy).
+    const profile = getMoodMusicProfile(record.moodId, record.levelId);
+    const notes = deserializeCustomBgmNotes(record.notes, record.levelId, record.moodId);
     if (notes.length === 0) {
       this.song = null;
       this.profileDelaySec = MUSIC_BOX_DELAY_SEC;

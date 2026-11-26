@@ -23,6 +23,7 @@ export type CustomBgmNoteTuple =
 export interface CustomBgmRecord {
   readonly enabled: boolean;
   readonly levelId: number;
+  readonly moodId?: string;
   readonly savedAt: number;
   readonly notes: readonly CustomBgmNoteTuple[];
 }
@@ -45,6 +46,7 @@ function readCustomBgm(): CustomBgmRecord | null {
     return {
       enabled: raw.enabled !== false,
       levelId: typeof raw.levelId === "number" ? raw.levelId : 403,
+      ...(typeof raw.moodId === "string" ? { moodId: raw.moodId } : {}),
       savedAt: typeof raw.savedAt === "number" ? raw.savedAt : 0,
       notes: raw.notes,
     };

@@ -2847,8 +2847,8 @@
     return world2;
   }
   function isWorldFrozen(world2) {
-    var _a6, _b6, _c;
-    return world2.paused || ((_c = (_b6 = (_a6 = world2.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.offers.length) != null ? _c : 0) > 0;
+    var _a6, _b6, _c, _d, _e;
+    return world2.paused || ((_c = (_b6 = (_a6 = world2.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.offers.length) != null ? _c : 0) > 0 || Boolean((_e = (_d = world2.sideMod) == null ? void 0 : _d.isFrozen) == null ? void 0 : _e.call(_d));
   }
   function rescueFromFall(world2) {
     var _a6;
@@ -3480,6 +3480,7 @@
       return {
         enabled: raw.enabled !== false,
         levelId: typeof raw.levelId === "number" ? raw.levelId : 403,
+        ...typeof raw.moodId === "string" ? { moodId: raw.moodId } : {},
         savedAt: typeof raw.savedAt === "number" ? raw.savedAt : 0,
         notes: raw.notes
       };
@@ -10749,7 +10750,7 @@
     return selection.unlockAll || canEnterSide(chapter, progress, sideUnlocked[chapter]);
   }
   async function startSideLevel(id, chapter) {
-    var _a6, _b6, _c, _d, _e;
+    var _a6, _b6, _c, _d, _e, _f, _g;
     if (sideChapter(chapter).devOnly && !devBuild) return;
     if (!sideAccess(chapter) || !sideStageOpen(chapter, id)) return;
     const token = ++loadToken;
@@ -10779,12 +10780,25 @@
         isSfxEnabled: () => audio.sfxEnabled,
         showDevTools: devBuild,
         hasCustomBgm: () => audio.hasCustomBgm,
-        onSaveCustomBgm: (record) => audio.saveCustomBgm(record)
+        onSaveCustomBgm: (record) => audio.saveCustomBgm(record),
+        onRetry: () => {
+          var _a7, _b7;
+          (_b7 = (_a7 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a7.onAudioStop) == null ? void 0 : _b7.call(_a7);
+          void startSideLevel(id, chapter);
+        },
+        onExit: () => {
+          var _a7, _b7;
+          (_b7 = (_a7 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a7.onAudioStop) == null ? void 0 : _b7.call(_a7);
+          world = null;
+          sideLevel = null;
+          scene = "select";
+          sideMenu = chapter;
+        }
       });
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;
-      if (visible) audio.play("jump");
+      if (visible && !((_g = (_f = world.sideMod) == null ? void 0 : _f.isFrozen) == null ? void 0 : _g.call(_f))) audio.play("jump");
     } catch (error) {
       if (token !== loadToken) return;
       console.warn("\u5916\u4F20\u52A0\u8F7D\u5931\u8D25", error);
@@ -11270,7 +11284,7 @@
     }
   }
   platform.onTouchStart(({ changedTouches }) => {
-    var _a6, _b6, _c, _d, _e;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     const pressedAt = Date.now();
     const active = activeScene();
     if (resultTapBlocked(active, sceneAge)) return;
@@ -11349,6 +11363,10 @@
       }
       if (active === "clear" && ((_e = (_d = world == null ? void 0 : world.sideMod) == null ? void 0 : _d.touchClear) == null ? void 0 : _e.call(_d, x / screen.scale, y / screen.scale))) {
         audio.play("ui_tap");
+        return;
+      }
+      if (active === "playing" && ((_g = (_f = world == null ? void 0 : world.sideMod) == null ? void 0 : _f.isFrozen) == null ? void 0 : _g.call(_f))) {
+        if ((_i = (_h = world.sideMod).touchPlay) == null ? void 0 : _i.call(_h, x / screen.scale, y / screen.scale)) audio.play("ui_tap");
         return;
       }
       const action = actionAt(
@@ -11445,7 +11463,7 @@
     context.restore();
   }
   function render(alpha) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const active = activeScene();
@@ -11493,7 +11511,7 @@
         screen.hudRightY,
         { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom, hint: sideHint() }
       );
-      if (overlays.pauseBubble) drawBubble(context, art, pause, "ui_icon_pause");
+      if (overlays.pauseBubble && !((_f = (_e = stage.sideMod) == null ? void 0 : _e.hidePause) == null ? void 0 : _f.call(_e))) drawBubble(context, art, pause, "ui_icon_pause");
       context.restore();
       if (overlays.joystick && controls.scheme === "wheel") {
         drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
@@ -11563,7 +11581,7 @@
       const open = characterIntro.open;
       if (sideMenu) {
         drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu, devBuild);
-        if (sideMenu === 4) (_f = (_e = getLoadedSide4()) == null ? void 0 : _e.drawToast) == null ? void 0 : _f.call(_e, context, art);
+        if (sideMenu === 4) (_h = (_g = getLoadedSide4()) == null ? void 0 : _g.drawToast) == null ? void 0 : _h.call(_g, context, art);
       } else if (sideHub) {
         drawSideHub(context, art, (chapter) => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }), devBuild);
       } else if (shopView) {
@@ -11578,8 +11596,8 @@
         starWallet.balance
       );
     } else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
-    else if (active === "perkChoice" && ((_g = world == null ? void 0 : world.endless) == null ? void 0 : _g.perks)) drawPerkChoice(context, art, world.endless.perks);
-    else if (active === "endlessResult" && ((_h = world == null ? void 0 : world.endless) == null ? void 0 : _h.result)) {
+    else if (active === "perkChoice" && ((_i = world == null ? void 0 : world.endless) == null ? void 0 : _i.perks)) drawPerkChoice(context, art, world.endless.perks);
+    else if (active === "endlessResult" && ((_j = world == null ? void 0 : world.endless) == null ? void 0 : _j.result)) {
       const pop = panelPop(entranceTime());
       if (!pop.done) {
         context.save();
@@ -11594,7 +11612,7 @@
         world.endless.result,
         newEndlessRecord,
         void 0,
-        (_i = world.endless.perks) == null ? void 0 : _i.build,
+        (_k = world.endless.perks) == null ? void 0 : _k.build,
         walletCapsule,
         world.character
       );
@@ -11616,7 +11634,7 @@
         world == null ? void 0 : world.character,
         { show: audio.hasCustomBgm && (sideLevel == null ? void 0 : sideLevel.chapter) !== 4, enabled: audio.bgmEnabled }
       );
-      if (active === "clear") (_k = (_j = world == null ? void 0 : world.sideMod) == null ? void 0 : _j.drawClear) == null ? void 0 : _k.call(_j, context, art);
+      if (active === "clear") (_m = (_l = world == null ? void 0 : world.sideMod) == null ? void 0 : _l.drawClear) == null ? void 0 : _m.call(_l, context, art);
     }
     if (endlessEntryOpen) {
       context.fillStyle = "rgba(23,28,68,0.38)";

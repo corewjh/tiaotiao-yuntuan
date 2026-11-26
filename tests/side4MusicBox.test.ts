@@ -2186,3 +2186,145 @@ test("M3.5e Chunk 56: uniform stage-BPM eighth-note rhythm from Bar 2 onward acr
     assert.equal(c5.playedCount, 6);
   }
 });
+
+test("M3.6 Chunk 59: mood card picker decouples key/tempo/chords from stage id, persists last mood in existing sideProgress.v1 key, and extends customBgm with legacy levelId mapping", async () => {
+  const { isWorldFrozen } = await import("../minigame/src/core/world.ts");
+  const {
+    CLOUD_SONG_MOOD_ORDER, CustomBgmController, deserializeCustomBgmNotes, getMoodMusicProfile,
+    loadLastCloudSongMood, MOOD_MUSIC_PROFILE, MOOD_PICKER_UI, moodCardRect, moodIdForLegacyLevel,
+    resetLastCloudSongMood, serializeCustomBgm,
+  } = await import("../minigame/src/side4/index.ts");
+  const { createAudio, CUSTOM_BGM_KEY } = await import("../minigame/src/platform/audio.ts");
+
+  // 1. Mood profiles match the 3 spec moods (morning=C 116, rainy=Am 104, starry=G 126) & legacy levelId mapping
+  assert.deepEqual([...CLOUD_SONG_MOOD_ORDER], ["morning", "rainy", "starry"]);
+  assert.equal(MOOD_MUSIC_PROFILE.morning.bpm, 116);
+  assert.deepEqual([...MOOD_MUSIC_PROFILE.morning.chords], ["C", "Am", "F", "G"]);
+  assert.equal(MOOD_MUSIC_PROFILE.rainy.bpm, 104);
+  assert.deepEqual([...MOOD_MUSIC_PROFILE.rainy.chords], ["Am", "F", "C", "G"]);
+  assert.equal(MOOD_MUSIC_PROFILE.starry.bpm, 126);
+  assert.deepEqual([...MOOD_MUSIC_PROFILE.starry.chords], ["G", "Em", "C", "D"]);
+
+  assert.equal(moodIdForLegacyLevel(401), "morning");
+  assert.equal(moodIdForLegacyLevel(402), "starry");
+  assert.equal(moodIdForLegacyLevel(403), "rainy");
+  assert.equal(getMoodMusicProfile(undefined, 401).moodId, "morning");
+  assert.equal(getMoodMusicProfile(undefined, 402).moodId, "starry");
+  assert.equal(getMoodMusicProfile(undefined, 403).moodId, "rainy");
+  assert.equal(getMoodMusicProfile("rainy", 401).moodId, "rainy");
+
+  // 2. Card geometry: 3 non-overlapping cards + back button inside panel
+  for (let i = 1; i < 3; i++) {
+    const prev = moodCardRect(i - 1);
+    const cur = moodCardRect(i);
+    assert.ok(prev.y + prev.h < cur.y, `mood cards ${i - 1} and ${i} must not overlap`);
+  }
+  assert.ok(moodCardRect(2).y + moodCardRect(2).h < MOOD_PICKER_UI.backBtn.y, "back button must not overlap card 2");
+
+  // 3. First entry highlights "morning", freezes world until picked, then decouples profile from levelId & saves in sideProgress.v1
+  const storage = new Map<string, unknown>([
+    ["sideProgress.v1", { 101: { cleared: true, bestCrowns: 2, bestScore: 5000 } }],
+  ]);
+  const prevWx = (globalThis as { wx?: Record<string, unknown> }).wx;
+  Object.assign(topWx, {
+    getStorageSync: (k: string) => storage.get(k),
+    setStorageSync: (k: string, v: unknown) => storage.set(k, structuredClone(v)),
+    createInnerAudioContext: () => ({ src: "", paused: true, volume: 1, play() {}, pause() {}, stop() {}, onEnded() {}, onError() {} }),
+  });
+  Object.defineProperty(globalThis, "wx", { configurable: true, value: topWx });
+
+  try {
+    resetLastCloudSongMood();
+    assert.equal(loadLastCloudSongMood(), "morning", "first visit defaults to morning");
+
+    const fake = createMusicBoxFakeHost();
+    const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+    await player.preload();
+
+    // Enter stage 401 with mood picker open -> frozen until a card is chosen
+    const w401 = createWorld(level401.rows);
+    const mod401 = createMusicBoxPlayMod(w401, level401, player, () => true, false, fake.host, { openMoodPicker: true });
+    w401.sideMod = mod401;
+    assert.equal(mod401.moodPicker.open, true);
+    assert.equal(mod401.moodPicker.highlighted, "morning");
+    assert.equal(isWorldFrozen(w401), true, "world must stay frozen while mood picker is open");
+    assert.equal(mod401.hidePause?.(), true, "pause button must be hidden while mood picker is open");
+
+    const pickerTexts: string[] = [];
+    mod401.drawHud!(canvasMock({ fillText: t => pickerTexts.push(String(t)) }), null, w401);
+    assert.ok(pickerTexts.includes("清晨"));
+    assert.ok(pickerTexts.includes("雨天"));
+    assert.ok(pickerTexts.includes("星空"));
+    assert.ok(pickerTexts.includes("返回"));
+
+    // Tap "雨天" (card index 1) on level 401 -> 401 now runs A minor 104 BPM (decoupled from levelId 401!)
+    const rainyCard = moodCardRect(1);
+    assert.equal(mod401.touchPlay!(rainyCard.x + 30, rainyCard.y + 30), true);
+    assert.equal(mod401.moodPicker.open, false);
+    assert.equal(isWorldFrozen(w401), false, "world unfreezes once mood is selected");
+    assert.equal(mod401.moodId, "rainy");
+    assert.equal(mod401.profile.bpm, 104);
+    assert.deepEqual([...mod401.profile.chords], ["Am", "F", "C", "G"]);
+
+    // Verify NO new storage keys added — saved in sideProgress.v1 preserving chapter 1 data
+    assert.deepEqual([...storage.keys()], ["sideProgress.v1"]);
+    const savedSideProg = storage.get("sideProgress.v1") as Record<string, unknown>;
+    assert.equal(savedSideProg.side4Mood, "rainy");
+    assert.deepEqual(savedSideProg[101], { cleared: true, bestCrowns: 2, bestScore: 5000 });
+
+    // Re-entering stage 403 highlights last chosen mood ("rainy"), and picking "星空" runs G major 126 BPM on 403
+    const w403 = createWorld(level403.rows);
+    const mod403 = createMusicBoxPlayMod(w403, level403, player, () => true, false, fake.host, { openMoodPicker: true });
+    assert.equal(mod403.moodPicker.highlighted, "rainy", "subsequent entry must highlight last chosen mood");
+    const starryCard = moodCardRect(2);
+    mod403.touchPlay!(starryCard.x + 30, starryCard.y + 30);
+    assert.equal(mod403.moodId, "starry");
+    assert.equal(mod403.profile.bpm, 126);
+    assert.deepEqual([...mod403.profile.chords], ["G", "Em", "C", "D"]);
+
+    // 4. customBgm records moodId (e.g. level 401 + mood "rainy") and rebuilds by moodId, NOT levelId
+    const audio = createAudio();
+    const meta401 = level401.side4 as MusicBoxLevelMeta;
+    mod401.onLand!(w401, w401.objects[meta401.climbRows![0][0]]);
+    mod401.onLand!(w401, w401.objects[meta401.climbRows![1][0]]);
+    const serialized = serializeCustomBgm(mod401.recordedNotes, 401, 1700000100000, undefined, mod401.moodId);
+    assert.equal(serialized.levelId, 401);
+    assert.equal(serialized.moodId, "rainy");
+    audio.saveCustomBgm(serialized);
+    const reloaded = createAudio().customBgm!;
+    assert.equal(reloaded.moodId, "rainy");
+
+    const bgmCtrl = new CustomBgmController(player);
+    bgmCtrl.sync({ active: true, record: reloaded });
+    assert.equal(bgmCtrl.builtSong!.bpm, 104, "customBgm with moodId='rainy' on levelId=401 must rebuild at rainy 104 BPM");
+    assert.deepEqual([...bgmCtrl.builtSong!.endingChord], [...MOOD_MUSIC_PROFILE.rainy.endingChord]);
+    bgmCtrl.stop();
+
+    // 5. Legacy customBgm save without moodId maps 401->morning, 402->starry, 403->rainy cleanly
+    for (const [legacyId, expectedMood] of [[401, "morning"], [402, "starry"], [403, "rainy"]] as const) {
+      const legacySave = {
+        enabled: true,
+        levelId: legacyId,
+        savedAt: 1700000000000 + legacyId,
+        notes: [[67, 0, 1], [69, 0, 0]] as const,
+      };
+      storage.set(CUSTOM_BGM_KEY, legacySave);
+      const readLegacy = createAudio().customBgm!;
+      assert.equal(readLegacy.moodId, undefined);
+      const expectedProf = MOOD_MUSIC_PROFILE[expectedMood];
+      const rebuiltNotes = deserializeCustomBgmNotes(readLegacy.notes, readLegacy.levelId, readLegacy.moodId);
+      assert.equal(rebuiltNotes.length, 2);
+      bgmCtrl.sync({ active: true, record: readLegacy });
+      assert.equal(bgmCtrl.builtSong!.bpm, expectedProf.bpm, `legacy levelId ${legacyId} must map to ${expectedMood}`);
+      assert.deepEqual([...bgmCtrl.builtSong!.endingChord], [...expectedProf.endingChord]);
+      bgmCtrl.stop();
+    }
+
+    player.dispose();
+  } finally {
+    resetLastCloudSongMood();
+    for (const k of Object.keys(topWx)) delete topWx[k];
+    if (prevWx === undefined) Reflect.deleteProperty(globalThis, "wx");
+    else Object.defineProperty(globalThis, "wx", { configurable: true, value: prevWx });
+  }
+});
