@@ -947,14 +947,32 @@ platform.onTouchStart(({ changedTouches }) => {
   }
 });
 platform.onTouchMove(({ changedTouches }) => {
-  if (activeScene() !== "playing") return;
+  const active = activeScene();
+  if (active === "clear" && world?.sideMod?.customClear) {
+    for (const point of changedTouches) {
+      world.sideMod.touchClearMove?.((point.clientX - screen.x) / screen.scale, (point.clientY - screen.y) / screen.scale);
+    }
+    return;
+  }
+  if (active !== "playing") return;
   for (const point of changedTouches) controls.move(point);
 });
 platform.onTouchEnd(({ changedTouches }) => {
+  if (activeScene() === "clear" && world?.sideMod?.customClear) {
+    for (const point of changedTouches) {
+      if (world.sideMod.touchClearEnd?.((point.clientX - screen.x) / screen.scale, (point.clientY - screen.y) / screen.scale)) {
+        audio.play("ui_tap");
+      }
+    }
+    return;
+  }
   const time = Date.now();
   for (const point of changedTouches) controls.end(point, time);
 });
 platform.onTouchCancel(({ changedTouches }) => {
+  if (activeScene() === "clear" && world?.sideMod?.customClear) {
+    world.sideMod.touchClearEnd?.(-1, -1);
+  }
   for (const point of changedTouches) controls.cancel(point.identifier);
 });
 

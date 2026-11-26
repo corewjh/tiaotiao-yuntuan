@@ -20,12 +20,19 @@ export type CustomBgmNoteTuple =
   | readonly [number, 0 | 1 | 2, 0 | 1]
   | readonly [number, 0 | 1 | 2, 0 | 1, 1 | 2 | 3 | 4];
 
+export interface CustomBgmCardMeta {
+  readonly moodId: string;
+  readonly count: number;
+}
+
 export interface CustomBgmRecord {
   readonly enabled: boolean;
   readonly levelId: number;
   readonly moodId?: string;
   readonly savedAt: number;
   readonly notes: readonly CustomBgmNoteTuple[];
+  /** M3.6b Chunk 62: optional phrase-card boundaries & per-card moods in card order. */
+  readonly cards?: readonly CustomBgmCardMeta[];
 }
 
 /** Scenes eligible to loop custom BGM: everything except loading/error and Cloud Song menu/stages. */
@@ -47,6 +54,7 @@ function readCustomBgm(): CustomBgmRecord | null {
       enabled: raw.enabled !== false,
       levelId: typeof raw.levelId === "number" ? raw.levelId : 403,
       ...(typeof raw.moodId === "string" ? { moodId: raw.moodId } : {}),
+      ...(Array.isArray(raw.cards) && raw.cards.length > 0 ? { cards: raw.cards } : {}),
       savedAt: typeof raw.savedAt === "number" ? raw.savedAt : 0,
       notes: raw.notes,
     };

@@ -94,22 +94,29 @@ test("M3.6 Chunk 58: 401/402/403 have 2-3 distinct-color clouds per row, generat
       assert.ok(allowedTypes.has(row[2]), `level ${lv.id} uses disallowed type ${row[2]}`);
     }
 
-    // Generator-written cloudDegrees & 2-3 clouds per climbing row with distinct same-row colors
+    // Generator-written cloudDegrees, solo phrase clouds (M3.6b Chunk 62), and 2-3 distinct-color choice clouds per row
     const climbRows: readonly (readonly number[])[] = meta.climbRows ?? [];
     const cloudDegrees: readonly number[] = meta.cloudDegrees ?? [];
+    const phraseRows = new Set<number>(meta.phraseCloudRows ?? []);
     assert.ok(climbRows.length >= 15, `level ${lv.id} must declare climbRows`);
     assert.equal(cloudDegrees.length, lv.rows.length, `level ${lv.id} cloudDegrees length must match rows`);
 
     const degCounts = [0, 0, 0, 0, 0];
     let prevSetKey = "";
+    let totalClimbClouds = 0;
     for (let r = 0; r < climbRows.length; r++) {
       const rowIndices = climbRows[r];
+      totalClimbClouds += rowIndices.length;
+      if (rowIndices.length === 1 && phraseRows.has(rowIndices[0])) {
+        assert.equal(cloudDegrees[rowIndices[0]], -1, `level ${lv.id} phrase row ${r} must have non-pitch degree -1`);
+        continue;
+      }
       assert.ok(rowIndices.length === 2 || rowIndices.length === 3, `level ${lv.id} row ${r} must have 2-3 clouds, got ${rowIndices.length}`);
       const rowDegs = rowIndices.map(idx => cloudDegrees[idx]);
       assert.ok(rowDegs.every(d => Number.isInteger(d) && d >= 0 && d <= 4), `level ${lv.id} row ${r} invalid degrees ${rowDegs}`);
       assert.equal(new Set(rowDegs).size, rowDegs.length, `level ${lv.id} row ${r} clouds must have distinct colors/degrees`);
       const setKey = [...rowDegs].sort((a, b) => a - b).join(",");
-      assert.notEqual(setKey, prevSetKey, `level ${lv.id} consecutive rows ${r - 1}/${r} must not repeat same color set`);
+      assert.notEqual(setKey, prevSetKey, `level ${lv.id} consecutive choice rows ${r - 1}/${r} must not repeat same color set`);
       prevSetKey = setKey;
 
       // Subtle stagger <= 1 world unit (<= 8 design px) and non-increasing y for higher degrees
@@ -125,9 +132,9 @@ test("M3.6 Chunk 58: 401/402/403 have 2-3 distinct-color clouds per row, generat
       for (const d of rowDegs) degCounts[d]++;
     }
 
-    // Five-color distribution roughly even (within ±20%)
-    const totalClimbClouds = degCounts.reduce((a, b) => a + b, 0);
-    const mean = totalClimbClouds / 5;
+    // Five-color distribution roughly even (within ±20%) across choice clouds
+    const totalChoiceClouds = degCounts.reduce((a, b) => a + b, 0);
+    const mean = totalChoiceClouds / 5;
     for (let d = 0; d < 5; d++) {
       const dev = Math.abs(degCounts[d] - mean) / mean;
       assert.ok(dev <= 0.2, `level ${lv.id} degree ${d} count ${degCounts[d]} deviates ${(dev * 100).toFixed(1)}% (> 20%) from mean ${mean}`);
@@ -145,7 +152,7 @@ test("M3.6 Chunk 58: 401/402/403 have 2-3 distinct-color clouds per row, generat
     assert.equal(audit.unreachable.length, 0);
   }
 
-  // Runtime uses generator-written cloudDegrees directly (not row-index hash)
+  // Runtime uses generator-written cloudDegrees directly (not row-index hash) for choice clouds
   const fakeHost: MusicHost = {
     createWebAudioContext: () => null,
     createInnerAudioContext: () => ({ src: "", volume: 1, play() {}, stop() {}, onEnded() {}, onError() {} }),
@@ -155,8 +162,10 @@ test("M3.6 Chunk 58: 401/402/403 have 2-3 distinct-color clouds per row, generat
   const w401 = createWorld(level401.rows);
   const mod401 = createMusicBoxPlayMod(w401, level401, runtimePlayer, () => true, false);
   const meta401 = level401.side4 as MusicBoxLevelMeta;
+  const phrase401 = new Set(meta401.phraseCloudRows ?? []);
   for (const row of meta401.climbRows!) {
     for (const idx of row) {
+      if (phrase401.has(idx)) continue;
       assert.equal(mod401.cloudDegrees.get(idx), meta401.cloudDegrees![idx], `runtime degree at row ${idx} must match generator metadata`);
     }
   }
@@ -2411,4 +2420,268 @@ test("M3.6 Chunk 60: summit musical staff-line transition stays within 2-4s, spe
   assert.equal(modSkip.getTransitionSnapshot().skipped, true);
 
   player.dispose();
+});
+
+test("M3.6b Chunk 62: phrase clouds (401:3, 402/403:4) sit at target heights & top-1, capture last <=8 notes without recording, support audition & drag reorder on clear panel, fallback to full recording when empty, and round-trip via customBgm <= 2 KB", async () => {
+  const {
+    buildSongFromPhraseCards, capturePhraseCard, CUSTOM_BGM_MAX_BYTES, CustomBgmController,
+    deserializeCustomBgmCards, MOOD_MUSIC_PROFILE, PHRASE_CARD_MAX_NOTES, phraseCardRect,
+    serializeCustomBgmFromCards,
+  } = await import("../minigame/src/side4/index.ts");
+  const { createAudio, CUSTOM_BGM_KEY } = await import("../minigame/src/platform/audio.ts");
+
+  // 1. Phrase cloud counts, solo-row placement, approximate height fractions, top-1 placement, and 4-char reachability
+  const expectedPhraseSpec: readonly { level: SideLevel; count: number; fracs: readonly number[] }[] = [
+    { level: level401, count: 3, fracs: [1 / 3, 2 / 3] },
+    { level: level402, count: 4, fracs: [1 / 4, 1 / 2, 3 / 4] },
+    { level: level403, count: 4, fracs: [1 / 4, 1 / 2, 3 / 4] },
+  ];
+  for (const spec of expectedPhraseSpec) {
+    const meta = spec.level.side4 as MusicBoxLevelMeta;
+    const pRows = meta.phraseCloudRows ?? [];
+    const climbRows = meta.climbRows ?? [];
+    assert.equal(pRows.length, spec.count, `level ${spec.level.id} must have ${spec.count} phrase clouds`);
+    const span = meta.startY! - meta.goalY!;
+    // Last phrase cloud must be the final climbing row immediately before the goal
+    const lastClimbRow = climbRows[climbRows.length - 1];
+    assert.deepEqual([...lastClimbRow], [pRows[pRows.length - 1]], `level ${spec.level.id} top phrase cloud must occupy the top-1 row`);
+    for (let i = 0; i < pRows.length; i++) {
+      const idx = pRows[i];
+      const owningRow = climbRows.find(r => r.includes(idx));
+      assert.ok(owningRow && owningRow.length === 1, `level ${spec.level.id} phrase cloud ${idx} must be a solo row`);
+      assert.equal(spec.level.rows[idx][2], OBJECT.platform, `level ${spec.level.id} phrase cloud must be a solid platform`);
+      if (i < spec.fracs.length) {
+        const frac = (meta.startY! - spec.level.rows[idx][1]) / span;
+        assert.ok(
+          Math.abs(frac - spec.fracs[i]) <= 0.12,
+          `level ${spec.level.id} phrase cloud ${i} at ${(frac * 100).toFixed(1)}% too far from ${(spec.fracs[i] * 100).toFixed(1)}%`,
+        );
+      }
+    }
+    for (const ch of [CHARACTER.white, CHARACTER.pink, CHARACTER.lazy, CHARACTER.egg] as const) {
+      assert.equal(verifyEveryCloudReachable(spec.level.rows, climbRows, ch).ok, true);
+    }
+  }
+
+  // 2. Pure capturePhraseCard edge cases: 0 -> null, <8 -> all, >8 -> last 8, preserves degree/octaveLayer/moodId
+  const fakeRecs = (n: number): MusicBoxRecordedNote[] => Array.from({ length: n }, (_, i) => ({
+    midi: MOOD_MUSIC_PROFILE.morning.layerMidis[i % 3][i % 5],
+    noteName: "C5",
+    octave: 5,
+    cloudKind: "normal",
+    landTimeSec: i * 0.3,
+    startTimeSec: i * 0.3,
+    delayMs: 0,
+    heightUnits: i * 20,
+    short: false,
+    onBeat: false,
+    degree: i % 5,
+    octaveLayer: (i % 3) as 0 | 1 | 2,
+    moodId: "morning",
+  }));
+  assert.equal(capturePhraseCard([], 0, 1, "morning"), null, "0 notes must capture nothing");
+  assert.equal(capturePhraseCard(fakeRecs(5), 5, 1, "morning"), null, "0 new notes since last capture must capture nothing");
+  const cardShort = capturePhraseCard(fakeRecs(5), 0, 1, "morning")!;
+  assert.equal(cardShort.notes.length, 5, "<8 notes captures all available");
+  const cardLong = capturePhraseCard(fakeRecs(12), 0, 2, "morning")!;
+  assert.equal(cardLong.notes.length, PHRASE_CARD_MAX_NOTES, ">8 notes captures only the last 8");
+  assert.deepEqual(cardLong.notes.map(n => n.degree), [4, 0, 1, 2, 3, 4, 0, 1]);
+  assert.deepEqual(cardLong.notes.map(n => n.octaveLayer), [1, 2, 0, 1, 2, 0, 1, 2]);
+  assert.ok(cardLong.notes.every(n => n.moodId === "morning"));
+
+  // 3. Card layout geometry: 3 and 4 cards sit cleanly above the 4 buttons inside box with zero overlap
+  const clearBtns = [
+    MUSIC_BOX_CLEAR_UI.playSongBtn, MUSIC_BOX_CLEAR_UI.setBgmBtn,
+    MUSIC_BOX_CLEAR_UI.retryBtn, MUSIC_BOX_CLEAR_UI.backBtn,
+  ];
+  for (const count of [3, 4]) {
+    const rects = Array.from({ length: count }, (_, i) => phraseCardRect(i, count));
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i];
+      assert.ok(r.x >= MUSIC_BOX_CLEAR_UI.box.x && r.x + r.w <= MUSIC_BOX_CLEAR_UI.box.x + MUSIC_BOX_CLEAR_UI.box.w);
+      assert.ok(r.y + r.h < MUSIC_BOX_CLEAR_UI.playSongBtn.y, "phrase cards must sit strictly above the 4 clear buttons");
+      for (let j = i + 1; j < rects.length; j++) {
+        assert.ok(r.x + r.w < rects[j].x, `phrase cards ${i} and ${j} must not overlap`);
+      }
+      for (const b of clearBtns) {
+        const overlaps = r.x < b.x + b.w && r.x + r.w > b.x && r.y < b.y + b.h && r.y + r.h > b.y;
+        assert.equal(overlaps, false);
+      }
+    }
+  }
+
+  // 4. End-to-end controller test on 401: landing on phrase clouds captures cards without recording notes,
+  //    audition plays card in its mood, drag reorders cards & changes song + customBgm order, and 0-card run falls back to full recording
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  const meta401 = level401.side4 as MusicBoxLevelMeta;
+  const pRows401 = meta401.phraseCloudRows!;
+  const choiceRowIndices = meta401.climbRows!.filter(r => r.length >= 2).map(r => r[0]);
+
+  const storage = new Map<string, unknown>();
+  const prevWx = (globalThis as { wx?: Record<string, unknown> }).wx;
+  Object.assign(topWx, {
+    getStorageSync: (k: string) => storage.get(k),
+    setStorageSync: (k: string, v: unknown) => storage.set(k, structuredClone(v)),
+    createInnerAudioContext: () => ({ src: "", paused: true, volume: 1, play() {}, pause() {}, stop() {}, onEnded() {}, onError() {} }),
+  });
+  Object.defineProperty(globalThis, "wx", { configurable: true, value: topWx });
+
+  try {
+    const audio = createAudio();
+    const w = createWorld(level401.rows);
+    const mod = createMusicBoxPlayMod(w, level401, player, () => true, false, fake.host, {
+      moodId: "starry",
+      hasCustomBgm: () => audio.hasCustomBgm,
+      onSaveCustomBgm: rec => audio.saveCustomBgm(rec),
+    });
+
+    // Landing on phrase cloud 0 BEFORE any notes -> captures nothing, records nothing
+    fake.voices.length = 0;
+    mod.onLand!(w, w.objects[pRows401[0]]);
+    assert.equal(mod.phraseCards.length, 0);
+    assert.equal(mod.recordedNotes.length, 0);
+
+    // Record 10 notes -> land on phrase cloud 0 -> captures LAST 8 notes (no extra note recorded; emits 1 chime)
+    for (let i = 0; i < 10; i++) {
+      fake.setTime(1 + i * 0.35);
+      mod.onLand!(w, w.objects[choiceRowIndices[i % 5]]);
+    }
+    assert.equal(mod.recordedNotes.length, 10);
+    const beforePhrase0 = mod.recordedNotes.length;
+    const expectedCard1Midis = mod.recordedNotes.slice(2, 10).map(n => n.midi);
+    fake.voices.length = 0;
+    fake.setTime(5.0);
+    mod.onLand!(w, w.objects[pRows401[0]]);
+    assert.equal(mod.recordedNotes.length, beforePhrase0, "phrase cloud landing must NOT record a note");
+    assert.equal(mod.phraseCards.length, 1);
+    assert.deepEqual(mod.phraseCards[0].notes.map(n => n.midi), expectedCard1Midis);
+    assert.equal(mod.phraseCards[0].moodId, "starry");
+    assert.ok(fake.voices.some(v => !v.loop && v.midi === MOOD_MUSIC_PROFILE.starry.endingChord[3]), "phrase capture must play chime using existing sample");
+
+    // Record 3 notes (< 8) -> land on phrase cloud 1 -> captures all 3 notes
+    for (let i = 0; i < 3; i++) {
+      fake.setTime(6 + i * 0.35);
+      mod.onLand!(w, w.objects[choiceRowIndices[5 + i]]);
+    }
+    const expectedCard2Midis = mod.recordedNotes.slice(10, 13).map(n => n.midi);
+    mod.onLand!(w, w.objects[pRows401[1]]);
+    assert.equal(mod.phraseCards.length, 2);
+    assert.deepEqual(mod.phraseCards[1].notes.map(n => n.midi), expectedCard2Midis);
+
+    // Record 4 notes -> land on phrase cloud 2 (top-1) -> captures all 4 notes (total 3 cards)
+    for (let i = 0; i < 4; i++) {
+      fake.setTime(8 + i * 0.35);
+      mod.onLand!(w, w.objects[choiceRowIndices[8 + i]]);
+    }
+    const expectedCard3Midis = mod.recordedNotes.slice(13, 17).map(n => n.midi);
+    mod.onLand!(w, w.objects[pRows401[2]]);
+    assert.equal(mod.phraseCards.length, 3);
+    assert.deepEqual(mod.phraseCards[2].notes.map(n => n.midi), expectedCard3Midis);
+
+    // Enter clear screen -> song is built from [Card1, Card2, Card3] (8 + 3 + 4 = 15 notes, NOT all 17 recorded notes)
+    mod.onClear!(w);
+    const initialSong = mod.getBuiltSong()!;
+    assert.equal(initialSong.melodyNoteCount, 15);
+    assert.deepEqual(
+      initialSong.pass1Notes.map(n => n.midi),
+      [...expectedCard1Midis, ...expectedCard2Midis, ...expectedCard3Midis],
+    );
+
+    // Draw clear panel shows the 3 phrase cards (乐句 1, 乐句 2, 乐句 3) plus the 4 buttons
+    const clearTexts: string[] = [];
+    mod.drawClear!(canvasMock({ fillText: t => clearTexts.push(String(t)) }), null);
+    assert.ok(clearTexts.includes("乐句 1"));
+    assert.ok(clearTexts.includes("乐句 2"));
+    assert.ok(clearTexts.includes("乐句 3"));
+    assert.ok(clearTexts.includes("播放成曲"));
+
+    // Tap card index 1 (Card 2) -> auditions ONLY Card 2's 3 notes at starry BPM (1-pass preview)
+    const rCard1 = phraseCardRect(1, 3);
+    assert.equal(mod.touchClear!(rCard1.x + rCard1.w / 2, rCard1.y + rCard1.h / 2), true);
+    assert.equal(mod.touchClearEnd!(rCard1.x + rCard1.w / 2, rCard1.y + rCard1.h / 2), true);
+    const preview = mod.getActiveDisplaySong()!;
+    assert.equal(preview.passCount, 1);
+    assert.equal(preview.bpm, MOOD_MUSIC_PROFILE.starry.bpm);
+    assert.deepEqual(preview.pass1Notes.map(n => n.midi), expectedCard2Midis);
+
+    // Horizontal drag Card 0 -> slot 2 (reorder [1, 2, 3] -> [2, 3, 1])
+    const r0 = phraseCardRect(0, 3);
+    const r2 = phraseCardRect(2, 3);
+    mod.touchClear!(r0.x + r0.w / 2, r0.y + r0.h / 2);
+    mod.touchClearMove!(r2.x + r2.w / 2, r2.y + r2.h / 2);
+    mod.touchClearEnd!(r2.x + r2.w / 2, r2.y + r2.h / 2);
+    assert.deepEqual(mod.phraseCards.map(c => c.id), [2, 3, 1]);
+
+    // Click 播放成曲 -> plays full song in new reordered card sequence [Card2, Card3, Card1]
+    mod.touchClear!(MUSIC_BOX_CLEAR_UI.playSongBtn.x + 20, MUSIC_BOX_CLEAR_UI.playSongBtn.y + 20);
+    const reorderedSong = mod.getBuiltSong()!;
+    assert.deepEqual(
+      reorderedSong.pass1Notes.map(n => n.midi),
+      [...expectedCard2Midis, ...expectedCard3Midis, ...expectedCard1Midis],
+    );
+
+    // Click 设为 BGM -> saves reordered cards in customBgm (<= 2 KB) and CustomBgmController rebuilds exact order
+    mod.touchClear!(MUSIC_BOX_CLEAR_UI.setBgmBtn.x + 20, MUSIC_BOX_CLEAR_UI.setBgmBtn.y + 20);
+    const savedRaw = storage.get(CUSTOM_BGM_KEY)!;
+    assert.ok(JSON.stringify(savedRaw).length <= CUSTOM_BGM_MAX_BYTES, "card-based customBgm must stay <= 2 KB");
+    const reloaded = createAudio().customBgm!;
+    assert.equal(reloaded.cards?.length, 3);
+    const restoredCards = deserializeCustomBgmCards(reloaded)!;
+    assert.equal(restoredCards.length, 3);
+    assert.deepEqual(
+      buildSongFromPhraseCards(restoredCards).pass1Notes.map(n => n.midi),
+      [...expectedCard2Midis, ...expectedCard3Midis, ...expectedCard1Midis],
+    );
+    const bgmCtrl = new CustomBgmController(player);
+    bgmCtrl.sync({ active: true, record: reloaded });
+    assert.deepEqual(
+      bgmCtrl.builtSong!.pass1Notes.map(n => n.midi),
+      [...expectedCard2Midis, ...expectedCard3Midis, ...expectedCard1Midis],
+    );
+    bgmCtrl.stop();
+
+    // Tight byte cap still enforces <= maxBytes for serializeCustomBgmFromCards
+    const tightCards = serializeCustomBgmFromCards(mod.phraseCards, 401, 1700000000000, 260);
+    assert.ok(JSON.stringify({ enabled: true, ...tightCards }).length <= 260);
+
+    // 5. Fallback when ZERO phrase cards were collected -> clear song uses full recordedNotes
+    const wFallback = createWorld(level401.rows);
+    const modFallback = createMusicBoxPlayMod(wFallback, level401, player, () => true, false, fake.host, { moodId: "morning" });
+    for (let i = 0; i < 6; i++) {
+      fake.setTime(20 + i * 0.3);
+      modFallback.onLand!(wFallback, wFallback.objects[choiceRowIndices[i]]);
+    }
+    assert.equal(modFallback.phraseCards.length, 0);
+    modFallback.onClear!(wFallback);
+    assert.deepEqual(
+      modFallback.getBuiltSong()!.pass1Notes.map(n => n.midi),
+      modFallback.recordedNotes.map(n => n.midi),
+      "zero phrase cards must fall back to full recordedNotes",
+    );
+
+    // 6. Phrase cloud drawing is distinct and never uses strokeRect or setLineDash
+    let strokeRects = 0;
+    let dashes = 0;
+    const drawnSprites: unknown[] = [];
+    const drewPhrase = mod.drawCloud!(
+      canvasMock({ strokeRect() { strokeRects++; }, setLineDash() { dashes++; } }),
+      { sprite: (_c: unknown, _k: string, _x: number, _y: number, _w: unknown, _h: unknown, eff: unknown) => drawnSprites.push(eff) },
+      w.objects[pRows401[0]],
+      200,
+      200,
+    );
+    assert.equal(drewPhrase, true);
+    assert.equal(strokeRects, 0);
+    assert.equal(dashes, 0);
+    assert.equal(drawnSprites.length, 1);
+
+    player.dispose();
+  } finally {
+    for (const k of Object.keys(topWx)) delete topWx[k];
+    if (prevWx === undefined) Reflect.deleteProperty(globalThis, "wx");
+    else Object.defineProperty(globalThis, "wx", { configurable: true, value: prevWx });
+  }
 });

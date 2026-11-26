@@ -110,6 +110,12 @@ __export(index_exports, {
   NEUTRAL_CLOUD_COLOR: () => NEUTRAL_CLOUD_COLOR,
   OCTAVE_DOUBLE_DB: () => OCTAVE_DOUBLE_DB,
   PENTATONIC_PCS: () => PENTATONIC_PCS,
+  PHRASE_CAPTURE_CHIME_DB: () => PHRASE_CAPTURE_CHIME_DB,
+  PHRASE_CAPTURE_CHIME_DURATION_SEC: () => PHRASE_CAPTURE_CHIME_DURATION_SEC,
+  PHRASE_CAPTURE_CHIME_FADE_SEC: () => PHRASE_CAPTURE_CHIME_FADE_SEC,
+  PHRASE_CARD_DRAG_THRESHOLD_PX: () => PHRASE_CARD_DRAG_THRESHOLD_PX,
+  PHRASE_CARD_MAX_NOTES: () => PHRASE_CARD_MAX_NOTES,
+  PHRASE_PREVIEW_TAIL_SEC: () => PHRASE_PREVIEW_TAIL_SEC,
   ReplayScheduler: () => ReplayScheduler,
   SAMPLE_DIR: () => SAMPLE_DIR,
   SAMPLE_MAX_MIDI: () => SAMPLE_MAX_MIDI,
@@ -125,8 +131,11 @@ __export(index_exports, {
   attach: () => attach,
   bossClass: () => bossClass,
   buildMusicBoxSong: () => buildMusicBoxSong,
+  buildPhraseCardPreviewSong: () => buildPhraseCardPreviewSong,
   buildRecordedReplay: () => buildRecordedReplay,
+  buildSongFromPhraseCards: () => buildSongFromPhraseCards,
   cMajorSolfege: () => cMajorSolfege,
+  capturePhraseCard: () => capturePhraseCard,
   colorForMusicBoxRow: () => colorForMusicBoxRow,
   colorForSongNote: () => colorForSongNote,
   computeMusicBoxSnap: () => computeMusicBoxSnap,
@@ -138,6 +147,7 @@ __export(index_exports, {
   debugSwitchOptionRect: () => debugSwitchOptionRect,
   degreeForMidiInProfile: () => degreeForMidiInProfile,
   describeMusicBoxPitch: () => describeMusicBoxPitch,
+  deserializeCustomBgmCards: () => deserializeCustomBgmCards,
   deserializeCustomBgmNotes: () => deserializeCustomBgmNotes,
   dismissToast: () => dismissToast,
   dispose: () => dispose,
@@ -164,9 +174,11 @@ __export(index_exports, {
   nameToMidi: () => nameToMidi,
   onCustomBgmHide: () => onCustomBgmHide,
   onCustomBgmShow: () => onCustomBgmShow,
+  phraseCardRect: () => phraseCardRect,
   pitchBarHeightPx: () => pitchBarHeightPx,
   profileSolfegeForMidi: () => profileSolfegeForMidi,
   quantizeLandingDurations: () => quantizeLandingDurations,
+  reorderPhraseCards: () => reorderPhraseCards,
   replaceLandingJump: () => replaceLandingJump,
   resetCustomBgmFallbackCount: () => resetCustomBgmFallbackCount,
   resetLastCloudSongMood: () => resetLastCloudSongMood,
@@ -180,6 +192,7 @@ __export(index_exports, {
   resolveSpringArpeggio: () => resolveSpringArpeggio,
   saveLastCloudSongMood: () => saveLastCloudSongMood,
   serializeCustomBgm: () => serializeCustomBgm,
+  serializeCustomBgmFromCards: () => serializeCustomBgmFromCards,
   showToast: () => showToast,
   stepCustomBgm: () => stepCustomBgm,
   stepToast: () => stepToast,
@@ -1883,6 +1896,11 @@ var MUSIC_BOX_PAD_VOICING = {
   G: [43, 50]
   // G2, D3
 };
+var PHRASE_CARD_MAX_NOTES = 8;
+var PHRASE_CAPTURE_CHIME_DB = -2;
+var PHRASE_CAPTURE_CHIME_DURATION_SEC = 0.28;
+var PHRASE_CAPTURE_CHIME_FADE_SEC = 0.12;
+var PHRASE_PREVIEW_TAIL_SEC = 0.35;
 function buildMusicBoxSong(recorded, options = {}) {
   var _a, _b, _c;
   const profile = (_a = options.profile) != null ? _a : getMoodMusicProfile(options.moodId, options.levelId);
@@ -2104,6 +2122,512 @@ function encodeCloudKind(kind) {
 function decodeCloudKind(code) {
   return code === 1 ? "vanish" : code === 2 ? "spring" : "normal";
 }
+function inferOctaveLayerForMidi(midi, profile) {
+  for (let seg = 0; seg < 3; seg++) {
+    if (profile.layerMidis[seg].includes(midi)) return seg;
+  }
+  return midi < 72 ? 0 : midi < 84 ? 1 : 2;
+}
+function capturePhraseCard(recorded, fromIndex, cardId, activeMoodId) {
+  const start = Math.max(0, fromIndex);
+  if (start >= recorded.length) return null;
+  const fresh = recorded.slice(start);
+  const picked = fresh.length > PHRASE_CARD_MAX_NOTES ? fresh.slice(fresh.length - PHRASE_CARD_MAX_NOTES) : fresh;
+  const notes = picked.map((rec) => {
+    var _a, _b;
+    const noteMood = (_a = rec.moodId) != null ? _a : activeMoodId;
+    const noteProfile = MOOD_MUSIC_PROFILE[noteMood];
+    const degree = rec.degree !== void 0 ? (rec.degree % 5 + 5) % 5 : degreeForMidiInProfile(rec.midi, noteProfile);
+    const octaveLayer = (_b = rec.octaveLayer) != null ? _b : inferOctaveLayerForMidi(rec.midi, noteProfile);
+    return {
+      midi: rec.midi,
+      degree,
+      octaveLayer,
+      moodId: noteMood,
+      cloudKind: rec.cloudKind,
+      short: rec.short,
+      onBeat: Boolean(rec.onBeat),
+      noteName: rec.noteName,
+      octave: rec.octave
+    };
+  });
+  return { id: cardId, moodId: activeMoodId, notes };
+}
+function reorderPhraseCards(cards, fromIndex, toIndex) {
+  if (fromIndex === toIndex || fromIndex < 0 || fromIndex >= cards.length || toIndex < 0 || toIndex >= cards.length) {
+    return [...cards];
+  }
+  const next = [...cards];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+function resolveCardNoteMidi(note, cardProfile, octaveCap) {
+  if (note.moodId === cardProfile.moodId) return note.midi;
+  let midi = cardProfile.layerMidis[note.octaveLayer][(note.degree % 5 + 5) % 5];
+  const maxMidi = maxMidiForCap(octaveCap);
+  while (midi > maxMidi) midi -= 12;
+  while (midi < SAMPLE_MIN_MIDI) midi += 12;
+  return midi;
+}
+function buildPhraseCardPreviewSong(card, options = {}) {
+  var _a, _b;
+  const profile = MOOD_MUSIC_PROFILE[card.moodId];
+  const ivBassMode = (_a = options.ivBassMode) != null ? _a : "F";
+  const octaveCap = (_b = options.octaveCap) != null ? _b : "A6";
+  const eighthSec = profile.eighthSec;
+  const chordName = profile.chords[0];
+  const voicing = CHORD_VOICINGS[chordName];
+  const bassRoot = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : voicing.bassRoot;
+  const bassFifth = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : voicing.bassFifth;
+  const notes = [];
+  const bassEvents = [];
+  const padEvents = [];
+  const pass1Notes = [];
+  const n = card.notes.length;
+  const pass1DurationSec = n * eighthSec;
+  if (n > 0) {
+    bassEvents.push({
+      timeSec: 0,
+      midi: bassRoot,
+      db: ACCOMP_ROOT_DB,
+      role: "root",
+      chord: chordName,
+      pass: 1
+    });
+    if (n > 4) {
+      bassEvents.push({
+        timeSec: 4 * eighthSec,
+        midi: bassFifth,
+        db: ACCOMP_ARP_DB,
+        role: "fifth",
+        chord: chordName,
+        pass: 1
+      });
+    }
+    padEvents.push({
+      timeSec: 0,
+      durationSec: pass1DurationSec,
+      midis: voicing.padMidis,
+      db: MUSIC_BOX_SONG_PAD_DB,
+      chord: chordName,
+      pass: 1
+    });
+  }
+  for (let i = 0; i < n; i++) {
+    const item = card.notes[i];
+    const midi = resolveCardNoteMidi(item, profile, octaveCap);
+    const desc = describeMusicBoxPitch(midi);
+    const timeSec = i * eighthSec;
+    const isDownbeat = i === 0;
+    const db = isDownbeat ? ACCENT_DB : item.short ? MUSIC_BOX_SONG_VANISH_DB : 0;
+    const color = museColorForMidi(midi, profile).hex;
+    const harmony = isDownbeat ? { midi: resolveProfileHarmony(midi, profile, chordName, octaveCap), db: MUSIC_BOX_THIRD_DB } : null;
+    notes.push({
+      timeSec,
+      durationSec: eighthSec,
+      midi,
+      db,
+      reverb: true,
+      label: profileSolfegeForMidi(midi, profile),
+      color,
+      hit: true,
+      short: item.short,
+      shortDurationSec: item.short ? MUSIC_BOX_SONG_VANISH_DURATION_SEC : void 0,
+      fadeOutSec: item.short ? MUSIC_BOX_SONG_VANISH_FADE_SEC : void 0,
+      harmony,
+      pass: 1,
+      sourceIndex: i
+    });
+    pass1Notes.push({
+      index: i,
+      midi,
+      noteName: desc.noteName,
+      octave: desc.octave,
+      color,
+      cloudKind: item.cloudKind,
+      short: item.short,
+      onBeat: item.onBeat,
+      heightUnits: 0,
+      slotOffset: i,
+      durationSlots: 1,
+      durationSec: eighthSec,
+      timeSec,
+      pass2TimeSec: timeSec,
+      cardIndex: 0,
+      moodId: card.moodId
+    });
+  }
+  const totalSec = n > 0 ? pass1DurationSec + PHRASE_PREVIEW_TAIL_SEC : 0;
+  return {
+    notes,
+    bassEvents,
+    padEvents,
+    pass1Notes,
+    passCount: n > 0 ? 1 : 0,
+    introDurationSec: 0,
+    introNoteCount: 0,
+    totalMelodySlots: n,
+    pass1DurationSec,
+    passGapSec: 0,
+    pass2StartSec: totalSec,
+    ivBassMode,
+    masterDb: MUSIC_BOX_SONG_MASTER_DB,
+    totalSec,
+    fadeInSec: 0,
+    title: "\u4E50\u53E5\u8BD5\u542C",
+    subtitle: `${profile.moodName} \xB7 ${n} \u97F3`,
+    replayLabel: "\u8BD5\u542C",
+    bpm: profile.bpm,
+    eighthSec,
+    barChords: n > 0 ? [chordName] : [],
+    endingChord: profile.endingChord,
+    endingTimeSec: totalSec,
+    truncated: false,
+    sourceNoteCount: n,
+    melodyNoteCount: n
+  };
+}
+function buildSongFromPhraseCards(cards, options = {}) {
+  var _a, _b;
+  const nonEmpty = cards.filter((c) => c.notes.length > 0);
+  if (nonEmpty.length === 0) {
+    return buildMusicBoxSong([], options);
+  }
+  const ivBassMode = (_a = options.ivBassMode) != null ? _a : "F";
+  const octaveCap = (_b = options.octaveCap) != null ? _b : "A6";
+  const firstProfile = MOOD_MUSIC_PROFILE[nonEmpty[0].moodId];
+  const lastProfile = MOOD_MUSIC_PROFILE[nonEmpty[nonEmpty.length - 1].moodId];
+  const introDurationSec = MUSIC_BOX_SONG_SLOTS_PER_BAR * firstProfile.eighthSec;
+  const introNoteCount = firstProfile.introMotif.length;
+  const passGapSec = MUSIC_BOX_SONG_PASS_GAP_SLOTS * lastProfile.eighthSec;
+  const notes = [];
+  const bassEvents = [];
+  const padEvents = [];
+  const barChords = [];
+  const pass1Items = [];
+  const cardTimingDraft = nonEmpty.map((c, idx) => ({
+    cardIndex: idx,
+    cardId: c.id,
+    moodId: c.moodId,
+    pass1StartSec: 0,
+    pass1EndSec: 0,
+    pass2StartSec: 0,
+    pass2EndSec: 0
+  }));
+  const introChord = firstProfile.chords[0];
+  const introVoicing = CHORD_VOICINGS[introChord];
+  const introBassRoot = introChord === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : introVoicing.bassRoot;
+  const introBassFifth = introChord === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : introVoicing.bassFifth;
+  bassEvents.push(
+    { timeSec: 0, midi: introBassRoot, db: ACCOMP_ROOT_DB, role: "root", chord: introChord, pass: 1 },
+    { timeSec: 4 * firstProfile.eighthSec, midi: introBassFifth, db: ACCOMP_ARP_DB, role: "fifth", chord: introChord, pass: 1 }
+  );
+  padEvents.push({
+    timeSec: 0,
+    durationSec: introDurationSec,
+    midis: introVoicing.padMidis,
+    db: MUSIC_BOX_SONG_PAD_DB,
+    chord: introChord,
+    pass: 1
+  });
+  const introQuarterSec = 2 * firstProfile.eighthSec;
+  for (let k = 0; k < firstProfile.introMotif.length; k++) {
+    const introMidi = firstProfile.introMotif[k];
+    notes.push({
+      timeSec: k * introQuarterSec,
+      durationSec: introQuarterSec,
+      midi: introMidi,
+      db: k === 0 ? ACCENT_DB : 0,
+      reverb: true,
+      label: profileSolfegeForMidi(introMidi, firstProfile),
+      color: museColorForMidi(introMidi, firstProfile).hex,
+      hit: true,
+      harmony: null,
+      pass: 1
+    });
+  }
+  let cursorSec = introDurationSec;
+  let pass1DurationSec = 0;
+  let pass2StartSec = 0;
+  let transitionPadCount = 0;
+  for (let pass = 1; pass <= 2; pass++) {
+    const passNum = pass;
+    const passStart = cursorSec;
+    if (pass === 2) pass2StartSec = cursorSec;
+    let noteCursor = 0;
+    let moodBarIndex = 0;
+    let prevMoodId = null;
+    for (let c = 0; c < nonEmpty.length; c++) {
+      const card = nonEmpty[c];
+      const cardProfile = MOOD_MUSIC_PROFILE[card.moodId];
+      const eighthSec = cardProfile.eighthSec;
+      if (prevMoodId !== null && prevMoodId !== card.moodId) {
+        const transChord = cardProfile.chords[0];
+        const transVoicing = CHORD_VOICINGS[transChord];
+        const transDur = cardProfile.beatSec;
+        padEvents.push({
+          timeSec: cursorSec,
+          durationSec: transDur,
+          midis: transVoicing.padMidis,
+          db: MUSIC_BOX_SONG_PAD_DB,
+          chord: transChord,
+          pass: passNum
+        });
+        if (pass === 1) {
+          cardTimingDraft[c].transitionPadSec = cursorSec;
+          transitionPadCount++;
+        }
+        cursorSec += transDur;
+        moodBarIndex = 0;
+      } else if (prevMoodId === null) {
+        moodBarIndex = 0;
+      }
+      prevMoodId = card.moodId;
+      const cardStartSec = cursorSec;
+      const cardBars = Math.ceil(card.notes.length / MUSIC_BOX_SONG_SLOTS_PER_BAR);
+      const cardDurSec = card.notes.length * eighthSec;
+      for (let b = 0; b < cardBars; b++) {
+        const barStartIdx = b * MUSIC_BOX_SONG_SLOTS_PER_BAR;
+        const barTimeSec = cardStartSec + barStartIdx * eighthSec;
+        const chordName = cardProfile.chords[(moodBarIndex + b) % cardProfile.chords.length];
+        const voicing = CHORD_VOICINGS[chordName];
+        const bassRoot = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : voicing.bassRoot;
+        const bassFifth = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : voicing.bassFifth;
+        if (pass === 1) barChords.push(chordName);
+        bassEvents.push({
+          timeSec: barTimeSec,
+          midi: bassRoot,
+          db: ACCOMP_ROOT_DB,
+          role: "root",
+          chord: chordName,
+          pass: passNum
+        });
+        const remainingInCard = Math.max(eighthSec, cardStartSec + cardDurSec - barTimeSec);
+        padEvents.push({
+          timeSec: barTimeSec,
+          durationSec: Math.min(MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec, remainingInCard),
+          midis: voicing.padMidis,
+          db: MUSIC_BOX_SONG_PAD_DB,
+          chord: chordName,
+          pass: passNum
+        });
+        if (barStartIdx + 4 < card.notes.length) {
+          bassEvents.push({
+            timeSec: cardStartSec + (barStartIdx + 4) * eighthSec,
+            midi: bassFifth,
+            db: ACCOMP_ARP_DB,
+            role: "fifth",
+            chord: chordName,
+            pass: passNum
+          });
+        }
+      }
+      for (let j = 0; j < card.notes.length; j++) {
+        const item = card.notes[j];
+        const midi = resolveCardNoteMidi(item, cardProfile, octaveCap);
+        const desc = describeMusicBoxPitch(midi);
+        const localBar = Math.floor(j / MUSIC_BOX_SONG_SLOTS_PER_BAR);
+        const slotInBar = j % MUSIC_BOX_SONG_SLOTS_PER_BAR;
+        const chordName = cardProfile.chords[(moodBarIndex + localBar) % cardProfile.chords.length];
+        const timeSec = cardStartSec + j * eighthSec;
+        const color = museColorForMidi(midi, cardProfile).hex;
+        const isDownbeat = slotInBar === 0;
+        const db = isDownbeat ? ACCENT_DB : item.short ? MUSIC_BOX_SONG_VANISH_DB : 0;
+        const addThird = isDownbeat || pass === 2;
+        const thirdDb = (item.short && !isDownbeat ? MUSIC_BOX_SONG_VANISH_DB : 0) + MUSIC_BOX_THIRD_DB;
+        const harmony = addThird ? { midi: resolveProfileHarmony(midi, cardProfile, chordName, octaveCap), db: thirdDb } : null;
+        notes.push({
+          timeSec,
+          durationSec: eighthSec,
+          midi,
+          db,
+          reverb: true,
+          label: profileSolfegeForMidi(midi, cardProfile),
+          color,
+          hit: true,
+          short: item.short,
+          shortDurationSec: item.short ? MUSIC_BOX_SONG_VANISH_DURATION_SEC : void 0,
+          fadeOutSec: item.short ? MUSIC_BOX_SONG_VANISH_FADE_SEC : void 0,
+          harmony,
+          pass: passNum,
+          sourceIndex: noteCursor
+        });
+        if (pass === 1) {
+          pass1Items.push({
+            index: noteCursor,
+            midi,
+            noteName: desc.noteName,
+            octave: desc.octave,
+            color,
+            cloudKind: item.cloudKind,
+            short: item.short,
+            onBeat: item.onBeat,
+            slotOffset: noteCursor,
+            durationSec: eighthSec,
+            timeSec,
+            pass2TimeSec: timeSec,
+            cardIndex: c,
+            moodId: card.moodId
+          });
+        } else {
+          pass1Items[noteCursor].pass2TimeSec = timeSec;
+        }
+        noteCursor++;
+      }
+      moodBarIndex += cardBars;
+      cursorSec = cardStartSec + cardDurSec;
+      if (pass === 1) {
+        cardTimingDraft[c].pass1StartSec = cardStartSec;
+        cardTimingDraft[c].pass1EndSec = cursorSec;
+      } else {
+        cardTimingDraft[c].pass2StartSec = cardStartSec;
+        cardTimingDraft[c].pass2EndSec = cursorSec;
+      }
+    }
+    if (pass === 1) {
+      pass1DurationSec = cursorSec - passStart;
+      cursorSec += passGapSec;
+    }
+  }
+  const endingTimeSec = cursorSec;
+  for (let k = 0; k < lastProfile.endingChord.length; k++) {
+    const endMidi = lastProfile.endingChord[k];
+    const isTop = k === lastProfile.endingChord.length - 1;
+    notes.push({
+      timeSec: endingTimeSec + k * MUSIC_BOX_ENDING_ARP_STAGGER_SEC,
+      durationSec: MUSIC_BOX_ENDING_TAIL_SLOTS * lastProfile.eighthSec,
+      midi: endMidi,
+      db: isTop ? 0 : -3,
+      reverb: true,
+      label: profileSolfegeForMidi(endMidi, lastProfile),
+      color: museColorForMidi(endMidi, lastProfile).hex,
+      hit: true,
+      short: true,
+      shortDurationSec: MUSIC_BOX_ENDING_FADE_DURATION_SEC,
+      fadeOutSec: MUSIC_BOX_ENDING_FADE_TAIL_SEC,
+      sendToDelay: true
+    });
+  }
+  const totalSec = endingTimeSec + MUSIC_BOX_ENDING_TAIL_SLOTS * lastProfile.eighthSec;
+  const pass1Notes = pass1Items.map((item) => ({
+    index: item.index,
+    midi: item.midi,
+    noteName: item.noteName,
+    octave: item.octave,
+    color: item.color,
+    cloudKind: item.cloudKind,
+    short: item.short,
+    onBeat: item.onBeat,
+    heightUnits: 0,
+    slotOffset: item.slotOffset,
+    durationSlots: 1,
+    durationSec: item.durationSec,
+    timeSec: item.timeSec,
+    pass2TimeSec: item.pass2TimeSec,
+    cardIndex: item.cardIndex,
+    moodId: item.moodId
+  }));
+  return {
+    notes,
+    bassEvents,
+    padEvents,
+    pass1Notes,
+    passCount: 2,
+    introDurationSec,
+    introNoteCount,
+    totalMelodySlots: pass1Notes.length,
+    pass1DurationSec,
+    passGapSec,
+    pass2StartSec,
+    ivBassMode,
+    masterDb: MUSIC_BOX_SONG_MASTER_DB,
+    totalSec,
+    fadeInSec: 0,
+    title: "\u97F3\u4E50\u76D2\u6210\u66F2",
+    subtitle: `${nonEmpty.length} \u5F20\u4E50\u53E5\u5361 \xB7 ${pass1Notes.length} \u97F3`,
+    replayLabel: "\u91CD\u64AD\u8FD9\u9996",
+    bpm: firstProfile.bpm,
+    eighthSec: firstProfile.eighthSec,
+    barChords,
+    endingChord: lastProfile.endingChord,
+    endingTimeSec,
+    truncated: false,
+    sourceNoteCount: pass1Notes.length,
+    melodyNoteCount: pass1Notes.length,
+    cardTimings: cardTimingDraft,
+    transitionPadCount
+  };
+}
+function serializeCustomBgmFromCards(cards, levelId, savedAt = Date.now(), maxBytes = CUSTOM_BGM_MAX_BYTES) {
+  const nonEmpty = cards.filter((c) => c.notes.length > 0);
+  if (nonEmpty.length === 0) {
+    return { levelId, moodId: moodIdForLegacyLevel(levelId), savedAt, notes: [] };
+  }
+  const moodId = nonEmpty[0].moodId;
+  const tuples = [];
+  const cardMetas = [];
+  for (const card of nonEmpty) {
+    const startLen = tuples.length;
+    for (const note of card.notes) {
+      if (tuples.length >= MUSIC_BOX_SONG_MAX_NOTES) break;
+      tuples.push([
+        Math.round(note.midi),
+        encodeCloudKind(note.cloudKind),
+        note.onBeat ? 1 : 0,
+        1
+      ]);
+    }
+    const added = tuples.length - startLen;
+    if (added > 0) cardMetas.push({ moodId: card.moodId, count: added });
+  }
+  while (tuples.length > 1 && JSON.stringify({ enabled: true, levelId, moodId, savedAt, notes: tuples, cards: cardMetas }).length > maxBytes) {
+    tuples.pop();
+    const lastMeta = cardMetas[cardMetas.length - 1];
+    if (lastMeta) {
+      lastMeta.count--;
+      if (lastMeta.count <= 0) cardMetas.pop();
+    }
+  }
+  return { levelId, moodId, savedAt, notes: tuples, cards: cardMetas };
+}
+function deserializeCustomBgmCards(record) {
+  if (!Array.isArray(record.cards) || record.cards.length === 0) return null;
+  const fallbackMood = getMoodMusicProfile(record.moodId, record.levelId).moodId;
+  const out = [];
+  let cursor = 0;
+  for (let c = 0; c < record.cards.length; c++) {
+    const meta = record.cards[c];
+    if (!meta || typeof meta.count !== "number" || meta.count <= 0) continue;
+    const cardMood = isCloudSongMoodId(meta.moodId) ? meta.moodId : fallbackMood;
+    const cardProfile = MOOD_MUSIC_PROFILE[cardMood];
+    const cardNotes = [];
+    const end = Math.min(record.notes.length, cursor + Math.floor(meta.count));
+    for (; cursor < end; cursor++) {
+      const entry = record.notes[cursor];
+      if (!Array.isArray(entry) || typeof entry[0] !== "number" || !Number.isFinite(entry[0])) continue;
+      const midi = Math.round(entry[0]);
+      const cloudKind = decodeCloudKind(entry[1]);
+      const onBeat = entry[2] === 1;
+      const desc = describeMusicBoxPitch(midi);
+      cardNotes.push({
+        midi,
+        degree: degreeForMidiInProfile(midi, cardProfile),
+        octaveLayer: inferOctaveLayerForMidi(midi, cardProfile),
+        moodId: cardMood,
+        cloudKind,
+        short: cloudKind === "vanish",
+        onBeat,
+        noteName: desc.noteName,
+        octave: desc.octave
+      });
+    }
+    if (cardNotes.length > 0) {
+      out.push({ id: out.length + 1, moodId: cardMood, notes: cardNotes });
+    }
+  }
+  return out.length > 0 ? out : null;
+}
 function serializeCustomBgm(recorded, levelId, savedAt = Date.now(), maxBytes = CUSTOM_BGM_MAX_BYTES, moodId) {
   const resolvedMood = isCloudSongMoodId(moodId) ? moodId : moodIdForLegacyLevel(levelId);
   const slice = recorded.length > MUSIC_BOX_SONG_MAX_NOTES ? recorded.slice(recorded.length - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
@@ -2197,7 +2721,8 @@ function makeRecordKey(record) {
   if (!record || !Array.isArray(record.notes) || record.notes.length === 0) return null;
   const first = record.notes[0];
   const last = record.notes[record.notes.length - 1];
-  return `${record.savedAt}:${record.levelId}:${(_a = record.moodId) != null ? _a : ""}:${record.notes.length}:${(_b = first == null ? void 0 : first[0]) != null ? _b : 0}:${(_c = first == null ? void 0 : first[3]) != null ? _c : 1}:${(_d = last == null ? void 0 : last[0]) != null ? _d : 0}:${(_e = last == null ? void 0 : last[3]) != null ? _e : 1}`;
+  const cardsSig = Array.isArray(record.cards) ? record.cards.map((c) => `${c.moodId}:${c.count}`).join(",") : "";
+  return `${record.savedAt}:${record.levelId}:${(_a = record.moodId) != null ? _a : ""}:${cardsSig}:${record.notes.length}:${(_b = first == null ? void 0 : first[0]) != null ? _b : 0}:${(_c = first == null ? void 0 : first[3]) != null ? _c : 1}:${(_d = last == null ? void 0 : last[0]) != null ? _d : 0}:${(_e = last == null ? void 0 : last[3]) != null ? _e : 1}`;
 }
 var CustomBgmController = class {
   constructor(player) {
@@ -2242,6 +2767,18 @@ var CustomBgmController = class {
     this.waitingPreload = false;
     this.fallbackRecorded = false;
     this.loopCount = 0;
+    const cards = deserializeCustomBgmCards(record);
+    if (cards && cards.length > 0) {
+      this.song = buildSongFromPhraseCards(cards, { ivBassMode: "F", octaveCap: "A6" });
+      const firstProf = MOOD_MUSIC_PROFILE[cards[0].moodId];
+      const lastProf = MOOD_MUSIC_PROFILE[cards[cards.length - 1].moodId];
+      this.profileDelaySec = firstProf.delaySec;
+      const barSec2 = MUSIC_BOX_SONG_SLOTS_PER_BAR * lastProf.eighthSec;
+      this.loopTotalSec = this.song.totalSec + CUSTOM_BGM_LOOP_GAP_BARS * barSec2;
+      this.recordKey = key;
+      this.lastRecord = record;
+      return;
+    }
     const profile = getMoodMusicProfile(record.moodId, record.levelId);
     const notes = deserializeCustomBgmNotes(record.notes, record.levelId, record.moodId);
     if (notes.length === 0) {
@@ -2576,52 +3113,73 @@ var MoodPickerUi = class {
 
 // minigame/src/side4/musicBoxClearUi.ts
 var SET_BGM_NOTICE_MS = 2e3;
+var PHRASE_CARD_DRAG_THRESHOLD_PX = 14;
 var MUSIC_BOX_CLEAR_UI = {
-  box: { x: 61, y: 170, w: 646, h: 520 },
-  titleY: 222,
-  pitchStrip: { x: 82, y: 262, w: 604, h: 120 },
+  box: { x: 48, y: 112, w: 672, h: 708 },
+  titleY: 158,
+  pitchStrip: { x: 74, y: 192, w: 620, h: 112 },
   visibleBarsPerScreen: 9,
-  pitchBarAvailH: 84,
+  pitchBarAvailH: 76,
   pitchBarMinRatio: 0.25,
   // C4 = 25% of available height, TODO(verify)
-  pitchBarMinH: 21,
-  // 84 * 0.25
-  pitchBarMaxH: 84,
+  pitchBarMinH: 19,
+  // 76 * 0.25
+  pitchBarMaxH: 76,
   // A6 = 100% of available height, TODO(verify)
-  playBar: { x: 204, y: 404, w: 360, h: 9 },
-  progressRowY: 408,
-  playSongBtn: { x: 82, y: 446, w: 286, h: 80 },
-  setBgmBtn: { x: 400, y: 446, w: 286, h: 80 },
-  retryBtn: { x: 82, y: 548, w: 286, h: 80 },
-  backBtn: { x: 400, y: 548, w: 286, h: 80 },
-  confirmYesBtn: { x: 126, y: 488, w: 236, h: 80 },
-  confirmNoBtn: { x: 406, y: 488, w: 236, h: 80 }
+  playBar: { x: 204, y: 324, w: 360, h: 9 },
+  progressRowY: 328,
+  cardHintY: 364,
+  cardArea: { x: 74, y: 386, w: 620, h: 184 },
+  cardGap: 14,
+  cardMaxW: 180,
+  cardH: 168,
+  playSongBtn: { x: 74, y: 604, w: 296, h: 80 },
+  setBgmBtn: { x: 398, y: 604, w: 296, h: 80 },
+  retryBtn: { x: 74, y: 706, w: 296, h: 80 },
+  backBtn: { x: 398, y: 706, w: 296, h: 80 },
+  confirmYesBtn: { x: 120, y: 452, w: 244, h: 80 },
+  confirmNoBtn: { x: 404, y: 452, w: 244, h: 80 }
 };
 var REPLAY_INK = "#171c44";
 var INK_MUTED = "#4d5c88";
 var PINK_ACTIVE = "#FF4F9A";
+function phraseCardRect(index, count) {
+  const n = Math.max(1, count);
+  const { cardArea, cardGap, cardMaxW, cardH } = MUSIC_BOX_CLEAR_UI;
+  const cardW = Math.min(cardMaxW, Math.floor((cardArea.w - cardGap * (n - 1)) / n));
+  const totalW = n * cardW + (n - 1) * cardGap;
+  const startX = cardArea.x + Math.floor((cardArea.w - totalW) / 2);
+  const y = cardArea.y + Math.floor((cardArea.h - cardH) / 2);
+  return {
+    x: startX + index * (cardW + cardGap),
+    y,
+    w: cardW,
+    h: cardH
+  };
+}
 function pitchBarHeightPx(midi) {
   const span = Math.max(1, MUSE_MAX_MIDI_A6 - SAMPLE_MIN_MIDI);
   const clamped = Math.max(SAMPLE_MIN_MIDI, Math.min(MUSE_MAX_MIDI_A6, midi));
   const t = (clamped - SAMPLE_MIN_MIDI) / span;
   return MUSIC_BOX_CLEAR_UI.pitchBarMinH + t * (MUSIC_BOX_CLEAR_UI.pitchBarMaxH - MUSIC_BOX_CLEAR_UI.pitchBarMinH);
 }
-function resolvePassCursorPosition(song, pass, passElapsedSec) {
+function resolvePassCursorPosition(song, pass, elapsedSec) {
   const items = song.pass1Notes;
   const n = items.length;
   const totalSlots = Math.max(1, song.totalMelodySlots);
-  const clampedSec = Math.max(0, passElapsedSec);
+  const t = Math.max(0, elapsedSec);
   let activeIndex = n - 1;
   for (let i = 0; i < n; i++) {
-    const endSec = (items[i].slotOffset + items[i].durationSlots) * song.eighthSec;
-    if (clampedSec < endSec - 1e-9) {
+    const startSec2 = pass === 1 ? items[i].timeSec : items[i].pass2TimeSec;
+    const endSec = startSec2 + items[i].durationSec;
+    if (t < endSec - 1e-9) {
       activeIndex = i;
       break;
     }
   }
   const active = items[activeIndex];
-  const startSec = active.slotOffset * song.eighthSec;
-  const frac = Math.max(0, Math.min(1, (clampedSec - startSec) / Math.max(1e-6, active.durationSec)));
+  const startSec = pass === 1 ? active.timeSec : active.pass2TimeSec;
+  const frac = Math.max(0, Math.min(1, (t - startSec) / Math.max(1e-6, active.durationSec)));
   return {
     pass,
     activeIndex,
@@ -2641,19 +3199,20 @@ function resolveMusicBoxPlaybackCursor(song, elapsedSec, finished) {
   }
   const t = Math.max(0, elapsedSec);
   if (finished || t >= song.endingTimeSec - 1e-9) {
-    return { pass: 2, activeIndex: -1, playedCount: n, continuousIndex: n - 1, continuousSlot: endSlot, inIntro: false, inGap: false, inEnding: true };
+    const endPass = song.passCount >= 2 ? 2 : 1;
+    return { pass: endPass, activeIndex: -1, playedCount: n, continuousIndex: n - 1, continuousSlot: endSlot, inIntro: false, inGap: false, inEnding: true };
   }
   if (song.introDurationSec > 0 && t < song.introDurationSec - 1e-9) {
     return { pass: 1, activeIndex: 0, playedCount: 0, continuousIndex: 0, continuousSlot: 0, inIntro: true, inGap: false, inEnding: false };
   }
   const pass1End = song.introDurationSec + song.pass1DurationSec;
   if (t < pass1End - 1e-9) {
-    return resolvePassCursorPosition(song, 1, t - song.introDurationSec);
+    return resolvePassCursorPosition(song, 1, t);
   }
-  if (t < song.pass2StartSec - 1e-9) {
+  if (song.passCount < 2 || t < song.pass2StartSec - 1e-9) {
     return { pass: 1, activeIndex: -1, playedCount: n, continuousIndex: n - 1, continuousSlot: endSlot, inIntro: false, inGap: true, inEnding: false };
   }
-  return resolvePassCursorPosition(song, 2, t - song.pass2StartSec);
+  return resolvePassCursorPosition(song, 2, t);
 }
 function hitRect(x, y, r) {
   return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
@@ -2736,16 +3295,21 @@ var MusicBoxClearUi = class {
     this.bgmSaved = false;
     this.confirmingReplace = false;
     this.noticeMs = 0;
+    this.auditioningCardIndex = null;
+    this.drag = null;
   }
   reset() {
     this.bgmSaved = false;
     this.confirmingReplace = false;
     this.noticeMs = 0;
+    this.auditioningCardIndex = null;
+    this.drag = null;
   }
   step(elapsedMs) {
     if (this.noticeMs > 0) this.noticeMs = Math.max(0, this.noticeMs - Math.max(0, elapsedMs));
   }
   snapshot(song, scheduler) {
+    var _a;
     const cursor = song ? resolveMusicBoxPlaybackCursor(song, scheduler.elapsedSec, scheduler.finished) : { pass: 1, activeIndex: -1, playedCount: 0, continuousIndex: 0, continuousSlot: 0, inIntro: false, inGap: false, inEnding: false };
     return {
       playing: scheduler.playing,
@@ -2754,11 +3318,26 @@ var MusicBoxClearUi = class {
       bgmSaved: this.bgmSaved,
       confirmingReplace: this.confirmingReplace,
       noticeMs: this.noticeMs,
+      auditioningCardIndex: this.auditioningCardIndex,
+      draggingCardIndex: ((_a = this.drag) == null ? void 0 : _a.moved) ? this.drag.cardIndex : null,
       cursor,
       box: MUSIC_BOX_CLEAR_UI.box
     };
   }
-  touch(x, y, song, _scheduler, actions) {
+  resolveTargetSlot(x, count) {
+    let best = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < count; i++) {
+      const r = phraseCardRect(i, count);
+      const dist = Math.abs(x - (r.x + r.w / 2));
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    }
+    return best;
+  }
+  touch(x, y, song, _scheduler, actions, cards = []) {
     if (!song) return false;
     if (this.confirmingReplace) {
       if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.confirmYesBtn)) {
@@ -2776,10 +3355,13 @@ var MusicBoxClearUi = class {
       return true;
     }
     if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.playSongBtn)) {
+      this.drag = null;
+      this.auditioningCardIndex = null;
       actions.playSong();
       return true;
     }
     if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.setBgmBtn)) {
+      this.drag = null;
       if (!this.bgmSaved && song.melodyNoteCount > 0) {
         if (actions.hasCustomBgm()) {
           this.confirmingReplace = true;
@@ -2791,16 +3373,65 @@ var MusicBoxClearUi = class {
       return true;
     }
     if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.retryBtn)) {
+      this.drag = null;
       actions.retryStage();
       return true;
     }
     if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.backBtn)) {
+      this.drag = null;
       actions.goBack();
+      return true;
+    }
+    if (cards.length > 0) {
+      for (let i = 0; i < cards.length; i++) {
+        if (hitRect(x, y, phraseCardRect(i, cards.length))) {
+          this.drag = { cardIndex: i, startX: x, currentX: x, moved: false };
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  touchMove(x, _y, cards, actions) {
+    var _a;
+    if (!this.drag || cards.length === 0) return;
+    this.drag.currentX = x;
+    if (!this.drag.moved && Math.abs(x - this.drag.startX) >= PHRASE_CARD_DRAG_THRESHOLD_PX) {
+      this.drag.moved = true;
+    }
+    if (!this.drag.moved || cards.length < 2) return;
+    const target = this.resolveTargetSlot(x, cards.length);
+    if (target !== this.drag.cardIndex) {
+      const from = this.drag.cardIndex;
+      (_a = actions.reorderCard) == null ? void 0 : _a.call(actions, from, target);
+      if (this.auditioningCardIndex === from) this.auditioningCardIndex = target;
+      else if (this.auditioningCardIndex !== null) this.auditioningCardIndex = null;
+      const newRect = phraseCardRect(target, cards.length);
+      this.drag.cardIndex = target;
+      this.drag.startX = newRect.x + newRect.w / 2;
+      this.bgmSaved = false;
+    }
+  }
+  touchEnd(x, _y, cards, actions) {
+    var _a, _b;
+    if (!this.drag) return false;
+    const state = this.drag;
+    if (x >= 0 && cards.length > 0) {
+      this.touchMove(x, _y, cards, actions);
+    }
+    this.drag = null;
+    if (state.moved) {
+      (_a = actions.onCardsReordered) == null ? void 0 : _a.call(actions);
+      return true;
+    }
+    if (x >= 0 && state.cardIndex >= 0 && state.cardIndex < cards.length) {
+      this.auditioningCardIndex = state.cardIndex;
+      (_b = actions.auditionCard) == null ? void 0 : _b.call(actions, state.cardIndex);
       return true;
     }
     return false;
   }
-  draw(ctx, art, song, scheduler, musicEnabled, hasCustomBgm = false, header) {
+  draw(ctx, art, song, scheduler, musicEnabled, hasCustomBgm = false, header, cards = []) {
     var _a, _b, _c;
     const { box, titleY, playBar, progressRowY } = MUSIC_BOX_CLEAR_UI;
     const snap = this.snapshot(song, scheduler);
@@ -2827,7 +3458,7 @@ var MusicBoxClearUi = class {
     if (this.confirmingReplace) {
       ctx.fillStyle = REPLAY_INK;
       ctx.font = "bold 30px sans-serif";
-      ctx.fillText("\u66FF\u6362\u5F53\u524D BGM\uFF1F", box.x + box.w / 2, box.y + 210);
+      ctx.fillText("\u66FF\u6362\u5F53\u524D BGM\uFF1F", box.x + box.w / 2, box.y + 240);
       drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmYesBtn, "\u786E\u8BA4\u66FF\u6362", true);
       drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmNoBtn, "\u53D6\u6D88", false);
       ctx.restore();
@@ -2835,7 +3466,8 @@ var MusicBoxClearUi = class {
     }
     this.drawPitchStrip(ctx, song, snap.cursor);
     const playedCount = snap.cursor.playedCount;
-    const passLabel = this.noticeMs > 0 ? "\u5DF2\u8BBE\u4E3A\u6E38\u620F BGM" : !musicEnabled ? "\u97F3\u4E50\u5DF2\u5173" : snap.cursor.pass === 2 ? "\u7B2C 2/2 \u904D" : snap.cursor.inIntro ? "\u524D\u594F \xB7 \u7B2C 1/2 \u904D" : "\u7B2C 1/2 \u904D";
+    const auditioning = this.auditioningCardIndex !== null && cards[this.auditioningCardIndex];
+    const passLabel = this.noticeMs > 0 ? "\u5DF2\u8BBE\u4E3A\u6E38\u620F BGM" : !musicEnabled ? "\u97F3\u4E50\u5DF2\u5173" : auditioning ? `\u8BD5\u542C\u4E50\u53E5 #${auditioning.id}` : snap.cursor.pass === 2 ? "\u7B2C 2/2 \u904D" : snap.cursor.inIntro ? "\u524D\u594F \xB7 \u7B2C 1/2 \u904D" : "\u7B2C 1/2 \u904D";
     ctx.fillStyle = this.noticeMs > 0 ? "#239d78" : snap.cursor.pass === 2 ? PINK_ACTIVE : INK_MUTED;
     ctx.font = "bold 18px sans-serif";
     ctx.textAlign = "left";
@@ -2857,11 +3489,94 @@ var MusicBoxClearUi = class {
       ctx.fillStyle = snap.cursor.pass === 2 ? PINK_ACTIVE : moodColor;
       ctx.fill();
     }
+    this.drawPhraseCards(ctx, cards, snap.cursor, scheduler.playing);
     drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.playSongBtn, "\u64AD\u653E\u6210\u66F2", true, true, !musicEnabled || totalCount === 0);
     const bgmLabel = this.bgmSaved ? "\u5DF2\u8BBE\u4E3A BGM" : hasCustomBgm ? "\u66FF\u6362 BGM" : "\u8BBE\u4E3A BGM";
     drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.setBgmBtn, bgmLabel, false, false, this.bgmSaved || totalCount === 0);
     drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.retryBtn, "\u518D\u6765\u4E00\u6B21", false);
     drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.backBtn, "\u8FD4\u56DE", false);
+    ctx.restore();
+  }
+  drawPhraseCards(ctx, cards, cursor, playing) {
+    var _a;
+    const { box, cardHintY, cardArea } = MUSIC_BOX_CLEAR_UI;
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (cards.length === 0) {
+      ctx.fillStyle = INK_MUTED;
+      ctx.font = "bold 20px sans-serif";
+      ctx.fillText("\u672A\u6536\u96C6\u4E50\u53E5\u5361 \xB7 \u6309\u6574\u6BB5\u5F55\u97F3\u6210\u66F2", box.x + box.w / 2, cardArea.y + cardArea.h / 2);
+      ctx.restore();
+      return;
+    }
+    ctx.fillStyle = INK_MUTED;
+    ctx.font = "bold 18px sans-serif";
+    ctx.fillText("\u70B9\u5361\u7247\u8BD5\u542C \xB7 \u5DE6\u53F3\u62D6\u52A8\u6362\u987A\u5E8F", box.x + box.w / 2, cardHintY);
+    const draggedIdx = ((_a = this.drag) == null ? void 0 : _a.moved) ? this.drag.cardIndex : -1;
+    const drawSingleCard = (index, lifted) => {
+      const card = cards[index];
+      const profile = MOOD_MUSIC_PROFILE[card.moodId];
+      const baseRect = phraseCardRect(index, cards.length);
+      const dx = lifted && this.drag ? this.drag.currentX - this.drag.startX : 0;
+      const rect = {
+        x: Math.max(cardArea.x - 10, Math.min(cardArea.x + cardArea.w - baseRect.w + 10, baseRect.x + dx)),
+        y: baseRect.y - (lifted ? 8 : 0),
+        w: baseRect.w,
+        h: baseRect.h
+      };
+      const isAuditioning = this.auditioningCardIndex === index && playing;
+      const isHighlighted = lifted || isAuditioning;
+      ctx.save();
+      roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 16);
+      ctx.fillStyle = profile.moodBg;
+      ctx.fill();
+      ctx.strokeStyle = isHighlighted ? PINK_ACTIVE : profile.moodColor;
+      ctx.lineWidth = isHighlighted ? 4 : 2.5;
+      ctx.stroke();
+      ctx.fillStyle = REPLAY_INK;
+      ctx.font = "bold 20px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`\u4E50\u53E5 ${card.id}`, rect.x + rect.w / 2, rect.y + 24);
+      ctx.fillStyle = profile.moodColor;
+      ctx.font = "bold 16px sans-serif";
+      ctx.fillText(profile.moodName, rect.x + rect.w / 2, rect.y + 47);
+      const innerPad = 12;
+      const barsX = rect.x + innerPad;
+      const barsW = rect.w - innerPad * 2;
+      const barsBottom = rect.y + rect.h - 42;
+      const maxBarH = 54;
+      const noteCount = Math.max(1, card.notes.length);
+      const stepW = barsW / noteCount;
+      const barW = Math.max(5, Math.min(14, stepW - 3));
+      for (let k = 0; k < card.notes.length; k++) {
+        const note = card.notes[k];
+        const norm = Math.max(0.2, Math.min(1, (note.midi - SAMPLE_MIN_MIDI) / Math.max(1, MUSE_MAX_MIDI_A6 - SAMPLE_MIN_MIDI)));
+        const h = Math.round(maxBarH * norm);
+        const bx = barsX + k * stepW + (stepW - barW) / 2;
+        const by = barsBottom - h;
+        const noteActive = isAuditioning && cursor.activeIndex === k;
+        roundRectPath(ctx, bx, by, barW, h, 3);
+        ctx.fillStyle = noteActive ? PINK_ACTIVE : museColorForDegree(note.degree).hex;
+        ctx.fill();
+      }
+      ctx.fillStyle = isAuditioning ? PINK_ACTIVE : INK_MUTED;
+      ctx.font = "bold 15px sans-serif";
+      ctx.fillText(
+        isAuditioning ? "\u8BD5\u542C\u4E2D" : `${card.notes.length} \u97F3 \xB7 \u8BD5\u542C`,
+        rect.x + rect.w / 2,
+        rect.y + rect.h - 18
+      );
+      ctx.restore();
+    };
+    for (let i = 0; i < cards.length; i++) {
+      if (i === draggedIdx) continue;
+      drawSingleCard(i, false);
+    }
+    if (draggedIdx >= 0 && draggedIdx < cards.length) {
+      drawSingleCard(draggedIdx, true);
+    }
     ctx.restore();
   }
   drawPitchStrip(ctx, song, cursor) {
@@ -3582,7 +4297,7 @@ function resetMusicBoxSessionSettings() {
   Object.assign(sessionSettings, createDefaultMusicBoxSettings());
 }
 function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevTools = false, _host, bgmHooks) {
-  var _a, _b, _c, _d;
+  var _a, _b, _c, _d, _e;
   const openPicker = Boolean(bgmHooks == null ? void 0 : bgmHooks.openMoodPicker);
   let activeMoodId = (_a = bgmHooks == null ? void 0 : bgmHooks.moodId) != null ? _a : openPicker ? loadLastCloudSongMood() : moodIdForLegacyLevel(level.id);
   let activeProfile = getMoodMusicProfile(activeMoodId);
@@ -3602,6 +4317,10 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       cloudDegrees.set(rowIdx, deg);
     }
   }
+  const phraseCloudRows = new Set((_e = meta.phraseCloudRows) != null ? _e : []);
+  const collectedPhraseRows = /* @__PURE__ */ new Set();
+  let phraseCards = [];
+  let lastCaptureNoteIndex = 0;
   const objectToRowIndex = /* @__PURE__ */ new WeakMap();
   const syncObjectMap = (w) => {
     for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);
@@ -3636,6 +4355,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     return ok;
   };
   let builtSong = null;
+  let activePreviewSong = null;
   let snapAnchorSec = null;
   let lastCloudObj = null;
   let sameCloudStreak = 0;
@@ -3736,6 +4456,97 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     applyDelay();
     applyDrone();
   };
+  const rebuildFinalSong = () => {
+    const octaveCap = settings.pitchMode === "M" ? settings.octaveCap : "C6";
+    if (phraseCards.length > 0) {
+      return buildSongFromPhraseCards(phraseCards, {
+        ivBassMode: settings.ivBassMode,
+        octaveCap
+      });
+    }
+    return buildMusicBoxSong(recordedNotes, {
+      ivBassMode: settings.ivBassMode,
+      octaveCap,
+      profile: activeProfile
+    });
+  };
+  const startSongPlayback = (song, delaySec) => {
+    player.setDelayEffect({
+      enabled: true,
+      delaySec,
+      feedback: MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
+      wetDb: MUSIC_BOX_SONG_ENDING_DELAY_WET_DB
+    });
+    scheduler.start(song.notes, song.totalSec, {
+      fadeInSec: song.fadeInSec,
+      bassEvents: song.bassEvents,
+      padEvents: song.padEvents,
+      onDrop: (reason) => recordPlayDrop(songDrops, reason)
+    });
+  };
+  const auditionPhraseCard = (cardIndex) => {
+    const card = phraseCards[cardIndex];
+    if (!card || card.notes.length === 0) return false;
+    const octaveCap = settings.pitchMode === "M" ? settings.octaveCap : "C6";
+    const cardProfile = MOOD_MUSIC_PROFILE[card.moodId];
+    activePreviewSong = buildPhraseCardPreviewSong(card, {
+      ivBassMode: settings.ivBassMode,
+      octaveCap
+    });
+    clearUi.auditioningCardIndex = cardIndex;
+    startSongPlayback(activePreviewSong, cardProfile.delaySec);
+    return true;
+  };
+  const reorderPhraseCards2 = (fromIndex, toIndex) => {
+    phraseCards = reorderPhraseCards(phraseCards, fromIndex, toIndex);
+    activePreviewSong = null;
+    builtSong = rebuildFinalSong();
+  };
+  const makeClearUiActions = () => ({
+    playSong: () => {
+      activePreviewSong = null;
+      clearUi.auditioningCardIndex = null;
+      if (!builtSong) builtSong = rebuildFinalSong();
+      const leadMood = phraseCards.length > 0 ? phraseCards[0].moodId : activeMoodId;
+      startSongPlayback(builtSong, MOOD_MUSIC_PROFILE[leadMood].delaySec);
+    },
+    hasCustomBgm: () => {
+      var _a2;
+      return Boolean((_a2 = bgmHooks == null ? void 0 : bgmHooks.hasCustomBgm) == null ? void 0 : _a2.call(bgmHooks));
+    },
+    saveAsBgm: () => {
+      if (!(bgmHooks == null ? void 0 : bgmHooks.onSaveCustomBgm)) return false;
+      if (phraseCards.length > 0) {
+        bgmHooks.onSaveCustomBgm(serializeCustomBgmFromCards(phraseCards, level.id, Date.now(), CUSTOM_BGM_MAX_BYTES));
+        return true;
+      }
+      if (recordedNotes.length === 0) return false;
+      bgmHooks.onSaveCustomBgm(serializeCustomBgm(recordedNotes, level.id, Date.now(), CUSTOM_BGM_MAX_BYTES, activeMoodId));
+      return true;
+    },
+    retryStage: () => {
+      var _a2, _b2;
+      saveLastCloudSongMood(activeMoodId);
+      (_a2 = mod.onAudioStop) == null ? void 0 : _a2.call(mod);
+      (_b2 = bgmHooks == null ? void 0 : bgmHooks.onRetry) == null ? void 0 : _b2.call(bgmHooks);
+    },
+    goBack: () => {
+      var _a2, _b2;
+      (_a2 = mod.onAudioStop) == null ? void 0 : _a2.call(mod);
+      (_b2 = bgmHooks == null ? void 0 : bgmHooks.onExit) == null ? void 0 : _b2.call(bgmHooks);
+    },
+    auditionCard: (cardIndex) => {
+      auditionPhraseCard(cardIndex);
+    },
+    reorderCard: (fromIndex, toIndex) => {
+      reorderPhraseCards2(fromIndex, toIndex);
+    },
+    onCardsReordered: () => {
+      activePreviewSong = null;
+      clearUi.auditioningCardIndex = null;
+      builtSong = rebuildFinalSong();
+    }
+  });
   const mod = {
     levelId: level.id,
     get moodId() {
@@ -3758,6 +4569,10 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     clearUi,
     scheduler,
     cloudDegrees,
+    phraseCloudRows,
+    get phraseCards() {
+      return phraseCards;
+    },
     recordedNotes,
     recordedPath,
     recentNotes,
@@ -3768,8 +4583,11 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     getRespawnState: () => ({ pendingTicks: respawnTicks, respawnCount, historyLength: landedCloudHistory.length }),
     getTransitionSnapshot: () => transition.snapshot(),
     getBuiltSong: () => builtSong,
+    getActiveDisplaySong: () => activePreviewSong != null ? activePreviewSong : builtSong,
     getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount()),
-    getClearUiSnapshot: () => clearUi.snapshot(builtSong, scheduler),
+    getClearUiSnapshot: () => clearUi.snapshot(activePreviewSong != null ? activePreviewSong : builtSong, scheduler),
+    auditionPhraseCard,
+    reorderPhraseCards: reorderPhraseCards2,
     selectMood(moodId) {
       applySelectedMood(moodId);
     },
@@ -3803,6 +4621,29 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       var _a2;
       const profile = activeProfile;
       const rowIndex = (_a2 = objectToRowIndex.get(obj)) != null ? _a2 : 0;
+      if (phraseCloudRows.has(rowIndex)) {
+        stripCloudSfx(w.sounds);
+        if (landedCloudHistory[landedCloudHistory.length - 1] !== obj) {
+          landedCloudHistory.push(obj);
+        }
+        if (!collectedPhraseRows.has(rowIndex)) {
+          const captured = capturePhraseCard(recordedNotes, lastCaptureNoteIndex, phraseCards.length + 1, activeMoodId);
+          if (captured) {
+            phraseCards.push(captured);
+            lastCaptureNoteIndex = recordedNotes.length;
+            collectedPhraseRows.add(rowIndex);
+            playLiveNote({
+              midi: profile.endingChord[profile.endingChord.length - 1],
+              db: PHRASE_CAPTURE_CHIME_DB,
+              whenSec: player.mode === "webaudio" ? player.currentTime : void 0,
+              durationSec: PHRASE_CAPTURE_CHIME_DURATION_SEC,
+              fadeOutSec: PHRASE_CAPTURE_CHIME_FADE_SEC,
+              reverb: true
+            });
+          }
+        }
+        return;
+      }
       const cloudKind = obj.type === OBJECT.vanish ? "vanish" : obj.type === OBJECT.spring ? "spring" : "normal";
       if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
         if (!checkpointLengths.has(obj.param)) checkpointLengths.set(obj.param, recordedNotes.length);
@@ -3835,6 +4676,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       });
       const repeat = resolveMusicBoxRepeat(baseMidi, sameCloudStreak, cap, profile);
       const heightUnits = Math.max(0, Math.round(startY - obj.y));
+      const octaveLayer = resolveMusicBoxSegment(resolveMusicBoxProgress(obj.y, startY, goalY));
       const now = player.currentTime;
       const wasAnchored = snapAnchorSec !== null;
       if (snapAnchorSec === null) snapAnchorSec = now;
@@ -3900,7 +4742,10 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
             delayMs: Math.round((noteWhen - now) * 1e3 * 10) / 10,
             heightUnits,
             short: false,
-            onBeat: i === 0 ? onBeat : false
+            onBeat: i === 0 ? onBeat : false,
+            degree: degreeForMidiInProfile(midi, profile),
+            octaveLayer,
+            moodId: activeMoodId
           });
         }
         return;
@@ -3944,7 +4789,10 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
           delayMs: Math.round(snap.delaySec * 1e3 * 10) / 10,
           heightUnits,
           short: true,
-          onBeat
+          onBeat,
+          degree: degreeForMidiInProfile(repeat.midi, profile),
+          octaveLayer,
+          moodId: activeMoodId
         });
         return;
       }
@@ -3981,7 +4829,10 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         delayMs: Math.round(snap.delaySec * 1e3 * 10) / 10,
         heightUnits,
         short: false,
-        onBeat
+        onBeat,
+        degree: degreeForMidiInProfile(repeat.midi, profile),
+        octaveLayer,
+        moodId: activeMoodId
       });
     },
     onFallOut(w) {
@@ -4059,6 +4910,25 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       var _a2, _b2, _c2, _d2;
       const spriteArt = art;
       const rowIndex = (_a2 = objectToRowIndex.get(obj)) != null ? _a2 : 0;
+      if (phraseCloudRows.has(rowIndex)) {
+        const collected = collectedPhraseRows.has(rowIndex);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, collected ? 44 : 56, 0, Math.PI * 2);
+        ctx.fillStyle = collected ? "rgba(255, 224, 120, 0.18)" : "rgba(255, 214, 72, 0.34)";
+        ctx.fill();
+        ctx.restore();
+        const tint = collected ? [255, 240, 178] : [255, 218, 92];
+        spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, tint);
+        ctx.save();
+        ctx.fillStyle = collected ? "#8a7230" : "#5c3d00";
+        ctx.font = "bold 20px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(collected ? "\u2713" : "\u266A", x, y - 2);
+        ctx.restore();
+        return true;
+      }
       if (obj.type === OBJECT.vanish) {
         if (settings.pitchMode !== "M") return false;
         const deg = (_b2 = cloudDegrees.get(rowIndex)) != null ? _b2 : 0;
@@ -4161,6 +5031,10 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       sameCloudStreak = 0;
       highestLandedY = Infinity;
       builtSong = null;
+      activePreviewSong = null;
+      phraseCards = [];
+      collectedPhraseRows.clear();
+      lastCaptureNoteIndex = 0;
       clearUi.reset();
       scheduler.stop();
       const cpLen = w.checkpoint === MARKER.start ? void 0 : checkpointLengths.get(w.checkpoint);
@@ -4187,25 +5061,12 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       pauseBgm();
       player.setDronePad(false);
       player.setMasterDb(MUSIC_BOX_SONG_MASTER_DB);
-      player.setDelayEffect({
-        enabled: true,
-        delaySec: activeProfile.delaySec,
-        feedback: MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
-        wetDb: MUSIC_BOX_SONG_ENDING_DELAY_WET_DB
-      });
       clearUi.reset();
+      activePreviewSong = null;
       Object.assign(songDrops, createPlayDropCounts());
-      builtSong = buildMusicBoxSong(recordedNotes, {
-        ivBassMode: settings.ivBassMode,
-        octaveCap: settings.pitchMode === "M" ? settings.octaveCap : "C6",
-        profile: activeProfile
-      });
-      scheduler.start(builtSong.notes, builtSong.totalSec, {
-        fadeInSec: builtSong.fadeInSec,
-        bassEvents: builtSong.bassEvents,
-        padEvents: builtSong.padEvents,
-        onDrop: (reason) => recordPlayDrop(songDrops, reason)
-      });
+      builtSong = rebuildFinalSong();
+      const leadMood = phraseCards.length > 0 ? phraseCards[0].moodId : activeMoodId;
+      startSongPlayback(builtSong, MOOD_MUSIC_PROFILE[leadMood].delaySec);
     },
     stepClear(elapsedMs) {
       clearUi.step(elapsedMs);
@@ -4213,11 +5074,12 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     },
     drawClear(ctx, art) {
       var _a2;
-      if (!builtSong) return;
+      const displaySong = activePreviewSong != null ? activePreviewSong : builtSong;
+      if (!displaySong) return;
       clearUi.draw(
         ctx,
         art,
-        builtSong,
+        displaySong,
         scheduler,
         true,
         Boolean((_a2 = bgmHooks == null ? void 0 : bgmHooks.hasCustomBgm) == null ? void 0 : _a2.call(bgmHooks)),
@@ -4225,36 +5087,22 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
           moodName: activeProfile.moodName,
           moodColor: activeProfile.moodColor,
           recordedCount: recordedNotes.length
-        }
+        },
+        phraseCards
       );
     },
     touchClear(x, y) {
+      const displaySong = activePreviewSong != null ? activePreviewSong : builtSong;
+      if (!displaySong) return false;
+      return clearUi.touch(x, y, displaySong, scheduler, makeClearUiActions(), phraseCards);
+    },
+    touchClearMove(x, y) {
+      if (!builtSong || phraseCards.length === 0) return;
+      clearUi.touchMove(x, y, phraseCards, makeClearUiActions());
+    },
+    touchClearEnd(x, y) {
       if (!builtSong) return false;
-      return clearUi.touch(x, y, builtSong, scheduler, {
-        playSong: () => {
-          scheduler.restart();
-        },
-        hasCustomBgm: () => {
-          var _a2;
-          return Boolean((_a2 = bgmHooks == null ? void 0 : bgmHooks.hasCustomBgm) == null ? void 0 : _a2.call(bgmHooks));
-        },
-        saveAsBgm: () => {
-          if (recordedNotes.length === 0 || !(bgmHooks == null ? void 0 : bgmHooks.onSaveCustomBgm)) return false;
-          bgmHooks.onSaveCustomBgm(serializeCustomBgm(recordedNotes, level.id, Date.now(), CUSTOM_BGM_MAX_BYTES, activeMoodId));
-          return true;
-        },
-        retryStage: () => {
-          var _a2, _b2;
-          saveLastCloudSongMood(activeMoodId);
-          (_a2 = mod.onAudioStop) == null ? void 0 : _a2.call(mod);
-          (_b2 = bgmHooks == null ? void 0 : bgmHooks.onRetry) == null ? void 0 : _b2.call(bgmHooks);
-        },
-        goBack: () => {
-          var _a2, _b2;
-          (_a2 = mod.onAudioStop) == null ? void 0 : _a2.call(mod);
-          (_b2 = bgmHooks == null ? void 0 : bgmHooks.onExit) == null ? void 0 : _b2.call(bgmHooks);
-        }
-      });
+      return clearUi.touchEnd(x, y, phraseCards, makeClearUiActions());
     },
     onAudioStop() {
       scheduler.stop();

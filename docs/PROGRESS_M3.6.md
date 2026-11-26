@@ -103,3 +103,33 @@
 2. **块 47 `medal` 剥离断言与块 50 星星音效/50 星加命测试** → 改写为块 57 校验（三关零星、无计时、无经济/无钱包/无王冠、掉落 `0.5 s` 复活保录音与消失云/起点回退、双项 HUD；继续断言主线星星、50 星加命与计时不受影响）。
 3. **块 29 结算按钮（「重播」/「暂停」）与块 37 紧凑面板叠放结算卡测试** → 改写为块 61 独立四按钮纯创作结算面板测试（仅含「播放成曲」「设为 BGM」「再来一次」「返回」，无星星/钱包/王冠/时间，「再来一次」重开心情卡默认高亮本局心情）。
 4. **未改动任何主线或外传 1–3 的经济、生命、计时测试。**
+
+---
+
+# M3.6b 第二阶段进度记录（块 62–63）
+
+- 分支：`neon/m3-6b-phrase-mood`（基于 `main` `9c8be24`）
+- 基线体积：主包 `2,671,057 B`（`minigame/game.js = 661,344 B`），`subpkg_side4 = 280,937 B`；主包预算上限 `5 KB (5,120 B)`。
+- 规格中标「Hark 补」的取值均加 `TODO(verify)`，实际取值列于下。
+
+## 块 62：乐句云与乐句卡（已完成）
+- **乐句云生成与逐朵可达（`tools/levels/design_side4.ts` → `minigame/subpkg_side4/levels.json`）**：
+  - 每朵乐句云为居中独占一排的实体云（`x = 52`，宽 `24` 居中于 `64`，`cloudDegrees = -1`，不计入五色统计，`TODO(verify)`），发光金色光环 + 金色染色 + `♪ / ✓` 标记（无 `strokeRect` / `setLineDash`）。
+  - 数量与位置（Hark 补，`TODO(verify)`）：
+    - `401 B · 白云起音`（高 `795` ≈ `80 m`）：共 `19` 排（`3` 排乐句云、`7` 排 2 朵、`9` 排 3 朵），`3` 朵乐句云位于约 `1/3`、`2/3` 与顶前一排；五色 `[8, 8, 8, 9, 8]`；四角色逐朵可达 `45/45` 全通。
+    - `402 G · 高云逐响`（高 `1499` ≈ `150 m`）：共 `34` 排（`4` 排乐句云、`14` 排 2 朵、`16` 排 3 朵），`4` 朵乐句云位于约 `1/4`、`1/2`、`3/4` 与顶前一排；五色 `[16, 15, 15, 15, 15]`；四角色逐朵可达 `81/81` 全通。
+    - `403 M · 漫云成曲`（高 `2287` ≈ `229 m`）：共 `53` 排（`4` 排乐句云、`25` 排 2 朵、`24` 排 3 朵），`4` 朵乐句云位于约 `1/4`、`1/2`、`3/4` 与顶前一排；五色 `[24, 25, 24, 24, 25]`；四角色逐朵可达 `127/127` 全通。
+- **踩乐句云收卡与提示音（`minigame/src/music/musicBox.ts` + `minigame/src/side4/musicBoxPlay.ts`）**：
+  - 踩上乐句云不录音、不加 `recordedPath`、剥离跳云音效；把上次收卡后录下的音取最后 `PHRASE_CARD_MAX_NOTES = 8` 个收成一张 `PhraseCard`（不足 8 个有几个收几个，0 个不收）；每个音记录 `degree`、`octaveLayer (0..2)`、`moodId`，整段 `recordedNotes` 照旧保留作兜底。
+  - 收卡提示音复用现有样本（当前心情收尾主音高八度，`PHRASE_CAPTURE_CHIME_DB = -2 dB`、`0.28 s`、`fadeOut = 0.12 s`、`reverb = true`，Hark 补 `TODO(verify)`），零新增音频。
+- **结算面板乐句卡与拖动换序（`minigame/src/side4/musicBoxClearUi.ts` + 最小可选钩子）**：
+  - `WorldMod` 新增可选钩子 `touchClearMove?` / `touchClearEnd?`（纯类型 0 B）；`minigame/src/index.ts` 仅在 `active === "clear" && customClear` 时转发拖动事件。
+  - 结算面板 `{ x: 48, y: 112, w: 672, h: 708 }`（`TODO(verify)`），四按钮上方 `cardArea = { x: 74, y: 386, w: 620, h: 184 }` 摆出 `3–4` 张乐句卡（`cardGap = 14`、`cardMaxW = 180`、`cardH = 168`，拖动阈值 `PHRASE_CARD_DRAG_THRESHOLD_PX = 14 px`，`TODO(verify)`）：
+    - 点卡片：用该卡心情试听（`buildPhraseCardPreviewSong`，最多 8 个等长八分音符 + 主和弦伴奏，`PHRASE_PREVIEW_TAIL_SEC = 0.35 s`，`TODO(verify)`）。
+    - 横向拖动卡片：实时换序并重建成曲。
+    - 「播放成曲」「设为 BGM」按当前卡片顺序经 `buildSongFromPhraseCards` 拼接（首卡心情前奏 + 逐卡两遍 + 末卡心情收尾）；无卡时自动退回整段 `recordedNotes`。
+- **`customBgm` 扩展卡片格式与旧档兼容**：
+  - `serializeCustomBgmFromCards` 在 `customBgm` 内保留按卡片顺序展平的 `notes` 元组并附加 `cards: [{ moodId, count }, ...]`，严格 `≤ 2,048 B`（零新存档键）；`minigame/src/platform/audio.ts` 透传 `cards`；`deserializeCustomBgmCards` 与 `CustomBgmController` 按卡序与每卡心情重建，无 `cards` 的旧档沿用原有路径。
+- **测试**：按授权更新 `tests/side4MusicBox.test.ts` 中块 58 的三关布局校验以兼容独占一排的乐句云，并新增块 62 端到端测试（数量/位置/可达、0/<8/>8 收卡、试听、拖动换序、成曲顺序、零卡兜底、`customBgm` 往返 ≤ 2 KB 与旧档兼容）。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test`（`620/620`）、`npm run size` 全过。
+  - 主包：`2,672,233 B`（`minigame/game.js = 662,520 B`，本块新增 **`+1,176 B`**，累计 **`+1,176 B / 5,120 B`**）；`subpkg_side4 = 312,688 B`。
