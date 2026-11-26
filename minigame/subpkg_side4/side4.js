@@ -1874,7 +1874,7 @@ var MUSIC_BOX_SONG_MAX_NOTES = 104;
 var MUSIC_BOX_SONG_MAX_BARS_PER_PASS = 32;
 var MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS = MUSIC_BOX_SONG_MAX_BARS_PER_PASS * MUSIC_BOX_SONG_SLOTS_PER_BAR;
 var MUSIC_BOX_SONG_MAX_SEC = 60;
-var MUSIC_BOX_SONG_PASS_GAP_SLOTS = 2;
+var MUSIC_BOX_SONG_PASS_GAP_SLOTS = 0;
 var MUSIC_BOX_SONG_PAD_DB = -18;
 var MUSIC_BOX_SONG_CHORDS = ["C", "Am", "F", "G"];
 var MUSIC_BOX_ENDING_CHORD = [60, 64, 67, 72];
@@ -1911,12 +1911,13 @@ function buildMusicBoxSong(recorded, options = {}) {
   const truncated = sourceNoteCount > MUSIC_BOX_SONG_MAX_NOTES;
   const slice = truncated ? recorded.slice(sourceNoteCount - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
   const totalMelodySlots = slice.length;
-  const passCount = slice.length > 0 ? 2 : 0;
+  const passCount = slice.length > 0 ? 1 : 0;
   const introDurationSec = slice.length > 0 ? MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec : 0;
   const introNoteCount = slice.length > 0 ? profile.introMotif.length : 0;
   const pass1DurationSec = totalMelodySlots * eighthSec;
-  const passGapSec = slice.length > 0 ? MUSIC_BOX_SONG_PASS_GAP_SLOTS * eighthSec : 0;
-  const pass2StartSec = introDurationSec + pass1DurationSec + passGapSec;
+  const passGapSec = 0;
+  const endingTimeSec = passCount > 0 ? introDurationSec + pass1DurationSec : 0;
+  const pass2StartSec = endingTimeSec;
   const barCount = totalMelodySlots > 0 ? Math.ceil(totalMelodySlots / MUSIC_BOX_SONG_SLOTS_PER_BAR) : 0;
   const notes = [];
   const bassEvents = [];
@@ -1972,9 +1973,9 @@ function buildMusicBoxSong(recorded, options = {}) {
       });
     }
   }
-  for (let pass = 1; pass <= passCount; pass++) {
-    const passNum = pass;
-    const passOffsetSec = pass === 1 ? introDurationSec : pass2StartSec;
+  if (passCount > 0) {
+    const passNum = 1;
+    const passOffsetSec = introDurationSec;
     const passEndSec = passOffsetSec + pass1DurationSec;
     for (let b = 0; b < barCount; b++) {
       const barStartSlot = b * MUSIC_BOX_SONG_SLOTS_PER_BAR;
@@ -1983,7 +1984,7 @@ function buildMusicBoxSong(recorded, options = {}) {
       const voicing = CHORD_VOICINGS[chordName];
       const bassRoot = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : voicing.bassRoot;
       const bassFifth = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : voicing.bassFifth;
-      if (pass === 1) barChords.push(chordName);
+      barChords.push(chordName);
       bassEvents.push({
         timeSec: barTimeSec,
         midi: bassRoot,
@@ -2026,9 +2027,7 @@ function buildMusicBoxSong(recorded, options = {}) {
       const color = museColorForMidi(rec.midi, profile).hex;
       const isDownbeat = slotInBar === 0;
       const db = isDownbeat ? ACCENT_DB : rec.short ? MUSIC_BOX_SONG_VANISH_DB : 0;
-      const addThird = isDownbeat || pass === 2;
-      const thirdDb = (rec.short && !isDownbeat ? MUSIC_BOX_SONG_VANISH_DB : 0) + MUSIC_BOX_THIRD_DB;
-      const harmony = addThird ? { midi: resolveProfileHarmony(rec.midi, profile, chordName, octaveCap), db: thirdDb } : null;
+      const harmony = isDownbeat ? { midi: resolveProfileHarmony(rec.midi, profile, chordName, octaveCap), db: MUSIC_BOX_THIRD_DB } : null;
       notes.push({
         timeSec,
         durationSec,
@@ -2045,27 +2044,24 @@ function buildMusicBoxSong(recorded, options = {}) {
         pass: passNum,
         sourceIndex: i
       });
-      if (pass === 1) {
-        pass1Notes.push({
-          index: i,
-          midi: rec.midi,
-          noteName: rec.noteName,
-          octave: rec.octave,
-          color,
-          cloudKind: rec.cloudKind,
-          short: rec.short,
-          onBeat: Boolean(rec.onBeat),
-          heightUnits: rec.heightUnits,
-          slotOffset,
-          durationSlots,
-          durationSec,
-          timeSec,
-          pass2TimeSec: pass2StartSec + slotOffset * eighthSec
-        });
-      }
+      pass1Notes.push({
+        index: i,
+        midi: rec.midi,
+        noteName: rec.noteName,
+        octave: rec.octave,
+        color,
+        cloudKind: rec.cloudKind,
+        short: rec.short,
+        onBeat: Boolean(rec.onBeat),
+        heightUnits: rec.heightUnits,
+        slotOffset,
+        durationSlots,
+        durationSec,
+        timeSec,
+        pass2TimeSec: endingTimeSec
+      });
     }
   }
-  const endingTimeSec = passCount > 0 ? pass2StartSec + pass1DurationSec : 0;
   for (let k = 0; k < profile.endingChord.length; k++) {
     const endMidi = profile.endingChord[k];
     const isTop = k === profile.endingChord.length - 1;
@@ -2300,7 +2296,7 @@ function buildSongFromPhraseCards(cards, options = {}) {
   const lastProfile = MOOD_MUSIC_PROFILE[nonEmpty[nonEmpty.length - 1].moodId];
   const introDurationSec = MUSIC_BOX_SONG_SLOTS_PER_BAR * firstProfile.eighthSec;
   const introNoteCount = firstProfile.introMotif.length;
-  const passGapSec = MUSIC_BOX_SONG_PASS_GAP_SLOTS * lastProfile.eighthSec;
+  const passGapSec = 0;
   const notes = [];
   const bassEvents = [];
   const padEvents = [];
@@ -2348,149 +2344,133 @@ function buildSongFromPhraseCards(cards, options = {}) {
     });
   }
   let cursorSec = introDurationSec;
-  let pass1DurationSec = 0;
-  let pass2StartSec = 0;
   let transitionPadCount = 0;
-  for (let pass = 1; pass <= 2; pass++) {
-    const passNum = pass;
-    const passStart = cursorSec;
-    if (pass === 2) pass2StartSec = cursorSec;
-    let noteCursor = 0;
-    let moodBarIndex = 0;
-    let prevMoodId = null;
-    for (let c = 0; c < nonEmpty.length; c++) {
-      const card = nonEmpty[c];
-      const cardProfile = MOOD_MUSIC_PROFILE[card.moodId];
-      const eighthSec = cardProfile.eighthSec;
-      if (prevMoodId !== null && prevMoodId !== card.moodId) {
-        const transChord = cardProfile.chords[0];
-        const transVoicing = CHORD_VOICINGS[transChord];
-        const transDur = cardProfile.beatSec;
-        padEvents.push({
-          timeSec: cursorSec,
-          durationSec: transDur,
-          midis: transVoicing.padMidis,
-          db: MUSIC_BOX_SONG_PAD_DB,
-          chord: transChord,
-          pass: passNum
-        });
-        if (pass === 1) {
-          cardTimingDraft[c].transitionPadSec = cursorSec;
-          transitionPadCount++;
-        }
-        cursorSec += transDur;
-        moodBarIndex = 0;
-      } else if (prevMoodId === null) {
-        moodBarIndex = 0;
-      }
-      prevMoodId = card.moodId;
-      const cardStartSec = cursorSec;
-      const cardBars = Math.ceil(card.notes.length / MUSIC_BOX_SONG_SLOTS_PER_BAR);
-      const cardDurSec = card.notes.length * eighthSec;
-      for (let b = 0; b < cardBars; b++) {
-        const barStartIdx = b * MUSIC_BOX_SONG_SLOTS_PER_BAR;
-        const barTimeSec = cardStartSec + barStartIdx * eighthSec;
-        const chordName = cardProfile.chords[(moodBarIndex + b) % cardProfile.chords.length];
-        const voicing = CHORD_VOICINGS[chordName];
-        const bassRoot = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : voicing.bassRoot;
-        const bassFifth = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : voicing.bassFifth;
-        if (pass === 1) barChords.push(chordName);
+  const passNum = 1;
+  const passStart = cursorSec;
+  let noteCursor = 0;
+  let moodBarIndex = 0;
+  let prevMoodId = null;
+  for (let c = 0; c < nonEmpty.length; c++) {
+    const card = nonEmpty[c];
+    const cardProfile = MOOD_MUSIC_PROFILE[card.moodId];
+    const eighthSec = cardProfile.eighthSec;
+    if (prevMoodId !== null && prevMoodId !== card.moodId) {
+      const transChord = cardProfile.chords[0];
+      const transVoicing = CHORD_VOICINGS[transChord];
+      const transDur = cardProfile.beatSec;
+      padEvents.push({
+        timeSec: cursorSec,
+        durationSec: transDur,
+        midis: transVoicing.padMidis,
+        db: MUSIC_BOX_SONG_PAD_DB,
+        chord: transChord,
+        pass: passNum
+      });
+      cardTimingDraft[c].transitionPadSec = cursorSec;
+      transitionPadCount++;
+      cursorSec += transDur;
+      moodBarIndex = 0;
+    } else if (prevMoodId === null) {
+      moodBarIndex = 0;
+    }
+    prevMoodId = card.moodId;
+    const cardStartSec = cursorSec;
+    const cardBars = Math.ceil(card.notes.length / MUSIC_BOX_SONG_SLOTS_PER_BAR);
+    const cardDurSec = card.notes.length * eighthSec;
+    for (let b = 0; b < cardBars; b++) {
+      const barStartIdx = b * MUSIC_BOX_SONG_SLOTS_PER_BAR;
+      const barTimeSec = cardStartSec + barStartIdx * eighthSec;
+      const chordName = cardProfile.chords[(moodBarIndex + b) % cardProfile.chords.length];
+      const voicing = CHORD_VOICINGS[chordName];
+      const bassRoot = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : voicing.bassRoot;
+      const bassFifth = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : voicing.bassFifth;
+      barChords.push(chordName);
+      bassEvents.push({
+        timeSec: barTimeSec,
+        midi: bassRoot,
+        db: ACCOMP_ROOT_DB,
+        role: "root",
+        chord: chordName,
+        pass: passNum
+      });
+      const remainingInCard = Math.max(eighthSec, cardStartSec + cardDurSec - barTimeSec);
+      padEvents.push({
+        timeSec: barTimeSec,
+        durationSec: Math.min(MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec, remainingInCard),
+        midis: voicing.padMidis,
+        db: MUSIC_BOX_SONG_PAD_DB,
+        chord: chordName,
+        pass: passNum
+      });
+      if (barStartIdx + 4 < card.notes.length) {
         bassEvents.push({
-          timeSec: barTimeSec,
-          midi: bassRoot,
-          db: ACCOMP_ROOT_DB,
-          role: "root",
+          timeSec: cardStartSec + (barStartIdx + 4) * eighthSec,
+          midi: bassFifth,
+          db: ACCOMP_ARP_DB,
+          role: "fifth",
           chord: chordName,
           pass: passNum
         });
-        const remainingInCard = Math.max(eighthSec, cardStartSec + cardDurSec - barTimeSec);
-        padEvents.push({
-          timeSec: barTimeSec,
-          durationSec: Math.min(MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec, remainingInCard),
-          midis: voicing.padMidis,
-          db: MUSIC_BOX_SONG_PAD_DB,
-          chord: chordName,
-          pass: passNum
-        });
-        if (barStartIdx + 4 < card.notes.length) {
-          bassEvents.push({
-            timeSec: cardStartSec + (barStartIdx + 4) * eighthSec,
-            midi: bassFifth,
-            db: ACCOMP_ARP_DB,
-            role: "fifth",
-            chord: chordName,
-            pass: passNum
-          });
-        }
-      }
-      for (let j = 0; j < card.notes.length; j++) {
-        const item = card.notes[j];
-        const midi = resolveCardNoteMidi(item, cardProfile, octaveCap);
-        const desc = describeMusicBoxPitch(midi);
-        const localBar = Math.floor(j / MUSIC_BOX_SONG_SLOTS_PER_BAR);
-        const slotInBar = j % MUSIC_BOX_SONG_SLOTS_PER_BAR;
-        const chordName = cardProfile.chords[(moodBarIndex + localBar) % cardProfile.chords.length];
-        const timeSec = cardStartSec + j * eighthSec;
-        const color = museColorForMidi(midi, cardProfile).hex;
-        const isDownbeat = slotInBar === 0;
-        const db = isDownbeat ? ACCENT_DB : item.short ? MUSIC_BOX_SONG_VANISH_DB : 0;
-        const addThird = isDownbeat || pass === 2;
-        const thirdDb = (item.short && !isDownbeat ? MUSIC_BOX_SONG_VANISH_DB : 0) + MUSIC_BOX_THIRD_DB;
-        const harmony = addThird ? { midi: resolveProfileHarmony(midi, cardProfile, chordName, octaveCap), db: thirdDb } : null;
-        notes.push({
-          timeSec,
-          durationSec: eighthSec,
-          midi,
-          db,
-          reverb: true,
-          label: profileSolfegeForMidi(midi, cardProfile),
-          color,
-          hit: true,
-          short: item.short,
-          shortDurationSec: item.short ? MUSIC_BOX_SONG_VANISH_DURATION_SEC : void 0,
-          fadeOutSec: item.short ? MUSIC_BOX_SONG_VANISH_FADE_SEC : void 0,
-          harmony,
-          pass: passNum,
-          sourceIndex: noteCursor
-        });
-        if (pass === 1) {
-          pass1Items.push({
-            index: noteCursor,
-            midi,
-            noteName: desc.noteName,
-            octave: desc.octave,
-            color,
-            cloudKind: item.cloudKind,
-            short: item.short,
-            onBeat: item.onBeat,
-            slotOffset: noteCursor,
-            durationSec: eighthSec,
-            timeSec,
-            pass2TimeSec: timeSec,
-            cardIndex: c,
-            moodId: card.moodId
-          });
-        } else {
-          pass1Items[noteCursor].pass2TimeSec = timeSec;
-        }
-        noteCursor++;
-      }
-      moodBarIndex += cardBars;
-      cursorSec = cardStartSec + cardDurSec;
-      if (pass === 1) {
-        cardTimingDraft[c].pass1StartSec = cardStartSec;
-        cardTimingDraft[c].pass1EndSec = cursorSec;
-      } else {
-        cardTimingDraft[c].pass2StartSec = cardStartSec;
-        cardTimingDraft[c].pass2EndSec = cursorSec;
       }
     }
-    if (pass === 1) {
-      pass1DurationSec = cursorSec - passStart;
-      cursorSec += passGapSec;
+    for (let j = 0; j < card.notes.length; j++) {
+      const item = card.notes[j];
+      const midi = resolveCardNoteMidi(item, cardProfile, octaveCap);
+      const desc = describeMusicBoxPitch(midi);
+      const localBar = Math.floor(j / MUSIC_BOX_SONG_SLOTS_PER_BAR);
+      const slotInBar = j % MUSIC_BOX_SONG_SLOTS_PER_BAR;
+      const chordName = cardProfile.chords[(moodBarIndex + localBar) % cardProfile.chords.length];
+      const timeSec = cardStartSec + j * eighthSec;
+      const color = museColorForMidi(midi, cardProfile).hex;
+      const isDownbeat = slotInBar === 0;
+      const db = isDownbeat ? ACCENT_DB : item.short ? MUSIC_BOX_SONG_VANISH_DB : 0;
+      const harmony = isDownbeat ? { midi: resolveProfileHarmony(midi, cardProfile, chordName, octaveCap), db: MUSIC_BOX_THIRD_DB } : null;
+      notes.push({
+        timeSec,
+        durationSec: eighthSec,
+        midi,
+        db,
+        reverb: true,
+        label: profileSolfegeForMidi(midi, cardProfile),
+        color,
+        hit: true,
+        short: item.short,
+        shortDurationSec: item.short ? MUSIC_BOX_SONG_VANISH_DURATION_SEC : void 0,
+        fadeOutSec: item.short ? MUSIC_BOX_SONG_VANISH_FADE_SEC : void 0,
+        harmony,
+        pass: passNum,
+        sourceIndex: noteCursor
+      });
+      pass1Items.push({
+        index: noteCursor,
+        midi,
+        noteName: desc.noteName,
+        octave: desc.octave,
+        color,
+        cloudKind: item.cloudKind,
+        short: item.short,
+        onBeat: item.onBeat,
+        slotOffset: noteCursor,
+        durationSec: eighthSec,
+        timeSec,
+        pass2TimeSec: 0,
+        cardIndex: c,
+        moodId: card.moodId
+      });
+      noteCursor++;
     }
+    moodBarIndex += cardBars;
+    cursorSec = cardStartSec + cardDurSec;
+    cardTimingDraft[c].pass1StartSec = cardStartSec;
+    cardTimingDraft[c].pass1EndSec = cursorSec;
   }
+  const pass1DurationSec = cursorSec - passStart;
   const endingTimeSec = cursorSec;
+  const pass2StartSec = endingTimeSec;
+  for (const timing of cardTimingDraft) {
+    timing.pass2StartSec = endingTimeSec;
+    timing.pass2EndSec = endingTimeSec;
+  }
   for (let k = 0; k < lastProfile.endingChord.length; k++) {
     const endMidi = lastProfile.endingChord[k];
     const isTop = k === lastProfile.endingChord.length - 1;
@@ -2524,7 +2504,7 @@ function buildSongFromPhraseCards(cards, options = {}) {
     durationSlots: 1,
     durationSec: item.durationSec,
     timeSec: item.timeSec,
-    pass2TimeSec: item.pass2TimeSec,
+    pass2TimeSec: endingTimeSec,
     cardIndex: item.cardIndex,
     moodId: item.moodId
   }));
@@ -2533,7 +2513,7 @@ function buildSongFromPhraseCards(cards, options = {}) {
     bassEvents,
     padEvents,
     pass1Notes,
-    passCount: 2,
+    passCount: 1,
     introDurationSec,
     introNoteCount,
     totalMelodySlots: pass1Notes.length,
@@ -3474,8 +3454,8 @@ var MusicBoxClearUi = class {
     this.drawPitchStrip(ctx, song, snap.cursor);
     const playedCount = snap.cursor.playedCount;
     const auditioning = this.auditioningCardIndex !== null && cards[this.auditioningCardIndex];
-    const passLabel = this.noticeMs > 0 ? "\u5DF2\u8BBE\u4E3A\u6E38\u620F BGM" : !musicEnabled ? "\u97F3\u4E50\u5DF2\u5173" : auditioning ? `\u8BD5\u542C\u4E50\u53E5 #${auditioning.id}` : snap.cursor.pass === 2 ? "\u7B2C 2/2 \u904D" : snap.cursor.inIntro ? "\u524D\u594F \xB7 \u7B2C 1/2 \u904D" : "\u7B2C 1/2 \u904D";
-    ctx.fillStyle = this.noticeMs > 0 ? "#239d78" : snap.cursor.pass === 2 ? PINK_ACTIVE : INK_MUTED;
+    const passLabel = this.noticeMs > 0 ? "\u5DF2\u8BBE\u4E3A\u6E38\u620F BGM" : !musicEnabled ? "\u97F3\u4E50\u5DF2\u5173" : auditioning ? `\u8BD5\u542C\u4E50\u53E5 #${auditioning.id}` : snap.cursor.inIntro ? "\u524D\u594F" : scheduler.finished || snap.cursor.inEnding ? "\u64AD\u653E\u5B8C\u6BD5" : "\u6210\u66F2\u64AD\u653E";
+    ctx.fillStyle = this.noticeMs > 0 ? "#239d78" : INK_MUTED;
     ctx.font = "bold 18px sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
