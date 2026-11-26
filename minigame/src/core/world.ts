@@ -296,7 +296,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
 
   if (p.state !== "dead") p.flip?.advance(world.tick);
   advanceCurseShots(world);
-  if (finishing && ++world.finishFrames === FINISH_FRAMES) {
+  if (finishing && !world.sideMod?.customTransition && ++world.finishFrames === FINISH_FRAMES) {
     world.result = "clear";
     world.settlement = scoreOnClear(world.score, world.medals, world.seconds);
   }

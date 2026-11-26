@@ -35,6 +35,8 @@ import { MusicBoxClearUi } from "./musicBoxClearUi.ts";
 import type { MusicBoxClearUiSnapshot } from "./musicBoxClearUi.ts";
 import { MusicBoxDebugPanel } from "./musicBoxPanel.ts";
 import type { MusicBoxDebugSnapshot } from "./musicBoxPanel.ts";
+import { SummitTransitionController } from "./summitTransition.ts";
+import type { SummitCloudNode, SummitTransitionSnapshot } from "./summitTransition.ts";
 
 const RECENT_NOTES_MAX = 8;
 // M3.5b Chunk 47b: Floating solfege popup constants copied from legacy 402 songPlay.ts. TODO(verify)
@@ -135,6 +137,7 @@ export interface MusicBoxPlayController extends WorldMod {
   readonly moodId: CloudSongMoodId;
   readonly profile: LevelMusicProfile;
   readonly moodPicker: MoodPickerUi;
+  readonly transition: SummitTransitionController;
   readonly showDevTools: boolean;
   readonly settings: MusicBoxSettings;
   readonly panel: MusicBoxDebugPanel;
@@ -142,12 +145,14 @@ export interface MusicBoxPlayController extends WorldMod {
   readonly scheduler: ReplayScheduler;
   readonly cloudDegrees: ReadonlyMap<number, number>;
   readonly recordedNotes: readonly MusicBoxRecordedNote[];
+  readonly recordedPath: readonly SummitCloudNode[];
   readonly recentNotes: readonly MusicBoxRecordedNote[];
   readonly popups: readonly SolfegePopup[];
   readonly stats: Readonly<MusicBoxStats>;
   readonly liveDrops: Readonly<PlayDropCounts>;
   readonly songDrops: Readonly<PlayDropCounts>;
   getRespawnState(): { readonly pendingTicks: number; readonly respawnCount: number; readonly historyLength: number };
+  getTransitionSnapshot(): SummitTransitionSnapshot;
   getBuiltSong(): BuiltMusicBoxSong | null;
   getDebugPanelSnapshot(): MusicBoxDebugSnapshot;
   getClearUiSnapshot(): MusicBoxClearUiSnapshot;
@@ -222,8 +227,10 @@ export function createMusicBoxPlayMod(
   const settings: MusicBoxSettings = sessionSettings;
   const panel = new MusicBoxDebugPanel(showDevTools);
   const clearUi = new MusicBoxClearUi();
+  const transition = new SummitTransitionController();
   const scheduler = new ReplayScheduler(player);
   const recordedNotes: MusicBoxRecordedNote[] = [];
+  const recordedPath: SummitCloudNode[] = [];
   const recentNotes: MusicBoxRecordedNote[] = [];
   const popups: SolfegePopup[] = [];
   const landedCloudHistory: StageObject[] = [];
@@ -359,23 +366,27 @@ export function createMusicBoxPlayMod(
     get moodId() { return activeMoodId; },
     get profile() { return activeProfile; },
     moodPicker,
+    transition,
     showDevTools,
     noTimer: true,
     noEconomy: true,
+    customTransition: true,
     isFrozen: () => moodPicker.open,
-    hidePause: () => moodPicker.open,
+    hidePause: () => moodPicker.open || transition.active,
     settings,
     panel,
     clearUi,
     scheduler,
     cloudDegrees,
     recordedNotes,
+    recordedPath,
     recentNotes,
     popups,
     stats,
     liveDrops,
     songDrops,
     getRespawnState: () => ({ pendingTicks: respawnTicks, respawnCount, historyLength: landedCloudHistory.length }),
+    getTransitionSnapshot: () => transition.snapshot(),
     getBuiltSong: () => builtSong,
     getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount()),
     getClearUiSnapshot: () => clearUi.snapshot(builtSong, scheduler),
@@ -501,7 +512,16 @@ export function createMusicBoxPlayMod(
           ? MUSE_OCTAVE_SEGMENTS[resolveMusicBoxSegment(resolveMusicBoxProgress(apexY, startY, goalY))]
           : undefined;
         const arpMidis = resolveSpringArpeggio(repeat.midi, cap, apexOctave, profile);
-        if (arpMidis.length > 0) pushPopup(arpMidis[0], obj);
+        if (arpMidis.length > 0) {
+          pushPopup(arpMidis[0], obj);
+          recordedPath.push({
+            x: obj.x + 12,
+            y: obj.y + 4,
+            midi: arpMidis[0],
+            color: museColorForMidi(arpMidis[0], profile).hex,
+            cloudKind: "spring",
+          });
+        }
         for (let i = 0; i < arpMidis.length; i++) {
           const midi = arpMidis[i];
           const noteWhen = snap.whenSec + i * MUSIC_BOX_SPRING_STAGGER_SEC;
@@ -540,6 +560,13 @@ export function createMusicBoxPlayMod(
       if (cloudKind === "vanish") {
         // Vanishing cloud: same pitch, shorter, softer (-6 dB), plus shatter "嗒" click.
         pushPopup(repeat.midi, obj);
+        recordedPath.push({
+          x: obj.x + 12,
+          y: obj.y + 4,
+          midi: repeat.midi,
+          color: museColorForMidi(repeat.midi, profile).hex,
+          cloudKind: "vanish",
+        });
         const db = MUSIC_BOX_VANISH_DB + repeat.dbDelta + onBeatBoost;
         playLiveNote({
           midi: repeat.midi,
@@ -577,6 +604,13 @@ export function createMusicBoxPlayMod(
 
       // Normal cloud: single note, 0 dB + anti-noise + on-beat reward (+3 dB + upper pentatonic 3rd -6 dB).
       pushPopup(repeat.midi, obj);
+      recordedPath.push({
+        x: obj.x + 12,
+        y: obj.y + 4,
+        midi: repeat.midi,
+        color: museColorForMidi(repeat.midi, profile).hex,
+        cloudKind: "normal",
+      });
       playLiveNote({
         midi: repeat.midi,
         db: repeat.dbDelta + onBeatBoost,
@@ -638,10 +672,36 @@ export function createMusicBoxPlayMod(
 
     stepAfter(w: World) {
       stripCloudSfx(w.sounds);
+      if (w.result === "finishing" && !transition.active && !transition.finished) {
+        // Replace mainline clear fanfare with musical staff-line summit transition (M3.6 Chunk 60).
+        const clearIdx = w.sounds.indexOf("clear");
+        if (clearIdx >= 0) w.sounds.splice(clearIdx, 1);
+        transition.start(recordedPath, activeProfile, startY, goalY, player);
+      }
+    },
+
+    stepTransition(w: World, elapsedMs: number) {
+      if (!transition.active && !transition.finished && w.result === "finishing") {
+        transition.start(recordedPath, activeProfile, startY, goalY, player);
+      }
+      transition.step(w, elapsedMs, player);
+    },
+
+    skipTransition(w: World) {
+      if (!transition.active && !transition.finished && w.result === "finishing") {
+        transition.start(recordedPath, activeProfile, startY, goalY, player);
+      }
+      transition.skip(w, player);
+    },
+
+    drawOverlay(ctx: CanvasRenderingContext2D, _art: unknown, w: Readonly<World>) {
+      if (transition.active) {
+        transition.draw(ctx, w);
+      }
     },
 
     drawFront(ctx: CanvasRenderingContext2D, _art: unknown, _w: Readonly<World>, camera: number) {
-      if (popups.length === 0) return;
+      if (transition.active || popups.length === 0) return;
       ctx.save();
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -703,7 +763,7 @@ export function createMusicBoxPlayMod(
     },
 
     drawCustomHud(ctx: CanvasRenderingContext2D, _art: unknown, w: Readonly<World>): boolean {
-      if (moodPicker.open) return true;
+      if (moodPicker.open || transition.active) return true;
       const totalMeters = Math.max(1, Math.round((startY - goalY) / CLOUD_SONG_UNITS_PER_METER));
       const rawMeters = Math.round((startY - (w.player.y - LAND_BASE)) / CLOUD_SONG_UNITS_PER_METER);
       const currentMeters = Math.max(0, Math.min(totalMeters, rawMeters));
@@ -735,6 +795,7 @@ export function createMusicBoxPlayMod(
     },
 
     drawHud(ctx: CanvasRenderingContext2D, art: unknown) {
+      if (transition.active) return;
       if (moodPicker.open) {
         moodPicker.draw(ctx, art as ReplayPanelArt | undefined);
         return;
@@ -766,6 +827,8 @@ export function createMusicBoxPlayMod(
       w.extraLifeAwarded = true;
       popups.length = 0;
       landedCloudHistory.length = 0;
+      recordedPath.length = 0;
+      transition.reset();
       respawnTicks = 0;
       respawnCount = 0;
       snapAnchorSec = null;

@@ -115,6 +115,12 @@ __export(index_exports, {
   SAMPLE_MAX_MIDI: () => SAMPLE_MAX_MIDI,
   SAMPLE_MIN_MIDI: () => SAMPLE_MIN_MIDI,
   SET_BGM_NOTICE_MS: () => SET_BGM_NOTICE_MS,
+  SUMMIT_INTRO_TAIL_SEC: () => SUMMIT_INTRO_TAIL_SEC,
+  SUMMIT_MAX_DURATION_SEC: () => SUMMIT_MAX_DURATION_SEC,
+  SUMMIT_MIN_DURATION_SEC: () => SUMMIT_MIN_DURATION_SEC,
+  SUMMIT_SPEEDUP_THRESHOLD: () => SUMMIT_SPEEDUP_THRESHOLD,
+  SUMMIT_ZOOM_IN_SEC: () => SUMMIT_ZOOM_IN_SEC,
+  SummitTransitionController: () => SummitTransitionController,
   assignMuseCloudDegrees: () => assignMuseCloudDegrees,
   attach: () => attach,
   bossClass: () => bossClass,
@@ -124,6 +130,7 @@ __export(index_exports, {
   colorForMusicBoxRow: () => colorForMusicBoxRow,
   colorForSongNote: () => colorForSongNote,
   computeMusicBoxSnap: () => computeMusicBoxSnap,
+  computeSummitTransitionTiming: () => computeSummitTransitionTiming,
   createDefaultMusicBoxSettings: () => createDefaultMusicBoxSettings,
   createMusicBoxPlayMod: () => createMusicBoxPlayMod,
   createWxMusicHost: () => createWxMusicHost,
@@ -3330,12 +3337,250 @@ var PERKS = {
   }
 };
 
-// minigame/src/side4/musicBoxPlay.ts
-var RECENT_NOTES_MAX = 8;
+// minigame/src/side4/summitTransition.ts
 var DESIGN_WIDTH = 768;
 var DESIGN_HEIGHT = 1024;
-var SX = DESIGN_WIDTH / VIEW;
-var SY = DESIGN_HEIGHT / VIEW;
+var SUMMIT_MIN_DURATION_SEC = 2.05;
+var SUMMIT_MAX_DURATION_SEC = 3.95;
+var SUMMIT_ZOOM_IN_SEC = 0.3;
+var SUMMIT_INTRO_TAIL_SEC = 0.3;
+var SUMMIT_SPEEDUP_THRESHOLD = 32;
+function computeSummitTransitionTiming(nodeCount, profile) {
+  const n = Math.max(0, Math.floor(nodeCount));
+  const introStepSec = profile.eighthSec * 0.55;
+  const introCount = profile.introMotif.length;
+  const introTotalSec = Math.max(0, introCount - 1) * introStepSec + SUMMIT_INTRO_TAIL_SEC;
+  const maxNotesWindowSec = Math.max(0.2, SUMMIT_MAX_DURATION_SEC - SUMMIT_ZOOM_IN_SEC - introTotalSec);
+  const baseStepSec = profile.sixteenthSec * 0.62;
+  let stepSec = 0;
+  if (n > 0) {
+    const rawStep = n > SUMMIT_SPEEDUP_THRESHOLD ? baseStepSec * (SUMMIT_SPEEDUP_THRESHOLD / n) : baseStepSec;
+    stepSec = Math.min(rawStep, maxNotesWindowSec / n);
+  }
+  const notesDurationSec = n * stepSec;
+  const introStartSec = SUMMIT_ZOOM_IN_SEC + notesDurationSec;
+  const rawTotalSec = introStartSec + introTotalSec;
+  const totalSec = Math.max(SUMMIT_MIN_DURATION_SEC, Math.min(SUMMIT_MAX_DURATION_SEC, rawTotalSec));
+  return {
+    nodeCount: n,
+    zoomInSec: SUMMIT_ZOOM_IN_SEC,
+    stepSec,
+    notesDurationSec,
+    introStartSec,
+    introStepSec,
+    introTotalSec,
+    totalSec
+  };
+}
+function emptyCreativeSettlement() {
+  return {
+    processScore: 0,
+    medals: 0,
+    timeBonus: 0,
+    total: 0,
+    collectionComplete: false,
+    crowns: 0,
+    crownTimeSeconds: 0,
+    crownRevealTicks: 0,
+    shownMedals: 0,
+    shownTimeBonus: 0
+  };
+}
+var SummitTransitionController = class {
+  constructor() {
+    this.active = false;
+    this.finished = false;
+    this.skipped = false;
+    this.elapsedSec = 0;
+    this.litCount = 0;
+    this.introPlayedCount = 0;
+    this.nodes = [];
+    this.profile = null;
+    this.timing = null;
+    this.startY = 0;
+    this.goalY = 0;
+  }
+  reset() {
+    this.active = false;
+    this.finished = false;
+    this.skipped = false;
+    this.elapsedSec = 0;
+    this.litCount = 0;
+    this.introPlayedCount = 0;
+    this.nodes = [];
+    this.profile = null;
+    this.timing = null;
+  }
+  start(nodes, profile, startY, goalY, player) {
+    this.nodes = nodes.slice();
+    this.profile = profile;
+    this.startY = startY;
+    this.goalY = goalY;
+    this.timing = computeSummitTransitionTiming(this.nodes.length, profile);
+    this.active = true;
+    this.finished = false;
+    this.skipped = false;
+    this.elapsedSec = 0;
+    this.litCount = 0;
+    this.introPlayedCount = 0;
+    player.setDronePad(false);
+    player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
+  }
+  snapshot() {
+    var _a, _b, _c, _d;
+    return {
+      active: this.active,
+      finished: this.finished,
+      skipped: this.skipped,
+      elapsedSec: this.elapsedSec,
+      totalSec: (_b = (_a = this.timing) == null ? void 0 : _a.totalSec) != null ? _b : 0,
+      litCount: this.litCount,
+      introPlayedCount: this.introPlayedCount,
+      nodeCount: this.nodes.length,
+      stepSec: (_d = (_c = this.timing) == null ? void 0 : _c.stepSec) != null ? _d : 0
+    };
+  }
+  completeWorld(world) {
+    this.active = false;
+    this.finished = true;
+    world.result = "clear";
+    world.settlement = emptyCreativeSettlement();
+  }
+  step(world, elapsedMs, player) {
+    if (!this.active || !this.timing || !this.profile) return;
+    if (world.paused) return;
+    this.elapsedSec += Math.max(0, elapsedMs) / 1e3;
+    const timing = this.timing;
+    const profile = this.profile;
+    while (this.litCount < this.nodes.length && this.elapsedSec >= timing.zoomInSec + this.litCount * timing.stepSec - 1e-9) {
+      const node = this.nodes[this.litCount];
+      this.litCount++;
+      player.playNote({
+        midi: node.midi,
+        db: node.cloudKind === "vanish" ? -3 : 0,
+        reverb: true
+      });
+    }
+    while (this.introPlayedCount < profile.introMotif.length && this.elapsedSec >= timing.introStartSec + this.introPlayedCount * timing.introStepSec - 1e-9) {
+      const midi = profile.introMotif[this.introPlayedCount];
+      const isFirst = this.introPlayedCount === 0;
+      this.introPlayedCount++;
+      player.playNote({
+        midi,
+        db: isFirst ? ACCENT_DB : 0,
+        reverb: true
+      });
+    }
+    if (this.elapsedSec >= timing.totalSec - 1e-9) {
+      this.completeWorld(world);
+    }
+  }
+  skip(world, player) {
+    if (!this.active) return;
+    this.skipped = true;
+    player.stopAll();
+    this.completeWorld(world);
+  }
+  draw(ctx, world) {
+    if (!this.active || !this.timing || !this.profile) return;
+    const timing = this.timing;
+    const profile = this.profile;
+    const zoomT = Math.min(1, this.elapsedSec / Math.max(0.05, timing.zoomInSec));
+    const ease = 1 - (1 - zoomT) * (1 - zoomT);
+    ctx.save();
+    ctx.fillStyle = `rgba(19, 25, 62, ${(0.78 * ease).toFixed(3)})`;
+    ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.16 * ease).toFixed(3)})`;
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 5; i++) {
+      const sy = 220 + i * 140;
+      ctx.beginPath();
+      ctx.moveTo(40, sy);
+      ctx.lineTo(DESIGN_WIDTH - 40, sy);
+      ctx.stroke();
+    }
+    const padX = 64;
+    const padTop = 128;
+    const padBottom = 136;
+    const mapX = (wx) => padX + wx / VIEW * (DESIGN_WIDTH - padX * 2);
+    const spanY = Math.max(120, this.startY - this.goalY + 24);
+    const mapY = (wy) => padTop + (wy - (this.goalY - 12)) / spanY * (DESIGN_HEIGHT - padTop - padBottom);
+    ctx.fillStyle = `rgba(220, 236, 255, ${(0.22 * ease).toFixed(3)})`;
+    for (const obj of world.objects) {
+      if (obj.type !== OBJECT.platform && obj.type !== OBJECT.vanish && obj.type !== OBJECT.spring) continue;
+      const cx = mapX(obj.x + 12);
+      const cy = mapY(obj.y + 4);
+      ctx.beginPath();
+      ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const lit = this.litCount;
+    if (lit >= 2) {
+      const introGlow = this.introPlayedCount > 0 ? 1 : 0;
+      ctx.save();
+      ctx.strokeStyle = introGlow ? "#ffe48f" : profile.moodColor;
+      ctx.globalAlpha = introGlow ? 0.58 : 0.42;
+      ctx.lineWidth = introGlow ? 14 : 10;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      for (let i = 0; i < lit; i++) {
+        const px = mapX(this.nodes[i].x);
+        const py = mapY(this.nodes[i].y);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = "#ffffff";
+      ctx.globalAlpha = 0.92;
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+    for (let i = 0; i < lit; i++) {
+      const node = this.nodes[i];
+      const px = mapX(node.x);
+      const py = mapY(node.y);
+      const isLatest = i === lit - 1;
+      ctx.save();
+      ctx.fillStyle = node.color;
+      ctx.globalAlpha = isLatest ? 0.45 : 0.28;
+      ctx.beginPath();
+      ctx.arc(px, py, isLatest ? 20 : 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(px, py, isLatest ? 10 : 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      if (isLatest) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+    ctx.font = "bold 32px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      this.introPlayedCount > 0 ? `${profile.moodName} \xB7 \u6210\u66F2\u5B8C\u6210` : `${profile.moodName} \xB7 \u8FDE\u7F00\u4E50\u8C31`,
+      DESIGN_WIDTH / 2,
+      64
+    );
+    ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+    ctx.font = "20px sans-serif";
+    ctx.fillText("\u8F7B\u89E6\u5C4F\u5E55\u8DF3\u8FC7", DESIGN_WIDTH / 2, DESIGN_HEIGHT - 56);
+    ctx.restore();
+  }
+};
+
+// minigame/src/side4/musicBoxPlay.ts
+var RECENT_NOTES_MAX = 8;
+var DESIGN_WIDTH2 = 768;
+var DESIGN_HEIGHT2 = 1024;
+var SX = DESIGN_WIDTH2 / VIEW;
+var SY = DESIGN_HEIGHT2 / VIEW;
 var POPUP_LIFE_TICKS = 22;
 var POPUP_RISE_PX = 44;
 var CLOUD_SONG_RESPAWN_DELAY_TICKS = 8;
@@ -3405,8 +3650,10 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   const settings = sessionSettings;
   const panel = new MusicBoxDebugPanel(showDevTools);
   const clearUi = new MusicBoxClearUi();
+  const transition = new SummitTransitionController();
   const scheduler = new ReplayScheduler(player);
   const recordedNotes = [];
+  const recordedPath = [];
   const recentNotes = [];
   const popups = [];
   const landedCloudHistory = [];
@@ -3536,23 +3783,27 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       return activeProfile;
     },
     moodPicker,
+    transition,
     showDevTools,
     noTimer: true,
     noEconomy: true,
+    customTransition: true,
     isFrozen: () => moodPicker.open,
-    hidePause: () => moodPicker.open,
+    hidePause: () => moodPicker.open || transition.active,
     settings,
     panel,
     clearUi,
     scheduler,
     cloudDegrees,
     recordedNotes,
+    recordedPath,
     recentNotes,
     popups,
     stats,
     liveDrops,
     songDrops,
     getRespawnState: () => ({ pendingTicks: respawnTicks, respawnCount, historyLength: landedCloudHistory.length }),
+    getTransitionSnapshot: () => transition.snapshot(),
     getBuiltSong: () => builtSong,
     getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount()),
     getClearUiSnapshot: () => clearUi.snapshot(builtSong, scheduler),
@@ -3647,7 +3898,16 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         const apexY = Math.max(goalY, obj.y - MUSIC_BOX_SPRING_JUMP_HEIGHT);
         const apexOctave = settings.pitchMode === "M" ? MUSE_OCTAVE_SEGMENTS[resolveMusicBoxSegment(resolveMusicBoxProgress(apexY, startY, goalY))] : void 0;
         const arpMidis = resolveSpringArpeggio(repeat.midi, cap, apexOctave, profile);
-        if (arpMidis.length > 0) pushPopup(arpMidis[0], obj);
+        if (arpMidis.length > 0) {
+          pushPopup(arpMidis[0], obj);
+          recordedPath.push({
+            x: obj.x + 12,
+            y: obj.y + 4,
+            midi: arpMidis[0],
+            color: museColorForMidi(arpMidis[0], profile).hex,
+            cloudKind: "spring"
+          });
+        }
         for (let i = 0; i < arpMidis.length; i++) {
           const midi = arpMidis[i];
           const noteWhen = snap.whenSec + i * MUSIC_BOX_SPRING_STAGGER_SEC;
@@ -3684,6 +3944,13 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       }
       if (cloudKind === "vanish") {
         pushPopup(repeat.midi, obj);
+        recordedPath.push({
+          x: obj.x + 12,
+          y: obj.y + 4,
+          midi: repeat.midi,
+          color: museColorForMidi(repeat.midi, profile).hex,
+          cloudKind: "vanish"
+        });
         const db = MUSIC_BOX_VANISH_DB + repeat.dbDelta + onBeatBoost;
         playLiveNote({
           midi: repeat.midi,
@@ -3719,6 +3986,13 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         return;
       }
       pushPopup(repeat.midi, obj);
+      recordedPath.push({
+        x: obj.x + 12,
+        y: obj.y + 4,
+        midi: repeat.midi,
+        color: museColorForMidi(repeat.midi, profile).hex,
+        cloudKind: "normal"
+      });
       playLiveNote({
         midi: repeat.midi,
         db: repeat.dbDelta + onBeatBoost,
@@ -3777,9 +4051,31 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     },
     stepAfter(w) {
       stripCloudSfx(w.sounds);
+      if (w.result === "finishing" && !transition.active && !transition.finished) {
+        const clearIdx = w.sounds.indexOf("clear");
+        if (clearIdx >= 0) w.sounds.splice(clearIdx, 1);
+        transition.start(recordedPath, activeProfile, startY, goalY, player);
+      }
+    },
+    stepTransition(w, elapsedMs) {
+      if (!transition.active && !transition.finished && w.result === "finishing") {
+        transition.start(recordedPath, activeProfile, startY, goalY, player);
+      }
+      transition.step(w, elapsedMs, player);
+    },
+    skipTransition(w) {
+      if (!transition.active && !transition.finished && w.result === "finishing") {
+        transition.start(recordedPath, activeProfile, startY, goalY, player);
+      }
+      transition.skip(w, player);
+    },
+    drawOverlay(ctx, _art, w) {
+      if (transition.active) {
+        transition.draw(ctx, w);
+      }
     },
     drawFront(ctx, _art, _w, camera) {
-      if (popups.length === 0) return;
+      if (transition.active || popups.length === 0) return;
       ctx.save();
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -3835,14 +4131,14 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       return true;
     },
     drawCustomHud(ctx, _art, w) {
-      if (moodPicker.open) return true;
+      if (moodPicker.open || transition.active) return true;
       const totalMeters = Math.max(1, Math.round((startY - goalY) / CLOUD_SONG_UNITS_PER_METER));
       const rawMeters = Math.round((startY - (w.player.y - LAND_BASE)) / CLOUD_SONG_UNITS_PER_METER);
       const currentMeters = Math.max(0, Math.min(totalMeters, rawMeters));
       const ratio = Math.max(0, Math.min(1, (startY - (w.player.y - LAND_BASE)) / Math.max(1, startY - goalY)));
       ctx.save();
       ctx.fillStyle = "rgba(255, 255, 255, 0.80)";
-      ctx.fillRect(0, 0, DESIGN_WIDTH, CLOUD_SONG_HUD_UI.barH);
+      ctx.fillRect(0, 0, DESIGN_WIDTH2, CLOUD_SONG_HUD_UI.barH);
       ctx.fillStyle = "#171c44";
       ctx.font = "bold 26px sans-serif";
       ctx.textAlign = "center";
@@ -3862,6 +4158,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       return true;
     },
     drawHud(ctx, art) {
+      if (transition.active) return;
       if (moodPicker.open) {
         moodPicker.draw(ctx, art);
         return;
@@ -3892,6 +4189,8 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       w.extraLifeAwarded = true;
       popups.length = 0;
       landedCloudHistory.length = 0;
+      recordedPath.length = 0;
+      transition.reset();
       respawnTicks = 0;
       respawnCount = 0;
       snapAnchorSec = null;

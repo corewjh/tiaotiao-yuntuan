@@ -54,3 +54,13 @@
 - **测试**：在 `tests/side4MusicBox.test.ts` 新增块 59 完整测试（三心情档案与卡片零重叠、首进默认「清晨」冻结世界、选卡解耦 `levelId` 生效、写入已有 `sideProgress.v1` 不增新键、`customBgm` 按 `moodId` 重建及旧档 `401/402/403` 兼容映射）。
 - **验证**：`npm run build`、`npm run typecheck`、`npm test`（`618/618`）、`npm run size` 全过。
   - 主包：`2,669,511 B`（`minigame/game.js = 659,798 B`，本块新增 **`+1,268 B`**，累计 **`+1,696 B / 5,120 B`**）；`subpkg_side4 = 271,080 B`。
+
+## 块 60：到顶过渡动画（已完成）
+- **选用方案**：**镜头拉远 + 发光乐谱线**（`minigame/src/side4/summitTransition.ts`，全放 `subpkg_side4`）。
+  - 到顶越过终点线（`world.result === "finishing"`）后，通过 `WorldMod.customTransition` 拦截主线胜利演出与 `FINISH_FRAMES` 自动结算，剥离主线 `clear` 音效。
+  - 镜头平滑拉远（`SUMMIT_ZOOM_IN_SEC = 0.30 s`，`TODO(verify)`），在五条淡色乐谱线背景上按录音顺序逐朵点亮一路踩过的云，并用发光双层光束相连；每点亮一朵即按当前心情速度播放其音符，最后依次奏出当前心情 4 音前奏动机，再进入结算。
+  - **时长控制（严格 `2–4 s`，`TODO(verify)`）**：`SUMMIT_MIN_DURATION_SEC = 2.05 s`，`SUMMIT_MAX_DURATION_SEC = 3.95 s`，`SUMMIT_SPEEDUP_THRESHOLD = 32`；单步基准 `profile.sixteenthSec × 0.62`（跟心情 BPM 走：星空最快、清晨次之、雨天最慢），录音 `> 32` 音按 `32 / N` 等比加速并受窗口上限约束，确保任意音数（`0..200+`）总时长均在 `2.05–3.95 s` 内。
+  - **交互与表现**：动画期间隐藏 HUD 与暂停气泡，发声不受音乐/BGM/音效开关影响（同块 46）；点击屏幕任意位置调用 `skipTransition()` 立即停音并进入结算。
+- **测试**：在 `tests/side4MusicBox.test.ts` 新增块 60 测试（三心情 `0..200` 音时长恒在 `2–4 s`、`>32` 音按比例加速、按心情速度排序、到顶隐藏 HUD 并绘制乐谱线、依次奏出录音与 4 音心情前奏、点击立即跳过进结算）。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test`（`619/619`）、`npm run size` 全过。
+  - 主包：`2,670,232 B`（`minigame/game.js = 660,519 B`，本块新增 **`+721 B`**，累计 **`+2,417 B / 5,120 B`**）；`subpkg_side4 = 281,236 B`。

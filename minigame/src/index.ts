@@ -912,6 +912,11 @@ platform.onTouchStart(({ changedTouches }) => {
       audio.play("ui_tap");
       return;
     }
+    if (active === "playing" && world?.result === "finishing" && world.sideMod?.customTransition) {
+      world.sideMod.skipTransition?.(world);
+      finishLevel();
+      return;
+    }
     if (active === "playing" && world?.sideMod?.isFrozen?.()) {
       if (world.sideMod.touchPlay?.(x / screen.scale, y / screen.scale)) audio.play("ui_tap");
       return;
@@ -1186,7 +1191,7 @@ function frame(now: number) {
         audio.stopEffects();
         break;
       }
-      if (!victory) {
+      if (!victory && !world.sideMod?.customTransition) {
         victory = beginVictory(world);
         if (victory) { victoryStill = null; controls.reset(); }
       }
@@ -1195,6 +1200,10 @@ function frame(now: number) {
         break;
       }
     }
+  }
+  if (scene === "playing" && world && world.result === "finishing" && world.sideMod?.customTransition) {
+    world.sideMod.stepTransition?.(world, elapsed);
+    finishLevel();
   }
   if (scene === "playing" && world?.endless && world.player.state !== "dead") {
     // Process all fixed ticks and invincible-orb events before allowing the latest tier title to enter.

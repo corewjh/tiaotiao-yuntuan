@@ -120,6 +120,12 @@ export interface WorldMod {
   readonly noTimer?: boolean;
   /** M3.6 optional flag: skip star wallet, daily cap, crowns, and progress recording on clear. */
   readonly noEconomy?: boolean;
+  /** M3.6 optional flag: replace mainline victory cutscene & FINISH_FRAMES auto-clear with custom summit transition. */
+  readonly customTransition?: boolean;
+  /** M3.6 optional hook: advance custom summit transition while world.result === "finishing". */
+  stepTransition?(world: World, elapsedMs: number): void;
+  /** M3.6 optional hook: skip custom summit transition on tap and complete into "clear". */
+  skipTransition?(world: World): void;
   /** M3.6 optional hook: freeze world physics while an in-stage modal/transition (e.g. mood cards) is open. */
   isFrozen?(): boolean;
   /** M3.6 optional hook: hide the pause bubble while a modal or transition is active. */

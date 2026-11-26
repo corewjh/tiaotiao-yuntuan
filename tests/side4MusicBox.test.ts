@@ -2328,3 +2328,123 @@ test("M3.6 Chunk 59: mood card picker decouples key/tempo/chords from stage id, 
     else Object.defineProperty(globalThis, "wx", { configurable: true, value: prevWx });
   }
 });
+
+test("M3.6 Chunk 60: summit musical staff-line transition stays within 2-4s, speeds up >32 notes, plays notes + mood intro, hides HUD, and skips cleanly on tap", async () => {
+  const { stepWorld } = await import("../minigame/src/core/world.ts");
+  const { NO_INPUT } = await import("../minigame/src/core/types.ts");
+  const { FINISH_FRAMES } = await import("../minigame/src/core/constants.ts");
+  const { drawWorld } = await import("../minigame/src/render/renderer.ts");
+  const {
+    computeSummitTransitionTiming, MOOD_MUSIC_PROFILE,
+  } = await import("../minigame/src/side4/index.ts");
+
+  // 1. Timing bounds: strictly 2-4 s across all 3 moods & 0..200 notes; >32 speeds up proportionally; follows mood tempo
+  for (const moodId of ["morning", "rainy", "starry"] as const) {
+    const profile = MOOD_MUSIC_PROFILE[moodId];
+    for (const count of [0, 5, 16, 32, 48, 64, 120, 200]) {
+      const t = computeSummitTransitionTiming(count, profile);
+      assert.ok(t.totalSec >= 2.0 && t.totalSec <= 4.0, `${moodId} n=${count}: totalSec ${t.totalSec} outside [2, 4]`);
+    }
+    const t32 = computeSummitTransitionTiming(32, profile);
+    const t64 = computeSummitTransitionTiming(64, profile);
+    assert.ok(t64.stepSec < t32.stepSec, `${moodId}: >32 notes must speed up stepSec (${t64.stepSec} < ${t32.stepSec})`);
+    assert.ok(t64.totalSec <= 4.0);
+  }
+  const s16Starry = computeSummitTransitionTiming(16, MOOD_MUSIC_PROFILE.starry).stepSec;
+  const s16Morning = computeSummitTransitionTiming(16, MOOD_MUSIC_PROFILE.morning).stepSec;
+  const s16Rainy = computeSummitTransitionTiming(16, MOOD_MUSIC_PROFILE.rainy).stepSec;
+  assert.ok(s16Starry < s16Morning && s16Morning < s16Rainy, "transition speed must follow mood BPM");
+
+  // 2. Full summit playback: crosses goal -> starts transition -> hides HUD -> lights clouds -> plays mood intro -> enters clear
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  const w = createWorld(level401.rows);
+  const mod = createMusicBoxPlayMod(w, level401, player, () => false, true, fake.host, { moodId: "rainy" });
+  w.sideMod = mod;
+  const meta401 = level401.side4 as MusicBoxLevelMeta;
+
+  // Record 6 clouds along the climb
+  for (let i = 0; i < 6; i++) {
+    fake.setTime(1 + i * 0.4);
+    mod.onLand!(w, w.objects[meta401.climbRows![i][0]]);
+  }
+  assert.equal(mod.recordedPath.length, 6);
+
+  // Cross goal line -> enters finishing & activates custom transition (does NOT auto-clear at FINISH_FRAMES)
+  fake.voices.length = 0;
+  w.player.y = meta401.goalY! - 10;
+  w.player.py = meta401.goalY! + 2;
+  w.player.state = "rise";
+  w.player.vy = -5;
+  stepWorld(w, NO_INPUT);
+  assert.equal(w.result, "finishing");
+  assert.equal(w.sounds.includes("clear"), false, "custom summit transition strips mainline clear fanfare");
+  assert.equal(mod.getTransitionSnapshot().active, true);
+  assert.equal(mod.hidePause?.(), true, "pause button must be hidden during summit transition");
+
+  // Stepping FINISH_FRAMES + 5 physics ticks must NOT prematurely force clear while customTransition is active
+  for (let i = 0; i < FINISH_FRAMES + 5; i++) stepWorld(w, NO_INPUT);
+  assert.equal(w.result, "finishing");
+
+  // HUD must be hidden during transition, while drawOverlay renders glowing staff line & mood caption
+  const transTexts: string[] = [];
+  const transSprites: string[] = [];
+  let lineToCalls = 0;
+  const artStub = {
+    sprite: (_c: unknown, k: string) => transSprites.push(k),
+    panel() {},
+    appearance: undefined,
+  } as unknown as Parameters<typeof drawWorld>[1];
+  // Step 1 s into transition so multiple clouds are lit
+  mod.stepTransition!(w, 1000);
+  drawWorld(
+    canvasMock({
+      fillText: t => transTexts.push(String(t)),
+      lineTo: () => { lineToCalls++; },
+    }),
+    artStub,
+    w,
+    1,
+  );
+  assert.ok(!transTexts.some(t => t.includes("已录") || /\d+\s*\/\s*\d+\s*米/.test(t)), "HUD must be hidden during transition");
+  assert.equal(transSprites.includes("ui_icon_medal"), false);
+  assert.ok(transTexts.some(t => t.includes("雨天")), "transition must display mood name");
+  assert.ok(lineToCalls >= 5, "transition must draw staff lines and glowing cloud polyline");
+
+  // Step remaining duration to completion -> lights all 6 clouds + plays all 4 rainy intro notes -> enters clear
+  const snapMid = mod.getTransitionSnapshot();
+  assert.ok(snapMid.totalSec >= 2.0 && snapMid.totalSec <= 4.0);
+  for (let ms = 0; ms < 4000 && w.result === "finishing"; ms += 60) {
+    mod.stepTransition!(w, 60);
+  }
+  assert.equal(w.result, "clear");
+  const snapEnd = mod.getTransitionSnapshot();
+  assert.equal(snapEnd.finished, true);
+  assert.equal(snapEnd.litCount, 6);
+  assert.equal(snapEnd.introPlayedCount, 4);
+  for (const introMidi of MOOD_MUSIC_PROFILE.rainy.introMotif) {
+    assert.ok(fake.voices.some(v => v.midi === introMidi), `mood intro MIDI ${introMidi} must play during summit transition`);
+  }
+
+  // 3. Tap to skip immediately ends transition and enters clear
+  const wSkip = createWorld(level401.rows);
+  const modSkip = createMusicBoxPlayMod(wSkip, level401, player, () => false, false, fake.host, { moodId: "starry" });
+  wSkip.sideMod = modSkip;
+  modSkip.onLand!(wSkip, wSkip.objects[meta401.climbRows![0][0]]);
+  wSkip.player.y = meta401.goalY! - 10;
+  wSkip.player.py = meta401.goalY! + 2;
+  wSkip.player.state = "rise";
+  wSkip.player.vy = -5;
+  stepWorld(wSkip, NO_INPUT);
+  assert.equal(modSkip.getTransitionSnapshot().active, true);
+  modSkip.stepTransition!(wSkip, 200);
+  assert.equal(wSkip.result, "finishing");
+  modSkip.skipTransition!(wSkip);
+  assert.equal(wSkip.result, "clear");
+  assert.equal(modSkip.getTransitionSnapshot().active, false);
+  assert.equal(modSkip.getTransitionSnapshot().skipped, true);
+
+  player.dispose();
+});
