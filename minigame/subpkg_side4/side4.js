@@ -1913,6 +1913,7 @@ var MUSIC_BOX_SONG_MAX_BARS_PER_PASS = 32;
 var MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS = MUSIC_BOX_SONG_MAX_BARS_PER_PASS * MUSIC_BOX_SONG_SLOTS_PER_BAR;
 var MUSIC_BOX_SONG_MAX_SEC = 60;
 var MUSIC_BOX_SONG_PASS_GAP_SLOTS = 0;
+var CARD_MOOD_GAP_BEATS = 0;
 var MUSIC_BOX_SONG_PAD_DB = -18;
 var MUSIC_BOX_SONG_CHORDS = ["C", "Am", "F", "G"];
 var MUSIC_BOX_ENDING_CHORD = [60, 64, 67, 72];
@@ -2385,10 +2386,10 @@ function buildSongFromPhraseCards(cards, options = {}) {
     const card = nonEmpty[c];
     const cardProfile = MOOD_MUSIC_PROFILE[card.moodId];
     const eighthSec = cardProfile.eighthSec;
-    if (prevMoodId !== null && prevMoodId !== card.moodId) {
+    if (CARD_MOOD_GAP_BEATS > 0 && prevMoodId !== null && prevMoodId !== card.moodId) {
       const transChord = cardProfile.chords[0];
       const transVoicing = CHORD_VOICINGS[transChord];
-      const transDur = cardProfile.beatSec;
+      const transDur = cardProfile.beatSec * CARD_MOOD_GAP_BEATS;
       padEvents.push({
         timeSec: cursorSec,
         durationSec: transDur,
@@ -2401,7 +2402,7 @@ function buildSongFromPhraseCards(cards, options = {}) {
       transitionPadCount++;
       cursorSec += transDur;
       moodBarIndex = 0;
-    } else if (prevMoodId === null) {
+    } else if (prevMoodId === null || prevMoodId !== card.moodId) {
       moodBarIndex = 0;
     }
     prevMoodId = card.moodId;
@@ -4101,8 +4102,8 @@ function buildSummitTransitionSchedule(cards, recordedNotes, activeProfile, star
     for (let c = 0; c < nonEmptyCards.length; c++) {
       const card = nonEmptyCards[c];
       const cardProfile = MOOD_MUSIC_PROFILE[card.moodId];
-      if (c > 0 && card.moodId !== nonEmptyCards[c - 1].moodId) {
-        cursorSec += cardProfile.beatSec;
+      if (CARD_MOOD_GAP_BEATS > 0 && c > 0 && card.moodId !== nonEmptyCards[c - 1].moodId) {
+        cursorSec += cardProfile.beatSec * CARD_MOOD_GAP_BEATS;
         moodGapCount++;
       }
       for (const note of card.notes) {
