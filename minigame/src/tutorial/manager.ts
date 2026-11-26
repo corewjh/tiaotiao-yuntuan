@@ -1,10 +1,17 @@
-// M3.7 Chunk 67: Tutorial banner queue, timing, persistence, and skip/reset logic (lives in subpkg_tutorial).
+// M3.7 Chunks 67–68: Tutorial banner queue, timing, persistence, mainline triggers, and skip/reset logic (subpkg_tutorial).
 // Pure TypeScript (Node strip-only safe: no enum, no namespace, no constructor parameter properties, no timers).
+import { MARKER, OBJECT, VIEW } from "../core/constants.ts";
+import { isEnemy } from "../core/objects.ts";
+import { canDoubleJump } from "../core/player.ts";
 import type { World } from "../core/types.ts";
 import type { ControlScheme } from "../input/controller.ts";
 import type {
   TutorialIconKind, TutorialSeen, TutorialSnapshot, TutorialStageContext, TutorialTipSpec,
 } from "../platform/tutorial.ts";
+import {
+  mainlineCheckpointTip, mainlineDjumpTip, mainlineEnemyTip, mainlineMoveTip, mainlineRingTip,
+  mainlineSpringTip, mainlineStarTip,
+} from "./copy.ts";
 
 export const TUTORIAL_SEEN_KEY = "tutorialSeen";
 
@@ -46,13 +53,14 @@ export function saveTutorialSeenToStorage(seen: Readonly<TutorialSeen>) {
   catch { /* ignore storage errors */ }
 }
 
-/** M3.7 Chunk 67 timing constants (TODO(verify)). */
+/** M3.7 Chunk 67–68 timing & threshold constants (TODO(verify)). */
 export const TUTORIAL_TIMING = {
   maxDurationMs: 4000,
   queueGapMs: 1000,
   enterMs: 220,
   fadeOutMs: 260,
   startDelayMs: 500,
+  moveDismissDistance: 16,
   cueVolume: 0.35,
 } as const;
 
@@ -113,6 +121,12 @@ export class TutorialManager {
   private stageCtx: TutorialStageContext | null = null;
   private controlScheme: ControlScheme = "drag";
   private autoDoubleJump = true;
+  private stageElapsedMs = 0;
+  private horizontalTravel = 0;
+  private landingCount = 0;
+  private prevMedals = 0;
+  private prevCheckpoint: number = MARKER.start;
+  private worldInitialized = false;
 
   get current(): Readonly<ActiveTutorialBanner> | null {
     return this.active;
@@ -135,29 +149,92 @@ export class TutorialManager {
     this.onPlayCue = ctx.onPlayCue ?? null;
   }
 
+  private resetStageRunState() {
+    this.active = null;
+    this.queue.length = 0;
+    this.gapRemainingMs = 0;
+    this.stageElapsedMs = 0;
+    this.horizontalTravel = 0;
+    this.landingCount = 0;
+    this.prevMedals = 0;
+    this.prevCheckpoint = MARKER.start;
+    this.worldInitialized = false;
+  }
+
   onEnterStage(ctx: TutorialStageContext) {
     this.stageCtx = ctx;
     this.controlScheme = ctx.controlScheme;
     this.autoDoubleJump = ctx.autoDoubleJump;
     this.syncContext(ctx);
-    this.active = null;
-    this.queue.length = 0;
-    this.gapRemainingMs = 0;
+    this.resetStageRunState();
   }
 
   onLeaveStage() {
     this.stageCtx = null;
-    this.active = null;
-    this.queue.length = 0;
-    this.gapRemainingMs = 0;
+    this.resetStageRunState();
   }
 
-  onWorldTick(_world: Readonly<World>, scheme?: ControlScheme, autoDoubleJump?: boolean) {
+  onWorldTick(world: Readonly<World>, scheme?: ControlScheme, autoDoubleJump?: boolean) {
     if (scheme !== undefined) this.controlScheme = scheme;
     if (autoDoubleJump !== undefined) this.autoDoubleJump = autoDoubleJump;
-    void this.stageCtx;
-    void this.controlScheme;
-    void this.autoDoubleJump;
+    const ctx = this.stageCtx;
+    if (!ctx) return;
+
+    if (!this.worldInitialized) {
+      this.worldInitialized = true;
+      this.prevMedals = world.medals;
+      this.prevCheckpoint = world.checkpoint;
+    }
+
+    // Track horizontal travel & early-dismiss move tip once cumulative movement reaches >= 16 units.
+    this.horizontalTravel += Math.abs(world.player.x - world.player.px);
+    if (this.horizontalTravel >= TUTORIAL_TIMING.moveDismissDistance) {
+      this.dismissActiveEarly("move");
+    }
+
+    // Track platform landings & proactive double-jump tip (mainline only; never proactively in boss/endless).
+    if (world.player.landed) this.landingCount++;
+    if (world.sounds.includes("double_jump")) {
+      this.dismissActiveEarly("djump");
+    } else if (ctx.mode === "mainline" && this.landingCount >= 2 && canDoubleJump(world.player, world.modifiers)) {
+      this.enqueue(mainlineDjumpTip(this.controlScheme, this.autoDoubleJump));
+    }
+
+    // Encounter-triggered mainline tips (also shown on first unseen encounter in boss & endless).
+    if (ctx.mode === "mainline" || ctx.mode === "boss" || ctx.mode === "endless") {
+      if (world.sounds.includes("medal") || world.medals > this.prevMedals) {
+        this.dismissActiveEarly("star");
+      }
+      if (world.sounds.includes("spring")) {
+        this.dismissActiveEarly("spring");
+      }
+      if (world.sounds.includes("boost")) {
+        this.dismissActiveEarly("ring");
+      }
+
+      const top = world.camera;
+      const bottom = world.camera + VIEW;
+      for (const obj of world.objects) {
+        if (obj.consumed || obj.y < top || obj.y > bottom) continue;
+        if (obj.type === OBJECT.medal) {
+          this.enqueue(mainlineStarTip(ctx.economyOpen));
+        } else if (obj.type === OBJECT.spring) {
+          this.enqueue(mainlineSpringTip());
+        } else if (obj.type === OBJECT.boost) {
+          this.enqueue(mainlineRingTip());
+        } else if (isEnemy(obj.type) && obj.hit === null) {
+          this.enqueue(mainlineEnemyTip());
+        }
+        // Note: OBJECT.orb already displays the dedicated powerHint banner; never duplicate.
+      }
+
+      if (world.checkpoint !== this.prevCheckpoint && world.checkpoint !== MARKER.start) {
+        this.enqueue(mainlineCheckpointTip());
+      }
+    }
+
+    this.prevMedals = world.medals;
+    this.prevCheckpoint = world.checkpoint;
   }
 
   isEligible(tip: Pick<TutorialTipSpec, "id" | "scope">): boolean {
@@ -225,6 +302,14 @@ export class TutorialManager {
   advance(elapsedMs: number, frozen: boolean) {
     if (frozen) return;
     const dt = Math.max(0, elapsedMs);
+    if (this.stageCtx) {
+      this.stageElapsedMs += dt;
+      if (this.stageCtx.mode === "mainline" && this.stageCtx.levelId === 1
+        && this.stageElapsedMs >= TUTORIAL_TIMING.startDelayMs
+        && this.horizontalTravel < TUTORIAL_TIMING.moveDismissDistance) {
+        this.enqueue(mainlineMoveTip(this.controlScheme));
+      }
+    }
     if (this.active) {
       if (this.active.fadingOut) {
         this.active.fadeElapsedMs += dt;

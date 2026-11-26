@@ -3,14 +3,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import test from "node:test";
+import { MARKER, OBJECT } from "../minigame/src/core/constants.ts";
 import { LEVELS } from "../minigame/src/core/levels.ts";
 import { spawnPlayer } from "../minigame/src/core/player.ts";
-import { stepWorld } from "../minigame/src/core/world.ts";
+import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
 import { Controller } from "../minigame/src/input/controller.ts";
 import type { TutorialSeen, TutorialStageContext } from "../minigame/src/platform/tutorial.ts";
 import {
-  clearTutorialSeenInStorage, drawTutorialBanner, loadTutorialSeenFromStorage, saveTutorialSeenToStorage,
-  TUTORIAL_BANNER, TUTORIAL_SEEN_KEY, TUTORIAL_TIMING, TutorialManager, tutorialSkipRect,
+  clearTutorialSeenInStorage, drawTutorialBanner, loadTutorialSeenFromStorage,
+  mainlineCheckpointTip, mainlineDjumpTip, mainlineEnemyTip, mainlineMoveTip, mainlineRingTip,
+  mainlineSpringTip, mainlineStarTip, saveTutorialSeenToStorage, TUTORIAL_BANNER,
+  TUTORIAL_SEEN_KEY, TUTORIAL_TIMING, TutorialManager, tutorialSkipRect,
 } from "../minigame/src/tutorial/index.ts";
 import {
   inputStream, REPLAY_FIXTURE, REPLAY_FRAMES, runScenario, SCENARIOS, scenarioSeed,
@@ -213,7 +216,7 @@ test("M3.7 Chunk 67: replay baseline fixtures match frame-for-frame with tutoria
     scenarios: Record<string, ReplayRow[]>;
   };
 
-  for (const [index, scenario] of SCENARIOS.slice(0, 4).entries()) {
+  for (const [index, scenario] of SCENARIOS.entries()) {
     const seed = scenarioSeed(index);
     const offRows = runScenario(scenario, seed);
     const baseRows = expected.scenarios[scenario.name];
@@ -226,8 +229,10 @@ test("M3.7 Chunk 67: replay baseline fixtures match frame-for-frame with tutoria
 
     // Run identical scenario while feeding every tick into TutorialManager (tutorial ON)
     const mgr = new TutorialManager();
+    const mode = scenario.name.startsWith("endless") ? "endless"
+      : scenario.name.includes("boss") ? "boss" : "mainline";
     const ctx = makeCtx({
-      mode: scenario.name.startsWith("endless") ? "endless" : "mainline",
+      mode,
       levelId: LEVELS[0].id,
       seen: {},
       veteranMainlineBlocked: false,
@@ -257,5 +262,152 @@ test("M3.7 Chunk 67: replay baseline fixtures match frame-for-frame with tutoria
         assert.equal(onRows[f][c] === offRows[f][c], true, `${scenario.name} tutorial ON vs OFF mismatch at f=${f} c=${c}`);
       }
     }
+  }
+});
+
+test("M3.7 Chunk 68: all 7 mainline tips (move, djump, star, spring, ring, enemy, checkpoint) trigger, switch copy by scheme/autoDoubleJump/economy, stay <= 16 chars, early-dismiss accurately, and respect boss/endless rules", () => {
+  // 1. Copy variants & <= 16-char length constraint
+  const allTips = [
+    mainlineMoveTip("drag"),
+    mainlineMoveTip("wheel"),
+    mainlineDjumpTip("drag", true),
+    mainlineDjumpTip("drag", false),
+    mainlineDjumpTip("wheel", true),
+    mainlineDjumpTip("wheel", false),
+    mainlineStarTip(true),
+    mainlineStarTip(false),
+    mainlineSpringTip(),
+    mainlineRingTip(),
+    mainlineEnemyTip(),
+    mainlineCheckpointTip(),
+  ];
+  for (const tip of allTips) {
+    assert.ok(tip.text.length > 0 && tip.text.length <= 16, `tip ${tip.id} "${tip.text}" exceeds 16 chars`);
+  }
+  assert.equal(mainlineMoveTip("drag").text, "按住屏幕左右拖动");
+  assert.equal(mainlineMoveTip("wheel").text, "左右推轮盘移动");
+  assert.equal(mainlineDjumpTip("drag", true).text, "手指上推，自动二段跳");
+  assert.equal(mainlineDjumpTip("drag", false).text, "跳到高处点一下，再跳一次");
+  assert.equal(mainlineDjumpTip("wheel", true).text, "往上推轮盘，再跳一次");
+  assert.equal(mainlineStarTip(true).text, "吃星星，攒星星币");
+  assert.equal(mainlineStarTip(false).text, "吃星星，拿高分");
+
+  // 2. move: triggers at 0.5 s in 1-1; early dismiss when cumulative horizontal travel >= 16 units
+  const baseRows = [
+    [52, 240, OBJECT.platform, MARKER.start],
+    [52, 80, OBJECT.platform, MARKER.goal],
+  ];
+  const wMove = createWorld(baseRows);
+  const mgr = new TutorialManager();
+  mgr.onEnterStage(makeCtx({ mode: "mainline", levelId: 1, controlScheme: "drag" }));
+  mgr.advance(450, false);
+  assert.equal(mgr.getSnapshot().activeId, null, "move must wait 0.5 s");
+  mgr.advance(60, false);
+  assert.equal(mgr.getSnapshot().activeId, "move");
+  assert.equal(mgr.getSnapshot().activeText, "按住屏幕左右拖动");
+  wMove.player.px = 64; wMove.player.x = 74; // +10 units
+  mgr.onWorldTick(wMove, "drag", true);
+  assert.equal(mgr.getSnapshot().fadingOut, false, "10 units < 16 must not early-dismiss");
+  wMove.player.px = 74; wMove.player.x = 80; // +6 -> 16 units total
+  mgr.onWorldTick(wMove, "drag", true);
+  assert.equal(mgr.getSnapshot().fadingOut, true, "16 units must early-dismiss move tip");
+
+  // Wheel scheme copy switches cleanly
+  mgr.onEnterStage(makeCtx({ mode: "mainline", levelId: 1, controlScheme: "wheel", seen: {} }));
+  mgr.advance(520, false);
+  assert.equal(mgr.getSnapshot().activeText, "左右推轮盘移动");
+
+  // 3. djump: triggers after 2nd landing on first canDoubleJump window; early dismiss on double_jump sound
+  const wDj = createWorld(baseRows);
+  mgr.onEnterStage(makeCtx({ mode: "mainline", levelId: 1, controlScheme: "drag", autoDoubleJump: false, seen: { move: true } }));
+  wDj.player.landed = true;
+  wDj.player.vy = -4; // inside canDoubleJump window (> JUMP.double = -5)
+  mgr.onWorldTick(wDj, "drag", false);
+  assert.equal(mgr.getSnapshot().activeId, null, "1st landing must not trigger djump yet");
+  wDj.player.landed = true;
+  mgr.onWorldTick(wDj, "drag", false);
+  assert.equal(mgr.getSnapshot().activeId, "djump");
+  assert.equal(mgr.getSnapshot().activeText, "跳到高处点一下，再跳一次");
+  wDj.player.landed = false;
+  wDj.sounds.push("double_jump");
+  mgr.onWorldTick(wDj, "drag", false);
+  assert.equal(mgr.getSnapshot().fadingOut, true, "completing double jump must early-dismiss djump");
+
+  // 4. star / spring / ring / enemy / checkpoint triggers & early dismissals (and NO duplicate invincible power tip)
+  const encRows = [
+    [52, 240, OBJECT.platform, MARKER.start],
+    [60, 200, OBJECT.orb, 0],
+    [52, 80, OBJECT.platform, MARKER.goal],
+  ];
+  const wPow = createWorld(encRows);
+  mgr.onEnterStage(makeCtx({ mode: "mainline", levelId: 2, seen: { move: true, djump: true } }));
+  mgr.onWorldTick(wPow);
+  assert.equal(mgr.getSnapshot().activeId, null, "invincible orb must NOT emit duplicate tutorial tip");
+
+  // star (with economyOpen=false -> 吃星星，拿高分) + early dismiss on medal sound
+  const wStar = createWorld([[52, 240, OBJECT.platform, MARKER.start], [60, 200, OBJECT.medal, 0], [52, 80, OBJECT.platform, MARKER.goal]]);
+  mgr.onEnterStage(makeCtx({ mode: "mainline", levelId: 1, economyOpen: false, seen: { move: true, djump: true } }));
+  mgr.onWorldTick(wStar);
+  assert.equal(mgr.getSnapshot().activeId, "star");
+  assert.equal(mgr.getSnapshot().activeText, "吃星星，拿高分");
+  wStar.sounds.push("medal");
+  mgr.onWorldTick(wStar);
+  assert.equal(mgr.getSnapshot().fadingOut, true, "collecting star must early-dismiss star tip");
+
+  // spring + early dismiss on spring sound
+  const wSpring = createWorld([[52, 240, OBJECT.platform, MARKER.start], [60, 200, OBJECT.spring, 0], [52, 80, OBJECT.platform, MARKER.goal]]);
+  mgr.onEnterStage(makeCtx({ mode: "mainline", levelId: 2, seen: { move: true, djump: true, star: true } }));
+  mgr.onWorldTick(wSpring);
+  assert.equal(mgr.getSnapshot().activeId, "spring");
+  wSpring.sounds.push("spring");
+  mgr.onWorldTick(wSpring);
+  assert.equal(mgr.getSnapshot().fadingOut, true);
+
+  // ring + early dismiss on boost sound
+  const wRing = createWorld([[52, 240, OBJECT.platform, MARKER.start], [60, 200, OBJECT.boost, 0], [52, 80, OBJECT.platform, MARKER.goal]]);
+  mgr.onEnterStage(makeCtx({ mode: "mainline", levelId: 2, seen: { move: true, djump: true, star: true, spring: true } }));
+  mgr.onWorldTick(wRing);
+  assert.equal(mgr.getSnapshot().activeId, "ring");
+  wRing.sounds.push("boost");
+  mgr.onWorldTick(wRing);
+  assert.equal(mgr.getSnapshot().fadingOut, true);
+
+  // enemy (no early dismiss; stays active until 4 s)
+  const wEnemy = createWorld([[52, 240, OBJECT.platform, MARKER.start], [60, 200, 10, 0], [52, 80, OBJECT.platform, MARKER.goal]]);
+  mgr.onEnterStage(makeCtx({ mode: "mainline", levelId: 2, seen: { move: true, djump: true, star: true, spring: true, ring: true } }));
+  mgr.onWorldTick(wEnemy);
+  assert.equal(mgr.getSnapshot().activeId, "enemy");
+  assert.equal(mgr.getSnapshot().activeText, "上升撞飞敌人，下落别踩到");
+  mgr.advance(2000, false);
+  assert.equal(mgr.getSnapshot().fadingOut, false);
+  mgr.advance(2100, false);
+  assert.equal(mgr.getSnapshot().activeId, null);
+
+  // checkpoint
+  const wCp = createWorld(baseRows);
+  mgr.onEnterStage(makeCtx({ mode: "mainline", levelId: 2, seen: { move: true, djump: true, star: true, spring: true, ring: true, enemy: true } }));
+  mgr.onWorldTick(wCp);
+  assert.equal(mgr.getSnapshot().activeId, null);
+  wCp.checkpoint = MARKER.checkpoint;
+  mgr.onWorldTick(wCp);
+  assert.equal(mgr.getSnapshot().activeId, "checkpoint");
+  assert.equal(mgr.getSnapshot().activeText, "掉下去会从这里重来");
+
+  // 5. Boss & Endless do NOT proactively fire move/djump, but DO fire unseen encounter tips (e.g. spring)
+  for (const mode of ["boss", "endless"] as const) {
+    const wMode = createWorld(baseRows);
+    mgr.onEnterStage(makeCtx({ mode, levelId: mode === "boss" ? 3 : 0, seen: {} }));
+    mgr.advance(1000, false);
+    assert.equal(mgr.getSnapshot().activeId, null, `${mode} must not proactively trigger move`);
+    wMode.player.landed = true;
+    wMode.player.vy = -4;
+    mgr.onWorldTick(wMode);
+    wMode.player.landed = true;
+    mgr.onWorldTick(wMode);
+    assert.equal(mgr.getSnapshot().activeId, null, `${mode} must not proactively trigger djump`);
+
+    const wModeSpring = createWorld([[52, 240, OBJECT.platform, MARKER.start], [60, 200, OBJECT.spring, 0], [52, 80, OBJECT.platform, MARKER.goal]]);
+    mgr.onWorldTick(wModeSpring);
+    assert.equal(mgr.getSnapshot().activeId, "spring", `${mode} still shows unseen encounter tips`);
   }
 });

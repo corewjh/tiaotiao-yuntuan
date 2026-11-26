@@ -10,6 +10,10 @@ import { drawTutorialBanner } from "./render.ts";
 
 export const version = 1;
 export {
+  mainlineCheckpointTip, mainlineDjumpTip, mainlineEnemyTip, mainlineMoveTip, mainlineRingTip,
+  mainlineSpringTip, mainlineStarTip,
+} from "./copy.ts";
+export {
   clearTutorialSeenInStorage, drawTutorialBanner, loadTutorialSeenFromStorage, sanitizeTutorialSeen,
   saveTutorialSeenToStorage, TUTORIAL_BANNER, TUTORIAL_SEEN_KEY, TUTORIAL_TIMING, TutorialManager,
   tutorialBannerAlpha, tutorialSkipRect,

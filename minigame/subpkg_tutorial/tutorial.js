@@ -32,6 +32,13 @@ __export(index_exports, {
   getSnapshot: () => getSnapshot,
   handleTap: () => handleTap,
   loadTutorialSeenFromStorage: () => loadTutorialSeenFromStorage,
+  mainlineCheckpointTip: () => mainlineCheckpointTip,
+  mainlineDjumpTip: () => mainlineDjumpTip,
+  mainlineEnemyTip: () => mainlineEnemyTip,
+  mainlineMoveTip: () => mainlineMoveTip,
+  mainlineRingTip: () => mainlineRingTip,
+  mainlineSpringTip: () => mainlineSpringTip,
+  mainlineStarTip: () => mainlineStarTip,
   onEnterStage: () => onEnterStage,
   onLeaveStage: () => onLeaveStage,
   onWorldTick: () => onWorldTick,
@@ -44,6 +51,208 @@ __export(index_exports, {
   version: () => version
 });
 module.exports = __toCommonJS(index_exports);
+
+// minigame/src/core/constants.ts
+var VIEW = 128;
+var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 };
+var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
+var JUMP = { rise: -9, spring: -13, boost: -19, double: -5, triple: -7 };
+var RUN = 4;
+var AUTO_RISE_CAMERA_END = VIEW / 4;
+var OBJECT = {
+  platform: 0,
+  vanish: 1,
+  spike: 2,
+  spring: 3,
+  boost: 4,
+  ring: 5,
+  checkpointFlag: 6,
+  medal: 7,
+  orb: 9,
+  firstEnemy: 10,
+  lastEnemy: 16,
+  finishFlag: 17,
+  thinCloud: 19,
+  flipCloud: 20
+};
+var MARKER = { start: -1, checkpoint: -2, upperCheckpoint: -3, autoRise: -4, goal: -5 };
+var CLOUD_BOX_PIXELS = [46, 18];
+var OBJECT_BOX_PIXELS = {
+  0: CLOUD_BOX_PIXELS,
+  1: [46, 18],
+  2: [46, 18],
+  3: CLOUD_BOX_PIXELS,
+  4: [67, 20],
+  5: [70, 20],
+  7: [21, 21],
+  9: [22, 22],
+  10: [41, 38],
+  11: [41, 35],
+  12: [28, 26],
+  13: [59, 37],
+  14: [26, 52],
+  15: [32, 37],
+  16: [31, 47],
+  17: [56, 68],
+  [OBJECT.thinCloud]: CLOUD_BOX_PIXELS,
+  [OBJECT.flipCloud]: CLOUD_BOX_PIXELS
+};
+var INVINCIBLE_TICKS = 160;
+var HURT_RUN = RUN / 2;
+var MEDAL_LOSS = 10;
+var JOYSTICK = {
+  area: 136,
+  radius: 55,
+  knob: 22,
+  horizontal: 0.35,
+  jump: -0.55,
+  rearm: -0.35,
+  angle: Math.PI / 6
+};
+var ENDLESS_CLOUD = {
+  startMeters: 200,
+  maxBelowCamera: VIEW,
+  catcherDrop: VIEW / 2,
+  reviveDrop: VIEW,
+  warningDistance: VIEW / 2
+};
+var PERKS = {
+  firstOfferHeight: 1e3,
+  // TODO(verify): world units
+  offerGapIncrease: 500,
+  // TODO(verify): world units
+  maxOfferGap: 2500,
+  // TODO(verify): DEV_SPEC M2.12, world units
+  maxChoices: 3,
+  // TODO(verify)
+  maxOwned: 5,
+  // TODO(verify)
+  consumableMaxCharges: 3,
+  // TODO(verify): DEV_SPEC M2.10c
+  maxRerolls: 1,
+  // TODO(verify): per run
+  shieldBlinkTicks: 50,
+  // TODO(verify)
+  frenzyMedalLossMultiplier: 2,
+  // TODO(verify)
+  cards: {
+    shield: { name: "\u4E91\u62A4\u76FE", category: "consumable", effect: "\u62B5\u4F24" },
+    keeper: { name: "\u661F\u661F\u4FDD\u7BA1", category: "defense", values: [MEDAL_LOSS, 7, 5, 3] },
+    // TODO(verify)
+    catcher: { name: "\u515C\u5E95\u4E91", category: "consumable", effect: "\u6258\u56DE" },
+    invTime: { name: "\u65E0\u654C\u5EF6\u957F", category: "defense", values: [INVINCIBLE_TICKS, 200, 250, 300] },
+    // TODO(verify)
+    spring: { name: "\u5F39\u529B\u4E91", category: "movement", values: [JUMP.spring, -14, -15, -16] },
+    // TODO(verify)
+    airJump: { name: "\u7A7A\u4E2D\u8865\u8DF3", category: "consumable", effect: "\u8865\u8DF3" },
+    light: { name: "\u8F7B\u76C8", category: "movement", values: [1, 1.1, 1.2, 1.3] },
+    // TODO(verify)
+    magnet: { name: "\u661F\u661F\u78C1\u94C1", category: "score", values: [0, 6, 12, 18] },
+    // TODO(verify)
+    ringCore: { name: "\u73AF\u5FC3\u5438\u9644", category: "score", values: [0, 1, 2, 3] },
+    // TODO(verify): offset from RING_POINTS
+    bounty: { name: "\u649E\u602A\u5956\u91D1", category: "score", values: [1, 1.5, 2, 2.5] },
+    // TODO(verify)
+    frenzy: { name: "\u9AD8\u7A7A\u72C2\u70ED", category: "tradeoff", values: [1, 1.3, 1.6, 2] },
+    // TODO(verify)
+    allIn: { name: "\u5B64\u6CE8\u4E00\u63B7", category: "tradeoff", values: [0, 2] },
+    // TODO(verify): one-time shield charges
+    fbStars: { name: "\u661F\u661F\u8865\u7ED9", category: "fallback", values: [10] },
+    // TODO(verify)
+    fbScore: { name: "\u79EF\u5206\u5956\u52B1", category: "fallback", values: [1e3] }
+    // TODO(verify)
+  }
+};
+
+// minigame/src/core/objects.ts
+var isEnemy = (type) => type >= OBJECT.firstEnemy && type <= OBJECT.lastEnemy;
+
+// minigame/src/core/runModifiers.ts
+var { cards } = PERKS;
+var DEFAULT_RUN_MODIFIERS = Object.freeze({
+  medalLoss: cards.keeper.values[0],
+  invincibleTicks: cards.invTime.values[0],
+  springSpeed: cards.spring.values[0],
+  airJumpCharges: 0,
+  movementScale: cards.light.values[0],
+  medalReach: cards.magnet.values[0],
+  ringReach: cards.ringCore.values[0],
+  enemyScoreScale: cards.bounty.values[0],
+  finalScoreScale: cards.frenzy.values[0],
+  shieldBlinkTicks: 0,
+  consumeShield: () => false,
+  consumeCatcher: () => false,
+  consumeAirJump: () => {
+  }
+});
+
+// minigame/src/core/player.ts
+function canUseInvincibleJump(player) {
+  return player.extraJumps === 1 && player.character === CHARACTER.white && player.invincible > 0;
+}
+function canDoubleJump(player, modifiers = DEFAULT_RUN_MODIFIERS) {
+  var _a, _b;
+  return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt" && player.state !== "dead" && player.vy * ((_b = (_a = player.flip) == null ? void 0 : _a.direction) != null ? _b : 1) > JUMP.double && (player.extraJumps === 0 || canUseInvincibleJump(player) || modifiers.airJumpCharges > 0);
+}
+
+// minigame/src/tutorial/copy.ts
+function mainlineMoveTip(scheme) {
+  return {
+    id: "move",
+    scope: "mainline",
+    text: scheme === "wheel" ? "\u5DE6\u53F3\u63A8\u8F6E\u76D8\u79FB\u52A8" : "\u6309\u4F4F\u5C4F\u5E55\u5DE6\u53F3\u62D6\u52A8",
+    icon: scheme === "wheel" ? "wheel_x" : "drag_x"
+  };
+}
+function mainlineDjumpTip(scheme, autoDoubleJump) {
+  const text = scheme === "wheel" ? "\u5F80\u4E0A\u63A8\u8F6E\u76D8\uFF0C\u518D\u8DF3\u4E00\u6B21" : autoDoubleJump ? "\u624B\u6307\u4E0A\u63A8\uFF0C\u81EA\u52A8\u4E8C\u6BB5\u8DF3" : "\u8DF3\u5230\u9AD8\u5904\u70B9\u4E00\u4E0B\uFF0C\u518D\u8DF3\u4E00\u6B21";
+  return {
+    id: "djump",
+    scope: "mainline",
+    text,
+    icon: scheme === "wheel" ? "wheel_up" : "tap_up"
+  };
+}
+function mainlineStarTip(economyOpen) {
+  return {
+    id: "star",
+    scope: "mainline",
+    text: economyOpen ? "\u5403\u661F\u661F\uFF0C\u6512\u661F\u661F\u5E01" : "\u5403\u661F\u661F\uFF0C\u62FF\u9AD8\u5206",
+    icon: "star"
+  };
+}
+function mainlineSpringTip() {
+  return {
+    id: "spring",
+    scope: "mainline",
+    text: "\u8E29\u5F39\u7C27\u4E91\uFF0C\u8DF3\u5F97\u66F4\u9AD8",
+    icon: "spring"
+  };
+}
+function mainlineRingTip() {
+  return {
+    id: "ring",
+    scope: "mainline",
+    text: "\u5F80\u4E0A\u7A7F\u8FC7\u5149\u73AF\uFF0C\u52A0\u901F\u51B2",
+    icon: "ring"
+  };
+}
+function mainlineEnemyTip() {
+  return {
+    id: "enemy",
+    scope: "mainline",
+    text: "\u4E0A\u5347\u649E\u98DE\u654C\u4EBA\uFF0C\u4E0B\u843D\u522B\u8E29\u5230",
+    icon: "enemy"
+  };
+}
+function mainlineCheckpointTip() {
+  return {
+    id: "checkpoint",
+    scope: "mainline",
+    text: "\u6389\u4E0B\u53BB\u4F1A\u4ECE\u8FD9\u91CC\u91CD\u6765",
+    icon: "flag"
+  };
+}
 
 // minigame/src/tutorial/manager.ts
 var TUTORIAL_SEEN_KEY = "tutorialSeen";
@@ -88,6 +297,7 @@ var TUTORIAL_TIMING = {
   enterMs: 220,
   fadeOutMs: 260,
   startDelayMs: 500,
+  moveDismissDistance: 16,
   cueVolume: 0.35
 };
 var TUTORIAL_BANNER = {
@@ -129,6 +339,12 @@ var TutorialManager = class {
     this.stageCtx = null;
     this.controlScheme = "drag";
     this.autoDoubleJump = true;
+    this.stageElapsedMs = 0;
+    this.horizontalTravel = 0;
+    this.landingCount = 0;
+    this.prevMedals = 0;
+    this.prevCheckpoint = MARKER.start;
+    this.worldInitialized = false;
   }
   get current() {
     return this.active;
@@ -149,27 +365,78 @@ var TutorialManager = class {
     this.onSaveSeen = (_a = ctx.onSaveSeen) != null ? _a : saveTutorialSeenToStorage;
     this.onPlayCue = (_b = ctx.onPlayCue) != null ? _b : null;
   }
+  resetStageRunState() {
+    this.active = null;
+    this.queue.length = 0;
+    this.gapRemainingMs = 0;
+    this.stageElapsedMs = 0;
+    this.horizontalTravel = 0;
+    this.landingCount = 0;
+    this.prevMedals = 0;
+    this.prevCheckpoint = MARKER.start;
+    this.worldInitialized = false;
+  }
   onEnterStage(ctx) {
     this.stageCtx = ctx;
     this.controlScheme = ctx.controlScheme;
     this.autoDoubleJump = ctx.autoDoubleJump;
     this.syncContext(ctx);
-    this.active = null;
-    this.queue.length = 0;
-    this.gapRemainingMs = 0;
+    this.resetStageRunState();
   }
   onLeaveStage() {
     this.stageCtx = null;
-    this.active = null;
-    this.queue.length = 0;
-    this.gapRemainingMs = 0;
+    this.resetStageRunState();
   }
-  onWorldTick(_world, scheme, autoDoubleJump) {
+  onWorldTick(world, scheme, autoDoubleJump) {
     if (scheme !== void 0) this.controlScheme = scheme;
     if (autoDoubleJump !== void 0) this.autoDoubleJump = autoDoubleJump;
-    void this.stageCtx;
-    void this.controlScheme;
-    void this.autoDoubleJump;
+    const ctx = this.stageCtx;
+    if (!ctx) return;
+    if (!this.worldInitialized) {
+      this.worldInitialized = true;
+      this.prevMedals = world.medals;
+      this.prevCheckpoint = world.checkpoint;
+    }
+    this.horizontalTravel += Math.abs(world.player.x - world.player.px);
+    if (this.horizontalTravel >= TUTORIAL_TIMING.moveDismissDistance) {
+      this.dismissActiveEarly("move");
+    }
+    if (world.player.landed) this.landingCount++;
+    if (world.sounds.includes("double_jump")) {
+      this.dismissActiveEarly("djump");
+    } else if (ctx.mode === "mainline" && this.landingCount >= 2 && canDoubleJump(world.player, world.modifiers)) {
+      this.enqueue(mainlineDjumpTip(this.controlScheme, this.autoDoubleJump));
+    }
+    if (ctx.mode === "mainline" || ctx.mode === "boss" || ctx.mode === "endless") {
+      if (world.sounds.includes("medal") || world.medals > this.prevMedals) {
+        this.dismissActiveEarly("star");
+      }
+      if (world.sounds.includes("spring")) {
+        this.dismissActiveEarly("spring");
+      }
+      if (world.sounds.includes("boost")) {
+        this.dismissActiveEarly("ring");
+      }
+      const top = world.camera;
+      const bottom = world.camera + VIEW;
+      for (const obj of world.objects) {
+        if (obj.consumed || obj.y < top || obj.y > bottom) continue;
+        if (obj.type === OBJECT.medal) {
+          this.enqueue(mainlineStarTip(ctx.economyOpen));
+        } else if (obj.type === OBJECT.spring) {
+          this.enqueue(mainlineSpringTip());
+        } else if (obj.type === OBJECT.boost) {
+          this.enqueue(mainlineRingTip());
+        } else if (isEnemy(obj.type) && obj.hit === null) {
+          this.enqueue(mainlineEnemyTip());
+        }
+      }
+      if (world.checkpoint !== this.prevCheckpoint && world.checkpoint !== MARKER.start) {
+        this.enqueue(mainlineCheckpointTip());
+      }
+    }
+    this.prevMedals = world.medals;
+    this.prevCheckpoint = world.checkpoint;
   }
   isEligible(tip) {
     if (this.seen[tip.id] === true) return false;
@@ -233,6 +500,12 @@ var TutorialManager = class {
     var _a;
     if (frozen) return;
     const dt = Math.max(0, elapsedMs);
+    if (this.stageCtx) {
+      this.stageElapsedMs += dt;
+      if (this.stageCtx.mode === "mainline" && this.stageCtx.levelId === 1 && this.stageElapsedMs >= TUTORIAL_TIMING.startDelayMs && this.horizontalTravel < TUTORIAL_TIMING.moveDismissDistance) {
+        this.enqueue(mainlineMoveTip(this.controlScheme));
+      }
+    }
     if (this.active) {
       if (this.active.fadingOut) {
         this.active.fadeElapsedMs += dt;
