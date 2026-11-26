@@ -4340,9 +4340,10 @@ function resetMusicBoxSessionSettings() {
   Object.assign(sessionSettings, createDefaultMusicBoxSettings());
 }
 function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevTools = false, _host, bgmHooks) {
-  var _a, _b, _c, _d, _e, _f;
+  var _a, _b, _c, _d, _e;
   const openPicker = Boolean(bgmHooks == null ? void 0 : bgmHooks.openMoodPicker);
   let activeMoodId = (_a = bgmHooks == null ? void 0 : bgmHooks.moodId) != null ? _a : openPicker ? loadLastCloudSongMood() : moodIdForLegacyLevel(level.id);
+  let openingMoodId = activeMoodId;
   let activeProfile = getMoodMusicProfile(activeMoodId);
   const moodPicker = new MoodPickerUi(openPicker, activeMoodId);
   const meta = (_b = level.side4) != null ? _b : {};
@@ -4360,10 +4361,10 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       cloudDegrees.set(rowIdx, deg);
     }
   }
-  const phraseCloudRows = new Set((_e = meta.phraseCloudRows) != null ? _e : []);
+  const phraseCloudOrder = (_e = meta.phraseCloudRows) != null ? _e : [];
+  const phraseCloudRows = new Set(phraseCloudOrder);
   const collectedPhraseRows = /* @__PURE__ */ new Set();
-  const moodCloudRows = new Set((_f = meta.moodCloudRows) != null ? _f : []);
-  const triggeredMoodRows = /* @__PURE__ */ new Set();
+  const triggeredPhraseMoodRows = /* @__PURE__ */ new Set();
   let phraseCards = [];
   let lastCaptureNoteIndex = 0;
   const objectToRowIndex = /* @__PURE__ */ new WeakMap();
@@ -4492,6 +4493,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   applyBgm();
   const applySelectedMood = (moodId, persist = true) => {
     activeMoodId = moodId;
+    if (persist) openingMoodId = moodId;
     activeProfile = getMoodMusicProfile(moodId);
     moodPicker.highlighted = moodId;
     moodPicker.open = false;
@@ -4571,7 +4573,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     },
     retryStage: () => {
       var _a2, _b2;
-      saveLastCloudSongMood(activeMoodId);
+      saveLastCloudSongMood(openingMoodId);
       (_a2 = mod.onAudioStop) == null ? void 0 : _a2.call(mod);
       (_b2 = bgmHooks == null ? void 0 : bgmHooks.onRetry) == null ? void 0 : _b2.call(bgmHooks);
     },
@@ -4620,7 +4622,6 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     scheduler,
     cloudDegrees,
     phraseCloudRows,
-    moodCloudRows,
     get phraseCards() {
       return phraseCards;
     },
@@ -4693,15 +4694,10 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
             });
           }
         }
-        return;
-      }
-      if (moodCloudRows.has(rowIndex)) {
-        stripCloudSfx(w.sounds);
-        if (landedCloudHistory[landedCloudHistory.length - 1] !== obj) {
-          landedCloudHistory.push(obj);
-        }
-        if (!triggeredMoodRows.has(rowIndex)) {
-          triggeredMoodRows.add(rowIndex);
+        const phraseIdx = phraseCloudOrder.indexOf(rowIndex);
+        const isLastPhraseCloud = phraseIdx >= 0 && phraseIdx === phraseCloudOrder.length - 1;
+        if (!isLastPhraseCloud && !triggeredPhraseMoodRows.has(rowIndex)) {
+          triggeredPhraseMoodRows.add(rowIndex);
           moodPicker.openMidRun(activeMoodId);
           applyDrone();
         }
@@ -4990,31 +4986,6 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         ctx.restore();
         return true;
       }
-      if (moodCloudRows.has(rowIndex)) {
-        const used = triggeredMoodRows.has(rowIndex);
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(x, y, used ? 44 : 58, 0, Math.PI * 2);
-        ctx.fillStyle = used ? "rgba(139, 102, 217, 0.16)" : "rgba(139, 102, 217, 0.28)";
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(x, y, used ? 34 : 44, 0, Math.PI * 2);
-        ctx.fillStyle = used ? "rgba(77, 174, 242, 0.14)" : "rgba(77, 174, 242, 0.24)";
-        ctx.fill();
-        ctx.restore();
-        const tint = used ? [216, 206, 248] : [172, 148, 255];
-        spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, tint);
-        const dotColors = [MOOD_MUSIC_PROFILE.morning.moodColor, MOOD_MUSIC_PROFILE.rainy.moodColor, MOOD_MUSIC_PROFILE.starry.moodColor];
-        ctx.save();
-        for (let i = 0; i < dotColors.length; i++) {
-          ctx.beginPath();
-          ctx.arc(x + (i - 1) * 14, y - 2, 5, 0, Math.PI * 2);
-          ctx.fillStyle = dotColors[i];
-          ctx.fill();
-        }
-        ctx.restore();
-        return true;
-      }
       if (obj.type === OBJECT.vanish) {
         if (settings.pitchMode !== "M") return false;
         const deg = (_b2 = cloudDegrees.get(rowIndex)) != null ? _b2 : 0;
@@ -5125,7 +5096,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       activePreviewSong = null;
       phraseCards = [];
       collectedPhraseRows.clear();
-      triggeredMoodRows.clear();
+      triggeredPhraseMoodRows.clear();
       lastCaptureNoteIndex = 0;
       clearUi.reset();
       scheduler.stop();

@@ -2675,7 +2675,7 @@ test("M3.6b Chunk 62: phrase clouds (401:3, 402/403:4) sit at target heights & t
   }
 });
 
-test("M3.6b Chunk 63: mood cloud (1 per stage near 1/2 height) freezes world & opens mid-run mood picker with '保持', updates live/recorded mood, inserts 1-beat new-mood tonic pad between cross-mood cards, and rebuilds multi-mood customBgm", async () => {
+test("M3.6b Chunk 63 (updated by M3.6f Chunk 70): mid-run mood picker on phrase clouds 1..4 freezes world with '保持', updates live/recorded mood, inserts 1-beat new-mood tonic pad between cross-mood cards, and rebuilds multi-mood customBgm", async () => {
   const { isWorldFrozen } = await import("../minigame/src/core/world.ts");
   const {
     buildSongFromPhraseCards, CHORD_VOICINGS, CUSTOM_BGM_MAX_BYTES, CustomBgmController,
@@ -2683,33 +2683,25 @@ test("M3.6b Chunk 63: mood cloud (1 per stage near 1/2 height) freezes world & o
   } = await import("../minigame/src/side4/index.ts");
   const { createAudio, CUSTOM_BGM_KEY } = await import("../minigame/src/platform/audio.ts");
 
-  // 1. Every stage (401/402/403) has exactly 1 solo mood cloud immediately after the 2/5 phrase cloud, disjoint from phrase clouds, 4-char reachable
+  // 1. M3.6f Chunk 70: mood clouds removed from 401/402/403; 5 solo phrase clouds remain 4-char reachable
   for (const lv of [level401, level402, level403]) {
     const meta = lv.side4 as MusicBoxLevelMeta;
     const mRows = meta.moodCloudRows ?? [];
     const pList = meta.phraseCloudRows ?? [];
-    const pRows = new Set(pList);
     const climbRows = meta.climbRows ?? [];
-    assert.equal(mRows.length, 1, `level ${lv.id} must have exactly 1 mood cloud`);
-    const mIdx = mRows[0];
-    assert.equal(pRows.has(mIdx), false, `level ${lv.id} mood cloud must be disjoint from phrase clouds`);
-    const moodClimbIdx = climbRows.findIndex(r => r.includes(mIdx));
-    const phrase2ClimbIdx = climbRows.findIndex(r => r.includes(pList[1]));
-    assert.ok(moodClimbIdx >= 0 && climbRows[moodClimbIdx].length === 1, `level ${lv.id} mood cloud must occupy a solo row`);
-    assert.equal(moodClimbIdx, phrase2ClimbIdx + 1, `level ${lv.id} mood cloud must sit immediately after 2/5 phrase cloud`);
-    assert.equal(lv.rows[mIdx][2], OBJECT.platform);
+    assert.equal(mRows.length, 0, `level ${lv.id} must have 0 mood clouds after M3.6f Chunk 70`);
+    assert.equal(pList.length, 5, `level ${lv.id} must keep 5 phrase clouds`);
     for (const ch of [CHARACTER.white, CHARACTER.pink, CHARACTER.lazy, CHARACTER.egg] as const) {
       assert.equal(verifyEveryCloudReachable(lv.rows, climbRows, ch).ok, true);
     }
   }
 
-  // 2. Mid-run mood cloud interaction on 402: freezes world, shows '保持', switching mood changes live/recorded mood & card moods
+  // 2. Mid-run mood picker interaction on 402 phrase cloud: freezes world, shows '保持', switching mood changes live/recorded mood & card moods
   const fake = createMusicBoxFakeHost();
   const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
   await player.preload();
 
   const meta402 = level402.side4 as MusicBoxLevelMeta;
-  const moodRow402 = meta402.moodCloudRows![0];
   const pRows402 = meta402.phraseCloudRows!;
   const choiceRows402 = meta402.climbRows!.filter(r => r.length >= 2).map(r => r[0]);
 
@@ -2723,7 +2715,7 @@ test("M3.6b Chunk 63: mood cloud (1 per stage near 1/2 height) freezes world & o
   Object.defineProperty(globalThis, "wx", { configurable: true, value: topWx });
 
   try {
-    // 2a. Keep button ("保持") preserves current mood without exiting stage
+    // 2a. Keep button ("保持") preserves current mood without exiting stage (triggered by phrase cloud 1)
     let exitCalled = 0;
     const wKeep = createWorld(level402.rows);
     const modKeep = createMusicBoxPlayMod(wKeep, level402, player, () => true, false, fake.host, {
@@ -2731,12 +2723,12 @@ test("M3.6b Chunk 63: mood cloud (1 per stage near 1/2 height) freezes world & o
       onExit: () => { exitCalled++; },
     });
     wKeep.sideMod = modKeep;
-    modKeep.onLand!(wKeep, wKeep.objects[moodRow402]);
-    assert.equal(modKeep.recordedNotes.length, 0, "mood cloud must NOT record a note");
+    modKeep.onLand!(wKeep, wKeep.objects[pRows402[0]]);
+    assert.equal(modKeep.recordedNotes.length, 0, "phrase cloud must NOT record a note");
     assert.equal(modKeep.moodPicker.open, true);
     assert.equal(modKeep.moodPicker.mode, "midrun");
     assert.equal(modKeep.moodPicker.highlighted, "morning");
-    assert.equal(isWorldFrozen(wKeep), true, "landing on mood cloud must freeze world");
+    assert.equal(isWorldFrozen(wKeep), true, "landing on phrase cloud 1 must freeze world & open mood picker");
     assert.equal(modKeep.hidePause?.(), true);
 
     const midPickerTexts: string[] = [];
@@ -2752,8 +2744,9 @@ test("M3.6b Chunk 63: mood cloud (1 per stage near 1/2 height) freezes world & o
     assert.equal(modKeep.moodId, "morning");
     assert.equal(exitCalled, 0);
 
-    // 2b. Switch mood mid-run: morning -> record 4 notes -> capture Card 1 (morning) -> hit mood cloud -> pick rainy
-    //     -> record 4 notes (rainy) -> capture Card 2 (rainy) -> clear song modulates with 1-beat Am transition pad!
+    // 2b. Switch mood mid-run: morning -> record 4 notes -> land on phrase cloud 1 (captures Card 1 in morning + opens mid-run picker)
+    //     -> pick rainy -> record 4 notes (rainy) -> land on phrase cloud 2 (captures Card 2 in rainy)
+    //     -> clear song modulates with 1-beat Am transition pad!
     const audio = createAudio();
     const w = createWorld(level402.rows);
     const mod = createMusicBoxPlayMod(w, level402, player, () => true, false, fake.host, {
@@ -2763,16 +2756,6 @@ test("M3.6b Chunk 63: mood cloud (1 per stage near 1/2 height) freezes world & o
     });
     w.sideMod = mod;
 
-    // Distinct visual check: mood cloud tint differs from phrase cloud tint, zero strokeRect/setLineDash
-    const moodTints: unknown[] = [];
-    const phraseTints: unknown[] = [];
-    let forbiddenDraw = 0;
-    const spyCtx = canvasMock({ strokeRect() { forbiddenDraw++; }, setLineDash() { forbiddenDraw++; } });
-    mod.drawCloud!(spyCtx, { sprite: (_c: unknown, _k: string, _x: number, _y: number, _w: unknown, _h: unknown, eff: unknown) => moodTints.push(eff) }, w.objects[moodRow402], 100, 100);
-    mod.drawCloud!(spyCtx, { sprite: (_c: unknown, _k: string, _x: number, _y: number, _w: unknown, _h: unknown, eff: unknown) => phraseTints.push(eff) }, w.objects[pRows402[0]], 100, 100);
-    assert.equal(forbiddenDraw, 0);
-    assert.notDeepEqual(moodTints[0], phraseTints[0], "mood cloud appearance must differ from phrase cloud");
-
     for (let i = 0; i < 4; i++) {
       fake.setTime(1 + i * 0.4);
       mod.onLand!(w, w.objects[choiceRows402[i]]);
@@ -2781,10 +2764,9 @@ test("M3.6b Chunk 63: mood cloud (1 per stage near 1/2 height) freezes world & o
     mod.onLand!(w, w.objects[pRows402[0]]);
     assert.equal(mod.phraseCards.length, 1);
     assert.equal(mod.phraseCards[0].moodId, "morning");
-
-    // Hit mood cloud -> pick rainy (card index 1)
-    mod.onLand!(w, w.objects[moodRow402]);
     assert.equal(isWorldFrozen(w), true);
+
+    // Pick rainy (card index 1) for phrase 2
     const rainyRect = moodCardRect(1);
     assert.equal(mod.touchPlay!(rainyRect.x + 20, rainyRect.y + 20), true);
     assert.equal(isWorldFrozen(w), false);
@@ -3008,7 +2990,7 @@ test("M3.6d Chunk 65: pitch register is bound to mood (rainy C4-A4, morning C5-A
     }
   }
 
-  // 3. Mid-run mood switch at mood cloud immediately moves new live/recorded notes into the new mood's registerMidis,
+  // 3. Mid-run mood switch on phrase cloud 1 immediately moves new live/recorded notes into the new mood's registerMidis,
   //    and cross-mood phrase-card composition keeps every card strictly inside its own mood's registerMidis
   const fake = createMusicBoxFakeHost();
   const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
@@ -3016,13 +2998,12 @@ test("M3.6d Chunk 65: pitch register is bound to mood (rainy C4-A4, morning C5-A
 
   const meta402 = level402.side4 as MusicBoxLevelMeta;
   const choiceRows402 = meta402.climbRows!.filter(r => r.length >= 2);
-  const moodRow402 = meta402.moodCloudRows![0];
   const phraseRows402 = meta402.phraseCloudRows!;
   const w = createWorld(level402.rows);
   const mod = createMusicBoxPlayMod(w, level402, player, () => true, false, fake.host, { moodId: "rainy" });
   w.sideMod = mod;
 
-  // Record 4 notes at bottom (rainy: 60..69), capture Card 1
+  // Record 4 notes at bottom (rainy: 60..69), land on phrase cloud 1 -> captures Card 1 AND opens mid-run mood picker
   for (let i = 0; i < 4; i++) {
     fake.setTime(1 + i * 0.4);
     mod.onLand!(w, w.objects[choiceRows402[i][0]]);
@@ -3030,9 +3011,9 @@ test("M3.6d Chunk 65: pitch register is bound to mood (rainy C4-A4, morning C5-A
   const rainyNotes = mod.recordedNotes.slice(0, 4);
   assert.ok(rainyNotes.every(n => MOOD_MUSIC_PROFILE.rainy.registerMidis.includes(n.midi)), "pre-switch notes must sit in rainy register (60..69)");
   mod.onLand!(w, w.objects[phraseRows402[0]]);
+  assert.equal(mod.moodPicker.open, true);
 
-  // Switch mood to starry (card index 2 -> 79..88) at mood cloud
-  mod.onLand!(w, w.objects[moodRow402]);
+  // Switch mood to starry (card index 2 -> 79..88) for phrase 2
   const starryBtn = moodCardRect(2);
   mod.touchPlay!(starryBtn.x + 20, starryBtn.y + 20);
   assert.equal(mod.moodId, "starry");
@@ -3103,7 +3084,7 @@ test("M3.6e Chunk 66: equal height across 401/402/403, 5 phrase clouds + adjacen
   assert.equal(h402, h401, "402 must have exact same height as 401");
   assert.equal(h403, h401, "403 must have exact same height as 401");
 
-  // 2. Every stage has 5 solo phrase clouds at ~1/5, ~2/5, ~3/5, ~4/5, top-1, and 1 solo mood cloud immediately after 2/5
+  // 2. Every stage has 5 solo phrase clouds at ~1/5, ~2/5, ~3/5, ~4/5, top-1, and 0 mood clouds (M3.6f Chunk 70)
   const targetFracs = [1 / 5, 2 / 5, 3 / 5, 4 / 5] as const;
   for (const lv of [level401, level402, level403]) {
     const meta = lv.side4 as MusicBoxLevelMeta;
@@ -3112,7 +3093,7 @@ test("M3.6e Chunk 66: equal height across 401/402/403, 5 phrase clouds + adjacen
     const mRows = meta.moodCloudRows ?? [];
     const span = meta.startY! - meta.goalY!;
     assert.equal(pRows.length, 5, `level ${lv.id} must have 5 phrase clouds`);
-    assert.equal(mRows.length, 1, `level ${lv.id} must have 1 mood cloud`);
+    assert.equal(mRows.length, 0, `level ${lv.id} must have 0 mood clouds after M3.6f Chunk 70`);
     // Top-1 row is phrase #5
     assert.deepEqual([...climbRows[climbRows.length - 1]], [pRows[4]], `level ${lv.id} top-1 must be phrase cloud #5`);
     for (let i = 0; i < 4; i++) {
@@ -3122,9 +3103,6 @@ test("M3.6e Chunk 66: equal height across 401/402/403, 5 phrase clouds + adjacen
         `level ${lv.id} phrase cloud #${i + 1} at ${(frac * 100).toFixed(1)}% too far from ${(targetFracs[i] * 100).toFixed(0)}%`,
       );
     }
-    const phrase2ClimbRow = climbRows.findIndex(r => r.includes(pRows[1]));
-    const moodClimbRow = climbRows.findIndex(r => r.includes(mRows[0]));
-    assert.equal(moodClimbRow, phrase2ClimbRow + 1, `level ${lv.id} mood cloud must sit immediately after 2/5 phrase cloud`);
   }
 
   // 3. Stage names include instrument remarks in sideChapters, profiles, stage menu, and clear panel
@@ -3211,5 +3189,148 @@ test("M3.6e Chunk 66: equal height across 401/402/403, 5 phrase clouds + adjacen
       setTotal += stat.size;
     }
     assert.ok(setTotal <= 200 * 1024, `${inst.sampleDir} total ${setTotal} B exceeds 200 KB`);
+  }
+});
+
+test("M3.6f Chunk 70: 0 mood clouds across 401-403, 5 mood choices (opening + phrase clouds 1-4), phrase cloud 5 captures only without picker, respawn re-landing does not repeat capture/picker, 0-note phrase still opens picker, and retry preserves opening mood in side4Mood", async () => {
+  const { isWorldFrozen } = await import("../minigame/src/core/world.ts");
+  const {
+    CLOUD_SONG_MOOD_ORDER, CLOUD_SONG_RESPAWN_DELAY_TICKS, loadLastCloudSongMood,
+    MOOD_MUSIC_PROFILE, MOOD_PICKER_UI, moodCardRect, MUSIC_BOX_CLEAR_UI, resetLastCloudSongMood,
+  } = await import("../minigame/src/side4/index.ts");
+
+  // 1. All 3 stages: height 2287, 0 moodCloudRows, 5 solo phrase clouds, 4-char per-cloud reachability
+  for (const lv of [level401, level402, level403]) {
+    const meta = lv.side4 as MusicBoxLevelMeta;
+    assert.equal(meta.startY! - meta.goalY!, 2287);
+    assert.equal(meta.moodCloudRows, undefined, `level ${lv.id} must omit moodCloudRows`);
+    assert.equal(meta.phraseCloudRows?.length, 5);
+    for (const ch of [CHARACTER.white, CHARACTER.pink, CHARACTER.lazy, CHARACTER.egg] as const) {
+      assert.equal(verifyEveryCloudReachable(lv.rows, meta.climbRows!, ch).ok, true);
+    }
+  }
+
+  const storage = new Map<string, unknown>();
+  const prevWx = (globalThis as { wx?: Record<string, unknown> }).wx;
+  Object.assign(topWx, {
+    getStorageSync: (k: string) => storage.get(k),
+    setStorageSync: (k: string, v: unknown) => storage.set(k, structuredClone(v)),
+    createInnerAudioContext: () => ({ src: "", paused: true, volume: 1, play() {}, pause() {}, stop() {}, onEnded() {}, onError() {} }),
+  });
+  Object.defineProperty(globalThis, "wx", { configurable: true, value: topWx });
+  resetLastCloudSongMood();
+
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  try {
+    const meta401 = level401.side4 as MusicBoxLevelMeta;
+    const pRows = meta401.phraseCloudRows!;
+    const choiceRows = meta401.climbRows!.filter(r => r.length >= 2).map(r => r[0]);
+
+    // 2. Full 5-phrase run selecting 5 moods: [rainy, morning, starry, rainy, morning]
+    const plannedMoods = ["rainy", "morning", "starry", "rainy", "morning"] as const;
+    let retried = 0;
+    const w = createWorld(level401.rows);
+    const mod = createMusicBoxPlayMod(w, level401, player, () => true, false, fake.host, {
+      openMoodPicker: true,
+      onRetry: () => { retried++; },
+    });
+    w.sideMod = mod;
+    assert.equal(mod.moodPicker.open, true);
+    assert.equal(mod.moodPicker.mode, "start");
+
+    // Pick Phrase 1 opening mood = rainy
+    const pickMood = (moodId: typeof plannedMoods[number]) => {
+      const idx = CLOUD_SONG_MOOD_ORDER.indexOf(moodId);
+      const r = moodCardRect(idx);
+      assert.equal(mod.touchPlay!(r.x + 20, r.y + 20), true);
+    };
+    pickMood(plannedMoods[0]);
+    assert.equal(mod.moodId, "rainy");
+    assert.equal(mod.moodPicker.open, false);
+    assert.equal(loadLastCloudSongMood(), "rainy");
+
+    for (let phrase = 0; phrase < 5; phrase++) {
+      const expectedMood = plannedMoods[phrase];
+      assert.equal(mod.moodId, expectedMood);
+      const startLen = mod.recordedNotes.length;
+      for (let k = 0; k < 3; k++) {
+        fake.setTime(phrase * 4 + 1 + k * 0.35);
+        mod.onLand!(w, w.objects[choiceRows[phrase * 4 + k]]);
+      }
+      const added = mod.recordedNotes.slice(startLen);
+      assert.equal(added.length, 3);
+      assert.ok(added.every(n => n.moodId === expectedMood));
+      assert.ok(added.every(n => MOOD_MUSIC_PROFILE[expectedMood].registerMidis.includes(n.midi)));
+
+      // Land on phrase cloud #(phrase + 1)
+      mod.onLand!(w, w.objects[pRows[phrase]]);
+      assert.equal(mod.phraseCards.length, phrase + 1);
+      assert.equal(mod.phraseCards[phrase].moodId, expectedMood);
+
+      if (phrase < 4) {
+        // Phrase clouds 1..4 freeze world & open mid-run mood picker with "保持"
+        assert.equal(mod.moodPicker.open, true, `phrase cloud ${phrase + 1} must open mid-run mood picker`);
+        assert.equal(mod.moodPicker.mode, "midrun");
+        assert.equal(mod.moodPicker.highlighted, expectedMood);
+        assert.equal(isWorldFrozen(w), true);
+        pickMood(plannedMoods[phrase + 1]);
+        assert.equal(mod.moodPicker.open, false);
+        assert.equal(isWorldFrozen(w), false);
+      } else {
+        // Phrase cloud 5 (top-1) captures card ONLY — must NOT open mood picker
+        assert.equal(mod.moodPicker.open, false, "5th phrase cloud must NOT open mood picker");
+        assert.equal(isWorldFrozen(w), false);
+      }
+    }
+
+    assert.deepEqual(mod.phraseCards.map(c => c.moodId), [...plannedMoods]);
+    // side4Mood must still record opening mood (rainy), NOT phrase 5's mood (morning)
+    assert.equal(loadLastCloudSongMood(), "rainy", "mid-run mood switches must not overwrite opening side4Mood");
+
+    // 3. Fall-out respawn and re-landing on already visited phrase cloud 2 does NOT repeat capture or picker
+    const cardsBeforeRespawn = mod.phraseCards.length;
+    assert.equal(mod.onFallOut!(w), true);
+    for (let t = 0; t < CLOUD_SONG_RESPAWN_DELAY_TICKS; t++) mod.stepBefore!(w);
+    assert.equal(mod.getRespawnState().respawnCount, 1);
+    mod.onLand!(w, w.objects[pRows[1]]);
+    assert.equal(mod.phraseCards.length, cardsBeforeRespawn, "re-landing after respawn must not capture duplicate card");
+    assert.equal(mod.moodPicker.open, false, "re-landing after respawn must not re-open mood picker");
+
+    // 4. Retry preserves opening mood ("rainy") in side4Mood, even though activeMoodId ended on "morning"
+    mod.onClear!(w);
+    assert.equal(mod.moodId, "morning");
+    assert.equal(mod.touchClear!(MUSIC_BOX_CLEAR_UI.retryBtn.x + 20, MUSIC_BOX_CLEAR_UI.retryBtn.y + 20), true);
+    assert.equal(retried, 1);
+    assert.equal(loadLastCloudSongMood(), "rainy", "retryStage must save opening mood (Phrase 1) to side4Mood");
+    // Re-entering with openMoodPicker defaults to Phrase 1 opening mood ("rainy")
+    const wRetry = createWorld(level401.rows);
+    const modRetry = createMusicBoxPlayMod(wRetry, level401, player, () => true, false, fake.host, { openMoodPicker: true });
+    assert.equal(modRetry.moodPicker.open, true);
+    assert.equal(modRetry.moodPicker.highlighted, "rainy");
+
+    // 5. 0-note phrase landing on phrase cloud 1 still opens mood picker (and creates no empty card), and never re-opens on second visit
+    const wZero = createWorld(level401.rows);
+    const modZero = createMusicBoxPlayMod(wZero, level401, player, () => true, false, fake.host, { moodId: "morning" });
+    wZero.sideMod = modZero;
+    modZero.onLand!(wZero, wZero.objects[pRows[0]]);
+    assert.equal(modZero.phraseCards.length, 0, "0-note phrase must not capture an empty card");
+    assert.equal(modZero.moodPicker.open, true, "0-note phrase on phrase cloud 1 must still open mood picker");
+    assert.equal(modZero.moodPicker.mode, "midrun");
+    // Tap "保持" -> closes picker
+    assert.equal(modZero.touchPlay!(MOOD_PICKER_UI.backBtn.x + 20, MOOD_PICKER_UI.backBtn.y + 20), true);
+    assert.equal(modZero.moodPicker.open, false);
+    // Landing on the same phrase cloud 1 again does NOT re-open mood picker
+    modZero.onLand!(wZero, wZero.objects[pRows[0]]);
+    assert.equal(modZero.moodPicker.open, false, "already-visited 0-note phrase cloud must not re-open mood picker");
+
+    player.dispose();
+  } finally {
+    for (const k of Object.keys(topWx)) delete topWx[k];
+    if (prevWx === undefined) Reflect.deleteProperty(globalThis, "wx");
+    else Object.defineProperty(globalThis, "wx", { configurable: true, value: prevWx });
+    resetLastCloudSongMood();
   }
 });
