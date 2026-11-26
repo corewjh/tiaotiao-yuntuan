@@ -2789,7 +2789,7 @@ test("M3.6b Chunk 63 (updated by M3.6f Chunk 70): mid-run mood picker on phrase 
     // 3. Cross-mood song: intro in morning, Card 1 at 116 BPM (C), 1-beat Am tonic transition pad (no ramp), Card 2 at 104 BPM (Am), ending in rainy
     mod.onClear!(w);
     const song = mod.getBuiltSong()!;
-    assert.equal(song.transitionPadCount, 1, "must record 1 mood transition per pass between morning -> rainy");
+    assert.equal(song.transitionPadCount, 0, "M3.6g: cross-mood cards join directly, no transition pad");
     assert.deepEqual(song.notes.slice(0, 4).map(n => n.midi), [...MOOD_MUSIC_PROFILE.morning.introMotif]);
     assert.deepEqual([...song.endingChord], [...MOOD_MUSIC_PROFILE.rainy.endingChord]);
 
@@ -2797,19 +2797,8 @@ test("M3.6b Chunk 63 (updated by M3.6f Chunk 70): mid-run mood picker on phrase 
     const t1 = song.cardTimings![1];
     assert.equal(t0.moodId, "morning");
     assert.equal(t1.moodId, "rainy");
-    assert.ok(t1.transitionPadSec !== undefined, "cross-mood card 1 must have transitionPadSec");
-    assert.ok(Math.abs(t1.transitionPadSec! - t0.pass1EndSec) < 1e-9);
-    assert.ok(
-      Math.abs((t1.pass1StartSec - t0.pass1EndSec) - MOOD_MUSIC_PROFILE.rainy.beatSec) < 1e-9,
-      "transition gap must equal exactly 1 beat of the new mood (rainy)",
-    );
-    // Verify the transition pad event itself in the single pass uses rainy's tonic chord (Am) open-fifth pad
-    const transPads = song.padEvents.filter(
-      p => p.chord === MOOD_MUSIC_PROFILE.rainy.chords[0]
-        && Math.abs(p.durationSec - MOOD_MUSIC_PROFILE.rainy.beatSec) < 1e-9,
-    );
-    assert.equal(transPads.length, 1, "1-beat transition pad must appear once in single-pass song");
-    assert.deepEqual([...transPads[0].midis], [...CHORD_VOICINGS.Am.padMidis]);
+    assert.equal(t1.transitionPadSec, undefined, "M3.6g: no transition pad");
+    assert.ok(Math.abs(t1.pass1StartSec - t0.pass1EndSec) < 1e-9, "M3.6g: next card starts right where the previous ends");
 
     // Verify per-card eighth-note spacing switches directly without gradual tempo ramp
     const p1 = song.pass1Notes;
@@ -2821,7 +2810,7 @@ test("M3.6b Chunk 63 (updated by M3.6f Chunk 70): mid-run mood picker on phrase 
     assert.deepEqual(swappedSong.notes.slice(0, 4).map(n => n.midi), [...MOOD_MUSIC_PROFILE.rainy.introMotif]);
     assert.deepEqual([...swappedSong.endingChord], [...MOOD_MUSIC_PROFILE.morning.endingChord]);
     assert.ok(
-      Math.abs((swappedSong.cardTimings![1].pass1StartSec - swappedSong.cardTimings![0].pass1EndSec) - MOOD_MUSIC_PROFILE.morning.beatSec) < 1e-9,
+      Math.abs(swappedSong.cardTimings![1].pass1StartSec - swappedSong.cardTimings![0].pass1EndSec) < 1e-9,
     );
 
     // 5. Save cross-mood cards as customBgm -> persists <= 2 KB and CustomBgmController rebuilds per-card mood switching & transition pads
@@ -2834,7 +2823,7 @@ test("M3.6b Chunk 63 (updated by M3.6f Chunk 70): mid-run mood picker on phrase 
     const bgmCtrl = new CustomBgmController(player);
     bgmCtrl.sync({ active: true, record: reloaded });
     const bgmSong = bgmCtrl.builtSong!;
-    assert.equal(bgmSong.transitionPadCount, 1);
+    assert.equal(bgmSong.transitionPadCount, 0);
     assert.deepEqual(bgmSong.notes.slice(0, 4).map(n => n.midi), [...MOOD_MUSIC_PROFILE.morning.introMotif]);
     assert.deepEqual([...bgmSong.endingChord], [...MOOD_MUSIC_PROFILE.rainy.endingChord]);
     assert.ok(Math.abs((bgmSong.pass1Notes[1].timeSec - bgmSong.pass1Notes[0].timeSec) - MOOD_MUSIC_PROFILE.morning.eighthSec) < 1e-9);
@@ -2910,8 +2899,8 @@ test("M3.6c Chunk 64: end-of-run composition plays strictly once (intro + 1 pass
   assert.equal(cardSong.passGapSec, 0);
   assert.equal(cardSong.notes.filter(n => n.pass === 2).length, 0);
   assert.equal(cardSong.notes.filter(n => n.sourceIndex !== undefined).length, 16);
-  assert.equal(cardSong.transitionPadCount, 1);
-  const expectedCardEnd = cardSong.introDurationSec + 8 * pMorning.eighthSec + pRainy.beatSec + 8 * pRainy.eighthSec;
+  assert.equal(cardSong.transitionPadCount, 0);
+  const expectedCardEnd = cardSong.introDurationSec + 8 * pMorning.eighthSec + 8 * pRainy.eighthSec;
   assert.ok(Math.abs(cardSong.endingTimeSec - expectedCardEnd) < 1e-9);
   assert.equal(cardSong.pass2StartSec, cardSong.endingTimeSec);
   assert.ok(Math.abs(cardSong.totalSec - (expectedCardEnd + 8 * pRainy.eighthSec)) < 1e-9);
@@ -2920,7 +2909,7 @@ test("M3.6c Chunk 64: end-of-run composition plays strictly once (intro + 1 pass
       && Math.abs(p.durationSec - pRainy.beatSec) < 1e-9
       && p.midis[0] === CHORD_VOICINGS.Am.padMidis[0] && p.midis[1] === CHORD_VOICINGS.Am.padMidis[1],
   );
-  assert.equal(rainyTransPads.length, 1, "cross-mood 1-beat tonic transition pad must still exist in single-pass song");
+  assert.equal(rainyTransPads.length, 0, "M3.6g: no cross-mood 1-beat transition pad");
 
   // 3. Clear screen playback stops at end of single pass (no looping); customBgm loops 1 pass per cycle + 1-bar gap
   const fake = createMusicBoxFakeHost();
@@ -3027,7 +3016,7 @@ test("M3.6d Chunk 65: pitch register is bound to mood (rainy C4-A4, morning C5-A
   mod.onLand!(w, w.objects[phraseRows402[1]]);
 
   const crossSong = buildSongFromPhraseCards(mod.phraseCards);
-  assert.equal(crossSong.transitionPadCount, 1);
+  assert.equal(crossSong.transitionPadCount, 0);
   for (const item of crossSong.pass1Notes) {
     const expectedReg = item.cardIndex === 0
       ? MOOD_MUSIC_PROFILE.rainy.registerMidis
@@ -3384,23 +3373,22 @@ test("M3.6f Chunk 71: summit transition replays only card notes at per-card mood
   const crossCards = [makeCard(1, "morning", 4), makeCard(2, "rainy", 4), makeCard(3, "starry", 4)];
   const schedCross = buildSummitTransitionSchedule(crossCards, [], MOOD_MUSIC_PROFILE.morning);
   assert.equal(schedCross.nodes.length, 12);
-  assert.equal(schedCross.moodGapCount, 2);
+  assert.equal(schedCross.moodGapCount, 0);
   assert.equal(schedCross.endingMoodId, "starry");
   // Morning card spacing
   assert.ok(Math.abs((schedCross.nodes[1].timeSec - schedCross.nodes[0].timeSec) - MOOD_MUSIC_PROFILE.morning.eighthSec) < 1e-9);
-  // Gap from last morning note (index 3) to first rainy note (index 4) = morning.eighthSec + rainy.beatSec
+  // M3.6g: no gap between cards; next card follows after one morning eighth
   const gapMorningToRainy = schedCross.nodes[4].timeSec - schedCross.nodes[3].timeSec;
   assert.ok(
-    Math.abs(gapMorningToRainy - (MOOD_MUSIC_PROFILE.morning.eighthSec + MOOD_MUSIC_PROFILE.rainy.beatSec)) < 1e-9,
-    `expected 1-beat rainy gap, got ${gapMorningToRainy}`,
+    Math.abs(gapMorningToRainy - MOOD_MUSIC_PROFILE.morning.eighthSec) < 1e-9,
+    `expected no extra gap, got ${gapMorningToRainy}`,
   );
   // Rainy card spacing
   assert.ok(Math.abs((schedCross.nodes[5].timeSec - schedCross.nodes[4].timeSec) - MOOD_MUSIC_PROFILE.rainy.eighthSec) < 1e-9);
-  // Gap from last rainy note (index 7) to first starry note (index 8) = rainy.eighthSec + starry.beatSec
   const gapRainyToStarry = schedCross.nodes[8].timeSec - schedCross.nodes[7].timeSec;
   assert.ok(
-    Math.abs(gapRainyToStarry - (MOOD_MUSIC_PROFILE.rainy.eighthSec + MOOD_MUSIC_PROFILE.starry.beatSec)) < 1e-9,
-    `expected 1-beat starry gap, got ${gapRainyToStarry}`,
+    Math.abs(gapRainyToStarry - MOOD_MUSIC_PROFILE.rainy.eighthSec) < 1e-9,
+    `expected no extra gap, got ${gapRainyToStarry}`,
   );
   // Per-card register pitches
   assert.ok(schedCross.nodes.slice(0, 4).every(n => MOOD_MUSIC_PROFILE.morning.registerMidis.includes(n.midi)));
@@ -3449,7 +3437,7 @@ test("M3.6f Chunk 71: summit transition replays only card notes at per-card mood
   assert.equal(snapStart.active, true);
   assert.equal(snapStart.usedFallback, false);
   assert.equal(snapStart.nodeCount, 16, "transition must replay only the 8+8=16 card notes, not all 20 recorded notes");
-  assert.equal(snapStart.moodGapCount, 1);
+  assert.equal(snapStart.moodGapCount, 0);
   assert.equal(snapStart.endingMoodId, "starry");
 
   // Frame 0 draw (elapsedSec = 0): "点击跳过" (<= 6 chars) is ALREADY drawn at bottom clear of staff lines (y > 780)

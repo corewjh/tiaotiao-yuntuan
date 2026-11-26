@@ -560,6 +560,8 @@ export const MUSIC_BOX_SONG_MAX_BARS_PER_PASS = 32; // Max 32 bars (256 eighth s
 export const MUSIC_BOX_SONG_MAX_SLOTS_PER_PASS = MUSIC_BOX_SONG_MAX_BARS_PER_PASS * MUSIC_BOX_SONG_SLOTS_PER_BAR;
 export const MUSIC_BOX_SONG_MAX_SEC = 60;      // Hard scheduling ceiling for legacy 116-BPM test (TODO(verify))
 export const MUSIC_BOX_SONG_PASS_GAP_SLOTS = 0; // M3.6c Chunk 64: single-pass song (no pass-2 gap)
+/** M3.6g (2026-11-26 22:58 需求方：乐句卡之间间隔太长不连贯): cross-mood cards now join directly, no 1-beat transition. */
+export const CARD_MOOD_GAP_BEATS = 0;
 export const MUSIC_BOX_SONG_PAD_DB = -18;       // Per-bar open-fifth low-octave sustained pad (TODO(verify))
 export const MUSIC_BOX_SONG_CHORDS = ["C", "Am", "F", "G"] as const;
 export const MUSIC_BOX_ENDING_CHORD: readonly number[] = [60, 64, 67, 72]; // C4 E4 G4 C5
@@ -1284,11 +1286,11 @@ export function buildSongFromPhraseCards(
     const cardProfile = MOOD_MUSIC_PROFILE[card.moodId];
     const eighthSec = cardProfile.eighthSec;
 
-    if (prevMoodId !== null && prevMoodId !== card.moodId) {
+    if (CARD_MOOD_GAP_BEATS > 0 && prevMoodId !== null && prevMoodId !== card.moodId) {
       // M3.6b Chunk 63 (Hark 补, TODO(verify)): 1-beat tonic chord pad transition in new mood, no tempo ramp.
       const transChord = cardProfile.chords[0];
       const transVoicing = CHORD_VOICINGS[transChord];
-      const transDur = cardProfile.beatSec;
+      const transDur = cardProfile.beatSec * CARD_MOOD_GAP_BEATS;
       padEvents.push({
         timeSec: cursorSec,
         durationSec: transDur,
@@ -1301,7 +1303,7 @@ export function buildSongFromPhraseCards(
       transitionPadCount++;
       cursorSec += transDur;
       moodBarIndex = 0;
-    } else if (prevMoodId === null) {
+    } else if (prevMoodId === null || prevMoodId !== card.moodId) {
       moodBarIndex = 0;
     }
     prevMoodId = card.moodId;

@@ -8,7 +8,7 @@
 import { OBJECT, VIEW } from "../core/constants.ts";
 import type { Settlement, World } from "../core/types.ts";
 import {
-  ACCENT_DB, midiForDegreeInMood, MOOD_MUSIC_PROFILE, museColorForMidi, MUSIC_BOX_LIVE_MASTER_DB,
+  ACCENT_DB, CARD_MOOD_GAP_BEATS, midiForDegreeInMood, MOOD_MUSIC_PROFILE, museColorForMidi, MUSIC_BOX_LIVE_MASTER_DB,
 } from "../music/index.ts";
 import type {
   CloudMusicPlayer, CloudSongMoodId, LevelMusicProfile, MusicBoxCloudKind,
@@ -134,9 +134,9 @@ export function buildSummitTransitionSchedule(
     for (let c = 0; c < nonEmptyCards.length; c++) {
       const card = nonEmptyCards[c];
       const cardProfile = MOOD_MUSIC_PROFILE[card.moodId];
-      if (c > 0 && card.moodId !== nonEmptyCards[c - 1].moodId) {
+      if (CARD_MOOD_GAP_BEATS > 0 && c > 0 && card.moodId !== nonEmptyCards[c - 1].moodId) {
         // 1 beat of silence in the incoming mood (no pad sound). TODO(verify)
-        cursorSec += cardProfile.beatSec;
+        cursorSec += cardProfile.beatSec * CARD_MOOD_GAP_BEATS;
         moodGapCount++;
       }
       for (const note of card.notes) {
