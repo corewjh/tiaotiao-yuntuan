@@ -306,6 +306,44 @@ function markPhraseCloudRows(specs: readonly RowSpec[], targetFractions: readonl
   return out;
 }
 
+/**
+ * M3.6b Chunk 63 (Hark 补, TODO(verify)): Marks 1 solo mood-switch cloud near `targetFraction` (default 1/2 height)
+ * on an eligible normal non-special row (preferring right above the ~1/2 phrase cloud so earlier cards lock old mood
+ * and subsequent cards capture the newly selected mood).
+ */
+function markMoodCloudRow(specs: readonly RowSpec[], targetFraction = 0.5): RowSpec[] {
+  const out: RowSpec[] = specs.map(s => ({ ...s }));
+  const firstStepDy = 38;
+  const lastStepDy = 38;
+  const cumH: number[] = [];
+  let acc = firstStepDy;
+  for (let i = 0; i < out.length; i++) {
+    if (i > 0) acc += out[i].dyFromPrev;
+    cumH.push(acc);
+  }
+  const totalSpan = acc + lastStepDy;
+  const targetH = targetFraction * totalSpan;
+  const lastIdx = out.length - 1;
+  let bestIdx = -1;
+  let bestScore = Infinity;
+  for (let i = 1; i < lastIdx; i++) {
+    const s = out[i];
+    if (s.special || s.kind !== "normal" || s.section === "wide") continue;
+    const dist = Math.abs(cumH[i] - targetH);
+    // Slight preference for placing just at/above midpoint (after the 1/2 phrase cloud on 402/403).
+    const score = dist + (cumH[i] < targetH ? 8 : 0);
+    if (score < bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+  if (bestIdx < 0) {
+    throw new Error(`Unable to place mood cloud near fraction ${targetFraction}`);
+  }
+  out[bestIdx] = { kind: "normal", count: 1, dyFromPrev: out[bestIdx].dyFromPrev, special: "mood" };
+  return out;
+}
+
 function pickRowDegrees(
   count: 2 | 3,
   degreeCounts: number[],
@@ -535,12 +573,12 @@ export function buildLevel401() {
       section: i === 4 ? "wide" : undefined,
     });
   }
-  const withPhrases = markPhraseCloudRows(rows, [1 / 3, 2 / 3]);
-  return finalizeChoiceLevel(levelId, 1, withPhrases, rng);
+  const withSpecials = markMoodCloudRow(markPhraseCloudRows(rows, [1 / 3, 2 / 3]), 0.5);
+  return finalizeChoiceLevel(levelId, 1, withSpecials, rng);
 }
 
 /**
- * M3.6 Chunk 58 + M3.6b Chunk 62: Level 402 "G · 高云逐响" — normal + vanish + spring clouds, ~150 m, 2-3 clouds/choice-row + 4 solo phrase clouds (~1/4, ~1/2, ~3/4, top-1). TODO(verify)
+ * M3.6 Chunk 58 + M3.6b Chunks 62–63: Level 402 "G · 高云逐响" — normal + vanish + spring clouds, ~150 m, 2-3 clouds/choice-row + 4 solo phrase clouds + 1 solo mood cloud (~1/2). TODO(verify)
  */
 export function buildLevel402() {
   const levelId = 402;
@@ -569,12 +607,12 @@ export function buildLevel402() {
   push(1, "normal", 74, 82);
   push(9, "normal", 37, 41);
 
-  const withPhrases = markPhraseCloudRows(rows, [1 / 4, 1 / 2, 3 / 4]);
-  return finalizeChoiceLevel(levelId, 2, withPhrases, rng);
+  const withSpecials = markMoodCloudRow(markPhraseCloudRows(rows, [1 / 4, 1 / 2, 3 / 4]), 0.5);
+  return finalizeChoiceLevel(levelId, 2, withSpecials, rng);
 }
 
 /**
- * M3.6 Chunk 58 + M3.6b Chunk 62: Level 403 "M · 漫云成曲" — normal + vanish + spring clouds, ~227 m, 2-3 clouds/choice-row + 4 solo phrase clouds (~1/4, ~1/2, ~3/4, top-1). TODO(verify)
+ * M3.6 Chunk 58 + M3.6b Chunks 62–63: Level 403 "M · 漫云成曲" — normal + vanish + spring clouds, ~227 m, 2-3 clouds/choice-row + 4 solo phrase clouds + 1 solo mood cloud (~1/2). TODO(verify)
  */
 export function buildLevel403() {
   const levelId = 403;
@@ -603,8 +641,8 @@ export function buildLevel403() {
   push(1, "normal", 74, 82);
   push(15, "normal", 37, 41);
 
-  const withPhrases = markPhraseCloudRows(rows, [1 / 4, 1 / 2, 3 / 4]);
-  return finalizeChoiceLevel(levelId, 3, withPhrases, rng);
+  const withSpecials = markMoodCloudRow(markPhraseCloudRows(rows, [1 / 4, 1 / 2, 3 / 4]), 0.5);
+  return finalizeChoiceLevel(levelId, 3, withSpecials, rng);
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

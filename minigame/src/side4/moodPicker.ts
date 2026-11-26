@@ -108,18 +108,30 @@ function roundRect(ctx: CanvasRenderingContext2D, r: MoodPickerRect, radius: num
   ctx.closePath();
 }
 
+export type MoodPickerMode = "start" | "midrun";
+
 export type MoodPickerAction =
   | { readonly type: "select"; readonly moodId: CloudSongMoodId }
   | { readonly type: "back" }
+  | { readonly type: "keep" }
   | { readonly type: "consume" };
 
 export class MoodPickerUi {
   open: boolean;
   highlighted: CloudSongMoodId;
+  mode: MoodPickerMode;
 
-  constructor(open: boolean, highlighted: CloudSongMoodId) {
+  constructor(open: boolean, highlighted: CloudSongMoodId, mode: MoodPickerMode = "start") {
     this.open = open;
     this.highlighted = highlighted;
+    this.mode = mode;
+  }
+
+  /** M3.6b Chunk 63: opens the same mood card picker mid-run when landing on a mood cloud. */
+  openMidRun(currentMood: CloudSongMoodId) {
+    this.highlighted = currentMood;
+    this.mode = "midrun";
+    this.open = true;
   }
 
   touch(x: number, y: number): MoodPickerAction | null {
@@ -132,7 +144,7 @@ export class MoodPickerUi {
       }
     }
     if (inside(x, y, MOOD_PICKER_UI.backBtn)) {
-      return { type: "back" };
+      return this.mode === "midrun" ? { type: "keep" } : { type: "back" };
     }
     return { type: "consume" };
   }
@@ -160,7 +172,7 @@ export class MoodPickerUi {
     ctx.font = "bold 36px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("选择此刻的心情", panel.x + panel.w / 2, titleY);
+    ctx.fillText(this.mode === "midrun" ? "切换此刻的心情" : "选择此刻的心情", panel.x + panel.w / 2, titleY);
 
     for (let i = 0; i < CLOUD_SONG_MOOD_ORDER.length; i++) {
       const moodId = CLOUD_SONG_MOOD_ORDER[i];
@@ -226,7 +238,7 @@ export class MoodPickerUi {
     ctx.font = "bold 28px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("返回", backBtn.x + backBtn.w / 2, backBtn.y + backBtn.h / 2);
+    ctx.fillText(this.mode === "midrun" ? "保持" : "返回", backBtn.x + backBtn.w / 2, backBtn.y + backBtn.h / 2);
 
     ctx.restore();
   }

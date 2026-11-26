@@ -153,6 +153,7 @@ export interface MusicBoxPlayController extends WorldMod {
   readonly scheduler: ReplayScheduler;
   readonly cloudDegrees: ReadonlyMap<number, number>;
   readonly phraseCloudRows: ReadonlySet<number>;
+  readonly moodCloudRows: ReadonlySet<number>;
   readonly phraseCards: readonly PhraseCard[];
   readonly recordedNotes: readonly MusicBoxRecordedNote[];
   readonly recordedPath: readonly SummitCloudNode[];
@@ -229,6 +230,8 @@ export function createMusicBoxPlayMod(
 
   const phraseCloudRows = new Set<number>(meta.phraseCloudRows ?? []);
   const collectedPhraseRows = new Set<number>();
+  const moodCloudRows = new Set<number>(meta.moodCloudRows ?? []);
+  const triggeredMoodRows = new Set<number>();
   let phraseCards: PhraseCard[] = [];
   let lastCaptureNoteIndex = 0;
 
@@ -368,12 +371,12 @@ export function createMusicBoxPlayMod(
   applyDrone();
   applyBgm();
 
-  const applySelectedMood = (moodId: CloudSongMoodId) => {
+  const applySelectedMood = (moodId: CloudSongMoodId, persist = true) => {
     activeMoodId = moodId;
     activeProfile = getMoodMusicProfile(moodId);
     moodPicker.highlighted = moodId;
     moodPicker.open = false;
-    saveLastCloudSongMood(moodId);
+    if (persist) saveLastCloudSongMood(moodId);
     snapAnchorSec = null;
     player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
     applyDelay();
@@ -490,6 +493,7 @@ export function createMusicBoxPlayMod(
     scheduler,
     cloudDegrees,
     phraseCloudRows,
+    moodCloudRows,
     get phraseCards() { return phraseCards; },
     recordedNotes,
     recordedPath,
@@ -570,6 +574,20 @@ export function createMusicBoxPlayMod(
               reverb: true,
             });
           }
+        }
+        return;
+      }
+
+      // M3.6b Chunk 63: Mood cloud (iridescent solo row) — never records a note; freezes world & opens mid-run mood picker.
+      if (moodCloudRows.has(rowIndex)) {
+        stripCloudSfx(w.sounds);
+        if (landedCloudHistory[landedCloudHistory.length - 1] !== obj) {
+          landedCloudHistory.push(obj);
+        }
+        if (!triggeredMoodRows.has(rowIndex)) {
+          triggeredMoodRows.add(rowIndex);
+          moodPicker.openMidRun(activeMoodId);
+          applyDrone();
         }
         return;
       }
@@ -896,6 +914,34 @@ export function createMusicBoxPlayMod(
         return true;
       }
 
+      // M3.6b Chunk 63: Iridescent solo mood cloud (distinct from both pentatonic clouds & golden phrase clouds). TODO(verify)
+      if (moodCloudRows.has(rowIndex)) {
+        const used = triggeredMoodRows.has(rowIndex);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, used ? 44 : 58, 0, Math.PI * 2);
+        ctx.fillStyle = used ? "rgba(139, 102, 217, 0.16)" : "rgba(139, 102, 217, 0.28)";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x, y, used ? 34 : 44, 0, Math.PI * 2);
+        ctx.fillStyle = used ? "rgba(77, 174, 242, 0.14)" : "rgba(77, 174, 242, 0.24)";
+        ctx.fill();
+        ctx.restore();
+        const tint: readonly [number, number, number] = used ? [216, 206, 248] : [172, 148, 255];
+        spriteArt.sprite(ctx, "plat_normal", x, y, undefined, undefined, tint);
+        // Three mini mood dots (morning / rainy / starry) for instant visual recognition
+        const dotColors = [MOOD_MUSIC_PROFILE.morning.moodColor, MOOD_MUSIC_PROFILE.rainy.moodColor, MOOD_MUSIC_PROFILE.starry.moodColor];
+        ctx.save();
+        for (let i = 0; i < dotColors.length; i++) {
+          ctx.beginPath();
+          ctx.arc(x + (i - 1) * 14, y - 2, 5, 0, Math.PI * 2);
+          ctx.fillStyle = dotColors[i];
+          ctx.fill();
+        }
+        ctx.restore();
+        return true;
+      }
+
       if (obj.type === OBJECT.vanish) {
         if (settings.pitchMode !== "M") return false;
         const deg = cloudDegrees.get(rowIndex) ?? 0;
@@ -981,7 +1027,12 @@ export function createMusicBoxPlayMod(
         const res = moodPicker.touch(x, y);
         if (!res) return false;
         if (res.type === "select") {
-          applySelectedMood(res.moodId);
+          applySelectedMood(res.moodId, moodPicker.mode === "start");
+          return true;
+        }
+        if (res.type === "keep") {
+          moodPicker.open = false;
+          applyDrone();
           return true;
         }
         if (res.type === "back") {
@@ -1012,6 +1063,7 @@ export function createMusicBoxPlayMod(
       activePreviewSong = null;
       phraseCards = [];
       collectedPhraseRows.clear();
+      triggeredMoodRows.clear();
       lastCaptureNoteIndex = 0;
       clearUi.reset();
       scheduler.stop();
