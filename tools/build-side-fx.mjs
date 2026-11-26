@@ -12,5 +12,5 @@ for (const def of SIDE_CHAPTER_DEFS) {
 
 await build({
   entryPoints: ["minigame/src/tutorial/index.ts"], bundle: true, format: "cjs", target: "es2019",
-  outfile: "minigame/subpkg_tutorial/tutorial.js", logLevel: "warning",
+  outfile: "minigame/subpkg_tutorial/game.js", logLevel: "warning",
 });

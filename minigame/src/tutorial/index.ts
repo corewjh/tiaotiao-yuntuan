@@ -1,4 +1,4 @@
-// M3.7: Tutorial subpackage entry (bundled into minigame/subpkg_tutorial/tutorial.js).
+// M3.7: Tutorial subpackage entry (bundled into minigame/subpkg_tutorial/game.js).
 import type { World } from "../core/types.ts";
 import type { ControlScheme } from "../input/controller.ts";
 import type { TutorialModule, TutorialStageContext, TutorialTipSpec } from "../platform/tutorial.ts";

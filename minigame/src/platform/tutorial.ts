@@ -61,7 +61,7 @@ export function ensureTutorialModule(): Promise<TutorialModule | null> {
   if (cache) return Promise.resolve(cache);
   return pending || (pending = new Promise<TutorialModule | null>(done => {
     try {
-      const p = "./subpkg_tutorial/tutorial.js";
+      const p = "./subpkg_tutorial/game.js";
       loadObservedSubpackage({
         name: "tutorial", fail: () => done(null),
         success: () => {

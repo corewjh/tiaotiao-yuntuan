@@ -8,7 +8,7 @@
 
 ## 块 67：提示框架（已完成）
 - **新分包 `subpkg_tutorial`**：
-  - 在 `minigame/game.json` 登记 `{"name": "tutorial", "root": "subpkg_tutorial"}`，在 `tools/build-side-fx.mjs` 打包 `minigame/src/tutorial/index.ts → minigame/subpkg_tutorial/tutorial.js`（CommonJS / es2019）。
+  - 在 `minigame/game.json` 登记 `{"name": "tutorial", "root": "subpkg_tutorial"}`，在 `tools/build-side-fx.mjs` 打包 `minigame/src/tutorial/index.ts → minigame/subpkg_tutorial/game.js`（CommonJS / es2019）。
   - 主包薄胶水 `minigame/src/platform/tutorial.ts` 仅保留 `tutorialSeen` 读写与 `ensureTutorialModule()` 懒加载；分包加载失败时静默返回 `null`，游戏照常运行。
 - **存档与老玩家兼容（`tutorialSeen`）**：
   - 存档值格式为 `{ [提示id]: true, skipped?: true }`。
