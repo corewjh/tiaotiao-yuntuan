@@ -514,7 +514,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   drawCloudSea(ctx, world, camera, alpha, options.cloudFlash ?? 0, options.hudBottom ?? 76, endlessHud?.cards ?? null);
   mod?.drawOverlay?.(ctx, art, world);
   mod?.drawFront?.(ctx, art, world, camera, alpha, x, y);
-  hud(ctx, art, world, camera, hudRightY, endlessHud, bounds);
+  if (!mod?.drawCustomHud?.(ctx, art, world, camera, hudRightY)) {
+    hud(ctx, art, world, camera, hudRightY, endlessHud, bounds);
+  }
   drawEndlessWarnings(ctx, world);
   mod?.drawHud?.(ctx, art, world);
   if (boss && world.arena?.phase === "fight" && !boss.exited) drawBossHealth(ctx, art, boss);

@@ -4,9 +4,10 @@ import { colorForSongNote } from "./harmony.ts";
 import type { NoteVisualColor, SolfegeName } from "./harmony.ts";
 import {
   CHORD_VOICINGS, degreeForMidiInProfile, F_BASS_ALL_PENTATONIC, getLevelMusicProfile,
-  isInProfileScale, profileSolfegeForMidi,
+  getMoodMusicProfile, isCloudSongMoodId, isInProfileScale, moodIdForLegacyLevel,
+  profileSolfegeForMidi,
 } from "./profiles.ts";
-import type { LevelMusicProfile, SongChordName } from "./profiles.ts";
+import type { CloudSongMoodId, LevelMusicProfile, SongChordName } from "./profiles.ts";
 import type { BuiltReplay } from "./replay.ts";
 import { ACCENT_DB, midiToName, SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI } from "./theory.ts";
 import type { ReplayBassEvent, ReplayNote, ReplayPadEvent } from "./types.ts";
@@ -599,6 +600,7 @@ export interface BuildMusicBoxSongOptions {
   readonly ivBassMode?: MusicBoxIvBassMode;
   readonly octaveCap?: MusicBoxOctaveCap;
   readonly levelId?: number;
+  readonly moodId?: CloudSongMoodId;
   readonly profile?: LevelMusicProfile;
 }
 
@@ -628,7 +630,7 @@ export function buildMusicBoxSong(
   recorded: readonly MusicBoxRecordedNote[],
   options: BuildMusicBoxSongOptions = {},
 ): BuiltMusicBoxSong {
-  const profile = options.profile ?? getLevelMusicProfile(options.levelId);
+  const profile = options.profile ?? getMoodMusicProfile(options.moodId, options.levelId);
   const ivBassMode: MusicBoxIvBassMode = options.ivBassMode ?? "F";
   const octaveCap: MusicBoxOctaveCap = options.octaveCap ?? "A6";
   const eighthSec = profile.eighthSec;
@@ -875,6 +877,7 @@ export type CustomBgmTuple = readonly [number, 0 | 1 | 2, 0 | 1] | CustomBgmTupl
 
 export interface SerializedCustomBgm {
   readonly levelId: number;
+  readonly moodId: CloudSongMoodId;
   readonly savedAt: number;
   readonly notes: readonly CustomBgmTupleV2[];
 }
@@ -890,14 +893,17 @@ function decodeCloudKind(code: number): MusicBoxCloudKind {
 /**
  * Serializes a run's recorded melody into a compact customBgm payload:
  * keeps up to the last MUSIC_BOX_SONG_MAX_NOTES (104) notes and enforces JSON size <= CUSTOM_BGM_MAX_BYTES (2 KB).
- * M3.5e Chunk 56: uniform 1-eighth rhythm (v2 duration slot saved as 1 and ignored on rebuild). TODO(verify)
+ * M3.5e Chunk 56: uniform 1-eighth rhythm (v2 duration slot saved as 1 and ignored on rebuild).
+ * M3.6 Chunk 59: records moodId alongside levelId; falls back to legacy levelId mapping if moodId omitted. TODO(verify)
  */
 export function serializeCustomBgm(
   recorded: readonly MusicBoxRecordedNote[],
   levelId: number,
   savedAt = Date.now(),
   maxBytes = CUSTOM_BGM_MAX_BYTES,
+  moodId?: CloudSongMoodId,
 ): SerializedCustomBgm {
+  const resolvedMood: CloudSongMoodId = isCloudSongMoodId(moodId) ? moodId : moodIdForLegacyLevel(levelId);
   const slice = recorded.length > MUSIC_BOX_SONG_MAX_NOTES
     ? recorded.slice(recorded.length - MUSIC_BOX_SONG_MAX_NOTES)
     : recorded;
@@ -908,22 +914,23 @@ export function serializeCustomBgm(
     rec.onBeat ? 1 : 0,
     1,
   ]);
-  while (tuples.length > 1 && JSON.stringify({ enabled: true, levelId, savedAt, notes: tuples }).length > maxBytes) {
+  while (tuples.length > 1 && JSON.stringify({ enabled: true, levelId, moodId: resolvedMood, savedAt, notes: tuples }).length > maxBytes) {
     tuples.shift();
   }
-  return { levelId, savedAt, notes: tuples };
+  return { levelId, moodId: resolvedMood, savedAt, notes: tuples };
 }
 
 /**
  * Reconstructs MusicBoxRecordedNote[] from a saved customBgm tuple array (v2 4-tuples or legacy v1 3-tuples).
- * M3.5e Chunk 56: ignores any stored v2 duration field and always reconstructs as uniform 1 eighth at levelId's BPM;
- * v1 3-tuples remain fully supported without error or clearing storage. TODO(verify)
+ * M3.5e Chunk 56 + M3.6 Chunk 59: resolves profile from moodId (when present) or legacy levelId mapping;
+ * ignores any stored v2 duration field and always reconstructs as uniform 1 eighth at the profile's BPM. TODO(verify)
  */
 export function deserializeCustomBgmNotes(
   tuples: readonly CustomBgmTuple[],
   levelId?: number,
+  moodId?: unknown,
 ): MusicBoxRecordedNote[] {
-  const profile = getLevelMusicProfile(levelId);
+  const profile = getMoodMusicProfile(moodId, levelId);
   const out: MusicBoxRecordedNote[] = [];
   for (let i = 0; i < tuples.length; i++) {
     const entry = tuples[i];

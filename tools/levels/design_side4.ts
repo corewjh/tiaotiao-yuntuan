@@ -1,8 +1,13 @@
 #!/usr/bin/env node
-/** M3.5 Chunk 42: Offline procedural designer for the 3 Cloud Song ("云之歌") levels:
- *   401 B · 白云起音 (~80 m, normal clouds only, 0 enemies)
- *   402 G · 高云逐响 (~150 m, normal + spring + vanish clouds, 0 enemies)
- *   403 M · 漫云成曲 (227 m, all 3 cloud types, unchanged from M3.4f)
+/** M3.6 Chunk 58: Offline procedural designer for the 3 Cloud Song ("云之歌") pure-creation levels:
+ *   401 B · 白云起音 (~80 m, normal clouds only, 0 enemies, 0 stars, 2-3 clouds/row)
+ *   402 G · 高云逐响 (~150 m, normal + vanish + spring clouds, 0 enemies, 0 stars, 2-3 clouds/row)
+ *   403 M · 漫云成曲 (~227 m, normal + vanish + spring clouds, 0 enemies, 0 stars, 2-3 clouds/row)
+ *
+ * Every climbing row has 2-3 clouds with strictly distinct pentatonic degrees (0..4) written directly into
+ * level metadata (`side4.cloudDegrees`), subtle pitch-ordered vertical stagger (<= 8 design px = 1 world unit),
+ * balanced degree distribution (deviation <= ±20%), and full per-cloud no-double-jump reachability across all 4 characters.
+ * All design parameters are marked TODO(verify).
  *
  * Usage:
  *   node tools/levels/design_side4.ts              -> regenerates 401, 402, 403 into subpkg_side4/levels.json
@@ -11,26 +16,38 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import {
-  CHARACTER, LAND_BASE, MARKER, OBJECT, PLATFORM_OFFSET, VIEW,
+  CHARACTER, JUMP, LAND_BASE, MARKER, OBJECT, PLATFORM_OFFSET, TAKEOFF_SPEED_FRAMES, VIEW,
 } from "../../minigame/src/core/constants.ts";
 import { objectBox } from "../../minigame/src/core/objects.ts";
 import { createWorld, stepWorld } from "../../minigame/src/core/world.ts";
 import type { CharacterId, InputSnapshot } from "../../minigame/src/core/types.ts";
 import { mulberry32 } from "../../minigame/src/music/index.ts";
-import { applyOverlay, designLevelStars } from "./design_extra_stars.ts";
 import { auditLevel } from "./star_reach.ts";
 
 const SIDE4_DIR = new URL("../../minigame/subpkg_side4/", import.meta.url);
 const OUT_LEVELS = new URL("levels.json", SIDE4_DIR);
 
 const CLOUD_BOX = objectBox(OBJECT.platform); // 24x9
-const STAR_BOX = objectBox(OBJECT.medal);
+/**
+ * M3.6 Chunk 58: integer world-unit upward stagger by degree (0..2 -> 0, 3..4 -> -1 world unit = -8 design px <= 8 px).
+ * Keeps every level coordinate strictly integer so star_reach.ts and fixed-step physics stay exact. TODO(verify)
+ */
+export function degreeStaggerUnits(deg: number): number {
+  return deg >= 3 ? 1 : 0;
+}
+/** M3.6 Chunk 58: horizontal lanes guaranteeing zero overlap (cloud width = 24) and guaranteed single-jump reach. TODO(verify) */
+const TWO_CLOUD_LANES: readonly (readonly [number, number])[] = [[14, 30], [70, 86]];
+const THREE_CLOUD_LANES: readonly (readonly [number, number])[] = [[6, 16], [48, 56], [88, 98]];
 
 export interface Side4MusicBoxLevelMeta {
   readonly mode: "musicbox";
   readonly startY: number;
   readonly goalY: number;
   readonly mainPathRows: readonly number[];
+  /** M3.6 Chunk 58: ordered climbing rows (bottom to top), each holding 2-3 row indices into `rows`. */
+  readonly climbRows: readonly (readonly number[])[];
+  /** M3.6 Chunk 58: generator-assigned pentatonic degree (0..4) per row index (-1 for non-cloud rows). */
+  readonly cloudDegrees: readonly number[];
   readonly sections: {
     readonly widePlatformRows: readonly number[];
     readonly vanishChainRows: readonly number[];
@@ -39,9 +56,7 @@ export interface Side4MusicBoxLevelMeta {
 }
 
 /**
- * Simulates steering from cloud 0 -> 1 -> ... -> N-1 -> goal with NO double jumps (pressJump always null)
- * using the production fixed-step World engine. Verifies every step is reachable, never falls below camera,
- * and takes zero damage along the main path for the given character.
+ * Legacy single-route verifier kept for compatibility: verifies a connected route from start to goal with NO double jumps.
  */
 export function verifyNoDoubleJumpRoute(
   rows: readonly (readonly number[])[],
@@ -98,148 +113,284 @@ export function verifyNoDoubleJumpRoute(
   return { cleared: false, maxVisited, damageTaken, fellOut };
 }
 
+/**
+ * Tests via the real fixed-step World engine whether bouncing off `srcRowIndex` can reach `dstRowIndex`
+ * (or the goal line when `dstRowIndex === null`) without ever using a double jump (`pressJump: null`).
+ */
+function canBounceReachTarget(
+  rows: readonly (readonly number[])[],
+  srcRowIndex: number,
+  dstRowIndex: number | null,
+  goalY: number,
+  character: CharacterId,
+): boolean {
+  const src = rows[srcRowIndex];
+  const world = createWorld(rows, () => 0, null, character);
+  const srcKind = src[2] === OBJECT.spring ? "spring" : "rise";
+  const p = world.player;
+  p.x = p.px = src[0] + Math.floor(CLOUD_BOX.width / 2);
+  p.y = p.py = src[1] + PLATFORM_OFFSET + LAND_BASE;
+  p.vx = p.coast = 0;
+  p.state = srcKind;
+  p.vy = srcKind === "spring" ? JUMP.spring : JUMP.rise;
+  p.age = 0;
+  p.extraJumps = 0;
+  p.jumpBuffer = null;
+  p.heldGravity = TAKEOFF_SPEED_FRAMES - 1;
+  p.landed = false;
+  p.previouslyLanded = false;
+  world.camera = world.previousCamera = Math.max(world.cameraTop, src[1] - VIEW * 0.78);
+  // Keep every object at or above src active for this isolated hop check.
+  for (const obj of world.objects) obj.consumed = false;
+
+  const targetX = dstRowIndex !== null ? rows[dstRowIndex][0] + CLOUD_BOX.width / 2 : p.x;
+  const targetY = dstRowIndex !== null ? rows[dstRowIndex][1] : goalY;
+
+  for (let tick = 0; tick < 45; tick++) {
+    const dx = targetX - p.x;
+    const heldL = dx < -2;
+    const heldR = dx > 2;
+    const input: InputSnapshot = {
+      heldL,
+      heldR,
+      pressL: heldL && p.vx >= 0,
+      pressR: heldR && p.vx <= 0,
+      pressJump: null,
+    };
+    stepWorld(world, input);
+    if (world.player.state === "dead") return false;
+    if (dstRowIndex === null) {
+      if (world.result === "finishing" || world.result === "clear" || p.y < goalY) return true;
+    } else if (p.landed) {
+      if (Math.abs(p.y - (targetY + PLATFORM_OFFSET + LAND_BASE)) <= 2
+        && Math.abs(p.x - targetX) <= CLOUD_BOX.width / 2 + 6) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export interface PerCloudReachReport {
+  readonly ok: boolean;
+  readonly checkedTransitions: number;
+  readonly failedClouds: readonly { readonly row: number; readonly rowIndex: number; readonly reason: string }[];
+}
+
+/**
+ * M3.6 Chunk 58: Per-cloud no-double-jump reachability check across the entire stage:
+ * - Start cloud reaches >= 1 cloud in climbRows[0].
+ * - Every cloud in climbRows[r] reaches >= 1 cloud in climbRows[r + 1].
+ * - Every cloud in climbRows[last] reaches the goal line.
+ */
+export function verifyEveryCloudReachable(
+  rows: readonly (readonly number[])[],
+  climbRows: readonly (readonly number[])[],
+  character: CharacterId = CHARACTER.white,
+): PerCloudReachReport {
+  const startIdx = rows.findIndex(r => r[2] === OBJECT.platform && r[3] === MARKER.start);
+  const goalY = Math.min(...rows.filter(r => r[3] === MARKER.goal).map(r => r[1]));
+  const failedClouds: { row: number; rowIndex: number; reason: string }[] = [];
+  let checkedTransitions = 0;
+
+  if (startIdx < 0 || climbRows.length === 0) {
+    return { ok: false, checkedTransitions: 0, failedClouds: [{ row: -1, rowIndex: startIdx, reason: "missing start or climbRows" }] };
+  }
+
+  // 1. Start cloud -> row 0
+  checkedTransitions++;
+  const row0Sorted = [...climbRows[0]].sort(
+    (a, b) => Math.abs(rows[a][0] - rows[startIdx][0]) - Math.abs(rows[b][0] - rows[startIdx][0]),
+  );
+  if (!row0Sorted.some(dst => canBounceReachTarget(rows, startIdx, dst, goalY, character))) {
+    failedClouds.push({ row: -1, rowIndex: startIdx, reason: "start cannot reach row 0" });
+  }
+
+  // 2. Every cloud in row r -> at least one cloud in row r + 1
+  for (let r = 0; r < climbRows.length - 1; r++) {
+    const curRow = climbRows[r];
+    const nextRow = climbRows[r + 1];
+    for (const srcIdx of curRow) {
+      checkedTransitions++;
+      const candidates = [...nextRow].sort(
+        (a, b) => Math.abs(rows[a][0] - rows[srcIdx][0]) - Math.abs(rows[b][0] - rows[srcIdx][0]),
+      );
+      if (!candidates.some(dst => canBounceReachTarget(rows, srcIdx, dst, goalY, character))) {
+        failedClouds.push({ row: r, rowIndex: srcIdx, reason: `row ${r} cloud ${srcIdx} cannot reach row ${r + 1}` });
+      }
+    }
+  }
+
+  // 3. Every cloud in last row -> goal
+  const lastRowIdx = climbRows.length - 1;
+  for (const srcIdx of climbRows[lastRowIdx]) {
+    checkedTransitions++;
+    if (!canBounceReachTarget(rows, srcIdx, null, goalY, character)) {
+      failedClouds.push({ row: lastRowIdx, rowIndex: srcIdx, reason: `last row cloud ${srcIdx} cannot reach goal` });
+    }
+  }
+
+  return { ok: failedClouds.length === 0, checkedTransitions, failedClouds };
+}
+
 type CloudKind = "normal" | "vanish" | "spring";
-interface StepSpec {
+interface RowSpec {
   readonly kind: CloudKind;
+  readonly count: 2 | 3;
   readonly dyFromPrev: number;
   readonly section?: "wide" | "vanish" | "spring";
-  readonly checkpoint?: number;
 }
 
-interface MainNode {
-  x: number;
-  y: number;
-  type: number;
-  marker: number;
-  section?: "wide" | "vanish" | "spring";
+interface PlacedCloud {
+  readonly x: number;
+  readonly y: number;
+  readonly type: number;
+  readonly marker: number;
+  readonly degree: number;
+  readonly climbRow: number; // -1 for start/goal
+  readonly section?: "wide" | "vanish" | "spring";
 }
 
-function finalizeMusicBoxLevel(
+function pickRowDegrees(
+  count: 2 | 3,
+  degreeCounts: number[],
+  prevSetKey: string,
+  rng: () => number,
+): number[] {
+  const jitter = [0, 1, 2, 3, 4].map(d => ({ d, score: degreeCounts[d] + rng() * 0.35 }));
+  jitter.sort((a, b) => a.score - b.score);
+  let chosen = jitter.slice(0, count).map(item => item.d);
+  const keyOf = (arr: readonly number[]) => [...arr].sort((a, b) => a - b).join(",");
+  if (keyOf(chosen) === prevSetKey && jitter.length > count) {
+    // Swap the highest-count chosen degree with the next least-used degree so consecutive rows never repeat the same set.
+    chosen = [...chosen.slice(0, count - 1), jitter[count].d];
+  }
+  // Fisher-Yates shuffle across the lanes so pitch colors spread naturally left-to-right.
+  for (let i = chosen.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = chosen[i];
+    chosen[i] = chosen[j];
+    chosen[j] = tmp;
+  }
+  for (const d of chosen) degreeCounts[d]++;
+  return chosen;
+}
+
+function finalizeChoiceLevel(
   levelId: number,
   stage: number,
-  specs: readonly StepSpec[],
+  rowSpecs: readonly RowSpec[],
   rng: () => number,
-  starTarget: number,
 ) {
   const goalY = 128;
-  const minX = 6;
-  const maxX = VIEW - CLOUD_BOX.width - 6; // 98
   const randInt = (lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1));
 
-  const totalSpan = specs.reduce((s, item) => s + item.dyFromPrev, 0);
-  const topCloudY = goalY + 38;
-  const startY = topCloudY + totalSpan;
+  // Total vertical span: start -> row 0 (38) + sum(rowSpecs[1..].dyFromPrev) + last row -> goal (38)
+  const firstStepDy = 38;
+  const lastStepDy = 38;
+  const innerSpan = rowSpecs.slice(1).reduce((s, r) => s + r.dyFromPrev, 0);
+  const totalSpan = firstStepDy + innerSpan + lastStepDy;
+  const startY = goalY + totalSpan;
 
-  const mainNodes: MainNode[] = [];
-  const extraClouds: { x: number; y: number; type: number; section?: "wide" }[] = [];
-  let curY = startY;
-  let curX = Math.round((minX + maxX) / 2);
-  let dir = 1;
+  const placed: PlacedCloud[] = [];
+  const degreeCounts = [0, 0, 0, 0, 0];
 
-  for (let i = 0; i < specs.length; i++) {
-    const item = specs[i];
-    if (i > 0) {
-      curY -= item.dyFromPrev;
-      const stepX = item.section === "vanish" || item.section === "spring" ? randInt(16, 36) : randInt(18, 42);
-      let nextX = curX + dir * stepX;
-      if (nextX < minX || nextX > maxX) {
-        dir = -dir;
-        nextX = curX + dir * stepX;
+  // Start cloud (centered at x = 52, width 24 -> center 64)
+  const startDeg = 0;
+  placed.push({ x: 52, y: startY, type: OBJECT.platform, marker: MARKER.start, degree: startDeg, climbRow: -1 });
+
+  let curY = startY - firstStepDy;
+  let prevSetKey = "";
+
+  for (let r = 0; r < rowSpecs.length; r++) {
+    const spec = rowSpecs[r];
+    if (r > 0) curY -= spec.dyFromPrev;
+    const lanes = spec.count === 3 ? THREE_CLOUD_LANES : TWO_CLOUD_LANES;
+    const degrees = pickRowDegrees(spec.count, degreeCounts, prevSetKey, rng);
+    prevSetKey = [...degrees].sort((a, b) => a - b).join(",");
+    const type = spec.kind === "vanish" ? OBJECT.vanish : spec.kind === "spring" ? OBJECT.spring : OBJECT.platform;
+
+    for (let k = 0; k < spec.count; k++) {
+      const [xLo, xHi] = lanes[k];
+      const x = randInt(xLo, xHi);
+      const deg = degrees[k];
+      // Subtle pitch-ordered stagger: higher degree (towards pink=4) sits 1 world unit (8 design px <= 8 px) higher. TODO(verify)
+      const y = curY - degreeStaggerUnits(deg);
+      placed.push({ x, y, type, marker: 0, degree: deg, climbRow: r, section: spec.section });
+    }
+  }
+
+  // Build final rows array & parallel cloudDegrees array (0 stars, 0 enemies)
+  const finalRows: number[][] = [];
+  const cloudDegrees: number[] = [];
+  const climbRows: number[][] = Array.from({ length: rowSpecs.length }, () => []);
+  const widePlatformRows: number[] = [];
+  const vanishChainRows: number[] = [];
+  const springChainRows: number[] = [];
+
+  for (const c of placed) {
+    const rowIdx = finalRows.length;
+    finalRows.push([c.x, c.y, c.type, c.marker]);
+    cloudDegrees.push(c.degree);
+    if (c.climbRow >= 0) climbRows[c.climbRow].push(rowIdx);
+    if (c.section === "wide") widePlatformRows.push(rowIdx);
+    if (c.section === "vanish") vanishChainRows.push(rowIdx);
+    if (c.section === "spring") springChainRows.push(rowIdx);
+  }
+
+  // Goal platform shelf (5 clouds, marker -5) + finish flag
+  const goalXs = [4, 28, 52, 76, 100];
+  for (let i = 0; i < goalXs.length; i++) {
+    finalRows.push([goalXs[i], goalY, OBJECT.platform, MARKER.goal]);
+    cloudDegrees.push(i % 5);
+  }
+  finalRows.push([52, goalY, OBJECT.finishFlag, 0]);
+  cloudDegrees.push(-1);
+
+  // Build a representative single mainPathRows (nearest cloud per row) for backward-compatible tests
+  const mainPathRows: number[] = [0]; // start row index 0
+  let prevX = finalRows[0][0];
+  for (const row of climbRows) {
+    let best = row[0];
+    let bestDx = Math.abs(finalRows[best][0] - prevX);
+    for (const idx of row) {
+      const dx = Math.abs(finalRows[idx][0] - prevX);
+      if (dx < bestDx) {
+        best = idx;
+        bestDx = dx;
       }
-      if (rng() < 0.25) dir = -dir;
-      curX = Math.max(minX, Math.min(maxX, Math.round(nextX)));
     }
-    const type = item.kind === "vanish" ? OBJECT.vanish : item.kind === "spring" ? OBJECT.spring : OBJECT.platform;
-    const marker = i === 0 ? MARKER.start : (item.checkpoint ?? 0);
-
-    // Wide normal cloud platform: 4 evenly spaced clouds across the width on the same y.
-    if (item.section === "wide") {
-      const shelfCount = 4;
-      const shelfXs = Array.from(
-        { length: shelfCount },
-        (_, k) => Math.round(minX + k * ((maxX - minX) / (shelfCount - 1))),
-      );
-      let bestX = shelfXs[0];
-      for (const sx of shelfXs) {
-        if (Math.abs(sx - curX) < Math.abs(bestX - curX)) bestX = sx;
-      }
-      curX = bestX;
-      mainNodes.push({ x: curX, y: curY, type: OBJECT.platform, marker, section: "wide" });
-      for (const sx of shelfXs) {
-        if (sx !== curX) extraClouds.push({ x: sx, y: curY, type: OBJECT.platform, section: "wide" });
-      }
-      continue;
-    }
-
-    mainNodes.push({ x: curX, y: curY, type, marker, section: item.section });
+    mainPathRows.push(best);
+    prevX = finalRows[best][0];
   }
 
-  // Validate LEVELS.md spacing rules on the generated main path before placing stars.
-  for (let i = 1; i < mainNodes.length; i++) {
-    const prev = mainNodes[i - 1];
-    const cur = mainNodes[i];
-    const dy = prev.y - cur.y;
-    const dx = Math.abs(cur.x - prev.x);
-    const maxDy = prev.type === OBJECT.spring ? 96 : 68;
-    if (dy <= 0 || dy > maxDy || dx > 60) {
-      throw new Error(`Level ${levelId} spacing violation at step ${i}: dy=${dy} (max ${maxDy}), dx=${dx}`);
+  // Validate degree balance (deviation <= ±20% across climbing clouds)
+  const climbCloudTotal = degreeCounts.reduce((a, b) => a + b, 0);
+  const avg = climbCloudTotal / 5;
+  for (let d = 0; d < 5; d++) {
+    const dev = Math.abs(degreeCounts[d] - avg) / avg;
+    if (dev > 0.2) {
+      throw new Error(`Level ${levelId} degree ${d} imbalance: count=${degreeCounts[d]}, avg=${avg.toFixed(2)}, dev=${(dev * 100).toFixed(1)}%`);
     }
   }
 
-  const baseRows: number[][] = [];
-  for (const c of mainNodes) {
-    baseRows.push([c.x, c.y, c.type, c.marker]);
-    if (c.marker === MARKER.checkpoint || c.marker === MARKER.upperCheckpoint) {
-      baseRows.push([c.x + 2, c.y + 1, OBJECT.checkpointFlag, 0]);
-    }
-  }
-  for (const c of extraClouds) {
-    baseRows.push([c.x, c.y, c.type, 0]);
-  }
-  for (const gx of [4, 28, 52, 76, 100]) baseRows.push([gx, goalY, OBJECT.platform, MARKER.goal]);
-  baseRows.push([52, goalY, OBJECT.finishFlag, 0]);
-
-  const routeCandidates: number[][] = [];
-  for (let i = 0; i < mainNodes.length; i++) {
-    const cur = mainNodes[i];
-    const cx = Math.max(2, Math.min(VIEW - STAR_BOX.width - 2, cur.x + Math.floor((CLOUD_BOX.width - STAR_BOX.width) / 2)));
-    routeCandidates.push([cx, cur.y - 14, OBJECT.medal, 0]);
-    if (i < mainNodes.length - 1) {
-      const nxt = mainNodes[i + 1];
-      const mx = Math.max(2, Math.min(VIEW - STAR_BOX.width - 2,
-        Math.round((cur.x + nxt.x) / 2 + (CLOUD_BOX.width - STAR_BOX.width) / 2)));
-      const my = Math.round((cur.y + nxt.y) / 2) - 8;
-      routeCandidates.push([mx, my, OBJECT.medal, 0]);
-    }
-  }
-
-  const starEdit = designLevelStars({ id: levelId, rows: baseRows }, 12, auditLevel, routeCandidates, starTarget);
-  const withStars = applyOverlay({ id: levelId, rows: baseRows }, starEdit);
-  const finalRows = withStars.rows;
-
-  const findRow = (x: number, y: number, type: number, marker: number) => {
-    const idx = finalRows.findIndex(r => r[0] === x && r[1] === y && r[2] === type && r[3] === marker);
-    if (idx < 0) throw new Error(`Level ${levelId} failed to resolve cloud at (${x}, ${y}, type=${type})`);
-    return idx;
-  };
-
-  const mainPathRows = mainNodes.map(c => findRow(c.x, c.y, c.type, c.marker));
-  const widePlatformRows = [
-    ...mainNodes.filter(c => c.section === "wide").map(c => findRow(c.x, c.y, c.type, c.marker)),
-    ...extraClouds.filter(c => c.section === "wide").map(c => findRow(c.x, c.y, c.type, 0)),
-  ].sort((a, b) => a - b);
-  const vanishChainRows = mainNodes.filter(c => c.section === "vanish").map(c => findRow(c.x, c.y, c.type, c.marker));
-  const springChainRows = mainNodes.filter(c => c.section === "spring").map(c => findRow(c.x, c.y, c.type, c.marker));
-
+  // Validate per-cloud no-double-jump reachability for all 4 characters!
+  let checkedTransitions = 0;
   for (const ch of [CHARACTER.white, CHARACTER.pink, CHARACTER.lazy, CHARACTER.egg] as const) {
-    const check = verifyNoDoubleJumpRoute(finalRows, mainPathRows, ch);
-    if (!check.cleared || check.damageTaken || check.fellOut) {
-      throw new Error(`Level ${levelId} no-double-jump check failed for char ${ch}: ${JSON.stringify(check)}`);
+    const perCloud = verifyEveryCloudReachable(finalRows, climbRows, ch);
+    checkedTransitions = perCloud.checkedTransitions;
+    if (!perCloud.ok) {
+      throw new Error(`Level ${levelId} per-cloud reachability failed for char ${ch}: ${JSON.stringify(perCloud.failedClouds.slice(0, 5))}`);
+    }
+    const route = verifyNoDoubleJumpRoute(finalRows, mainPathRows, ch);
+    if (!route.cleared || route.damageTaken || route.fellOut) {
+      throw new Error(`Level ${levelId} route check failed for char ${ch}: ${JSON.stringify(route)}`);
     }
   }
+
   const reach = auditLevel({ id: levelId, rows: finalRows });
   if (!reach.goalReachable || reach.unreachable.length > 0) {
-    throw new Error(`Level ${levelId} star audit failed: ${reach.reachable}/${reach.total}, goal=${reach.goalReachable}, unreachable=${reach.unreachable.length}`);
+    throw new Error(`Level ${levelId} audit failed: goal=${reach.goalReachable}`);
   }
 
   const side4: Side4MusicBoxLevelMeta = {
@@ -247,6 +398,8 @@ function finalizeMusicBoxLevel(
     startY,
     goalY,
     mainPathRows,
+    climbRows,
+    cloudDegrees,
     sections: {
       widePlatformRows,
       vanishChainRows,
@@ -254,7 +407,10 @@ function finalizeMusicBoxLevel(
     },
   };
 
+  const count2Rows = climbRows.filter(r => r.length === 2).length;
+  const count3Rows = climbRows.filter(r => r.length === 3).length;
   const totalClouds = finalRows.filter(r => r[2] === OBJECT.platform || r[2] === OBJECT.vanish || r[2] === OBJECT.spring).length;
+
   return {
     level: {
       id: levelId,
@@ -265,97 +421,108 @@ function finalizeMusicBoxLevel(
     },
     stats: {
       height: startY - goalY,
+      rowCount: climbRows.length,
+      count2Rows,
+      count3Rows,
       totalClouds,
-      mainCount: mainPathRows.length,
-      widePlatformCount: widePlatformRows.length,
+      climbClouds: climbCloudTotal,
+      degreeCounts: [...degreeCounts],
+      checkedTransitions,
       vanishCount: vanishChainRows.length,
       springCount: springChainRows.length,
-      reachableStars: reach.reachable,
-      totalStars: reach.total,
+      totalStars: 0,
     },
   };
 }
 
+function makeCountPattern(index: number, rng: () => number): 2 | 3 {
+  // Varied 2-cloud and 3-cloud rows (~50/50 split) without long runs of the same width
+  return (index % 2 === 0 ? (rng() < 0.7 ? 3 : 2) : (rng() < 0.7 ? 2 : 3)) as 2 | 3;
+}
+
 /**
- * M3.5 Chunk 42: Level 401 "B · 白云起音" — normal clouds only, ~80 m (~800 units), 0 enemies. TODO(verify)
+ * M3.6 Chunk 58: Level 401 "B · 白云起音" — normal clouds only, ~80 m (~810 units), 2-3 clouds/row, 0 enemies, 0 stars. TODO(verify)
  */
 export function buildLevel401() {
   const levelId = 401;
-  const rng = mulberry32(levelId * 10000 + 2026);
+  const rng = mulberry32(levelId * 10000 + 3658);
   const randInt = (lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1));
-  const specs: StepSpec[] = [];
-  const pushSteps = (count: number, dyLo: number, dyHi: number) => {
-    for (let i = 0; i < count; i++) specs.push({ kind: "normal", dyFromPrev: randInt(dyLo, dyHi) });
-  };
-
-  specs.push({ kind: "normal", dyFromPrev: 0 });
-  pushSteps(5, 38, 44);
-  specs.push({ kind: "normal", dyFromPrev: randInt(38, 43), section: "wide" });
-  pushSteps(3, 38, 43);
-  specs.push({ kind: "normal", dyFromPrev: randInt(38, 43), checkpoint: MARKER.checkpoint });
-  pushSteps(9, 38, 44);
-
-  return finalizeMusicBoxLevel(levelId, 1, specs, rng, 50);
+  const rows: RowSpec[] = [];
+  for (let i = 0; i < 19; i++) {
+    rows.push({
+      kind: "normal",
+      count: i === 6 ? 3 : makeCountPattern(i, rng),
+      dyFromPrev: i === 0 ? 0 : randInt(38, 42),
+      section: i === 6 ? "wide" : undefined,
+    });
+  }
+  return finalizeChoiceLevel(levelId, 1, rows, rng);
 }
 
 /**
- * M3.5 Chunk 42: Level 402 "G · 高云逐响" — normal + vanish + spring clouds, ~150 m (~1500 units), 0 enemies. TODO(verify)
+ * M3.6 Chunk 58: Level 402 "G · 高云逐响" — normal + vanish + spring clouds, ~150 m (~1500 units), 2-3 clouds/row, 0 enemies, 0 stars. TODO(verify)
  */
 export function buildLevel402() {
   const levelId = 402;
-  const rng = mulberry32(levelId * 10000 + 2026);
+  const rng = mulberry32(levelId * 10000 + 3658);
   const randInt = (lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1));
-  const specs: StepSpec[] = [];
-  const pushSteps = (count: number, kind: CloudKind, dyLo: number, dyHi: number, section?: "wide" | "vanish" | "spring") => {
-    for (let i = 0; i < count; i++) specs.push({ kind, dyFromPrev: randInt(dyLo, dyHi), section });
-  };
-
-  specs.push({ kind: "normal", dyFromPrev: 0 });
-  pushSteps(6, "normal", 36, 44);
-  specs.push({ kind: "normal", dyFromPrev: randInt(36, 42), section: "wide" });
-  pushSteps(3, "normal", 36, 42);
-  specs.push({ kind: "normal", dyFromPrev: randInt(38, 44), checkpoint: MARKER.checkpoint });
-  pushSteps(4, "vanish", 34, 42, "vanish");
-  pushSteps(3, "normal", 36, 42);
-  specs.push({ kind: "normal", dyFromPrev: randInt(38, 44), checkpoint: MARKER.upperCheckpoint });
-  pushSteps(1, "spring", 36, 42, "spring");
-  pushSteps(3, "spring", 76, 86, "spring");
-  specs.push({ kind: "normal", dyFromPrev: randInt(74, 84) });
-  pushSteps(8, "normal", 38, 44);
-
-  return finalizeMusicBoxLevel(levelId, 2, specs, rng, 65);
-}
-
-/**
- * Level 403 "M · 漫云成曲" (227 m, unchanged byte-for-byte from M3.4f Chunk 27).
- */
-export function buildLevel403() {
-  const levelId = 403;
-  const rng = mulberry32(levelId * 10000 + 2026);
-  const randInt = (lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1));
-  const specs: StepSpec[] = [];
-  const pushSteps = (count: number, kind: CloudKind, dyLo: number, dyHi: number, section?: "wide" | "vanish" | "spring") => {
-    for (let i = 0; i < count; i++) {
-      specs.push({ kind, dyFromPrev: randInt(dyLo, dyHi), section });
+  const rows: RowSpec[] = [];
+  const push = (n: number, kind: CloudKind, dyLo: number, dyHi: number, section?: "wide" | "vanish" | "spring") => {
+    for (let i = 0; i < n; i++) {
+      const idx = rows.length;
+      rows.push({
+        kind,
+        count: section === "wide" ? 3 : makeCountPattern(idx, rng),
+        dyFromPrev: idx === 0 ? 0 : randInt(dyLo, dyHi),
+        section,
+      });
     }
   };
 
-  specs.push({ kind: "normal", dyFromPrev: 0 });
-  pushSteps(8, "normal", 36, 44);
-  specs.push({ kind: "normal", dyFromPrev: randInt(36, 42), section: "wide" });
-  pushSteps(2, "normal", 36, 42);
-  pushSteps(6, "normal", 38, 46);
-  specs.push({ kind: "normal", dyFromPrev: randInt(38, 44), checkpoint: MARKER.checkpoint });
-  pushSteps(6, "vanish", 34, 42, "vanish");
-  specs.push({ kind: "normal", dyFromPrev: randInt(34, 40) });
-  pushSteps(7, "normal", 38, 46);
-  specs.push({ kind: "normal", dyFromPrev: randInt(38, 44), checkpoint: MARKER.upperCheckpoint });
-  specs.push({ kind: "spring", dyFromPrev: randInt(36, 42), section: "spring" });
-  pushSteps(4, "spring", 76, 86, "spring");
-  specs.push({ kind: "normal", dyFromPrev: randInt(74, 84) });
-  pushSteps(11, "normal", 38, 45);
+  push(6, "normal", 37, 41);
+  push(1, "normal", 37, 40, "wide");
+  push(3, "normal", 37, 41);
+  push(4, "vanish", 36, 40, "vanish");
+  push(6, "normal", 37, 41);
+  push(1, "spring", 37, 40, "spring");
+  push(3, "spring", 74, 82, "spring");
+  push(1, "normal", 74, 82);
+  push(9, "normal", 37, 41);
 
-  return finalizeMusicBoxLevel(levelId, 3, specs, rng, 80);
+  return finalizeChoiceLevel(levelId, 2, rows, rng);
+}
+
+/**
+ * M3.6 Chunk 58: Level 403 "M · 漫云成曲" — normal + vanish + spring clouds, ~227 m (~2270 units), 2-3 clouds/row, 0 enemies, 0 stars. TODO(verify)
+ */
+export function buildLevel403() {
+  const levelId = 403;
+  const rng = mulberry32(levelId * 10000 + 3658);
+  const randInt = (lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1));
+  const rows: RowSpec[] = [];
+  const push = (n: number, kind: CloudKind, dyLo: number, dyHi: number, section?: "wide" | "vanish" | "spring") => {
+    for (let i = 0; i < n; i++) {
+      const idx = rows.length;
+      rows.push({
+        kind,
+        count: section === "wide" ? 3 : makeCountPattern(idx, rng),
+        dyFromPrev: idx === 0 ? 0 : randInt(dyLo, dyHi),
+        section,
+      });
+    }
+  };
+
+  push(8, "normal", 37, 41);
+  push(1, "normal", 37, 40, "wide");
+  push(7, "normal", 37, 41);
+  push(6, "vanish", 36, 40, "vanish");
+  push(10, "normal", 37, 41);
+  push(1, "spring", 37, 40, "spring");
+  push(4, "spring", 74, 82, "spring");
+  push(1, "normal", 74, 82);
+  push(15, "normal", 37, 41);
+
+  return finalizeChoiceLevel(levelId, 3, rows, rng);
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
@@ -379,10 +546,10 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     const built = fn();
     byId.set(built.level.id, built.level);
     console.log(
-      `Built level ${id}: height=${built.stats.height} (~${Math.floor(built.stats.height / 10)}m), `
-      + `clouds=${built.stats.totalClouds} (main=${built.stats.mainCount}, wide=${built.stats.widePlatformCount}, `
-      + `vanish=${built.stats.vanishCount}, spring=${built.stats.springCount}), `
-      + `stars=${built.stats.reachableStars}/${built.stats.totalStars}`,
+      `Built level ${id}: height=${built.stats.height} (~${Math.round(built.stats.height / 10)}m), `
+      + `rows=${built.stats.rowCount} (2-cloud=${built.stats.count2Rows}, 3-cloud=${built.stats.count3Rows}), `
+      + `climbClouds=${built.stats.climbClouds}, degrees=[${built.stats.degreeCounts.join(",")}], `
+      + `checkedTransitions=${built.stats.checkedTransitions}, vanish=${built.stats.vanishCount}, spring=${built.stats.springCount}, stars=0`,
     );
   }
 

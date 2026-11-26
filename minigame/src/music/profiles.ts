@@ -4,6 +4,10 @@ import type { SolfegeName } from "./harmony.ts";
 import { SAMPLE_MAX_MIDI, SAMPLE_MIN_MIDI } from "./theory.ts";
 
 export type CloudSongLevelId = 401 | 402 | 403;
+/** M3.6 Chunk 59: 3 selectable moods decoupled from stage id (morning=C 116, rainy=Am 104, starry=G 126). */
+export type CloudSongMoodId = "morning" | "rainy" | "starry";
+export const CLOUD_SONG_MOOD_ORDER: readonly CloudSongMoodId[] = ["morning", "rainy", "starry"];
+export const DEFAULT_CLOUD_SONG_MOOD: CloudSongMoodId = "morning";
 export type SongChordName = "C" | "Am" | "F" | "G" | "Em" | "D";
 
 export interface ChordVoicingDef {
@@ -31,6 +35,13 @@ export const F_BASS_ALL_PENTATONIC = { root: 57, fifth: 52 } as const; // A3, E3
 
 export interface LevelMusicProfile {
   readonly levelId: CloudSongLevelId;
+  readonly moodId: CloudSongMoodId;
+  readonly moodName: string;
+  readonly moodDescription: string;
+  /** Primary card accent color for this mood (TODO(verify)). */
+  readonly moodColor: string;
+  /** Soft card tint fill for this mood (TODO(verify)). */
+  readonly moodBg: string;
   readonly name: string;
   readonly modeName: string;
   /** 5 pentatonic pitch classes in degree order 0..4 (0 蓝, 1 绿, 2 黄, 3 橙, 4 粉). */
@@ -80,6 +91,11 @@ function buildScalePool(pcs: readonly number[], minMidi: number, maxMidi: number
 
 function makeProfile(spec: {
   readonly levelId: CloudSongLevelId;
+  readonly moodId: CloudSongMoodId;
+  readonly moodName: string;
+  readonly moodDescription: string;
+  readonly moodColor: string;
+  readonly moodBg: string;
   readonly name: string;
   readonly modeName: string;
   readonly scalePcs: readonly [number, number, number, number, number];
@@ -121,6 +137,11 @@ function makeProfile(spec: {
 export const LEVEL_MUSIC_PROFILE: Readonly<Record<CloudSongLevelId, LevelMusicProfile>> = {
   401: makeProfile({
     levelId: 401,
+    moodId: "morning",
+    moodName: "清晨",
+    moodDescription: "明亮轻快 · 阳光穿过薄云", // TODO(verify)
+    moodColor: "#4daef2", // TODO(verify)
+    moodBg: "rgba(94, 184, 248, 0.20)", // TODO(verify)
     name: "B · 白云起音",
     modeName: "C 大调五声",
     scalePcs: [0, 2, 4, 7, 9], // C D E G A
@@ -140,6 +161,11 @@ export const LEVEL_MUSIC_PROFILE: Readonly<Record<CloudSongLevelId, LevelMusicPr
   }),
   402: makeProfile({
     levelId: 402,
+    moodId: "starry",
+    moodName: "星空",
+    moodDescription: "清澈灵动 · 星光在云端闪烁", // TODO(verify)
+    moodColor: "#8b66d9", // TODO(verify)
+    moodBg: "rgba(139, 102, 217, 0.20)", // TODO(verify)
     name: "G · 高云逐响",
     modeName: "G 大调五声",
     scalePcs: [7, 9, 11, 2, 4], // G A B D E
@@ -159,6 +185,11 @@ export const LEVEL_MUSIC_PROFILE: Readonly<Record<CloudSongLevelId, LevelMusicPr
   }),
   403: makeProfile({
     levelId: 403,
+    moodId: "rainy",
+    moodName: "雨天",
+    moodDescription: "温柔微凉 · 细雨轻敲云层", // TODO(verify)
+    moodColor: "#5c7bc9", // TODO(verify)
+    moodBg: "rgba(92, 123, 201, 0.20)", // TODO(verify)
     name: "M · 漫云成曲",
     modeName: "A 小调五声",
     scalePcs: [9, 0, 2, 4, 7], // A C D E G
@@ -178,11 +209,33 @@ export const LEVEL_MUSIC_PROFILE: Readonly<Record<CloudSongLevelId, LevelMusicPr
   }),
 };
 
+/** M3.6 Chunk 59: Mood-keyed music profiles (morning=401 C major 116, rainy=403 A minor 104, starry=402 G major 126). */
+export const MOOD_MUSIC_PROFILE: Readonly<Record<CloudSongMoodId, LevelMusicProfile>> = {
+  morning: LEVEL_MUSIC_PROFILE[401],
+  rainy: LEVEL_MUSIC_PROFILE[403],
+  starry: LEVEL_MUSIC_PROFILE[402],
+};
+
+export function isCloudSongMoodId(value: unknown): value is CloudSongMoodId {
+  return value === "morning" || value === "rainy" || value === "starry";
+}
+
+/** Legacy save mapping (M3.6 Chunk 59 #4): 401 -> morning, 402 -> starry, 403 -> rainy. */
+export function moodIdForLegacyLevel(levelId?: number): CloudSongMoodId {
+  if (levelId === 402) return "starry";
+  if (levelId === 403) return "rainy";
+  return "morning";
+}
+
+/** Resolves a Cloud Song music profile from moodId (preferred) or legacy levelId fallback. */
+export function getMoodMusicProfile(moodId?: unknown, legacyLevelId?: number): LevelMusicProfile {
+  if (isCloudSongMoodId(moodId)) return MOOD_MUSIC_PROFILE[moodId];
+  return MOOD_MUSIC_PROFILE[moodIdForLegacyLevel(legacyLevelId)];
+}
+
 /** Returns the music profile for a Cloud Song level id (defaults to 401 when unknown). */
 export function getLevelMusicProfile(levelId?: number): LevelMusicProfile {
-  if (levelId === 402) return LEVEL_MUSIC_PROFILE[402];
-  if (levelId === 403) return LEVEL_MUSIC_PROFILE[403];
-  return LEVEL_MUSIC_PROFILE[401];
+  return MOOD_MUSIC_PROFILE[moodIdForLegacyLevel(levelId)];
 }
 
 /** Returns degree index 0..4 inside profile.scalePcs for a given MIDI pitch (defaults to 0). */

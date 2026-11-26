@@ -358,11 +358,13 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     sideModule.attach?.(world, selected, {
       isMusicEnabled: () => true, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild,
       hasCustomBgm: () => audio.hasCustomBgm, onSaveCustomBgm: record => audio.saveCustomBgm(record),
+      onRetry: () => { world?.sideMod?.onAudioStop?.(); void startSideLevel(id, chapter); },
+      onExit: () => { world?.sideMod?.onAudioStop?.(); world = null; sideLevel = null; scene = "select"; sideMenu = chapter; },
     });
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
-    if (visible) audio.play("jump");
+    if (visible && !world.sideMod?.isFrozen?.()) audio.play("jump");
   } catch (error) {
     if (token !== loadToken) return;
     console.warn("外传加载失败", error);
@@ -401,10 +403,10 @@ function finishLevel() {
   walletCapsule = endless ? depositStars(endless.medals) : undefined;
   crownMilestoneNotice = undefined;
   if (world.result === "clear" && world.settlement) {
-    const demo = !!sideLevel && isDevOnlySideStage(sideLevel.id);
-    const firstClear = !demo && (sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared);
-    resultFx = createResultFx(world.character);
-    if (!demo) {
+    const skipEconomy = Boolean(world.sideMod?.noEconomy) || (!!sideLevel && isDevOnlySideStage(sideLevel.id));
+    const firstClear = !skipEconomy && (sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared);
+    resultFx = world.sideMod?.customClear ? null : createResultFx(world.character);
+    if (!skipEconomy) {
       if (sideLevel) {
         const chapterProgress = sideProgress[sideLevel.chapter];
         recordSideClear(chapterProgress, sideLevel.id, world.settlement);
@@ -906,8 +908,21 @@ platform.onTouchStart(({ changedTouches }) => {
       }
       return;
     }
+    if (active === "clear" && world?.sideMod?.customClear) {
+      if (world.sideMod.touchClear?.(x / screen.scale, y / screen.scale)) audio.play("ui_tap");
+      return;
+    }
     if (active === "clear" && world?.sideMod?.touchClear?.(x / screen.scale, y / screen.scale)) {
       audio.play("ui_tap");
+      return;
+    }
+    if (active === "playing" && world?.result === "finishing" && world.sideMod?.customTransition) {
+      world.sideMod.skipTransition?.(world);
+      finishLevel();
+      return;
+    }
+    if (active === "playing" && world?.sideMod?.isFrozen?.()) {
+      if (world.sideMod.touchPlay?.(x / screen.scale, y / screen.scale)) audio.play("ui_tap");
       return;
     }
     const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
@@ -1028,7 +1043,7 @@ function render(alpha: number) {
     context.scale(scale, scale);
     victoryPlayer = drawWorld(context, art, stage, victory ? 1 : stageAlpha, !!victory, screen.hudRightY,
       { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom, hint: sideHint() });
-    if (overlays.pauseBubble) drawBubble(context, art, pause, "ui_icon_pause");
+    if (overlays.pauseBubble && !stage.sideMod?.hidePause?.()) drawBubble(context, art, pause, "ui_icon_pause");
     context.restore();
     if (overlays.joystick && controls.scheme === "wheel") {
       drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
@@ -1099,7 +1114,9 @@ function render(alpha: number) {
       walletCapsule, world.character);
     if (!pop.done) context.restore();
   }
-  else {
+  else if (active === "clear" && world?.sideMod?.customClear) {
+    world.sideMod.drawClear?.(context, art);
+  } else {
     drawMenu(context, art, active, titleTime, clearMenu(), controls.scheme, controls.autoDoubleJump,
       difficulty, controls.dragSensitivity, !!world?.endless,
       { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale }, entranceTime(), world?.character,
@@ -1180,7 +1197,7 @@ function frame(now: number) {
         audio.stopEffects();
         break;
       }
-      if (!victory) {
+      if (!victory && !world.sideMod?.customTransition) {
         victory = beginVictory(world);
         if (victory) { victoryStill = null; controls.reset(); }
       }
@@ -1189,6 +1206,10 @@ function frame(now: number) {
         break;
       }
     }
+  }
+  if (scene === "playing" && world && world.result === "finishing" && world.sideMod?.customTransition) {
+    world.sideMod.stepTransition?.(world, elapsed);
+    finishLevel();
   }
   if (scene === "playing" && world?.endless && world.player.state !== "dead") {
     // Process all fixed ticks and invincible-orb events before allowing the latest tier title to enter.
@@ -1200,7 +1221,9 @@ function frame(now: number) {
     if (resultFx) resultFx.cloudEntrance = true;
     if (!showSideBossLine(1, "clear")) world.sideMod?.onClear?.(world);
   }
-  if (scene === "clear" && world?.settlement && resultFx && !victory) {
+  if (scene === "clear" && world && !victory && world.sideMod?.customClear) {
+    world.sideMod.stepClear?.(resultWasVisible ? elapsed : 0);
+  } else if (scene === "clear" && world?.settlement && resultFx && !victory) {
     world.sideMod?.stepClear?.(resultWasVisible ? elapsed : 0);
     for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);
     if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {

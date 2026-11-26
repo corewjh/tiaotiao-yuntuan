@@ -2847,8 +2847,8 @@
     return world2;
   }
   function isWorldFrozen(world2) {
-    var _a6, _b6, _c;
-    return world2.paused || ((_c = (_b6 = (_a6 = world2.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.offers.length) != null ? _c : 0) > 0;
+    var _a6, _b6, _c, _d, _e;
+    return world2.paused || ((_c = (_b6 = (_a6 = world2.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.offers.length) != null ? _c : 0) > 0 || Boolean((_e = (_d = world2.sideMod) == null ? void 0 : _d.isFrozen) == null ? void 0 : _e.call(_d));
   }
   function rescueFromFall(world2) {
     var _a6;
@@ -2914,7 +2914,7 @@
     (_j = (_i = world2.sideMod) == null ? void 0 : _i.onReset) == null ? void 0 : _j.call(_i, world2);
   }
   function stepWorld(world2, input) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
     world2.sounds.length = 0;
     if (isWorldFrozen(world2)) return;
     if (world2.settlement) {
@@ -2960,7 +2960,7 @@
     (_d = world2.weather) == null ? void 0 : _d.step(world2.objects, world2.camera, world2.random, p.y);
     (_f = (_e = world2.sideMod) == null ? void 0 : _e.stepBefore) == null ? void 0 : _f.call(_e, world2);
     if (entering && ++arena.frames > 1) world2.camera = Math.max(world2.cameraTop, world2.camera - ENTRY_CAMERA_STEP);
-    if (!world2.endless && !finishing && !entering && world2.tick % TICKS_PER_SECOND === 0 && world2.seconds > 0) {
+    if (!world2.endless && !((_g = world2.sideMod) == null ? void 0 : _g.noTimer) && !finishing && !entering && world2.tick % TICKS_PER_SECOND === 0 && world2.seconds > 0) {
       world2.seconds--;
       if (world2.seconds === 0 && p.state !== "dead") {
         p.px = p.x;
@@ -3004,10 +3004,10 @@
           p.landed = false;
           world2.autoRiseUsed = true;
         }
-        if (!((_h = (_g = world2.sideMod) == null ? void 0 : _g.stepCamera) == null ? void 0 : _h.call(_g, world2))) {
+        if (!((_i = (_h = world2.sideMod) == null ? void 0 : _h.stepCamera) == null ? void 0 : _i.call(_h, world2))) {
           world2.camera = Math.max(world2.cameraTop, Math.min(world2.camera, p.y - VIEW * CAMERA_LINE));
         }
-        (_j = (_i = world2.sideMod) == null ? void 0 : _i.stepAfter) == null ? void 0 : _j.call(_i, world2);
+        (_k = (_j = world2.sideMod) == null ? void 0 : _j.stepAfter) == null ? void 0 : _k.call(_j, world2);
         const endless = world2.endless;
         endless == null ? void 0 : endless.sync(world2);
         const mod = world2.sideMod;
@@ -3028,18 +3028,18 @@
               world2.arenaCloud.y = p.y - PLATFORM_OFFSET - LAND_BASE;
             }
           }
-        } else if (flipArena && ((_k = p.flip) == null ? void 0 : _k.direction) === -1 && p.y <= world2.camera) {
+        } else if (flipArena && ((_l = p.flip) == null ? void 0 : _l.direction) === -1 && p.y <= world2.camera) {
           rescueFromCeiling(world2);
-        } else if ((_l = mod && mod.isOutOfView && mod.isOutOfView(world2)) != null ? _l : p.y > world2.camera + VIEW + DEATH_MARGIN) {
+        } else if ((_m = mod && mod.isOutOfView && mod.isOutOfView(world2)) != null ? _m : p.y > world2.camera + VIEW + DEATH_MARGIN) {
           if (fighting && (p.state === "fall" || p.state === "hurt" || flipArena) || world2.modifiers.consumeCatcher()) {
             rescueFromFall(world2);
-          } else enterDeath(world2);
+          } else if (!((_n = mod == null ? void 0 : mod.onFallOut) == null ? void 0 : _n.call(mod, world2))) enterDeath(world2);
         }
       }
       if (arena && world2.player.state !== "dead") {
         if (entering) {
           if (arena.frames === ENTRY_FRAME) {
-            (_m = arena.boss) != null ? _m : arena.boss = new arena.create(world2.difficulty);
+            (_o = arena.boss) != null ? _o : arena.boss = new arena.create(world2.difficulty);
             if (world2.session.bossHp !== null) arena.boss.hp = Math.min(world2.session.bossHp, arena.boss.maxHp);
             arena.phase = "fight";
             arena.frames = 0;
@@ -3058,13 +3058,13 @@
           arena.frames++;
           arena.boss.step(world2, true);
         } else {
-          (_n = arena.boss) == null ? void 0 : _n.step(world2, false);
+          (_p = arena.boss) == null ? void 0 : _p.step(world2, false);
         }
       }
     }
-    if (p.state !== "dead") (_o = p.flip) == null ? void 0 : _o.advance(world2.tick);
+    if (p.state !== "dead") (_q = p.flip) == null ? void 0 : _q.advance(world2.tick);
     advanceCurseShots(world2);
-    if (finishing && ++world2.finishFrames === FINISH_FRAMES) {
+    if (finishing && !((_r = world2.sideMod) == null ? void 0 : _r.customTransition) && ++world2.finishFrames === FINISH_FRAMES) {
       world2.result = "clear";
       world2.settlement = scoreOnClear(world2.score, world2.medals, world2.seconds);
     }
@@ -3480,6 +3480,7 @@
       return {
         enabled: raw.enabled !== false,
         levelId: typeof raw.levelId === "number" ? raw.levelId : 403,
+        ...typeof raw.moodId === "string" ? { moodId: raw.moodId } : {},
         savedAt: typeof raw.savedAt === "number" ? raw.savedAt : 0,
         notes: raw.notes
       };
@@ -8170,7 +8171,7 @@
     drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
   }
   function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y, options = {}) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u;
     const camera = tween(world2.previousCamera, world2.camera, alpha);
     const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = options.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
     const p = world2.player;
@@ -8242,10 +8243,12 @@
     drawCloudSea(ctx2, world2, camera, alpha, (_n = options.cloudFlash) != null ? _n : 0, (_o = options.hudBottom) != null ? _o : 76, (_p = endlessHud == null ? void 0 : endlessHud.cards) != null ? _p : null);
     (_q = mod == null ? void 0 : mod.drawOverlay) == null ? void 0 : _q.call(mod, ctx2, art2, world2);
     (_r = mod == null ? void 0 : mod.drawFront) == null ? void 0 : _r.call(mod, ctx2, art2, world2, camera, alpha, x, y);
-    hud(ctx2, art2, world2, camera, hudRightY, endlessHud, bounds);
+    if (!((_s = mod == null ? void 0 : mod.drawCustomHud) == null ? void 0 : _s.call(mod, ctx2, art2, world2, camera, hudRightY))) {
+      hud(ctx2, art2, world2, camera, hudRightY, endlessHud, bounds);
+    }
     drawEndlessWarnings(ctx2, world2);
-    (_s = mod == null ? void 0 : mod.drawHud) == null ? void 0 : _s.call(mod, ctx2, art2, world2);
-    if (boss && ((_t = world2.arena) == null ? void 0 : _t.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
+    (_t = mod == null ? void 0 : mod.drawHud) == null ? void 0 : _t.call(mod, ctx2, art2, world2);
+    if (boss && ((_u = world2.arena) == null ? void 0 : _u.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
     return {
       x,
       y,
@@ -10459,10 +10462,10 @@
         if (!open) art2.sprite(ctx2, "ui_lock", 133, box.y + 49, 30);
         const label = (_b6 = meta.stageLabel) != null ? _b6 : STAGE_LABEL;
         text(ctx2, `${index + 1} \xB7 ${meta.stageNames[index]}`, label.x, box.y + 49, label.size);
-        if (entry) {
+        if (entry && chapter !== 4) {
           drawCrowns(ctx2, art2, entry.bestCrowns, 435, box.y + 49, 30);
           text(ctx2, entry.cleared ? String(entry.bestScore) : "\u2014", 585, box.y + 49, 27);
-        } else text(ctx2, "Demo", 560, box.y + 49, 25, "#495678");
+        } else if (chapter !== 4) text(ctx2, "Demo", 560, box.y + 49, 25, "#495678");
       }
     }
     if (notice) text(ctx2, notice, 384, 747, 27, "#6f3154");
@@ -10747,7 +10750,7 @@
     return selection.unlockAll || canEnterSide(chapter, progress, sideUnlocked[chapter]);
   }
   async function startSideLevel(id, chapter) {
-    var _a6, _b6, _c, _d, _e;
+    var _a6, _b6, _c, _d, _e, _f, _g;
     if (sideChapter(chapter).devOnly && !devBuild) return;
     if (!sideAccess(chapter) || !sideStageOpen(chapter, id)) return;
     const token = ++loadToken;
@@ -10777,12 +10780,25 @@
         isSfxEnabled: () => audio.sfxEnabled,
         showDevTools: devBuild,
         hasCustomBgm: () => audio.hasCustomBgm,
-        onSaveCustomBgm: (record) => audio.saveCustomBgm(record)
+        onSaveCustomBgm: (record) => audio.saveCustomBgm(record),
+        onRetry: () => {
+          var _a7, _b7;
+          (_b7 = (_a7 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a7.onAudioStop) == null ? void 0 : _b7.call(_a7);
+          void startSideLevel(id, chapter);
+        },
+        onExit: () => {
+          var _a7, _b7;
+          (_b7 = (_a7 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a7.onAudioStop) == null ? void 0 : _b7.call(_a7);
+          world = null;
+          sideLevel = null;
+          scene = "select";
+          sideMenu = chapter;
+        }
       });
       world.paused = !visible;
       scene = "playing";
       accumulator = 0;
-      if (visible) audio.play("jump");
+      if (visible && !((_g = (_f = world.sideMod) == null ? void 0 : _f.isFrozen) == null ? void 0 : _g.call(_f))) audio.play("jump");
     } catch (error) {
       if (token !== loadToken) return;
       console.warn("\u5916\u4F20\u52A0\u8F7D\u5931\u8D25", error);
@@ -10812,16 +10828,16 @@
     return createWalletCapsule(deposit.wallet, deposit.receipt, firstClear, medals);
   }
   function finishLevel() {
-    var _a6, _b6, _c;
+    var _a6, _b6, _c, _d, _e;
     if (scene !== "playing" || !world || world.result !== "clear" && world.result !== "gameover") return;
     const endless = (_a6 = world.endless) == null ? void 0 : _a6.result;
     walletCapsule = endless ? depositStars(endless.medals) : void 0;
     crownMilestoneNotice = void 0;
     if (world.result === "clear" && world.settlement) {
-      const demo = !!sideLevel && isDevOnlySideStage(sideLevel.id);
-      const firstClear = !demo && (sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared);
-      resultFx = createResultFx(world.character);
-      if (!demo) {
+      const skipEconomy = Boolean((_b6 = world.sideMod) == null ? void 0 : _b6.noEconomy) || !!sideLevel && isDevOnlySideStage(sideLevel.id);
+      const firstClear = !skipEconomy && (sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared);
+      resultFx = ((_c = world.sideMod) == null ? void 0 : _c.customClear) ? null : createResultFx(world.character);
+      if (!skipEconomy) {
         if (sideLevel) {
           const chapterProgress = sideProgress[sideLevel.chapter];
           recordSideClear(chapterProgress, sideLevel.id, world.settlement);
@@ -10843,7 +10859,7 @@
       }
     }
     scene = endless ? "endlessResult" : world.result;
-    if (scene === "clear" && !victory) (_c = (_b6 = world.sideMod) == null ? void 0 : _b6.onClear) == null ? void 0 : _c.call(_b6, world);
+    if (scene === "clear" && !victory) (_e = (_d = world.sideMod) == null ? void 0 : _d.onClear) == null ? void 0 : _e.call(_d, world);
     powerHint = null;
     controls.reset();
     accumulator = 0;
@@ -11268,7 +11284,7 @@
     }
   }
   platform.onTouchStart(({ changedTouches }) => {
-    var _a6, _b6, _c, _d, _e;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
     const pressedAt = Date.now();
     const active = activeScene();
     if (resultTapBlocked(active, sceneAge)) return;
@@ -11345,8 +11361,21 @@
         }
         return;
       }
-      if (active === "clear" && ((_e = (_d = world == null ? void 0 : world.sideMod) == null ? void 0 : _d.touchClear) == null ? void 0 : _e.call(_d, x / screen.scale, y / screen.scale))) {
+      if (active === "clear" && ((_d = world == null ? void 0 : world.sideMod) == null ? void 0 : _d.customClear)) {
+        if ((_f = (_e = world.sideMod).touchClear) == null ? void 0 : _f.call(_e, x / screen.scale, y / screen.scale)) audio.play("ui_tap");
+        return;
+      }
+      if (active === "clear" && ((_h = (_g = world == null ? void 0 : world.sideMod) == null ? void 0 : _g.touchClear) == null ? void 0 : _h.call(_g, x / screen.scale, y / screen.scale))) {
         audio.play("ui_tap");
+        return;
+      }
+      if (active === "playing" && (world == null ? void 0 : world.result) === "finishing" && ((_i = world.sideMod) == null ? void 0 : _i.customTransition)) {
+        (_k = (_j = world.sideMod).skipTransition) == null ? void 0 : _k.call(_j, world);
+        finishLevel();
+        return;
+      }
+      if (active === "playing" && ((_m = (_l = world == null ? void 0 : world.sideMod) == null ? void 0 : _l.isFrozen) == null ? void 0 : _m.call(_l))) {
+        if ((_o = (_n = world.sideMod).touchPlay) == null ? void 0 : _o.call(_n, x / screen.scale, y / screen.scale)) audio.play("ui_tap");
         return;
       }
       const action = actionAt(
@@ -11443,7 +11472,7 @@
     context.restore();
   }
   function render(alpha) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const active = activeScene();
@@ -11491,7 +11520,7 @@
         screen.hudRightY,
         { hud: endlessHud, cloudFlash: levelUpVisible ? levelUpPulse(levelUp) : 0, hudBottom, hint: sideHint() }
       );
-      if (overlays.pauseBubble) drawBubble(context, art, pause, "ui_icon_pause");
+      if (overlays.pauseBubble && !((_f = (_e = stage.sideMod) == null ? void 0 : _e.hidePause) == null ? void 0 : _f.call(_e))) drawBubble(context, art, pause, "ui_icon_pause");
       context.restore();
       if (overlays.joystick && controls.scheme === "wheel") {
         drawJoystick(context, art, controls.joystick, x, y + height, width, stage.player, controls.autoDoubleJump, stage.modifiers);
@@ -11561,7 +11590,7 @@
       const open = characterIntro.open;
       if (sideMenu) {
         drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu, devBuild);
-        if (sideMenu === 4) (_f = (_e = getLoadedSide4()) == null ? void 0 : _e.drawToast) == null ? void 0 : _f.call(_e, context, art);
+        if (sideMenu === 4) (_h = (_g = getLoadedSide4()) == null ? void 0 : _g.drawToast) == null ? void 0 : _h.call(_g, context, art);
       } else if (sideHub) {
         drawSideHub(context, art, (chapter) => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }), devBuild);
       } else if (shopView) {
@@ -11576,8 +11605,8 @@
         starWallet.balance
       );
     } else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
-    else if (active === "perkChoice" && ((_g = world == null ? void 0 : world.endless) == null ? void 0 : _g.perks)) drawPerkChoice(context, art, world.endless.perks);
-    else if (active === "endlessResult" && ((_h = world == null ? void 0 : world.endless) == null ? void 0 : _h.result)) {
+    else if (active === "perkChoice" && ((_i = world == null ? void 0 : world.endless) == null ? void 0 : _i.perks)) drawPerkChoice(context, art, world.endless.perks);
+    else if (active === "endlessResult" && ((_j = world == null ? void 0 : world.endless) == null ? void 0 : _j.result)) {
       const pop = panelPop(entranceTime());
       if (!pop.done) {
         context.save();
@@ -11592,11 +11621,13 @@
         world.endless.result,
         newEndlessRecord,
         void 0,
-        (_i = world.endless.perks) == null ? void 0 : _i.build,
+        (_k = world.endless.perks) == null ? void 0 : _k.build,
         walletCapsule,
         world.character
       );
       if (!pop.done) context.restore();
+    } else if (active === "clear" && ((_l = world == null ? void 0 : world.sideMod) == null ? void 0 : _l.customClear)) {
+      (_n = (_m = world.sideMod).drawClear) == null ? void 0 : _n.call(_m, context, art);
     } else {
       drawMenu(
         context,
@@ -11614,7 +11645,7 @@
         world == null ? void 0 : world.character,
         { show: audio.hasCustomBgm && (sideLevel == null ? void 0 : sideLevel.chapter) !== 4, enabled: audio.bgmEnabled }
       );
-      if (active === "clear") (_k = (_j = world == null ? void 0 : world.sideMod) == null ? void 0 : _j.drawClear) == null ? void 0 : _k.call(_j, context, art);
+      if (active === "clear") (_p = (_o = world == null ? void 0 : world.sideMod) == null ? void 0 : _o.drawClear) == null ? void 0 : _p.call(_o, context, art);
     }
     if (endlessEntryOpen) {
       context.fillStyle = "rgba(23,28,68,0.38)";
@@ -11649,7 +11680,7 @@
     context.restore();
   }
   function frame(now) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
     requestAnimationFrame(frame);
     if (!visible) return;
     const elapsed = previousTime === void 0 ? 0 : Math.max(0, now - previousTime);
@@ -11696,7 +11727,7 @@
           audio.stopEffects();
           break;
         }
-        if (!victory) {
+        if (!victory && !((_h = world.sideMod) == null ? void 0 : _h.customTransition)) {
           victory = beginVictory(world);
           if (victory) {
             victoryStill = null;
@@ -11709,6 +11740,10 @@
         }
       }
     }
+    if (scene === "playing" && world && world.result === "finishing" && ((_i = world.sideMod) == null ? void 0 : _i.customTransition)) {
+      (_k = (_j = world.sideMod).stepTransition) == null ? void 0 : _k.call(_j, world, elapsed);
+      finishLevel();
+    }
     if (scene === "playing" && (world == null ? void 0 : world.endless) && world.player.state !== "dead") {
       advanceLevelUp(levelUp, world.endless.tier, elapsed, !!powerHint && powerHint.elapsed < POWER_HINT.duration, isWorldFrozen(world));
     }
@@ -11716,10 +11751,12 @@
       victory = null;
       victoryStill = null;
       if (resultFx) resultFx.cloudEntrance = true;
-      if (!showSideBossLine(1, "clear")) (_i = (_h = world.sideMod) == null ? void 0 : _h.onClear) == null ? void 0 : _i.call(_h, world);
+      if (!showSideBossLine(1, "clear")) (_m = (_l = world.sideMod) == null ? void 0 : _l.onClear) == null ? void 0 : _m.call(_l, world);
     }
-    if (scene === "clear" && (world == null ? void 0 : world.settlement) && resultFx && !victory) {
-      (_k = (_j = world.sideMod) == null ? void 0 : _j.stepClear) == null ? void 0 : _k.call(_j, resultWasVisible ? elapsed : 0);
+    if (scene === "clear" && world && !victory && ((_n = world.sideMod) == null ? void 0 : _n.customClear)) {
+      (_p = (_o = world.sideMod).stepClear) == null ? void 0 : _p.call(_o, resultWasVisible ? elapsed : 0);
+    } else if (scene === "clear" && (world == null ? void 0 : world.settlement) && resultFx && !victory) {
+      (_r = (_q = world.sideMod) == null ? void 0 : _q.stepClear) == null ? void 0 : _r.call(_q, resultWasVisible ? elapsed : 0);
       for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);
       if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
         audio.play("new_friend");

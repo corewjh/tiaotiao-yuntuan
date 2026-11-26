@@ -37,7 +37,9 @@ import {
 import { DEBUG_PANEL_UI, debugSwitchOptionRect } from "../minigame/src/side4/musicBoxPanel.ts";
 import { createMusicBoxPlayMod, resetMusicBoxSessionSettings } from "../minigame/src/side4/musicBoxPlay.ts";
 import type { MusicBoxLevelMeta } from "../minigame/src/side4/musicBoxPlay.ts";
-import { buildLevel401, buildLevel402, buildLevel403, verifyNoDoubleJumpRoute } from "../tools/levels/design_side4.ts";
+import {
+  buildLevel401, buildLevel402, buildLevel403, verifyEveryCloudReachable, verifyNoDoubleJumpRoute,
+} from "../tools/levels/design_side4.ts";
 import { auditLevel } from "../tools/levels/star_reach.ts";
 import { canvasMock } from "./helpers/canvas.ts";
 
@@ -55,68 +57,110 @@ const level402 = side4Levels.levels.find(entry => entry.id === 402)!;
 const level403 = side4Levels.levels.find(entry => entry.id === 403)!;
 const meta403 = level403.side4 as MusicBoxLevelMeta;
 
-test("M3.4f Chunk 27: 403 is procedurally generated (~2300 height, normal/vanish/spring only, zero enemies, 3 test scenes) and passes all level rules", () => {
+test("M3.6 Chunk 58: 401/402/403 have 2-3 distinct-color clouds per row, generator-written degrees, <=8px stagger, balanced colors (±20%), and 100% per-cloud no-double-jump reachability", () => {
   assert.ok(level403, "level 403 must exist in subpkg_side4/levels.json");
   assert.equal(level403.stage, 3);
   assert.equal(level403.kind, "climb");
   assert.equal(meta403.mode, "musicbox");
 
-  // Reproducible byte-for-byte from design_side4.ts
-  const rebuilt = buildLevel403().level;
-  assert.equal(JSON.stringify(rebuilt), JSON.stringify(level403));
+  // All 3 stages are byte-for-byte reproducible from design_side4.ts
+  assert.equal(JSON.stringify(buildLevel401().level), JSON.stringify(level401));
+  assert.equal(JSON.stringify(buildLevel402().level), JSON.stringify(level402));
+  assert.equal(JSON.stringify(buildLevel403().level), JSON.stringify(level403));
 
-  // Height close to 401 (~2300 units)
-  const startRow = level403.rows.find(r => r[2] === OBJECT.platform && r[3] === MARKER.start)!;
-  const goalRows = level403.rows.filter(r => r[2] === OBJECT.platform && r[3] === MARKER.goal);
-  assert.ok(startRow);
-  assert.equal(goalRows.length, 5);
-  const height = startRow[1] - goalRows[0][1];
-  assert.ok(height >= 2150 && height <= 2450, `403 height ${height} should be ~2300`);
-
-  // Only normal/vanish/spring clouds (+ flags/stars), zero enemies, zero spikes/boosts/rings
   const allowedTypes = new Set<number>([
-    OBJECT.platform, OBJECT.vanish, OBJECT.spring, OBJECT.checkpointFlag, OBJECT.medal, OBJECT.finishFlag,
+    OBJECT.platform, OBJECT.vanish, OBJECT.spring, OBJECT.finishFlag,
   ]);
-  for (const row of level403.rows) {
-    assert.ok(!isEnemy(row[2]), `403 must not contain enemies (found type ${row[2]})`);
-    assert.ok(allowedTypes.has(row[2]), `403 uses disallowed object type ${row[2]}`);
+  const expectedRanges: Readonly<Record<number, readonly [number, number]>> = {
+    401: [750, 860],
+    402: [1420, 1580],
+    403: [2150, 2400],
+  };
+
+  for (const lv of [level401, level402, level403]) {
+    const meta = lv.side4 as MusicBoxLevelMeta;
+    const startRow = lv.rows.find(r => r[2] === OBJECT.platform && r[3] === MARKER.start)!;
+    const goalRows = lv.rows.filter(r => r[2] === OBJECT.platform && r[3] === MARKER.goal);
+    assert.ok(startRow);
+    assert.equal(goalRows.length, 5);
+
+    // Heights preserved (~80m, ~150m, ~227m), 0 enemies, 0 stars
+    const height = startRow[1] - goalRows[0][1];
+    const [minH, maxH] = expectedRanges[lv.id];
+    assert.ok(height >= minH && height <= maxH, `level ${lv.id} height ${height} outside [${minH}, ${maxH}]`);
+    for (const row of lv.rows) {
+      assert.ok(!isEnemy(row[2]), `level ${lv.id} must have 0 enemies`);
+      assert.notEqual(row[2], OBJECT.medal, `level ${lv.id} must have 0 stars`);
+      assert.ok(allowedTypes.has(row[2]), `level ${lv.id} uses disallowed type ${row[2]}`);
+    }
+
+    // Generator-written cloudDegrees & 2-3 clouds per climbing row with distinct same-row colors
+    const climbRows: readonly (readonly number[])[] = meta.climbRows ?? [];
+    const cloudDegrees: readonly number[] = meta.cloudDegrees ?? [];
+    assert.ok(climbRows.length >= 15, `level ${lv.id} must declare climbRows`);
+    assert.equal(cloudDegrees.length, lv.rows.length, `level ${lv.id} cloudDegrees length must match rows`);
+
+    const degCounts = [0, 0, 0, 0, 0];
+    let prevSetKey = "";
+    for (let r = 0; r < climbRows.length; r++) {
+      const rowIndices = climbRows[r];
+      assert.ok(rowIndices.length === 2 || rowIndices.length === 3, `level ${lv.id} row ${r} must have 2-3 clouds, got ${rowIndices.length}`);
+      const rowDegs = rowIndices.map(idx => cloudDegrees[idx]);
+      assert.ok(rowDegs.every(d => Number.isInteger(d) && d >= 0 && d <= 4), `level ${lv.id} row ${r} invalid degrees ${rowDegs}`);
+      assert.equal(new Set(rowDegs).size, rowDegs.length, `level ${lv.id} row ${r} clouds must have distinct colors/degrees`);
+      const setKey = [...rowDegs].sort((a, b) => a - b).join(",");
+      assert.notEqual(setKey, prevSetKey, `level ${lv.id} consecutive rows ${r - 1}/${r} must not repeat same color set`);
+      prevSetKey = setKey;
+
+      // Subtle stagger <= 1 world unit (<= 8 design px) and non-increasing y for higher degrees
+      const ys = rowIndices.map(idx => lv.rows[idx][1]);
+      assert.ok(Math.max(...ys) - Math.min(...ys) <= 1, `level ${lv.id} row ${r} vertical stagger exceeds 1 world unit (8 px)`);
+      for (let i = 0; i < rowIndices.length; i++) {
+        for (let j = i + 1; j < rowIndices.length; j++) {
+          if (rowDegs[i] > rowDegs[j]) {
+            assert.ok(ys[i] <= ys[j], `level ${lv.id} row ${r}: higher degree cloud must not sit lower than lower degree`);
+          }
+        }
+      }
+      for (const d of rowDegs) degCounts[d]++;
+    }
+
+    // Five-color distribution roughly even (within ±20%)
+    const totalClimbClouds = degCounts.reduce((a, b) => a + b, 0);
+    const mean = totalClimbClouds / 5;
+    for (let d = 0; d < 5; d++) {
+      const dev = Math.abs(degCounts[d] - mean) / mean;
+      assert.ok(dev <= 0.2, `level ${lv.id} degree ${d} count ${degCounts[d]} deviates ${(dev * 100).toFixed(1)}% (> 20%) from mean ${mean}`);
+    }
+
+    // Per-cloud no-double-jump reachability for all 4 characters (start -> row 0, every cloud -> next row, last row -> goal)
+    for (const ch of [CHARACTER.white, CHARACTER.pink, CHARACTER.lazy, CHARACTER.egg] as const) {
+      const report = verifyEveryCloudReachable(lv.rows, climbRows, ch);
+      assert.equal(report.ok, true, `level ${lv.id} char ${ch} failed per-cloud reachability: ${JSON.stringify(report.failedClouds)}`);
+      assert.ok(report.checkedTransitions === totalClimbClouds + 1);
+    }
+
+    const audit = auditLevel({ id: lv.id, rows: lv.rows });
+    assert.equal(audit.goalReachable, true);
+    assert.equal(audit.unreachable.length, 0);
   }
 
-  // LEVELS.md spacing rules along mainPathRows: dy <= 68 (<= 96 after spring), |dx| <= 60
-  const mainRows = meta403.mainPathRows!;
-  assert.ok(mainRows.length >= 40);
-  for (let i = 1; i < mainRows.length; i++) {
-    const prev = level403.rows[mainRows[i - 1]];
-    const cur = level403.rows[mainRows[i]];
-    const dy = prev[1] - cur[1];
-    const dx = Math.abs(cur[0] - prev[0]);
-    const maxDy = prev[2] === OBJECT.spring ? 96 : 68;
-    assert.ok(dy > 0 && dy <= maxDy, `step ${i}: dy=${dy} exceeds max ${maxDy}`);
-    assert.ok(dx <= 60, `step ${i}: dx=${dx} exceeds 60`);
+  // Runtime uses generator-written cloudDegrees directly (not row-index hash)
+  const fakeHost: MusicHost = {
+    createWebAudioContext: () => null,
+    createInnerAudioContext: () => ({ src: "", volume: 1, play() {}, stop() {}, onEnded() {}, onError() {} }),
+    readSampleBinary: () => null,
+  };
+  const runtimePlayer = new CloudMusicPlayer(fakeHost, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  const w401 = createWorld(level401.rows);
+  const mod401 = createMusicBoxPlayMod(w401, level401, runtimePlayer, () => true, false);
+  const meta401 = level401.side4 as MusicBoxLevelMeta;
+  for (const row of meta401.climbRows!) {
+    for (const idx of row) {
+      assert.equal(mod401.cloudDegrees.get(idx), meta401.cloudDegrees![idx], `runtime degree at row ${idx} must match generator metadata`);
+    }
   }
-
-  // Three intentional test scenes: wide normal shelf, consecutive vanish chain, consecutive spring chain
-  const wideRows = meta403.sections!.widePlatformRows!;
-  const vanishRows = meta403.sections!.vanishChainRows!;
-  const springRows = meta403.sections!.springChainRows!;
-  assert.ok(wideRows.length >= 3, "must have a wide normal cloud platform");
-  const wideY = level403.rows[wideRows[0]][1];
-  assert.ok(wideRows.every(r => level403.rows[r][2] === OBJECT.platform && level403.rows[r][1] === wideY));
-  assert.ok(vanishRows.length >= 4, "must have consecutive vanishing clouds");
-  assert.ok(vanishRows.every(r => level403.rows[r][2] === OBJECT.vanish));
-  assert.ok(springRows.length >= 4, "must have consecutive springs");
-  assert.ok(springRows.every(r => level403.rows[r][2] === OBJECT.spring));
-
-  // Clearable without double jump for all 4 characters and passes star reachability audit
-  for (const ch of [CHARACTER.white, CHARACTER.pink, CHARACTER.lazy, CHARACTER.egg] as const) {
-    const route = verifyNoDoubleJumpRoute(level403.rows, mainRows, ch);
-    assert.equal(route.cleared, true, `char ${ch} failed 403 no-double-jump route`);
-    assert.equal(route.damageTaken, false);
-    assert.equal(route.fellOut, false);
-  }
-  const audit = auditLevel({ id: 403, rows: level403.rows });
-  assert.equal(audit.goalReachable, true);
-  assert.equal(audit.unreachable.length, 0);
+  runtimePlayer.dispose();
 });
 
 test("M3.5 Chunk 42: Cloud Song 3 stages (401 B · 白云起音 ~80m normal-only, 402 G · 高云逐响 ~150m normal+spring+vanish, 403 M · 漫云成曲 227m) are single-jump reachable, all stars reachable, excluded from Side Hub, and use Muse coloring", () => {
@@ -721,11 +765,13 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
   assert.ok(built);
   assert.equal(mod.scheduler.playing, true, "end-of-run song must auto-play once on clear");
 
-  // Clear-screen M3.4h compact panel renders "重播" and "暂停"
+  // Clear-screen M3.6 Chunk 61 4-button panel renders 播放成曲, 设为 BGM, 再来一次, 返回
   const clearLabels: string[] = [];
   mod.drawClear!(canvasMock({ fillText: t => clearLabels.push(String(t)) }), null);
-  assert.ok(clearLabels.includes("重播"), "clear panel must show 重播 button");
-  assert.ok(clearLabels.includes("暂停"), "clear panel must show 暂停 button");
+  assert.ok(clearLabels.includes("播放成曲"), "clear panel must show 播放成曲 button");
+  assert.ok(clearLabels.includes("设为 BGM"), "clear panel must show 设为 BGM button");
+  assert.ok(clearLabels.includes("再来一次"), "clear panel must show 再来一次 button");
+  assert.ok(clearLabels.includes("返回"), "clear panel must show 返回 button");
 
   // Step through full playback and verify stage 403 ending tonic arpeggio (A4-C5-E5-A5) plays
   for (let ms = 60; ms <= Math.ceil(built.totalSec * 1000) + 180; ms += 60) {
@@ -738,19 +784,13 @@ test("M3.4f Chunk 29: end-of-run composition aligns to 116 BPM 8th-note grid, cy
     assert.ok(endVoices.some(v => v.midi === m), `ending arpeggio voice MIDI ${m} must play`);
   }
 
-  // Clicking "重播" restarts playback from note 1; clicking "暂停" pauses playback
+  // Clicking "播放成曲" restarts playback from note 1
   assert.equal(
-    mod.touchClear!(MUSIC_BOX_CLEAR_UI.replayBtn.x + 20, MUSIC_BOX_CLEAR_UI.replayBtn.y + 20),
+    mod.touchClear!(MUSIC_BOX_CLEAR_UI.playSongBtn.x + 20, MUSIC_BOX_CLEAR_UI.playSongBtn.y + 20),
     true,
   );
   assert.equal(mod.scheduler.playing, true);
   assert.equal(mod.scheduler.elapsedSec, 0);
-  assert.equal(
-    mod.touchClear!(MUSIC_BOX_CLEAR_UI.pauseBtn.x + 20, MUSIC_BOX_CLEAR_UI.pauseBtn.y + 20),
-    true,
-  );
-  assert.equal(mod.scheduler.playing, false);
-  assert.equal(mod.scheduler.paused, true);
 
   mod.disposeBgm();
   player.dispose();
@@ -1292,8 +1332,9 @@ test("M3.4g Chunk 34: Muse 6-step song plays twice with 1-beat gap, pass-2 third
   resetMusicBoxSessionSettings();
 });
 
-test("M3.4h Chunk 37: compact clear panel integrates above settlement card (no overlap, unified ui_panel/ui_btn style, 25%-100% linear pitch bars, pause/resume without suspend, no Panel 2), while 401/402 keep old M3.4b replay ribbon", async () => {
+test("M3.6 Chunk 61: standalone Cloud Song clear panel has strictly 4 buttons (播放成曲/设为BGM/再来一次/返回), mood+note title, pitch bars & progress, zero stars/wallet/crowns/time, and retry re-opens mood picker on current mood", async () => {
   resetMusicBoxSessionSettings();
+  const { loadLastCloudSongMood, resetLastCloudSongMood } = await import("../minigame/src/side4/index.ts");
 
   // 1. Pitch bar height strictly increases linearly with MIDI: C4 (60) = 25% of avail height, A6 (93) = 100%
   assert.ok(Math.abs(pitchBarHeightPx(60) / pitchBarHeightPx(93) - 0.25) < 1e-6, "C4 must be 25% of A6 height");
@@ -1307,22 +1348,37 @@ test("M3.4h Chunk 37: compact clear panel integrates above settlement card (no o
     );
   }
 
-  // 2. Panel rect sits strictly above settlement card (y = 207 in menu.ts / resultCelebration.ts) with zero overlap
-  const settlementCard = { x: 61, y: 207, w: 646, h: 668 };
+  // 2. All 4 button rects stay inside panel box and do not overlap each other
+  const btnRects = [
+    MUSIC_BOX_CLEAR_UI.playSongBtn,
+    MUSIC_BOX_CLEAR_UI.setBgmBtn,
+    MUSIC_BOX_CLEAR_UI.retryBtn,
+    MUSIC_BOX_CLEAR_UI.backBtn,
+  ];
   const box = MUSIC_BOX_CLEAR_UI.box;
-  const overlaps = box.x < settlementCard.x + settlementCard.w
-    && box.x + box.w > settlementCard.x
-    && box.y < settlementCard.y + settlementCard.h
-    && box.y + box.h > settlementCard.y;
-  assert.equal(overlaps, false, `music box panel bottom (${box.y + box.h}) must not overlap settlement card y=${settlementCard.y}`);
-  assert.ok(box.y >= 0 && box.y + box.h < settlementCard.y);
+  for (let i = 0; i < btnRects.length; i++) {
+    const r = btnRects[i];
+    assert.ok(r.x >= box.x && r.y >= box.y && r.x + r.w <= box.x + box.w && r.y + r.h <= box.y + box.h);
+    for (let j = i + 1; j < btnRects.length; j++) {
+      const o = btnRects[j];
+      const overlaps = r.x < o.x + o.w && r.x + r.w > o.x && r.y < o.y + o.h && r.y + r.h > o.y;
+      assert.equal(overlaps, false, `clear buttons ${i} and ${j} must not overlap`);
+    }
+  }
 
-  // 3. Build a 403 run with normal, vanish, and spring landings
+  // 3. Build a run with mood="starry" (normal, vanish, spring landings) and clear hooks
   const fake = createMusicBoxFakeHost();
   const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
   await player.preload();
+  let retryCalls = 0;
+  let exitCalls = 0;
   const world = createWorld(level403.rows);
-  const mod = createMusicBoxPlayMod(world, level403, player, () => true, true, fake.host);
+  const mod = createMusicBoxPlayMod(world, level403, player, () => true, true, fake.host, {
+    moodId: "starry",
+    onRetry: () => { retryCalls++; },
+    onExit: () => { exitCalls++; },
+  });
+  assert.equal(mod.customClear, true, "Cloud Song must replace default clear screen completely");
 
   const cloud0 = world.objects[meta403.mainPathRows![0]];
   const cloud1 = world.objects[meta403.mainPathRows![1]];
@@ -1359,111 +1415,61 @@ test("M3.4h Chunk 37: compact clear panel integrates above settlement card (no o
   const cDone = resolveMusicBoxPlaybackCursor(song, song.totalSec, true);
   assert.equal(cDone.playedCount, song.melodyNoteCount, "finished playback shows full progress bar");
 
-  // 5. Draw uses unified art.panel (ui_panel, ui_btn_primary, ui_btn_secondary), no dark veil, no Panel 2
+  // 5. Draw uses unified art.panel (1 ui_panel + strictly 4 button panels), title with mood + recorded count,
+  //    pitch bars & progress, and ZERO stars/wallet/crowns/time/score
   const panelCalls: { x: number; y: number; w: number; h: number; key?: string }[] = [];
   const p1Texts: string[] = [];
-  const fillRects: { w: number; h: number }[] = [];
   let dashedBars = 0;
   mod.drawClear!(
     canvasMock({
       fillText: t => p1Texts.push(String(t)),
-      fillRect: (_x, _y, w, h) => fillRects.push({ w, h }),
       setLineDash(d) { if (Array.from(d).length > 0) dashedBars++; },
     }),
     { panel: (_c: unknown, x: number, y: number, w: number, h: number, key?: string) => panelCalls.push({ x, y, w, h, key }) },
   );
   assert.equal(panelCalls[0]?.key, "ui_panel");
-  assert.deepEqual(
-    { x: panelCalls[0].x, y: panelCalls[0].y, w: panelCalls[0].w, h: panelCalls[0].h },
-    MUSIC_BOX_CLEAR_UI.box,
-  );
-  assert.ok(panelCalls.some(p => p.key === "ui_btn_primary"), "重播 button must use ui_btn_primary");
-  assert.ok(panelCalls.some(p => p.key === "ui_btn_secondary"), "暂停 button must use ui_btn_secondary");
-  assert.ok(!fillRects.some(r => r.w >= 768 && r.h >= 1024), "must not paint a full-screen dark veil over settlement card");
-  assert.ok(p1Texts.includes("重播"));
-  assert.ok(p1Texts.includes("暂停"));
+  const buttonPanels = panelCalls.slice(1);
+  assert.equal(buttonPanels.length, 4, `clear panel must render strictly 4 buttons, got ${buttonPanels.length}`);
+  assert.ok(p1Texts.includes(`星空 · 已录 ${mod.recordedNotes.length} 音`), `expected mood+note header in ${JSON.stringify(p1Texts)}`);
+  assert.ok(p1Texts.includes("播放成曲"));
+  assert.ok(p1Texts.includes("设为 BGM"));
+  assert.ok(p1Texts.includes("再来一次"));
+  assert.ok(p1Texts.includes("返回"));
   assert.ok(p1Texts.some(t => t.includes(`/ ${song.melodyNoteCount}`)));
   assert.ok(dashedBars >= 1, "vanish cloud pitch bar must render with dashed outline");
-  // No Panel 2 or removed Muse rows
-  assert.ok(!p1Texts.some(t => t.includes("种类与音高面板")));
-  assert.ok(!p1Texts.some(t => t.includes("展开 ▼")));
-  assert.ok(!p1Texts.some(t => t.includes("旋律流水")));
-  assert.ok(!p1Texts.some(t => t.includes("完整音序")));
-  assert.ok(!p1Texts.some(t => t.includes("爬升进度")));
-  assert.ok(!p1Texts.some(t => t.includes("已到达目标高度")));
-  assert.ok(!p1Texts.includes("再爬一次"));
+  // No stars, wallet, crowns, time, score, or pause/next-level buttons
+  assert.ok(!p1Texts.some(t => /星星|王冠|时间|总分|过程分|钱包|暂停|下一关/.test(t)));
 
-  // Taps outside the top panel (on settlement card buttons) return false so menu.ts handles them directly
-  assert.equal(mod.touchClear!(230, 780), false);
-  assert.equal(mod.touchClear!(538, 780), false);
-
-  // 6. Pause stops scheduling & silences voices; resume switches back and schedules ALL remaining notes
-  // Advance partway through Pass 1 (~2 notes elapsed)
-  const stepCountBeforePause = 10; // 600 ms -> elapsedSec = 0.6 s
-  for (let i = 0; i < stepCountBeforePause; i++) {
-    fake.setTime(10.0 + (i + 1) * 0.06);
-    mod.stepClear!(60);
-  }
-  const pauseAtSec = mod.scheduler.elapsedSec;
-  assert.ok(pauseAtSec > 0.4 && pauseAtSec < song.pass1DurationSec);
-
-  // Tap "暂停"
-  assert.equal(mod.touchClear!(MUSIC_BOX_CLEAR_UI.pauseBtn.x + 20, MUSIC_BOX_CLEAR_UI.pauseBtn.y + 20), true);
-  assert.equal(mod.scheduler.playing, false);
-  assert.equal(mod.scheduler.paused, true);
-
-  // Button text now reads "继续"
-  const pausedTexts: string[] = [];
-  mod.drawClear!(canvasMock({ fillText: t => pausedTexts.push(String(t)) }), null);
-  assert.ok(pausedTexts.includes("继续"), "paused button label must switch to 继续");
-  assert.ok(!pausedTexts.includes("暂停"));
-
-  // While paused, advancing frames schedules ZERO new voices and keeps elapsedSec frozen
-  fake.voices.length = 0;
-  for (let i = 0; i < 10; i++) {
-    fake.setTime(12.0 + i * 0.06);
-    mod.stepClear!(60);
-  }
-  assert.equal(fake.voices.length, 0, "paused scheduler must not schedule any new voices");
-  assert.equal(mod.scheduler.elapsedSec, pauseAtSec, "elapsedSec must stay frozen while paused");
-
-  // Tap "继续" -> resumes from pauseAtSec and schedules ALL remaining notes (including lookahead-window notes)
-  const remainingExpectedNotes = song.notes.filter(n => n.timeSec >= pauseAtSec - 1e-6);
-  assert.ok(remainingExpectedNotes.length >= 4, "must have remaining notes after pause point");
-  fake.setTime(15.0);
-  assert.equal(mod.touchClear!(MUSIC_BOX_CLEAR_UI.pauseBtn.x + 20, MUSIC_BOX_CLEAR_UI.pauseBtn.y + 20), true);
-  assert.equal(mod.scheduler.playing, true);
-  assert.equal(mod.scheduler.paused, false);
-
-  const resumeBaseSec = 15.0;
-  for (let ms = 60; ms <= Math.ceil((song.totalSec - pauseAtSec) * 1000) + 240; ms += 60) {
-    fake.setTime(resumeBaseSec + ms / 1000);
-    mod.stepClear!(60);
-  }
-  assert.equal(mod.scheduler.finished, true);
-  for (const n of remainingExpectedNotes) {
-    const expectedStart = resumeBaseSec + (n.timeSec - pauseAtSec);
-    assert.ok(
-      fake.voices.some(v => v.midi === n.midi && Math.abs(v.startTime - expectedStart) < 0.08),
-      `resumed note MIDI ${n.midi} at song t=${n.timeSec.toFixed(3)}s must be scheduled after resume`,
-    );
-  }
-
-  // Advance into Pass 2 via restart + stepping and verify "第 2/2 遍" renders on progress row
+  // 6. Button actions: 播放成曲 restarts from 0; pass 2 labels 第 2/2 遍; 再来一次 triggers retry + preserves mood; 返回 exits
   fake.voices.length = 0;
   fake.setTime(30.0);
-  assert.equal(mod.touchClear!(MUSIC_BOX_CLEAR_UI.replayBtn.x + 20, MUSIC_BOX_CLEAR_UI.replayBtn.y + 20), true);
+  assert.equal(mod.touchClear!(MUSIC_BOX_CLEAR_UI.playSongBtn.x + 20, MUSIC_BOX_CLEAR_UI.playSongBtn.y + 20), true);
   assert.equal(mod.scheduler.playing, true);
-  assert.equal(mod.scheduler.elapsedSec, 0, "重播 must restart from note 1 (elapsedSec = 0)");
-  assert.equal(mod.getClearUiSnapshot().cursor.activeIndex, 0, "重播 must highlight note index 0");
-  assert.ok(fake.voices.some(v => v.midi === song.notes[0].midi && Math.abs(v.startTime - 30.0) < 0.02));
+  assert.equal(mod.scheduler.elapsedSec, 0, "播放成曲 must restart from note 1 (elapsedSec = 0)");
 
   mod.scheduler.elapsedSec = song.pass2StartSec + song.eighthSec * 0.5;
   const p2PassTexts: string[] = [];
   mod.drawClear!(canvasMock({ fillText: t => p2PassTexts.push(String(t)) }), null);
   assert.ok(p2PassTexts.some(t => t.includes("第 2/2 遍")), "pass 2 must label 第 2/2 遍");
 
-  // 7. M3.5 Chunk 42: all 3 Cloud Song levels (401, 402, 403) use the same Muse music box engine & compact clear panel
+  // Tap 再来一次 -> invokes onRetry, stops song, saves current mood ("starry") so re-entering highlights "starry"
+  resetLastCloudSongMood();
+  assert.equal(mod.touchClear!(MUSIC_BOX_CLEAR_UI.retryBtn.x + 20, MUSIC_BOX_CLEAR_UI.retryBtn.y + 20), true);
+  assert.equal(retryCalls, 1);
+  assert.equal(mod.scheduler.playing, false);
+  assert.equal(loadLastCloudSongMood(), "starry", "retry must save current mood for mood picker highlight");
+  const wRetry = createWorld(level403.rows);
+  const modRetry = createMusicBoxPlayMod(wRetry, level403, player, () => true, false, fake.host, { openMoodPicker: true });
+  assert.equal(modRetry.moodPicker.open, true);
+  assert.equal(modRetry.moodPicker.highlighted, "starry", "retry mood picker must highlight this run's mood");
+
+  // Tap 返回 -> invokes onExit and stops playback
+  mod.onClear!(world);
+  assert.equal(mod.touchClear!(MUSIC_BOX_CLEAR_UI.backBtn.x + 20, MUSIC_BOX_CLEAR_UI.backBtn.y + 20), true);
+  assert.equal(exitCalls, 1);
+  assert.equal(mod.scheduler.playing, false);
+
+  // 7. All 3 Cloud Song levels (401, 402, 403) use the standalone 4-button pure-creation clear panel
   for (const lvl of [level401, level402]) {
     const w = createWorld(lvl.rows);
     const m = createMusicBoxPlayMod(w, lvl, player, () => true, true, fake.host);
@@ -1474,11 +1480,13 @@ test("M3.4h Chunk 37: compact clear panel integrates above settlement card (no o
       canvasMock(),
       { panel: (_c: unknown, x: number, y: number, w2: number, h2: number, key?: string) => panels.push({ x, y, w: w2, h: h2, key }) },
     );
-    assert.deepEqual(panels[0], { ...MUSIC_BOX_CLEAR_UI.box, key: "ui_panel" }, `level ${lvl.id} must use compact music box clear panel`);
+    assert.deepEqual(panels[0], { ...MUSIC_BOX_CLEAR_UI.box, key: "ui_panel" }, `level ${lvl.id} must use 4-button clear panel`);
+    assert.equal(panels.length, 5, `level ${lvl.id} must draw 1 outer panel + 4 buttons`);
   }
 
   mod.disposeBgm();
   player.dispose();
+  resetLastCloudSongMood();
   resetMusicBoxSessionSettings();
 });
 
@@ -1662,7 +1670,7 @@ test("M3.5b Chunk 47: Cloud Song strips jump/spring/double_jump/vanish SFX while
   stepWorld(cloudWorld, { ...NO_INPUT, pressJump: "M" });
   assert.equal(cloudWorld.sounds.includes("double_jump"), false, "double_jump SFX must be stripped in Cloud Song");
 
-  cloudWorld.sounds.push("medal", "hurt", "clear", "jump", "spring", "double_jump", "vanish");
+  cloudWorld.sounds.push("hurt", "clear", "jump", "spring", "double_jump", "vanish");
   cloudWorld.sideMod.stepAfter!(cloudWorld);
   assert.deepEqual(cloudWorld.sounds, ["hurt", "clear"]);
 
@@ -1768,49 +1776,147 @@ test("M3.5b Chunk 47b: landing on normal/vanish/spring clouds spawns matching so
   player.dispose();
 });
 
-test("M3.5c Chunk 50: Cloud Song strips medal SFX and disables 50-star extra life (including after reset); mainline & side 1-3 unchanged", async () => {
+test("M3.6 Chunk 57: Cloud Song has zero stars, no timer/lives/economy, ~0.5s cloud respawn with vanish fallback & blink, simplified 2-item HUD; mainline stars/extra-life/timer unchanged", async () => {
   const { stepWorld } = await import("../minigame/src/core/world.ts");
   const { NO_INPUT } = await import("../minigame/src/core/types.ts");
-  const { EXTRA_LIFE_MEDALS } = await import("../minigame/src/core/constants.ts");
+  const {
+    BLINK_TICKS, DEATH_MARGIN, EXTRA_LIFE_MEDALS, LAND_BASE, PLATFORM_OFFSET, TICKS_PER_SECOND, VIEW,
+  } = await import("../minigame/src/core/constants.ts");
+  const { drawWorld } = await import("../minigame/src/render/renderer.ts");
+  const { CLOUD_SONG_RESPAWN_DELAY_TICKS } = await import("../minigame/src/side4/musicBoxPlay.ts");
   const fake = createMusicBoxFakeHost();
   const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
   await player.preload();
 
+  // 1) All 3 Cloud Song stages contain ZERO stars (OBJECT.medal)
+  for (const lv of [level401, level402, level403]) {
+    const starCount = lv.rows.filter(r => r[2] === OBJECT.medal).length;
+    assert.equal(starCount, 0, `Cloud Song level ${lv.id} must have zero stars`);
+  }
+
+  // 2) No timer, no economy, no lives loss on fall-out; ~0.5s respawn onto last landed cloud with BLINK_TICKS,
+  //    preserving recordedNotes and NOT counting respawn as a note
   const rows = [
+    [52, 260, OBJECT.platform, -1],
+    [52, 220, OBJECT.platform, 0],
+    [52, 180, OBJECT.vanish, 0],
+    [52, 60, OBJECT.platform, -5],
+  ];
+  const cloudWorld = createWorld(rows);
+  const lv: SideLevel = { id: 402, stage: 2, kind: "climb", rows };
+  const mod = createMusicBoxPlayMod(cloudWorld, lv, player, () => true, false, fake.host);
+  cloudWorld.sideMod = mod;
+  assert.equal(mod.noTimer, true);
+  assert.equal(mod.noEconomy, true);
+  assert.equal(cloudWorld.extraLifeAwarded, true);
+
+  // Timer never decrements even after TICKS_PER_SECOND * 5 ticks, and seconds=1 never triggers time_warn/death
+  const initialSec = cloudWorld.seconds;
+  cloudWorld.seconds = 2;
+  for (let i = 0; i < TICKS_PER_SECOND * 3; i++) {
+    cloudWorld.player.y = 240;
+    cloudWorld.player.py = 240;
+    cloudWorld.player.vy = 0;
+    stepWorld(cloudWorld, NO_INPUT);
+    assert.equal(cloudWorld.sounds.includes("time_warn"), false);
+    assert.equal(cloudWorld.result, "playing");
+  }
+  assert.equal(cloudWorld.seconds, 2, "Cloud Song timer must never tick down");
+  cloudWorld.seconds = initialSec;
+
+  // Land on Normal Cloud 1 (row index 1), record 1 note
+  const startCloud = cloudWorld.objects[0];
+  const normalCloud = cloudWorld.objects[1];
+  const vanishCloud = cloudWorld.objects[2];
+  fake.setTime(2.0);
+  mod.onLand!(cloudWorld, normalCloud);
+  assert.equal(mod.recordedNotes.length, 1);
+
+  // Fall out below camera -> no death, lives unchanged, waits CLOUD_SONG_RESPAWN_DELAY_TICKS (~0.48s), respawns on normalCloud
+  const livesBefore = cloudWorld.lives;
+  const notesBefore = mod.recordedNotes.length;
+  cloudWorld.player.state = "fall";
+  cloudWorld.player.vy = 5;
+  cloudWorld.player.y = cloudWorld.camera + VIEW + DEATH_MARGIN + 5;
+  cloudWorld.player.py = cloudWorld.player.y - 5;
+  fake.voices.length = 0;
+  stepWorld(cloudWorld, NO_INPUT);
+  assert.equal(cloudWorld.lives, livesBefore, "falling out in Cloud Song must never deduct lives");
+  assert.equal(cloudWorld.result, "playing", "falling out in Cloud Song must never gameover");
+  assert.equal(cloudWorld.sounds.includes("death"), false);
+  assert.equal(mod.getRespawnState().pendingTicks, CLOUD_SONG_RESPAWN_DELAY_TICKS);
+
+  for (let t = 0; t < CLOUD_SONG_RESPAWN_DELAY_TICKS - 1; t++) {
+    stepWorld(cloudWorld, NO_INPUT);
+    assert.equal(mod.getRespawnState().respawnCount, 0);
+  }
+  // Final tick triggers respawn
+  stepWorld(cloudWorld, NO_INPUT);
+  assert.equal(mod.getRespawnState().respawnCount, 1);
+  assert.equal(cloudWorld.player.x, normalCloud.x + 12);
+  assert.equal(cloudWorld.player.blink, BLINK_TICKS, "respawn must grant mainline BLINK_TICKS invincibility");
+  assert.equal(mod.recordedNotes.length, notesBefore, "respawn must keep all notes and not count as a new note");
+  assert.equal(fake.voices.filter(v => !v.loop).length, 0, "respawn must not emit a note");
+
+  // 3) Vanish cloud fallback: land on vanishCloud (starts vanishing), then fall -> falls back to normalCloud!
+  fake.setTime(3.0);
+  vanishCloud.vanish = VANISH_TICKS;
+  mod.onLand!(cloudWorld, vanishCloud);
+  assert.equal(mod.recordedNotes.length, 2);
+  cloudWorld.player.state = "fall";
+  cloudWorld.player.vy = 5;
+  cloudWorld.player.y = cloudWorld.camera + VIEW + DEATH_MARGIN + 5;
+  cloudWorld.player.py = cloudWorld.player.y - 5;
+  stepWorld(cloudWorld, NO_INPUT);
+  for (let t = 0; t < CLOUD_SONG_RESPAWN_DELAY_TICKS; t++) stepWorld(cloudWorld, NO_INPUT);
+  assert.equal(mod.getRespawnState().respawnCount, 2);
+  assert.equal(cloudWorld.player.x, normalCloud.x + 12);
+  assert.ok(Math.abs(cloudWorld.player.py - (normalCloud.y + PLATFORM_OFFSET + LAND_BASE)) <= 12);
+  assert.equal(mod.recordedNotes.length, 2, "vanish fallback respawn must preserve recorded notes");
+
+  // 4) No intact cloud in history (only landed on a vanished cloud) -> falls back to start cloud
+  const worldStartFallback = createWorld(rows);
+  const modStartFallback = createMusicBoxPlayMod(worldStartFallback, lv, player, () => true, false, fake.host);
+  worldStartFallback.sideMod = modStartFallback;
+  const vanishOnly = worldStartFallback.objects[2];
+  const startOnly = worldStartFallback.objects[0];
+  vanishOnly.vanish = VANISH_TICKS;
+  modStartFallback.onLand!(worldStartFallback, vanishOnly);
+  worldStartFallback.player.state = "fall";
+  worldStartFallback.player.vy = 5;
+  worldStartFallback.player.y = worldStartFallback.camera + VIEW + DEATH_MARGIN + 5;
+  worldStartFallback.player.py = worldStartFallback.player.y - 5;
+  stepWorld(worldStartFallback, NO_INPUT);
+  for (let t = 0; t < CLOUD_SONG_RESPAWN_DELAY_TICKS; t++) stepWorld(worldStartFallback, NO_INPUT);
+  assert.equal(worldStartFallback.player.x, startOnly.x + 12);
+  assert.ok(Math.abs(worldStartFallback.player.py - (startOnly.y + PLATFORM_OFFSET + LAND_BASE)) <= 12);
+
+  // 5) Simplified HUD: only height progress (当前米数 / 总米数) and recorded note count; no medal/life/time/score icons
+  const hudTexts: string[] = [];
+  const hudSprites: string[] = [];
+  const hudArt = {
+    sprite: (_c: unknown, k: string) => hudSprites.push(k),
+    panel() {},
+    appearance: undefined,
+  } as unknown as Parameters<typeof drawWorld>[1];
+  cloudWorld.player.y = 160 + LAND_BASE;
+  cloudWorld.player.py = cloudWorld.player.y;
+  drawWorld(canvasMock({ fillText: t => hudTexts.push(String(t)) }), hudArt, cloudWorld, 1);
+  assert.ok(hudTexts.some(t => /\d+\s*\/\s*\d+\s*米/.test(t)), `HUD must show height progress, got ${JSON.stringify(hudTexts)}`);
+  assert.ok(hudTexts.some(t => t.includes(`已录 ${mod.recordedNotes.length} 音`)), `HUD must show recorded note count, got ${JSON.stringify(hudTexts)}`);
+  assert.equal(hudSprites.includes("ui_icon_medal"), false, "Cloud Song HUD must not draw star icon");
+  assert.equal(hudSprites.includes("ui_icon_life"), false, "Cloud Song HUD must not draw life icon");
+  assert.equal(hudSprites.includes("ui_icon_time"), false, "Cloud Song HUD must not draw timer icon");
+  assert.equal(hudSprites.includes("txt_score"), false, "Cloud Song HUD must not draw score label");
+
+  // 6) Mainline stars, 50-star extra life, and timer remain completely unchanged
+  const mainRows = [
     [52, 240, OBJECT.platform, -1],
     [60, 224, OBJECT.medal, 0],
     [60, 210, OBJECT.medal, 0],
     [52, 60, OBJECT.platform, -5],
   ];
-
-  // 1) Cloud Song: collecting star strips "medal" SFX, still counts star; reaching 50 stars does NOT add life or emit extra_life
-  const cloudWorld = createWorld(rows);
-  const lv: SideLevel = { id: 401, stage: 1, kind: "climb", rows };
-  const mod = createMusicBoxPlayMod(cloudWorld, lv, player, () => true, false, fake.host);
-  cloudWorld.sideMod = mod;
-  assert.equal(cloudWorld.extraLifeAwarded, true);
-
-  cloudWorld.medals = EXTRA_LIFE_MEDALS - 1;
-  const livesBefore = cloudWorld.lives;
-  cloudWorld.player.x = 60;
-  cloudWorld.player.y = 224;
-  cloudWorld.player.py = 228;
-  cloudWorld.player.vy = -2;
-  cloudWorld.player.state = "rise";
-  stepWorld(cloudWorld, NO_INPUT);
-  assert.equal(cloudWorld.medals, EXTRA_LIFE_MEDALS, "star count must still increment normally");
-  assert.equal(cloudWorld.sounds.includes("medal"), false, "Cloud Song must strip medal SFX");
-  assert.equal(cloudWorld.sounds.includes("extra_life"), false, "Cloud Song must not emit extra_life SFX at 50 stars");
-  assert.equal(cloudWorld.lives, livesBefore, "Cloud Song must not award extra life at 50 stars");
-  assert.equal(cloudWorld.extraLifeFlash, 0, "Cloud Song must not trigger extra-life flash");
-
-  // After onReset (simulating loseLife resetting extraLifeAwarded), Cloud Song must re-arm extraLifeAwarded = true
-  cloudWorld.extraLifeAwarded = false;
-  mod.onReset!(cloudWorld);
-  assert.equal(cloudWorld.extraLifeAwarded, true, "onReset must keep extraLifeAwarded = true in Cloud Song");
-
-  // 2) Mainline (and Side 1-3 without side4 mod) still emit medal SFX and award extra life + extra_life SFX at 50 stars
-  const mainWorld = createWorld(rows);
+  const mainWorld = createWorld(mainRows);
   mainWorld.medals = EXTRA_LIFE_MEDALS - 1;
   const mainLivesBefore = mainWorld.lives;
   mainWorld.player.x = 60;
@@ -1823,6 +1929,17 @@ test("M3.5c Chunk 50: Cloud Song strips medal SFX and disables 50-star extra lif
   assert.equal(mainWorld.sounds.includes("medal"), true, "mainline must keep medal SFX");
   assert.equal(mainWorld.sounds.includes("extra_life"), true, "mainline must keep extra_life SFX at 50 stars");
   assert.equal(mainWorld.lives, mainLivesBefore + 1, "mainline must keep 50-star extra life");
+
+  // Mainline timer still ticks down normally
+  const mainSecBefore = mainWorld.seconds;
+  for (let i = 0; i < TICKS_PER_SECOND; i++) {
+    mainWorld.player.y = 220;
+    mainWorld.player.py = 220;
+    mainWorld.player.vy = 0;
+    stepWorld(mainWorld, NO_INPUT);
+  }
+  assert.equal(mainWorld.seconds, mainSecBefore - 1, "mainline timer must still decrement normally");
+  assert.equal(startCloud.param, -1);
   player.dispose();
 });
 
@@ -2032,4 +2149,266 @@ test("M3.5e Chunk 56: uniform stage-BPM eighth-note rhythm from Bar 2 onward acr
     assert.equal(c5.activeIndex, 5);
     assert.equal(c5.playedCount, 6);
   }
+});
+
+test("M3.6 Chunk 59: mood card picker decouples key/tempo/chords from stage id, persists last mood in existing sideProgress.v1 key, and extends customBgm with legacy levelId mapping", async () => {
+  const { isWorldFrozen } = await import("../minigame/src/core/world.ts");
+  const {
+    CLOUD_SONG_MOOD_ORDER, CustomBgmController, deserializeCustomBgmNotes, getMoodMusicProfile,
+    loadLastCloudSongMood, MOOD_MUSIC_PROFILE, MOOD_PICKER_UI, moodCardRect, moodIdForLegacyLevel,
+    resetLastCloudSongMood, serializeCustomBgm,
+  } = await import("../minigame/src/side4/index.ts");
+  const { createAudio, CUSTOM_BGM_KEY } = await import("../minigame/src/platform/audio.ts");
+
+  // 1. Mood profiles match the 3 spec moods (morning=C 116, rainy=Am 104, starry=G 126) & legacy levelId mapping
+  assert.deepEqual([...CLOUD_SONG_MOOD_ORDER], ["morning", "rainy", "starry"]);
+  assert.equal(MOOD_MUSIC_PROFILE.morning.bpm, 116);
+  assert.deepEqual([...MOOD_MUSIC_PROFILE.morning.chords], ["C", "Am", "F", "G"]);
+  assert.equal(MOOD_MUSIC_PROFILE.rainy.bpm, 104);
+  assert.deepEqual([...MOOD_MUSIC_PROFILE.rainy.chords], ["Am", "F", "C", "G"]);
+  assert.equal(MOOD_MUSIC_PROFILE.starry.bpm, 126);
+  assert.deepEqual([...MOOD_MUSIC_PROFILE.starry.chords], ["G", "Em", "C", "D"]);
+
+  assert.equal(moodIdForLegacyLevel(401), "morning");
+  assert.equal(moodIdForLegacyLevel(402), "starry");
+  assert.equal(moodIdForLegacyLevel(403), "rainy");
+  assert.equal(getMoodMusicProfile(undefined, 401).moodId, "morning");
+  assert.equal(getMoodMusicProfile(undefined, 402).moodId, "starry");
+  assert.equal(getMoodMusicProfile(undefined, 403).moodId, "rainy");
+  assert.equal(getMoodMusicProfile("rainy", 401).moodId, "rainy");
+
+  // 2. Card geometry: 3 non-overlapping cards + back button inside panel
+  for (let i = 1; i < 3; i++) {
+    const prev = moodCardRect(i - 1);
+    const cur = moodCardRect(i);
+    assert.ok(prev.y + prev.h < cur.y, `mood cards ${i - 1} and ${i} must not overlap`);
+  }
+  assert.ok(moodCardRect(2).y + moodCardRect(2).h < MOOD_PICKER_UI.backBtn.y, "back button must not overlap card 2");
+
+  // 3. First entry highlights "morning", freezes world until picked, then decouples profile from levelId & saves in sideProgress.v1
+  const storage = new Map<string, unknown>([
+    ["sideProgress.v1", { 101: { cleared: true, bestCrowns: 2, bestScore: 5000 } }],
+  ]);
+  const prevWx = (globalThis as { wx?: Record<string, unknown> }).wx;
+  Object.assign(topWx, {
+    getStorageSync: (k: string) => storage.get(k),
+    setStorageSync: (k: string, v: unknown) => storage.set(k, structuredClone(v)),
+    createInnerAudioContext: () => ({ src: "", paused: true, volume: 1, play() {}, pause() {}, stop() {}, onEnded() {}, onError() {} }),
+  });
+  Object.defineProperty(globalThis, "wx", { configurable: true, value: topWx });
+
+  try {
+    resetLastCloudSongMood();
+    assert.equal(loadLastCloudSongMood(), "morning", "first visit defaults to morning");
+
+    const fake = createMusicBoxFakeHost();
+    const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+    await player.preload();
+
+    // Enter stage 401 with mood picker open -> frozen until a card is chosen
+    const w401 = createWorld(level401.rows);
+    const mod401 = createMusicBoxPlayMod(w401, level401, player, () => true, false, fake.host, { openMoodPicker: true });
+    w401.sideMod = mod401;
+    assert.equal(mod401.moodPicker.open, true);
+    assert.equal(mod401.moodPicker.highlighted, "morning");
+    assert.equal(isWorldFrozen(w401), true, "world must stay frozen while mood picker is open");
+    assert.equal(mod401.hidePause?.(), true, "pause button must be hidden while mood picker is open");
+
+    const pickerTexts: string[] = [];
+    mod401.drawHud!(canvasMock({ fillText: t => pickerTexts.push(String(t)) }), null, w401);
+    assert.ok(pickerTexts.includes("清晨"));
+    assert.ok(pickerTexts.includes("雨天"));
+    assert.ok(pickerTexts.includes("星空"));
+    assert.ok(pickerTexts.includes("返回"));
+
+    // Tap "雨天" (card index 1) on level 401 -> 401 now runs A minor 104 BPM (decoupled from levelId 401!)
+    const rainyCard = moodCardRect(1);
+    assert.equal(mod401.touchPlay!(rainyCard.x + 30, rainyCard.y + 30), true);
+    assert.equal(mod401.moodPicker.open, false);
+    assert.equal(isWorldFrozen(w401), false, "world unfreezes once mood is selected");
+    assert.equal(mod401.moodId, "rainy");
+    assert.equal(mod401.profile.bpm, 104);
+    assert.deepEqual([...mod401.profile.chords], ["Am", "F", "C", "G"]);
+
+    // Verify NO new storage keys added — saved in sideProgress.v1 preserving chapter 1 data
+    assert.deepEqual([...storage.keys()], ["sideProgress.v1"]);
+    const savedSideProg = storage.get("sideProgress.v1") as Record<string, unknown>;
+    assert.equal(savedSideProg.side4Mood, "rainy");
+    assert.deepEqual(savedSideProg[101], { cleared: true, bestCrowns: 2, bestScore: 5000 });
+
+    // Re-entering stage 403 highlights last chosen mood ("rainy"), and picking "星空" runs G major 126 BPM on 403
+    const w403 = createWorld(level403.rows);
+    const mod403 = createMusicBoxPlayMod(w403, level403, player, () => true, false, fake.host, { openMoodPicker: true });
+    assert.equal(mod403.moodPicker.highlighted, "rainy", "subsequent entry must highlight last chosen mood");
+    const starryCard = moodCardRect(2);
+    mod403.touchPlay!(starryCard.x + 30, starryCard.y + 30);
+    assert.equal(mod403.moodId, "starry");
+    assert.equal(mod403.profile.bpm, 126);
+    assert.deepEqual([...mod403.profile.chords], ["G", "Em", "C", "D"]);
+
+    // 4. customBgm records moodId (e.g. level 401 + mood "rainy") and rebuilds by moodId, NOT levelId
+    const audio = createAudio();
+    const meta401 = level401.side4 as MusicBoxLevelMeta;
+    mod401.onLand!(w401, w401.objects[meta401.climbRows![0][0]]);
+    mod401.onLand!(w401, w401.objects[meta401.climbRows![1][0]]);
+    const serialized = serializeCustomBgm(mod401.recordedNotes, 401, 1700000100000, undefined, mod401.moodId);
+    assert.equal(serialized.levelId, 401);
+    assert.equal(serialized.moodId, "rainy");
+    audio.saveCustomBgm(serialized);
+    const reloaded = createAudio().customBgm!;
+    assert.equal(reloaded.moodId, "rainy");
+
+    const bgmCtrl = new CustomBgmController(player);
+    bgmCtrl.sync({ active: true, record: reloaded });
+    assert.equal(bgmCtrl.builtSong!.bpm, 104, "customBgm with moodId='rainy' on levelId=401 must rebuild at rainy 104 BPM");
+    assert.deepEqual([...bgmCtrl.builtSong!.endingChord], [...MOOD_MUSIC_PROFILE.rainy.endingChord]);
+    bgmCtrl.stop();
+
+    // 5. Legacy customBgm save without moodId maps 401->morning, 402->starry, 403->rainy cleanly
+    for (const [legacyId, expectedMood] of [[401, "morning"], [402, "starry"], [403, "rainy"]] as const) {
+      const legacySave = {
+        enabled: true,
+        levelId: legacyId,
+        savedAt: 1700000000000 + legacyId,
+        notes: [[67, 0, 1], [69, 0, 0]] as const,
+      };
+      storage.set(CUSTOM_BGM_KEY, legacySave);
+      const readLegacy = createAudio().customBgm!;
+      assert.equal(readLegacy.moodId, undefined);
+      const expectedProf = MOOD_MUSIC_PROFILE[expectedMood];
+      const rebuiltNotes = deserializeCustomBgmNotes(readLegacy.notes, readLegacy.levelId, readLegacy.moodId);
+      assert.equal(rebuiltNotes.length, 2);
+      bgmCtrl.sync({ active: true, record: readLegacy });
+      assert.equal(bgmCtrl.builtSong!.bpm, expectedProf.bpm, `legacy levelId ${legacyId} must map to ${expectedMood}`);
+      assert.deepEqual([...bgmCtrl.builtSong!.endingChord], [...expectedProf.endingChord]);
+      bgmCtrl.stop();
+    }
+
+    player.dispose();
+  } finally {
+    resetLastCloudSongMood();
+    for (const k of Object.keys(topWx)) delete topWx[k];
+    if (prevWx === undefined) Reflect.deleteProperty(globalThis, "wx");
+    else Object.defineProperty(globalThis, "wx", { configurable: true, value: prevWx });
+  }
+});
+
+test("M3.6 Chunk 60: summit musical staff-line transition stays within 2-4s, speeds up >32 notes, plays notes + mood intro, hides HUD, and skips cleanly on tap", async () => {
+  const { stepWorld } = await import("../minigame/src/core/world.ts");
+  const { NO_INPUT } = await import("../minigame/src/core/types.ts");
+  const { FINISH_FRAMES } = await import("../minigame/src/core/constants.ts");
+  const { drawWorld } = await import("../minigame/src/render/renderer.ts");
+  const {
+    computeSummitTransitionTiming, MOOD_MUSIC_PROFILE,
+  } = await import("../minigame/src/side4/index.ts");
+
+  // 1. Timing bounds: strictly 2-4 s across all 3 moods & 0..200 notes; >32 speeds up proportionally; follows mood tempo
+  for (const moodId of ["morning", "rainy", "starry"] as const) {
+    const profile = MOOD_MUSIC_PROFILE[moodId];
+    for (const count of [0, 5, 16, 32, 48, 64, 120, 200]) {
+      const t = computeSummitTransitionTiming(count, profile);
+      assert.ok(t.totalSec >= 2.0 && t.totalSec <= 4.0, `${moodId} n=${count}: totalSec ${t.totalSec} outside [2, 4]`);
+    }
+    const t32 = computeSummitTransitionTiming(32, profile);
+    const t64 = computeSummitTransitionTiming(64, profile);
+    assert.ok(t64.stepSec < t32.stepSec, `${moodId}: >32 notes must speed up stepSec (${t64.stepSec} < ${t32.stepSec})`);
+    assert.ok(t64.totalSec <= 4.0);
+  }
+  const s16Starry = computeSummitTransitionTiming(16, MOOD_MUSIC_PROFILE.starry).stepSec;
+  const s16Morning = computeSummitTransitionTiming(16, MOOD_MUSIC_PROFILE.morning).stepSec;
+  const s16Rainy = computeSummitTransitionTiming(16, MOOD_MUSIC_PROFILE.rainy).stepSec;
+  assert.ok(s16Starry < s16Morning && s16Morning < s16Rainy, "transition speed must follow mood BPM");
+
+  // 2. Full summit playback: crosses goal -> starts transition -> hides HUD -> lights clouds -> plays mood intro -> enters clear
+  const fake = createMusicBoxFakeHost();
+  const player = new CloudMusicPlayer(fake.host, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  await player.preload();
+
+  const w = createWorld(level401.rows);
+  const mod = createMusicBoxPlayMod(w, level401, player, () => false, true, fake.host, { moodId: "rainy" });
+  w.sideMod = mod;
+  const meta401 = level401.side4 as MusicBoxLevelMeta;
+
+  // Record 6 clouds along the climb
+  for (let i = 0; i < 6; i++) {
+    fake.setTime(1 + i * 0.4);
+    mod.onLand!(w, w.objects[meta401.climbRows![i][0]]);
+  }
+  assert.equal(mod.recordedPath.length, 6);
+
+  // Cross goal line -> enters finishing & activates custom transition (does NOT auto-clear at FINISH_FRAMES)
+  fake.voices.length = 0;
+  w.player.y = meta401.goalY! - 10;
+  w.player.py = meta401.goalY! + 2;
+  w.player.state = "rise";
+  w.player.vy = -5;
+  stepWorld(w, NO_INPUT);
+  assert.equal(w.result, "finishing");
+  assert.equal(w.sounds.includes("clear"), false, "custom summit transition strips mainline clear fanfare");
+  assert.equal(mod.getTransitionSnapshot().active, true);
+  assert.equal(mod.hidePause?.(), true, "pause button must be hidden during summit transition");
+
+  // Stepping FINISH_FRAMES + 5 physics ticks must NOT prematurely force clear while customTransition is active
+  for (let i = 0; i < FINISH_FRAMES + 5; i++) stepWorld(w, NO_INPUT);
+  assert.equal(w.result, "finishing");
+
+  // HUD must be hidden during transition, while drawOverlay renders glowing staff line & mood caption
+  const transTexts: string[] = [];
+  const transSprites: string[] = [];
+  let lineToCalls = 0;
+  const artStub = {
+    sprite: (_c: unknown, k: string) => transSprites.push(k),
+    panel() {},
+    appearance: undefined,
+  } as unknown as Parameters<typeof drawWorld>[1];
+  // Step 1 s into transition so multiple clouds are lit
+  mod.stepTransition!(w, 1000);
+  drawWorld(
+    canvasMock({
+      fillText: t => transTexts.push(String(t)),
+      lineTo: () => { lineToCalls++; },
+    }),
+    artStub,
+    w,
+    1,
+  );
+  assert.ok(!transTexts.some(t => t.includes("已录") || /\d+\s*\/\s*\d+\s*米/.test(t)), "HUD must be hidden during transition");
+  assert.equal(transSprites.includes("ui_icon_medal"), false);
+  assert.ok(transTexts.some(t => t.includes("雨天")), "transition must display mood name");
+  assert.ok(lineToCalls >= 5, "transition must draw staff lines and glowing cloud polyline");
+
+  // Step remaining duration to completion -> lights all 6 clouds + plays all 4 rainy intro notes -> enters clear
+  const snapMid = mod.getTransitionSnapshot();
+  assert.ok(snapMid.totalSec >= 2.0 && snapMid.totalSec <= 4.0);
+  for (let ms = 0; ms < 4000 && w.result === "finishing"; ms += 60) {
+    mod.stepTransition!(w, 60);
+  }
+  assert.equal(w.result, "clear");
+  const snapEnd = mod.getTransitionSnapshot();
+  assert.equal(snapEnd.finished, true);
+  assert.equal(snapEnd.litCount, 6);
+  assert.equal(snapEnd.introPlayedCount, 4);
+  for (const introMidi of MOOD_MUSIC_PROFILE.rainy.introMotif) {
+    assert.ok(fake.voices.some(v => v.midi === introMidi), `mood intro MIDI ${introMidi} must play during summit transition`);
+  }
+
+  // 3. Tap to skip immediately ends transition and enters clear
+  const wSkip = createWorld(level401.rows);
+  const modSkip = createMusicBoxPlayMod(wSkip, level401, player, () => false, false, fake.host, { moodId: "starry" });
+  wSkip.sideMod = modSkip;
+  modSkip.onLand!(wSkip, wSkip.objects[meta401.climbRows![0][0]]);
+  wSkip.player.y = meta401.goalY! - 10;
+  wSkip.player.py = meta401.goalY! + 2;
+  wSkip.player.state = "rise";
+  wSkip.player.vy = -5;
+  stepWorld(wSkip, NO_INPUT);
+  assert.equal(modSkip.getTransitionSnapshot().active, true);
+  modSkip.stepTransition!(wSkip, 200);
+  assert.equal(wSkip.result, "finishing");
+  modSkip.skipTransition!(wSkip);
+  assert.equal(wSkip.result, "clear");
+  assert.equal(modSkip.getTransitionSnapshot().active, false);
+  assert.equal(modSkip.getTransitionSnapshot().skipped, true);
+
+  player.dispose();
 });

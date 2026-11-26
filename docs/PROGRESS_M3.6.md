@@ -1,0 +1,105 @@
+# M3.6「云之歌」纯创作第一阶段进度记录（块 57–61）
+
+- 分支：`neon/m3-6-cloud-song-create`（基于 `main` `2d66df3`）
+- 基线体积：主包 `2,667,815 B`（`minigame/game.js = 658,102 B`），`subpkg_side4 = 254,356 B`；主包预算上限 `5 KB (5,120 B)`。
+- 全部设计参数均标 `TODO(verify)`，实取值记录于下。
+
+## 块 57：去掉星星、生命、计时（已完成）
+- **三关零星星**：`tools/levels/design_side4.ts` 移除星币生成，重新生成 `minigame/subpkg_side4/levels.json`（401 / 402 / 403 均为 `0` 颗星星，四角色单跳可达与终点可达校验全过）。
+- **无经济 / 无王冠 / 无 50 星加命**：
+  - `WorldMod` 新增可选钩子：`noTimer?`、`noEconomy?`、`onFallOut?`、`drawCustomHud?`（纯类型零体积；`core/world.ts`、`render/renderer.ts`、`index.ts`、`scenes/side.ts` 仅加最小可选分支）。
+  - 云之歌 `finishLevel()` 跳过 `recordSideClear` / `saveSideProgress` / `depositStars`（不计星、不进钱包、不算每日上限、不给王冠）；`drawSideMenu` 在第 4 章隐藏王冠与分数；保留 `world.extraLifeAwarded = true`，移除块 50 的 `medal` 音效剥离。
+- **无生命与踩云复活**：
+  - 掉出画面后由 `onFallOut()` 拦截，不扣命、不触发 `gameover`、不放 `death` 音效。
+  - 延迟 `CLOUD_SONG_RESPAWN_DELAY_TICKS = 8` tick（`480 ms ≈ 0.5 s`，`TODO(verify)`）后，在上一朵踩过的云上复活，给 `CLOUD_SONG_RESPAWN_BLINK_TICKS = BLINK_TICKS = 50` 帧闪烁无敌（沿用主线复活值，`TODO(verify)`），镜头向下补齐至 `CLOUD_SONG_RESPAWN_CAMERA_LINE = 0.78`（`TODO(verify)`）。
+  - 保留全部已录音符，复活直接起跳不触发 `onLand`、不算新音。
+  - 若上一朵是已消失的消失云（`vanish > 0 || consumed`），按落点历史回退到再前一朵还在的云；若一朵都没有，回退到起点云并恢复上方永久云。
+- **无计时与简化 HUD**：
+  - `noTimer: true` 禁止 `world.seconds` 倒计时与 `time_warn` / 超时死亡。
+  - `drawCustomHud()` 仅显示两项：高度进度（`当前米数 / 总米数 米` + 细进度条，按 `CLOUD_SONG_UNITS_PER_METER = 10` 换算，`TODO(verify)`）与已录音数（`已录 N 音`），暂停按钮照旧，不显示星星、生命、时间、分数。
+- **测试**：改写授权范围内的块 50 测试与块 47 `medal` 断言，覆盖三关零星星、无计时、无经济、掉落 0.5 秒复活保留录音、消失云回退及起点回退、简化双项 HUD，以及主线星星/加命/计时不受影响。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test`（`617/617`）、`npm run size` 全过。
+  - 主包：`2,668,243 B`（`minigame/game.js = 658,530 B`，本块新增 **`+428 B`**，累计 **`+428 B / 5,120 B`**）；`subpkg_side4 = 256,407 B`。
+
+## 块 58：每排 2–3 朵云，由玩家选音（已完成）
+- **多云选音生成器**：重写 `tools/levels/design_side4.ts` 并重新生成 `minigame/subpkg_side4/levels.json`：
+  - 每排固定 2–3 朵云，横向分轨防重叠（2 朵轨 `[14..30] / [70..86]`，3 朵轨 `[6..16] / [48..56] / [88..98]`，云宽 24 单位，`TODO(verify)`）；同一排级数 `0..4` 互不相同，相邻两排不重复同一颜色集合。
+  - 级数直接写入 `level.side4.cloudDegrees`（与 `rows` 一一对应），运行时 `musicBoxPlay.ts` 直接读取（仅无元数据合成测试关回退旧哈希）；弹簧云在模式 M 下亦按级数着色（保留 `plat_spring_0..2` 帧），终点云保留 `plat_goal`。
+  - 排内小幅错落：`degreeStaggerUnits(deg)` 对高音级数（`deg >= 3`，橙/粉方向）上移 `1` 世界单位（`8` 设计像素 `≤ 8 px`，保持整数坐标以兼容 `star_reach.ts` 审计，`TODO(verify)`）。
+  - 逐朵无二段跳可达性校验 `verifyEveryCloudReachable()`：用真实 `stepWorld` 物理逐朵验证「起点 → 第 1 排」「第 `r` 排每一朵 → 第 `r+1` 排至少一朵」「最后一排每一朵 → 终点」，四角色（白/粉/懒/蛋）全通。
+- **三关生成与校验实测数据（`TODO(verify)`）**：
+
+| 关卡 | 高度（约米数） | 攀爬排数 | 2 朵 / 3 朵分布 | 攀爬云总数 | 五色分布 `[蓝, 绿, 黄, 橙, 粉]`（最大偏差） | 逐朵可达校验（×4 角色） | 特殊云（消失 / 弹簧） | 星星 / 敌人 |
+| --- | --- | ---: | --- | ---: | --- | --- | --- | --- |
+| `401 B · 白云起音` | `799`（~80 m） | `19` 排 | `9` 排 2 朵 / `10` 排 3 朵 | `48` 朵 | `[9, 9, 10, 10, 10]`（`6.3% ≤ 20%`） | `49/49` 全通 | `0 / 0`（仅普通云） | `0 / 0` |
+| `402 G · 高云逐响` | `1499`（~150 m） | `34` 排 | `17` 排 2 朵 / `17` 排 3 朵 | `85` 朵 | `[17, 17, 17, 17, 17]`（`0.0% ≤ 20%`） | `86/86` 全通 | `8 / 12` | `0 / 0` |
+| `403 M · 漫云成曲` | `2287`（~229 m） | `53` 排 | `27` 排 2 朵 / `26` 排 3 朵 | `132` 朵 | `[27, 27, 26, 26, 26]`（`2.3% ≤ 20%`） | `133/133` 全通 | `14 / 14` | `0 / 0` |
+
+- **测试**：按授权改写 `tests/side4MusicBox.test.ts` 中的旧单路线关卡断言为块 58 完整校验（三关零星零怪、2–3 朵/排、同排异色、相邻排不同色集、≤8 px 错落、五色均衡 ±20%、四角色逐朵可达、运行时读取生成器 `cloudDegrees`）。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test`（`617/617`）、`npm run size` 全过。
+  - 主包：`2,668,243 B`（`minigame/game.js = 658,530 B`，本块新增 **`+0 B`**，累计 **`+428 B / 5,120 B`**）；`subpkg_side4 = 261,087 B`。
+
+## 块 59：心情卡（开局选调，已完成）
+- **三张心情卡与档案解耦（全在 `src/music/profiles.ts` + `src/side4/moodPicker.ts`）**：
+  - `MOOD_MUSIC_PROFILE` 定义三种心情（均标 `TODO(verify)`）：
+    - `morning`（清晨）：C 大调五声，`116 BPM`，`C–Am–F–G`，前奏 `C5–E5–G5–A5`，收尾 `C4–E4–G4–C5`，主色 `#4daef2`，短描述「明亮轻快 · 阳光穿过薄云」。
+    - `rainy`（雨天）：A 小调五声，`104 BPM`，`Am–F–C–G`，前奏 `A4–C5–E5–G5`，收尾 `A4–C5–E5–A5`，主色 `#5c7bc9`，短描述「温柔微凉 · 细雨轻敲云层」。
+    - `starry`（星空）：G 大调五声，`126 BPM`，`G–Em–C–D`，前奏 `G4–B4–D5–E5`，收尾 `G4–B4–D5–G5`，主色 `#8b66d9`，短描述「清澈灵动 · 星光在云端闪烁」。
+  - 关卡只决定高度与云种类；调、速度、和声、颜色级数映射、首调唱名、垫底、层根音、前奏与收尾全部由所选心情决定。
+  - 进入云之歌任意一关前弹出三张心情卡（面板 `64, 146, 640×732`，三卡 `552×140` 间距 `20` 零重叠 + 底部「返回」按钮，`TODO(verify)`）；世界保持冻结（`WorldMod.isFrozen`）且隐藏暂停气泡（`WorldMod.hidePause`），选卡后立即生效并开局。
+  - **零新增存档键**：上次选择写入已有键 `sideProgress.v1` 的 `side4Mood` 字段（保留 1–3 章全部字段，首次进入默认高亮「清晨」，存储不可用时退回会话内存）。
+- **`customBgm` 扩展心情 id 与旧档兼容**：
+  - `CustomBgmRecord` 与 `SerializedCustomBgm` 增加可选 `moodId` 字段；`CustomBgmController` 与 `deserializeCustomBgmNotes` 优先按 `moodId` 重建曲目。
+  - 旧档仅有 `levelId` 无 `moodId` 时，经 `moodIdForLegacyLevel()` 兼容映射：`401 → morning`、`402 → starry`、`403 → rainy`，不报错、不清档。
+- **测试**：在 `tests/side4MusicBox.test.ts` 新增块 59 完整测试（三心情档案与卡片零重叠、首进默认「清晨」冻结世界、选卡解耦 `levelId` 生效、写入已有 `sideProgress.v1` 不增新键、`customBgm` 按 `moodId` 重建及旧档 `401/402/403` 兼容映射）。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test`（`618/618`）、`npm run size` 全过。
+  - 主包：`2,669,511 B`（`minigame/game.js = 659,798 B`，本块新增 **`+1,268 B`**，累计 **`+1,696 B / 5,120 B`**）；`subpkg_side4 = 271,080 B`。
+
+## 块 60：到顶过渡动画（已完成）
+- **选用方案**：**镜头拉远 + 发光乐谱线**（`minigame/src/side4/summitTransition.ts`，全放 `subpkg_side4`）。
+  - 到顶越过终点线（`world.result === "finishing"`）后，通过 `WorldMod.customTransition` 拦截主线胜利演出与 `FINISH_FRAMES` 自动结算，剥离主线 `clear` 音效。
+  - 镜头平滑拉远（`SUMMIT_ZOOM_IN_SEC = 0.30 s`，`TODO(verify)`），在五条淡色乐谱线背景上按录音顺序逐朵点亮一路踩过的云，并用发光双层光束相连；每点亮一朵即按当前心情速度播放其音符，最后依次奏出当前心情 4 音前奏动机，再进入结算。
+  - **时长控制（严格 `2–4 s`，`TODO(verify)`）**：`SUMMIT_MIN_DURATION_SEC = 2.05 s`，`SUMMIT_MAX_DURATION_SEC = 3.95 s`，`SUMMIT_SPEEDUP_THRESHOLD = 32`；单步基准 `profile.sixteenthSec × 0.62`（跟心情 BPM 走：星空最快、清晨次之、雨天最慢），录音 `> 32` 音按 `32 / N` 等比加速并受窗口上限约束，确保任意音数（`0..200+`）总时长均在 `2.05–3.95 s` 内。
+  - **交互与表现**：动画期间隐藏 HUD 与暂停气泡，发声不受音乐/BGM/音效开关影响（同块 46）；点击屏幕任意位置调用 `skipTransition()` 立即停音并进入结算。
+- **测试**：在 `tests/side4MusicBox.test.ts` 新增块 60 测试（三心情 `0..200` 音时长恒在 `2–4 s`、`>32` 音按比例加速、按心情速度排序、到顶隐藏 HUD 并绘制乐谱线、依次奏出录音与 4 音心情前奏、点击立即跳过进结算）。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test`（`619/619`）、`npm run size` 全过。
+  - 主包：`2,670,232 B`（`minigame/game.js = 660,519 B`，本块新增 **`+721 B`**，累计 **`+2,417 B / 5,120 B`**）；`subpkg_side4 = 281,236 B`。
+
+## 块 61：结算面板与文档同步（已完成）
+- **独立四按钮纯创作结算面板（`minigame/src/side4/musicBoxClearUi.ts` + `musicBoxPlay.ts`，全放 `subpkg_side4`）**：
+  - `WorldMod` 新增可选标记 `customClear?: boolean`；`minigame/src/index.ts` 在 `world.sideMod?.customClear` 时跳过主线 `resultFx`、主线 `drawMenu("clear")` 与 `actionAt`，直接交由 `sideMod` 处理结算绘制与点击。
+  - 居中面板 `box = { x: 61, y: 170, w: 646, h: 520 }`（`TODO(verify)`），顶部标题「`${moodName} · 已录 ${recordedCount} 音`」（`titleY = 222`），保留滚动等宽音高条（`pitchStrip = { x: 82, y: 262, w: 604, h: 120 }`、`visibleBarsPerScreen = 9`、`pitchBarAvailH = 84`、`pitchBarMinH = 21`、`pitchBarMaxH = 84`）与播放进度条（`playBar = { x: 204, y: 404, w: 360, h: 9 }`、`n / N`）。
+  - 底部 2×2 严格只留四个按钮（均 `286×80`，水平间距 `32`、垂直间距 `22`，零重叠，`TODO(verify)`）：
+    1. **播放成曲**（`playSongBtn = { x: 82, y: 446, w: 286, h: 80 }`：播中切「暂停播放」、暂停中切「继续播放」、播完切回「播放成曲」并可重播）。
+    2. **设为 BGM**（`setBgmBtn = { x: 400, y: 446, w: 286, h: 80 }`：`设为 BGM` / `替换 BGM` / `已设为 BGM`，已有旧存档时面板内弹二次确认 `confirmYesBtn = { 126, 488, 236, 80 }` / `confirmNoBtn = { 406, 488, 236, 80 }`，提示 `SET_BGM_NOTICE_MS = 2000 ms`）。
+    3. **再来一次**（`retryBtn = { x: 82, y: 548, w: 286, h: 80 }`：先通过 `saveLastCloudSongMood(activeMoodId)` 记住本局心情，再回调 `onRetry()` 重开本关并弹出默认高亮本局心情的心情卡）。
+    4. **返回**（`backBtn = { x: 400, y: 548, w: 286, h: 80 }`：回调 `onExit()` 返回云之歌选关页）。
+  - 零星星、零钱包胶囊、零王冠、零时间、零分数。
+- **测试**：按授权更新 `tests/side4MusicBox.test.ts` 中块 29 结算按钮断言与块 37 结算面板测试为块 61 独立四按钮测试（校验零重叠、不含星星/钱包/王冠/时间、四按钮行为及「再来一次」默认高亮本局心情）。
+- **文档同步**：同步 `docs/GAME_RULES.md` §18、`docs/AUDIO.md` §5、`docs/LEVELS.md` §7 与本进度文档。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test`（`619/619`）、`npm run size` 全过。
+  - 主包：`2,671,057 B`（`minigame/game.js = 661,344 B`，本块新增 **`+825 B`**，累计 **`+3,242 B / 5,120 B`**）；`subpkg_side4 = 280,937 B`。
+
+## 体积与关键 TODO(verify) 参数汇总
+
+| 里程碑块 | `minigame/game.js` | 主包总计 | 本块主包增量 | 累计主包增量（上限 5,120 B） | `subpkg_side4` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 基线（`2d66df3`） | 658,102 B | 2,667,815 B | — | 0 B | 254,356 B |
+| 块 57（去星/命/计时） | 658,530 B | 2,668,243 B | +428 B | +428 B | 256,407 B |
+| 块 58（多云选音布局） | 658,530 B | 2,668,243 B | +0 B | +428 B | 261,087 B |
+| 块 59（心情卡） | 659,798 B | 2,669,511 B | +1,268 B | +1,696 B | 271,080 B |
+| 块 60（到顶乐谱线过渡） | 660,519 B | 2,670,232 B | +721 B | +2,417 B | 281,236 B |
+| 块 61（四按钮结算面板） | 661,344 B | 2,671,057 B | +825 B | **+3,242 B**（3.17 KB） | 280,937 B |
+
+### 全部 `TODO(verify)` 实取值
+- **块 57**：复活延迟 `CLOUD_SONG_RESPAWN_DELAY_TICKS = 8`（`480 ms`）、复活无敌 `BLINK_TICKS = 50` 帧、复活镜头补齐线 `0.78`、米数换算 `10` 单位/米。
+- **块 58**：2 朵横向轨 `[14..30] / [70..86]`、3 朵横向轨 `[6..16] / [48..56] / [88..98]`、高音级数（`deg >= 3`）错落 `1` 世界单位（`8` 设计像素）、五色最大偏差实测 `6.3% / 0.0% / 2.3%`（上限 `±20%`）。
+- **块 59**：三心情档案 `morning (C五声 116 BPM)` / `rainy (A小调五声 104 BPM)` / `starry (G五声 126 BPM)`、心情卡面板 `{ 64, 146, 640, 732 }` 与三卡 `552×140`（间距 `20`）、存档字段 `sideProgress.v1.side4Mood`（零新键）、旧档 `customBgm` 兼容映射 `401→morning / 402→starry / 403→rainy`。
+- **块 60**：拉远入场 `0.30 s`、总时长窗 `[2.05 s, 3.95 s]`、加速阈值 `32` 音、单步基准 `sixteenthSec × 0.62`。
+- **块 61**：结算面板 `{ 61, 170, 646, 520 }`、四按钮 `286×80`（2×2 网格）、音高条高度 `[21 px, 84 px]`（`C4=25%` 至 `A6=100%`）、设为 BGM 提示 `2000 ms`。
+
+### 授权范围内的旧测试改写清单（仅 `tests/side4MusicBox.test.ts`）
+1. **块 27/42 三关单路线与星星数断言** → 改写为块 58 校验（三关零星零怪、每排 2–3 朵、同排异色、相邻排不重色集、错落 `≤ 8 px`、五色 `±20%`、生成器 `cloudDegrees`、四角色逐朵可达）。
+2. **块 47 `medal` 剥离断言与块 50 星星音效/50 星加命测试** → 改写为块 57 校验（三关零星、无计时、无经济/无钱包/无王冠、掉落 `0.5 s` 复活保录音与消失云/起点回退、双项 HUD；继续断言主线星星、50 星加命与计时不受影响）。
+3. **块 29 结算按钮（「重播」/「暂停」）与块 37 紧凑面板叠放结算卡测试** → 改写为块 61 独立四按钮纯创作结算面板测试（仅含「播放成曲」「设为 BGM」「再来一次」「返回」，无星星/钱包/王冠/时间，「再来一次」重开心情卡默认高亮本局心情）。
+4. **未改动任何主线或外传 1–3 的经济、生命、计时测试。**

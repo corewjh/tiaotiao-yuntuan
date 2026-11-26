@@ -32,9 +32,15 @@ __export(index_exports, {
   CLICK_DB: () => CLICK_DB,
   CLICK_DURATION_SEC: () => CLICK_DURATION_SEC,
   CLICK_HIGHPASS_HZ: () => CLICK_HIGHPASS_HZ,
+  CLOUD_SONG_HUD_UI: () => CLOUD_SONG_HUD_UI,
+  CLOUD_SONG_MOOD_ORDER: () => CLOUD_SONG_MOOD_ORDER,
+  CLOUD_SONG_RESPAWN_BLINK_TICKS: () => CLOUD_SONG_RESPAWN_BLINK_TICKS,
+  CLOUD_SONG_RESPAWN_CAMERA_LINE: () => CLOUD_SONG_RESPAWN_CAMERA_LINE,
+  CLOUD_SONG_RESPAWN_DELAY_TICKS: () => CLOUD_SONG_RESPAWN_DELAY_TICKS,
   CLOUD_SONG_TOAST_FADE_MS: () => CLOUD_SONG_TOAST_FADE_MS,
   CLOUD_SONG_TOAST_MS: () => CLOUD_SONG_TOAST_MS,
   CLOUD_SONG_TOAST_TEXT: () => CLOUD_SONG_TOAST_TEXT,
+  CLOUD_SONG_UNITS_PER_METER: () => CLOUD_SONG_UNITS_PER_METER,
   CUSTOM_BGM_BAR_SEC: () => CUSTOM_BGM_BAR_SEC,
   CUSTOM_BGM_LOOP_GAP_BARS: () => CUSTOM_BGM_LOOP_GAP_BARS,
   CUSTOM_BGM_MASTER_DB: () => CUSTOM_BGM_MASTER_DB,
@@ -42,12 +48,15 @@ __export(index_exports, {
   CloudMusicPlayer: () => CloudMusicPlayer,
   CustomBgmController: () => CustomBgmController,
   DEBUG_PANEL_UI: () => DEBUG_PANEL_UI,
+  DEFAULT_CLOUD_SONG_MOOD: () => DEFAULT_CLOUD_SONG_MOOD,
   FALLBACK_POOL_SIZE: () => FALLBACK_POOL_SIZE,
   F_BASS_ALL_PENTATONIC: () => F_BASS_ALL_PENTATONIC,
   GRID_SNAP_TOLERANCE_SEC: () => GRID_SNAP_TOLERANCE_SEC,
   HALF_BEAT_SEC: () => HALF_BEAT_SEC,
   LEVEL_MUSIC_PROFILE: () => LEVEL_MUSIC_PROFILE,
   MAX_DEFER_SLOTS: () => MAX_DEFER_SLOTS,
+  MOOD_MUSIC_PROFILE: () => MOOD_MUSIC_PROFILE,
+  MOOD_PICKER_UI: () => MOOD_PICKER_UI,
   MUSE_DEGREE_COLORS: () => MUSE_DEGREE_COLORS,
   MUSE_MAX_MIDI_A6: () => MUSE_MAX_MIDI_A6,
   MUSE_MAX_MIDI_C6: () => MUSE_MAX_MIDI_C6,
@@ -95,6 +104,7 @@ __export(index_exports, {
   MUSIC_BOX_THIRD_DB: () => MUSIC_BOX_THIRD_DB,
   MUSIC_BOX_VANISH_DB: () => MUSIC_BOX_VANISH_DB,
   MUSIC_BOX_VANISH_DURATION_SEC: () => MUSIC_BOX_VANISH_DURATION_SEC,
+  MoodPickerUi: () => MoodPickerUi,
   MusicBoxClearUi: () => MusicBoxClearUi,
   MusicBoxDebugPanel: () => MusicBoxDebugPanel,
   NEUTRAL_CLOUD_COLOR: () => NEUTRAL_CLOUD_COLOR,
@@ -105,6 +115,12 @@ __export(index_exports, {
   SAMPLE_MAX_MIDI: () => SAMPLE_MAX_MIDI,
   SAMPLE_MIN_MIDI: () => SAMPLE_MIN_MIDI,
   SET_BGM_NOTICE_MS: () => SET_BGM_NOTICE_MS,
+  SUMMIT_INTRO_TAIL_SEC: () => SUMMIT_INTRO_TAIL_SEC,
+  SUMMIT_MAX_DURATION_SEC: () => SUMMIT_MAX_DURATION_SEC,
+  SUMMIT_MIN_DURATION_SEC: () => SUMMIT_MIN_DURATION_SEC,
+  SUMMIT_SPEEDUP_THRESHOLD: () => SUMMIT_SPEEDUP_THRESHOLD,
+  SUMMIT_ZOOM_IN_SEC: () => SUMMIT_ZOOM_IN_SEC,
+  SummitTransitionController: () => SummitTransitionController,
   assignMuseCloudDegrees: () => assignMuseCloudDegrees,
   attach: () => attach,
   bossClass: () => bossClass,
@@ -114,6 +130,7 @@ __export(index_exports, {
   colorForMusicBoxRow: () => colorForMusicBoxRow,
   colorForSongNote: () => colorForSongNote,
   computeMusicBoxSnap: () => computeMusicBoxSnap,
+  computeSummitTransitionTiming: () => computeSummitTransitionTiming,
   createDefaultMusicBoxSettings: () => createDefaultMusicBoxSettings,
   createMusicBoxPlayMod: () => createMusicBoxPlayMod,
   createWxMusicHost: () => createWxMusicHost,
@@ -129,14 +146,19 @@ __export(index_exports, {
   getCustomBgmFallbackCount: () => getCustomBgmFallbackCount,
   getCustomBgmSnapshot: () => getCustomBgmSnapshot,
   getLevelMusicProfile: () => getLevelMusicProfile,
+  getMoodMusicProfile: () => getMoodMusicProfile,
   getToastRemainingMs: () => getToastRemainingMs,
   handleAudioResume: () => handleAudioResume,
   hashRowToPentatonicDegree: () => hashRowToPentatonicDegree,
+  isCloudSongMoodId: () => isCloudSongMoodId,
   isInProfileScale: () => isInProfileScale,
   isMusicBoxOnBeat: () => isMusicBoxOnBeat,
   isPentatonicInRange: () => isPentatonicInRange,
   isPentatonicPc: () => isPentatonicPc,
+  loadLastCloudSongMood: () => loadLastCloudSongMood,
   midiToName: () => midiToName,
+  moodCardRect: () => moodCardRect,
+  moodIdForLegacyLevel: () => moodIdForLegacyLevel,
   museColorForDegree: () => museColorForDegree,
   museColorForMidi: () => museColorForMidi,
   nameToMidi: () => nameToMidi,
@@ -147,6 +169,7 @@ __export(index_exports, {
   quantizeLandingDurations: () => quantizeLandingDurations,
   replaceLandingJump: () => replaceLandingJump,
   resetCustomBgmFallbackCount: () => resetCustomBgmFallbackCount,
+  resetLastCloudSongMood: () => resetLastCloudSongMood,
   resetMusicBoxSessionSettings: () => resetMusicBoxSessionSettings,
   resolveMusicBoxPitch: () => resolveMusicBoxPitch,
   resolveMusicBoxPlaybackCursor: () => resolveMusicBoxPlaybackCursor,
@@ -155,6 +178,7 @@ __export(index_exports, {
   resolveProfileHarmony: () => resolveProfileHarmony,
   resolveSample: () => resolveSample,
   resolveSpringArpeggio: () => resolveSpringArpeggio,
+  saveLastCloudSongMood: () => saveLastCloudSongMood,
   serializeCustomBgm: () => serializeCustomBgm,
   showToast: () => showToast,
   stepCustomBgm: () => stepCustomBgm,
@@ -1269,6 +1293,8 @@ var ReplayScheduler = class {
 };
 
 // minigame/src/music/profiles.ts
+var CLOUD_SONG_MOOD_ORDER = ["morning", "rainy", "starry"];
+var DEFAULT_CLOUD_SONG_MOOD = "morning";
 var CHORD_VOICINGS = {
   C: { name: "C", pcs: [0, 4, 7], bassRoot: 48, bassFifth: 55, padMidis: [48, 55] },
   // C3, G3
@@ -1308,6 +1334,14 @@ function makeProfile(spec) {
 var LEVEL_MUSIC_PROFILE = {
   401: makeProfile({
     levelId: 401,
+    moodId: "morning",
+    moodName: "\u6E05\u6668",
+    moodDescription: "\u660E\u4EAE\u8F7B\u5FEB \xB7 \u9633\u5149\u7A7F\u8FC7\u8584\u4E91",
+    // TODO(verify)
+    moodColor: "#4daef2",
+    // TODO(verify)
+    moodBg: "rgba(94, 184, 248, 0.20)",
+    // TODO(verify)
     name: "B \xB7 \u767D\u4E91\u8D77\u97F3",
     modeName: "C \u5927\u8C03\u4E94\u58F0",
     scalePcs: [0, 2, 4, 7, 9],
@@ -1336,6 +1370,14 @@ var LEVEL_MUSIC_PROFILE = {
   }),
   402: makeProfile({
     levelId: 402,
+    moodId: "starry",
+    moodName: "\u661F\u7A7A",
+    moodDescription: "\u6E05\u6F88\u7075\u52A8 \xB7 \u661F\u5149\u5728\u4E91\u7AEF\u95EA\u70C1",
+    // TODO(verify)
+    moodColor: "#8b66d9",
+    // TODO(verify)
+    moodBg: "rgba(139, 102, 217, 0.20)",
+    // TODO(verify)
     name: "G \xB7 \u9AD8\u4E91\u9010\u54CD",
     modeName: "G \u5927\u8C03\u4E94\u58F0",
     scalePcs: [7, 9, 11, 2, 4],
@@ -1364,6 +1406,14 @@ var LEVEL_MUSIC_PROFILE = {
   }),
   403: makeProfile({
     levelId: 403,
+    moodId: "rainy",
+    moodName: "\u96E8\u5929",
+    moodDescription: "\u6E29\u67D4\u5FAE\u51C9 \xB7 \u7EC6\u96E8\u8F7B\u6572\u4E91\u5C42",
+    // TODO(verify)
+    moodColor: "#5c7bc9",
+    // TODO(verify)
+    moodBg: "rgba(92, 123, 201, 0.20)",
+    // TODO(verify)
     name: "M \xB7 \u6F2B\u4E91\u6210\u66F2",
     modeName: "A \u5C0F\u8C03\u4E94\u58F0",
     scalePcs: [9, 0, 2, 4, 7],
@@ -1391,10 +1441,25 @@ var LEVEL_MUSIC_PROFILE = {
     // A4 C5 E5 G5 (TODO(verify))
   })
 };
+var MOOD_MUSIC_PROFILE = {
+  morning: LEVEL_MUSIC_PROFILE[401],
+  rainy: LEVEL_MUSIC_PROFILE[403],
+  starry: LEVEL_MUSIC_PROFILE[402]
+};
+function isCloudSongMoodId(value) {
+  return value === "morning" || value === "rainy" || value === "starry";
+}
+function moodIdForLegacyLevel(levelId) {
+  if (levelId === 402) return "starry";
+  if (levelId === 403) return "rainy";
+  return "morning";
+}
+function getMoodMusicProfile(moodId, legacyLevelId) {
+  if (isCloudSongMoodId(moodId)) return MOOD_MUSIC_PROFILE[moodId];
+  return MOOD_MUSIC_PROFILE[moodIdForLegacyLevel(legacyLevelId)];
+}
 function getLevelMusicProfile(levelId) {
-  if (levelId === 402) return LEVEL_MUSIC_PROFILE[402];
-  if (levelId === 403) return LEVEL_MUSIC_PROFILE[403];
-  return LEVEL_MUSIC_PROFILE[401];
+  return MOOD_MUSIC_PROFILE[moodIdForLegacyLevel(levelId)];
 }
 function degreeForMidiInProfile(midi, profile) {
   const pc = (Math.round(midi) % 12 + 12) % 12;
@@ -1820,7 +1885,7 @@ var MUSIC_BOX_PAD_VOICING = {
 };
 function buildMusicBoxSong(recorded, options = {}) {
   var _a, _b, _c;
-  const profile = (_a = options.profile) != null ? _a : getLevelMusicProfile(options.levelId);
+  const profile = (_a = options.profile) != null ? _a : getMoodMusicProfile(options.moodId, options.levelId);
   const ivBassMode = (_b = options.ivBassMode) != null ? _b : "F";
   const octaveCap = (_c = options.octaveCap) != null ? _c : "A6";
   const eighthSec = profile.eighthSec;
@@ -2039,7 +2104,8 @@ function encodeCloudKind(kind) {
 function decodeCloudKind(code) {
   return code === 1 ? "vanish" : code === 2 ? "spring" : "normal";
 }
-function serializeCustomBgm(recorded, levelId, savedAt = Date.now(), maxBytes = CUSTOM_BGM_MAX_BYTES) {
+function serializeCustomBgm(recorded, levelId, savedAt = Date.now(), maxBytes = CUSTOM_BGM_MAX_BYTES, moodId) {
+  const resolvedMood = isCloudSongMoodId(moodId) ? moodId : moodIdForLegacyLevel(levelId);
   const slice = recorded.length > MUSIC_BOX_SONG_MAX_NOTES ? recorded.slice(recorded.length - MUSIC_BOX_SONG_MAX_NOTES) : recorded;
   const tuples = slice.map((rec) => [
     Math.round(rec.midi),
@@ -2047,13 +2113,13 @@ function serializeCustomBgm(recorded, levelId, savedAt = Date.now(), maxBytes = 
     rec.onBeat ? 1 : 0,
     1
   ]);
-  while (tuples.length > 1 && JSON.stringify({ enabled: true, levelId, savedAt, notes: tuples }).length > maxBytes) {
+  while (tuples.length > 1 && JSON.stringify({ enabled: true, levelId, moodId: resolvedMood, savedAt, notes: tuples }).length > maxBytes) {
     tuples.shift();
   }
-  return { levelId, savedAt, notes: tuples };
+  return { levelId, moodId: resolvedMood, savedAt, notes: tuples };
 }
-function deserializeCustomBgmNotes(tuples, levelId) {
-  const profile = getLevelMusicProfile(levelId);
+function deserializeCustomBgmNotes(tuples, levelId, moodId) {
+  const profile = getMoodMusicProfile(moodId, levelId);
   const out = [];
   for (let i = 0; i < tuples.length; i++) {
     const entry = tuples[i];
@@ -2127,11 +2193,11 @@ function resetCustomBgmFallbackCount() {
   moduleFallbackCount = 0;
 }
 function makeRecordKey(record) {
-  var _a, _b, _c, _d;
+  var _a, _b, _c, _d, _e;
   if (!record || !Array.isArray(record.notes) || record.notes.length === 0) return null;
   const first = record.notes[0];
   const last = record.notes[record.notes.length - 1];
-  return `${record.savedAt}:${record.levelId}:${record.notes.length}:${(_a = first == null ? void 0 : first[0]) != null ? _a : 0}:${(_b = first == null ? void 0 : first[3]) != null ? _b : 1}:${(_c = last == null ? void 0 : last[0]) != null ? _c : 0}:${(_d = last == null ? void 0 : last[3]) != null ? _d : 1}`;
+  return `${record.savedAt}:${record.levelId}:${(_a = record.moodId) != null ? _a : ""}:${record.notes.length}:${(_b = first == null ? void 0 : first[0]) != null ? _b : 0}:${(_c = first == null ? void 0 : first[3]) != null ? _c : 1}:${(_d = last == null ? void 0 : last[0]) != null ? _d : 0}:${(_e = last == null ? void 0 : last[3]) != null ? _e : 1}`;
 }
 var CustomBgmController = class {
   constructor(player) {
@@ -2176,8 +2242,8 @@ var CustomBgmController = class {
     this.waitingPreload = false;
     this.fallbackRecorded = false;
     this.loopCount = 0;
-    const profile = getLevelMusicProfile(record.levelId);
-    const notes = deserializeCustomBgmNotes(record.notes, record.levelId);
+    const profile = getMoodMusicProfile(record.moodId, record.levelId);
+    const notes = deserializeCustomBgmNotes(record.notes, record.levelId, record.moodId);
     if (notes.length === 0) {
       this.song = null;
       this.profileDelaySec = MUSIC_BOX_DELAY_SEC;
@@ -2339,26 +2405,197 @@ var CustomBgmController = class {
   }
 };
 
+// minigame/src/side4/moodPicker.ts
+var SIDE_PROGRESS_STORAGE_KEY = "sideProgress.v1";
+var sessionLastMood = null;
+function getWxStorage() {
+  const g = globalThis.wx;
+  return g && typeof g === "object" ? g : null;
+}
+function loadLastCloudSongMood() {
+  var _a, _b;
+  try {
+    const raw = (_b = (_a = getWxStorage()) == null ? void 0 : _a.getStorageSync) == null ? void 0 : _b.call(_a, SIDE_PROGRESS_STORAGE_KEY);
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      const saved = raw.side4Mood;
+      if (isCloudSongMoodId(saved)) {
+        sessionLastMood = saved;
+        return saved;
+      }
+    }
+  } catch {
+  }
+  return sessionLastMood != null ? sessionLastMood : DEFAULT_CLOUD_SONG_MOOD;
+}
+function saveLastCloudSongMood(moodId) {
+  var _a;
+  sessionLastMood = moodId;
+  try {
+    const wx = getWxStorage();
+    if (!(wx == null ? void 0 : wx.setStorageSync)) return;
+    const raw = (_a = wx.getStorageSync) == null ? void 0 : _a.call(wx, SIDE_PROGRESS_STORAGE_KEY);
+    const prev = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    wx.setStorageSync(SIDE_PROGRESS_STORAGE_KEY, { ...prev, side4Mood: moodId });
+  } catch {
+  }
+}
+function resetLastCloudSongMood() {
+  sessionLastMood = null;
+}
+var MOOD_PICKER_UI = {
+  panel: { x: 64, y: 146, w: 640, h: 732 },
+  titleY: 206,
+  cardX: 108,
+  cardW: 552,
+  cardH: 140,
+  cardStartY: 256,
+  cardGap: 20,
+  backBtn: { x: 244, y: 762, w: 280, h: 76 }
+};
+function moodCardRect(index) {
+  return {
+    x: MOOD_PICKER_UI.cardX,
+    y: MOOD_PICKER_UI.cardStartY + index * (MOOD_PICKER_UI.cardH + MOOD_PICKER_UI.cardGap),
+    w: MOOD_PICKER_UI.cardW,
+    h: MOOD_PICKER_UI.cardH
+  };
+}
+function inside(x, y, r) {
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+function roundRect(ctx, r, radius) {
+  const rad = Math.min(radius, r.w / 2, r.h / 2);
+  ctx.beginPath();
+  ctx.moveTo(r.x + rad, r.y);
+  ctx.lineTo(r.x + r.w - rad, r.y);
+  ctx.quadraticCurveTo(r.x + r.w, r.y, r.x + r.w, r.y + rad);
+  ctx.lineTo(r.x + r.w, r.y + r.h - rad);
+  ctx.quadraticCurveTo(r.x + r.w, r.y + r.h, r.x + r.w - rad, r.y + r.h);
+  ctx.lineTo(r.x + rad, r.y + r.h);
+  ctx.quadraticCurveTo(r.x, r.y + r.h, r.x, r.y + r.h - rad);
+  ctx.lineTo(r.x, r.y + rad);
+  ctx.quadraticCurveTo(r.x, r.y, r.x + rad, r.y);
+  ctx.closePath();
+}
+var MoodPickerUi = class {
+  constructor(open, highlighted) {
+    this.open = open;
+    this.highlighted = highlighted;
+  }
+  touch(x, y) {
+    if (!this.open) return null;
+    for (let i = 0; i < CLOUD_SONG_MOOD_ORDER.length; i++) {
+      if (inside(x, y, moodCardRect(i))) {
+        const moodId = CLOUD_SONG_MOOD_ORDER[i];
+        this.highlighted = moodId;
+        return { type: "select", moodId };
+      }
+    }
+    if (inside(x, y, MOOD_PICKER_UI.backBtn)) {
+      return { type: "back" };
+    }
+    return { type: "consume" };
+  }
+  draw(ctx, art) {
+    if (!this.open) return;
+    const { panel, titleY, backBtn } = MOOD_PICKER_UI;
+    ctx.save();
+    ctx.fillStyle = "rgba(23, 28, 68, 0.56)";
+    ctx.fillRect(-1e3, -1e3, 2768, 3024);
+    if (art) {
+      art.panel(ctx, panel.x, panel.y, panel.w, panel.h, "ui_panel");
+    } else {
+      roundRect(ctx, panel, 24);
+      ctx.fillStyle = "rgba(255, 252, 246, 0.96)";
+      ctx.fill();
+      ctx.strokeStyle = "#2b3566";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#171c44";
+    ctx.font = "bold 36px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("\u9009\u62E9\u6B64\u523B\u7684\u5FC3\u60C5", panel.x + panel.w / 2, titleY);
+    for (let i = 0; i < CLOUD_SONG_MOOD_ORDER.length; i++) {
+      const moodId = CLOUD_SONG_MOOD_ORDER[i];
+      const p = MOOD_MUSIC_PROFILE[moodId];
+      const rect = moodCardRect(i);
+      const isHighlighted = moodId === this.highlighted;
+      ctx.save();
+      roundRect(ctx, rect, 18);
+      ctx.fillStyle = p.moodBg;
+      ctx.fill();
+      ctx.strokeStyle = isHighlighted ? "#f5a623" : p.moodColor;
+      ctx.lineWidth = isHighlighted ? 5 : 2.5;
+      ctx.stroke();
+      roundRect(ctx, { x: rect.x + 12, y: rect.y + 18, w: 12, h: rect.h - 36 }, 6);
+      ctx.fillStyle = p.moodColor;
+      ctx.fill();
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#171c44";
+      ctx.font = "bold 32px sans-serif";
+      ctx.fillText(p.moodName, rect.x + 42, rect.y + 44);
+      ctx.fillStyle = "#364470";
+      ctx.font = "bold 21px sans-serif";
+      ctx.fillText(p.moodDescription, rect.x + 42, rect.y + 84);
+      ctx.fillStyle = "#5c6c99";
+      ctx.font = "17px sans-serif";
+      ctx.fillText(`${p.modeName} \xB7 ${p.bpm} BPM`, rect.x + 42, rect.y + 116);
+      if (isHighlighted) {
+        const badge = { x: rect.x + rect.w - 102, y: rect.y + 22, w: 84, h: 34 };
+        roundRect(ctx, badge, 12);
+        ctx.fillStyle = "#f5a623";
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 18px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("\u5DF2\u9009", badge.x + badge.w / 2, badge.y + badge.h / 2);
+      }
+      ctx.restore();
+    }
+    if (art) {
+      art.panel(ctx, backBtn.x, backBtn.y, backBtn.w, backBtn.h, "ui_btn_secondary");
+    } else {
+      roundRect(ctx, backBtn, 18);
+      ctx.fillStyle = "#e7eefc";
+      ctx.fill();
+      ctx.strokeStyle = "#2b3566";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#171c44";
+    ctx.font = "bold 28px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("\u8FD4\u56DE", backBtn.x + backBtn.w / 2, backBtn.y + backBtn.h / 2);
+    ctx.restore();
+  }
+};
+
 // minigame/src/side4/musicBoxClearUi.ts
 var SET_BGM_NOTICE_MS = 2e3;
 var MUSIC_BOX_CLEAR_UI = {
-  box: { x: 61, y: 2, w: 646, h: 200 },
-  pitchStrip: { x: 82, y: 12, w: 604, h: 100 },
+  box: { x: 61, y: 170, w: 646, h: 520 },
+  titleY: 222,
+  pitchStrip: { x: 82, y: 262, w: 604, h: 120 },
   visibleBarsPerScreen: 9,
-  pitchBarAvailH: 68,
+  pitchBarAvailH: 84,
   pitchBarMinRatio: 0.25,
   // C4 = 25% of available height, TODO(verify)
-  pitchBarMinH: 17,
-  // 68 * 0.25
-  pitchBarMaxH: 68,
+  pitchBarMinH: 21,
+  // 84 * 0.25
+  pitchBarMaxH: 84,
   // A6 = 100% of available height, TODO(verify)
-  playBar: { x: 194, y: 121, w: 382, h: 8 },
-  progressRowY: 125,
-  replayBtn: { x: 82, y: 138, w: 188, h: 56 },
-  pauseBtn: { x: 290, y: 138, w: 188, h: 56 },
-  setBgmBtn: { x: 498, y: 138, w: 188, h: 56 },
-  confirmYesBtn: { x: 176, y: 138, w: 184, h: 56 },
-  confirmNoBtn: { x: 408, y: 138, w: 184, h: 56 }
+  playBar: { x: 204, y: 404, w: 360, h: 9 },
+  progressRowY: 408,
+  playSongBtn: { x: 82, y: 446, w: 286, h: 80 },
+  setBgmBtn: { x: 400, y: 446, w: 286, h: 80 },
+  retryBtn: { x: 82, y: 548, w: 286, h: 80 },
+  backBtn: { x: 400, y: 548, w: 286, h: 80 },
+  confirmYesBtn: { x: 126, y: 488, w: 236, h: 80 },
+  confirmNoBtn: { x: 406, y: 488, w: 236, h: 80 }
 };
 var REPLAY_INK = "#171c44";
 var INK_MUTED = "#4d5c88";
@@ -2454,71 +2691,36 @@ function drawSpiralIcon(ctx, cx, cy, radius, color) {
   ctx.stroke();
   ctx.restore();
 }
-function drawLoopIcon(ctx, cx, cy) {
-  const r = 8;
-  ctx.save();
-  ctx.strokeStyle = REPLAY_INK;
-  ctx.fillStyle = REPLAY_INK;
-  ctx.lineWidth = 2.8;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, -Math.PI * 0.65, Math.PI * 0.85, false);
-  ctx.stroke();
-  const tipX = cx + Math.cos(-Math.PI * 0.65) * r;
-  const tipY = cy + Math.sin(-Math.PI * 0.65) * r;
-  ctx.beginPath();
-  ctx.moveTo(tipX - 3, tipY - 4);
-  ctx.lineTo(tipX + 5, tipY - 1);
-  ctx.lineTo(tipX - 1, tipY + 4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-function drawPauseIcon(ctx, cx, cy) {
-  ctx.save();
-  ctx.fillStyle = REPLAY_INK;
-  ctx.fillRect(cx - 6, cy - 8, 4, 16);
-  ctx.fillRect(cx + 2, cy - 8, 4, 16);
-  ctx.restore();
-}
 function drawPlayIcon(ctx, cx, cy) {
   ctx.save();
   ctx.fillStyle = REPLAY_INK;
   ctx.beginPath();
-  ctx.moveTo(cx - 5, cy - 8);
-  ctx.lineTo(cx + 8, cy);
-  ctx.lineTo(cx - 5, cy + 8);
+  ctx.moveTo(cx - 5, cy - 9);
+  ctx.lineTo(cx + 9, cy);
+  ctx.lineTo(cx - 5, cy + 9);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
 }
-function drawStyledButton(ctx, art, rect, label, kind, dimmed = false) {
+function drawStyledButton(ctx, art, rect, label, primary, withPlayIcon = false, dimmed = false) {
   var _a;
-  const primary = kind === "replay" || kind === "plainPrimary";
-  const hasIcon = kind === "replay" || kind === "pause" || kind === "resume";
   ctx.save();
   if (dimmed) ctx.globalAlpha *= 0.55;
   if (art) {
     art.panel(ctx, rect.x, rect.y, rect.w, rect.h, primary ? "ui_btn_primary" : "ui_btn_secondary");
   } else {
-    roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 16);
+    roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 18);
     ctx.fillStyle = primary ? "#ffe694" : "#e7eefc";
     ctx.fill();
     ctx.strokeStyle = "#2b3566";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.5;
     ctx.stroke();
   }
   const cx = rect.x + rect.w / 2;
   const cy = rect.y + rect.h / 2;
-  const compact = label.length > 2;
-  const textX = hasIcon ? compact ? cx + 12 : cx + 16 : cx;
-  if (hasIcon) {
-    const iconX = compact ? rect.x + 24 : cx - 34;
-    if (kind === "replay") drawLoopIcon(ctx, iconX, cy);
-    else if (kind === "pause") drawPauseIcon(ctx, iconX, cy);
-    else drawPlayIcon(ctx, iconX, cy);
-  }
-  ctx.font = compact ? "bold 22px sans-serif" : "bold 26px sans-serif";
+  const textX = withPlayIcon ? cx + 14 : cx;
+  if (withPlayIcon) drawPlayIcon(ctx, cx - 64, cy);
+  ctx.font = "bold 28px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineJoin = "round";
@@ -2556,7 +2758,7 @@ var MusicBoxClearUi = class {
       box: MUSIC_BOX_CLEAR_UI.box
     };
   }
-  touch(x, y, song, scheduler, actions) {
+  touch(x, y, song, _scheduler, actions) {
     if (!song) return false;
     if (this.confirmingReplace) {
       if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.confirmYesBtn)) {
@@ -2571,15 +2773,10 @@ var MusicBoxClearUi = class {
         this.confirmingReplace = false;
         return true;
       }
-      return hitRect(x, y, MUSIC_BOX_CLEAR_UI.box);
-    }
-    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.replayBtn)) {
-      actions.restartSong();
       return true;
     }
-    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.pauseBtn)) {
-      if (scheduler.playing) actions.pauseSong();
-      else if (scheduler.paused) actions.resumeSong();
+    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.playSongBtn)) {
+      actions.playSong();
       return true;
     }
     if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.setBgmBtn)) {
@@ -2593,39 +2790,54 @@ var MusicBoxClearUi = class {
       }
       return true;
     }
-    return hitRect(x, y, MUSIC_BOX_CLEAR_UI.box);
+    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.retryBtn)) {
+      actions.retryStage();
+      return true;
+    }
+    if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.backBtn)) {
+      actions.goBack();
+      return true;
+    }
+    return false;
   }
-  draw(ctx, art, song, scheduler, musicEnabled, hasCustomBgm = false) {
-    const { box, playBar, progressRowY } = MUSIC_BOX_CLEAR_UI;
+  draw(ctx, art, song, scheduler, musicEnabled, hasCustomBgm = false, header) {
+    var _a, _b, _c;
+    const { box, titleY, playBar, progressRowY } = MUSIC_BOX_CLEAR_UI;
     const snap = this.snapshot(song, scheduler);
+    const totalCount = song.melodyNoteCount;
+    const recordedCount = (_a = header == null ? void 0 : header.recordedCount) != null ? _a : song.sourceNoteCount;
+    const moodName = (_b = header == null ? void 0 : header.moodName) != null ? _b : "\u6E05\u6668";
+    const moodColor = (_c = header == null ? void 0 : header.moodColor) != null ? _c : "#56CCF2";
     ctx.save();
     if (art) {
       art.panel(ctx, box.x, box.y, box.w, box.h, "ui_panel");
     } else {
-      roundRectPath(ctx, box.x, box.y, box.w, box.h, 18);
-      ctx.fillStyle = "rgba(255, 252, 245, 0.94)";
+      roundRectPath(ctx, box.x, box.y, box.w, box.h, 24);
+      ctx.fillStyle = "rgba(255, 252, 245, 0.96)";
       ctx.fill();
       ctx.strokeStyle = "#2b3566";
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5;
       ctx.stroke();
     }
+    ctx.fillStyle = REPLAY_INK;
+    ctx.font = "bold 34px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`${moodName} \xB7 \u5DF2\u5F55 ${recordedCount} \u97F3`, box.x + box.w / 2, titleY);
     if (this.confirmingReplace) {
       ctx.fillStyle = REPLAY_INK;
-      ctx.font = "bold 28px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("\u66FF\u6362\u5F53\u524D BGM\uFF1F", box.x + box.w / 2, box.y + 68);
-      drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmYesBtn, "\u786E\u8BA4\u66FF\u6362", "plainPrimary");
-      drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmNoBtn, "\u53D6\u6D88", "plainSecondary");
+      ctx.font = "bold 30px sans-serif";
+      ctx.fillText("\u66FF\u6362\u5F53\u524D BGM\uFF1F", box.x + box.w / 2, box.y + 210);
+      drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmYesBtn, "\u786E\u8BA4\u66FF\u6362", true);
+      drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmNoBtn, "\u53D6\u6D88", false);
       ctx.restore();
       return;
     }
     this.drawPitchStrip(ctx, song, snap.cursor);
-    const totalCount = song.melodyNoteCount;
     const playedCount = snap.cursor.playedCount;
-    const passLabel = this.noticeMs > 0 ? "\u5DF2\u8BBE\u4E3A\u6E38\u620F BGM" : !musicEnabled ? "\u97F3\u4E50\u5DF2\u5173" : scheduler.paused ? snap.cursor.pass === 2 ? "\u5DF2\u6682\u505C \xB7 \u7B2C 2/2 \u904D" : "\u5DF2\u6682\u505C" : snap.cursor.pass === 2 ? "\u7B2C 2/2 \u904D" : snap.cursor.inIntro ? "\u524D\u594F \xB7 \u7B2C 1/2 \u904D" : "\u7B2C 1/2 \u904D";
+    const passLabel = this.noticeMs > 0 ? "\u5DF2\u8BBE\u4E3A\u6E38\u620F BGM" : !musicEnabled ? "\u97F3\u4E50\u5DF2\u5173" : snap.cursor.pass === 2 ? "\u7B2C 2/2 \u904D" : snap.cursor.inIntro ? "\u524D\u594F \xB7 \u7B2C 1/2 \u904D" : "\u7B2C 1/2 \u904D";
     ctx.fillStyle = this.noticeMs > 0 ? "#239d78" : snap.cursor.pass === 2 ? PINK_ACTIVE : INK_MUTED;
-    ctx.font = "bold 17px sans-serif";
+    ctx.font = "bold 18px sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(passLabel, MUSIC_BOX_CLEAR_UI.pitchStrip.x, progressRowY);
@@ -2636,35 +2848,20 @@ var MusicBoxClearUi = class {
       MUSIC_BOX_CLEAR_UI.pitchStrip.x + MUSIC_BOX_CLEAR_UI.pitchStrip.w,
       progressRowY
     );
-    roundRectPath(ctx, playBar.x, playBar.y, playBar.w, playBar.h, 4);
+    roundRectPath(ctx, playBar.x, playBar.y, playBar.w, playBar.h, 4.5);
     ctx.fillStyle = "rgba(43, 53, 102, 0.16)";
     ctx.fill();
     const playRatio = scheduler.finished || snap.cursor.inEnding ? 1 : totalCount > 0 ? playedCount / totalCount : 1;
     if (playRatio > 0) {
-      roundRectPath(ctx, playBar.x, playBar.y, Math.max(playBar.h, Math.round(playBar.w * playRatio)), playBar.h, 4);
-      ctx.fillStyle = snap.cursor.pass === 2 ? PINK_ACTIVE : "#56CCF2";
+      roundRectPath(ctx, playBar.x, playBar.y, Math.max(playBar.h, Math.round(playBar.w * playRatio)), playBar.h, 4.5);
+      ctx.fillStyle = snap.cursor.pass === 2 ? PINK_ACTIVE : moodColor;
       ctx.fill();
     }
-    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.replayBtn, "\u91CD\u64AD", "replay", !musicEnabled);
-    const pauseKind = scheduler.paused ? "resume" : "pause";
-    const pauseLabel = scheduler.paused ? "\u7EE7\u7EED" : "\u6682\u505C";
-    drawStyledButton(
-      ctx,
-      art,
-      MUSIC_BOX_CLEAR_UI.pauseBtn,
-      pauseLabel,
-      pauseKind,
-      !musicEnabled || !scheduler.playing && !scheduler.paused
-    );
+    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.playSongBtn, "\u64AD\u653E\u6210\u66F2", true, true, !musicEnabled || totalCount === 0);
     const bgmLabel = this.bgmSaved ? "\u5DF2\u8BBE\u4E3A BGM" : hasCustomBgm ? "\u66FF\u6362 BGM" : "\u8BBE\u4E3A BGM";
-    drawStyledButton(
-      ctx,
-      art,
-      MUSIC_BOX_CLEAR_UI.setBgmBtn,
-      bgmLabel,
-      "plainSecondary",
-      this.bgmSaved || song.melodyNoteCount === 0
-    );
+    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.setBgmBtn, bgmLabel, false, false, this.bgmSaved || totalCount === 0);
+    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.retryBtn, "\u518D\u6765\u4E00\u6B21", false);
+    drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.backBtn, "\u8FD4\u56DE", false);
     ctx.restore();
   }
   drawPitchStrip(ctx, song, cursor) {
@@ -2679,7 +2876,7 @@ var MusicBoxClearUi = class {
     const items = song.pass1Notes;
     if (items.length === 0) {
       ctx.fillStyle = INK_MUTED;
-      ctx.font = "bold 18px sans-serif";
+      ctx.font = "bold 20px sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("\u6682\u65E0\u97F3\u7B26", strip.x + strip.w / 2, strip.y + strip.h / 2);
@@ -2692,7 +2889,7 @@ var MusicBoxClearUi = class {
     const barStep = strip.w / MUSIC_BOX_CLEAR_UI.visibleBarsPerScreen;
     const baseBarW = 40;
     const anchorX = strip.x + strip.w * (2 / 3);
-    const baselineY = strip.y + strip.h - 24;
+    const baselineY = strip.y + strip.h - 26;
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const cx = anchorX + (i - cursor.continuousIndex) * barStep;
@@ -2726,7 +2923,7 @@ var MusicBoxClearUi = class {
       ctx.textBaseline = "middle";
       ctx.fillText(item.noteName, cx, baselineY + 10);
       if (item.cloudKind === "spring") {
-        drawSpiralIcon(ctx, cx, baselineY + 20, 4.5, isActive ? PINK_ACTIVE : "#2b8cb0");
+        drawSpiralIcon(ctx, cx, baselineY + 21, 4.5, isActive ? PINK_ACTIVE : "#2b8cb0");
       }
       ctx.restore();
     }
@@ -2805,7 +3002,7 @@ var SWITCH_ROWS = [
     ]
   }
 ];
-function inside(x, y, r) {
+function inside2(x, y, r) {
   return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 }
 function debugSwitchOptionRect(rowIndex, optionIndex) {
@@ -2856,17 +3053,17 @@ var MusicBoxDebugPanel = class {
   }
   touch(x, y, handlers, hasFChord = true) {
     if (!this.visible) return false;
-    if (inside(x, y, DEBUG_PANEL_UI.toggleBtn)) {
+    if (inside2(x, y, DEBUG_PANEL_UI.toggleBtn)) {
       this.expanded = !this.expanded;
       return true;
     }
     if (!this.expanded) return false;
-    if (!inside(x, y, DEBUG_PANEL_UI.panelBox)) return false;
+    if (!inside2(x, y, DEBUG_PANEL_UI.panelBox)) return false;
     for (let r = 0; r < SWITCH_ROWS.length; r++) {
       if (r === 6 && !hasFChord) continue;
       const row = SWITCH_ROWS[r];
       for (let o = 0; o < row.options.length; o++) {
-        if (inside(x, y, debugSwitchOptionRect(r, o))) {
+        if (inside2(x, y, debugSwitchOptionRect(r, o))) {
           row.options[o].apply(handlers);
           return true;
         }
@@ -2986,9 +3183,13 @@ var MusicBoxDebugPanel = class {
 
 // minigame/src/core/constants.ts
 var VIEW = 128;
+var ORIGINAL_WIDTH = 240;
 var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
 var JUMP = { rise: -9, spring: -13, boost: -19, double: -5, triple: -7 };
+var TAKEOFF_SPEED_FRAMES = 2;
 var RUN = 4;
+var LAND_BASE = 2;
+var PLATFORM_OFFSET = 3;
 var AUTO_RISE_CAMERA_END = VIEW / 4;
 var OBJECT = {
   platform: 0,
@@ -3029,7 +3230,9 @@ var OBJECT_BOX_PIXELS = {
   [OBJECT.flipCloud]: CLOUD_BOX_PIXELS
 };
 var VANISH_TICKS = 49;
+var SPRING_PRESSED_TICKS = 3;
 var INVINCIBLE_TICKS = 160;
+var BLINK_TICKS = 50;
 var HURT_RUN = RUN / 2;
 var MEDAL_LOSS = 10;
 var JOYSTICK = {
@@ -3096,18 +3299,268 @@ var PERKS = {
   }
 };
 
-// minigame/src/side4/musicBoxPlay.ts
-var RECENT_NOTES_MAX = 8;
+// minigame/src/side4/summitTransition.ts
 var DESIGN_WIDTH = 768;
 var DESIGN_HEIGHT = 1024;
-var SX = DESIGN_WIDTH / VIEW;
-var SY = DESIGN_HEIGHT / VIEW;
+var SUMMIT_MIN_DURATION_SEC = 2.05;
+var SUMMIT_MAX_DURATION_SEC = 3.95;
+var SUMMIT_ZOOM_IN_SEC = 0.3;
+var SUMMIT_INTRO_TAIL_SEC = 0.3;
+var SUMMIT_SPEEDUP_THRESHOLD = 32;
+function computeSummitTransitionTiming(nodeCount, profile) {
+  const n = Math.max(0, Math.floor(nodeCount));
+  const introStepSec = profile.eighthSec * 0.55;
+  const introCount = profile.introMotif.length;
+  const introTotalSec = Math.max(0, introCount - 1) * introStepSec + SUMMIT_INTRO_TAIL_SEC;
+  const maxNotesWindowSec = Math.max(0.2, SUMMIT_MAX_DURATION_SEC - SUMMIT_ZOOM_IN_SEC - introTotalSec);
+  const baseStepSec = profile.sixteenthSec * 0.62;
+  let stepSec = 0;
+  if (n > 0) {
+    const rawStep = n > SUMMIT_SPEEDUP_THRESHOLD ? baseStepSec * (SUMMIT_SPEEDUP_THRESHOLD / n) : baseStepSec;
+    stepSec = Math.min(rawStep, maxNotesWindowSec / n);
+  }
+  const notesDurationSec = n * stepSec;
+  const introStartSec = SUMMIT_ZOOM_IN_SEC + notesDurationSec;
+  const rawTotalSec = introStartSec + introTotalSec;
+  const totalSec = Math.max(SUMMIT_MIN_DURATION_SEC, Math.min(SUMMIT_MAX_DURATION_SEC, rawTotalSec));
+  return {
+    nodeCount: n,
+    zoomInSec: SUMMIT_ZOOM_IN_SEC,
+    stepSec,
+    notesDurationSec,
+    introStartSec,
+    introStepSec,
+    introTotalSec,
+    totalSec
+  };
+}
+function emptyCreativeSettlement() {
+  return {
+    processScore: 0,
+    medals: 0,
+    timeBonus: 0,
+    total: 0,
+    collectionComplete: false,
+    crowns: 0,
+    crownTimeSeconds: 0,
+    crownRevealTicks: 0,
+    shownMedals: 0,
+    shownTimeBonus: 0
+  };
+}
+var SummitTransitionController = class {
+  constructor() {
+    this.active = false;
+    this.finished = false;
+    this.skipped = false;
+    this.elapsedSec = 0;
+    this.litCount = 0;
+    this.introPlayedCount = 0;
+    this.nodes = [];
+    this.profile = null;
+    this.timing = null;
+    this.startY = 0;
+    this.goalY = 0;
+  }
+  reset() {
+    this.active = false;
+    this.finished = false;
+    this.skipped = false;
+    this.elapsedSec = 0;
+    this.litCount = 0;
+    this.introPlayedCount = 0;
+    this.nodes = [];
+    this.profile = null;
+    this.timing = null;
+  }
+  start(nodes, profile, startY, goalY, player) {
+    this.nodes = nodes.slice();
+    this.profile = profile;
+    this.startY = startY;
+    this.goalY = goalY;
+    this.timing = computeSummitTransitionTiming(this.nodes.length, profile);
+    this.active = true;
+    this.finished = false;
+    this.skipped = false;
+    this.elapsedSec = 0;
+    this.litCount = 0;
+    this.introPlayedCount = 0;
+    player.setDronePad(false);
+    player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
+  }
+  snapshot() {
+    var _a, _b, _c, _d;
+    return {
+      active: this.active,
+      finished: this.finished,
+      skipped: this.skipped,
+      elapsedSec: this.elapsedSec,
+      totalSec: (_b = (_a = this.timing) == null ? void 0 : _a.totalSec) != null ? _b : 0,
+      litCount: this.litCount,
+      introPlayedCount: this.introPlayedCount,
+      nodeCount: this.nodes.length,
+      stepSec: (_d = (_c = this.timing) == null ? void 0 : _c.stepSec) != null ? _d : 0
+    };
+  }
+  completeWorld(world) {
+    this.active = false;
+    this.finished = true;
+    world.result = "clear";
+    world.settlement = emptyCreativeSettlement();
+  }
+  step(world, elapsedMs, player) {
+    if (!this.active || !this.timing || !this.profile) return;
+    if (world.paused) return;
+    this.elapsedSec += Math.max(0, elapsedMs) / 1e3;
+    const timing = this.timing;
+    const profile = this.profile;
+    while (this.litCount < this.nodes.length && this.elapsedSec >= timing.zoomInSec + this.litCount * timing.stepSec - 1e-9) {
+      const node = this.nodes[this.litCount];
+      this.litCount++;
+      player.playNote({
+        midi: node.midi,
+        db: node.cloudKind === "vanish" ? -3 : 0,
+        reverb: true
+      });
+    }
+    while (this.introPlayedCount < profile.introMotif.length && this.elapsedSec >= timing.introStartSec + this.introPlayedCount * timing.introStepSec - 1e-9) {
+      const midi = profile.introMotif[this.introPlayedCount];
+      const isFirst = this.introPlayedCount === 0;
+      this.introPlayedCount++;
+      player.playNote({
+        midi,
+        db: isFirst ? ACCENT_DB : 0,
+        reverb: true
+      });
+    }
+    if (this.elapsedSec >= timing.totalSec - 1e-9) {
+      this.completeWorld(world);
+    }
+  }
+  skip(world, player) {
+    if (!this.active) return;
+    this.skipped = true;
+    player.stopAll();
+    this.completeWorld(world);
+  }
+  draw(ctx, world) {
+    if (!this.active || !this.timing || !this.profile) return;
+    const timing = this.timing;
+    const profile = this.profile;
+    const zoomT = Math.min(1, this.elapsedSec / Math.max(0.05, timing.zoomInSec));
+    const ease = 1 - (1 - zoomT) * (1 - zoomT);
+    ctx.save();
+    ctx.fillStyle = `rgba(19, 25, 62, ${(0.78 * ease).toFixed(3)})`;
+    ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.16 * ease).toFixed(3)})`;
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 5; i++) {
+      const sy = 220 + i * 140;
+      ctx.beginPath();
+      ctx.moveTo(40, sy);
+      ctx.lineTo(DESIGN_WIDTH - 40, sy);
+      ctx.stroke();
+    }
+    const padX = 64;
+    const padTop = 128;
+    const padBottom = 136;
+    const mapX = (wx) => padX + wx / VIEW * (DESIGN_WIDTH - padX * 2);
+    const spanY = Math.max(120, this.startY - this.goalY + 24);
+    const mapY = (wy) => padTop + (wy - (this.goalY - 12)) / spanY * (DESIGN_HEIGHT - padTop - padBottom);
+    ctx.fillStyle = `rgba(220, 236, 255, ${(0.22 * ease).toFixed(3)})`;
+    for (const obj of world.objects) {
+      if (obj.type !== OBJECT.platform && obj.type !== OBJECT.vanish && obj.type !== OBJECT.spring) continue;
+      const cx = mapX(obj.x + 12);
+      const cy = mapY(obj.y + 4);
+      ctx.beginPath();
+      ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const lit = this.litCount;
+    if (lit >= 2) {
+      const introGlow = this.introPlayedCount > 0 ? 1 : 0;
+      ctx.save();
+      ctx.strokeStyle = introGlow ? "#ffe48f" : profile.moodColor;
+      ctx.globalAlpha = introGlow ? 0.58 : 0.42;
+      ctx.lineWidth = introGlow ? 14 : 10;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      for (let i = 0; i < lit; i++) {
+        const px = mapX(this.nodes[i].x);
+        const py = mapY(this.nodes[i].y);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = "#ffffff";
+      ctx.globalAlpha = 0.92;
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+    for (let i = 0; i < lit; i++) {
+      const node = this.nodes[i];
+      const px = mapX(node.x);
+      const py = mapY(node.y);
+      const isLatest = i === lit - 1;
+      ctx.save();
+      ctx.fillStyle = node.color;
+      ctx.globalAlpha = isLatest ? 0.45 : 0.28;
+      ctx.beginPath();
+      ctx.arc(px, py, isLatest ? 20 : 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(px, py, isLatest ? 10 : 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      if (isLatest) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+    ctx.font = "bold 32px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      this.introPlayedCount > 0 ? `${profile.moodName} \xB7 \u6210\u66F2\u5B8C\u6210` : `${profile.moodName} \xB7 \u8FDE\u7F00\u4E50\u8C31`,
+      DESIGN_WIDTH / 2,
+      64
+    );
+    ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+    ctx.font = "20px sans-serif";
+    ctx.fillText("\u8F7B\u89E6\u5C4F\u5E55\u8DF3\u8FC7", DESIGN_WIDTH / 2, DESIGN_HEIGHT - 56);
+    ctx.restore();
+  }
+};
+
+// minigame/src/side4/musicBoxPlay.ts
+var RECENT_NOTES_MAX = 8;
+var DESIGN_WIDTH2 = 768;
+var DESIGN_HEIGHT2 = 1024;
+var SX = DESIGN_WIDTH2 / VIEW;
+var SY = DESIGN_HEIGHT2 / VIEW;
 var POPUP_LIFE_TICKS = 22;
 var POPUP_RISE_PX = 44;
+var CLOUD_SONG_RESPAWN_DELAY_TICKS = 8;
+var CLOUD_SONG_RESPAWN_BLINK_TICKS = BLINK_TICKS;
+var CLOUD_SONG_RESPAWN_CAMERA_LINE = 0.78;
+var CLOUD_SONG_UNITS_PER_METER = 10;
+var CLOUD_SONG_HUD_UI = {
+  barH: 76,
+  heightX: 246,
+  heightTextY: 34,
+  progressBar: { x: 156, y: 56, w: 180, h: 7 },
+  notesX: 468,
+  notesTextY: 38
+};
 function stripCloudSfx(sounds) {
   for (let i = sounds.length - 1; i >= 0; i--) {
     const s = sounds[i];
-    if (s === "jump" || s === "spring" || s === "double_jump" || s === "vanish" || s === "medal") {
+    if (s === "jump" || s === "spring" || s === "double_jump" || s === "vanish") {
       sounds.splice(i, 1);
     }
   }
@@ -3129,13 +3582,26 @@ function resetMusicBoxSessionSettings() {
   Object.assign(sessionSettings, createDefaultMusicBoxSettings());
 }
 function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevTools = false, _host, bgmHooks) {
-  var _a, _b, _c;
-  const profile = getLevelMusicProfile(level.id);
-  const meta = (_a = level.side4) != null ? _a : {};
+  var _a, _b, _c, _d;
+  const openPicker = Boolean(bgmHooks == null ? void 0 : bgmHooks.openMoodPicker);
+  let activeMoodId = (_a = bgmHooks == null ? void 0 : bgmHooks.moodId) != null ? _a : openPicker ? loadLastCloudSongMood() : moodIdForLegacyLevel(level.id);
+  let activeProfile = getMoodMusicProfile(activeMoodId);
+  const moodPicker = new MoodPickerUi(openPicker, activeMoodId);
+  const meta = (_b = level.side4) != null ? _b : {};
   const fallbackBounds = extractLevelVerticalBounds(level.rows);
-  const startY = (_b = meta.startY) != null ? _b : fallbackBounds.startY;
-  const goalY = (_c = meta.goalY) != null ? _c : fallbackBounds.goalY;
-  const cloudDegrees = assignMuseCloudDegrees(level.rows);
+  const startY = (_c = meta.startY) != null ? _c : fallbackBounds.startY;
+  const goalY = (_d = meta.goalY) != null ? _d : fallbackBounds.goalY;
+  const cloudDegrees = /* @__PURE__ */ new Map();
+  if (Array.isArray(meta.cloudDegrees) && meta.cloudDegrees.length === level.rows.length) {
+    for (let i = 0; i < meta.cloudDegrees.length; i++) {
+      const deg = meta.cloudDegrees[i];
+      if (typeof deg === "number" && deg >= 0 && deg <= 4) cloudDegrees.set(i, deg);
+    }
+  } else {
+    for (const [rowIdx, deg] of assignMuseCloudDegrees(level.rows)) {
+      cloudDegrees.set(rowIdx, deg);
+    }
+  }
   const objectToRowIndex = /* @__PURE__ */ new WeakMap();
   const syncObjectMap = (w) => {
     for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);
@@ -3146,10 +3612,13 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   const settings = sessionSettings;
   const panel = new MusicBoxDebugPanel(showDevTools);
   const clearUi = new MusicBoxClearUi();
+  const transition = new SummitTransitionController();
   const scheduler = new ReplayScheduler(player);
   const recordedNotes = [];
+  const recordedPath = [];
   const recentNotes = [];
   const popups = [];
+  const landedCloudHistory = [];
   const checkpointLengths = /* @__PURE__ */ new Map();
   const stats = {
     totalNotes: 0,
@@ -3171,6 +3640,51 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   let lastCloudObj = null;
   let sameCloudStreak = 0;
   let highestLandedY = Infinity;
+  let respawnTicks = 0;
+  let respawnCount = 0;
+  const findRespawnTarget = (w) => {
+    var _a2, _b2;
+    for (let i = landedCloudHistory.length - 1; i >= 0; i--) {
+      const candidate = landedCloudHistory[i];
+      if (candidate.type === OBJECT.vanish) {
+        if (candidate.vanish === 0 && !candidate.consumed) return candidate;
+        continue;
+      }
+      return candidate;
+    }
+    return (_b2 = (_a2 = w.objects.find((o) => o.type === OBJECT.platform && o.param === MARKER.start)) != null ? _a2 : w.objects.find((o) => o.type === OBJECT.platform)) != null ? _b2 : null;
+  };
+  const performCloudRespawn = (w) => {
+    var _a2;
+    const target = findRespawnTarget(w);
+    if (!target) return;
+    target.consumed = false;
+    for (const o of w.objects) {
+      if (o.consumed && o.y <= target.y + 40 && o.type !== OBJECT.vanish) {
+        o.consumed = false;
+      }
+    }
+    const boxPx = (_a2 = OBJECT_BOX_PIXELS[target.type]) != null ? _a2 : OBJECT_BOX_PIXELS[OBJECT.platform];
+    const width = Math.trunc(boxPx[0] * VIEW / ORIGINAL_WIDTH);
+    const p = w.player;
+    p.x = p.px = target.x + Math.floor(width / 2);
+    p.y = p.py = target.y + PLATFORM_OFFSET + LAND_BASE;
+    p.vx = p.coast = 0;
+    p.state = "rise";
+    p.vy = JUMP.rise;
+    p.age = 0;
+    p.extraJumps = 0;
+    p.jumpBuffer = null;
+    p.heldGravity = TAKEOFF_SPEED_FRAMES - 1;
+    p.landed = false;
+    p.previouslyLanded = false;
+    p.blink = CLOUD_SONG_RESPAWN_BLINK_TICKS;
+    const desiredCam = Math.max(w.cameraTop, target.y - VIEW * CLOUD_SONG_RESPAWN_CAMERA_LINE);
+    if (desiredCam > w.camera) {
+      w.camera = w.previousCamera = desiredCam;
+    }
+    respawnCount++;
+  };
   const applyBgm = () => {
   };
   const pauseBgm = () => {
@@ -3180,13 +3694,17 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   const applyDelay = () => {
     player.setDelayEffect({
       enabled: settings.echoEnabled,
-      delaySec: profile.delaySec,
+      delaySec: activeProfile.delaySec,
       feedback: MUSIC_BOX_DELAY_FEEDBACK,
       wetDb: MUSIC_BOX_DELAY_WET_DB
     });
   };
   const applyDrone = () => {
-    player.setDronePad(settings.droneEnabled, profile.droneMidis, MUSIC_BOX_DRONE_DB);
+    if (moodPicker.open) {
+      player.setDronePad(false);
+      return;
+    }
+    player.setDronePad(settings.droneEnabled, activeProfile.droneMidis, MUSIC_BOX_DRONE_DB);
   };
   const pushRecordedNote = (entry) => {
     recordedNotes.push(entry);
@@ -3196,10 +3714,10 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   };
   const pushPopup = (midi, obj) => {
     popups.push({
-      text: profileSolfegeForMidi(midi, profile),
+      text: profileSolfegeForMidi(midi, activeProfile),
       x: obj.x + 12,
       y: obj.y - 4,
-      color: museColorForMidi(midi, profile).hex,
+      color: museColorForMidi(midi, activeProfile).hex,
       age: 0
     });
   };
@@ -3207,24 +3725,54 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   applyDelay();
   applyDrone();
   applyBgm();
+  const applySelectedMood = (moodId) => {
+    activeMoodId = moodId;
+    activeProfile = getMoodMusicProfile(moodId);
+    moodPicker.highlighted = moodId;
+    moodPicker.open = false;
+    saveLastCloudSongMood(moodId);
+    snapAnchorSec = null;
+    player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
+    applyDelay();
+    applyDrone();
+  };
   const mod = {
     levelId: level.id,
-    profile,
+    get moodId() {
+      return activeMoodId;
+    },
+    get profile() {
+      return activeProfile;
+    },
+    moodPicker,
+    transition,
     showDevTools,
+    noTimer: true,
+    noEconomy: true,
+    customClear: true,
+    customTransition: true,
+    isFrozen: () => moodPicker.open,
+    hidePause: () => moodPicker.open || transition.active,
     settings,
     panel,
     clearUi,
     scheduler,
     cloudDegrees,
     recordedNotes,
+    recordedPath,
     recentNotes,
     popups,
     stats,
     liveDrops,
     songDrops,
+    getRespawnState: () => ({ pendingTicks: respawnTicks, respawnCount, historyLength: landedCloudHistory.length }),
+    getTransitionSnapshot: () => transition.snapshot(),
     getBuiltSong: () => builtSong,
     getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount()),
     getClearUiSnapshot: () => clearUi.snapshot(builtSong, scheduler),
+    selectMood(moodId) {
+      applySelectedMood(moodId);
+    },
     setPitchMode(mode) {
       settings.pitchMode = mode;
     },
@@ -3253,10 +3801,14 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
     disposeBgm,
     onLand(w, obj) {
       var _a2;
+      const profile = activeProfile;
       const rowIndex = (_a2 = objectToRowIndex.get(obj)) != null ? _a2 : 0;
       const cloudKind = obj.type === OBJECT.vanish ? "vanish" : obj.type === OBJECT.spring ? "spring" : "normal";
       if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
         if (!checkpointLengths.has(obj.param)) checkpointLengths.set(obj.param, recordedNotes.length);
+      }
+      if (landedCloudHistory[landedCloudHistory.length - 1] !== obj) {
+        landedCloudHistory.push(obj);
       }
       if (obj === lastCloudObj) {
         sameCloudStreak++;
@@ -3309,7 +3861,16 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         const apexY = Math.max(goalY, obj.y - MUSIC_BOX_SPRING_JUMP_HEIGHT);
         const apexOctave = settings.pitchMode === "M" ? MUSE_OCTAVE_SEGMENTS[resolveMusicBoxSegment(resolveMusicBoxProgress(apexY, startY, goalY))] : void 0;
         const arpMidis = resolveSpringArpeggio(repeat.midi, cap, apexOctave, profile);
-        if (arpMidis.length > 0) pushPopup(arpMidis[0], obj);
+        if (arpMidis.length > 0) {
+          pushPopup(arpMidis[0], obj);
+          recordedPath.push({
+            x: obj.x + 12,
+            y: obj.y + 4,
+            midi: arpMidis[0],
+            color: museColorForMidi(arpMidis[0], profile).hex,
+            cloudKind: "spring"
+          });
+        }
         for (let i = 0; i < arpMidis.length; i++) {
           const midi = arpMidis[i];
           const noteWhen = snap.whenSec + i * MUSIC_BOX_SPRING_STAGGER_SEC;
@@ -3346,6 +3907,13 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       }
       if (cloudKind === "vanish") {
         pushPopup(repeat.midi, obj);
+        recordedPath.push({
+          x: obj.x + 12,
+          y: obj.y + 4,
+          midi: repeat.midi,
+          color: museColorForMidi(repeat.midi, profile).hex,
+          cloudKind: "vanish"
+        });
         const db = MUSIC_BOX_VANISH_DB + repeat.dbDelta + onBeatBoost;
         playLiveNote({
           midi: repeat.midi,
@@ -3381,6 +3949,13 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         return;
       }
       pushPopup(repeat.midi, obj);
+      recordedPath.push({
+        x: obj.x + 12,
+        y: obj.y + 4,
+        midi: repeat.midi,
+        color: museColorForMidi(repeat.midi, profile).hex,
+        cloudKind: "normal"
+      });
       playLiveNote({
         midi: repeat.midi,
         db: repeat.dbDelta + onBeatBoost,
@@ -3409,16 +3984,61 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         onBeat
       });
     },
-    stepBefore() {
+    onFallOut(w) {
+      if (respawnTicks === 0) {
+        respawnTicks = CLOUD_SONG_RESPAWN_DELAY_TICKS;
+        const p = w.player;
+        p.state = "standing";
+        p.vx = 0;
+        p.vy = 0;
+        p.coast = 0;
+        p.jumpBuffer = null;
+      }
+      return true;
+    },
+    stepBefore(w) {
       for (let i = popups.length - 1; i >= 0; i--) {
         if (++popups[i].age >= POPUP_LIFE_TICKS) popups.splice(i, 1);
+      }
+      if (respawnTicks > 0) {
+        const p = w.player;
+        p.state = "standing";
+        p.vx = 0;
+        p.vy = 0;
+        p.coast = 0;
+        p.jumpBuffer = null;
+        if (--respawnTicks === 0) {
+          performCloudRespawn(w);
+        }
       }
     },
     stepAfter(w) {
       stripCloudSfx(w.sounds);
+      if (w.result === "finishing" && !transition.active && !transition.finished) {
+        const clearIdx = w.sounds.indexOf("clear");
+        if (clearIdx >= 0) w.sounds.splice(clearIdx, 1);
+        transition.start(recordedPath, activeProfile, startY, goalY, player);
+      }
+    },
+    stepTransition(w, elapsedMs) {
+      if (!transition.active && !transition.finished && w.result === "finishing") {
+        transition.start(recordedPath, activeProfile, startY, goalY, player);
+      }
+      transition.step(w, elapsedMs, player);
+    },
+    skipTransition(w) {
+      if (!transition.active && !transition.finished && w.result === "finishing") {
+        transition.start(recordedPath, activeProfile, startY, goalY, player);
+      }
+      transition.skip(w, player);
+    },
+    drawOverlay(ctx, _art, w) {
+      if (transition.active) {
+        transition.draw(ctx, w);
+      }
     },
     drawFront(ctx, _art, _w, camera) {
-      if (popups.length === 0) return;
+      if (transition.active || popups.length === 0) return;
       ctx.save();
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -3436,7 +4056,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       ctx.restore();
     },
     drawCloud(ctx, art, obj, x, y) {
-      var _a2, _b2, _c2;
+      var _a2, _b2, _c2, _d2;
       const spriteArt = art;
       const rowIndex = (_a2 = objectToRowIndex.get(obj)) != null ? _a2 : 0;
       if (obj.type === OBJECT.vanish) {
@@ -3450,9 +4070,17 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         ctx.restore();
         return true;
       }
-      if (obj.type !== OBJECT.platform) return false;
-      if (settings.pitchMode === "M") {
+      if (obj.type === OBJECT.spring) {
+        if (settings.pitchMode !== "M") return false;
         const deg = (_c2 = cloudDegrees.get(rowIndex)) != null ? _c2 : 0;
+        const visual = museColorForDegree(deg);
+        const frame = `plat_spring_${obj.pressed > 0 ? SPRING_PRESSED_TICKS - obj.pressed : 0}`;
+        spriteArt.sprite(ctx, frame, x, y, void 0, void 0, visual.rgb);
+        return true;
+      }
+      if (obj.type !== OBJECT.platform || obj.param === MARKER.goal) return false;
+      if (settings.pitchMode === "M") {
+        const deg = (_d2 = cloudDegrees.get(rowIndex)) != null ? _d2 : 0;
         const visual = museColorForDegree(deg);
         spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, visual.rgb);
         return true;
@@ -3465,16 +4093,69 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, NEUTRAL_CLOUD_COLOR.rgb);
       return true;
     },
-    drawHud(ctx) {
-      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount(), profile.hasFChord);
+    drawCustomHud(ctx, _art, w) {
+      if (moodPicker.open || transition.active) return true;
+      const totalMeters = Math.max(1, Math.round((startY - goalY) / CLOUD_SONG_UNITS_PER_METER));
+      const rawMeters = Math.round((startY - (w.player.y - LAND_BASE)) / CLOUD_SONG_UNITS_PER_METER);
+      const currentMeters = Math.max(0, Math.min(totalMeters, rawMeters));
+      const ratio = Math.max(0, Math.min(1, (startY - (w.player.y - LAND_BASE)) / Math.max(1, startY - goalY)));
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.80)";
+      ctx.fillRect(0, 0, DESIGN_WIDTH2, CLOUD_SONG_HUD_UI.barH);
+      ctx.fillStyle = "#171c44";
+      ctx.font = "bold 26px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${currentMeters} / ${totalMeters} \u7C73`, CLOUD_SONG_HUD_UI.heightX, CLOUD_SONG_HUD_UI.heightTextY);
+      const bar = CLOUD_SONG_HUD_UI.progressBar;
+      ctx.fillStyle = "rgba(43, 53, 102, 0.16)";
+      ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
+      if (ratio > 0) {
+        ctx.fillStyle = activeProfile.moodColor;
+        ctx.fillRect(bar.x, bar.y, Math.max(bar.h, Math.round(bar.w * ratio)), bar.h);
+      }
+      ctx.fillStyle = "#171c44";
+      ctx.font = "bold 26px sans-serif";
+      ctx.fillText(`\u5DF2\u5F55 ${recordedNotes.length} \u97F3`, CLOUD_SONG_HUD_UI.notesX, CLOUD_SONG_HUD_UI.notesTextY);
+      ctx.restore();
+      return true;
+    },
+    drawHud(ctx, art) {
+      if (transition.active) return;
+      if (moodPicker.open) {
+        moodPicker.draw(ctx, art);
+        return;
+      }
+      panel.draw(ctx, settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount(), activeProfile.hasFChord);
     },
     touchPlay(x, y) {
-      return panel.touch(x, y, mod, profile.hasFChord);
+      var _a2, _b2;
+      if (moodPicker.open) {
+        const res = moodPicker.touch(x, y);
+        if (!res) return false;
+        if (res.type === "select") {
+          applySelectedMood(res.moodId);
+          return true;
+        }
+        if (res.type === "back") {
+          moodPicker.open = false;
+          (_a2 = mod.onAudioStop) == null ? void 0 : _a2.call(mod);
+          (_b2 = bgmHooks == null ? void 0 : bgmHooks.onExit) == null ? void 0 : _b2.call(bgmHooks);
+          return true;
+        }
+        return true;
+      }
+      return panel.touch(x, y, mod, activeProfile.hasFChord);
     },
     onReset(w) {
       syncObjectMap(w);
       w.extraLifeAwarded = true;
       popups.length = 0;
+      landedCloudHistory.length = 0;
+      recordedPath.length = 0;
+      transition.reset();
+      respawnTicks = 0;
+      respawnCount = 0;
       snapAnchorSec = null;
       lastCloudObj = null;
       sameCloudStreak = 0;
@@ -3508,7 +4189,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       player.setMasterDb(MUSIC_BOX_SONG_MASTER_DB);
       player.setDelayEffect({
         enabled: true,
-        delaySec: profile.delaySec,
+        delaySec: activeProfile.delaySec,
         feedback: MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
         wetDb: MUSIC_BOX_SONG_ENDING_DELAY_WET_DB
       });
@@ -3517,7 +4198,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       builtSong = buildMusicBoxSong(recordedNotes, {
         ivBassMode: settings.ivBassMode,
         octaveCap: settings.pitchMode === "M" ? settings.octaveCap : "C6",
-        profile
+        profile: activeProfile
       });
       scheduler.start(builtSong.notes, builtSong.totalSec, {
         fadeInSec: builtSong.fadeInSec,
@@ -3539,20 +4220,19 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         builtSong,
         scheduler,
         true,
-        Boolean((_a2 = bgmHooks == null ? void 0 : bgmHooks.hasCustomBgm) == null ? void 0 : _a2.call(bgmHooks))
+        Boolean((_a2 = bgmHooks == null ? void 0 : bgmHooks.hasCustomBgm) == null ? void 0 : _a2.call(bgmHooks)),
+        {
+          moodName: activeProfile.moodName,
+          moodColor: activeProfile.moodColor,
+          recordedCount: recordedNotes.length
+        }
       );
     },
     touchClear(x, y) {
       if (!builtSong) return false;
       return clearUi.touch(x, y, builtSong, scheduler, {
-        restartSong: () => {
+        playSong: () => {
           scheduler.restart();
-        },
-        pauseSong: () => {
-          scheduler.pause();
-        },
-        resumeSong: () => {
-          scheduler.resume();
         },
         hasCustomBgm: () => {
           var _a2;
@@ -3560,8 +4240,19 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         },
         saveAsBgm: () => {
           if (recordedNotes.length === 0 || !(bgmHooks == null ? void 0 : bgmHooks.onSaveCustomBgm)) return false;
-          bgmHooks.onSaveCustomBgm(serializeCustomBgm(recordedNotes, level.id));
+          bgmHooks.onSaveCustomBgm(serializeCustomBgm(recordedNotes, level.id, Date.now(), CUSTOM_BGM_MAX_BYTES, activeMoodId));
           return true;
+        },
+        retryStage: () => {
+          var _a2, _b2;
+          saveLastCloudSongMood(activeMoodId);
+          (_a2 = mod.onAudioStop) == null ? void 0 : _a2.call(mod);
+          (_b2 = bgmHooks == null ? void 0 : bgmHooks.onRetry) == null ? void 0 : _b2.call(bgmHooks);
+        },
+        goBack: () => {
+          var _a2, _b2;
+          (_a2 = mod.onAudioStop) == null ? void 0 : _a2.call(mod);
+          (_b2 = bgmHooks == null ? void 0 : bgmHooks.onExit) == null ? void 0 : _b2.call(bgmHooks);
         }
       });
     },
@@ -3669,6 +4360,7 @@ function bossClass(_level) {
   return null;
 }
 function attach(world, level, context, host) {
+  var _a;
   customBgmGate = false;
   sharedCustomBgm == null ? void 0 : sharedCustomBgm.stop();
   const { player, host: activeHost } = getPlayer(host);
@@ -3682,7 +4374,13 @@ function attach(world, level, context, host) {
     () => true,
     Boolean(context == null ? void 0 : context.showDevTools),
     activeHost,
-    { hasCustomBgm: context == null ? void 0 : context.hasCustomBgm, onSaveCustomBgm: context == null ? void 0 : context.onSaveCustomBgm }
+    {
+      hasCustomBgm: context == null ? void 0 : context.hasCustomBgm,
+      onSaveCustomBgm: context == null ? void 0 : context.onSaveCustomBgm,
+      openMoodPicker: (_a = context == null ? void 0 : context.openMoodPicker) != null ? _a : Boolean(context == null ? void 0 : context.onExit),
+      onRetry: context == null ? void 0 : context.onRetry,
+      onExit: context == null ? void 0 : context.onExit
+    }
   );
 }
 function dispose() {
