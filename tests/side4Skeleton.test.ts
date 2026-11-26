@@ -36,7 +36,7 @@ test("M3.5 Chunk 42: Cloud Song (side4) declares [401, 402, 403] with B/G/M name
   assert.equal(def.menuTitle, "云之歌");
   assert.deepEqual([...sideStageIds(4)], [401, 402, 403]);
   assert.deepEqual([...visibleSideStageIds(4, true)], [401, 402, 403]);
-  assert.deepEqual([...def.stageNames], ["B · 白云起音", "G · 高云逐响", "M · 漫云成曲"]);
+  assert.deepEqual([...def.stageNames], ["B · 白云起音（八音盒）", "G · 高云逐响（马林巴）", "M · 漫云成曲（竖琴）"]);
   assert.equal(sideChapterForLevel(401), 4);
   assert.equal(sideChapterForLevel(402), 4);
   assert.equal(sideChapterForLevel(403), 4);

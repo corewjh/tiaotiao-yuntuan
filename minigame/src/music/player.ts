@@ -30,43 +30,20 @@ interface FallbackVoice {
   order: number;
 }
 
-function decodeBuffer(ctx: WebAudioContextLike, raw: ArrayBuffer): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const ok = (buf: unknown) => {
-      if (settled) return;
-      settled = true;
-      resolve(buf);
-    };
-    const fail = (err: unknown) => {
-      if (settled) return;
-      settled = true;
-      reject(err);
-    };
-    try {
-      const maybePromise = ctx.decodeAudioData(raw, ok, fail);
-      if (maybePromise && typeof (maybePromise as Promise<unknown>).then === "function") {
-        (maybePromise as Promise<unknown>).then(ok, fail);
-      }
-    } catch (error) {
-      fail(error);
-    }
-  });
-}
-
 export class CloudMusicPlayer {
   readonly mode: "webaudio" | "fallback";
-  readonly sampleDir: string;
   readonly supportsClick: boolean;
   readonly supportsDelay: boolean;
   lastFailureReason: PlayFailureReason | null = null;
   fallbackStolenCount = 0;
   private readonly host: MusicHost;
+  private currentSampleDir: string;
   private readonly isMusicEnabled: () => boolean;
   private readonly webCtx: WebAudioContextLike | null;
   private readonly masterGain: WebAudioGainLike | null;
   private currentMasterDb: number;
-  private readonly buffers = new Map<number, unknown>();
+  private readonly buffersByDir = new Map<string, Map<number, unknown>>();
+  private readonly preloadPromisesByDir = new Map<string, Promise<number>>();
   private readonly activeSources = new Map<WebAudioBufferSourceLike, { when: number; accompaniment: boolean }>();
   private readonly droneSources: { source: WebAudioBufferSourceLike; gain: WebAudioGainLike }[] = [];
   private readonly voices: FallbackVoice[] = [];
@@ -81,13 +58,12 @@ export class CloudMusicPlayer {
   private droneDesired: { midis: readonly number[]; db: number } | null = null;
   private recorder: ((note: ScheduledNoteRecord) => void) | null = null;
   private cancelRecorder: ((fromSec: number) => void) | null = null;
-  private preloadPromise: Promise<number> | null = null;
   private serial = 0;
   private disposed = false;
 
   constructor(host: MusicHost, options: MusicPlayerOptions) {
     this.host = host;
-    this.sampleDir = options.sampleDir;
+    this.currentSampleDir = options.sampleDir;
     this.isMusicEnabled = options.isMusicEnabled;
     this.currentMasterDb = options.masterDb ?? -3.5;
 
@@ -130,8 +106,32 @@ export class CloudMusicPlayer {
     this.cancelRecorder = onCancelAccompaniment ?? null;
   }
 
+  private getBuffersForDir(dir: string): Map<number, unknown> {
+    let map = this.buffersByDir.get(dir);
+    if (!map) {
+      map = new Map<number, unknown>();
+      this.buffersByDir.set(dir, map);
+    }
+    return map;
+  }
+
+  get sampleDir(): string {
+    return this.currentSampleDir;
+  }
+
   get decodedCount(): number {
-    return this.buffers.size;
+    return this.buffersByDir.get(this.currentSampleDir)?.size ?? 0;
+  }
+
+  /** M3.6e Chunk 66: Switches active instrument sample directory (sharing one WebAudioContext & per-dir decoded cache). */
+  setSampleDir(sampleDir: string): Promise<number> {
+    const changed = sampleDir !== this.currentSampleDir;
+    this.currentSampleDir = sampleDir;
+    const ready = this.preload();
+    if (changed && this.droneDesired && !this.disposed && this.decodedCount > 0) {
+      this.startDroneVoices(this.droneDesired.midis, this.droneDesired.db);
+    }
+    return ready;
   }
 
   get currentTime(): number {
@@ -152,49 +152,66 @@ export class CloudMusicPlayer {
     }
   }
 
-  /** Pre-reads and decodes all C4-C6 semitone samples into RAM for <= 50 ms landing latency. */
+  /** Pre-reads and decodes all C4-C6 semitone samples for the current sampleDir into RAM for <= 50 ms landing latency. */
   preload(): Promise<number> {
     if (this.mode !== "webaudio" || !this.webCtx || this.disposed) return Promise.resolve(0);
-    if (this.preloadPromise) return this.preloadPromise;
+    const targetDir = this.currentSampleDir;
+    const existing = this.preloadPromisesByDir.get(targetDir);
+    if (existing) return existing;
     const ctx = this.webCtx;
+    const dirBuffers = this.getBuffersForDir(targetDir);
     const jobs: Promise<void>[] = [];
     for (let midi = SAMPLE_MIN_MIDI; midi <= SAMPLE_MAX_MIDI; midi++) {
-      const { path } = resolveSample(this.sampleDir, midi);
-      jobs.push(Promise.resolve().then(async () => {
-        if (this.disposed) return;
-        const raw = this.host.readSampleBinary(path);
-        if (!raw) return;
+      const { path } = resolveSample(targetDir, midi);
+      const raw = this.host.readSampleBinary(path);
+      if (!raw) continue;
+      jobs.push(new Promise<void>(resolve => {
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        const ok = (decoded: unknown) => {
+          if (!this.disposed && decoded) dirBuffers.set(midi, decoded);
+          done();
+        };
         try {
-          const decoded = await decodeBuffer(ctx, raw);
-          if (!this.disposed && decoded) this.buffers.set(midi, decoded);
+          const maybePromise = ctx.decodeAudioData(raw, ok, done);
+          if (maybePromise && typeof (maybePromise as Promise<unknown>).then === "function") {
+            (maybePromise as Promise<unknown>).then(ok, done);
+          }
         } catch {
-          // Ignore single-sample decode error; nearest decoded sample acts as fallback.
+          done();
         }
       }));
     }
-    this.preloadPromise = Promise.all(jobs).then(() => {
-      if (this.droneDesired && !this.disposed) {
+    const promise = Promise.all(jobs).then(() => {
+      if (this.currentSampleDir === targetDir && this.droneDesired && !this.disposed) {
         this.startDroneVoices(this.droneDesired.midis, this.droneDesired.db);
       }
-      return this.buffers.size;
+      return dirBuffers.size;
     });
-    return this.preloadPromise;
+    this.preloadPromisesByDir.set(targetDir, promise);
+    return promise;
   }
 
   private pickBuffer(targetMidi: number): { buffer: unknown; sampleMidi: number } | null {
-    const exact = resolveSample(this.sampleDir, targetMidi).sampleMidi;
-    const direct = this.buffers.get(exact);
+    const dirBuffers = this.buffersByDir.get(this.currentSampleDir);
+    if (!dirBuffers || dirBuffers.size === 0) return null;
+    const exact = resolveSample(this.currentSampleDir, targetMidi).sampleMidi;
+    const direct = dirBuffers.get(exact);
     if (direct !== undefined) return { buffer: direct, sampleMidi: exact };
     let bestMidi = -1;
     let bestDist = Infinity;
-    for (const midi of this.buffers.keys()) {
+    for (const midi of dirBuffers.keys()) {
       const dist = Math.abs(midi - targetMidi);
       if (dist < bestDist) {
         bestDist = dist;
         bestMidi = midi;
       }
     }
-    return bestMidi >= 0 ? { buffer: this.buffers.get(bestMidi), sampleMidi: bestMidi } : null;
+    return bestMidi >= 0 ? { buffer: dirBuffers.get(bestMidi), sampleMidi: bestMidi } : null;
   }
 
   private scheduleWebVoice(
@@ -602,7 +619,8 @@ export class CloudMusicPlayer {
       this.delayBus = null;
     }
     this.stopAll();
-    this.buffers.clear();
+    this.buffersByDir.clear();
+    this.preloadPromisesByDir.clear();
     for (const voice of this.voices) {
       try { voice.audio.destroy?.(); } catch { /* ignore */ }
     }
