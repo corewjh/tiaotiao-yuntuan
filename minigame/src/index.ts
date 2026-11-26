@@ -29,6 +29,8 @@ import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, 
   saveControlScheme, saveDifficulty, saveDragSensitivity, saveEndlessBest, saveProgress, saveShopEquip, saveShopItems,
   saveShopOwned, saveShopPurchase, saveStarWallet } from "./platform/storage.ts";
 import { loadSideProgress, loadSideUnlocked, saveSideProgress } from "./platform/storage.ts";
+import { ensureTutorialModule } from "./platform/tutorial.ts";
+import type { TutorialMode, TutorialModule, TutorialStageContext } from "./platform/tutorial.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import { showsDevTools } from "./platform/devTools.ts";
 import type { KeyEvent } from "./platform/wx.ts";
@@ -108,6 +110,8 @@ let retryLevel: number | null = null;
 let playedThisSession = false;
 let visible = true;
 let controlPanel = false;
+let tutNotice = false;
+let tut: TutorialModule | null = null;
 let soundPanel = false;
 let soundNoticeMs = 0;
 let endlessEntryOpen = false;
@@ -201,6 +205,21 @@ platform.onWindowResize?.(() => {
   screen = fitCanvas();
   controls.reset();
 });
+
+const enterTut = () => {
+  const w = world;
+  if (!w) return;
+  const c: TutorialStageContext = {
+    mode: w.endless ? "endless" : sideLevel ? (`side${sideLevel.chapter}` as TutorialMode) : level.kind === "boss" ? "boss" : "mainline",
+    levelId: w.endless ? 0 : sideLevel ? sideLevel.id : level.id,
+    controlScheme: controls.scheme, autoDoubleJump: controls.autoDoubleJump,
+    economyOpen: !sideLevel || sideLevel.chapter !== 4,
+    hasClearedMainline: LEVELS.some(e => progress[e.id].cleared), onPlayCue: () => audio.play("ui_tap", 0, 0.35),
+  };
+  if (tut) tut.onEnterStage(c);
+  else void ensureTutorialModule().then(m => { tut = m; if (m && scene === "playing" && world === w) m.onEnterStage(c); });
+};
+const leaveTut = () => { if (tut) tut.onLeaveStage(); };
 
 function endlessHudFor(stage: Readonly<World> | null) {
   return layoutEndlessHud(stage?.endless?.perks?.build.length ?? 0, screen.pause, screen.capsuleBounds);
@@ -307,6 +326,7 @@ async function startLevel(id: number, entry: "enter" | "retry") {
   world.paused = !visible;
   scene = "playing";
   accumulator = 0;
+  enterTut();
   if (visible) audio.play("jump");
 }
 
@@ -364,6 +384,7 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
+    enterTut();
     if (visible && !world.sideMod?.isFrozen?.()) audio.play("jump");
   } catch (error) {
     if (token !== loadToken) return;
@@ -430,6 +451,7 @@ function finishLevel() {
   scene = endless ? "endlessResult" : world.result;
   if (scene === "clear" && !victory) world.sideMod?.onClear?.(world);
   powerHint = null; // M2.8f G19: never carry a frozen banner or glow onto a result page.
+  leaveTut();
   controls.reset();
   accumulator = 0;
 }
@@ -486,6 +508,7 @@ function startEndless() {
   scene = "playing";
   previousTime = undefined;
   accumulator = 0;
+  enterTut();
   if (visible) audio.play("jump");
 }
 
@@ -531,6 +554,7 @@ async function openLevelSelect(showFinalRequirements: boolean) {
   sideHub = false;
   sideNotice = null;
   world?.sideMod?.onAudioStop?.();
+  leaveTut();
   world = null;
   levelSession = null;
 }
@@ -576,10 +600,16 @@ function choose(action: Action) {
     return;
   }
   if (action === "controls" || action === "closeControls") {
-    soundPanel = false;
+    soundPanel = tutNotice = false;
     controlPanel = action === "controls";
     audio.play(controlPanel ? "ui_tap" : "ui_back");
     return;
+  }
+  if (action === "resetTutorial") {
+    try { platform.setStorageSync("tutorialSeen", {}); } catch {}
+    if (tut) tut.resetSeen();
+    tutNotice = true;
+    return void audio.play("ui_tap");
   }
   if (action === "drag" || action === "wheel" || action === "toggleControls") {
     const scheme = action === "toggleControls" ? (controls.scheme === "drag" ? "wheel" : "drag") : action;
@@ -652,6 +682,7 @@ function choose(action: Action) {
     art.releaseAllSides();
     titleTime = 0;
     world?.sideMod?.onAudioStop?.();
+    leaveTut();
     world = null;
     levelSession = null;
     sideLevel = null;
@@ -934,9 +965,12 @@ platform.onTouchStart(({ changedTouches }) => {
       choose(action);
       return;
     }
-    if (active === "playing" && world && world.sideMod && world.sideMod.touchPlay && world.sideMod.touchPlay(x / screen.scale, y / screen.scale)) {
-      audio.play("ui_tap");
-      return;
+    if (active === "playing" && world) {
+      const dx = x / screen.scale, dy = y / screen.scale;
+      if ((tut && tut.handleTap(dx, dy)) || (world.sideMod && world.sideMod.touchPlay && world.sideMod.touchPlay(dx, dy))) {
+        audio.play("ui_tap");
+        return;
+      }
     }
     // M2.8f G5: drag uses relative motion, so it accepts the whole window (tall-phone bottoms, tablet
     // margins); the wheel keeps its strip below the design area.
@@ -1101,6 +1135,7 @@ function render(alpha: number) {
   if (stage && powerHint && overlays.banner) drawPowerBanner(context, art, powerHint, powerBannerLayout(pause.y + pause.size / 2,
     Math.max(76, screen.hudRightY + HUD_RIGHT.half)),
     { x: -x / scale, width: windowWidth / scale });
+  if (stage && overlays.banner && tut) tut.draw(context, art, stage);
   if (active === "loading" || active === "error") drawLoading(context, art, active, retryLevel !== null || mainLoadFailed, canLeaveLoad(),
     isSideLevel(retryLevel ?? 0));
   else if (active === "select") {
@@ -1158,7 +1193,7 @@ function render(alpha: number) {
     if (controlPanel) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-      drawControlPanel(context, art, controls.scheme, controls.autoDoubleJump, controls.dragSensitivity);
+      drawControlPanel(context, art, controls.scheme, controls.autoDoubleJump, controls.dragSensitivity, tutNotice);
     }
     if (soundPanel) {
       context.fillStyle = "rgba(23,28,68,0.38)";
@@ -1180,6 +1215,7 @@ function frame(now: number) {
     if (cue) audio.play(cue, powerHint.character, POWER_HINT.exitVolume);
     if (world.player.invincible <= 0) powerHint = null;
   }
+  if (scene === "playing" && world && !victory && tut) tut.advance(elapsed, isWorldFrozen(world));
   if (victory && world) advanceVictory(victory, elapsed, world);
   if (scene === "title") titleTime += elapsed;
   if (soundNoticeMs > 0) soundNoticeMs = Math.max(0, soundNoticeMs - elapsed);
@@ -1205,6 +1241,7 @@ function frame(now: number) {
       }
       const power = powerHintEvent(world);
       if (power) powerHint = refreshPowerHint(powerHint, power);
+      if (tut) tut.onWorldTick(world, controls.scheme, controls.autoDoubleJump);
       for (const sound of world.sounds) {
         if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
           resultFx.friendPending = true;
@@ -1275,6 +1312,7 @@ function loadMainAssets() {
   void art.load().then(() => {
     scene = "title";
     void preloadStoryPackage();
+    void ensureTutorialModule().then(m => { tut = m; });
     if (visible) audio.startMusic();
   }).catch((error: unknown) => {
     scene = "error";
