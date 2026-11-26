@@ -3038,6 +3038,7 @@ var OBJECT_BOX_PIXELS = {
   [OBJECT.flipCloud]: CLOUD_BOX_PIXELS
 };
 var VANISH_TICKS = 49;
+var SPRING_PRESSED_TICKS = 3;
 var INVINCIBLE_TICKS = 160;
 var BLINK_TICKS = 50;
 var HURT_RUN = RUN / 2;
@@ -3157,7 +3158,17 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
   const fallbackBounds = extractLevelVerticalBounds(level.rows);
   const startY = (_b = meta.startY) != null ? _b : fallbackBounds.startY;
   const goalY = (_c = meta.goalY) != null ? _c : fallbackBounds.goalY;
-  const cloudDegrees = assignMuseCloudDegrees(level.rows);
+  const cloudDegrees = /* @__PURE__ */ new Map();
+  if (Array.isArray(meta.cloudDegrees) && meta.cloudDegrees.length === level.rows.length) {
+    for (let i = 0; i < meta.cloudDegrees.length; i++) {
+      const deg = meta.cloudDegrees[i];
+      if (typeof deg === "number" && deg >= 0 && deg <= 4) cloudDegrees.set(i, deg);
+    }
+  } else {
+    for (const [rowIdx, deg] of assignMuseCloudDegrees(level.rows)) {
+      cloudDegrees.set(rowIdx, deg);
+    }
+  }
   const objectToRowIndex = /* @__PURE__ */ new WeakMap();
   const syncObjectMap = (w) => {
     for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);
@@ -3533,7 +3544,7 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
       ctx.restore();
     },
     drawCloud(ctx, art, obj, x, y) {
-      var _a2, _b2, _c2;
+      var _a2, _b2, _c2, _d;
       const spriteArt = art;
       const rowIndex = (_a2 = objectToRowIndex.get(obj)) != null ? _a2 : 0;
       if (obj.type === OBJECT.vanish) {
@@ -3547,9 +3558,17 @@ function createMusicBoxPlayMod(world, level, player, _isMusicEnabled, showDevToo
         ctx.restore();
         return true;
       }
-      if (obj.type !== OBJECT.platform) return false;
-      if (settings.pitchMode === "M") {
+      if (obj.type === OBJECT.spring) {
+        if (settings.pitchMode !== "M") return false;
         const deg = (_c2 = cloudDegrees.get(rowIndex)) != null ? _c2 : 0;
+        const visual = museColorForDegree(deg);
+        const frame = `plat_spring_${obj.pressed > 0 ? SPRING_PRESSED_TICKS - obj.pressed : 0}`;
+        spriteArt.sprite(ctx, frame, x, y, void 0, void 0, visual.rgb);
+        return true;
+      }
+      if (obj.type !== OBJECT.platform || obj.param === MARKER.goal) return false;
+      if (settings.pitchMode === "M") {
+        const deg = (_d = cloudDegrees.get(rowIndex)) != null ? _d : 0;
         const visual = museColorForDegree(deg);
         spriteArt.sprite(ctx, "plat_normal", x, y, void 0, void 0, visual.rgb);
         return true;

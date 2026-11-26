@@ -37,7 +37,9 @@ import {
 import { DEBUG_PANEL_UI, debugSwitchOptionRect } from "../minigame/src/side4/musicBoxPanel.ts";
 import { createMusicBoxPlayMod, resetMusicBoxSessionSettings } from "../minigame/src/side4/musicBoxPlay.ts";
 import type { MusicBoxLevelMeta } from "../minigame/src/side4/musicBoxPlay.ts";
-import { buildLevel401, buildLevel402, buildLevel403, verifyNoDoubleJumpRoute } from "../tools/levels/design_side4.ts";
+import {
+  buildLevel401, buildLevel402, buildLevel403, verifyEveryCloudReachable, verifyNoDoubleJumpRoute,
+} from "../tools/levels/design_side4.ts";
 import { auditLevel } from "../tools/levels/star_reach.ts";
 import { canvasMock } from "./helpers/canvas.ts";
 
@@ -55,68 +57,110 @@ const level402 = side4Levels.levels.find(entry => entry.id === 402)!;
 const level403 = side4Levels.levels.find(entry => entry.id === 403)!;
 const meta403 = level403.side4 as MusicBoxLevelMeta;
 
-test("M3.4f Chunk 27: 403 is procedurally generated (~2300 height, normal/vanish/spring only, zero enemies, 3 test scenes) and passes all level rules", () => {
+test("M3.6 Chunk 58: 401/402/403 have 2-3 distinct-color clouds per row, generator-written degrees, <=8px stagger, balanced colors (±20%), and 100% per-cloud no-double-jump reachability", () => {
   assert.ok(level403, "level 403 must exist in subpkg_side4/levels.json");
   assert.equal(level403.stage, 3);
   assert.equal(level403.kind, "climb");
   assert.equal(meta403.mode, "musicbox");
 
-  // Reproducible byte-for-byte from design_side4.ts
-  const rebuilt = buildLevel403().level;
-  assert.equal(JSON.stringify(rebuilt), JSON.stringify(level403));
+  // All 3 stages are byte-for-byte reproducible from design_side4.ts
+  assert.equal(JSON.stringify(buildLevel401().level), JSON.stringify(level401));
+  assert.equal(JSON.stringify(buildLevel402().level), JSON.stringify(level402));
+  assert.equal(JSON.stringify(buildLevel403().level), JSON.stringify(level403));
 
-  // Height close to 401 (~2300 units)
-  const startRow = level403.rows.find(r => r[2] === OBJECT.platform && r[3] === MARKER.start)!;
-  const goalRows = level403.rows.filter(r => r[2] === OBJECT.platform && r[3] === MARKER.goal);
-  assert.ok(startRow);
-  assert.equal(goalRows.length, 5);
-  const height = startRow[1] - goalRows[0][1];
-  assert.ok(height >= 2150 && height <= 2450, `403 height ${height} should be ~2300`);
-
-  // Only normal/vanish/spring clouds (+ flags/stars), zero enemies, zero spikes/boosts/rings
   const allowedTypes = new Set<number>([
-    OBJECT.platform, OBJECT.vanish, OBJECT.spring, OBJECT.checkpointFlag, OBJECT.medal, OBJECT.finishFlag,
+    OBJECT.platform, OBJECT.vanish, OBJECT.spring, OBJECT.finishFlag,
   ]);
-  for (const row of level403.rows) {
-    assert.ok(!isEnemy(row[2]), `403 must not contain enemies (found type ${row[2]})`);
-    assert.ok(allowedTypes.has(row[2]), `403 uses disallowed object type ${row[2]}`);
+  const expectedRanges: Readonly<Record<number, readonly [number, number]>> = {
+    401: [750, 860],
+    402: [1420, 1580],
+    403: [2150, 2400],
+  };
+
+  for (const lv of [level401, level402, level403]) {
+    const meta = lv.side4 as MusicBoxLevelMeta;
+    const startRow = lv.rows.find(r => r[2] === OBJECT.platform && r[3] === MARKER.start)!;
+    const goalRows = lv.rows.filter(r => r[2] === OBJECT.platform && r[3] === MARKER.goal);
+    assert.ok(startRow);
+    assert.equal(goalRows.length, 5);
+
+    // Heights preserved (~80m, ~150m, ~227m), 0 enemies, 0 stars
+    const height = startRow[1] - goalRows[0][1];
+    const [minH, maxH] = expectedRanges[lv.id];
+    assert.ok(height >= minH && height <= maxH, `level ${lv.id} height ${height} outside [${minH}, ${maxH}]`);
+    for (const row of lv.rows) {
+      assert.ok(!isEnemy(row[2]), `level ${lv.id} must have 0 enemies`);
+      assert.notEqual(row[2], OBJECT.medal, `level ${lv.id} must have 0 stars`);
+      assert.ok(allowedTypes.has(row[2]), `level ${lv.id} uses disallowed type ${row[2]}`);
+    }
+
+    // Generator-written cloudDegrees & 2-3 clouds per climbing row with distinct same-row colors
+    const climbRows: readonly (readonly number[])[] = meta.climbRows ?? [];
+    const cloudDegrees: readonly number[] = meta.cloudDegrees ?? [];
+    assert.ok(climbRows.length >= 15, `level ${lv.id} must declare climbRows`);
+    assert.equal(cloudDegrees.length, lv.rows.length, `level ${lv.id} cloudDegrees length must match rows`);
+
+    const degCounts = [0, 0, 0, 0, 0];
+    let prevSetKey = "";
+    for (let r = 0; r < climbRows.length; r++) {
+      const rowIndices = climbRows[r];
+      assert.ok(rowIndices.length === 2 || rowIndices.length === 3, `level ${lv.id} row ${r} must have 2-3 clouds, got ${rowIndices.length}`);
+      const rowDegs = rowIndices.map(idx => cloudDegrees[idx]);
+      assert.ok(rowDegs.every(d => Number.isInteger(d) && d >= 0 && d <= 4), `level ${lv.id} row ${r} invalid degrees ${rowDegs}`);
+      assert.equal(new Set(rowDegs).size, rowDegs.length, `level ${lv.id} row ${r} clouds must have distinct colors/degrees`);
+      const setKey = [...rowDegs].sort((a, b) => a - b).join(",");
+      assert.notEqual(setKey, prevSetKey, `level ${lv.id} consecutive rows ${r - 1}/${r} must not repeat same color set`);
+      prevSetKey = setKey;
+
+      // Subtle stagger <= 1 world unit (<= 8 design px) and non-increasing y for higher degrees
+      const ys = rowIndices.map(idx => lv.rows[idx][1]);
+      assert.ok(Math.max(...ys) - Math.min(...ys) <= 1, `level ${lv.id} row ${r} vertical stagger exceeds 1 world unit (8 px)`);
+      for (let i = 0; i < rowIndices.length; i++) {
+        for (let j = i + 1; j < rowIndices.length; j++) {
+          if (rowDegs[i] > rowDegs[j]) {
+            assert.ok(ys[i] <= ys[j], `level ${lv.id} row ${r}: higher degree cloud must not sit lower than lower degree`);
+          }
+        }
+      }
+      for (const d of rowDegs) degCounts[d]++;
+    }
+
+    // Five-color distribution roughly even (within ±20%)
+    const totalClimbClouds = degCounts.reduce((a, b) => a + b, 0);
+    const mean = totalClimbClouds / 5;
+    for (let d = 0; d < 5; d++) {
+      const dev = Math.abs(degCounts[d] - mean) / mean;
+      assert.ok(dev <= 0.2, `level ${lv.id} degree ${d} count ${degCounts[d]} deviates ${(dev * 100).toFixed(1)}% (> 20%) from mean ${mean}`);
+    }
+
+    // Per-cloud no-double-jump reachability for all 4 characters (start -> row 0, every cloud -> next row, last row -> goal)
+    for (const ch of [CHARACTER.white, CHARACTER.pink, CHARACTER.lazy, CHARACTER.egg] as const) {
+      const report = verifyEveryCloudReachable(lv.rows, climbRows, ch);
+      assert.equal(report.ok, true, `level ${lv.id} char ${ch} failed per-cloud reachability: ${JSON.stringify(report.failedClouds)}`);
+      assert.ok(report.checkedTransitions === totalClimbClouds + 1);
+    }
+
+    const audit = auditLevel({ id: lv.id, rows: lv.rows });
+    assert.equal(audit.goalReachable, true);
+    assert.equal(audit.unreachable.length, 0);
   }
 
-  // LEVELS.md spacing rules along mainPathRows: dy <= 68 (<= 96 after spring), |dx| <= 60
-  const mainRows = meta403.mainPathRows!;
-  assert.ok(mainRows.length >= 40);
-  for (let i = 1; i < mainRows.length; i++) {
-    const prev = level403.rows[mainRows[i - 1]];
-    const cur = level403.rows[mainRows[i]];
-    const dy = prev[1] - cur[1];
-    const dx = Math.abs(cur[0] - prev[0]);
-    const maxDy = prev[2] === OBJECT.spring ? 96 : 68;
-    assert.ok(dy > 0 && dy <= maxDy, `step ${i}: dy=${dy} exceeds max ${maxDy}`);
-    assert.ok(dx <= 60, `step ${i}: dx=${dx} exceeds 60`);
+  // Runtime uses generator-written cloudDegrees directly (not row-index hash)
+  const fakeHost: MusicHost = {
+    createWebAudioContext: () => null,
+    createInnerAudioContext: () => ({ src: "", volume: 1, play() {}, stop() {}, onEnded() {}, onError() {} }),
+    readSampleBinary: () => null,
+  };
+  const runtimePlayer = new CloudMusicPlayer(fakeHost, { sampleDir: "subpkg_side4/samples", isMusicEnabled: () => true });
+  const w401 = createWorld(level401.rows);
+  const mod401 = createMusicBoxPlayMod(w401, level401, runtimePlayer, () => true, false);
+  const meta401 = level401.side4 as MusicBoxLevelMeta;
+  for (const row of meta401.climbRows!) {
+    for (const idx of row) {
+      assert.equal(mod401.cloudDegrees.get(idx), meta401.cloudDegrees![idx], `runtime degree at row ${idx} must match generator metadata`);
+    }
   }
-
-  // Three intentional test scenes: wide normal shelf, consecutive vanish chain, consecutive spring chain
-  const wideRows = meta403.sections!.widePlatformRows!;
-  const vanishRows = meta403.sections!.vanishChainRows!;
-  const springRows = meta403.sections!.springChainRows!;
-  assert.ok(wideRows.length >= 3, "must have a wide normal cloud platform");
-  const wideY = level403.rows[wideRows[0]][1];
-  assert.ok(wideRows.every(r => level403.rows[r][2] === OBJECT.platform && level403.rows[r][1] === wideY));
-  assert.ok(vanishRows.length >= 4, "must have consecutive vanishing clouds");
-  assert.ok(vanishRows.every(r => level403.rows[r][2] === OBJECT.vanish));
-  assert.ok(springRows.length >= 4, "must have consecutive springs");
-  assert.ok(springRows.every(r => level403.rows[r][2] === OBJECT.spring));
-
-  // Clearable without double jump for all 4 characters and passes star reachability audit
-  for (const ch of [CHARACTER.white, CHARACTER.pink, CHARACTER.lazy, CHARACTER.egg] as const) {
-    const route = verifyNoDoubleJumpRoute(level403.rows, mainRows, ch);
-    assert.equal(route.cleared, true, `char ${ch} failed 403 no-double-jump route`);
-    assert.equal(route.damageTaken, false);
-    assert.equal(route.fellOut, false);
-  }
-  const audit = auditLevel({ id: 403, rows: level403.rows });
-  assert.equal(audit.goalReachable, true);
-  assert.equal(audit.unreachable.length, 0);
+  runtimePlayer.dispose();
 });
 
 test("M3.5 Chunk 42: Cloud Song 3 stages (401 B · 白云起音 ~80m normal-only, 402 G · 高云逐响 ~150m normal+spring+vanish, 403 M · 漫云成曲 227m) are single-jump reachable, all stars reachable, excluded from Side Hub, and use Muse coloring", () => {

@@ -5,7 +5,7 @@
 // vanish short+click, spring 4-note arpeggio tracking bounce height, same-cloud anti-noise, and muted BGM default.
 import {
   BLINK_TICKS, JUMP, LAND_BASE, MARKER, OBJECT, OBJECT_BOX_PIXELS, ORIGINAL_WIDTH,
-  PLATFORM_OFFSET, TAKEOFF_SPEED_FRAMES, VANISH_TICKS, VIEW,
+  PLATFORM_OFFSET, SPRING_PRESSED_TICKS, TAKEOFF_SPEED_FRAMES, VANISH_TICKS, VIEW,
 } from "../core/constants.ts";
 import type { StageObject, World, WorldMod, WorldSound } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
@@ -99,6 +99,8 @@ export interface MusicBoxLevelMeta {
   readonly startY?: number;
   readonly goalY?: number;
   readonly mainPathRows?: readonly number[];
+  readonly climbRows?: readonly (readonly number[])[];
+  readonly cloudDegrees?: readonly number[];
   readonly sections?: {
     readonly widePlatformRows?: readonly number[];
     readonly vanishChainRows?: readonly number[];
@@ -181,7 +183,18 @@ export function createMusicBoxPlayMod(
   const fallbackBounds = extractLevelVerticalBounds(level.rows);
   const startY = meta.startY ?? fallbackBounds.startY;
   const goalY = meta.goalY ?? fallbackBounds.goalY;
-  const cloudDegrees = assignMuseCloudDegrees(level.rows);
+  // M3.6 Chunk 58: prefer generator-written cloudDegrees in level data; fall back to row hash only for synthetic test levels.
+  const cloudDegrees = new Map<number, number>();
+  if (Array.isArray(meta.cloudDegrees) && meta.cloudDegrees.length === level.rows.length) {
+    for (let i = 0; i < meta.cloudDegrees.length; i++) {
+      const deg = meta.cloudDegrees[i];
+      if (typeof deg === "number" && deg >= 0 && deg <= 4) cloudDegrees.set(i, deg);
+    }
+  } else {
+    for (const [rowIdx, deg] of assignMuseCloudDegrees(level.rows)) {
+      cloudDegrees.set(rowIdx, deg);
+    }
+  }
 
   const objectToRowIndex = new WeakMap<StageObject, number>();
   const syncObjectMap = (w: World) => {
@@ -624,7 +637,16 @@ export function createMusicBoxPlayMod(
         return true;
       }
 
-      if (obj.type !== OBJECT.platform) return false;
+      if (obj.type === OBJECT.spring) {
+        if (settings.pitchMode !== "M") return false;
+        const deg = cloudDegrees.get(rowIndex) ?? 0;
+        const visual = museColorForDegree(deg);
+        const frame = `plat_spring_${obj.pressed > 0 ? SPRING_PRESSED_TICKS - obj.pressed : 0}`;
+        spriteArt.sprite(ctx, frame, x, y, undefined, undefined, visual.rgb);
+        return true;
+      }
+
+      if (obj.type !== OBJECT.platform || obj.param === MARKER.goal) return false;
 
       if (settings.pitchMode === "M") {
         const deg = cloudDegrees.get(rowIndex) ?? 0;
