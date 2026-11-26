@@ -3481,6 +3481,7 @@
         enabled: raw.enabled !== false,
         levelId: typeof raw.levelId === "number" ? raw.levelId : 403,
         ...typeof raw.moodId === "string" ? { moodId: raw.moodId } : {},
+        ...Array.isArray(raw.cards) && raw.cards.length > 0 ? { cards: raw.cards } : {},
         savedAt: typeof raw.savedAt === "number" ? raw.savedAt : 0,
         notes: raw.notes
       };
@@ -11409,14 +11410,35 @@
     }
   });
   platform.onTouchMove(({ changedTouches }) => {
-    if (activeScene() !== "playing") return;
+    var _a6, _b6, _c;
+    const active = activeScene();
+    if (active === "clear" && ((_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.customClear)) {
+      for (const point of changedTouches) {
+        (_c = (_b6 = world.sideMod).touchClearMove) == null ? void 0 : _c.call(_b6, (point.clientX - screen.x) / screen.scale, (point.clientY - screen.y) / screen.scale);
+      }
+      return;
+    }
+    if (active !== "playing") return;
     for (const point of changedTouches) controls.move(point);
   });
   platform.onTouchEnd(({ changedTouches }) => {
+    var _a6, _b6, _c;
+    if (activeScene() === "clear" && ((_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.customClear)) {
+      for (const point of changedTouches) {
+        if ((_c = (_b6 = world.sideMod).touchClearEnd) == null ? void 0 : _c.call(_b6, (point.clientX - screen.x) / screen.scale, (point.clientY - screen.y) / screen.scale)) {
+          audio.play("ui_tap");
+        }
+      }
+      return;
+    }
     const time = Date.now();
     for (const point of changedTouches) controls.end(point, time);
   });
   platform.onTouchCancel(({ changedTouches }) => {
+    var _a6, _b6, _c;
+    if (activeScene() === "clear" && ((_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.customClear)) {
+      (_c = (_b6 = world.sideMod).touchClearEnd) == null ? void 0 : _c.call(_b6, -1, -1);
+    }
     for (const point of changedTouches) controls.cancel(point.identifier);
   });
   if (devKeyboard) {

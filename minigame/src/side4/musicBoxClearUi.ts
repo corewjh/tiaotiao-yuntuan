@@ -1,9 +1,12 @@
-// M3.6 Chunk 61: Standalone pure-creation Cloud Song clear panel (lives exclusively in subpkg_side4).
-// Displays mood + recorded note title, scrolling Muse pitch bars, playback progress, and strictly 4 buttons:
+// M3.6 Chunk 61 + M3.6b Chunk 62: Standalone pure-creation Cloud Song clear panel (lives exclusively in subpkg_side4).
+// Displays mood + recorded note title, scrolling Muse pitch bars, playback progress, interactive phrase cards
+// (tap to audition in card's mood, drag horizontally to reorder), and strictly 4 buttons:
 // 播放成曲, 设为/替换/已设为 BGM (with replace confirm), 再来一次 (re-opens mood picker), 返回.
 // Zero stars, wallet capsule, crowns, score, or timer. All layout constants: TODO(verify).
-import { MUSE_MAX_MIDI_A6, SAMPLE_MIN_MIDI } from "../music/index.ts";
-import type { BuiltMusicBoxSong, ReplayPanelArt, ReplayScheduler } from "../music/index.ts";
+import {
+  MOOD_MUSIC_PROFILE, MUSE_MAX_MIDI_A6, museColorForDegree, SAMPLE_MIN_MIDI,
+} from "../music/index.ts";
+import type { BuiltMusicBoxSong, PhraseCard, ReplayPanelArt, ReplayScheduler } from "../music/index.ts";
 
 export interface ClearRect {
   readonly x: number;
@@ -34,39 +37,65 @@ export interface MusicBoxClearUiSnapshot {
   readonly bgmSaved: boolean;
   readonly confirmingReplace: boolean;
   readonly noticeMs: number;
+  readonly auditioningCardIndex: number | null;
+  readonly draggingCardIndex: number | null;
   readonly cursor: MusicBoxPlaybackCursor;
   readonly box: ClearRect;
 }
 
 export const SET_BGM_NOTICE_MS = 2000; // TODO(verify)
+/** Horizontal drag distance threshold (design px) distinguishing drag-to-reorder from tap-to-audition. TODO(verify) */
+export const PHRASE_CARD_DRAG_THRESHOLD_PX = 14;
 
 /**
- * Centered pure-creation clear panel (M3.6 Chunk 61, 768×1024 design space, 4 buttons in 2×2 grid, zero overlap).
+ * Centered pure-creation clear panel (M3.6 Chunk 61 + M3.6b Chunk 62, 768×1024 design space).
+ * Phrase cards sit cleanly above the 4 buttons (2×2 grid) with zero overlap.
  * Pitch bars map C4 (MIDI 60) -> 25% of available bar height linearly to A6 (MIDI 93) -> 100%.
  * TODO(verify)
  */
 export const MUSIC_BOX_CLEAR_UI = {
-  box: { x: 61, y: 170, w: 646, h: 520 } as ClearRect,
-  titleY: 222,
-  pitchStrip: { x: 82, y: 262, w: 604, h: 120 } as ClearRect,
+  box: { x: 48, y: 112, w: 672, h: 708 } as ClearRect,
+  titleY: 158,
+  pitchStrip: { x: 74, y: 192, w: 620, h: 112 } as ClearRect,
   visibleBarsPerScreen: 9,
-  pitchBarAvailH: 84,
+  pitchBarAvailH: 76,
   pitchBarMinRatio: 0.25, // C4 = 25% of available height, TODO(verify)
-  pitchBarMinH: 21,       // 84 * 0.25
-  pitchBarMaxH: 84,       // A6 = 100% of available height, TODO(verify)
-  playBar: { x: 204, y: 404, w: 360, h: 9 } as ClearRect,
-  progressRowY: 408,
-  playSongBtn: { x: 82, y: 446, w: 286, h: 80 } as ClearRect,
-  setBgmBtn: { x: 400, y: 446, w: 286, h: 80 } as ClearRect,
-  retryBtn: { x: 82, y: 548, w: 286, h: 80 } as ClearRect,
-  backBtn: { x: 400, y: 548, w: 286, h: 80 } as ClearRect,
-  confirmYesBtn: { x: 126, y: 488, w: 236, h: 80 } as ClearRect,
-  confirmNoBtn: { x: 406, y: 488, w: 236, h: 80 } as ClearRect,
+  pitchBarMinH: 19,       // 76 * 0.25
+  pitchBarMaxH: 76,       // A6 = 100% of available height, TODO(verify)
+  playBar: { x: 204, y: 324, w: 360, h: 9 } as ClearRect,
+  progressRowY: 328,
+  cardHintY: 364,
+  cardArea: { x: 74, y: 386, w: 620, h: 184 } as ClearRect,
+  cardGap: 14,
+  cardMaxW: 180,
+  cardH: 168,
+  playSongBtn: { x: 74, y: 604, w: 296, h: 80 } as ClearRect,
+  setBgmBtn: { x: 398, y: 604, w: 296, h: 80 } as ClearRect,
+  retryBtn: { x: 74, y: 706, w: 296, h: 80 } as ClearRect,
+  backBtn: { x: 398, y: 706, w: 296, h: 80 } as ClearRect,
+  confirmYesBtn: { x: 120, y: 452, w: 244, h: 80 } as ClearRect,
+  confirmNoBtn: { x: 404, y: 452, w: 244, h: 80 } as ClearRect,
 } as const;
 
 const REPLAY_INK = "#171c44";
 const INK_MUTED = "#4d5c88";
 const PINK_ACTIVE = "#FF4F9A";
+
+/** Computes the centered bounding rect for phrase card `index` out of `count` cards (zero overlap). TODO(verify) */
+export function phraseCardRect(index: number, count: number): ClearRect {
+  const n = Math.max(1, count);
+  const { cardArea, cardGap, cardMaxW, cardH } = MUSIC_BOX_CLEAR_UI;
+  const cardW = Math.min(cardMaxW, Math.floor((cardArea.w - cardGap * (n - 1)) / n));
+  const totalW = n * cardW + (n - 1) * cardGap;
+  const startX = cardArea.x + Math.floor((cardArea.w - totalW) / 2);
+  const y = cardArea.y + Math.floor((cardArea.h - cardH) / 2);
+  return {
+    x: startX + index * (cardW + cardGap),
+    y,
+    w: cardW,
+    h: cardH,
+  };
+}
 
 /**
  * Computes pitch-bar height in pixels strictly linearly with MIDI pitch:
@@ -83,23 +112,24 @@ export function pitchBarHeightPx(midi: number): number {
 function resolvePassCursorPosition(
   song: BuiltMusicBoxSong,
   pass: 1 | 2,
-  passElapsedSec: number,
+  elapsedSec: number,
 ): MusicBoxPlaybackCursor {
   const items = song.pass1Notes;
   const n = items.length;
   const totalSlots = Math.max(1, song.totalMelodySlots);
-  const clampedSec = Math.max(0, passElapsedSec);
+  const t = Math.max(0, elapsedSec);
   let activeIndex = n - 1;
   for (let i = 0; i < n; i++) {
-    const endSec = (items[i].slotOffset + items[i].durationSlots) * song.eighthSec;
-    if (clampedSec < endSec - 1e-9) {
+    const startSec = pass === 1 ? items[i].timeSec : items[i].pass2TimeSec;
+    const endSec = startSec + items[i].durationSec;
+    if (t < endSec - 1e-9) {
       activeIndex = i;
       break;
     }
   }
   const active = items[activeIndex];
-  const startSec = active.slotOffset * song.eighthSec;
-  const frac = Math.max(0, Math.min(1, (clampedSec - startSec) / Math.max(1e-6, active.durationSec)));
+  const startSec = pass === 1 ? active.timeSec : active.pass2TimeSec;
+  const frac = Math.max(0, Math.min(1, (t - startSec) / Math.max(1e-6, active.durationSec)));
   return {
     pass,
     activeIndex,
@@ -125,19 +155,20 @@ export function resolveMusicBoxPlaybackCursor(
   }
   const t = Math.max(0, elapsedSec);
   if (finished || t >= song.endingTimeSec - 1e-9) {
-    return { pass: 2, activeIndex: -1, playedCount: n, continuousIndex: n - 1, continuousSlot: endSlot, inIntro: false, inGap: false, inEnding: true };
+    const endPass: 1 | 2 = song.passCount >= 2 ? 2 : 1;
+    return { pass: endPass, activeIndex: -1, playedCount: n, continuousIndex: n - 1, continuousSlot: endSlot, inIntro: false, inGap: false, inEnding: true };
   }
   if (song.introDurationSec > 0 && t < song.introDurationSec - 1e-9) {
     return { pass: 1, activeIndex: 0, playedCount: 0, continuousIndex: 0, continuousSlot: 0, inIntro: true, inGap: false, inEnding: false };
   }
   const pass1End = song.introDurationSec + song.pass1DurationSec;
   if (t < pass1End - 1e-9) {
-    return resolvePassCursorPosition(song, 1, t - song.introDurationSec);
+    return resolvePassCursorPosition(song, 1, t);
   }
-  if (t < song.pass2StartSec - 1e-9) {
+  if (song.passCount < 2 || t < song.pass2StartSec - 1e-9) {
     return { pass: 1, activeIndex: -1, playedCount: n, continuousIndex: n - 1, continuousSlot: endSlot, inIntro: false, inGap: true, inEnding: false };
   }
-  return resolvePassCursorPosition(song, 2, t - song.pass2StartSec);
+  return resolvePassCursorPosition(song, 2, t);
 }
 
 function hitRect(x: number, y: number, r: ClearRect): boolean {
@@ -236,6 +267,9 @@ export interface MusicBoxClearUiActions {
   saveAsBgm(): boolean;
   retryStage(): void;
   goBack(): void;
+  auditionCard?(cardIndex: number): void;
+  reorderCard?(fromIndex: number, toIndex: number): void;
+  onCardsReordered?(): void;
 }
 
 export interface MusicBoxClearHeader {
@@ -244,20 +278,32 @@ export interface MusicBoxClearHeader {
   readonly recordedCount: number;
 }
 
+interface CardDragState {
+  cardIndex: number;
+  startX: number;
+  currentX: number;
+  moved: boolean;
+}
+
 /**
- * M3.6 Chunk 61 standalone pure-creation clear panel:
- * Title (moodName + recorded note count), scrolling pitch bars, progress bar, and strictly 4 buttons:
+ * M3.6 Chunk 61 + M3.6b Chunk 62 standalone pure-creation clear panel:
+ * Title (moodName + recorded note count), scrolling pitch bars, progress bar,
+ * interactive phrase cards (tap to audition, horizontal drag to reorder), and strictly 4 buttons:
  * 播放成曲, 设为/替换/已设为 BGM, 再来一次, 返回.
  */
 export class MusicBoxClearUi {
   bgmSaved = false;
   confirmingReplace = false;
   noticeMs = 0;
+  auditioningCardIndex: number | null = null;
+  private drag: CardDragState | null = null;
 
   reset() {
     this.bgmSaved = false;
     this.confirmingReplace = false;
     this.noticeMs = 0;
+    this.auditioningCardIndex = null;
+    this.drag = null;
   }
 
   step(elapsedMs: number) {
@@ -278,9 +324,25 @@ export class MusicBoxClearUi {
       bgmSaved: this.bgmSaved,
       confirmingReplace: this.confirmingReplace,
       noticeMs: this.noticeMs,
+      auditioningCardIndex: this.auditioningCardIndex,
+      draggingCardIndex: this.drag?.moved ? this.drag.cardIndex : null,
       cursor,
       box: MUSIC_BOX_CLEAR_UI.box,
     };
+  }
+
+  private resolveTargetSlot(x: number, count: number): number {
+    let best = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < count; i++) {
+      const r = phraseCardRect(i, count);
+      const dist = Math.abs(x - (r.x + r.w / 2));
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    }
+    return best;
   }
 
   touch(
@@ -289,6 +351,7 @@ export class MusicBoxClearUi {
     song: BuiltMusicBoxSong | null,
     _scheduler: Pick<ReplayScheduler, "playing" | "paused" | "finished">,
     actions: MusicBoxClearUiActions,
+    cards: readonly PhraseCard[] = [],
   ): boolean {
     if (!song) return false;
 
@@ -309,10 +372,13 @@ export class MusicBoxClearUi {
     }
 
     if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.playSongBtn)) {
+      this.drag = null;
+      this.auditioningCardIndex = null;
       actions.playSong();
       return true;
     }
     if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.setBgmBtn)) {
+      this.drag = null;
       if (!this.bgmSaved && song.melodyNoteCount > 0) {
         if (actions.hasCustomBgm()) {
           this.confirmingReplace = true;
@@ -324,11 +390,71 @@ export class MusicBoxClearUi {
       return true;
     }
     if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.retryBtn)) {
+      this.drag = null;
       actions.retryStage();
       return true;
     }
     if (hitRect(x, y, MUSIC_BOX_CLEAR_UI.backBtn)) {
+      this.drag = null;
       actions.goBack();
+      return true;
+    }
+
+    if (cards.length > 0) {
+      for (let i = 0; i < cards.length; i++) {
+        if (hitRect(x, y, phraseCardRect(i, cards.length))) {
+          this.drag = { cardIndex: i, startX: x, currentX: x, moved: false };
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  touchMove(
+    x: number,
+    _y: number,
+    cards: readonly PhraseCard[],
+    actions: MusicBoxClearUiActions,
+  ) {
+    if (!this.drag || cards.length === 0) return;
+    this.drag.currentX = x;
+    if (!this.drag.moved && Math.abs(x - this.drag.startX) >= PHRASE_CARD_DRAG_THRESHOLD_PX) {
+      this.drag.moved = true;
+    }
+    if (!this.drag.moved || cards.length < 2) return;
+    const target = this.resolveTargetSlot(x, cards.length);
+    if (target !== this.drag.cardIndex) {
+      const from = this.drag.cardIndex;
+      actions.reorderCard?.(from, target);
+      if (this.auditioningCardIndex === from) this.auditioningCardIndex = target;
+      else if (this.auditioningCardIndex !== null) this.auditioningCardIndex = null;
+      const newRect = phraseCardRect(target, cards.length);
+      this.drag.cardIndex = target;
+      this.drag.startX = newRect.x + newRect.w / 2;
+      this.bgmSaved = false;
+    }
+  }
+
+  touchEnd(
+    x: number,
+    _y: number,
+    cards: readonly PhraseCard[],
+    actions: MusicBoxClearUiActions,
+  ): boolean {
+    if (!this.drag) return false;
+    const state = this.drag;
+    if (x >= 0 && cards.length > 0) {
+      this.touchMove(x, _y, cards, actions);
+    }
+    this.drag = null;
+    if (state.moved) {
+      actions.onCardsReordered?.();
+      return true;
+    }
+    if (x >= 0 && state.cardIndex >= 0 && state.cardIndex < cards.length) {
+      this.auditioningCardIndex = state.cardIndex;
+      actions.auditionCard?.(state.cardIndex);
       return true;
     }
     return false;
@@ -342,6 +468,7 @@ export class MusicBoxClearUi {
     musicEnabled: boolean,
     hasCustomBgm = false,
     header?: MusicBoxClearHeader,
+    cards: readonly PhraseCard[] = [],
   ) {
     const { box, titleY, playBar, progressRowY } = MUSIC_BOX_CLEAR_UI;
     const snap = this.snapshot(song, scheduler);
@@ -373,7 +500,7 @@ export class MusicBoxClearUi {
     if (this.confirmingReplace) {
       ctx.fillStyle = REPLAY_INK;
       ctx.font = "bold 30px sans-serif";
-      ctx.fillText("替换当前 BGM？", box.x + box.w / 2, box.y + 210);
+      ctx.fillText("替换当前 BGM？", box.x + box.w / 2, box.y + 240);
       drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmYesBtn, "确认替换", true);
       drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.confirmNoBtn, "取消", false);
       ctx.restore();
@@ -383,17 +510,20 @@ export class MusicBoxClearUi {
     // 3. Scrolling Muse pitch-bar strip (C4=25% .. A6=100% linear height)
     this.drawPitchStrip(ctx, song, snap.cursor);
 
-    // 4. Playback progress bar + pass indicator ("第 1/2 遍" / "第 2/2 遍") + "n / N"
+    // 4. Playback progress bar + pass/audition indicator + "n / N"
     const playedCount = snap.cursor.playedCount;
+    const auditioning = this.auditioningCardIndex !== null && cards[this.auditioningCardIndex];
     const passLabel = this.noticeMs > 0
       ? "已设为游戏 BGM"
       : !musicEnabled
         ? "音乐已关"
-        : snap.cursor.pass === 2
-          ? "第 2/2 遍"
-          : snap.cursor.inIntro
-            ? "前奏 · 第 1/2 遍"
-            : "第 1/2 遍";
+        : auditioning
+          ? `试听乐句 #${auditioning.id}`
+          : snap.cursor.pass === 2
+            ? "第 2/2 遍"
+            : snap.cursor.inIntro
+              ? "前奏 · 第 1/2 遍"
+              : "第 1/2 遍";
 
     ctx.fillStyle = this.noticeMs > 0 ? "#239d78" : snap.cursor.pass === 2 ? PINK_ACTIVE : INK_MUTED;
     ctx.font = "bold 18px sans-serif";
@@ -421,13 +551,114 @@ export class MusicBoxClearUi {
       ctx.fill();
     }
 
-    // 5. Strictly 4 buttons: 播放成曲, 设为/替换/已设为 BGM, 再来一次, 返回
+    // 5. Phrase cards row (M3.6b Chunk 62): tap to audition, drag horizontally to reorder
+    this.drawPhraseCards(ctx, cards, snap.cursor, scheduler.playing);
+
+    // 6. Strictly 4 buttons: 播放成曲, 设为/替换/已设为 BGM, 再来一次, 返回
     drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.playSongBtn, "播放成曲", true, true, !musicEnabled || totalCount === 0);
     const bgmLabel = this.bgmSaved ? "已设为 BGM" : hasCustomBgm ? "替换 BGM" : "设为 BGM";
     drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.setBgmBtn, bgmLabel, false, false, this.bgmSaved || totalCount === 0);
     drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.retryBtn, "再来一次", false);
     drawStyledButton(ctx, art, MUSIC_BOX_CLEAR_UI.backBtn, "返回", false);
 
+    ctx.restore();
+  }
+
+  private drawPhraseCards(
+    ctx: CanvasRenderingContext2D,
+    cards: readonly PhraseCard[],
+    cursor: MusicBoxPlaybackCursor,
+    playing: boolean,
+  ) {
+    const { box, cardHintY, cardArea } = MUSIC_BOX_CLEAR_UI;
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (cards.length === 0) {
+      ctx.fillStyle = INK_MUTED;
+      ctx.font = "bold 20px sans-serif";
+      ctx.fillText("未收集乐句卡 · 按整段录音成曲", box.x + box.w / 2, cardArea.y + cardArea.h / 2);
+      ctx.restore();
+      return;
+    }
+
+    ctx.fillStyle = INK_MUTED;
+    ctx.font = "bold 18px sans-serif";
+    ctx.fillText("点卡片试听 · 左右拖动换顺序", box.x + box.w / 2, cardHintY);
+
+    const draggedIdx = this.drag?.moved ? this.drag.cardIndex : -1;
+    const drawSingleCard = (index: number, lifted: boolean) => {
+      const card = cards[index];
+      const profile = MOOD_MUSIC_PROFILE[card.moodId];
+      const baseRect = phraseCardRect(index, cards.length);
+      const dx = lifted && this.drag ? this.drag.currentX - this.drag.startX : 0;
+      const rect: ClearRect = {
+        x: Math.max(cardArea.x - 10, Math.min(cardArea.x + cardArea.w - baseRect.w + 10, baseRect.x + dx)),
+        y: baseRect.y - (lifted ? 8 : 0),
+        w: baseRect.w,
+        h: baseRect.h,
+      };
+      const isAuditioning = this.auditioningCardIndex === index && playing;
+      const isHighlighted = lifted || isAuditioning;
+
+      ctx.save();
+      roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 16);
+      ctx.fillStyle = profile.moodBg;
+      ctx.fill();
+      ctx.strokeStyle = isHighlighted ? PINK_ACTIVE : profile.moodColor;
+      ctx.lineWidth = isHighlighted ? 4 : 2.5;
+      ctx.stroke();
+
+      // Header: card label + mood name
+      ctx.fillStyle = REPLAY_INK;
+      ctx.font = "bold 20px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`乐句 ${card.id}`, rect.x + rect.w / 2, rect.y + 24);
+
+      ctx.fillStyle = profile.moodColor;
+      ctx.font = "bold 16px sans-serif";
+      ctx.fillText(profile.moodName, rect.x + rect.w / 2, rect.y + 47);
+
+      // Mini pitch bar silhouette for the card's notes (up to 8)
+      const innerPad = 12;
+      const barsX = rect.x + innerPad;
+      const barsW = rect.w - innerPad * 2;
+      const barsBottom = rect.y + rect.h - 42;
+      const maxBarH = 54;
+      const noteCount = Math.max(1, card.notes.length);
+      const stepW = barsW / noteCount;
+      const barW = Math.max(5, Math.min(14, stepW - 3));
+      for (let k = 0; k < card.notes.length; k++) {
+        const note = card.notes[k];
+        const norm = Math.max(0.2, Math.min(1, (note.midi - SAMPLE_MIN_MIDI) / Math.max(1, MUSE_MAX_MIDI_A6 - SAMPLE_MIN_MIDI)));
+        const h = Math.round(maxBarH * norm);
+        const bx = barsX + k * stepW + (stepW - barW) / 2;
+        const by = barsBottom - h;
+        const noteActive = isAuditioning && cursor.activeIndex === k;
+        roundRectPath(ctx, bx, by, barW, h, 3);
+        ctx.fillStyle = noteActive ? PINK_ACTIVE : museColorForDegree(note.degree).hex;
+        ctx.fill();
+      }
+
+      // Footer: note count + audition indicator
+      ctx.fillStyle = isAuditioning ? PINK_ACTIVE : INK_MUTED;
+      ctx.font = "bold 15px sans-serif";
+      ctx.fillText(
+        isAuditioning ? "试听中" : `${card.notes.length} 音 · 试听`,
+        rect.x + rect.w / 2,
+        rect.y + rect.h - 18,
+      );
+      ctx.restore();
+    };
+
+    for (let i = 0; i < cards.length; i++) {
+      if (i === draggedIdx) continue;
+      drawSingleCard(i, false);
+    }
+    if (draggedIdx >= 0 && draggedIdx < cards.length) {
+      drawSingleCard(draggedIdx, true);
+    }
     ctx.restore();
   }
 

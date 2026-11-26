@@ -4,8 +4,8 @@ import { colorForSongNote } from "./harmony.ts";
 import type { NoteVisualColor, SolfegeName } from "./harmony.ts";
 import {
   CHORD_VOICINGS, degreeForMidiInProfile, F_BASS_ALL_PENTATONIC, getLevelMusicProfile,
-  getMoodMusicProfile, isCloudSongMoodId, isInProfileScale, moodIdForLegacyLevel,
-  profileSolfegeForMidi,
+  getMoodMusicProfile, isCloudSongMoodId, isInProfileScale, MOOD_MUSIC_PROFILE,
+  moodIdForLegacyLevel, profileSolfegeForMidi,
 } from "./profiles.ts";
 import type { CloudSongMoodId, LevelMusicProfile, SongChordName } from "./profiles.ts";
 import type { BuiltReplay } from "./replay.ts";
@@ -476,6 +476,10 @@ export interface MusicBoxRecordedNote {
   readonly onBeat?: boolean;
   /** Optional pre-quantized duration in eighth-note slots (1..4; used by customBgm v2 deserialization). TODO(verify) */
   readonly durationSlots?: MusicBoxDurationSlots;
+  /** M3.6b Chunk 62: pentatonic degree (0..4), height octave layer (0..2), and mood active when recorded. */
+  readonly degree?: number;
+  readonly octaveLayer?: 0 | 1 | 2;
+  readonly moodId?: CloudSongMoodId;
 }
 
 export type MusicBoxDurationSlots = 1 | 2 | 3 | 4;
@@ -594,6 +598,47 @@ export interface MusicBoxSongBarItem {
   readonly durationSec: number;
   readonly timeSec: number;
   readonly pass2TimeSec: number;
+  /** M3.6b Chunk 62: optional owning phrase card index & mood. */
+  readonly cardIndex?: number;
+  readonly moodId?: CloudSongMoodId;
+}
+
+/** M3.6b Chunk 62: Maximum notes captured into a single phrase card. TODO(verify) */
+export const PHRASE_CARD_MAX_NOTES = 8;
+/** M3.6b Chunk 62 (Hark 补): Phrase-cloud capture chime using existing tonic sample. TODO(verify) */
+export const PHRASE_CAPTURE_CHIME_DB = -2;
+export const PHRASE_CAPTURE_CHIME_DURATION_SEC = 0.28;
+export const PHRASE_CAPTURE_CHIME_FADE_SEC = 0.12;
+/** M3.6b Chunk 62: Short release tail for single-card audition playback. TODO(verify) */
+export const PHRASE_PREVIEW_TAIL_SEC = 0.35;
+
+export interface PhraseCardNote {
+  readonly midi: number;
+  readonly degree: number;
+  readonly octaveLayer: 0 | 1 | 2;
+  readonly moodId: CloudSongMoodId;
+  readonly cloudKind: MusicBoxCloudKind;
+  readonly short: boolean;
+  readonly onBeat: boolean;
+  readonly noteName: string;
+  readonly octave: number;
+}
+
+export interface PhraseCard {
+  readonly id: number;
+  readonly moodId: CloudSongMoodId;
+  readonly notes: readonly PhraseCardNote[];
+}
+
+export interface PhraseCardTiming {
+  readonly cardIndex: number;
+  readonly cardId: number;
+  readonly moodId: CloudSongMoodId;
+  readonly pass1StartSec: number;
+  readonly pass1EndSec: number;
+  readonly pass2StartSec: number;
+  readonly pass2EndSec: number;
+  readonly transitionPadSec?: number;
 }
 
 export interface BuildMusicBoxSongOptions {
@@ -624,6 +669,9 @@ export interface BuiltMusicBoxSong extends BuiltReplay {
   readonly truncated: boolean;
   readonly sourceNoteCount: number;
   readonly melodyNoteCount: number;
+  /** M3.6b Chunk 62/63: per-card playback timings & mood transition pad count when built from phrase cards. */
+  readonly cardTimings?: readonly PhraseCardTiming[];
+  readonly transitionPadCount?: number;
 }
 
 export function buildMusicBoxSong(
@@ -875,11 +923,18 @@ export const CUSTOM_BGM_MAX_BYTES = 2048;
 export type CustomBgmTupleV2 = readonly [number, 0 | 1 | 2, 0 | 1, MusicBoxDurationSlots];
 export type CustomBgmTuple = readonly [number, 0 | 1 | 2, 0 | 1] | CustomBgmTupleV2;
 
+export interface SerializedCustomBgmCard {
+  readonly moodId: CloudSongMoodId;
+  readonly count: number;
+}
+
 export interface SerializedCustomBgm {
   readonly levelId: number;
   readonly moodId: CloudSongMoodId;
   readonly savedAt: number;
   readonly notes: readonly CustomBgmTupleV2[];
+  /** M3.6b Chunk 62: optional phrase-card boundaries & per-card moods in current card order. */
+  readonly cards?: readonly SerializedCustomBgmCard[];
 }
 
 function encodeCloudKind(kind: MusicBoxCloudKind): 0 | 1 | 2 {
@@ -888,6 +943,631 @@ function encodeCloudKind(kind: MusicBoxCloudKind): 0 | 1 | 2 {
 
 function decodeCloudKind(code: number): MusicBoxCloudKind {
   return code === 1 ? "vanish" : code === 2 ? "spring" : "normal";
+}
+
+function inferOctaveLayerForMidi(midi: number, profile: LevelMusicProfile): 0 | 1 | 2 {
+  for (let seg = 0; seg < 3; seg++) {
+    if (profile.layerMidis[seg].includes(midi)) return seg as 0 | 1 | 2;
+  }
+  return midi < 72 ? 0 : midi < 84 ? 1 : 2;
+}
+
+/**
+ * M3.6b Chunk 62: Captures up to the last 8 notes recorded since `fromIndex` into a PhraseCard.
+ * Returns null if zero new notes were recorded since the previous capture.
+ */
+export function capturePhraseCard(
+  recorded: readonly MusicBoxRecordedNote[],
+  fromIndex: number,
+  cardId: number,
+  activeMoodId: CloudSongMoodId,
+): PhraseCard | null {
+  const start = Math.max(0, fromIndex);
+  if (start >= recorded.length) return null;
+  const fresh = recorded.slice(start);
+  const picked = fresh.length > PHRASE_CARD_MAX_NOTES
+    ? fresh.slice(fresh.length - PHRASE_CARD_MAX_NOTES)
+    : fresh;
+  const notes: PhraseCardNote[] = picked.map(rec => {
+    const noteMood = rec.moodId ?? activeMoodId;
+    const noteProfile = MOOD_MUSIC_PROFILE[noteMood];
+    const degree = rec.degree !== undefined ? ((rec.degree % 5) + 5) % 5 : degreeForMidiInProfile(rec.midi, noteProfile);
+    const octaveLayer = rec.octaveLayer ?? inferOctaveLayerForMidi(rec.midi, noteProfile);
+    return {
+      midi: rec.midi,
+      degree,
+      octaveLayer,
+      moodId: noteMood,
+      cloudKind: rec.cloudKind,
+      short: rec.short,
+      onBeat: Boolean(rec.onBeat),
+      noteName: rec.noteName,
+      octave: rec.octave,
+    };
+  });
+  return { id: cardId, moodId: activeMoodId, notes };
+}
+
+/** Pure immutable helper for reordering phrase cards via horizontal drag. */
+export function reorderPhraseCards(
+  cards: readonly PhraseCard[],
+  fromIndex: number,
+  toIndex: number,
+): PhraseCard[] {
+  if (
+    fromIndex === toIndex
+    || fromIndex < 0 || fromIndex >= cards.length
+    || toIndex < 0 || toIndex >= cards.length
+  ) {
+    return [...cards];
+  }
+  const next = [...cards];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
+function resolveCardNoteMidi(note: PhraseCardNote, cardProfile: LevelMusicProfile, octaveCap: MusicBoxOctaveCap): number {
+  if (note.moodId === cardProfile.moodId) return note.midi;
+  let midi = cardProfile.layerMidis[note.octaveLayer][((note.degree % 5) + 5) % 5];
+  const maxMidi = maxMidiForCap(octaveCap);
+  while (midi > maxMidi) midi -= 12;
+  while (midi < SAMPLE_MIN_MIDI) midi += 12;
+  return midi;
+}
+
+/**
+ * M3.6b Chunk 62: Builds a 1-pass audition playback for a single phrase card (up to 8 uniform eighth notes
+ * in the card's mood tempo, key, and tonic chord accompaniment). TODO(verify)
+ */
+export function buildPhraseCardPreviewSong(
+  card: PhraseCard,
+  options: { readonly ivBassMode?: MusicBoxIvBassMode; readonly octaveCap?: MusicBoxOctaveCap } = {},
+): BuiltMusicBoxSong {
+  const profile = MOOD_MUSIC_PROFILE[card.moodId];
+  const ivBassMode: MusicBoxIvBassMode = options.ivBassMode ?? "F";
+  const octaveCap: MusicBoxOctaveCap = options.octaveCap ?? "A6";
+  const eighthSec = profile.eighthSec;
+  const chordName: SongChordName = profile.chords[0];
+  const voicing = CHORD_VOICINGS[chordName];
+  const bassRoot = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : voicing.bassRoot;
+  const bassFifth = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : voicing.bassFifth;
+
+  const notes: ReplayNote[] = [];
+  const bassEvents: ReplayBassEvent[] = [];
+  const padEvents: ReplayPadEvent[] = [];
+  const pass1Notes: MusicBoxSongBarItem[] = [];
+
+  const n = card.notes.length;
+  const pass1DurationSec = n * eighthSec;
+  if (n > 0) {
+    bassEvents.push({
+      timeSec: 0,
+      midi: bassRoot,
+      db: ACCOMP_ROOT_DB,
+      role: "root",
+      chord: chordName,
+      pass: 1,
+    });
+    if (n > 4) {
+      bassEvents.push({
+        timeSec: 4 * eighthSec,
+        midi: bassFifth,
+        db: ACCOMP_ARP_DB,
+        role: "fifth",
+        chord: chordName,
+        pass: 1,
+      });
+    }
+    padEvents.push({
+      timeSec: 0,
+      durationSec: pass1DurationSec,
+      midis: voicing.padMidis,
+      db: MUSIC_BOX_SONG_PAD_DB,
+      chord: chordName,
+      pass: 1,
+    });
+  }
+
+  for (let i = 0; i < n; i++) {
+    const item = card.notes[i];
+    const midi = resolveCardNoteMidi(item, profile, octaveCap);
+    const desc = describeMusicBoxPitch(midi);
+    const timeSec = i * eighthSec;
+    const isDownbeat = i === 0;
+    const db = isDownbeat ? ACCENT_DB : (item.short ? MUSIC_BOX_SONG_VANISH_DB : 0);
+    const color = museColorForMidi(midi, profile).hex;
+    const harmony = isDownbeat
+      ? { midi: resolveProfileHarmony(midi, profile, chordName, octaveCap), db: MUSIC_BOX_THIRD_DB }
+      : null;
+
+    notes.push({
+      timeSec,
+      durationSec: eighthSec,
+      midi,
+      db,
+      reverb: true,
+      label: profileSolfegeForMidi(midi, profile),
+      color,
+      hit: true,
+      short: item.short,
+      shortDurationSec: item.short ? MUSIC_BOX_SONG_VANISH_DURATION_SEC : undefined,
+      fadeOutSec: item.short ? MUSIC_BOX_SONG_VANISH_FADE_SEC : undefined,
+      harmony,
+      pass: 1,
+      sourceIndex: i,
+    });
+
+    pass1Notes.push({
+      index: i,
+      midi,
+      noteName: desc.noteName,
+      octave: desc.octave,
+      color,
+      cloudKind: item.cloudKind,
+      short: item.short,
+      onBeat: item.onBeat,
+      heightUnits: 0,
+      slotOffset: i,
+      durationSlots: 1,
+      durationSec: eighthSec,
+      timeSec,
+      pass2TimeSec: timeSec,
+      cardIndex: 0,
+      moodId: card.moodId,
+    });
+  }
+
+  const totalSec = n > 0 ? pass1DurationSec + PHRASE_PREVIEW_TAIL_SEC : 0;
+  return {
+    notes,
+    bassEvents,
+    padEvents,
+    pass1Notes,
+    passCount: n > 0 ? 1 : 0,
+    introDurationSec: 0,
+    introNoteCount: 0,
+    totalMelodySlots: n,
+    pass1DurationSec,
+    passGapSec: 0,
+    pass2StartSec: totalSec,
+    ivBassMode,
+    masterDb: MUSIC_BOX_SONG_MASTER_DB,
+    totalSec,
+    fadeInSec: 0,
+    title: "乐句试听",
+    subtitle: `${profile.moodName} · ${n} 音`,
+    replayLabel: "试听",
+    bpm: profile.bpm,
+    eighthSec,
+    barChords: n > 0 ? [chordName] : [],
+    endingChord: profile.endingChord,
+    endingTimeSec: totalSec,
+    truncated: false,
+    sourceNoteCount: n,
+    melodyNoteCount: n,
+  };
+}
+
+/**
+ * M3.6b Chunk 62 & 63: Builds the full 2-pass end-of-run composition from ordered PhraseCards:
+ * - Bar-1 intro uses the FIRST card's mood (Pass 1 only).
+ * - Each card plays in its own mood (key, BPM, chord cycle, bass, open-fifth pads, harmony).
+ * - Between any two adjacent cards with DIFFERENT moods (Chunk 63, Hark 补, TODO(verify)), inserts
+ *   a 1-beat sustained tonic chord pad in the new mood with no gradual tempo ramp.
+ * - Ending tonic arpeggio uses the LAST card's mood.
+ */
+export function buildSongFromPhraseCards(
+  cards: readonly PhraseCard[],
+  options: BuildMusicBoxSongOptions = {},
+): BuiltMusicBoxSong {
+  const nonEmpty = cards.filter(c => c.notes.length > 0);
+  if (nonEmpty.length === 0) {
+    return buildMusicBoxSong([], options);
+  }
+  const ivBassMode: MusicBoxIvBassMode = options.ivBassMode ?? "F";
+  const octaveCap: MusicBoxOctaveCap = options.octaveCap ?? "A6";
+  const firstProfile = MOOD_MUSIC_PROFILE[nonEmpty[0].moodId];
+  const lastProfile = MOOD_MUSIC_PROFILE[nonEmpty[nonEmpty.length - 1].moodId];
+
+  const introDurationSec = MUSIC_BOX_SONG_SLOTS_PER_BAR * firstProfile.eighthSec;
+  const introNoteCount = firstProfile.introMotif.length;
+  const passGapSec = MUSIC_BOX_SONG_PASS_GAP_SLOTS * lastProfile.eighthSec;
+
+  const notes: ReplayNote[] = [];
+  const bassEvents: ReplayBassEvent[] = [];
+  const padEvents: ReplayPadEvent[] = [];
+  const barChords: SongChordName[] = [];
+  const pass1Items: {
+    index: number;
+    midi: number;
+    noteName: string;
+    octave: number;
+    color: string;
+    cloudKind: MusicBoxCloudKind;
+    short: boolean;
+    onBeat: boolean;
+    slotOffset: number;
+    durationSec: number;
+    timeSec: number;
+    pass2TimeSec: number;
+    cardIndex: number;
+    moodId: CloudSongMoodId;
+  }[] = [];
+  const cardTimingDraft: {
+    cardIndex: number;
+    cardId: number;
+    moodId: CloudSongMoodId;
+    pass1StartSec: number;
+    pass1EndSec: number;
+    pass2StartSec: number;
+    pass2EndSec: number;
+    transitionPadSec?: number;
+  }[] = nonEmpty.map((c, idx) => ({
+    cardIndex: idx,
+    cardId: c.id,
+    moodId: c.moodId,
+    pass1StartSec: 0,
+    pass1EndSec: 0,
+    pass2StartSec: 0,
+    pass2EndSec: 0,
+  }));
+
+  // 1. Bar-1 intro in the first card's mood (Pass 1 only)
+  const introChord: SongChordName = firstProfile.chords[0];
+  const introVoicing = CHORD_VOICINGS[introChord];
+  const introBassRoot = introChord === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : introVoicing.bassRoot;
+  const introBassFifth = introChord === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : introVoicing.bassFifth;
+  bassEvents.push(
+    { timeSec: 0, midi: introBassRoot, db: ACCOMP_ROOT_DB, role: "root", chord: introChord, pass: 1 },
+    { timeSec: 4 * firstProfile.eighthSec, midi: introBassFifth, db: ACCOMP_ARP_DB, role: "fifth", chord: introChord, pass: 1 },
+  );
+  padEvents.push({
+    timeSec: 0,
+    durationSec: introDurationSec,
+    midis: introVoicing.padMidis,
+    db: MUSIC_BOX_SONG_PAD_DB,
+    chord: introChord,
+    pass: 1,
+  });
+  const introQuarterSec = 2 * firstProfile.eighthSec;
+  for (let k = 0; k < firstProfile.introMotif.length; k++) {
+    const introMidi = firstProfile.introMotif[k];
+    notes.push({
+      timeSec: k * introQuarterSec,
+      durationSec: introQuarterSec,
+      midi: introMidi,
+      db: k === 0 ? ACCENT_DB : 0,
+      reverb: true,
+      label: profileSolfegeForMidi(introMidi, firstProfile),
+      color: museColorForMidi(introMidi, firstProfile).hex,
+      hit: true,
+      harmony: null,
+      pass: 1,
+    });
+  }
+
+  let cursorSec = introDurationSec;
+  let pass1DurationSec = 0;
+  let pass2StartSec = 0;
+  let transitionPadCount = 0;
+
+  for (let pass = 1; pass <= 2; pass++) {
+    const passNum = pass as 1 | 2;
+    const passStart = cursorSec;
+    if (pass === 2) pass2StartSec = cursorSec;
+    let noteCursor = 0;
+    let moodBarIndex = 0;
+    let prevMoodId: CloudSongMoodId | null = null;
+
+    for (let c = 0; c < nonEmpty.length; c++) {
+      const card = nonEmpty[c];
+      const cardProfile = MOOD_MUSIC_PROFILE[card.moodId];
+      const eighthSec = cardProfile.eighthSec;
+
+      if (prevMoodId !== null && prevMoodId !== card.moodId) {
+        // M3.6b Chunk 63 (Hark 补, TODO(verify)): 1-beat tonic chord pad transition in new mood, no tempo ramp.
+        const transChord = cardProfile.chords[0];
+        const transVoicing = CHORD_VOICINGS[transChord];
+        const transDur = cardProfile.beatSec;
+        padEvents.push({
+          timeSec: cursorSec,
+          durationSec: transDur,
+          midis: transVoicing.padMidis,
+          db: MUSIC_BOX_SONG_PAD_DB,
+          chord: transChord,
+          pass: passNum,
+        });
+        if (pass === 1) {
+          cardTimingDraft[c].transitionPadSec = cursorSec;
+          transitionPadCount++;
+        }
+        cursorSec += transDur;
+        moodBarIndex = 0;
+      } else if (prevMoodId === null) {
+        moodBarIndex = 0;
+      }
+      prevMoodId = card.moodId;
+
+      const cardStartSec = cursorSec;
+      const cardBars = Math.ceil(card.notes.length / MUSIC_BOX_SONG_SLOTS_PER_BAR);
+      const cardDurSec = card.notes.length * eighthSec;
+
+      for (let b = 0; b < cardBars; b++) {
+        const barStartIdx = b * MUSIC_BOX_SONG_SLOTS_PER_BAR;
+        const barTimeSec = cardStartSec + barStartIdx * eighthSec;
+        const chordName: SongChordName = cardProfile.chords[(moodBarIndex + b) % cardProfile.chords.length];
+        const voicing = CHORD_VOICINGS[chordName];
+        const bassRoot = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.root : voicing.bassRoot;
+        const bassFifth = chordName === "F" && ivBassMode === "A" ? F_BASS_ALL_PENTATONIC.fifth : voicing.bassFifth;
+        if (pass === 1) barChords.push(chordName);
+        bassEvents.push({
+          timeSec: barTimeSec,
+          midi: bassRoot,
+          db: ACCOMP_ROOT_DB,
+          role: "root",
+          chord: chordName,
+          pass: passNum,
+        });
+        const remainingInCard = Math.max(eighthSec, cardStartSec + cardDurSec - barTimeSec);
+        padEvents.push({
+          timeSec: barTimeSec,
+          durationSec: Math.min(MUSIC_BOX_SONG_SLOTS_PER_BAR * eighthSec, remainingInCard),
+          midis: voicing.padMidis,
+          db: MUSIC_BOX_SONG_PAD_DB,
+          chord: chordName,
+          pass: passNum,
+        });
+        if (barStartIdx + 4 < card.notes.length) {
+          bassEvents.push({
+            timeSec: cardStartSec + (barStartIdx + 4) * eighthSec,
+            midi: bassFifth,
+            db: ACCOMP_ARP_DB,
+            role: "fifth",
+            chord: chordName,
+            pass: passNum,
+          });
+        }
+      }
+
+      for (let j = 0; j < card.notes.length; j++) {
+        const item = card.notes[j];
+        const midi = resolveCardNoteMidi(item, cardProfile, octaveCap);
+        const desc = describeMusicBoxPitch(midi);
+        const localBar = Math.floor(j / MUSIC_BOX_SONG_SLOTS_PER_BAR);
+        const slotInBar = j % MUSIC_BOX_SONG_SLOTS_PER_BAR;
+        const chordName: SongChordName = cardProfile.chords[(moodBarIndex + localBar) % cardProfile.chords.length];
+        const timeSec = cardStartSec + j * eighthSec;
+        const color = museColorForMidi(midi, cardProfile).hex;
+        const isDownbeat = slotInBar === 0;
+        const db = isDownbeat ? ACCENT_DB : (item.short ? MUSIC_BOX_SONG_VANISH_DB : 0);
+        const addThird = isDownbeat || pass === 2;
+        const thirdDb = (item.short && !isDownbeat ? MUSIC_BOX_SONG_VANISH_DB : 0) + MUSIC_BOX_THIRD_DB;
+        const harmony = addThird
+          ? { midi: resolveProfileHarmony(midi, cardProfile, chordName, octaveCap), db: thirdDb }
+          : null;
+
+        notes.push({
+          timeSec,
+          durationSec: eighthSec,
+          midi,
+          db,
+          reverb: true,
+          label: profileSolfegeForMidi(midi, cardProfile),
+          color,
+          hit: true,
+          short: item.short,
+          shortDurationSec: item.short ? MUSIC_BOX_SONG_VANISH_DURATION_SEC : undefined,
+          fadeOutSec: item.short ? MUSIC_BOX_SONG_VANISH_FADE_SEC : undefined,
+          harmony,
+          pass: passNum,
+          sourceIndex: noteCursor,
+        });
+
+        if (pass === 1) {
+          pass1Items.push({
+            index: noteCursor,
+            midi,
+            noteName: desc.noteName,
+            octave: desc.octave,
+            color,
+            cloudKind: item.cloudKind,
+            short: item.short,
+            onBeat: item.onBeat,
+            slotOffset: noteCursor,
+            durationSec: eighthSec,
+            timeSec,
+            pass2TimeSec: timeSec,
+            cardIndex: c,
+            moodId: card.moodId,
+          });
+        } else {
+          pass1Items[noteCursor].pass2TimeSec = timeSec;
+        }
+        noteCursor++;
+      }
+
+      moodBarIndex += cardBars;
+      cursorSec = cardStartSec + cardDurSec;
+      if (pass === 1) {
+        cardTimingDraft[c].pass1StartSec = cardStartSec;
+        cardTimingDraft[c].pass1EndSec = cursorSec;
+      } else {
+        cardTimingDraft[c].pass2StartSec = cardStartSec;
+        cardTimingDraft[c].pass2EndSec = cursorSec;
+      }
+    }
+
+    if (pass === 1) {
+      pass1DurationSec = cursorSec - passStart;
+      cursorSec += passGapSec;
+    }
+  }
+
+  // 3. Ending tonic arpeggio in the LAST card's mood
+  const endingTimeSec = cursorSec;
+  for (let k = 0; k < lastProfile.endingChord.length; k++) {
+    const endMidi = lastProfile.endingChord[k];
+    const isTop = k === lastProfile.endingChord.length - 1;
+    notes.push({
+      timeSec: endingTimeSec + k * MUSIC_BOX_ENDING_ARP_STAGGER_SEC,
+      durationSec: MUSIC_BOX_ENDING_TAIL_SLOTS * lastProfile.eighthSec,
+      midi: endMidi,
+      db: isTop ? 0 : -3,
+      reverb: true,
+      label: profileSolfegeForMidi(endMidi, lastProfile),
+      color: museColorForMidi(endMidi, lastProfile).hex,
+      hit: true,
+      short: true,
+      shortDurationSec: MUSIC_BOX_ENDING_FADE_DURATION_SEC,
+      fadeOutSec: MUSIC_BOX_ENDING_FADE_TAIL_SEC,
+      sendToDelay: true,
+    });
+  }
+
+  const totalSec = endingTimeSec + MUSIC_BOX_ENDING_TAIL_SLOTS * lastProfile.eighthSec;
+  const pass1Notes: MusicBoxSongBarItem[] = pass1Items.map(item => ({
+    index: item.index,
+    midi: item.midi,
+    noteName: item.noteName,
+    octave: item.octave,
+    color: item.color,
+    cloudKind: item.cloudKind,
+    short: item.short,
+    onBeat: item.onBeat,
+    heightUnits: 0,
+    slotOffset: item.slotOffset,
+    durationSlots: 1,
+    durationSec: item.durationSec,
+    timeSec: item.timeSec,
+    pass2TimeSec: item.pass2TimeSec,
+    cardIndex: item.cardIndex,
+    moodId: item.moodId,
+  }));
+
+  return {
+    notes,
+    bassEvents,
+    padEvents,
+    pass1Notes,
+    passCount: 2,
+    introDurationSec,
+    introNoteCount,
+    totalMelodySlots: pass1Notes.length,
+    pass1DurationSec,
+    passGapSec,
+    pass2StartSec,
+    ivBassMode,
+    masterDb: MUSIC_BOX_SONG_MASTER_DB,
+    totalSec,
+    fadeInSec: 0,
+    title: "音乐盒成曲",
+    subtitle: `${nonEmpty.length} 张乐句卡 · ${pass1Notes.length} 音`,
+    replayLabel: "重播这首",
+    bpm: firstProfile.bpm,
+    eighthSec: firstProfile.eighthSec,
+    barChords,
+    endingChord: lastProfile.endingChord,
+    endingTimeSec,
+    truncated: false,
+    sourceNoteCount: pass1Notes.length,
+    melodyNoteCount: pass1Notes.length,
+    cardTimings: cardTimingDraft,
+    transitionPadCount,
+  };
+}
+
+/**
+ * M3.6b Chunk 62: Serializes ordered phrase cards into a compact customBgm payload (<= 2 KB)
+ * storing flattened note tuples in card order alongside per-card mood & count metadata.
+ * Fully compatible with CustomBgmRecord and legacy single-mood saves. TODO(verify)
+ */
+export function serializeCustomBgmFromCards(
+  cards: readonly PhraseCard[],
+  levelId: number,
+  savedAt = Date.now(),
+  maxBytes = CUSTOM_BGM_MAX_BYTES,
+): SerializedCustomBgm {
+  const nonEmpty = cards.filter(c => c.notes.length > 0);
+  if (nonEmpty.length === 0) {
+    return { levelId, moodId: moodIdForLegacyLevel(levelId), savedAt, notes: [] };
+  }
+  const moodId = nonEmpty[0].moodId;
+  const tuples: CustomBgmTupleV2[] = [];
+  const cardMetas: { moodId: CloudSongMoodId; count: number }[] = [];
+  for (const card of nonEmpty) {
+    const startLen = tuples.length;
+    for (const note of card.notes) {
+      if (tuples.length >= MUSIC_BOX_SONG_MAX_NOTES) break;
+      tuples.push([
+        Math.round(note.midi),
+        encodeCloudKind(note.cloudKind),
+        note.onBeat ? 1 : 0,
+        1,
+      ]);
+    }
+    const added = tuples.length - startLen;
+    if (added > 0) cardMetas.push({ moodId: card.moodId, count: added });
+  }
+  while (
+    tuples.length > 1
+    && JSON.stringify({ enabled: true, levelId, moodId, savedAt, notes: tuples, cards: cardMetas }).length > maxBytes
+  ) {
+    tuples.pop();
+    const lastMeta = cardMetas[cardMetas.length - 1];
+    if (lastMeta) {
+      lastMeta.count--;
+      if (lastMeta.count <= 0) cardMetas.pop();
+    }
+  }
+  return { levelId, moodId, savedAt, notes: tuples, cards: cardMetas };
+}
+
+/**
+ * M3.6b Chunk 62 & 63: Reconstructs ordered PhraseCard[] from a saved customBgm record when `cards` metadata
+ * is present. Returns null for legacy saves without `cards` so callers fall back seamlessly to deserializeCustomBgmNotes.
+ */
+export function deserializeCustomBgmCards(record: {
+  readonly levelId?: number;
+  readonly moodId?: unknown;
+  readonly notes: readonly CustomBgmTuple[];
+  readonly cards?: readonly { readonly moodId: string; readonly count: number }[];
+}): PhraseCard[] | null {
+  if (!Array.isArray(record.cards) || record.cards.length === 0) return null;
+  const fallbackMood = getMoodMusicProfile(record.moodId, record.levelId).moodId;
+  const out: PhraseCard[] = [];
+  let cursor = 0;
+  for (let c = 0; c < record.cards.length; c++) {
+    const meta = record.cards[c];
+    if (!meta || typeof meta.count !== "number" || meta.count <= 0) continue;
+    const cardMood: CloudSongMoodId = isCloudSongMoodId(meta.moodId) ? meta.moodId : fallbackMood;
+    const cardProfile = MOOD_MUSIC_PROFILE[cardMood];
+    const cardNotes: PhraseCardNote[] = [];
+    const end = Math.min(record.notes.length, cursor + Math.floor(meta.count));
+    for (; cursor < end; cursor++) {
+      const entry = record.notes[cursor];
+      if (!Array.isArray(entry) || typeof entry[0] !== "number" || !Number.isFinite(entry[0])) continue;
+      const midi = Math.round(entry[0]);
+      const cloudKind = decodeCloudKind(entry[1]);
+      const onBeat = entry[2] === 1;
+      const desc = describeMusicBoxPitch(midi);
+      cardNotes.push({
+        midi,
+        degree: degreeForMidiInProfile(midi, cardProfile),
+        octaveLayer: inferOctaveLayerForMidi(midi, cardProfile),
+        moodId: cardMood,
+        cloudKind,
+        short: cloudKind === "vanish",
+        onBeat,
+        noteName: desc.noteName,
+        octave: desc.octave,
+      });
+    }
+    if (cardNotes.length > 0) {
+      out.push({ id: out.length + 1, moodId: cardMood, notes: cardNotes });
+    }
+  }
+  return out.length > 0 ? out : null;
 }
 
 /**

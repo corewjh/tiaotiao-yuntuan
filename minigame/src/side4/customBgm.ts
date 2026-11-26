@@ -5,9 +5,9 @@
 // All numeric constants are design proposals: TODO(verify).
 import type { CustomBgmRecord } from "../platform/audio.ts";
 import {
-  buildMusicBoxSong, deserializeCustomBgmNotes, getMoodMusicProfile, MUSIC_BOX_DELAY_FEEDBACK,
-  MUSIC_BOX_DELAY_SEC, MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_EIGHTH_SEC, MUSIC_BOX_SONG_SLOTS_PER_BAR,
-  ReplayScheduler,
+  buildMusicBoxSong, buildSongFromPhraseCards, deserializeCustomBgmCards, deserializeCustomBgmNotes,
+  getMoodMusicProfile, MOOD_MUSIC_PROFILE, MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_SEC,
+  MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_EIGHTH_SEC, MUSIC_BOX_SONG_SLOTS_PER_BAR, ReplayScheduler,
 } from "../music/index.ts";
 import type { BuiltMusicBoxSong, CloudMusicPlayer } from "../music/index.ts";
 
@@ -53,7 +53,10 @@ function makeRecordKey(record: CustomBgmRecord | null): string | null {
   if (!record || !Array.isArray(record.notes) || record.notes.length === 0) return null;
   const first = record.notes[0];
   const last = record.notes[record.notes.length - 1];
-  return `${record.savedAt}:${record.levelId}:${record.moodId ?? ""}:${record.notes.length}:${first?.[0] ?? 0}:${first?.[3] ?? 1}:${last?.[0] ?? 0}:${last?.[3] ?? 1}`;
+  const cardsSig = Array.isArray(record.cards)
+    ? record.cards.map(c => `${c.moodId}:${c.count}`).join(",")
+    : "";
+  return `${record.savedAt}:${record.levelId}:${record.moodId ?? ""}:${cardsSig}:${record.notes.length}:${first?.[0] ?? 0}:${first?.[3] ?? 1}:${last?.[0] ?? 0}:${last?.[3] ?? 1}`;
 }
 
 export class CustomBgmController {
@@ -107,7 +110,20 @@ export class CustomBgmController {
     this.waitingPreload = false;
     this.fallbackRecorded = false;
     this.loopCount = 0;
-    // M3.6 Chunk 59: reconstruct saved melody by moodId (with legacy levelId fallback 401->morning, 402->starry, 403->rainy).
+    // M3.6b Chunk 62/63: rebuild from ordered phrase cards (with per-card moods & transitions) when present.
+    const cards = deserializeCustomBgmCards(record);
+    if (cards && cards.length > 0) {
+      this.song = buildSongFromPhraseCards(cards, { ivBassMode: "F", octaveCap: "A6" });
+      const firstProf = MOOD_MUSIC_PROFILE[cards[0].moodId];
+      const lastProf = MOOD_MUSIC_PROFILE[cards[cards.length - 1].moodId];
+      this.profileDelaySec = firstProf.delaySec;
+      const barSec = MUSIC_BOX_SONG_SLOTS_PER_BAR * lastProf.eighthSec;
+      this.loopTotalSec = this.song.totalSec + CUSTOM_BGM_LOOP_GAP_BARS * barSec;
+      this.recordKey = key;
+      this.lastRecord = record;
+      return;
+    }
+    // M3.6 Chunk 59: reconstruct legacy saved melody by moodId (with legacy levelId fallback 401->morning, 402->starry, 403->rainy).
     const profile = getMoodMusicProfile(record.moodId, record.levelId);
     const notes = deserializeCustomBgmNotes(record.notes, record.levelId, record.moodId);
     if (notes.length === 0) {

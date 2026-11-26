@@ -158,6 +158,9 @@ export interface WorldMod {
   stepClear?(elapsedMs: number): void;
   drawClear?(ctx: CanvasRenderingContext2D, art: unknown): void;
   touchClear?(x: number, y: number): boolean;
+  /** M3.6b optional clear-screen drag hooks for reordering phrase cards. */
+  touchClearMove?(x: number, y: number): void;
+  touchClearEnd?(x: number, y: number): boolean;
   /** Optional in-play overlay tap hook (e.g. Side 4 403 dev/trial debug panel). */
   touchPlay?(x: number, y: number): boolean;
   onAudioStop?(): void;

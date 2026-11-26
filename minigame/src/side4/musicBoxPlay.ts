@@ -10,24 +10,28 @@ import {
 import type { StageObject, World, WorldMod, WorldSound } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
 import {
-  ACCENT_DB, assignMuseCloudDegrees, buildMusicBoxSong, colorForMusicBoxRow, computeMusicBoxSnap,
-  createDefaultMusicBoxSettings, createPlayDropCounts, CUSTOM_BGM_MAX_BYTES, describeMusicBoxPitch,
-  getMoodMusicProfile, isMusicBoxOnBeat, moodIdForLegacyLevel, MUSE_OCTAVE_SEGMENTS,
-  MUSIC_BOX_DELAY_FEEDBACK, MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_LAYER_ROOT_DB,
+  ACCENT_DB, assignMuseCloudDegrees, buildMusicBoxSong, buildPhraseCardPreviewSong,
+  buildSongFromPhraseCards, capturePhraseCard, colorForMusicBoxRow, computeMusicBoxSnap,
+  createDefaultMusicBoxSettings, createPlayDropCounts, CUSTOM_BGM_MAX_BYTES,
+  degreeForMidiInProfile, describeMusicBoxPitch, getMoodMusicProfile, isMusicBoxOnBeat,
+  MOOD_MUSIC_PROFILE, moodIdForLegacyLevel, MUSE_OCTAVE_SEGMENTS, MUSIC_BOX_DELAY_FEEDBACK,
+  MUSIC_BOX_DELAY_WET_DB, MUSIC_BOX_DRONE_DB, MUSIC_BOX_LAYER_ROOT_DB,
   MUSIC_BOX_LAYER_ROOT_DURATION_SEC, MUSIC_BOX_LIVE_MASTER_DB,
   MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK, MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
   MUSIC_BOX_SONG_MASTER_DB, MUSIC_BOX_SPRING_JUMP_HEIGHT, MUSIC_BOX_SPRING_STAGGER_SEC,
   MUSIC_BOX_THIRD_DB, MUSIC_BOX_VANISH_DB, MUSIC_BOX_VANISH_DURATION_SEC,
   MUSIC_BOX_VANISH_FADE_SEC, MUSIC_BOX_VANISH_ONBEAT_FADE_SEC, museColorForDegree,
-  museColorForMidi, NEUTRAL_CLOUD_COLOR, profileSolfegeForMidi, recordPlayDrop, ReplayScheduler,
+  museColorForMidi, NEUTRAL_CLOUD_COLOR, PHRASE_CAPTURE_CHIME_DB,
+  PHRASE_CAPTURE_CHIME_DURATION_SEC, PHRASE_CAPTURE_CHIME_FADE_SEC, profileSolfegeForMidi,
+  recordPlayDrop, reorderPhraseCards as reorderPhraseCardList, ReplayScheduler,
   resolveMusicBoxPitch, resolveMusicBoxProgress, resolveMusicBoxRepeat, resolveMusicBoxSegment,
-  resolveProfileHarmony, resolveSpringArpeggio, serializeCustomBgm,
+  resolveProfileHarmony, resolveSpringArpeggio, serializeCustomBgm, serializeCustomBgmFromCards,
 } from "../music/index.ts";
 import type {
   BuiltMusicBoxSong, CloudMusicPlayer, CloudSongMoodId, LevelMusicProfile, MusicBoxBgmMode,
   MusicBoxCloudKind, MusicBoxIvBassMode, MusicBoxOctaveCap, MusicBoxPitchMode,
-  MusicBoxRecordedNote, MusicBoxSettings, MusicBoxSnapMode, MusicHost, PlayDropCounts,
-  PlayNoteOptions, ReplayPanelArt, SerializedCustomBgm,
+  MusicBoxRecordedNote, MusicBoxSettings, MusicBoxSnapMode, MusicHost, PhraseCard,
+  PlayDropCounts, PlayNoteOptions, ReplayPanelArt, SerializedCustomBgm,
 } from "../music/index.ts";
 import { getCustomBgmFallbackCount } from "./customBgm.ts";
 import { loadLastCloudSongMood, MoodPickerUi, saveLastCloudSongMood } from "./moodPicker.ts";
@@ -105,6 +109,10 @@ export interface MusicBoxLevelMeta {
   readonly mainPathRows?: readonly number[];
   readonly climbRows?: readonly (readonly number[])[];
   readonly cloudDegrees?: readonly number[];
+  /** M3.6b Chunk 62: row indices of glowing solo phrase clouds. TODO(verify) */
+  readonly phraseCloudRows?: readonly number[];
+  /** M3.6b Chunk 63: row indices of solo mood clouds. TODO(verify) */
+  readonly moodCloudRows?: readonly number[];
   readonly sections?: {
     readonly widePlatformRows?: readonly number[];
     readonly vanishChainRows?: readonly number[];
@@ -144,6 +152,9 @@ export interface MusicBoxPlayController extends WorldMod {
   readonly clearUi: MusicBoxClearUi;
   readonly scheduler: ReplayScheduler;
   readonly cloudDegrees: ReadonlyMap<number, number>;
+  readonly phraseCloudRows: ReadonlySet<number>;
+  readonly moodCloudRows: ReadonlySet<number>;
+  readonly phraseCards: readonly PhraseCard[];
   readonly recordedNotes: readonly MusicBoxRecordedNote[];
   readonly recordedPath: readonly SummitCloudNode[];
   readonly recentNotes: readonly MusicBoxRecordedNote[];
@@ -154,8 +165,11 @@ export interface MusicBoxPlayController extends WorldMod {
   getRespawnState(): { readonly pendingTicks: number; readonly respawnCount: number; readonly historyLength: number };
   getTransitionSnapshot(): SummitTransitionSnapshot;
   getBuiltSong(): BuiltMusicBoxSong | null;
+  getActiveDisplaySong(): BuiltMusicBoxSong | null;
   getDebugPanelSnapshot(): MusicBoxDebugSnapshot;
   getClearUiSnapshot(): MusicBoxClearUiSnapshot;
+  auditionPhraseCard(cardIndex: number): boolean;
+  reorderPhraseCards(fromIndex: number, toIndex: number): void;
   selectMood(moodId: CloudSongMoodId): void;
   setPitchMode(mode: MusicBoxPitchMode): void;
   setOctaveCap(cap: MusicBoxOctaveCap): void;
@@ -214,6 +228,13 @@ export function createMusicBoxPlayMod(
     }
   }
 
+  const phraseCloudRows = new Set<number>(meta.phraseCloudRows ?? []);
+  const collectedPhraseRows = new Set<number>();
+  const moodCloudRows = new Set<number>(meta.moodCloudRows ?? []);
+  const triggeredMoodRows = new Set<number>();
+  let phraseCards: PhraseCard[] = [];
+  let lastCaptureNoteIndex = 0;
+
   const objectToRowIndex = new WeakMap<StageObject, number>();
   const syncObjectMap = (w: World) => {
     for (let i = 0; i < w.objects.length; i++) objectToRowIndex.set(w.objects[i], i);
@@ -252,6 +273,7 @@ export function createMusicBoxPlayMod(
   };
 
   let builtSong: BuiltMusicBoxSong | null = null;
+  let activePreviewSong: BuiltMusicBoxSong | null = null;
   let snapAnchorSec: number | null = null;
   let lastCloudObj: StageObject | null = null;
   let sameCloudStreak = 0;
@@ -349,17 +371,108 @@ export function createMusicBoxPlayMod(
   applyDrone();
   applyBgm();
 
-  const applySelectedMood = (moodId: CloudSongMoodId) => {
+  const applySelectedMood = (moodId: CloudSongMoodId, persist = true) => {
     activeMoodId = moodId;
     activeProfile = getMoodMusicProfile(moodId);
     moodPicker.highlighted = moodId;
     moodPicker.open = false;
-    saveLastCloudSongMood(moodId);
+    if (persist) saveLastCloudSongMood(moodId);
     snapAnchorSec = null;
     player.setMasterDb(MUSIC_BOX_LIVE_MASTER_DB);
     applyDelay();
     applyDrone();
   };
+
+  const rebuildFinalSong = (): BuiltMusicBoxSong => {
+    const octaveCap = settings.pitchMode === "M" ? settings.octaveCap : "C6";
+    if (phraseCards.length > 0) {
+      return buildSongFromPhraseCards(phraseCards, {
+        ivBassMode: settings.ivBassMode,
+        octaveCap,
+      });
+    }
+    return buildMusicBoxSong(recordedNotes, {
+      ivBassMode: settings.ivBassMode,
+      octaveCap,
+      profile: activeProfile,
+    });
+  };
+
+  const startSongPlayback = (song: BuiltMusicBoxSong, delaySec: number) => {
+    player.setDelayEffect({
+      enabled: true,
+      delaySec,
+      feedback: MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
+      wetDb: MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
+    });
+    scheduler.start(song.notes, song.totalSec, {
+      fadeInSec: song.fadeInSec,
+      bassEvents: song.bassEvents,
+      padEvents: song.padEvents,
+      onDrop: reason => recordPlayDrop(songDrops, reason),
+    });
+  };
+
+  const auditionPhraseCard = (cardIndex: number): boolean => {
+    const card = phraseCards[cardIndex];
+    if (!card || card.notes.length === 0) return false;
+    const octaveCap = settings.pitchMode === "M" ? settings.octaveCap : "C6";
+    const cardProfile = MOOD_MUSIC_PROFILE[card.moodId];
+    activePreviewSong = buildPhraseCardPreviewSong(card, {
+      ivBassMode: settings.ivBassMode,
+      octaveCap,
+    });
+    clearUi.auditioningCardIndex = cardIndex;
+    startSongPlayback(activePreviewSong, cardProfile.delaySec);
+    return true;
+  };
+
+  const reorderPhraseCards = (fromIndex: number, toIndex: number) => {
+    phraseCards = reorderPhraseCardList(phraseCards, fromIndex, toIndex);
+    activePreviewSong = null;
+    builtSong = rebuildFinalSong();
+  };
+
+  const makeClearUiActions = () => ({
+    playSong: () => {
+      activePreviewSong = null;
+      clearUi.auditioningCardIndex = null;
+      if (!builtSong) builtSong = rebuildFinalSong();
+      const leadMood = phraseCards.length > 0 ? phraseCards[0].moodId : activeMoodId;
+      startSongPlayback(builtSong, MOOD_MUSIC_PROFILE[leadMood].delaySec);
+    },
+    hasCustomBgm: () => Boolean(bgmHooks?.hasCustomBgm?.()),
+    saveAsBgm: () => {
+      if (!bgmHooks?.onSaveCustomBgm) return false;
+      if (phraseCards.length > 0) {
+        bgmHooks.onSaveCustomBgm(serializeCustomBgmFromCards(phraseCards, level.id, Date.now(), CUSTOM_BGM_MAX_BYTES));
+        return true;
+      }
+      if (recordedNotes.length === 0) return false;
+      bgmHooks.onSaveCustomBgm(serializeCustomBgm(recordedNotes, level.id, Date.now(), CUSTOM_BGM_MAX_BYTES, activeMoodId));
+      return true;
+    },
+    retryStage: () => {
+      saveLastCloudSongMood(activeMoodId);
+      mod.onAudioStop?.();
+      bgmHooks?.onRetry?.();
+    },
+    goBack: () => {
+      mod.onAudioStop?.();
+      bgmHooks?.onExit?.();
+    },
+    auditionCard: (cardIndex: number) => {
+      auditionPhraseCard(cardIndex);
+    },
+    reorderCard: (fromIndex: number, toIndex: number) => {
+      reorderPhraseCards(fromIndex, toIndex);
+    },
+    onCardsReordered: () => {
+      activePreviewSong = null;
+      clearUi.auditioningCardIndex = null;
+      builtSong = rebuildFinalSong();
+    },
+  });
 
   const mod: MusicBoxPlayController = {
     levelId: level.id,
@@ -379,6 +492,9 @@ export function createMusicBoxPlayMod(
     clearUi,
     scheduler,
     cloudDegrees,
+    phraseCloudRows,
+    moodCloudRows,
+    get phraseCards() { return phraseCards; },
     recordedNotes,
     recordedPath,
     recentNotes,
@@ -389,8 +505,11 @@ export function createMusicBoxPlayMod(
     getRespawnState: () => ({ pendingTicks: respawnTicks, respawnCount, historyLength: landedCloudHistory.length }),
     getTransitionSnapshot: () => transition.snapshot(),
     getBuiltSong: () => builtSong,
+    getActiveDisplaySong: () => activePreviewSong ?? builtSong,
     getDebugPanelSnapshot: () => panel.snapshot(settings, stats, recentNotes, liveDrops, songDrops, getCustomBgmFallbackCount()),
-    getClearUiSnapshot: () => clearUi.snapshot(builtSong, scheduler),
+    getClearUiSnapshot: () => clearUi.snapshot(activePreviewSong ?? builtSong, scheduler),
+    auditionPhraseCard,
+    reorderPhraseCards,
 
     selectMood(moodId: CloudSongMoodId) {
       applySelectedMood(moodId);
@@ -433,6 +552,46 @@ export function createMusicBoxPlayMod(
     onLand(w: World, obj: StageObject) {
       const profile = activeProfile;
       const rowIndex = objectToRowIndex.get(obj) ?? 0;
+
+      // M3.6b Chunk 62: Phrase cloud (glowing solo row) — never records a note; captures last <= 8 notes into a PhraseCard with 1 chime.
+      if (phraseCloudRows.has(rowIndex)) {
+        stripCloudSfx(w.sounds);
+        if (landedCloudHistory[landedCloudHistory.length - 1] !== obj) {
+          landedCloudHistory.push(obj);
+        }
+        if (!collectedPhraseRows.has(rowIndex)) {
+          const captured = capturePhraseCard(recordedNotes, lastCaptureNoteIndex, phraseCards.length + 1, activeMoodId);
+          if (captured) {
+            phraseCards.push(captured);
+            lastCaptureNoteIndex = recordedNotes.length;
+            collectedPhraseRows.add(rowIndex);
+            playLiveNote({
+              midi: profile.endingChord[profile.endingChord.length - 1],
+              db: PHRASE_CAPTURE_CHIME_DB,
+              whenSec: player.mode === "webaudio" ? player.currentTime : undefined,
+              durationSec: PHRASE_CAPTURE_CHIME_DURATION_SEC,
+              fadeOutSec: PHRASE_CAPTURE_CHIME_FADE_SEC,
+              reverb: true,
+            });
+          }
+        }
+        return;
+      }
+
+      // M3.6b Chunk 63: Mood cloud (iridescent solo row) — never records a note; freezes world & opens mid-run mood picker.
+      if (moodCloudRows.has(rowIndex)) {
+        stripCloudSfx(w.sounds);
+        if (landedCloudHistory[landedCloudHistory.length - 1] !== obj) {
+          landedCloudHistory.push(obj);
+        }
+        if (!triggeredMoodRows.has(rowIndex)) {
+          triggeredMoodRows.add(rowIndex);
+          moodPicker.openMidRun(activeMoodId);
+          applyDrone();
+        }
+        return;
+      }
+
       const cloudKind: MusicBoxCloudKind = obj.type === OBJECT.vanish
         ? "vanish"
         : obj.type === OBJECT.spring
@@ -474,6 +633,7 @@ export function createMusicBoxPlayMod(
 
       const repeat = resolveMusicBoxRepeat(baseMidi, sameCloudStreak, cap, profile);
       const heightUnits = Math.max(0, Math.round(startY - obj.y));
+      const octaveLayer = resolveMusicBoxSegment(resolveMusicBoxProgress(obj.y, startY, goalY));
 
       const now = player.currentTime;
       const wasAnchored = snapAnchorSec !== null;
@@ -553,6 +713,9 @@ export function createMusicBoxPlayMod(
             heightUnits,
             short: false,
             onBeat: i === 0 ? onBeat : false,
+            degree: degreeForMidiInProfile(midi, profile),
+            octaveLayer,
+            moodId: activeMoodId,
           });
         }
         return;
@@ -599,6 +762,9 @@ export function createMusicBoxPlayMod(
           heightUnits,
           short: true,
           onBeat,
+          degree: degreeForMidiInProfile(repeat.midi, profile),
+          octaveLayer,
+          moodId: activeMoodId,
         });
         return;
       }
@@ -638,6 +804,9 @@ export function createMusicBoxPlayMod(
         heightUnits,
         short: false,
         onBeat,
+        degree: degreeForMidiInProfile(repeat.midi, profile),
+        octaveLayer,
+        moodId: activeMoodId,
       });
     },
 
@@ -724,6 +893,55 @@ export function createMusicBoxPlayMod(
       const spriteArt = art as ArtworkSpriteLike;
       const rowIndex = objectToRowIndex.get(obj) ?? 0;
 
+      // M3.6b Chunk 62: Glowing golden solo phrase cloud (visually distinct from pentatonic clouds). TODO(verify)
+      if (phraseCloudRows.has(rowIndex)) {
+        const collected = collectedPhraseRows.has(rowIndex);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, collected ? 44 : 56, 0, Math.PI * 2);
+        ctx.fillStyle = collected ? "rgba(255, 224, 120, 0.18)" : "rgba(255, 214, 72, 0.34)";
+        ctx.fill();
+        ctx.restore();
+        const tint: readonly [number, number, number] = collected ? [255, 240, 178] : [255, 218, 92];
+        spriteArt.sprite(ctx, "plat_normal", x, y, undefined, undefined, tint);
+        ctx.save();
+        ctx.fillStyle = collected ? "#8a7230" : "#5c3d00";
+        ctx.font = "bold 20px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(collected ? "✓" : "♪", x, y - 2);
+        ctx.restore();
+        return true;
+      }
+
+      // M3.6b Chunk 63: Iridescent solo mood cloud (distinct from both pentatonic clouds & golden phrase clouds). TODO(verify)
+      if (moodCloudRows.has(rowIndex)) {
+        const used = triggeredMoodRows.has(rowIndex);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, used ? 44 : 58, 0, Math.PI * 2);
+        ctx.fillStyle = used ? "rgba(139, 102, 217, 0.16)" : "rgba(139, 102, 217, 0.28)";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x, y, used ? 34 : 44, 0, Math.PI * 2);
+        ctx.fillStyle = used ? "rgba(77, 174, 242, 0.14)" : "rgba(77, 174, 242, 0.24)";
+        ctx.fill();
+        ctx.restore();
+        const tint: readonly [number, number, number] = used ? [216, 206, 248] : [172, 148, 255];
+        spriteArt.sprite(ctx, "plat_normal", x, y, undefined, undefined, tint);
+        // Three mini mood dots (morning / rainy / starry) for instant visual recognition
+        const dotColors = [MOOD_MUSIC_PROFILE.morning.moodColor, MOOD_MUSIC_PROFILE.rainy.moodColor, MOOD_MUSIC_PROFILE.starry.moodColor];
+        ctx.save();
+        for (let i = 0; i < dotColors.length; i++) {
+          ctx.beginPath();
+          ctx.arc(x + (i - 1) * 14, y - 2, 5, 0, Math.PI * 2);
+          ctx.fillStyle = dotColors[i];
+          ctx.fill();
+        }
+        ctx.restore();
+        return true;
+      }
+
       if (obj.type === OBJECT.vanish) {
         if (settings.pitchMode !== "M") return false;
         const deg = cloudDegrees.get(rowIndex) ?? 0;
@@ -809,7 +1027,12 @@ export function createMusicBoxPlayMod(
         const res = moodPicker.touch(x, y);
         if (!res) return false;
         if (res.type === "select") {
-          applySelectedMood(res.moodId);
+          applySelectedMood(res.moodId, moodPicker.mode === "start");
+          return true;
+        }
+        if (res.type === "keep") {
+          moodPicker.open = false;
+          applyDrone();
           return true;
         }
         if (res.type === "back") {
@@ -837,6 +1060,11 @@ export function createMusicBoxPlayMod(
       sameCloudStreak = 0;
       highestLandedY = Infinity;
       builtSong = null;
+      activePreviewSong = null;
+      phraseCards = [];
+      collectedPhraseRows.clear();
+      triggeredMoodRows.clear();
+      lastCaptureNoteIndex = 0;
       clearUi.reset();
       scheduler.stop();
       const cpLen = w.checkpoint === MARKER.start ? undefined : checkpointLengths.get(w.checkpoint);
@@ -864,26 +1092,12 @@ export function createMusicBoxPlayMod(
       pauseBgm();
       player.setDronePad(false);
       player.setMasterDb(MUSIC_BOX_SONG_MASTER_DB);
-      // Enable dotted-eighth DelayNode bus at mood BPM for ending chord echo (2-3 decays).
-      player.setDelayEffect({
-        enabled: true,
-        delaySec: activeProfile.delaySec,
-        feedback: MUSIC_BOX_SONG_ENDING_DELAY_FEEDBACK,
-        wetDb: MUSIC_BOX_SONG_ENDING_DELAY_WET_DB,
-      });
       clearUi.reset();
+      activePreviewSong = null;
       Object.assign(songDrops, createPlayDropCounts());
-      builtSong = buildMusicBoxSong(recordedNotes, {
-        ivBassMode: settings.ivBassMode,
-        octaveCap: settings.pitchMode === "M" ? settings.octaveCap : "C6",
-        profile: activeProfile,
-      });
-      scheduler.start(builtSong.notes, builtSong.totalSec, {
-        fadeInSec: builtSong.fadeInSec,
-        bassEvents: builtSong.bassEvents,
-        padEvents: builtSong.padEvents,
-        onDrop: reason => recordPlayDrop(songDrops, reason),
-      });
+      builtSong = rebuildFinalSong();
+      const leadMood = phraseCards.length > 0 ? phraseCards[0].moodId : activeMoodId;
+      startSongPlayback(builtSong, MOOD_MUSIC_PROFILE[leadMood].delaySec);
     },
 
     stepClear(elapsedMs: number) {
@@ -892,11 +1106,12 @@ export function createMusicBoxPlayMod(
     },
 
     drawClear(ctx: CanvasRenderingContext2D, art: unknown) {
-      if (!builtSong) return;
+      const displaySong = activePreviewSong ?? builtSong;
+      if (!displaySong) return;
       clearUi.draw(
         ctx,
         art as ReplayPanelArt | undefined,
-        builtSong,
+        displaySong,
         scheduler,
         true,
         Boolean(bgmHooks?.hasCustomBgm?.()),
@@ -905,31 +1120,24 @@ export function createMusicBoxPlayMod(
           moodColor: activeProfile.moodColor,
           recordedCount: recordedNotes.length,
         },
+        phraseCards,
       );
     },
 
     touchClear(x: number, y: number): boolean {
+      const displaySong = activePreviewSong ?? builtSong;
+      if (!displaySong) return false;
+      return clearUi.touch(x, y, displaySong, scheduler, makeClearUiActions(), phraseCards);
+    },
+
+    touchClearMove(x: number, y: number) {
+      if (!builtSong || phraseCards.length === 0) return;
+      clearUi.touchMove(x, y, phraseCards, makeClearUiActions());
+    },
+
+    touchClearEnd(x: number, y: number): boolean {
       if (!builtSong) return false;
-      return clearUi.touch(x, y, builtSong, scheduler, {
-        playSong: () => {
-          scheduler.restart();
-        },
-        hasCustomBgm: () => Boolean(bgmHooks?.hasCustomBgm?.()),
-        saveAsBgm: () => {
-          if (recordedNotes.length === 0 || !bgmHooks?.onSaveCustomBgm) return false;
-          bgmHooks.onSaveCustomBgm(serializeCustomBgm(recordedNotes, level.id, Date.now(), CUSTOM_BGM_MAX_BYTES, activeMoodId));
-          return true;
-        },
-        retryStage: () => {
-          saveLastCloudSongMood(activeMoodId);
-          mod.onAudioStop?.();
-          bgmHooks?.onRetry?.();
-        },
-        goBack: () => {
-          mod.onAudioStop?.();
-          bgmHooks?.onExit?.();
-        },
-      });
+      return clearUi.touchEnd(x, y, phraseCards, makeClearUiActions());
     },
 
     onAudioStop() {
