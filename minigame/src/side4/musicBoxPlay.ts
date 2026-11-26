@@ -716,6 +716,8 @@ export function createMusicBoxPlayMod(
             degree: degreeForMidiInProfile(midi, profile),
             octaveLayer,
             moodId: activeMoodId,
+            cloudX: obj.x + 12,
+            cloudY: obj.y + 4,
           });
         }
         return;
@@ -765,6 +767,8 @@ export function createMusicBoxPlayMod(
           degree: degreeForMidiInProfile(repeat.midi, profile),
           octaveLayer,
           moodId: activeMoodId,
+          cloudX: obj.x + 12,
+          cloudY: obj.y + 4,
         });
         return;
       }
@@ -807,6 +811,8 @@ export function createMusicBoxPlayMod(
         degree: degreeForMidiInProfile(repeat.midi, profile),
         octaveLayer,
         moodId: activeMoodId,
+        cloudX: obj.x + 12,
+        cloudY: obj.y + 4,
       });
     },
 
@@ -843,23 +849,23 @@ export function createMusicBoxPlayMod(
     stepAfter(w: World) {
       stripCloudSfx(w.sounds);
       if (w.result === "finishing" && !transition.active && !transition.finished) {
-        // Replace mainline clear fanfare with musical staff-line summit transition (M3.6 Chunk 60).
+        // Replace mainline clear fanfare with musical staff-line summit transition (M3.6 Chunk 60 + M3.6f Chunk 71).
         const clearIdx = w.sounds.indexOf("clear");
         if (clearIdx >= 0) w.sounds.splice(clearIdx, 1);
-        transition.start(recordedPath, activeProfile, startY, goalY, player);
+        transition.start(phraseCards, recordedNotes, activeProfile, startY, goalY, player);
       }
     },
 
     stepTransition(w: World, elapsedMs: number) {
       if (!transition.active && !transition.finished && w.result === "finishing") {
-        transition.start(recordedPath, activeProfile, startY, goalY, player);
+        transition.start(phraseCards, recordedNotes, activeProfile, startY, goalY, player);
       }
       transition.step(w, elapsedMs, player);
     },
 
     skipTransition(w: World) {
       if (!transition.active && !transition.finished && w.result === "finishing") {
-        transition.start(recordedPath, activeProfile, startY, goalY, player);
+        transition.start(phraseCards, recordedNotes, activeProfile, startY, goalY, player);
       }
       transition.skip(w, player);
     },
