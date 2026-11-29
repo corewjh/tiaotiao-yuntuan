@@ -138,8 +138,8 @@ var BOSS_FX = {
     floatTrailLife: 18,
     burstTopEdgeRatio: 0.15,
     burstFallbackAge: 90,
-    /** Allow 3-frame freeze hit (0..2) before top-edge spatial trigger fires (affects RingBeast at y=18). TODO(verify) */
-    burstSpatialMinAge: 3,
+    /** Top-edge burst waits until the freeze hit (0..2) and dizzy phase (3..30) have played, so near-top Bosses still show the dizzy stars. TODO(verify) */
+    burstSpatialMinAge: 31,
     burstParticleCount: 36,
     burstParticleLife: 40,
     burstGravity: 0.65,

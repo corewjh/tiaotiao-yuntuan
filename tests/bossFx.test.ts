@@ -276,10 +276,10 @@ test("M3.8 Block 74: shouldTriggerBurst triggers on any of the three conditions 
   // None met
   assert.equal(shouldTriggerBurst({ screenY: 400, exited: false, defeatAge: 20 }), false);
   // Condition 1: top 15% edge (normal & inverted)
-  assert.equal(shouldTriggerBurst({ screenY: 150, exited: false, defeatAge: 10 }), true);
-  assert.equal(shouldTriggerBurst({ screenY: 150, exited: false, defeatAge: 2 }), false); // preserve 0..2 freeze-hit
-  assert.equal(shouldTriggerBurst({ screenY: 150, exited: false, defeatAge: 10, inverted: true }), false);
-  assert.equal(shouldTriggerBurst({ screenY: 900, exited: false, defeatAge: 10, inverted: true }), true);
+  assert.equal(shouldTriggerBurst({ screenY: 150, exited: false, defeatAge: 31 }), true);
+  assert.equal(shouldTriggerBurst({ screenY: 150, exited: false, defeatAge: 30 }), false); // freeze hit + dizzy play first
+  assert.equal(shouldTriggerBurst({ screenY: 150, exited: false, defeatAge: 31, inverted: true }), false);
+  assert.equal(shouldTriggerBurst({ screenY: 900, exited: false, defeatAge: 31, inverted: true }), true);
   // Condition 2: exited (even if low on screen and early age)
   assert.equal(shouldTriggerBurst({ screenY: 700, exited: true, defeatAge: 32 }), true);
   // Condition 3: defeatAge >= 90 fallback
