@@ -1925,6 +1925,7 @@ function registerBossType(id, create3) {
 var BOSS_HP = DIFFICULTY.normal.bossHp;
 var HIT_DAMAGE = 10;
 var DEFEAT_POINTS = 1e4;
+var DEFEAT_HOLD_FRAMES = 32;
 var Boss = class {
   constructor(id, x, y, action, difficulty = "normal") {
     this.hurtAge = null;
@@ -2042,6 +2043,7 @@ var Boss = class {
     this.defeatAge = 0;
     this.hurtAge = null;
     this.minions.length = 0;
+    this.projectiles = [];
     world.score += DEFEAT_POINTS;
   }
   step(world, fighting) {
@@ -2155,9 +2157,7 @@ var HorizontalBoss = class extends Boss {
     this.y = this.motion.y;
   }
   updateDefeat(_world, age) {
-    if (age === 0) this.motion.aim(this.x, -10, 1);
-    this.exited = this.motion.step();
-    this.y = this.motion.y;
+    this.exited = age >= DEFEAT_HOLD_FRAMES;
   }
 };
 

@@ -1,6 +1,6 @@
 import type { Difficulty, World } from "../types.ts";
 import { DIFFICULTY } from "../constants.ts";
-import { Boss } from "./boss.ts";
+import { Boss, DEFEAT_HOLD_FRAMES } from "./boss.ts";
 
 // TODO(verify): [本作] Retracted hand frames remain visible without dealing damage (BOSSES §1).
 const CONCH_RETRACTED_FRAMES = new Set([3, 11, 21, 27]);
@@ -45,6 +45,6 @@ export class Conch extends Boss {
   }
 
   protected updateDefeat(_world: World, age: number) {
-    this.exited = age >= 32; // o.java:127–132.
+    this.exited = age >= DEFEAT_HOLD_FRAMES; // o.java:127–132.
   }
 }

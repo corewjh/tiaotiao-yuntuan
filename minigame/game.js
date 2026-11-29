@@ -2112,6 +2112,7 @@
   var BOSS_HP = DIFFICULTY.normal.bossHp;
   var HIT_DAMAGE = 10;
   var DEFEAT_POINTS = 1e4;
+  var DEFEAT_HOLD_FRAMES = 32;
   var Boss = class {
     constructor(id, x, y, action, difficulty2 = "normal") {
       this.hurtAge = null;
@@ -2229,6 +2230,7 @@
       this.defeatAge = 0;
       this.hurtAge = null;
       this.minions.length = 0;
+      this.projectiles = [];
       world2.score += DEFEAT_POINTS;
     }
     step(world2, fighting) {
@@ -2342,8 +2344,7 @@
       if (this.x > 102) this.direction = -1;
     }
     updateDefeat(_world, age) {
-      if (age > 20) this.y--;
-      this.exited = this.y < -10;
+      this.exited = age >= DEFEAT_HOLD_FRAMES;
     }
   };
 
@@ -2461,11 +2462,9 @@
       this.y = this.motion.y;
       this.updateProjectiles(world2);
     }
-    updateDefeat(world2, age) {
-      if (age === 0) this.motion.aim(this.x, -10, 1);
-      this.exited = this.motion.step();
-      this.y = this.motion.y;
-      this.updateProjectiles(world2);
+    updateDefeat(_world, age) {
+      if (age === 0) this.projectiles.length = 0;
+      this.exited = age >= DEFEAT_HOLD_FRAMES;
     }
   };
 
@@ -2520,7 +2519,7 @@
       return this.hurtAge === null ? this.appendageBoxes : [];
     }
     updateDefeat(_world, age) {
-      this.exited = age >= 32;
+      this.exited = age >= DEFEAT_HOLD_FRAMES;
     }
   };
 
@@ -2555,7 +2554,7 @@
       if (this.impacts.length < 3) this.impacts.push({ x: world2.player.x, y: world2.player.y, age: 0 });
     }
     updateDefeat(_world, age) {
-      this.exited = age >= 32;
+      this.exited = age >= DEFEAT_HOLD_FRAMES;
     }
   };
 
@@ -2592,9 +2591,7 @@
       this.y = this.motion.y;
     }
     updateDefeat(_world, age) {
-      if (age === 0) this.motion.aim(this.x, -10, 1);
-      this.exited = this.motion.step();
-      this.y = this.motion.y;
+      this.exited = age >= DEFEAT_HOLD_FRAMES;
     }
   };
 
@@ -2678,12 +2675,8 @@
       this.updateProjectiles(world2);
     }
     updateDefeat(_world, age) {
-      if (age === 0) {
-        this.projectiles.length = 0;
-        this.motion.aim(this.x, -10, 1);
-      }
-      this.exited = this.motion.step();
-      this.y = this.motion.y;
+      if (age === 0) this.projectiles.length = 0;
+      this.exited = age >= DEFEAT_HOLD_FRAMES;
     }
   };
 

@@ -386,3 +386,22 @@ test("M3.8 Block 75: built main package delta stays <= 5 KB and bossFx contains 
     }
   }
 });
+
+test("M3.8b: every Boss stays put after defeat and leaves at DEFEAT_HOLD_FRAMES", async () => {
+  const { DEFEAT_HOLD_FRAMES } = await import("../minigame/src/core/boss/boss.ts");
+  const { createArena } = await import("../minigame/src/core/boss/arena.ts");
+  const ids = ["dandelion", "lantern_owl", "lotus_bell", "conch", "gloom_cloud", "bubble_whale", "hourglass_camel", "storm_king"] as const;
+  const classes = [...ids.map(id => createArena(id)!.create), ThunderCloud, FlipBeast, RingBeast];
+  for (const Create of classes) {
+    const world = createWorld([[52, 600, 0, -1], [52, 112, 0, -5]], () => 0);
+    const boss = new Create();
+    boss.step(world, true);
+    boss.hp = 0;
+    const [x, y] = [boss.x, boss.y];
+    let frames = 0;
+    while (!boss.exited && frames < 200) { boss.step(world, true); frames++; }
+    assert.equal(frames, DEFEAT_HOLD_FRAMES + 1, boss.id);
+    assert.deepEqual([boss.x, boss.y], [x, y], boss.id);
+    assert.equal(boss.projectiles.length, 0, boss.id);
+  }
+});

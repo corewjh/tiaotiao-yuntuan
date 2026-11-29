@@ -1,6 +1,6 @@
 import type { Difficulty, World } from "../types.ts";
 import { BossAnimation } from "./animation.ts";
-import { Boss } from "./boss.ts";
+import { Boss, DEFEAT_HOLD_FRAMES } from "./boss.ts";
 
 const ORDER = [0, 3, 0, 3, 1, 2, 1, 2] as const;
 const BODY_ACTIONS = ["attack_a", "attack_b", "attack_c", "attack_d"] as const;
@@ -63,6 +63,6 @@ export class LotusBell extends Boss {
 
   protected updateDefeat(_world: World, age: number) {
     // p.java:133–137,190–193.
-    this.exited = age >= 32;
+    this.exited = age >= DEFEAT_HOLD_FRAMES;
   }
 }

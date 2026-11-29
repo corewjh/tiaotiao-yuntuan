@@ -1,5 +1,5 @@
 import type { Difficulty, World } from "../types.ts";
-import { Boss } from "./boss.ts";
+import { Boss, DEFEAT_HOLD_FRAMES } from "./boss.ts";
 import { Motion } from "./motion.ts";
 import { BubbleShot } from "./projectile.ts";
 
@@ -60,11 +60,8 @@ export class BubbleWhale extends Boss {
   }
 
   protected updateDefeat(_world: World, age: number) {
-    if (age === 0) {
-      this.projectiles.length = 0;
-      this.motion.aim(this.x, -10, 1);
-    }
-    this.exited = this.motion.step();
-    this.y = this.motion.y;
+    // [本作] M3.8b: no retreat — the Boss bursts in place and leaves after the stun.
+    if (age === 0) this.projectiles.length = 0;
+    this.exited = age >= DEFEAT_HOLD_FRAMES;
   }
 }
