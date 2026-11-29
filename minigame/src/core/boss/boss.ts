@@ -11,6 +11,8 @@ export const BOSS_HP = DIFFICULTY.normal.bossHp;
 // i.java:26–43,69–75; q.java:650–652. s.java has its own recovery and exit timing.
 const HIT_DAMAGE = 10;
 const DEFEAT_POINTS = 10_000;
+/** Defeat stun length before the Boss leaves (p/o.java:32; M3.8b applies it to every Boss). */
+export const DEFEAT_HOLD_FRAMES = 32;
 
 // M3.3b: traits each Boss declares instead of core checking Boss names. All optional; absent = off.
 export interface BossTraits {
@@ -28,6 +30,8 @@ export interface BossTraits {
   readonly framesByAction?: boolean;
   /** Arena intro-ray focus in source pixels; absent = campaign table. */
   readonly arenaFocus?: readonly [number, number];
+  /** Optional Chinese display name shown on the Boss intro banner (M3.8). */
+  readonly displayName?: string;
 }
 
 export abstract class Boss implements BossTraits {
@@ -58,6 +62,7 @@ export abstract class Boss implements BossTraits {
   declare readonly hudPrefix?: string;
   declare readonly framesByAction?: boolean;
   declare readonly arenaFocus?: readonly [number, number];
+  declare readonly displayName?: string;
   private activeAction: string;
 
   constructor(id: BossId, x: number, y: number, action: string, difficulty: Difficulty = "normal") {
@@ -175,6 +180,7 @@ export abstract class Boss implements BossTraits {
     this.defeatAge = 0;
     this.hurtAge = null;
     this.minions.length = 0;
+    this.projectiles = []; // [本作] M3.8b: shots vanish with the burst.
     world.score += DEFEAT_POINTS;
   }
 

@@ -1,5 +1,5 @@
 import type { Difficulty, World } from "../types.ts";
-import { Boss } from "./boss.ts";
+import { Boss, DEFEAT_HOLD_FRAMES } from "./boss.ts";
 import { Motion, randomInt } from "./motion.ts";
 import { Lightning } from "./projectile.ts";
 
@@ -54,10 +54,9 @@ export class LanternOwl extends Boss {
     this.updateProjectiles(world);
   }
 
-  protected updateDefeat(world: World, age: number) {
-    if (age === 0) this.motion.aim(this.x, -10, 1);
-    this.exited = this.motion.step();
-    this.y = this.motion.y;
-    this.updateProjectiles(world);
+  protected updateDefeat(_world: World, age: number) {
+    // [本作] M3.8b: no retreat — shots vanish, the Boss bursts in place and leaves after the stun.
+    if (age === 0) this.projectiles.length = 0;
+    this.exited = age >= DEFEAT_HOLD_FRAMES;
   }
 }

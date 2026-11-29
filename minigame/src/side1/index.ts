@@ -1,5 +1,6 @@
 // M3.3b: Side 1 (Weather) gameplay module, bundled into minigame/subpkg_side1/side1.js and loaded with require().
 // Same shape as side2.js / side3.js: version / bossClass / attach, plus create() for the M3.2b effect textures.
+import { createBossFx } from "../bossFx/index.ts";
 import type { BossClass } from "../core/boss/arena.ts";
 import type { World } from "../core/types.ts";
 import { create as createFx } from "../fx/side1.ts";
@@ -12,7 +13,7 @@ import type { WeatherOptions } from "./weather.ts";
 interface Side1Level { readonly kind: "climb" | "boss"; readonly weather?: WeatherOptions }
 
 export const version = 1;
-export { ThunderCloud, Weather };
+export { createBossFx, ThunderCloud, Weather };
 
 let fx: Side1Hooks | undefined;
 

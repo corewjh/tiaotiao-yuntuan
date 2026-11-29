@@ -18,7 +18,8 @@ import { DESIGN_HEIGHT, DESIGN_WIDTH } from "./artwork.ts";
 import { sideSky } from "../core/sideChapters.ts";
 import type { SideChapter } from "../core/sideChapters.ts";
 import { drawBoss, drawBossHealth } from "./boss.ts";
-import { drawArenaSky } from "./arenaSky.ts";
+import { getBossFx } from "./bossFx.ts";
+import type { BossFx } from "./bossFx.ts";
 import { drawJumpTrail } from "./appearance.ts";
 import { clipOutsideCardColumn } from "./levelUp.ts";
 
@@ -420,21 +421,17 @@ export function drawSky(ctx: CanvasRenderingContext2D, art: Artwork, world: Read
       ctx.fillStyle = "rgba(68, 75, 160, .16)";
       ctx.fillRect(0, 0, width, height);
     }
-    drawArenaSky(ctx, world.arena, world.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
     return;
   }
   if (sideStage !== undefined) {
     art.cover(ctx, sideSky(chapter, sideStage), width, height);
-    drawArenaSky(ctx, world.arena, world.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
     return;
   }
   const camera = tween(world.previousCamera, world.camera, alpha) * SY * scale;
   const sky = -wrap(camera * 0.18 - originY, tile);
   const clouds = -wrap(camera * 0.43 - originY, tile);
   for (let y = sky; y < height; y += tile) art.background(ctx, tone, 0, y, width, tile);
-  drawArenaSky(ctx, world.arena, world.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
   for (let y = clouds; y < height; y += tile) art.sprite(ctx, `bg_${tone}_clouds`, 0, y, width, tile);
-  drawArenaSky(ctx, world.arena, world.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
 }
 
 interface WorldRenderOptions {
@@ -442,6 +439,7 @@ interface WorldRenderOptions {
   readonly cloudFlash?: number;
   readonly hudBottom?: number;
   readonly hint?: { x: number; y: number; text: string };
+  readonly bossFx?: BossFx | null;
 }
 
 export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>,
@@ -454,6 +452,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   const p = world.player;
   const direction = p.flip?.direction ?? 1;
   const mod = world.sideMod ?? null;
+  const boss = world.arena?.boss;
+  const bossFx = options.bossFx !== undefined ? options.bossFx : getBossFx();
+  const shake = boss && bossFx?.cameraShake?.(alpha);
+  const shaking = Boolean(shake && (shake.dx || shake.dy));
+  if (shaking) {
+    ctx.save();
+    ctx.translate(shake!.dx, shake!.dy);
+  }
   mod?.drawBackdrop?.(ctx, art, world, camera, alpha);
   if (world.arenaCloud) {
     ctx.save();
@@ -474,14 +480,15 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
       text(ctx, options.hint.text, x, y, 24);
     }
   }
-  const boss = world.arena?.boss;
   if (boss) {
+    bossFx?.drawBack?.(ctx, art, world, camera, alpha);
     mod?.drawBeforeBoss?.(ctx, art, world, camera, alpha);
-    drawBoss(ctx, art, boss, camera, alpha);
+    drawBoss(ctx, art, boss, camera, alpha, bossFx?.spriteTransform?.(boss, world, alpha));
     mod?.drawAfterBoss?.(ctx, art, world, camera, alpha);
     for (const minion of boss.minions) {
       if (minion) drawObject(ctx, art, minion, camera, alpha, false, world.tick, `boss_${boss.id}_minion`);
     }
+    bossFx?.drawFront?.(ctx, art, world, camera, alpha);
   }
   for (const shot of world.curseShots) {
     art.sprite(ctx, `fx_curse_${world.tick % 2}`, tween(shot.px, shot.x, alpha) * SX,
@@ -514,12 +521,15 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   drawCloudSea(ctx, world, camera, alpha, options.cloudFlash ?? 0, options.hudBottom ?? 76, endlessHud?.cards ?? null);
   mod?.drawOverlay?.(ctx, art, world);
   mod?.drawFront?.(ctx, art, world, camera, alpha, x, y);
+  if (shaking) ctx.restore();
   if (!mod?.drawCustomHud?.(ctx, art, world, camera, hudRightY)) {
     hud(ctx, art, world, camera, hudRightY, endlessHud, bounds);
   }
   drawEndlessWarnings(ctx, world);
   mod?.drawHud?.(ctx, art, world);
-  if (boss && world.arena?.phase === "fight" && !boss.exited) drawBossHealth(ctx, art, boss);
+  if (boss && world.arena?.phase === "fight" && !boss.exited) {
+    drawBossHealth(ctx, art, boss, bossFx?.healthRatio?.(world, boss, alpha));
+  }
   return { x, y, frame: playerSprite(p, world.tick), facing: p.facing,
     invincible: p.invincible > 0 && p.state !== "dead" };
 }

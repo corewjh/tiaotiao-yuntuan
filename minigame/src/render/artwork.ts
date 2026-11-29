@@ -397,6 +397,13 @@ export class Artwork {
     return this.frames.has(key);
   }
 
+  spriteMetrics(key: string) {
+    const entry = this.frames.get(key);
+    if (!entry) return null;
+    const { rect, anchor } = entry.frame;
+    return { offsetX: rect.w / 2 - anchor.x, offsetY: rect.h / 2 - anchor.y, topY: -anchor.y, width: rect.w, height: rect.h };
+  }
+
   private spriteTint(key: string) {
     if (key === "plat_normal") return this.appearance.cloud?.tint;
     const palette = this.appearance.palette;
