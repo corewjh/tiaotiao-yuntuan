@@ -52,6 +52,7 @@ export class ThunderCloud extends HorizontalBoss {
   override readonly ownsWeather = true;
   override readonly framesByAction = true;
   override readonly arenaFocus = [60, 0] as const;
+  override readonly displayName = "雷雨云";
   private activePhase = 0;
   private rainTimer: number | null = null;
 

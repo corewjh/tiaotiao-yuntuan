@@ -1,11 +1,15 @@
 // M3.8 Boss intro & defeat presentation tests (Blocks 72-75).
 import assert from "node:assert/strict";
+import { readFileSync, statSync } from "node:fs";
 import test from "node:test";
 import { BOSS_FX, computeBannerCenterX, computeDefeatTransform, computeEntryHealthRatio, computeEntryRayAlpha,
   computeEntryTransform, computeEntryVignetteAlpha, createBossFx, shouldTriggerBurst } from "../minigame/src/bossFx/index.ts";
 import { Dandelion } from "../minigame/src/core/boss/dandelion.ts";
 import { LotusBell } from "../minigame/src/core/boss/lotusBell.ts";
 import { createWorld } from "../minigame/src/core/world.ts";
+import { ThunderCloud } from "../minigame/src/side1/thunderCloud.ts";
+import { FlipBeast } from "../minigame/src/side2/flipBeast.ts";
+import { RingBeast } from "../minigame/src/side3/ringBeast.ts";
 import { drawArenaSky } from "../minigame/src/render/arenaSky.ts";
 import type { Artwork } from "../minigame/src/render/artwork.ts";
 import { getBossFx, setBossFx } from "../minigame/src/render/bossFx.ts";
@@ -334,4 +338,51 @@ test("M3.8 Block 74: defeat burst spawns 36 particles, 1-frame white flash, meda
     });
   }
   assert.ok(fx.particles.length <= BOSS_FX.maxParticles);
+});
+
+test("M3.8 Block 75: all three side Bosses declare displayName, render banner without icon, and bundle createBossFx", () => {
+  const sideBosses = [
+    [new ThunderCloud(), "雷雨云", "subpkg_side1/side1.js"],
+    [new FlipBeast(), "翻云兽", "subpkg_side2/side2.js"],
+    [new RingBeast(), "门环兽", "subpkg_side3/side3.js"],
+  ] as const;
+
+  for (const [boss, expectedName, bundlePath] of sideBosses) {
+    assert.equal(boss.displayName, expectedName);
+    const mod = { exports: {} as { createBossFx?: () => BossFx } };
+    const code = readFileSync(new URL(`../minigame/${bundlePath}`, import.meta.url), "utf8");
+    new Function("module", "exports", code)(mod, mod.exports);
+    assert.equal(typeof mod.exports.createBossFx, "function", `${bundlePath} must export createBossFx`);
+    const fx = mod.exports.createBossFx!();
+
+    const world = createWorld([[52, 600, 0, -1], [52, 112, 0, -5]], () => 0, null);
+    world.camera = world.previousCamera = 0;
+    world.arena = { phase: "fight", frames: 18, exitFrames: 0, boss, create: boss.constructor as never, presentDuringClimb: false };
+    const labels: string[] = [];
+    const noIconArt = { ...fakeArt(), hasSprite: () => false } as unknown as Artwork;
+    fx.onTick?.(world);
+    fx.drawBack?.(canvasMock(), noIconArt, world, 0, 0);
+    fx.drawFront?.(canvasMock({ fillText: t => labels.push(t) }), noIconArt, world, 0, 0);
+    assert.ok(labels.includes(expectedName), `${bundlePath} banner should display ${expectedName}`);
+  }
+
+  // Mainline subpkg_boss/game.js also exports createBossFx
+  const mainBossMod = { exports: {} as { createBossFx?: () => BossFx } };
+  const mainBossCode = readFileSync(new URL("../minigame/subpkg_boss/game.js", import.meta.url), "utf8");
+  new Function("module", "exports", mainBossCode)(mainBossMod, mainBossMod.exports);
+  assert.equal(typeof mainBossMod.exports.createBossFx, "function");
+});
+
+test("M3.8 Block 75: built main package delta stays <= 5 KB and bossFx contains no side Boss ID strings", () => {
+  const BASELINE_GAME_JS = 665645; // main abf300a before M3.8
+  const gameJsBytes = statSync(new URL("../minigame/game.js", import.meta.url)).size;
+  const delta = gameJsBytes - BASELINE_GAME_JS;
+  assert.ok(delta <= 5 * 1024, `main game.js delta ${delta} B exceeds 5 KB limit`);
+
+  for (const rel of ["render/bossFx.ts", "bossFx/constants.ts", "bossFx/math.ts", "bossFx/controller.ts", "bossFx/index.ts"]) {
+    const text = readFileSync(new URL(`../minigame/src/${rel}`, import.meta.url), "utf8");
+    for (const id of ["thunder_cloud", "flip_beast", "ring_beast"]) {
+      assert.ok(!text.includes(`"${id}"`), `${rel} must not contain side Boss id "${id}"`);
+    }
+  }
 });

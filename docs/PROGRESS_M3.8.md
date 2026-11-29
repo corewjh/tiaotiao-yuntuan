@@ -60,3 +60,32 @@
 | 9 | 外传 1 · 雷雨云 `thunder_cloud` | 32 | 13 帧（0.78 s） | 43 帧 | 64 帧（3.84 s） | 51 帧（3.06 s） | 上沿 15% |
 | 10 | 外传 2 · 翻云兽 `flip_beast` | 28（击败时重置正向） | 9 帧（0.54 s） | 39 帧 | 60 帧（3.60 s） | 51 帧（3.06 s） | 上沿 15% |
 | 11 | 外传 3 · 门环兽 `ring_beast` | 18（巡航即在 15% 内） | 3 帧（0.18 s） | 29 帧 | 50 帧（3.00 s） | 47 帧（2.82 s） | 上沿 15%（`burstSpatialMinAge=3` 保留 0–2 帧定格一击后第 3 帧爆散，`TODO(verify)`） |
+
+### 块 75：外传 Boss 接入、测试与文档
+- 3 个外传 Boss 接入同一套 `minigame/src/bossFx/` 源码（各自外传分包独立打包导出 `createBossFx`，并在自身类上声明 `displayName`，主包和 `core/*`/`render/*`/`bossFx/*` 均零外传 Boss id 字符串）：
+  - 外传 1 `minigame/src/side1/thunderCloud.ts`：`displayName = "雷雨云"`，`side1/index.ts` 导出 `createBossFx`。
+  - 外传 2 `minigame/src/side2/flipBeast.ts`：`displayName = "翻云兽"`，`side2/index.ts` 导出 `createBossFx`（翻转重力下爆散上沿按翻转后屏幕方向判定，并保留 `exited` 与 `defeatAge >= 90` 兜底）。
+  - 外传 3 `minigame/src/side3/ringBeast.ts`：`displayName = "门环兽"`，`side3/index.ts` 导出 `createBossFx`。
+- 同步文档：
+  - `docs/GAME_RULES.md` 新增 §20「Boss 演出 [本作]」（注明替代原版 `x.java:3693` 整屏频闪，逻辑帧数不变）。
+  - `docs/BOSS_ANIM.md` §1「死亡」条补充指向 `docs/GAME_RULES.md` §20。
+- 测试：`npm test` **643/643** 全部通过（含 10 条新增 `tests/bossFx.test.ts` 测试、全部既有回放快照与 `bossTraits.test.ts`），`npm run typecheck` 通过，`npm run build` 通过。
+
+## 最终包体积对比（`main` abf300a → M3.8 完成）
+
+| 包 | 基线（B） | 改动后（B） | 增量（B） |
+|---|---:|---:|---:|
+| 主包 `minigame/game.js` | 665,645 | 666,408 | **+763（+0.75 KB，满足 ≤5 KB / 目标 ≤2 KB）** |
+| 主包总计 | 2,675,411 | 2,676,174 | **+763**（2.55 MiB ≤ 4 MB） |
+| `subpkg_boss`（含 `game.js` 29,748 B） | 751,564 | 781,226 | +29,662 |
+| `subpkg_side1`（含 `side1.js` 116,487 B） | 442,202 | 470,447 | +28,245 |
+| `subpkg_side2`（含 `side2.js` 115,875 B） | 188,112 | 216,351 | +28,239 |
+| `subpkg_side3`（含 `side3.js` 135,299 B） | 353,756 | 382,042 | +28,286 |
+| `subpkg_story` | 608,159 | 608,159 | 0 |
+| `subpkg_side4` | 535,681 | 535,681 | 0 |
+| `subpkg_tutorial` | 26,320 | 26,320 | 0 |
+
+## `TODO(verify)` 汇总
+- 所有演出时长、颜色、缩放、粒子数量、震屏幅度与爆散阈值均集中于 `minigame/src/bossFx/constants.ts` 并标 `TODO(verify)`，试玩后可直接调参：
+  - 单次闪白严格 ≤ 2 帧（出场闪白 2 帧、定格一击 2 帧、晕眩每 6 帧 1 帧、爆散白闪 1 帧且 `alpha = 0.45 ≤ 0.5`）。
+  - `burstSpatialMinAge = 3`：让巡航高度已在屏幕上沿 15% 内的门环兽（`y = 18`）先完整播完 0–2 帧定格一击再于第 3 帧爆散（其余 10 个 Boss 不受影响）。

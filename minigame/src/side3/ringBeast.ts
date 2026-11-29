@@ -149,6 +149,7 @@ export class RingBeast extends HorizontalBoss {
   override readonly hudPrefix = "ui_side3_boss_hp";
   override readonly framesByAction = true;
   override readonly arenaFocus = [120, 0] as const;
+  override readonly displayName = "门环兽";
   private activePhase: 0 | 1 | 2 | 3 = 1;
   private phaseTicks = 0;
   private grace = 0;

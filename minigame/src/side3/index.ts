@@ -1,4 +1,5 @@
 // M3.3: Side 3 (Portal) gameplay module, bundled into minigame/subpkg_side3/side3.js.
+import { createBossFx } from "../bossFx/index.ts";
 import type { BossClass } from "../core/boss/arena.ts";
 import type { World } from "../core/types.ts";
 import type { SideLevel } from "../platform/side.ts";
@@ -24,6 +25,7 @@ export function dispose() {
   fx = undefined;
 }
 export {
+  createBossFx,
   PORTAL, PortalController, movingPortalPeriod, movingPortalX,
   drawPortalBehind, drawPortalFront, portalFlashAlpha,
   RING_BEAST, RingBeast, createRingBeastClass, isExitBlockedByProjectiles, shockwaveAngles,

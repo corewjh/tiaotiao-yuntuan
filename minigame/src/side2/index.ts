@@ -1,6 +1,7 @@
 // M3.3b: Side 2 (Gravity Flip) gameplay module, bundled into minigame/subpkg_side2/side2.js and loaded with require().
 // Same shape as side1.js / side3.js. The flip itself (GravityFlip) stays in core: it is part of the player physics
 // and the collision order (see the M3.3b PR).
+import { createBossFx } from "../bossFx/index.ts";
 import type { BossClass } from "../core/boss/arena.ts";
 import { GravityFlip } from "../core/flip.ts";
 import type { World } from "../core/types.ts";
@@ -13,7 +14,7 @@ import { flipHooks } from "./render.ts";
 interface Side2Level { readonly kind: "climb" | "boss" }
 
 export const version = 1;
-export { FlipBeast };
+export { createBossFx, FlipBeast };
 
 let fx: Side2Hooks | undefined;
 
