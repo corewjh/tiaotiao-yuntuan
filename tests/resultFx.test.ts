@@ -48,7 +48,7 @@ test("fast-forward shows all final crowns without subsequent crown animation or 
   assert.equal(resultCrownsReady(fx, score), true);
 });
 
-test("new-friend copy waits for the render-time crowns, including after core reveal ticks have completed", () => {
+test("M3.9 Block 76: friendAt waits for the render-time crowns while clear panel no longer draws txt_new_friend", () => {
   const score = scoreOnClear(100, 50, 300), fx = createResultFx();
   score.newFriend = 1;
   fastForwardSettlement(score);
@@ -60,21 +60,24 @@ test("new-friend copy waits for the render-time crowns, including after core rev
     drawMenu(ctx, art, "clear", 0, { settlement: score, continuation: 2, fx }, "drag", false);
   };
   draw();
+  assert.equal(fx.friendAt, null);
   assert.ok(!sprites.includes("txt_new_friend_1"));
   // M2.8c: the independent crown clock includes the initial 300 ms delay.
   advanceResultFx(fx, score, 1349);
   draw();
+  assert.equal(fx.friendAt, null);
   assert.ok(!sprites.includes("txt_new_friend_1"));
   advanceResultFx(fx, score, 1);
   draw();
-  assert.ok(sprites.includes("txt_new_friend_1"));
+  assert.ok(fx.friendAt !== null && resultCrownsReady(fx, score));
+  assert.ok(!sprites.includes("txt_new_friend_1"), "new friend moved out of clear panel in M3.9");
   const positions: string[] = [];
   const crownArt = { sprite(_: unknown, key: string) { positions.push(key); } } as never;
   drawResultCrowns(ctx, crownArt, fx, score, 384, 616);
   assert.equal(positions.filter(key => key === "ui_crown_on").length, 3);
 });
 
-test("new-friend copy waits for score roll even after 1350 ms, and fast-forward reveals it immediately", () => {
+test("M3.9 Block 76: friend reveal readiness waits for score roll even after 1350 ms, and fast-forward marks ready without in-panel draw", () => {
   const score = scoreOnClear(100, 50, 250), fx = createResultFx();
   score.newFriend = 1;
   const sprites: string[] = [];
@@ -86,16 +89,22 @@ test("new-friend copy waits for score roll even after 1350 ms, and fast-forward 
   };
   advanceResultFx(fx, score, 1351);
   assert.ok(isScoreRolling(score));
+  assert.equal(resultCrownsReady(fx, score), false);
   assert.equal(draw(), false);
   while (isScoreRolling(score)) advanceSettlement(score);
-  assert.equal(draw(), true);
+  advanceResultFx(fx, score, 0);
+  assert.equal(resultCrownsReady(fx, score), true);
+  assert.ok(fx.friendAt !== null);
+  assert.equal(draw(), false);
 
   const skipped = scoreOnClear(100, 50, 250), skippedFx = createResultFx();
   skipped.newFriend = 1;
   fastForwardSettlement(skipped);
   skipResultFx(skippedFx, skipped);
+  advanceResultFx(skippedFx, skipped, 0);
+  assert.equal(resultCrownsReady(skippedFx, skipped), true);
   sprites.length = 0;
   drawMenu(canvasMock(), art, "clear", 0,
     { settlement: skipped, continuation: 2, fx: skippedFx }, "drag", false);
-  assert.ok(sprites.includes("txt_new_friend_1"));
+  assert.equal(sprites.includes("txt_new_friend_1"), false);
 });

@@ -1,7 +1,7 @@
 import { CROWN_COLLECTION_COUNT, EXTRA_LIFE_MEDALS, MAX_CROWNS, MEDAL_POINTS } from "../core/constants.ts";
 import { FINAL_LEVEL_ID } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
-import { isScoreRolling, shownCrowns, visibleNewFriend } from "../core/score.ts";
+import { isScoreRolling, shownCrowns } from "../core/score.ts";
 import type { CharacterId, Difficulty, Settlement } from "../core/types.ts";
 import type { ControlScheme } from "../input/controller.ts";
 import { DEFAULT_DRAG_SENSITIVITY } from "../input/drag.ts";
@@ -15,7 +15,7 @@ import type { ResultFx } from "./resultFx.ts";
 import { drawResultBackdrop, drawResultCharacter, drawResultCrowns, drawResultNumber, drawResultTitle, drawTotalShine,
   ROLL_COLOR, ROLL_FX, rollPulse, totalPop } from "../render/resultFx.ts";
 import { resultEntrance, resultLayout } from "./resultCelebration.ts";
-import { clamp01, DEFAULT_FX_VIEW, drawCloudCurtain, easeOutBack } from "../render/celebration.ts";
+import { clamp01, DEFAULT_FX_VIEW, drawCloudCurtain } from "../render/celebration.ts";
 import type { FxViewport } from "../render/celebration.ts";
 import { soundSettingsActionAt } from "./soundSettings.ts";
 import type { SoundAction, SoundSettingsOptions } from "./soundSettings.ts";
@@ -57,7 +57,6 @@ interface ButtonBox { x: number; y: number; w: number }
 interface Button extends ButtonBox { action: Action; label: string; secondary?: boolean }
 const CENTER = DESIGN_WIDTH / 2;
 const BUTTON_HEIGHT = 92;
-const FRIEND_POP = 250;
 const PAUSE_CONTROL_HEIGHT = 76;
 const PAUSE_CONTROL: Record<ControlScheme, ButtonBox> = {
   drag: { x: CENTER, y: 365, w: 396 },
@@ -141,9 +140,8 @@ function menuButtons(scene: Scene, clear: ClearMenu | null, scheme: ControlSchem
   return [CLEAR_RETRY, { action: clear.continuation, label: "back_select", x: 538, y: 780, w: 254 }];
 }
 
-function clearPanelHeight(threeButtons: boolean, newFriend: number | undefined, friendLine: string | undefined) {
-  if (threeButtons) return friendLine ? 805 : newFriend === undefined ? 700 : 765;
-  return friendLine ? 782 : newFriend === undefined ? 668 : 726;
+function clearPanelHeight(threeButtons: boolean) {
+  return threeButtons ? 700 : 668;
 }
 
 function inBubble(x: number, y: number, bubble: Bubble) {
@@ -343,8 +341,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     ctx.translate(CENTER, 497); ctx.scale(gameOverPop.scale, gameOverPop.scale); ctx.translate(-CENTER, -497);
   }
   const layout = scene === "clear" && clear?.fx ? resultLayout(
-    clearPanelHeight(typeof clear.continuation === "number", clear.settlement.newFriend,
-      clear.settlement.newFriend === undefined ? undefined : clear.friendLine),
+    clearPanelHeight(typeof clear.continuation === "number"),
     typeof clear.continuation === "number" ? 616 : 667, view,
     clear.wallet ? WALLET_CAPSULE.h + WALLET_CAPSULE.gap + 10 : 0) : null;
   if (layout && clear?.fx) {
@@ -379,10 +376,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     const { settlement } = clear;
     const threeButtons = typeof clear.continuation === "number";
     const at = (compact: number, original: number) => threeButtons ? compact : original;
-    const newFriend = clear.fx ? (resultCrownsReady(clear.fx, settlement) ? settlement.newFriend : undefined)
-      : visibleNewFriend(settlement);
-    const friendLine = newFriend === undefined ? undefined : clear.friendLine;
-    const panel = layout?.panel ?? { x: 61, y: 207, w: 646, h: clearPanelHeight(threeButtons, newFriend, friendLine) };
+    const panel = layout?.panel ?? { x: 61, y: 207, w: 646, h: clearPanelHeight(threeButtons) };
     art.panel(ctx, panel.x, panel.y, panel.w, panel.h);
     if (clear.fx) drawResultTitle(ctx, art, clear.fx, at(276, 297), view);
     else art.sprite(ctx, "txt_clear", CENTER, at(276, 297));
@@ -422,15 +416,6 @@ export function drawMenu(ctx: CanvasRenderingContext2D, art: Artwork, scene: Sce
     }
     if (clear.fx) drawResultCrowns(ctx, art, clear.fx, settlement, CENTER, at(616, 667));
     else if (!isScoreRolling(settlement)) drawCrowns(ctx, art, shownCrowns(settlement), CENTER, at(616, 667), 64);
-    if (newFriend !== undefined) {
-      // [本作] TODO(verify): M2.8f F15 portrait pops 0 -> 1.15 -> 1 and the copy fades in over 250 ms.
-      const age = fx ? revealAge(fx, fx.friendAt) : Infinity, k = clamp01(age / FRIEND_POP);
-      art.sprite(ctx, `ui_char_${newFriend}`, 190, at(920, 872), 60 * easeOutBack(k, 2.4));
-      if (k < 1) { ctx.save(); ctx.globalAlpha *= k; }
-      art.sprite(ctx, `txt_new_friend_${newFriend}`, 412, at(920, 872));
-      if (friendLine) text(ctx, friendLine, CENTER, at(978, 942), 28);
-      if (k < 1) ctx.restore();
-    }
     if (clear.wallet) drawWalletCapsule(ctx, art, clear.wallet, panel, { x: layout?.valueX ?? 522, y: medalsY });
   } else if (scene === "gameover") {
     art.panel(ctx, 68, 332, 632, 330);

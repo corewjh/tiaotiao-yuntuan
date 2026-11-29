@@ -9394,7 +9394,6 @@
   var DIFFICULTY_BUBBLE = { x: 598, y: 156, w: 292, height: 64 };
   var CENTER4 = DESIGN_WIDTH / 2;
   var BUTTON_HEIGHT = 92;
-  var FRIEND_POP = 250;
   var PAUSE_CONTROL_HEIGHT = 76;
   var PAUSE_CONTROL = {
     drag: { x: CENTER4, y: 365, w: 396 },
@@ -9471,9 +9470,8 @@
     }
     return [CLEAR_RETRY, { action: clear.continuation, label: "back_select", x: 538, y: 780, w: 254 }];
   }
-  function clearPanelHeight(threeButtons, newFriend, friendLine) {
-    if (threeButtons) return friendLine ? 805 : newFriend === void 0 ? 700 : 765;
-    return friendLine ? 782 : newFriend === void 0 ? 668 : 726;
+  function clearPanelHeight(threeButtons) {
+    return threeButtons ? 700 : 668;
   }
   function inBubble(x, y, bubble) {
     return Math.hypot(x - bubble.x, y - bubble.y) <= bubble.size / 2;
@@ -9653,11 +9651,7 @@
       ctx2.translate(-CENTER4, -497);
     }
     const layout = scene2 === "clear" && (clear == null ? void 0 : clear.fx) ? resultLayout(
-      clearPanelHeight(
-        typeof clear.continuation === "number",
-        clear.settlement.newFriend,
-        clear.settlement.newFriend === void 0 ? void 0 : clear.friendLine
-      ),
+      clearPanelHeight(typeof clear.continuation === "number"),
       typeof clear.continuation === "number" ? 616 : 667,
       view,
       clear.wallet ? WALLET_CAPSULE.h + WALLET_CAPSULE.gap + 10 : 0
@@ -9697,9 +9691,7 @@
       const { settlement } = clear;
       const threeButtons = typeof clear.continuation === "number";
       const at = (compact, original) => threeButtons ? compact : original;
-      const newFriend = clear.fx ? resultCrownsReady(clear.fx, settlement) ? settlement.newFriend : void 0 : visibleNewFriend(settlement);
-      const friendLine = newFriend === void 0 ? void 0 : clear.friendLine;
-      const panel = (_a6 = layout == null ? void 0 : layout.panel) != null ? _a6 : { x: 61, y: 207, w: 646, h: clearPanelHeight(threeButtons, newFriend, friendLine) };
+      const panel = (_a6 = layout == null ? void 0 : layout.panel) != null ? _a6 : { x: 61, y: 207, w: 646, h: clearPanelHeight(threeButtons) };
       art2.panel(ctx2, panel.x, panel.y, panel.w, panel.h);
       if (clear.fx) drawResultTitle(ctx2, art2, clear.fx, at(276, 297), view);
       else art2.sprite(ctx2, "txt_clear", CENTER4, at(276, 297));
@@ -9744,17 +9736,6 @@
       }
       if (clear.fx) drawResultCrowns(ctx2, art2, clear.fx, settlement, CENTER4, at(616, 667));
       else if (!isScoreRolling(settlement)) drawCrowns(ctx2, art2, shownCrowns(settlement), CENTER4, at(616, 667), 64);
-      if (newFriend !== void 0) {
-        const age = fx ? revealAge(fx, fx.friendAt) : Infinity, k = clamp01(age / FRIEND_POP);
-        art2.sprite(ctx2, `ui_char_${newFriend}`, 190, at(920, 872), 60 * easeOutBack(k, 2.4));
-        if (k < 1) {
-          ctx2.save();
-          ctx2.globalAlpha *= k;
-        }
-        art2.sprite(ctx2, `txt_new_friend_${newFriend}`, 412, at(920, 872));
-        if (friendLine) text(ctx2, friendLine, CENTER4, at(978, 942), 28);
-        if (k < 1) ctx2.restore();
-      }
       if (clear.wallet) drawWalletCapsule(ctx2, art2, clear.wallet, panel, { x: (_c = layout == null ? void 0 : layout.valueX) != null ? _c : 522, y: medalsY });
     } else if (scene2 === "gameover") {
       art2.panel(ctx2, 68, 332, 632, 330);
