@@ -3608,10 +3608,10 @@
     let load = packageLoads.get(chapter);
     if (load) return load;
     load = new Promise((resolve) => {
-      let settled = false;
+      let settled2 = false;
       const finish = (levels) => {
-        if (settled) return;
-        settled = true;
+        if (settled2) return;
+        settled2 = true;
         clearTimeout(timer);
         resolve(levels);
       };
@@ -3621,7 +3621,7 @@
           name: sideChapter(chapter).packageName,
           fail: () => finish(null),
           success: () => {
-            if (settled) return;
+            if (settled2) return;
             try {
               finish(readLevels(chapter));
             } catch {
@@ -3995,6 +3995,48 @@
         done(null);
       }
     }).then((m) => m || (pending = null)));
+  }
+
+  // minigame/src/platform/friendReveal.ts
+  var FRIEND_REVEAL_DELAY_MS = 300;
+  var cache2 = null;
+  var pending2 = null;
+  var settled = false;
+  function getLoadedFriendReveal() {
+    return cache2;
+  }
+  function isFriendRevealSettled() {
+    return settled;
+  }
+  function ensureFriendRevealModule() {
+    if (cache2) return Promise.resolve(cache2);
+    if (pending2) return pending2;
+    settled = false;
+    pending2 = new Promise((done) => {
+      try {
+        const path = "./subpkg_friend/game.js";
+        loadObservedSubpackage({
+          name: "friend",
+          fail: () => done(null),
+          success: () => {
+            try {
+              const mod = typeof __require === "function" ? __require(path) : null;
+              cache2 = mod && typeof mod.version === "number" ? mod : null;
+            } catch {
+              cache2 = null;
+            }
+            done(cache2);
+          }
+        });
+      } catch {
+        done(null);
+      }
+    }).then((mod) => {
+      settled = true;
+      if (!mod) pending2 = null;
+      return mod;
+    });
+    return pending2;
   }
 
   // minigame/src/platform/devTools.ts
@@ -6930,9 +6972,9 @@
         this.touchTone(tone);
         return Promise.resolve();
       }
-      let pending2 = this.toneLoads.get(tone);
-      if (pending2) return pending2;
-      pending2 = image(`assets/bg_${tone}_sky.jpg`, timeout).then((img) => {
+      let pending3 = this.toneLoads.get(tone);
+      if (pending3) return pending3;
+      pending3 = image(`assets/bg_${tone}_sky.jpg`, timeout).then((img) => {
         this.backgrounds.set(tone, img);
         this.touchTone(tone);
         while (this.toneOrder.length > MAX_TONE_BACKGROUNDS) {
@@ -6944,8 +6986,8 @@
         this.toneLoads.delete(tone);
         throw error;
       });
-      this.toneLoads.set(tone, pending2);
-      return pending2;
+      this.toneLoads.set(tone, pending3);
+      return pending3;
     }
     releaseUnusedTones(keep) {
       for (const tone of [...this.toneOrder]) {
@@ -6959,9 +7001,9 @@
       return [...this.backgrounds.keys()];
     }
     clearTintCaches() {
-      for (const cache2 of [this.highlights, this.grays, this.colors]) {
-        for (const canvas2 of cache2.values()) disposeCanvas(canvas2);
-        cache2.clear();
+      for (const cache3 of [this.highlights, this.grays, this.colors]) {
+        for (const canvas2 of cache3.values()) disposeCanvas(canvas2);
+        cache3.clear();
       }
     }
     tintCacheSizes() {
@@ -7004,9 +7046,9 @@
     }
     loadSingleBoss(id) {
       if (this.bossAtlases.has(id)) return Promise.resolve();
-      let pending2 = this.bossAtlasLoads.get(id);
-      if (pending2) return pending2;
-      pending2 = Promise.resolve().then(() => {
+      let pending3 = this.bossAtlasLoads.get(id);
+      if (pending3) return pending3;
+      pending3 = Promise.resolve().then(() => {
         const fs = platform.getFileSystemManager();
         const atlas = JSON.parse(fs.readFileSync(`${BOSS_PACKAGE}/atlas_boss_${id}.json`, "utf8"));
         return this.loadAtlas(BOSS_PACKAGE, atlas);
@@ -7017,8 +7059,8 @@
         this.bossAtlasLoads.delete(id);
         throw error;
       });
-      this.bossAtlasLoads.set(id, pending2);
-      return pending2;
+      this.bossAtlasLoads.set(id, pending3);
+      return pending3;
     }
     /** Decodes only the requested Boss atlas plus the resident shared atlas (M2.13 §3.2). */
     async loadBoss(id) {
@@ -7553,15 +7595,15 @@
   };
   var gradients = /* @__PURE__ */ new WeakMap();
   function cachedGradient(ctx2, key, build) {
-    let cache2 = gradients.get(ctx2);
-    if (!cache2) {
-      cache2 = /* @__PURE__ */ new Map();
-      gradients.set(ctx2, cache2);
+    let cache3 = gradients.get(ctx2);
+    if (!cache3) {
+      cache3 = /* @__PURE__ */ new Map();
+      gradients.set(ctx2, cache3);
     }
-    let gradient = cache2.get(key);
+    let gradient = cache3.get(key);
     if (!gradient) {
       gradient = build();
-      cache2.set(key, gradient);
+      cache3.set(key, gradient);
     }
     return gradient;
   }
@@ -9310,9 +9352,9 @@
       const age = fx.crownTime - slot * RESULT_FX.crownInterval;
       if (age < 0) continue;
       const cx = x + (slot - 1) * 64 * 1.18;
-      const settled = fx.skipped || age >= RESULT_FX.crownInterval;
+      const settled2 = fx.skipped || age >= RESULT_FX.crownInterval;
       const breath = score.crowns === 3 && (fx.skipped || age > RESULT_FX.crownInterval) ? 1 + Math.sin(fx.time / 380) * 0.025 : 1;
-      if (!settled) {
+      if (!settled2) {
         const t = age / RESULT_FX.crownInterval;
         ctx2.save();
         clipBand(x - 136, 272);
@@ -9328,10 +9370,10 @@
         }
         ctx2.restore();
       }
-      const scale = settled ? breath : crownScale(age);
-      const dy = settled ? 0 : crownDrop(age);
+      const scale = settled2 ? breath : crownScale(age);
+      const dy = settled2 ? 0 : crownDrop(age);
       ctx2.save();
-      ctx2.globalAlpha = settled ? 1 : clamp01(age / 60);
+      ctx2.globalAlpha = settled2 ? 1 : clamp01(age / 60);
       art2.sprite(ctx2, "ui_crown_on", cx, y + dy, 64 * scale);
       ctx2.restore();
     }
@@ -9394,7 +9436,6 @@
   var DIFFICULTY_BUBBLE = { x: 598, y: 156, w: 292, height: 64 };
   var CENTER4 = DESIGN_WIDTH / 2;
   var BUTTON_HEIGHT = 92;
-  var FRIEND_POP = 250;
   var PAUSE_CONTROL_HEIGHT = 76;
   var PAUSE_CONTROL = {
     drag: { x: CENTER4, y: 365, w: 396 },
@@ -9471,9 +9512,8 @@
     }
     return [CLEAR_RETRY, { action: clear.continuation, label: "back_select", x: 538, y: 780, w: 254 }];
   }
-  function clearPanelHeight(threeButtons, newFriend, friendLine) {
-    if (threeButtons) return friendLine ? 805 : newFriend === void 0 ? 700 : 765;
-    return friendLine ? 782 : newFriend === void 0 ? 668 : 726;
+  function clearPanelHeight(threeButtons) {
+    return threeButtons ? 700 : 668;
   }
   function inBubble(x, y, bubble) {
     return Math.hypot(x - bubble.x, y - bubble.y) <= bubble.size / 2;
@@ -9653,11 +9693,7 @@
       ctx2.translate(-CENTER4, -497);
     }
     const layout = scene2 === "clear" && (clear == null ? void 0 : clear.fx) ? resultLayout(
-      clearPanelHeight(
-        typeof clear.continuation === "number",
-        clear.settlement.newFriend,
-        clear.settlement.newFriend === void 0 ? void 0 : clear.friendLine
-      ),
+      clearPanelHeight(typeof clear.continuation === "number"),
       typeof clear.continuation === "number" ? 616 : 667,
       view,
       clear.wallet ? WALLET_CAPSULE.h + WALLET_CAPSULE.gap + 10 : 0
@@ -9697,9 +9733,7 @@
       const { settlement } = clear;
       const threeButtons = typeof clear.continuation === "number";
       const at = (compact, original) => threeButtons ? compact : original;
-      const newFriend = clear.fx ? resultCrownsReady(clear.fx, settlement) ? settlement.newFriend : void 0 : visibleNewFriend(settlement);
-      const friendLine = newFriend === void 0 ? void 0 : clear.friendLine;
-      const panel = (_a6 = layout == null ? void 0 : layout.panel) != null ? _a6 : { x: 61, y: 207, w: 646, h: clearPanelHeight(threeButtons, newFriend, friendLine) };
+      const panel = (_a6 = layout == null ? void 0 : layout.panel) != null ? _a6 : { x: 61, y: 207, w: 646, h: clearPanelHeight(threeButtons) };
       art2.panel(ctx2, panel.x, panel.y, panel.w, panel.h);
       if (clear.fx) drawResultTitle(ctx2, art2, clear.fx, at(276, 297), view);
       else art2.sprite(ctx2, "txt_clear", CENTER4, at(276, 297));
@@ -9744,17 +9778,6 @@
       }
       if (clear.fx) drawResultCrowns(ctx2, art2, clear.fx, settlement, CENTER4, at(616, 667));
       else if (!isScoreRolling(settlement)) drawCrowns(ctx2, art2, shownCrowns(settlement), CENTER4, at(616, 667), 64);
-      if (newFriend !== void 0) {
-        const age = fx ? revealAge(fx, fx.friendAt) : Infinity, k = clamp01(age / FRIEND_POP);
-        art2.sprite(ctx2, `ui_char_${newFriend}`, 190, at(920, 872), 60 * easeOutBack(k, 2.4));
-        if (k < 1) {
-          ctx2.save();
-          ctx2.globalAlpha *= k;
-        }
-        art2.sprite(ctx2, `txt_new_friend_${newFriend}`, 412, at(920, 872));
-        if (friendLine) text(ctx2, friendLine, CENTER4, at(978, 942), 28);
-        if (k < 1) ctx2.restore();
-      }
       if (clear.wallet) drawWalletCapsule(ctx2, art2, clear.wallet, panel, { x: (_c = layout == null ? void 0 : layout.valueX) != null ? _c : 522, y: medalsY });
     } else if (scene2 === "gameover") {
       art2.panel(ctx2, 68, 332, 632, 330);
@@ -10573,6 +10596,10 @@
   var victoryStill = null;
   var stillCanvas = null;
   var resultFx = null;
+  var friendRevealMod = null;
+  var friendReveal = null;
+  var friendDelayMs = 0;
+  var friendRevealDone = false;
   var walletCapsule;
   var crownMilestoneNotice;
   var powerHint = null;
@@ -10685,6 +10712,16 @@
   var leaveTut = () => {
     if (tut) tut.onLeaveStage();
   };
+  var resetFriendReveal = () => {
+    friendReveal = null;
+    friendDelayMs = 0;
+    friendRevealDone = false;
+  };
+  var hasPendingFriendReveal = () => {
+    var _a6;
+    return !sideLevel && !victory && scene === "clear" && ((_a6 = world == null ? void 0 : world.settlement) == null ? void 0 : _a6.newFriend) !== void 0 && !friendRevealDone;
+  };
+  var isFriendRevealBlocking = () => hasPendingFriendReveal() && (friendReveal !== null || resultFx !== null && resultCrownsReady(resultFx, world.settlement));
   function endlessHudFor(stage) {
     var _a6, _b6, _c;
     return layoutEndlessHud((_c = (_b6 = (_a6 = stage == null ? void 0 : stage.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0, screen.pause, screen.capsuleBounds);
@@ -10889,7 +10926,7 @@
     return createWalletCapsule(deposit.wallet, deposit.receipt, firstClear, medals);
   }
   function finishLevel() {
-    var _a6, _b6, _c, _d, _e;
+    var _a6, _b6, _c, _d, _e, _f;
     if (scene !== "playing" || !world || world.result !== "clear" && world.result !== "gameover") return;
     const endless = (_a6 = world.endless) == null ? void 0 : _a6.result;
     walletCapsule = endless ? depositStars(endless.medals) : void 0;
@@ -10920,7 +10957,13 @@
       }
     }
     scene = endless ? "endlessResult" : world.result;
-    if (scene === "clear" && !victory) (_e = (_d = world.sideMod) == null ? void 0 : _d.onClear) == null ? void 0 : _e.call(_d, world);
+    resetFriendReveal();
+    if (scene === "clear" && !sideLevel && ((_d = world.settlement) == null ? void 0 : _d.newFriend) !== void 0) {
+      void ensureFriendRevealModule().then((m) => {
+        if (m) friendRevealMod = m;
+      });
+    }
+    if (scene === "clear" && !victory) (_f = (_e = world.sideMod) == null ? void 0 : _e.onClear) == null ? void 0 : _f.call(_e, world);
     powerHint = null;
     leaveTut();
     controls.reset();
@@ -11029,6 +11072,7 @@
     sideNotice = null;
     (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
     leaveTut();
+    resetFriendReveal();
     world = null;
     levelSession = null;
   }
@@ -11069,7 +11113,7 @@
       if (resultFx) skipResultFx(resultFx, world.settlement);
       if (sound) audio.play(sound);
       const newFriend = takeNewFriendSound(world.settlement);
-      if (newFriend || (resultFx == null ? void 0 : resultFx.friendPending)) audio.play("new_friend");
+      if ((newFriend || (resultFx == null ? void 0 : resultFx.friendPending)) && (sideLevel || friendRevealDone)) audio.play("new_friend");
       if (resultFx) resultFx.friendPending = false;
       return;
     }
@@ -11170,6 +11214,7 @@
       titleTime = 0;
       (_d = (_c = world == null ? void 0 : world.sideMod) == null ? void 0 : _c.onAudioStop) == null ? void 0 : _d.call(_c);
       leaveTut();
+      resetFriendReveal();
       world = null;
       levelSession = null;
       sideLevel = null;
@@ -11450,6 +11495,10 @@
       }
       if (active === "playing" && ((_m = (_l = world == null ? void 0 : world.sideMod) == null ? void 0 : _l.isFrozen) == null ? void 0 : _m.call(_l))) {
         if ((_o = (_n = world.sideMod).touchPlay) == null ? void 0 : _o.call(_n, x / screen.scale, y / screen.scale)) audio.play("ui_tap");
+        return;
+      }
+      if (active === "clear" && isFriendRevealBlocking()) {
+        if (friendReveal && friendRevealMod) friendRevealMod.handleTap(friendReveal);
         return;
       }
       const action = actionAt(
@@ -11744,7 +11793,17 @@
         world == null ? void 0 : world.character,
         { show: audio.hasCustomBgm && (sideLevel == null ? void 0 : sideLevel.chapter) !== 4, enabled: audio.bgmEnabled }
       );
-      if (active === "clear") (_p = (_o = world == null ? void 0 : world.sideMod) == null ? void 0 : _o.drawClear) == null ? void 0 : _p.call(_o, context, art);
+      if (active === "clear") {
+        (_p = (_o = world == null ? void 0 : world.sideMod) == null ? void 0 : _o.drawClear) == null ? void 0 : _p.call(_o, context, art);
+        if (friendReveal && friendRevealMod) {
+          friendRevealMod.draw(
+            context,
+            art,
+            friendReveal,
+            { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale }
+          );
+        }
+      }
     }
     if (endlessEntryOpen) {
       context.fillStyle = "rgba(23,28,68,0.38)";
@@ -11819,7 +11878,7 @@
         if (power) powerHint = refreshPowerHint(powerHint, power);
         if (tut) tut.onWorldTick(world, controls.scheme, controls.autoDoubleJump);
         for (const sound of world.sounds) {
-          if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
+          if (sound === "new_friend" && resultFx && world.settlement && (!sideLevel && !friendRevealDone || !resultCrownsReady(resultFx, world.settlement))) {
             resultFx.friendPending = true;
           } else audio.play(sound, world.character);
         }
@@ -11859,7 +11918,30 @@
     } else if (scene === "clear" && (world == null ? void 0 : world.settlement) && resultFx && !victory) {
       (_r = (_q = world.sideMod) == null ? void 0 : _q.stepClear) == null ? void 0 : _r.call(_q, resultWasVisible ? elapsed : 0);
       for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);
-      if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
+      if (hasPendingFriendReveal() && resultCrownsReady(resultFx, world.settlement)) {
+        const dt = resultWasVisible && !world.paused ? elapsed : 0;
+        if (!friendReveal) {
+          friendDelayMs += dt;
+          if (friendDelayMs >= FRIEND_REVEAL_DELAY_MS) {
+            friendRevealMod != null ? friendRevealMod : friendRevealMod = getLoadedFriendReveal();
+            if (friendRevealMod) {
+              friendReveal = friendRevealMod.create(world.settlement.newFriend, FRIEND_LINES[level.id]);
+              resultFx.friendPending = false;
+            } else if (isFriendRevealSettled() || friendDelayMs >= FRIEND_REVEAL_DELAY_MS + 1500) {
+              audio.play("new_friend");
+              resultFx.friendPending = false;
+              friendRevealDone = true;
+            }
+          }
+        } else if (friendRevealMod) {
+          const step = friendRevealMod.advance(friendReveal, dt, world.paused);
+          if (step.sound) audio.play(step.sound);
+          if (step.done) {
+            friendReveal = null;
+            friendRevealDone = true;
+          }
+        }
+      } else if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
         audio.play("new_friend");
         resultFx.friendPending = false;
       }

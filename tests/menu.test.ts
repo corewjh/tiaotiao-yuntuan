@@ -67,16 +67,19 @@ function tapClear(menu: ClearMenu, x?: number, y?: number) {
 
 function menuDraws(scene: Scene, clear: ClearMenu | null) {
   const sprites: { key: string; x: number; y: number; height?: number }[] = [];
+  const panels: { x: number; y: number; width: number; height: number }[] = [];
   const labels: string[] = [];
   const ctx = { fillText: (label: string) => labels.push(label) } as unknown as CanvasRenderingContext2D;
   const art = {
-    panel() {},
+    panel(_ctx: unknown, x: number, y: number, width: number, height: number) {
+      panels.push({ x, y, width, height });
+    },
     sprite(_ctx: unknown, key: string, x: number, y: number, _width?: number, height?: number) {
       sprites.push({ key, x, y, height });
     },
   } as unknown as Artwork;
   drawMenu(ctx, art, scene, 0, clear, "drag", true);
-  return { sprites, labels };
+  return { sprites, panels, labels };
 }
 
 test("a normal clear routes Next Level to the next unlocked id and makes Retry secondary", () => {
@@ -159,7 +162,7 @@ test("the four character slots route separately from stage taps", () => {
   assert.equal(selectActionAt({ ...selection, showFinalRequirements: true }, false, 302, 134), undefined);
 });
 
-test("new friend copy and portrait appear below the unchanged buttons only after the crowns", () => {
+test("M3.9 Block 76: clear panel omits in-panel new friend block and keeps height 700 / 668 while buttons remain unchanged", () => {
   const settlement = scoreOnClear(0, 50, INITIAL_SECONDS);
   settlement.newFriend = CHARACTER.egg;
   const clear = { settlement, continuation: 22 };
@@ -168,9 +171,11 @@ test("new friend copy and portrait appear below the unchanged buttons only after
   while (isScoreRolling(settlement)) advanceSettlement(settlement);
   assert.equal(spriteKeys().includes("txt_new_friend_3"), false);
   fastForwardSettlement(settlement);
-  const sprites = menuDraws("clear", clear).sprites;
-  assert.ok(sprites.some(({ key, y }) => key === "ui_char_3" && y > 826));
-  assert.ok(sprites.some(({ key, y }) => key === "txt_new_friend_3" && y > 826));
+  const { sprites, panels } = menuDraws("clear", clear);
+  assert.equal(sprites.some(({ key }) => key === "ui_char_3" || key === "txt_new_friend_3"), false);
+  assert.equal(panels[0].height, 700);
+  const twoBtn = menuDraws("clear", { settlement, continuation: "select" });
+  assert.equal(twoBtn.panels[0].height, 668);
   assert.equal(tapClear(clear), 22);
   assert.equal(tapClear(clear, 230), "retry");
 });
@@ -195,12 +200,14 @@ test("wheel arrows follow the held auto direction or the manual entry direction"
   }
 });
 
-test("three clear buttons fit both safe areas without overlapping score, crowns or friend copy", () => {
+test("three clear buttons fit both safe areas without overlapping score or crowns (M3.9 fixed panel height 700)", () => {
   const settlement = scoreOnClear(123, 50, INITIAL_SECONDS);
   settlement.newFriend = CHARACTER.pink;
   fastForwardSettlement(settlement);
   const clear = { settlement, continuation: 4, friendLine: "粉粉团：我也来帮忙啦！" };
-  const { sprites } = menuDraws("clear", clear);
+  const { sprites, panels } = menuDraws("clear", clear);
+  assert.equal(panels[0].height, 700);
+  assert.equal(sprites.some(s => s.key === "ui_char_1" || s.key === "txt_new_friend_1"), false);
   const buttons = sprites.filter(s => s.key.startsWith("ui_btn_"));
   assert.equal(buttons.length, 3);
   assert.deepEqual(buttons.map(b => actionAt("clear", b.x, b.y, bubbles, false, false, clear)), [4, "retry", "select"]);
@@ -211,15 +218,14 @@ test("three clear buttons fit both safe areas without overlapping score, crowns 
   }
   const other = sprites.filter(s => !s.key.startsWith("ui_btn_") && !["txt_next_level", "txt_retry", "txt_back_select"].includes(s.key));
   for (const b of buttonBoxes) for (const s of other) {
-    const halfHeight = s.key === "ui_char_1" ? 30 : s.key.startsWith("ui_crown") ? 24 : 24;
+    const halfHeight = s.key.startsWith("ui_crown") ? 24 : 24;
     assert.ok(s.y + halfHeight < b.top || s.y - halfHeight > b.bottom, s.key);
   }
   assert.ok(662 + 14 < buttonBoxes[0].top); // collection/time hint
-  assert.ok(978 - 14 > buttonBoxes[2].bottom); // joining caption
   for (const height of [1334, 1624]) {
     const scale = Math.min(750 / 768, (height - 136) / 1024);
     const offsetY = Math.max(0, (height - 1024 * scale - 136) / 2);
-    for (const b of [...buttonBoxes, { left: 61, right: 707, top: 207, bottom: 1012 }]) {
+    for (const b of [...buttonBoxes, { left: 61, right: 707, top: 207, bottom: 907 }]) {
       assert.ok(b.left * scale >= 0 && b.right * scale <= 750);
       assert.ok(offsetY + b.top * scale >= 0 && offsetY + b.bottom * scale <= height);
     }

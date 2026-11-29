@@ -90,7 +90,7 @@ for (const [chapter, portrait] of [[1, "boss_thunder_cloud_idle"], [2, "boss_fli
   });
 }
 
-test("the friend caption appears below the portrait when the crowns finish", () => {
+test("M3.9 Block 76: the friend caption is no longer drawn inside the clear panel", () => {
   const captions: { line: string; y: number }[] = [];
   const ctx = {
     fillText: (line: string, _x: number, y: number) => captions.push({ line, y }),
@@ -103,7 +103,7 @@ test("the friend caption appears below the portrait when the crowns finish", () 
   assert.equal(captions.some(({ line }) => line === clear.friendLine), false);
   fastForwardSettlement(settlement);
   drawMenu(ctx, art, "clear", 0, clear, "drag", true);
-  assert.ok(captions.some(({ line, y }) => line === clear.friendLine && y > 872));
+  assert.equal(captions.some(({ line }) => line === clear.friendLine), false);
 });
 
 test("the story list fits ten ordered entries and only lets seen stories play again", () => {

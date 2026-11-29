@@ -31,6 +31,8 @@ import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, 
 import { loadSideProgress, loadSideUnlocked, saveSideProgress } from "./platform/storage.ts";
 import { ensureTutorialModule } from "./platform/tutorial.ts";
 import type { TutorialMode, TutorialModule, TutorialStageContext } from "./platform/tutorial.ts";
+import { ensureFriendRevealModule, FRIEND_REVEAL_DELAY_MS, getLoadedFriendReveal, isFriendRevealSettled } from "./platform/friendReveal.ts";
+import type { FriendRevealModule } from "./platform/friendReveal.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import { showsDevTools } from "./platform/devTools.ts";
 import type { KeyEvent } from "./platform/wx.ts";
@@ -129,6 +131,10 @@ let victory: Victory | null = null;
 let victoryStill: { canvas: HTMLCanvasElement; player: ReturnType<typeof drawWorld> } | null = null;
 let stillCanvas: HTMLCanvasElement | null = null;
 let resultFx: ResultFx | null = null;
+let friendRevealMod: FriendRevealModule | null = null;
+let friendReveal: unknown = null;
+let friendDelayMs = 0;
+let friendRevealDone = false;
 let walletCapsule: WalletCapsule | undefined;
 let crownMilestoneNotice: string | undefined;
 let powerHint: PowerHint | null = null;
@@ -220,6 +226,11 @@ const enterTut = () => {
   else void ensureTutorialModule().then(m => { tut = m; if (m && scene === "playing" && world === w) m.onEnterStage(c); });
 };
 const leaveTut = () => { if (tut) tut.onLeaveStage(); };
+const resetFriendReveal = () => { friendReveal = null; friendDelayMs = 0; friendRevealDone = false; };
+const hasPendingFriendReveal = () => !sideLevel && !victory && scene === "clear"
+  && world?.settlement?.newFriend !== undefined && !friendRevealDone;
+const isFriendRevealBlocking = () => hasPendingFriendReveal()
+  && (friendReveal !== null || (resultFx !== null && resultCrownsReady(resultFx, world!.settlement!)));
 
 function endlessHudFor(stage: Readonly<World> | null) {
   return layoutEndlessHud(stage?.endless?.perks?.build.length ?? 0, screen.pause, screen.capsuleBounds);
@@ -449,6 +460,10 @@ function finishLevel() {
     }
   }
   scene = endless ? "endlessResult" : world.result;
+  resetFriendReveal();
+  if (scene === "clear" && !sideLevel && world.settlement?.newFriend !== undefined) {
+    void ensureFriendRevealModule().then(m => { if (m) friendRevealMod = m; });
+  }
   if (scene === "clear" && !victory) world.sideMod?.onClear?.(world);
   powerHint = null; // M2.8f G19: never carry a frozen banner or glow onto a result page.
   leaveTut();
@@ -555,6 +570,7 @@ async function openLevelSelect(showFinalRequirements: boolean) {
   sideNotice = null;
   world?.sideMod?.onAudioStop?.();
   leaveTut();
+  resetFriendReveal();
   world = null;
   levelSession = null;
 }
@@ -595,7 +611,7 @@ function choose(action: Action) {
     if (resultFx) skipResultFx(resultFx, world.settlement);
     if (sound) audio.play(sound);
     const newFriend = takeNewFriendSound(world.settlement);
-    if (newFriend || resultFx?.friendPending) audio.play("new_friend");
+    if ((newFriend || resultFx?.friendPending) && (sideLevel || friendRevealDone)) audio.play("new_friend");
     if (resultFx) resultFx.friendPending = false;
     return;
   }
@@ -683,6 +699,7 @@ function choose(action: Action) {
     titleTime = 0;
     world?.sideMod?.onAudioStop?.();
     leaveTut();
+    resetFriendReveal();
     world = null;
     levelSession = null;
     sideLevel = null;
@@ -956,6 +973,10 @@ platform.onTouchStart(({ changedTouches }) => {
       if (world.sideMod.touchPlay?.(x / screen.scale, y / screen.scale)) audio.play("ui_tap");
       return;
     }
+    if (active === "clear" && isFriendRevealBlocking()) {
+      if (friendReveal && friendRevealMod) friendRevealMod.handleTap(friendReveal);
+      return;
+    }
     const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
       retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless,
       soundPanel ? { showCloudSong: devBuild, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
@@ -1174,7 +1195,13 @@ function render(alpha: number) {
       difficulty, controls.dragSensitivity, !!world?.endless,
       { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale }, entranceTime(), world?.character,
       { show: audio.hasCustomBgm && sideLevel?.chapter !== 4, enabled: audio.bgmEnabled });
-    if (active === "clear") world?.sideMod?.drawClear?.(context, art);
+    if (active === "clear") {
+      world?.sideMod?.drawClear?.(context, art);
+      if (friendReveal && friendRevealMod) {
+        friendRevealMod.draw(context, art, friendReveal,
+          { x: -x / scale, y: -y / scale, width: windowWidth / scale, height: windowHeight / scale });
+      }
+    }
   }
   if (endlessEntryOpen) {
     context.fillStyle = "rgba(23,28,68,0.38)";
@@ -1243,7 +1270,7 @@ function frame(now: number) {
       if (power) powerHint = refreshPowerHint(powerHint, power);
       if (tut) tut.onWorldTick(world, controls.scheme, controls.autoDoubleJump);
       for (const sound of world.sounds) {
-        if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
+        if (sound === "new_friend" && resultFx && world.settlement && ((!sideLevel && !friendRevealDone) || !resultCrownsReady(resultFx, world.settlement))) {
           resultFx.friendPending = true;
         } else audio.play(sound, world.character);
       }
@@ -1281,7 +1308,27 @@ function frame(now: number) {
   } else if (scene === "clear" && world?.settlement && resultFx && !victory) {
     world.sideMod?.stepClear?.(resultWasVisible ? elapsed : 0);
     for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);
-    if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
+    if (hasPendingFriendReveal() && resultCrownsReady(resultFx, world.settlement)) {
+      const dt = resultWasVisible && !world.paused ? elapsed : 0;
+      if (!friendReveal) {
+        friendDelayMs += dt;
+        if (friendDelayMs >= FRIEND_REVEAL_DELAY_MS) {
+          friendRevealMod ??= getLoadedFriendReveal();
+          if (friendRevealMod) {
+            friendReveal = friendRevealMod.create(world.settlement.newFriend!, FRIEND_LINES[level.id]);
+            resultFx.friendPending = false;
+          } else if (isFriendRevealSettled() || friendDelayMs >= FRIEND_REVEAL_DELAY_MS + 1500) {
+            audio.play("new_friend");
+            resultFx.friendPending = false;
+            friendRevealDone = true;
+          }
+        }
+      } else if (friendRevealMod) {
+        const step = friendRevealMod.advance(friendReveal, dt, world.paused);
+        if (step.sound) audio.play(step.sound);
+        if (step.done) { friendReveal = null; friendRevealDone = true; }
+      }
+    } else if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
       audio.play("new_friend");
       resultFx.friendPending = false;
     }
