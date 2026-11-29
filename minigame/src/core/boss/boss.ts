@@ -28,6 +28,8 @@ export interface BossTraits {
   readonly framesByAction?: boolean;
   /** Arena intro-ray focus in source pixels; absent = campaign table. */
   readonly arenaFocus?: readonly [number, number];
+  /** Optional Chinese display name shown on the Boss intro banner (M3.8). */
+  readonly displayName?: string;
 }
 
 export abstract class Boss implements BossTraits {
@@ -58,6 +60,7 @@ export abstract class Boss implements BossTraits {
   declare readonly hudPrefix?: string;
   declare readonly framesByAction?: boolean;
   declare readonly arenaFocus?: readonly [number, number];
+  declare readonly displayName?: string;
   private activeAction: string;
 
   constructor(id: BossId, x: number, y: number, action: string, difficulty: Difficulty = "normal") {
