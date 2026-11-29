@@ -6,6 +6,7 @@ import { sideChapter, sideStageIds } from "../core/sideChapters.ts";
 import type { SideChapter } from "../core/sideChapters.ts";
 import type { World } from "../core/types.ts";
 import type { WeatherOptions } from "../core/weather.ts";
+import type { BossFx } from "../render/bossFx.ts";
 import type { CustomBgmRecord } from "./audio.ts";
 import { loadObservedSubpackage } from "./diagnostics.ts";
 import { platform } from "./wx.ts";
@@ -44,6 +45,8 @@ export interface SideModule {
   create?(images: readonly HTMLImageElement[]): unknown;
   /** Optional cleanup releasing references to effect textures created by create(). */
   dispose?(): void;
+  /** M3.8: Optional Boss intro/defeat presentation effects bundled in the side package. */
+  createBossFx?(): BossFx;
   /** M3.5 Chunk 41: Cloud Song page welcome toast hooks (implemented in subpkg_side4). */
   showToast?(): void;
   dismissToast?(): void;

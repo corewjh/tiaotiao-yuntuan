@@ -14,3 +14,8 @@ await build({
   entryPoints: ["minigame/src/tutorial/index.ts"], bundle: true, format: "cjs", target: "es2019",
   outfile: "minigame/subpkg_tutorial/game.js", logLevel: "warning",
 });
+
+await build({
+  entryPoints: ["minigame/src/bossFx/index.ts"], bundle: true, format: "cjs", target: "es2019",
+  outfile: "minigame/subpkg_boss/game.js", logLevel: "warning",
+});

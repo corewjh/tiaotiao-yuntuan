@@ -35,6 +35,7 @@ import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
 import { showsDevTools } from "./platform/devTools.ts";
 import type { KeyEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
+import { getBossFx, loadMainBossFx, setBossFx } from "./render/bossFx.ts";
 import { drawJoystick, drawSky, drawWorld, HUD_RIGHT, text } from "./render/renderer.ts";
 import { drawEndlessEntry, drawStartingPerks, endlessEntryActionAt, startingPerkActionAt } from "./scenes/endlessEntry.ts";
 import { layoutEndlessHud, PAUSE_TOUCH_SCALE } from "./scenes/endlessHud.ts";
@@ -323,6 +324,7 @@ async function startLevel(id: number, entry: "enter" | "retry") {
   selection.page = level.world - 1;
   world = createWorld(level.rows, undefined, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null,
     selection.devCharacter ?? characters.character, levelSession);
+  setBossFx(bossId ? loadMainBossFx() : null);
   world.paused = !visible;
   scene = "playing";
   accumulator = 0;
@@ -375,11 +377,12 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     sideLevel = { ...selected, chapter };
     const character = selection.devCharacter ?? characters.character;
     world = createWorld(selected.rows, undefined, sideModule.bossClass?.(selected) ?? null, character, levelSession);
+    setBossFx(selected.kind === "boss" ? sideModule.createBossFx?.() ?? null : null);
     sideModule.attach?.(world, selected, {
       isMusicEnabled: () => true, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild,
       hasCustomBgm: () => audio.hasCustomBgm, onSaveCustomBgm: record => audio.saveCustomBgm(record),
       onRetry: () => { world?.sideMod?.onAudioStop?.(); void startSideLevel(id, chapter); },
-      onExit: () => { world?.sideMod?.onAudioStop?.(); world = null; sideLevel = null; scene = "select"; sideMenu = chapter; },
+      onExit: () => { world?.sideMod?.onAudioStop?.(); setBossFx(null); world = null; sideLevel = null; scene = "select"; sideMenu = chapter; },
     });
     world.paused = !visible;
     scene = "playing";
@@ -500,6 +503,7 @@ function startEndless() {
     }
   }, { perks: true, runtimeLayout: true, startingPerk: selectedPerk, rerollTickets: shopItems.reroll > 0 ? 1 : 0 });
   world = run;
+  setBossFx(null);
   art.clearTintCaches();
   art.releaseAllBosses();
   art.releaseAllSides();
@@ -555,6 +559,7 @@ async function openLevelSelect(showFinalRequirements: boolean) {
   sideNotice = null;
   world?.sideMod?.onAudioStop?.();
   leaveTut();
+  setBossFx(null);
   world = null;
   levelSession = null;
 }
@@ -683,6 +688,7 @@ function choose(action: Action) {
     titleTime = 0;
     world?.sideMod?.onAudioStop?.();
     leaveTut();
+    setBossFx(null);
     world = null;
     levelSession = null;
     sideLevel = null;
@@ -1242,10 +1248,15 @@ function frame(now: number) {
       const power = powerHintEvent(world);
       if (power) powerHint = refreshPowerHint(powerHint, power);
       if (tut) tut.onWorldTick(world, controls.scheme, controls.autoDoubleJump);
+      const bossFx = getBossFx();
+      const fxSounds = world.arena && bossFx?.onTick ? bossFx.onTick(world) : [];
       for (const sound of world.sounds) {
         if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
           resultFx.friendPending = true;
         } else audio.play(sound, world.character);
+      }
+      for (const sound of fxSounds) {
+        if (!world.sounds.includes(sound)) audio.play(sound, world.character);
       }
       if (world.endless?.perks?.offers.length) {
         accumulator = 0;

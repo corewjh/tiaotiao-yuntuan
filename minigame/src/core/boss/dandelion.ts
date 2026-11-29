@@ -1,5 +1,5 @@
 import type { Difficulty, Player, World } from "../types.ts";
-import { Boss } from "./boss.ts";
+import { Boss, DEFEAT_HOLD_FRAMES } from "./boss.ts";
 import { randomInt } from "./motion.ts";
 
 const SPAWN_X = [-30, -50, 128, 148];
@@ -41,7 +41,7 @@ export class Dandelion extends Boss {
   }
 
   protected updateDefeat(_world: World, age: number) {
-    if (age > 20) this.y--;
-    this.exited = this.y < -10;
+    // [本作] M3.8b: no retreat — the Boss bursts in place and leaves after the stun.
+    this.exited = age >= DEFEAT_HOLD_FRAMES;
   }
 }

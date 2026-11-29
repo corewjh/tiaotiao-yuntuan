@@ -48,6 +48,7 @@ export class FlipBeast extends HorizontalBoss {
   override readonly hudPrefix = "ui_side2_boss_hp";
   override readonly framesByAction = true;
   override readonly arenaFocus = [120, 0] as const;
+  override readonly displayName = "翻云兽";
   private activePhase: 0 | 1 | 2 | 3 = 1;
   private phaseTicks = 0;
   private grace: number = 0;

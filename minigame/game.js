@@ -2112,6 +2112,7 @@
   var BOSS_HP = DIFFICULTY.normal.bossHp;
   var HIT_DAMAGE = 10;
   var DEFEAT_POINTS = 1e4;
+  var DEFEAT_HOLD_FRAMES = 32;
   var Boss = class {
     constructor(id, x, y, action, difficulty2 = "normal") {
       this.hurtAge = null;
@@ -2229,6 +2230,7 @@
       this.defeatAge = 0;
       this.hurtAge = null;
       this.minions.length = 0;
+      this.projectiles = [];
       world2.score += DEFEAT_POINTS;
     }
     step(world2, fighting) {
@@ -2342,8 +2344,7 @@
       if (this.x > 102) this.direction = -1;
     }
     updateDefeat(_world, age) {
-      if (age > 20) this.y--;
-      this.exited = this.y < -10;
+      this.exited = age >= DEFEAT_HOLD_FRAMES;
     }
   };
 
@@ -2461,11 +2462,9 @@
       this.y = this.motion.y;
       this.updateProjectiles(world2);
     }
-    updateDefeat(world2, age) {
-      if (age === 0) this.motion.aim(this.x, -10, 1);
-      this.exited = this.motion.step();
-      this.y = this.motion.y;
-      this.updateProjectiles(world2);
+    updateDefeat(_world, age) {
+      if (age === 0) this.projectiles.length = 0;
+      this.exited = age >= DEFEAT_HOLD_FRAMES;
     }
   };
 
@@ -2520,7 +2519,7 @@
       return this.hurtAge === null ? this.appendageBoxes : [];
     }
     updateDefeat(_world, age) {
-      this.exited = age >= 32;
+      this.exited = age >= DEFEAT_HOLD_FRAMES;
     }
   };
 
@@ -2555,7 +2554,7 @@
       if (this.impacts.length < 3) this.impacts.push({ x: world2.player.x, y: world2.player.y, age: 0 });
     }
     updateDefeat(_world, age) {
-      this.exited = age >= 32;
+      this.exited = age >= DEFEAT_HOLD_FRAMES;
     }
   };
 
@@ -2592,9 +2591,7 @@
       this.y = this.motion.y;
     }
     updateDefeat(_world, age) {
-      if (age === 0) this.motion.aim(this.x, -10, 1);
-      this.exited = this.motion.step();
-      this.y = this.motion.y;
+      this.exited = age >= DEFEAT_HOLD_FRAMES;
     }
   };
 
@@ -2678,12 +2675,8 @@
       this.updateProjectiles(world2);
     }
     updateDefeat(_world, age) {
-      if (age === 0) {
-        this.projectiles.length = 0;
-        this.motion.aim(this.x, -10, 1);
-      }
-      this.exited = this.motion.step();
-      this.y = this.motion.y;
+      if (age === 0) this.projectiles.length = 0;
+      this.exited = age >= DEFEAT_HOLD_FRAMES;
     }
   };
 
@@ -7193,6 +7186,12 @@
     hasSprite(key) {
       return this.frames.has(key);
     }
+    spriteMetrics(key) {
+      const entry = this.frames.get(key);
+      if (!entry) return null;
+      const { rect, anchor } = entry.frame;
+      return { offsetX: rect.w / 2 - anchor.x, offsetY: rect.h / 2 - anchor.y, topY: -anchor.y, width: rect.w, height: rect.h };
+    }
     spriteTint(key) {
       var _a6, _b6;
       if (key === "plat_normal") return (_a6 = this.appearance.cloud) == null ? void 0 : _a6.tint;
@@ -7282,6 +7281,23 @@
     }
   };
 
+  // minigame/src/render/bossFx.ts
+  var activeBossFx = null;
+  function getBossFx() {
+    return activeBossFx;
+  }
+  function setBossFx(fx) {
+    activeBossFx = fx;
+  }
+  function loadMainBossFx() {
+    try {
+      const mod = typeof __require === "function" ? __require("./subpkg_boss/game.js") : null;
+      return typeof (mod == null ? void 0 : mod.createBossFx) === "function" ? mod.createBossFx() : null;
+    } catch {
+      return null;
+    }
+  }
+
   // minigame/src/scenes/endlessHud.ts
   var PAUSE_BUBBLE = { x: 48, y: 45, size: 64 };
   var PAUSE_TOUCH_SCALE = 1.4;
@@ -7330,14 +7346,14 @@
         return `move_${frame2 % 2}`;
     }
   }
-  function drawPart(ctx2, art2, sprite, x, y, angle2) {
+  function drawPart(ctx2, art2, sprite, x, y, angle2, whiten = false) {
     ctx2.save();
     ctx2.translate(x, y);
     ctx2.rotate(angle2);
-    art2.sprite(ctx2, sprite, 0, 0);
+    art2.sprite(ctx2, sprite, 0, 0, void 0, void 0, whiten);
     ctx2.restore();
   }
-  function drawAppendages(ctx2, art2, boss, x, y) {
+  function drawAppendages(ctx2, art2, boss, x, y, whiten = false) {
     var _a6, _b6;
     if (boss.id !== "lotus_bell" && boss.id !== "conch") return;
     const centers = boss.appendageBoxes.map((box) => ({
@@ -7359,7 +7375,8 @@
           tip ? "boss_lotus_bell_vine_tip" : "boss_lotus_bell_vine_seg",
           x + point.x,
           y + point.y,
-          angle2
+          angle2,
+          whiten
         );
       }
     } else {
@@ -7376,21 +7393,34 @@
             "boss_conch_kelp_seg",
             x + shoulder + dx * i / count,
             y + shoulder + dy * i / count,
-            angle2
+            angle2,
+            whiten
           );
         }
-        drawPart(ctx2, art2, "boss_conch_hand", x + palm.x, y + palm.y, angle2 + Math.PI / 2);
+        drawPart(ctx2, art2, "boss_conch_hand", x + palm.x, y + palm.y, angle2 + Math.PI / 2, whiten);
       }
     }
   }
-  function drawBoss(ctx2, art2, boss, camera, alpha) {
+  function drawBoss(ctx2, art2, boss, camera, alpha, transform) {
     const x = (previous, current) => (previous + (current - previous) * alpha) * DESIGN_WIDTH / VIEW;
     const y = (previous, current) => (previous + (current - previous) * alpha - camera) * DESIGN_HEIGHT / VIEW;
     if (!boss.exited) {
       const bx = x(boss.px, boss.x);
       const by = y(boss.py, boss.y);
-      art2.sprite(ctx2, `boss_${boss.id}_${bodyFrame(boss)}`, bx, by, void 0, void 0, boss.flashing);
-      drawAppendages(ctx2, art2, boss, bx, by);
+      if (!transform) {
+        art2.sprite(ctx2, `boss_${boss.id}_${bodyFrame(boss)}`, bx, by, void 0, void 0, boss.flashing);
+        drawAppendages(ctx2, art2, boss, bx, by);
+      } else if (transform.alpha > 0 && transform.scale > 0) {
+        const whiten = boss.flashing || transform.whiten;
+        ctx2.save();
+        ctx2.translate(bx + transform.dx, by + transform.dy);
+        if (transform.angle) ctx2.rotate(transform.angle);
+        if (transform.scale !== 1) ctx2.scale(transform.scale, transform.scale);
+        if (transform.alpha < 1) ctx2.globalAlpha *= transform.alpha;
+        art2.sprite(ctx2, `boss_${boss.id}_${bodyFrame(boss)}`, 0, 0, void 0, void 0, whiten);
+        drawAppendages(ctx2, art2, boss, 0, 0, whiten);
+        ctx2.restore();
+      }
     }
     for (const shot of boss.projectiles) {
       art2.sprite(ctx2, `boss_shot_${shot.kind}_${shot.frame}`, x(shot.px, shot.x), y(shot.py, shot.y));
@@ -7400,7 +7430,7 @@
       art2.sprite(ctx2, `fx_boss_impact_${frame2}`, x(impact.x, impact.x), y(impact.y, impact.y));
     }
   }
-  function drawBossHealth(ctx2, art2, boss) {
+  function drawBossHealth(ctx2, art2, boss, ratio) {
     var _a6;
     const x = DESIGN_WIDTH / 2;
     const y = 140;
@@ -7408,65 +7438,14 @@
     const prefix = (_a6 = boss.hudPrefix) != null ? _a6 : "ui_boss_hp";
     art2.sprite(ctx2, `${prefix}_track`, x, y, 410 * scale, 125 * scale, boss.flashing);
     art2.sprite(ctx2, `${prefix}_icon`, x - 195 * scale, y, 61 * scale, 45 * scale, boss.flashing);
-    if (boss.hp === 0) return;
+    const fill = ratio === void 0 ? boss.maxHp > 0 ? boss.hp / boss.maxHp : 0 : Math.max(0, Math.min(1, ratio));
+    if (fill <= 0) return;
     const start = x - 178 * scale;
     ctx2.save();
     ctx2.beginPath();
-    ctx2.rect(start, y - 22 * scale, 356 * scale * boss.hp / boss.maxHp, 44 * scale);
+    ctx2.rect(start, y - 22 * scale, 356 * scale * fill, 44 * scale);
     ctx2.clip();
     art2.sprite(ctx2, `${prefix}_fill`, start, y, 356 * scale, 44 * scale, boss.flashing);
-    ctx2.restore();
-  }
-
-  // minigame/src/render/arenaSky.ts
-  var FOCUS = {
-    dandelion: [120, 0],
-    lantern_owl: [240, 50],
-    lotus_bell: [120, 160],
-    conch: [240, 160],
-    gloom_cloud: [60, 0],
-    bubble_whale: [120, 0],
-    hourglass_camel: [60, 0],
-    storm_king: [240, 50]
-  };
-  var INTRO_HIGHLIGHTS = ["#fff2d4", "#f9bfdb"];
-  var DEFEAT_HIGHLIGHTS = ["#392747", "#c54567"];
-  function drawArenaSky(ctx2, arena, tick, width, height, originY, designScale, overClouds) {
-    var _a6;
-    const boss = arena == null ? void 0 : arena.boss;
-    if (!boss || arena.phase !== "fight") return;
-    const front = boss.id === "dandelion" || boss.id === "hourglass_camel";
-    if (front !== overClouds) return;
-    const red = boss.defeatAge !== null && boss.defeatAge <= 24;
-    if (!red && arena.frames > 20) return;
-    const flash = tick % 4 < 2 ? 0 : 1;
-    ctx2.save();
-    ctx2.globalAlpha = red ? 0.66 : 0.58;
-    ctx2.fillStyle = red ? DEFEAT_HIGHLIGHTS[flash] : INTRO_HIGHLIGHTS[flash];
-    ctx2.fillRect(0, 0, width, height);
-    if (!red) {
-      const [sourceX, sourceY] = (_a6 = boss.arenaFocus) != null ? _a6 : FOCUS[boss.id];
-      const x = sourceX * width / ORIGINAL_WIDTH;
-      const y = originY + sourceY * designScale;
-      ctx2.fillStyle = INTRO_HIGHLIGHTS[1 - flash];
-      const ray = (ax, ay, bx, by) => {
-        ctx2.beginPath();
-        ctx2.moveTo(x, y);
-        ctx2.lineTo(ax, ay);
-        ctx2.lineTo(bx, by);
-        ctx2.closePath();
-        ctx2.fill();
-      };
-      for (let i = 0; i <= 2; i++) {
-        const a = 2 * i / 5;
-        const b = (2 * i + 1) / 5;
-        const c = (2 * i + 2) / 5;
-        ray(a * width, 0, b * width, 0);
-        ray(a * width, height, b * width, height);
-        ray(0, b * height, 0, c * height);
-        ray(width, b * height, width, c * height);
-      }
-    }
     ctx2.restore();
   }
 
@@ -8183,30 +8162,34 @@
         ctx2.fillStyle = "rgba(68, 75, 160, .16)";
         ctx2.fillRect(0, 0, width, height);
       }
-      drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
       return;
     }
     if (sideStage !== void 0) {
       art2.cover(ctx2, sideSky(chapter, sideStage), width, height);
-      drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
       return;
     }
     const camera = tween(world2.previousCamera, world2.camera, alpha) * SY * scale;
     const sky = -wrap(camera * 0.18 - originY, tile);
     const clouds = -wrap(camera * 0.43 - originY, tile);
     for (let y = sky; y < height; y += tile) art2.background(ctx2, tone, 0, y, width, tile);
-    drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, false);
     for (let y = clouds; y < height; y += tile) art2.sprite(ctx2, `bg_${tone}_clouds`, 0, y, width, tile);
-    drawArenaSky(ctx2, world2.arena, world2.tick, width, height, originY, tile / ORIGINAL_HEIGHT, true);
   }
   function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y, options = {}) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z;
     const camera = tween(world2.previousCamera, world2.camera, alpha);
     const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = options.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
     const p = world2.player;
     const direction = (_f = (_e = p.flip) == null ? void 0 : _e.direction) != null ? _f : 1;
     const mod = (_g = world2.sideMod) != null ? _g : null;
-    (_h = mod == null ? void 0 : mod.drawBackdrop) == null ? void 0 : _h.call(mod, ctx2, art2, world2, camera, alpha);
+    const boss = (_h = world2.arena) == null ? void 0 : _h.boss;
+    const bossFx = options.bossFx !== void 0 ? options.bossFx : getBossFx();
+    const shake = boss && ((_i = bossFx == null ? void 0 : bossFx.cameraShake) == null ? void 0 : _i.call(bossFx, alpha));
+    const shaking = Boolean(shake && (shake.dx || shake.dy));
+    if (shaking) {
+      ctx2.save();
+      ctx2.translate(shake.dx, shake.dy);
+    }
+    (_j = mod == null ? void 0 : mod.drawBackdrop) == null ? void 0 : _j.call(mod, ctx2, art2, world2, camera, alpha);
     if (world2.arenaCloud) {
       ctx2.save();
       ctx2.globalAlpha = world2.arenaCloud.ticks / ARENA_CLOUD_TICKS;
@@ -8218,7 +8201,7 @@
     for (const obj of world2.objects) {
       drawObject(ctx2, art2, obj, camera, alpha, p.state === "rise", world2.tick, void 0, mod, direction === -1);
     }
-    (_i = mod == null ? void 0 : mod.drawBehind) == null ? void 0 : _i.call(mod, ctx2, art2, world2, camera, alpha);
+    (_k = mod == null ? void 0 : mod.drawBehind) == null ? void 0 : _k.call(mod, ctx2, art2, world2, camera, alpha);
     if (options.hint) {
       const x2 = options.hint.x * SX, y2 = (options.hint.y - camera) * SY;
       if (y2 > 112 && y2 < DESIGN_HEIGHT - 44) {
@@ -8226,14 +8209,15 @@
         text(ctx2, options.hint.text, x2, y2, 24);
       }
     }
-    const boss = (_j = world2.arena) == null ? void 0 : _j.boss;
     if (boss) {
-      (_k = mod == null ? void 0 : mod.drawBeforeBoss) == null ? void 0 : _k.call(mod, ctx2, art2, world2, camera, alpha);
-      drawBoss(ctx2, art2, boss, camera, alpha);
-      (_l = mod == null ? void 0 : mod.drawAfterBoss) == null ? void 0 : _l.call(mod, ctx2, art2, world2, camera, alpha);
+      (_l = bossFx == null ? void 0 : bossFx.drawBack) == null ? void 0 : _l.call(bossFx, ctx2, art2, world2, camera, alpha);
+      (_m = mod == null ? void 0 : mod.drawBeforeBoss) == null ? void 0 : _m.call(mod, ctx2, art2, world2, camera, alpha);
+      drawBoss(ctx2, art2, boss, camera, alpha, (_n = bossFx == null ? void 0 : bossFx.spriteTransform) == null ? void 0 : _n.call(bossFx, boss, world2, alpha));
+      (_o = mod == null ? void 0 : mod.drawAfterBoss) == null ? void 0 : _o.call(mod, ctx2, art2, world2, camera, alpha);
       for (const minion of boss.minions) {
         if (minion) drawObject(ctx2, art2, minion, camera, alpha, false, world2.tick, `boss_${boss.id}_minion`);
       }
+      (_p = bossFx == null ? void 0 : bossFx.drawFront) == null ? void 0 : _p.call(bossFx, ctx2, art2, world2, camera, alpha);
     }
     for (const shot of world2.curseShots) {
       art2.sprite(
@@ -8248,7 +8232,7 @@
     const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
     const currentY = p.landed ? p.y - landingOffset : p.y;
     const y = (tween(previousY, currentY, alpha) - camera) * SY;
-    const trail = (_m = art2.appearance) == null ? void 0 : _m.trail;
+    const trail = (_q = art2.appearance) == null ? void 0 : _q.trail;
     if (trail && !hidePlayer && !p.landed && p.state !== "standing" && p.state !== "dead" && p.state !== "hurt") {
       drawJumpTrail(ctx2, trail, x, y - 18 * direction, (p.x - p.px) * SX, (p.y - p.py) * SY, world2.tick + alpha);
     }
@@ -8269,15 +8253,18 @@
       top: y - PLAYER_SPRITE_BOUNDS.height,
       bottom: y
     } : null;
-    drawCloudSea(ctx2, world2, camera, alpha, (_n = options.cloudFlash) != null ? _n : 0, (_o = options.hudBottom) != null ? _o : 76, (_p = endlessHud == null ? void 0 : endlessHud.cards) != null ? _p : null);
-    (_q = mod == null ? void 0 : mod.drawOverlay) == null ? void 0 : _q.call(mod, ctx2, art2, world2);
-    (_r = mod == null ? void 0 : mod.drawFront) == null ? void 0 : _r.call(mod, ctx2, art2, world2, camera, alpha, x, y);
-    if (!((_s = mod == null ? void 0 : mod.drawCustomHud) == null ? void 0 : _s.call(mod, ctx2, art2, world2, camera, hudRightY))) {
+    drawCloudSea(ctx2, world2, camera, alpha, (_r = options.cloudFlash) != null ? _r : 0, (_s = options.hudBottom) != null ? _s : 76, (_t = endlessHud == null ? void 0 : endlessHud.cards) != null ? _t : null);
+    (_u = mod == null ? void 0 : mod.drawOverlay) == null ? void 0 : _u.call(mod, ctx2, art2, world2);
+    (_v = mod == null ? void 0 : mod.drawFront) == null ? void 0 : _v.call(mod, ctx2, art2, world2, camera, alpha, x, y);
+    if (shaking) ctx2.restore();
+    if (!((_w = mod == null ? void 0 : mod.drawCustomHud) == null ? void 0 : _w.call(mod, ctx2, art2, world2, camera, hudRightY))) {
       hud(ctx2, art2, world2, camera, hudRightY, endlessHud, bounds);
     }
     drawEndlessWarnings(ctx2, world2);
-    (_t = mod == null ? void 0 : mod.drawHud) == null ? void 0 : _t.call(mod, ctx2, art2, world2);
-    if (boss && ((_u = world2.arena) == null ? void 0 : _u.phase) === "fight" && !boss.exited) drawBossHealth(ctx2, art2, boss);
+    (_x = mod == null ? void 0 : mod.drawHud) == null ? void 0 : _x.call(mod, ctx2, art2, world2);
+    if (boss && ((_y = world2.arena) == null ? void 0 : _y.phase) === "fight" && !boss.exited) {
+      drawBossHealth(ctx2, art2, boss, (_z = bossFx == null ? void 0 : bossFx.healthRatio) == null ? void 0 : _z.call(bossFx, world2, boss, alpha));
+    }
     return {
       x,
       y,
@@ -10788,6 +10775,7 @@
       (_a6 = selection.devCharacter) != null ? _a6 : characters.character,
       levelSession
     );
+    setBossFx(bossId ? loadMainBossFx() : null);
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
@@ -10810,7 +10798,7 @@
     return selection.unlockAll || canEnterSide(chapter, progress, sideUnlocked[chapter]);
   }
   async function startSideLevel(id, chapter) {
-    var _a6, _b6, _c, _d, _e, _f, _g;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     if (sideChapter(chapter).devOnly && !devBuild) return;
     if (!sideAccess(chapter) || !sideStageOpen(chapter, id)) return;
     const token = ++loadToken;
@@ -10835,7 +10823,8 @@
       sideLevel = { ...selected, chapter };
       const character = (_b6 = selection.devCharacter) != null ? _b6 : characters.character;
       world = createWorld(selected.rows, void 0, (_d = (_c = sideModule.bossClass) == null ? void 0 : _c.call(sideModule, selected)) != null ? _d : null, character, levelSession);
-      (_e = sideModule.attach) == null ? void 0 : _e.call(sideModule, world, selected, {
+      setBossFx(selected.kind === "boss" ? (_f = (_e = sideModule.createBossFx) == null ? void 0 : _e.call(sideModule)) != null ? _f : null : null);
+      (_g = sideModule.attach) == null ? void 0 : _g.call(sideModule, world, selected, {
         isMusicEnabled: () => true,
         isSfxEnabled: () => audio.sfxEnabled,
         showDevTools: devBuild,
@@ -10849,6 +10838,7 @@
         onExit: () => {
           var _a7, _b7;
           (_b7 = (_a7 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a7.onAudioStop) == null ? void 0 : _b7.call(_a7);
+          setBossFx(null);
           world = null;
           sideLevel = null;
           scene = "select";
@@ -10859,7 +10849,7 @@
       scene = "playing";
       accumulator = 0;
       enterTut();
-      if (visible && !((_g = (_f = world.sideMod) == null ? void 0 : _f.isFrozen) == null ? void 0 : _g.call(_f))) audio.play("jump");
+      if (visible && !((_i = (_h = world.sideMod) == null ? void 0 : _h.isFrozen) == null ? void 0 : _i.call(_h))) audio.play("jump");
     } catch (error) {
       if (token !== loadToken) return;
       console.warn("\u5916\u4F20\u52A0\u8F7D\u5931\u8D25", error);
@@ -10968,6 +10958,7 @@
       }
     }, { perks: true, runtimeLayout: true, startingPerk: selectedPerk, rerollTickets: shopItems.reroll > 0 ? 1 : 0 });
     world = run;
+    setBossFx(null);
     art.clearTintCaches();
     art.releaseAllBosses();
     art.releaseAllSides();
@@ -11029,6 +11020,7 @@
     sideNotice = null;
     (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
     leaveTut();
+    setBossFx(null);
     world = null;
     levelSession = null;
   }
@@ -11170,6 +11162,7 @@
       titleTime = 0;
       (_d = (_c = world == null ? void 0 : world.sideMod) == null ? void 0 : _c.onAudioStop) == null ? void 0 : _d.call(_c);
       leaveTut();
+      setBossFx(null);
       world = null;
       levelSession = null;
       sideLevel = null;
@@ -11818,10 +11811,15 @@
         const power = powerHintEvent(world);
         if (power) powerHint = refreshPowerHint(powerHint, power);
         if (tut) tut.onWorldTick(world, controls.scheme, controls.autoDoubleJump);
+        const bossFx = getBossFx();
+        const fxSounds = world.arena && (bossFx == null ? void 0 : bossFx.onTick) ? bossFx.onTick(world) : [];
         for (const sound of world.sounds) {
           if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
             resultFx.friendPending = true;
           } else audio.play(sound, world.character);
+        }
+        for (const sound of fxSounds) {
+          if (!world.sounds.includes(sound)) audio.play(sound, world.character);
         }
         if ((_g = (_f = world.endless) == null ? void 0 : _f.perks) == null ? void 0 : _g.offers.length) {
           accumulator = 0;

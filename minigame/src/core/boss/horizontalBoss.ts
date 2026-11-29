@@ -1,6 +1,6 @@
 import type { Difficulty, World } from "../types.ts";
 import type { BossId } from "./animation.ts";
-import { Boss } from "./boss.ts";
+import { Boss, DEFEAT_HOLD_FRAMES } from "./boss.ts";
 import { Motion } from "./motion.ts";
 
 // m.java:64–113,133–138 and v.java:62–117 share the descent and left/right route.
@@ -40,8 +40,7 @@ export abstract class HorizontalBoss extends Boss {
   }
 
   protected updateDefeat(_world: World, age: number) {
-    if (age === 0) this.motion.aim(this.x, -10, 1);
-    this.exited = this.motion.step();
-    this.y = this.motion.y;
+    // [本作] M3.8b: no retreat — the Boss stays put, bursts in place, and leaves after the stun (same 32 as p/o.java).
+    this.exited = age >= DEFEAT_HOLD_FRAMES;
   }
 }
