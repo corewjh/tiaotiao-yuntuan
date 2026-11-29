@@ -110,3 +110,53 @@ export function computeCameraShakeOffset(remaining: number, duration: number, am
     dy: Math.sin(angle * 1.37) * mag,
   };
 }
+
+/** Block 74: Pure defeat sprite transform across freeze (0–2), stun (3–30), float (31+), and burst (hidden). */
+export function computeDefeatTransform(defeatAge: number, bursted: boolean): BossSpriteTransform {
+  if (bursted) {
+    return { scale: 1, dx: 0, dy: 0, alpha: 0, whiten: false, angle: 0 };
+  }
+  const d = BOSS_FX.defeat;
+  if (defeatAge < 0) return NEUTRAL_TRANSFORM;
+
+  // 1. Freeze hit (defeatAge 0..2): 2-frame whiten (frames 0 and 1, <= 2 frames).
+  if (defeatAge <= d.freezeEndFrame) {
+    const whiten = defeatAge < d.freezeWhitenFrames;
+    return { scale: 1, dx: 0, dy: 0, alpha: 1, whiten, angle: 0 };
+  }
+
+  // 2. Stun struggle (defeatAge 3..30): +-6px horizontal shake (flip every 2 frames), 1-frame whiten every 6 frames.
+  if (defeatAge <= d.stunEndFrame) {
+    const local = Math.floor(defeatAge) - d.stunStartFrame;
+    const sign = Math.floor(local / d.stunShakeFlipEvery) % 2 === 0 ? 1 : -1;
+    const whiten = (local % d.stunFlashEvery) < d.stunFlashFrames;
+    return { scale: 1, dx: sign * d.stunShakePx, dy: 0, alpha: 1, whiten, angle: 0 };
+  }
+
+  // 3. Float up (defeatAge 31+): +-10 deg sway, scale 1.0 -> 0.85.
+  const floatAge = defeatAge - d.floatStartFrame;
+  const maxRad = (d.floatSwayMaxDeg * Math.PI) / 180;
+  const angle = Math.sin((floatAge * Math.PI * 2) / d.floatSwayPeriodTicks) * maxRad;
+  const t = clamp01(floatAge / d.floatScaleSpanTicks);
+  const scale = d.floatScaleStart + (d.floatScaleEnd - d.floatScaleStart) * t;
+  return { scale, dx: 0, dy: 0, alpha: 1, whiten: false, angle };
+}
+
+export interface BurstCheckInput {
+  readonly screenY: number;
+  readonly exited: boolean;
+  readonly defeatAge: number;
+  readonly inverted?: boolean;
+}
+
+/** Block 74: Three-way burst trigger (top 15% edge OR exited OR defeatAge >= 90). */
+export function shouldTriggerBurst(input: BurstCheckInput): boolean {
+  const d = BOSS_FX.defeat;
+  if (input.exited) return true;
+  if (input.defeatAge >= d.burstFallbackAge) return true;
+  if (input.defeatAge < d.burstSpatialMinAge) return false;
+  const band = BOSS_FX.designHeight * d.burstTopEdgeRatio;
+  return input.inverted
+    ? input.screenY >= BOSS_FX.designHeight - band
+    : input.screenY <= band;
+}

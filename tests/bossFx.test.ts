@@ -1,8 +1,8 @@
 // M3.8 Boss intro & defeat presentation tests (Blocks 72-75).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BOSS_FX, computeBannerCenterX, computeEntryHealthRatio, computeEntryRayAlpha, computeEntryTransform,
-  computeEntryVignetteAlpha, createBossFx } from "../minigame/src/bossFx/index.ts";
+import { BOSS_FX, computeBannerCenterX, computeDefeatTransform, computeEntryHealthRatio, computeEntryRayAlpha,
+  computeEntryTransform, computeEntryVignetteAlpha, createBossFx, shouldTriggerBurst } from "../minigame/src/bossFx/index.ts";
 import { Dandelion } from "../minigame/src/core/boss/dandelion.ts";
 import { LotusBell } from "../minigame/src/core/boss/lotusBell.ts";
 import { createWorld } from "../minigame/src/core/world.ts";
@@ -222,4 +222,116 @@ test("M3.8 Block 73: frame 8 triggers shockwave, 12 cloud particles, camera shak
   world.arena!.frames = 8;
   const retrySounds = fx.onTick(world);
   assert.deepEqual(retrySounds, ["enemy_hit"]);
+});
+
+test("M3.8 Block 74: defeat spriteTransform covers freeze, stun shake/flash, float sway/scale, and bursted hide", () => {
+  // Freeze hit (0..2): 2-frame whiten (0, 1), frame 2 not white
+  assert.equal(computeDefeatTransform(0, false).whiten, true);
+  assert.equal(computeDefeatTransform(1, false).whiten, true);
+  assert.equal(computeDefeatTransform(2, false).whiten, false);
+  assert.equal(computeDefeatTransform(0, false).dx, 0);
+
+  // Stun struggle (3..30): +-6px flipping every 2 frames, 1-frame whiten every 6 frames
+  assert.equal(computeDefeatTransform(3, false).dx, 6);
+  assert.equal(computeDefeatTransform(4, false).dx, 6);
+  assert.equal(computeDefeatTransform(5, false).dx, -6);
+  assert.equal(computeDefeatTransform(6, false).dx, -6);
+  assert.equal(computeDefeatTransform(7, false).dx, 6);
+  // Every flash streak during stun is strictly 1 frame (<= 2)
+  let run = 0;
+  for (let f = 3; f <= 30; f++) {
+    const w = computeDefeatTransform(f, false).whiten;
+    run = w ? run + 1 : 0;
+    assert.ok(run <= BOSS_FX.maxSingleFlashFrames);
+  }
+  assert.equal(computeDefeatTransform(3, false).whiten, true);
+  assert.equal(computeDefeatTransform(4, false).whiten, false);
+  assert.equal(computeDefeatTransform(9, false).whiten, true);
+
+  // Float up (31+): angle within +-10 deg, scale 1.0 -> 0.85
+  const maxRad = (10 * Math.PI) / 180 + 1e-6;
+  assert.equal(computeDefeatTransform(31, false).scale, 1);
+  assert.equal(computeDefeatTransform(31, false).dx, 0);
+  let sawPositive = false, sawNegative = false;
+  for (let f = 31; f <= 71; f++) {
+    const t = computeDefeatTransform(f, false);
+    assert.ok(Math.abs(t.angle) <= maxRad);
+    if (t.angle > 0.05) sawPositive = true;
+    if (t.angle < -0.05) sawNegative = true;
+  }
+  assert.ok(sawPositive && sawNegative);
+  assert.ok(Math.abs(computeDefeatTransform(71, false).scale - 0.85) < 1e-6);
+
+  // Bursted hides Boss sprite completely
+  const hidden = computeDefeatTransform(40, true);
+  assert.equal(hidden.alpha, 0);
+  assert.equal(hidden.whiten, false);
+});
+
+test("M3.8 Block 74: shouldTriggerBurst triggers on any of the three conditions (top 15%, exited, defeatAge >= 90)", () => {
+  // None met
+  assert.equal(shouldTriggerBurst({ screenY: 400, exited: false, defeatAge: 20 }), false);
+  // Condition 1: top 15% edge (normal & inverted)
+  assert.equal(shouldTriggerBurst({ screenY: 150, exited: false, defeatAge: 10 }), true);
+  assert.equal(shouldTriggerBurst({ screenY: 150, exited: false, defeatAge: 2 }), false); // preserve 0..2 freeze-hit
+  assert.equal(shouldTriggerBurst({ screenY: 150, exited: false, defeatAge: 10, inverted: true }), false);
+  assert.equal(shouldTriggerBurst({ screenY: 900, exited: false, defeatAge: 10, inverted: true }), true);
+  // Condition 2: exited (even if low on screen and early age)
+  assert.equal(shouldTriggerBurst({ screenY: 700, exited: true, defeatAge: 32 }), true);
+  // Condition 3: defeatAge >= 90 fallback
+  assert.equal(shouldTriggerBurst({ screenY: 700, exited: false, defeatAge: 89 }), false);
+  assert.equal(shouldTriggerBurst({ screenY: 700, exited: false, defeatAge: 90 }), true);
+});
+
+test("M3.8 Block 74: defeat burst spawns 36 particles, 1-frame white flash, medal_scatter, hides Boss, and caps particles <= 80", () => {
+  const fx = createBossFx();
+  const world = createWorld([[52, 600, 0, -1], [52, 112, 0, -5]], () => 0, "lotus_bell");
+  world.camera = world.previousCamera = 0;
+  world.arena!.phase = "fight";
+  world.arena!.frames = 50;
+  const boss = new LotusBell();
+  world.arena!.boss = boss;
+  fx.onTick(world);
+  // Clear entry shockwave particles spawned on frame 50 so we isolate defeat burst particle count.
+  fx.particles.length = 0;
+
+  // Final hit -> defeatAge = 0
+  boss.hp = 0;
+  boss.defeatAge = 0;
+  const hitSounds = fx.onTick(world);
+  assert.deepEqual(hitSounds, ["enemy_hit"]);
+  assert.ok(fx.impactRays !== null);
+  assert.equal(fx.impactRays!.count, 10);
+  assert.ok(fx.cameraShake(0) !== null);
+  assert.equal(fx.bursted, false);
+
+  // Draw during stun phase (dizzy stars + impact rays)
+  const ctx = canvasMock();
+  boss.defeatAge = 6;
+  fx.onTick(world);
+  fx.drawFront(ctx, fakeArt(), world, 0, 0);
+
+  // Trigger burst via exited
+  boss.defeatAge = 33;
+  boss.exited = true;
+  const burstSounds = fx.onTick(world);
+  assert.deepEqual(burstSounds, ["medal_scatter"]);
+  assert.equal(fx.bursted, true);
+  assert.equal(fx.particles.length, BOSS_FX.defeat.burstParticleCount);
+  assert.equal(fx.whiteFlashRemaining, 1);
+  assert.ok(BOSS_FX.defeat.burstWhiteFlashAlpha <= 0.5);
+  assert.equal(fx.spriteTransform(boss, world, 0).alpha, 0);
+
+  // White flash lasts strictly 1 frame
+  fx.onTick(world);
+  assert.equal(fx.whiteFlashRemaining, 0);
+
+  // Hard particle cap <= 80 even if flooded
+  for (let i = 0; i < 150; i++) {
+    fx.spawnParticle({
+      x: 100, y: 100, vx: 1, vy: 1, gravity: 0, size: 8, age: 0, life: 30,
+      kind: "star", color: "#ffd76a", rotation: 0, vRot: 0,
+    });
+  }
+  assert.ok(fx.particles.length <= BOSS_FX.maxParticles);
 });
