@@ -1,7 +1,7 @@
 import type { SidePackageName } from "../core/sideChapters.ts";
 import { platform } from "./wx.ts";
 
-export type PackageName = "boss" | "story" | "tutorial" | "sfx" | "worlds" | "skins" | SidePackageName;
+export type PackageName = "boss" | "story" | "tutorial" | "sfx" | "worlds" | "skins" | "achievements" | SidePackageName;
 
 // Retain the shared loading entry point and existing success/failure semantics.
 // M2.8e removes only display telemetry; callers still own caching, retries and silent fallback.
