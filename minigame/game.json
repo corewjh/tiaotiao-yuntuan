@@ -11,6 +11,7 @@
     {"name": "tutorial", "root": "subpkg_tutorial"},
     {"name": "sfx", "root": "subpkg_sfx"},
     {"name": "worlds", "root": "subpkg_worlds"},
-    {"name": "skins", "root": "subpkg_skins"}
+    {"name": "skins", "root": "subpkg_skins"},
+    {"name": "achievements", "root": "subpkg_achievements"}
   ]
 }

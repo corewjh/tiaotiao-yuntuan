@@ -32,6 +32,7 @@ const SHOP_OWNED_KEY = "shopOwned";
 const SHOP_EQUIP_KEY = "shopEquip";
 const SHOP_ITEMS_KEY = "shopItems";
 const SIDE_PROGRESS_KEY = "sideProgress.v1";
+const ACHIEVEMENTS_KEY = "achievements";
 
 export function loadSideProgress(chapter: SideChapter = 1) {
   try { return restoreSideProgress(platform.getStorageSync(SIDE_PROGRESS_KEY), chapter); }
@@ -289,4 +290,11 @@ export function saveProgress(progress: CampaignProgress) {
   } catch (error) {
     console.warn("保存关卡存档失败", error);
   }
+}
+
+export function loadAchievementsRaw(): unknown {
+  try { return platform.getStorageSync(ACHIEVEMENTS_KEY); } catch { return undefined; }
+}
+export function saveAchievementsRaw(data: unknown) {
+  try { platform.setStorageSync(ACHIEVEMENTS_KEY, data); return true; } catch { return false; }
 }

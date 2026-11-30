@@ -15,7 +15,7 @@ import { getSkinPack } from "../render/skinPack.ts";
 import type { SelectEntrance } from "./entrance.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 
-export type SelectAction = number | "previous" | "next" | "title" | "unlockAll" | "closeRequirements" | "endless" | "shop" | "side"
+export type SelectAction = number | "previous" | "next" | "title" | "unlockAll" | "closeRequirements" | "endless" | "shop" | "side" | "achievements"
   | { character: CharacterId } | { skin: -1 | 1 };
 export interface Selection {
   page: number;
@@ -42,11 +42,12 @@ export const SKIN_BAR = { x: 62, y: 198, w: 644, h: 48 } as const;
 const THUMBNAIL = { x: 144, y: 252, w: 480, h: 146 };
 const PREVIOUS = { x: 44, y: 281, w: 88, h: 88 };
 const NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
-const BACK = { x: 252, y: 798, w: 264, h: 82 };
-const SHOP = { x: 532, y: 798, w: 174, h: 82 };
-const SIDE = { ...SHOP, x: 62 };
-const UNLOCK = { ...BACK, y: 894, h: 54 };
-const CLOSE = { ...BACK, y: 725 };
+const SIDE = { x: 62, y: 798, w: 152, h: 82 };
+const BACK = { x: 226, y: 798, w: 152, h: 82 };
+export const ACHIEVEMENTS_BUTTON = { x: 390, y: 798, w: 152, h: 82 } as const;
+const SHOP = { x: 554, y: 798, w: 152, h: 82 };
+const UNLOCK = { x: 252, y: 894, w: 264, h: 54 };
+const CLOSE = { x: 252, y: 725, w: 264, h: 82 };
 const INK = "#171c44";
 const MUTED = "#495678";
 
@@ -76,6 +77,7 @@ export function selectActionAt(selection: Selection, devBuild: boolean, x: numbe
   if (selection.page > 0 && inside(PREVIOUS, x, y)) return "previous";
   if (selection.page < WORLDS.length - 1 && inside(NEXT, x, y)) return "next";
   if (inside(BACK, x, y)) return "title";
+  if (inside(ACHIEVEMENTS_BUTTON, x, y)) return "achievements";
   if (inside(SHOP, x, y)) return "shop";
   if (inside(SIDE, x, y)) return "side";
   if (devBuild && inside(UNLOCK, x, y)) return "unlockAll";
@@ -177,6 +179,7 @@ function drawCharacters(ctx: CanvasRenderingContext2D, art: Artwork, selection: 
 export interface SelectMotion {
   entrance?: SelectEntrance; slide?: { dx: number; alpha: number }; endlessOpen?: boolean;
   skin?: { equip: ShopEquip; owned: readonly string[] };
+  achBadge?: boolean;
 }
 export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, selection: Selection,
                                 progress: CampaignProgress, characters: CharacterProgress, devBuild: boolean,
@@ -201,6 +204,18 @@ export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, sel
     shift(slide?.dx ?? 0, card?.dy ?? 0, (card?.alpha ?? 1) * (slide?.alpha ?? 1), () => drawLevelCard(ctx, art, level, index, progress, unlockAll));
   }
   drawButton(ctx, art, BACK, "回首页");
+  drawButton(ctx, art, ACHIEVEMENTS_BUTTON, "成就");
+  if (motion.achBadge) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(532, 808, 10, 0, 6.29);
+    ctx.fillStyle = "#ff4d5a";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#fff";
+    ctx.stroke();
+    ctx.restore();
+  }
   drawButton(ctx, art, SHOP, "商店");
   drawButton(ctx, art, SIDE, "外传");
   if (devBuild) {
