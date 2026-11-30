@@ -25,6 +25,17 @@
   var ORIGINAL_HEIGHT = 320;
   var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 };
   var PINK_INVINCIBLE_JUMP = -11;
+  var SKIN_SKILLS = {
+    glideFallScale: 0.5,
+    shockwaveRiseSpeed: -10,
+    shockwaveHalfW: 1.5,
+    shockwaveHalfH: 1,
+    sleepShieldBlinkTicks: 50,
+    scatterInterval: 20,
+    scatterSpeed: 6,
+    scatterMaxShots: 12,
+    scatterAngles: [-Math.PI / 4, 0, Math.PI / 4]
+  };
   var MAGNET_STEP = 9;
   var MAGNET_VIEW = { top: 12, bottom: 4 };
   var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
@@ -1134,7 +1145,7 @@
     };
   }
   function canUseInvincibleJump(player) {
-    return player.extraJumps === 1 && player.character === CHARACTER.white && player.invincible > 0;
+    return player.extraJumps === 1 && player.character === CHARACTER.white && player.invincible > 0 && player.skin !== "palette-white";
   }
   function canDoubleJump(player, modifiers = DEFAULT_RUN_MODIFIERS) {
     var _a6, _b6;
@@ -1143,7 +1154,7 @@
   function startBounce(player, kind, modifiers = DEFAULT_RUN_MODIFIERS) {
     var _a6, _b6;
     player.state = kind;
-    const speed = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0 ? PINK_INVINCIBLE_JUMP : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
+    const speed = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0 ? player.skin === "palette-pink" ? SKIN_SKILLS.shockwaveRiseSpeed : PINK_INVINCIBLE_JUMP : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
     player.vy = speed * ((_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1);
     player.age = 0;
     player.extraJumps = 0;
@@ -1225,7 +1236,8 @@
     if (player.state === "standing") return false;
     const gravityDirection = player.state === "dead" ? 1 : (_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1;
     const gravity = GRAVITY * (player.state === "dead" ? 1 : (_d = (_c = player.flip) == null ? void 0 : _c.gravityScale) != null ? _d : 1);
-    const fallSpeed = Math.min(FALL_CAP, player.vy * gravityDirection + gravity) * gravityDirection;
+    const cap = player.skin === "palette-white" && player.invincible > 0 && player.state !== "dead" ? FALL_CAP * SKIN_SKILLS.glideFallScale : FALL_CAP;
+    const fallSpeed = Math.min(cap, player.vy * gravityDirection + gravity) * gravityDirection;
     const fresh = input.pressJump !== null;
     const requested = fresh ? input.pressJump : (_f = (_e = player.jumpBuffer) == null ? void 0 : _e.direction) != null ? _f : null;
     const opensThisTick = !fresh && player.jumpBuffer !== null && player.heldGravity === 0 && canDoubleJump({ ...player, vy: fallSpeed }, modifiers);
@@ -1286,6 +1298,11 @@
     var _a6, _b6, _c, _d, _e, _f, _g;
     const p = world2.player;
     if (((_a6 = world2.endless) == null ? void 0 : _a6.perks) && p.invincible > 0 || p.blink > 0 || p.state === "dead") return;
+    if (p.sleepShield) {
+      p.sleepShield = false;
+      p.blink = SKIN_SKILLS.sleepShieldBlinkTicks;
+      return;
+    }
     if (world2.modifiers.consumeShield()) {
       p.blink = world2.modifiers.shieldBlinkTicks;
       return;
@@ -1363,6 +1380,7 @@
     } else {
       obj.sink = PLATFORM_SINK_FRAMES;
       startBounce(p, "rise");
+      if (p.skin === "palette-pink" && p.invincible > 0) triggerShockwave(world2, surface);
       world2.sounds.push("jump");
     }
     (_k = (_j = world2.sideMod) == null ? void 0 : _j.onLand) == null ? void 0 : _k.call(_j, world2, obj);
@@ -1416,6 +1434,7 @@
         if ((rising || autoRising || falling) && inside5(half) && head < objY + height && y > objY) {
           obj.consumed = true;
           p.invincible = world2.modifiers.invincibleTicks;
+          p.scatterTimer = 0;
           world2.sounds.push("inv_get");
         }
       } else if (obj.type === OBJECT.boost) {
@@ -1464,7 +1483,7 @@
     return y >= -height - POWER_VIEW_PADDING + range.top && y <= VIEW + range.bottom;
   }
   function attractsMedals(player) {
-    return player.character === CHARACTER.lazy && player.invincible > 0 && player.state !== "dead";
+    return player.character === CHARACTER.lazy && player.invincible > 0 && player.state !== "dead" && player.skin !== "palette-lazy";
   }
   function attractMedals(world2) {
     const { player } = world2;
@@ -1475,6 +1494,29 @@
       }
     }
   }
+  function eachLiveEnemy(world2, fn) {
+    for (const obj of world2.objects) {
+      if (isEnemy(obj.type) && !obj.consumed && !obj.hit && fn(obj, null)) return true;
+    }
+    const boss = world2.arena && world2.arena.phase === "fight" ? world2.arena.boss : null;
+    if (boss && boss.hp > 0) {
+      for (const minion of boss.minions) {
+        if (minion && isEnemy(minion.type) && !minion.consumed && !minion.hit && fn(minion, boss)) return true;
+      }
+    }
+    return false;
+  }
+  function triggerShockwave(world2, surface) {
+    const plat = objectBox(OBJECT.platform);
+    const rx = plat.width * SKIN_SKILLS.shockwaveHalfW, ry = plat.height * SKIN_SKILLS.shockwaveHalfH;
+    const cx = world2.player.x;
+    eachLiveEnemy(world2, (obj, boss) => {
+      const { left, top, width, height } = objectBounds(obj, boss ? boss.minionCollisionScale : 1);
+      if (left <= cx + rx && left + width >= cx - rx && top <= surface + ry && top + height >= surface - ry) {
+        knockEnemy(world2, obj);
+      }
+    });
+  }
   function lockEnemy(world2, target, boss) {
     if (!isEnemy(target.type) || target.consumed || target.hit || target.curseLocked || !withinView(target, world2.camera, CURSE_VIEW)) return;
     const { x, y } = world2.player;
@@ -1483,25 +1525,59 @@
     world2.sounds.push("curse_fire");
   }
   function advanceCurseShots(world2) {
-    var _a6;
     if (world2.character !== CHARACTER.egg) return;
-    const activeBoss = ((_a6 = world2.arena) == null ? void 0 : _a6.phase) === "fight" ? world2.arena.boss : null;
-    if (world2.player.invincible > 0 && world2.player.state !== "dead") {
-      for (const target of world2.objects) lockEnemy(world2, target, null);
-      if (activeBoss && activeBoss.hp > 0) {
-        for (const minion of activeBoss.minions) {
-          if (minion) lockEnemy(world2, minion, activeBoss);
+    const p = world2.player;
+    const activeBoss = world2.arena && world2.arena.phase === "fight" ? world2.arena.boss : null;
+    if (p.skin === "palette-egg") {
+      if (p.invincible > 0 && p.state !== "dead") {
+        const t = p.scatterTimer || 0;
+        if (t === 0) {
+          let fired = 0;
+          for (const a of SKIN_SKILLS.scatterAngles) {
+            if (world2.curseShots.length >= SKIN_SKILLS.scatterMaxShots) break;
+            world2.curseShots.push({
+              x: p.x,
+              y: p.y,
+              px: p.x,
+              py: p.y,
+              target: null,
+              boss: null,
+              vx: Math.sin(a) * SKIN_SKILLS.scatterSpeed,
+              vy: -Math.cos(a) * SKIN_SKILLS.scatterSpeed
+            });
+            fired++;
+          }
+          if (fired > 0) world2.sounds.push("curse_fire");
         }
-      }
+        p.scatterTimer = (t + 1) % SKIN_SKILLS.scatterInterval;
+      } else p.scatterTimer = 0;
+    } else if (p.invincible > 0 && p.state !== "dead") {
+      eachLiveEnemy(world2, (target, boss) => {
+        lockEnemy(world2, target, boss);
+      });
     }
     world2.curseShots = world2.curseShots.filter((shot) => {
       const { target, boss } = shot;
+      if (!target) {
+        shot.px = shot.x;
+        shot.py = shot.y;
+        shot.x += shot.vx || 0;
+        shot.y += shot.vy || 0;
+        if (shot.x < 0 || shot.x > VIEW || shot.y < world2.camera || shot.y > world2.camera + VIEW) return false;
+        return !eachLiveEnemy(world2, (obj, b) => {
+          const { left: left2, top: top2, width: width2, height: height2 } = objectBounds(obj, b ? b.minionCollisionScale : 1);
+          if (shot.x > left2 && shot.x < left2 + width2 && shot.y > top2 && shot.y < top2 + height2) {
+            knockEnemy(world2, obj);
+            return true;
+          }
+        });
+      }
       if (target.consumed || target.hit || boss && (boss !== activeBoss || boss.hp === 0 || !boss.minions.includes(target))) {
         return false;
       }
       shot.px = shot.x;
       shot.py = shot.y;
-      const { left, top, width, height } = objectBounds(target, boss == null ? void 0 : boss.minionCollisionScale);
+      const { left, top, width, height } = objectBounds(target, boss ? boss.minionCollisionScale : 1);
       steer(shot, left + width / 2, top + height / 2, true);
       if (shot.x <= left || shot.x >= left + width || shot.y <= top || shot.y >= top + height) return true;
       knockEnemy(world2, target);
@@ -2811,10 +2887,11 @@
     const { width } = objectBox(platform2.type);
     return spawnPlayer(platform2.x + Math.floor(width / 2), platform2.y + LAND_BASE, character);
   }
-  function createWorld(rows, random = Math.random, boss = null, character = CHARACTER.white, session = new LevelSession(), weather) {
+  function createWorld(rows, random = Math.random, boss = null, character = CHARACTER.white, session = new LevelSession(), weather, skin) {
     var _a6, _b6, _c, _d;
     const objects = createObjects(rows);
     const player = playerAtMarker(objects, MARKER.start, character);
+    if (skin) player.skin = skin;
     const goal = (_b6 = (_a6 = objects.find((obj) => isPlatform(obj.type) && obj.param === MARKER.goal)) == null ? void 0 : _a6.y) != null ? _b6 : null;
     const autoRiseLine = (_d = (_c = objects.find((obj) => obj.type === OBJECT.platform && obj.param === MARKER.autoRise)) == null ? void 0 : _c.y) != null ? _d : null;
     const top = Math.min(...rows.map(([, y]) => y));
@@ -2867,8 +2944,8 @@
       sounds: []
     };
   }
-  function createEndlessWorld(seed, character = CHARACTER.white, onEndlessDeath, options) {
-    const world2 = createWorld(ENDLESS_START_ROWS, void 0, null, character);
+  function createEndlessWorld(seed, character = CHARACTER.white, onEndlessDeath, options, skin) {
+    const world2 = createWorld(ENDLESS_START_ROWS, void 0, null, character, void 0, void 0, skin);
     world2.endless = new EndlessRun(seed, onEndlessDeath, options);
     if ((options == null ? void 0 : options.startingPerk) && world2.endless.perks) world2.modifiers = createRunModifiers(world2.endless.perks);
     world2.cameraTop = -Infinity;
@@ -2923,8 +3000,9 @@
         world2.arena.boss.hp = Math.min(world2.session.bossHp, world2.arena.boss.maxHp);
       }
     }
-    const flip = world2.player.flip;
+    const flip = world2.player.flip, skin = world2.player.skin;
     world2.player = playerAtMarker(world2.objects, world2.checkpoint, world2.character);
+    if (skin) world2.player.skin = skin;
     if (flip) {
       flip.reset();
       world2.player.flip = flip;
@@ -2975,7 +3053,9 @@
       }
       return;
     }
-    if (p.invincible > 0) p.invincible--;
+    if (p.invincible > 0 && --p.invincible === 0 && p.skin === "palette-lazy" && p.state !== "dead") {
+      p.sleepShield = true;
+    }
     if (p.blink > 0) p.blink--;
     if (world2.arenaCloud && --world2.arenaCloud.ticks === 0) world2.arenaCloud = null;
     if (world2.extraLifeFlash > 0) world2.extraLifeFlash--;
@@ -8387,6 +8467,10 @@
     if (!((_w = mod == null ? void 0 : mod.drawCustomHud) == null ? void 0 : _w.call(mod, ctx2, art2, world2, camera, hudRightY))) {
       hud(ctx2, art2, world2, camera, hudRightY, endlessHud, bounds);
     }
+    if (p.sleepShield && !hidePlayer) {
+      const sp = getSkinPack();
+      if (sp && sp.drawSleepShield) sp.drawSleepShield(ctx2, x, y, direction, world2.tick);
+    }
     drawEndlessWarnings(ctx2, world2);
     (_x = mod == null ? void 0 : mod.drawHud) == null ? void 0 : _x.call(mod, ctx2, art2, world2);
     if (boss && ((_y = world2.arena) == null ? void 0 : _y.phase) === "fight" && !boss.exited) {
@@ -10265,13 +10349,15 @@
   };
   var POWER_BANNER = { x: 84, y: 112, w: 600, h: 140 };
   function powerHintEvent(world2) {
-    return world2.sounds.includes("inv_get") ? { type: "power", character: world2.character } : null;
+    if (!world2.sounds.includes("inv_get")) return null;
+    return world2.player.skin ? { type: "power", character: world2.character, skin: world2.player.skin } : { type: "power", character: world2.character };
   }
   function refreshPowerHint(hint, event) {
     var _a6;
     if (!hint || hint.elapsed >= POWER_HINT.duration) {
       return {
         character: event.character,
+        skin: event.skin,
         elapsed: 0,
         glowElapsed: 0,
         exitSoundPlayed: false,
@@ -10279,6 +10365,7 @@
       };
     }
     hint.character = event.character;
+    hint.skin = event.skin;
     if (hint.elapsed >= POWER_HINT.entrance) hint.elapsed = POWER_HINT.entrance;
     hint.glowElapsed = 0;
     hint.exitSoundPlayed = false;
@@ -10416,7 +10503,8 @@
     ctx2.globalAlpha = transform.alpha;
     art2.sprite(ctx2, "fx_ribbon", 0, 0, box.w, box.h);
     art2.sprite(ctx2, `ui_char_${hint.character}`, portraitX, bob, 84);
-    text(ctx2, `\u65E0\u654C\uFF01${CHARACTER_POWERS[hint.character].short}`, 50, 0, 43);
+    const sp = getSkinPack(), sm = sp ? sp.meta(hint.skin) : void 0;
+    text(ctx2, `\u65E0\u654C\uFF01${sm && sm.shortName ? sm.shortName : CHARACTER_POWERS[hint.character].short}`, 50, 0, 43);
     if (!moving) {
       const count = fxCount(6, quality);
       for (let i = 0; i < count; i++) {
@@ -10729,6 +10817,14 @@
   var loadToken = 0;
   var LOAD_ABORT_MS = 15e3;
   var entranceTime = () => entranceSkipped ? ENTRANCE.done : sceneAge;
+  var selectedCharacter = () => {
+    var _a6;
+    return (_a6 = selection.devCharacter) != null ? _a6 : characters.character;
+  };
+  var equippedSkinId = (c) => {
+    const s = equippedSkinFor(shopEquip, c);
+    return s ? s.id : void 0;
+  };
   function fitCanvas() {
     var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     const { windowWidth, windowHeight, pixelRatio, safeArea } = (_c = (_b6 = (_a6 = platform).getWindowInfo) == null ? void 0 : _b6.call(_a6)) != null ? _c : platform.getSystemInfoSync();
@@ -10876,7 +10972,7 @@
     scene = "storyList";
   }
   async function startLevel(id, entry) {
-    var _a6, _b6;
+    var _a6;
     const chapter = sideChapterForLevel(id);
     if (chapter) return startSideLevel(id, chapter);
     const selected = LEVELS.find((entry2) => entry2.id === id);
@@ -10928,12 +11024,15 @@
     level = selected;
     selection.page = level.world - 1;
     void activateWorldSkin(selected.world, art);
+    const activeChar = selectedCharacter();
     world = createWorld(
       level.rows,
       void 0,
       level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null,
-      (_b6 = selection.devCharacter) != null ? _b6 : characters.character,
-      levelSession
+      activeChar,
+      levelSession,
+      void 0,
+      equippedSkinId(activeChar)
     );
     setBossFx(bossId ? loadMainBossFx() : null);
     world.paused = !visible;
@@ -10958,7 +11057,7 @@
     return selection.unlockAll || canEnterSide(chapter, progress, sideUnlocked[chapter]);
   }
   async function startSideLevel(id, chapter) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     if (sideChapter(chapter).devOnly && !devBuild) return;
     if (!sideAccess(chapter) || !sideStageOpen(chapter, id)) return;
     const token = ++loadToken;
@@ -10983,10 +11082,18 @@
       await art.loadSide(chapter, LOAD_ABORT_MS, sideModule);
       if (token !== loadToken) return;
       sideLevel = { ...selected, chapter };
-      const character = (_c = selection.devCharacter) != null ? _c : characters.character;
-      world = createWorld(selected.rows, void 0, (_e = (_d = sideModule.bossClass) == null ? void 0 : _d.call(sideModule, selected)) != null ? _e : null, character, levelSession);
-      setBossFx(selected.kind === "boss" ? (_g = (_f = sideModule.createBossFx) == null ? void 0 : _f.call(sideModule)) != null ? _g : null : null);
-      (_h = sideModule.attach) == null ? void 0 : _h.call(sideModule, world, selected, {
+      const character = selectedCharacter();
+      world = createWorld(
+        selected.rows,
+        void 0,
+        (_d = (_c = sideModule.bossClass) == null ? void 0 : _c.call(sideModule, selected)) != null ? _d : null,
+        character,
+        levelSession,
+        void 0,
+        equippedSkinId(character)
+      );
+      setBossFx(selected.kind === "boss" ? (_f = (_e = sideModule.createBossFx) == null ? void 0 : _e.call(sideModule)) != null ? _f : null : null);
+      (_g = sideModule.attach) == null ? void 0 : _g.call(sideModule, world, selected, {
         isMusicEnabled: () => true,
         isSfxEnabled: () => audio.sfxEnabled,
         showDevTools: devBuild,
@@ -11011,7 +11118,7 @@
       scene = "playing";
       accumulator = 0;
       enterTut();
-      if (visible && !((_j = (_i = world.sideMod) == null ? void 0 : _i.isFrozen) == null ? void 0 : _j.call(_i))) audio.play("jump");
+      if (visible && !((_i = (_h = world.sideMod) == null ? void 0 : _h.isFrozen) == null ? void 0 : _i.call(_h))) audio.play("jump");
     } catch (error) {
       if (token !== loadToken) return;
       console.warn("\u5916\u4F20\u52A0\u8F7D\u5931\u8D25", error);
@@ -11112,14 +11219,20 @@
     levelSession = null;
     retryLevel = null;
     controls.reset();
-    const run = createEndlessWorld(lastEndlessSeed, character, (result) => {
-      const best = newEndlessBest(endlessBest, result);
-      if (best) {
-        endlessBest = best;
-        newEndlessRecord = true;
-        saveEndlessBest(best);
-      }
-    }, { perks: true, runtimeLayout: true, startingPerk: selectedPerk, rerollTickets: shopItems.reroll > 0 ? 1 : 0 });
+    const run = createEndlessWorld(
+      lastEndlessSeed,
+      character,
+      (result) => {
+        const best = newEndlessBest(endlessBest, result);
+        if (best) {
+          endlessBest = best;
+          newEndlessRecord = true;
+          saveEndlessBest(best);
+        }
+      },
+      { perks: true, runtimeLayout: true, startingPerk: selectedPerk, rerollTickets: shopItems.reroll > 0 ? 1 : 0 },
+      equippedSkinId(character)
+    );
     world = run;
     setBossFx(null);
     art.clearTintCaches();
@@ -11353,18 +11466,19 @@
     }
   }
   function chooseStage(action) {
-    var _a6, _b6, _c;
+    var _a6;
     selection.lockedCharacterHint = null;
     selection.lockedLevelHint = null;
     if (typeof action === "object" && "skin" in action) {
-      const next = (_b6 = getSkinPack()) == null ? void 0 : _b6.cycle(shopEquip, shopOwned, (_a6 = selection.devCharacter) != null ? _a6 : characters.character, action.skin);
+      const sp = getSkinPack();
+      const next = sp ? sp.cycle(shopEquip, shopOwned, selectedCharacter(), action.skin) : null;
       if (next && saveShopEquip(next)) {
         shopEquip = next;
         art.appearance = equippedAppearance(shopEquip);
       }
     } else if (typeof action === "object") {
       const id = action.character;
-      const active = (_c = selection.devCharacter) != null ? _c : characters.character;
+      const active = (_a6 = selection.devCharacter) != null ? _a6 : characters.character;
       const available = selection.unlockAll || characters.unlockedCharacters[id];
       if (!characterIntroTap(characterIntro, id, active, available)) {
         audio.play("ui_tap");
@@ -11746,7 +11860,7 @@
     context.restore();
   }
   function render(alpha) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const active = activeScene();
@@ -11877,7 +11991,7 @@
           owned: shopOwned,
           equip: shopEquip,
           items: shopItems,
-          character: (_i = selection.devCharacter) != null ? _i : characters.character
+          character: selectedCharacter()
         });
       } else if (open !== null) drawCharacterIntro(
         context,
@@ -11888,8 +12002,8 @@
         equippedSkinFor(shopEquip, open)
       );
     } else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
-    else if (active === "perkChoice" && ((_j = world == null ? void 0 : world.endless) == null ? void 0 : _j.perks)) drawPerkChoice(context, art, world.endless.perks);
-    else if (active === "endlessResult" && ((_k = world == null ? void 0 : world.endless) == null ? void 0 : _k.result)) {
+    else if (active === "perkChoice" && ((_i = world == null ? void 0 : world.endless) == null ? void 0 : _i.perks)) drawPerkChoice(context, art, world.endless.perks);
+    else if (active === "endlessResult" && ((_j = world == null ? void 0 : world.endless) == null ? void 0 : _j.result)) {
       const pop = panelPop(entranceTime());
       if (!pop.done) {
         context.save();
@@ -11904,13 +12018,13 @@
         world.endless.result,
         newEndlessRecord,
         void 0,
-        (_l = world.endless.perks) == null ? void 0 : _l.build,
+        (_k = world.endless.perks) == null ? void 0 : _k.build,
         walletCapsule,
         world.character
       );
       if (!pop.done) context.restore();
-    } else if (active === "clear" && ((_m = world == null ? void 0 : world.sideMod) == null ? void 0 : _m.customClear)) {
-      (_o = (_n = world.sideMod).drawClear) == null ? void 0 : _o.call(_n, context, art);
+    } else if (active === "clear" && ((_l = world == null ? void 0 : world.sideMod) == null ? void 0 : _l.customClear)) {
+      (_n = (_m = world.sideMod).drawClear) == null ? void 0 : _n.call(_m, context, art);
     } else {
       drawMenu(
         context,
@@ -11928,7 +12042,7 @@
         world == null ? void 0 : world.character,
         { show: audio.hasCustomBgm && (sideLevel == null ? void 0 : sideLevel.chapter) !== 4, enabled: audio.bgmEnabled }
       );
-      if (active === "clear") (_q = (_p = world == null ? void 0 : world.sideMod) == null ? void 0 : _p.drawClear) == null ? void 0 : _q.call(_p, context, art);
+      if (active === "clear") (_p = (_o = world == null ? void 0 : world.sideMod) == null ? void 0 : _o.drawClear) == null ? void 0 : _p.call(_o, context, art);
     }
     if (endlessEntryOpen) {
       context.fillStyle = "rgba(23,28,68,0.38)";

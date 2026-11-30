@@ -313,3 +313,45 @@ export function drawSkinAccessory(
   ctx.restore();
   return true;
 }
+
+/** M3.11 Block 85: Distinct mint leaf-shield aura & HUD badge (separate from Endless cloud shield). TODO(verify) */
+export function drawSleepShield(ctx: CanvasRenderingContext2D, x: number, y: number, dir: -1 | 1, tick: number) {
+  const pulse = 1 + 0.05 * Math.sin(tick * 0.35);
+  ctx.save();
+  // Shimmering mint aura around player
+  ctx.beginPath();
+  ctx.arc(x, y - 46 * dir, 52 * pulse, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(116,232,188,0.18)";
+  ctx.fill();
+  ctx.strokeStyle = "#56d6a6";
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
+
+  // Distinct mint leaf-shield HUD badge at top-left (below pause button, clear of Endless perk column)
+  const bx = 46, by = 118, r = 21;
+  ctx.translate(bx, by);
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.quadraticCurveTo(r, -r * 0.8, r * 0.9, -r * 0.05);
+  ctx.quadraticCurveTo(r * 0.72, r * 0.72, 0, r * 1.05);
+  ctx.quadraticCurveTo(-r * 0.72, r * 0.72, -r * 0.9, -r * 0.05);
+  ctx.quadraticCurveTo(-r, -r * 0.8, 0, -r);
+  ctx.closePath();
+  ctx.fillStyle = "#76e8bd";
+  ctx.fill();
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+
+  // Mint leaf glyph inside shield
+  ctx.beginPath();
+  ctx.moveTo(-6, 7);
+  ctx.quadraticCurveTo(-8, -6, 7, -8);
+  ctx.quadraticCurveTo(8, 5, -6, 7);
+  ctx.fillStyle = "#eafff5";
+  ctx.fill();
+  ctx.strokeStyle = "#2b8a68";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.restore();
+}

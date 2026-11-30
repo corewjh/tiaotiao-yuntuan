@@ -797,6 +797,17 @@ var ORIGINAL_WIDTH = 240;
 var ORIGINAL_HEIGHT = 320;
 var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 };
 var PINK_INVINCIBLE_JUMP = -11;
+var SKIN_SKILLS = {
+  glideFallScale: 0.5,
+  shockwaveRiseSpeed: -10,
+  shockwaveHalfW: 1.5,
+  shockwaveHalfH: 1,
+  sleepShieldBlinkTicks: 50,
+  scatterInterval: 20,
+  scatterSpeed: 6,
+  scatterMaxShots: 12,
+  scatterAngles: [-Math.PI / 4, 0, Math.PI / 4]
+};
 var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
 var RISE_BOXES = [[28, 27], [28, 29], [29, 27]];
 var PLAYER_BOX_PIXELS = {
@@ -1628,6 +1639,31 @@ var Weather = class _Weather {
 };
 registerWeather((options) => new Weather(options));
 
+// minigame/src/core/characterPowers.ts
+function eachLiveEnemy(world, fn) {
+  for (const obj of world.objects) {
+    if (isEnemy(obj.type) && !obj.consumed && !obj.hit && fn(obj, null)) return true;
+  }
+  const boss = world.arena && world.arena.phase === "fight" ? world.arena.boss : null;
+  if (boss && boss.hp > 0) {
+    for (const minion of boss.minions) {
+      if (minion && isEnemy(minion.type) && !minion.consumed && !minion.hit && fn(minion, boss)) return true;
+    }
+  }
+  return false;
+}
+function triggerShockwave(world, surface) {
+  const plat = objectBox(OBJECT.platform);
+  const rx = plat.width * SKIN_SKILLS.shockwaveHalfW, ry = plat.height * SKIN_SKILLS.shockwaveHalfH;
+  const cx = world.player.x;
+  eachLiveEnemy(world, (obj, boss) => {
+    const { left, top, width, height } = objectBounds(obj, boss ? boss.minionCollisionScale : 1);
+    if (left <= cx + rx && left + width >= cx - rx && top <= surface + ry && top + height >= surface - ry) {
+      knockEnemy(world, obj);
+    }
+  });
+}
+
 // minigame/src/core/effects.ts
 var screenX = (x) => Math.floor(x * ORIGINAL_WIDTH / VIEW);
 var screenY = (world) => Math.floor(world.player.y * ORIGINAL_HEIGHT / VIEW) - Math.floor(world.camera * ORIGINAL_HEIGHT / VIEW);
@@ -1694,7 +1730,7 @@ function playerDamageBox(player, pixels = false) {
 function startBounce(player, kind, modifiers = DEFAULT_RUN_MODIFIERS) {
   var _a, _b;
   player.state = kind;
-  const speed = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0 ? PINK_INVINCIBLE_JUMP : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
+  const speed = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0 ? player.skin === "palette-pink" ? SKIN_SKILLS.shockwaveRiseSpeed : PINK_INVINCIBLE_JUMP : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
   player.vy = speed * ((_b = (_a = player.flip) == null ? void 0 : _a.direction) != null ? _b : 1);
   player.age = 0;
   player.extraJumps = 0;
@@ -1755,6 +1791,11 @@ function hurt(world, contact) {
   var _a, _b, _c, _d, _e, _f, _g;
   const p = world.player;
   if (((_a = world.endless) == null ? void 0 : _a.perks) && p.invincible > 0 || p.blink > 0 || p.state === "dead") return;
+  if (p.sleepShield) {
+    p.sleepShield = false;
+    p.blink = SKIN_SKILLS.sleepShieldBlinkTicks;
+    return;
+  }
   if (world.modifiers.consumeShield()) {
     p.blink = world.modifiers.shieldBlinkTicks;
     return;
@@ -1832,6 +1873,7 @@ function land(world, obj) {
   } else {
     obj.sink = PLATFORM_SINK_FRAMES;
     startBounce(p, "rise");
+    if (p.skin === "palette-pink" && p.invincible > 0) triggerShockwave(world, surface);
     world.sounds.push("jump");
   }
   (_k = (_j = world.sideMod) == null ? void 0 : _j.onLand) == null ? void 0 : _k.call(_j, world, obj);
@@ -1885,6 +1927,7 @@ function collide(world, objects = world.objects, boxScale = 1) {
       if ((rising || autoRising || falling) && inside(half) && head < objY + height && y > objY) {
         obj.consumed = true;
         p.invincible = world.modifiers.invincibleTicks;
+        p.scatterTimer = 0;
         world.sounds.push("inv_get");
       }
     } else if (obj.type === OBJECT.boost) {

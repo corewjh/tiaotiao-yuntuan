@@ -39,4 +39,5 @@ export interface SkinPack {
   drawShopSkin(ctx: CanvasRenderingContext2D, item: SkinCosmetic, box: { x: number; y: number; w: number; h: number }): void;
   introInfo(id: CharacterId, skin: SkinCosmetic | undefined, baseLines: readonly string[]): { lines: readonly string[]; sub: string };
   drawAccessory?(ctx: CanvasRenderingContext2D, key: string, left: number, top: number, w: number, h: number, skinId: string): void;
+  drawSleepShield?(ctx: CanvasRenderingContext2D, x: number, y: number, dir: -1 | 1, tick: number): void;
 }

@@ -1,6 +1,6 @@
 import {
   AUTO_RISE_STEP, CHARACTER, COAST_DECAY, COAST_INTERVAL, DOUBLE_JUMP_BUFFER_TICKS, FALL_CAP, GRAVITY, HURT_RUN, JUMP, ORIGINAL_HEIGHT,
-  ORIGINAL_WIDTH, PINK_INVINCIBLE_JUMP, PLAYER_BOX_PIXELS, PLAYER_DAMAGE_SCALE, RUN, TAKEOFF_SPEED_FRAMES, VIEW, WALK,
+  ORIGINAL_WIDTH, PINK_INVINCIBLE_JUMP, PLAYER_BOX_PIXELS, PLAYER_DAMAGE_SCALE, RUN, SKIN_SKILLS, TAKEOFF_SPEED_FRAMES, VIEW, WALK,
 } from "./constants.ts";
 import type { CharacterId, InputSnapshot, Player } from "./types.ts";
 import { DEFAULT_RUN_MODIFIERS } from "./runModifiers.ts";
@@ -22,7 +22,7 @@ export function playerDamageBox(player: Readonly<Player>, pixels = false) {
 
 function canUseInvincibleJump(player: Readonly<Player>) {
   // q.java:329–341 grants a second airborne jump only to character 0 while invincible.
-  return player.extraJumps === 1 && player.character === CHARACTER.white && player.invincible > 0;
+  return player.extraJumps === 1 && player.character === CHARACTER.white && player.invincible > 0 && player.skin !== "palette-white";
 }
 
 export function canDoubleJump(player: Readonly<Player>, modifiers = DEFAULT_RUN_MODIFIERS): boolean {
@@ -35,7 +35,8 @@ export function startBounce(player: Player, kind: "rise" | "spring" | "boost", m
   player.state = kind;
   // q.java:158–163 applies the high jump to ordinary takeoffs only.
   const speed = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0
-    ? PINK_INVINCIBLE_JUMP : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
+    ? (player.skin === "palette-pink" ? SKIN_SKILLS.shockwaveRiseSpeed : PINK_INVINCIBLE_JUMP)
+    : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
   player.vy = speed * (player.flip?.direction ?? 1);
   player.age = 0;
   player.extraJumps = 0;
@@ -112,7 +113,9 @@ export function stepPlayer(player: Player, input: Readonly<InputSnapshot>, tick:
   // The death hop still exits at the physical bottom so a lost life can rebuild the level.
   const gravityDirection = player.state === "dead" ? 1 : player.flip?.direction ?? 1;
   const gravity = GRAVITY * (player.state === "dead" ? 1 : player.flip?.gravityScale ?? 1);
-  const fallSpeed = Math.min(FALL_CAP, player.vy * gravityDirection + gravity) * gravityDirection;
+  const cap = player.skin === "palette-white" && player.invincible > 0 && player.state !== "dead"
+    ? FALL_CAP * SKIN_SKILLS.glideFallScale : FALL_CAP;
+  const fallSpeed = Math.min(cap, player.vy * gravityDirection + gravity) * gravityDirection;
   const fresh = input.pressJump !== null;
   const requested = fresh ? input.pressJump : player.jumpBuffer?.direction ?? null;
   // A queued press may use a window opened by this tick's gravity. Replace the vertical

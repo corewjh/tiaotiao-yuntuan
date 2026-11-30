@@ -157,6 +157,8 @@ let pageFlip: { time: number; direction: number } | null = null;
 let loadToken = 0;
 const LOAD_ABORT_MS = 15000;
 const entranceTime = () => entranceSkipped ? ENTRANCE.done : sceneAge;
+const selectedCharacter = (): CharacterId => selection.devCharacter ?? characters.character;
+const equippedSkinId = (c: CharacterId) => { const s = equippedSkinFor(shopEquip, c); return s ? s.id : undefined; };
 
 function fitCanvas() {
   const { windowWidth, windowHeight, pixelRatio, safeArea } =
@@ -338,8 +340,9 @@ async function startLevel(id: number, entry: "enter" | "retry") {
   level = selected;
   selection.page = level.world - 1;
   void activateWorldSkin(selected.world, art);
+  const activeChar = selectedCharacter();
   world = createWorld(level.rows, undefined, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null,
-    selection.devCharacter ?? characters.character, levelSession);
+    activeChar, levelSession, undefined, equippedSkinId(activeChar));
   setBossFx(bossId ? loadMainBossFx() : null);
   world.paused = !visible;
   scene = "playing";
@@ -393,8 +396,9 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     await art.loadSide(chapter, LOAD_ABORT_MS, sideModule);
     if (token !== loadToken) return;
     sideLevel = { ...selected, chapter };
-    const character = selection.devCharacter ?? characters.character;
-    world = createWorld(selected.rows, undefined, sideModule.bossClass?.(selected) ?? null, character, levelSession);
+    const character = selectedCharacter();
+    world = createWorld(selected.rows, undefined, sideModule.bossClass?.(selected) ?? null, character, levelSession,
+      undefined, equippedSkinId(character));
     setBossFx(selected.kind === "boss" ? sideModule.createBossFx?.() ?? null : null);
     sideModule.attach?.(world, selected, {
       isMusicEnabled: () => true, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild,
@@ -519,7 +523,8 @@ function startEndless() {
       newEndlessRecord = true;
       saveEndlessBest(best);
     }
-  }, { perks: true, runtimeLayout: true, startingPerk: selectedPerk, rerollTickets: shopItems.reroll > 0 ? 1 : 0 });
+  }, { perks: true, runtimeLayout: true, startingPerk: selectedPerk, rerollTickets: shopItems.reroll > 0 ? 1 : 0 },
+    equippedSkinId(character));
   world = run;
   setBossFx(null);
   art.clearTintCaches();
@@ -735,7 +740,8 @@ function chooseStage(action: SelectAction) {
   selection.lockedCharacterHint = null;
   selection.lockedLevelHint = null;
   if (typeof action === "object" && "skin" in action) {
-    const next = getSkinPack()?.cycle(shopEquip, shopOwned, selection.devCharacter ?? characters.character, action.skin);
+    const sp = getSkinPack();
+    const next = sp ? sp.cycle(shopEquip, shopOwned, selectedCharacter(), action.skin) : null;
     if (next && saveShopEquip(next)) { shopEquip = next; art.appearance = equippedAppearance(shopEquip); }
   } else if (typeof action === "object") {
     const id = action.character;
@@ -1186,7 +1192,7 @@ function render(alpha: number) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
       drawShop(context, art, shopView, { balance: starWallet.balance, owned: shopOwned, equip: shopEquip, items: shopItems,
-        character: selection.devCharacter ?? characters.character });
+        character: selectedCharacter() });
     } else if (open !== null) drawCharacterIntro(context, art, characterIntro,
       selection.unlockAll || characters.unlockedCharacters[open], starWallet.balance, equippedSkinFor(shopEquip, open));
   }

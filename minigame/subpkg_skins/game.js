@@ -29,6 +29,17 @@ module.exports = __toCommonJS(index_exports);
 // minigame/src/core/constants.ts
 var VIEW = 128;
 var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 };
+var SKIN_SKILLS = {
+  glideFallScale: 0.5,
+  shockwaveRiseSpeed: -10,
+  shockwaveHalfW: 1.5,
+  shockwaveHalfH: 1,
+  sleepShieldBlinkTicks: 50,
+  scatterInterval: 20,
+  scatterSpeed: 6,
+  scatterMaxShots: 12,
+  scatterAngles: [-Math.PI / 4, 0, Math.PI / 4]
+};
 var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
 var JUMP = { rise: -9, spring: -13, boost: -19, double: -5, triple: -7 };
 var RUN = 4;
@@ -451,6 +462,41 @@ function drawSkinAccessory(ctx, key, left, top, w, h, skinId) {
   ctx.restore();
   return true;
 }
+function drawSleepShield(ctx, x, y, dir, tick) {
+  const pulse = 1 + 0.05 * Math.sin(tick * 0.35);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y - 46 * dir, 52 * pulse, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(116,232,188,0.18)";
+  ctx.fill();
+  ctx.strokeStyle = "#56d6a6";
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
+  const bx = 46, by = 118, r = 21;
+  ctx.translate(bx, by);
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.quadraticCurveTo(r, -r * 0.8, r * 0.9, -r * 0.05);
+  ctx.quadraticCurveTo(r * 0.72, r * 0.72, 0, r * 1.05);
+  ctx.quadraticCurveTo(-r * 0.72, r * 0.72, -r * 0.9, -r * 0.05);
+  ctx.quadraticCurveTo(-r, -r * 0.8, 0, -r);
+  ctx.closePath();
+  ctx.fillStyle = "#76e8bd";
+  ctx.fill();
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-6, 7);
+  ctx.quadraticCurveTo(-8, -6, 7, -8);
+  ctx.quadraticCurveTo(8, 5, -6, 7);
+  ctx.fillStyle = "#eafff5";
+  ctx.fill();
+  ctx.strokeStyle = "#2b8a68";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.restore();
+}
 
 // minigame/src/skins/index.ts
 var INK = "#171c44";
@@ -516,6 +562,7 @@ function createSkinPack() {
       if (skin && m && m.shortName) return { lines: [skin.name, m.skillDesc], sub: "\u5403\u5230\u65E0\u654C\u5149\u7403\u540E\u751F\u6548" };
       return { lines: baseLines, sub: skin ? `${skin.name} \xB7 \u5403\u5230\u65E0\u654C\u5149\u7403\u540E\u751F\u6548` : "\u5403\u5230\u65E0\u654C\u5149\u7403\u540E\u751F\u6548" };
     },
-    drawAccessory: drawSkinAccessory
+    drawAccessory: drawSkinAccessory,
+    drawSleepShield
   };
 }

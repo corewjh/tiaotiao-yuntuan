@@ -4,6 +4,7 @@ import type { PowerHint } from "../scenes/powerHint.ts";
 import type { Artwork } from "./artwork.ts";
 import { text } from "./renderer.ts";
 import { cachedGradient, fxCount } from "./celebration.ts";
+import { getSkinPack } from "./skinPack.ts";
 
 const POWER_COLORS = ["164,232,255", "255,142,196", "186,167,255", "255,225,125"] as const;
 const TRAIL_ALPHA = [0.35, 0.22, 0.12, 0.06] as const;
@@ -77,7 +78,8 @@ export function drawPowerBanner(ctx: CanvasRenderingContext2D, art: Artwork, hin
   ctx.globalAlpha = transform.alpha;
   art.sprite(ctx, "fx_ribbon", 0, 0, box.w, box.h);
   art.sprite(ctx, `ui_char_${hint.character}`, portraitX, bob, 84);
-  text(ctx, `无敌！${CHARACTER_POWERS[hint.character].short}`, 50, 0, 43);
+  const sp = getSkinPack(), sm = sp ? sp.meta(hint.skin) : undefined;
+  text(ctx, `无敌！${sm && sm.shortName ? sm.shortName : CHARACTER_POWERS[hint.character].short}`, 50, 0, 43);
   if (!moving) {
     const count = fxCount(6, quality);
     for (let i = 0; i < count; i++) {

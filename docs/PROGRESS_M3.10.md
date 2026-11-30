@@ -102,6 +102,23 @@
   - `minigame/src/render/artwork.ts`：将 `spriteTint` 精简改为 `spriteSkin`，在绘制已换色人物精灵与头像后调用 `getSkinPack().drawAccessory(...)`；`subpkg_skins/game.js` 的 `drawShopSkin` 同时为商店未装备预览补画对应配饰（主包 0 增量）。
   - 新增 `tests/skinAccessories.test.ts`（4 项测试，全量 **665 项测试通过**）。
 
+## 块 85：四个皮肤技能 + 护盾与横幅联动
+- **状态**：已完成
+- **包体**：`minigame/game.js` `678,044 B`（本块 **+4,065 B**，M3.11 累计 **+7,393 B** ≤ 8,192 B 专项放宽上限），主包 `2,687,949 B`，`subpkg_skins` `20,863 B`
+- **改动**：
+  - `minigame/src/core/constants.ts`：集中定义 `SKIN_SKILLS`（全部标 `TODO(verify)`：`glideFallScale: 0.5`、`shockwaveRiseSpeed: -10`、`shockwaveHalfW: 1.5`、`shockwaveHalfH: 1`、`sleepShieldBlinkTicks: 50`、`scatterInterval: 20`、`scatterSpeed: 6`、`scatterMaxShots: 12`、`scatterAngles: [-π/4, 0, π/4]`）。
+  - `minigame/src/core/types.ts`、`world.ts`、`player.ts`、`collide.ts`、`characterPowers.ts`：
+    - 开局将当前角色已装备皮肤写入 `world.player.skin`（主线/外传/无尽通用，掉命重生保留 `skin`、清空 `sleepShield`），`src/core/` 保持完全独立不依赖分包。
+    - **小白团·晴空（滑翔）**：无敌期间下落速度上限减半（`FALL_CAP * 0.5`），取消三段跳恢复为 1 次二段跳。
+    - **粉粉团·葡萄（落地冲击波）**：无敌期间普通起跳初速 `-10`；落到非弹簧踏板（含移动/消失/普通/刺顶）时单次击飞 `±1.5` 踏板宽 × `±1` 踏板高范围内的普通小怪与 Boss 召唤小怪，不伤 Boss 本体。
+    - **懒懒团·薄荷（睡眠护盾）**：取消吸星星；无敌结束当帧（`invincible 1→0`）获得 1 层不叠加护盾，挡下一次尖刺/敌人/Boss 伤害（不挡掉出屏底），与无尽「云护盾」分开计数互不消耗。
+    - **蛋蛋团·桃子（散花弹）**：取消追踪锁定；无敌期间每 20 帧向左上 45°、正上、右上 45° 齐射直线光弹（速度 6 单位/帧，同屏 ≤12，出屏消失），击飞命中敌人与 Boss 小怪、不伤 Boss 本体。
+    - **王冠皮肤**与**默认皮肤**保持全部原特技；默认皮肤与回放快照逐帧一致。
+  - `minigame/src/skins/accessories.ts`、`skins/index.ts`、`render/renderer.ts`：在 `subpkg_skins` 绘制薄荷叶护盾光环与左上角独立薄荷护盾徽章（与无尽云护盾颜色与图标明显区分）。
+  - `minigame/src/scenes/powerHint.ts`、`render/powerHint.ts`：无敌横幅按装备皮肤显示对应短名（默认皮肤与王冠皮肤沿用原特技短名；新手引导保持原特技不改）。
+  - `minigame/src/index.ts`：抽离 `selectedCharacter` 与 `equippedSkinId`，合并多处重复查装备逻辑。
+  - 按方案 1 授权更新 `tests/bossFx.test.ts`、`tests/skinShop.test.ts` 的 M3.11 专属 `8,192 B` 预算上限（基线仍写死 `670,651 B`）；新增 `tests/skinSkills.test.ts`（5 项全面测试，全量 **670 项测试通过**）。
+
 
 
 

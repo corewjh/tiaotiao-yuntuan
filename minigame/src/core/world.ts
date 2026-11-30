@@ -30,9 +30,10 @@ function playerAtMarker(objects: World["objects"], marker: number, character: Ch
 export function createWorld(rows: LevelRows, random = Math.random,
                             boss: BossId | BossClass | null = null,
                             character: CharacterId = CHARACTER.white, session = new LevelSession(),
-                            weather?: WeatherOptions): World {
+                            weather?: WeatherOptions, skin?: string): World {
   const objects = createObjects(rows);
   const player = playerAtMarker(objects, MARKER.start, character);
+  if (skin) player.skin = skin;
   // x.java:2219–2220 and 3166–3172 pick the first -5 marker, including disappearing platforms.
   const goal = objects.find(obj => isPlatform(obj.type) && obj.param === MARKER.goal)?.y ?? null;
   const autoRiseLine = objects.find(obj => obj.type === OBJECT.platform && obj.param === MARKER.autoRise)?.y ?? null;
@@ -58,8 +59,9 @@ export function createWorld(rows: LevelRows, random = Math.random,
 }
 
 export function createEndlessWorld(seed: number, character: CharacterId = CHARACTER.white,
-                                   onEndlessDeath?: (result: EndlessSettlement) => void, options?: EndlessRunOptions): World {
-  const world = createWorld(ENDLESS_START_ROWS, undefined, null, character);
+                                   onEndlessDeath?: (result: EndlessSettlement) => void, options?: EndlessRunOptions,
+                                   skin?: string): World {
+  const world = createWorld(ENDLESS_START_ROWS, undefined, null, character, undefined, undefined, skin);
   world.endless = new EndlessRun(seed, onEndlessDeath, options);
   if (options?.startingPerk && world.endless.perks) world.modifiers = createRunModifiers(world.endless.perks);
   world.cameraTop = -Infinity;
@@ -118,8 +120,9 @@ function loseLife(world: World) {
       world.arena.boss.hp = Math.min(world.session.bossHp, world.arena.boss.maxHp);
     }
   }
-  const flip = world.player.flip;
+  const flip = world.player.flip, skin = world.player.skin;
   world.player = playerAtMarker(world.objects, world.checkpoint, world.character);
+  if (skin) world.player.skin = skin;
   if (flip) {
     flip.reset();
     world.player.flip = flip;
@@ -174,7 +177,9 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
     }
     return;
   }
-  if (p.invincible > 0) p.invincible--;
+  if (p.invincible > 0 && --p.invincible === 0 && p.skin === "palette-lazy" && p.state !== "dead") {
+    p.sleepShield = true;
+  }
   if (p.blink > 0) p.blink--;
   if (world.arenaCloud && --world.arenaCloud.ticks === 0) world.arenaCloud = null;
   if (world.extraLifeFlash > 0) world.extraLifeFlash--;
