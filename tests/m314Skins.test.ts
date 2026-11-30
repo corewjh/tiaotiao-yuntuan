@@ -374,6 +374,7 @@ test("M3.14 arched trails: all 5 trails render distinct soft arched histories, r
       lineTo() { ops.push("lineTo"); },
       quadraticCurveTo() { ops.push("quad"); },
       arc() { ops.push("arc"); },
+      ellipse() { ops.push("ellipse"); },
       fill() { ops.push("fill"); },
       stroke() { ops.push("stroke"); },
       drawImage() { ops.push("drawImage"); },
@@ -396,7 +397,7 @@ test("M3.14 arched trails: all 5 trails render distinct soft arched histories, r
       drawArchedTrail(ctx, trail, w, w.camera, 0.5, false);
     }
     assert.equal(depth(), 0, `balanced save/restore for ${trail.id}`);
-    assert.ok(ops.includes("stroke") && ops.includes("fill"), `${trail.id} renders both ribbon and particles`);
+    assert.ok(ops.includes("stroke") && (ops.includes("fill") || ops.includes("ellipse")), `${trail.id} renders ribbon and accents`);
 
     // Teleport reset: large jump clears history so no stray cross-screen line is drawn on the teleport tick.
     const { ctx: tCtx, ops: tOps, depth: tDepth } = makeCtx();
