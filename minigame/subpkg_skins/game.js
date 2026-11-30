@@ -551,11 +551,13 @@ function createSkinPack() {
     drawShopSkin(ctx, item, box) {
       var _a;
       const x = box.x + box.w / 2;
-      const py = box.y + Math.round((box.h - 60) * 0.3);
-      drawSkinAccessory(ctx, `ui_char_${(_a = item.character) != null ? _a : 0}`, x - 27, py - 27, 54, 54, item.id);
-      drawText(ctx, item.name, x, box.y + box.h - 94, 23, INK);
+      const big = box.h > 200;
+      const sz = big ? 92 : 54;
+      const py = box.y + Math.round((box.h - 68) * 0.36);
+      drawSkinAccessory(ctx, `ui_char_${(_a = item.character) != null ? _a : 0}`, x - sz / 2, py - sz / 2, sz, sz, item.id);
+      drawText(ctx, item.name, x, box.y + box.h - (big ? 116 : 94), big ? 26 : 22, INK);
       const m = SKIN_META[item.id];
-      if (m) drawText(ctx, m.skillDesc, x, box.y + box.h - 68, 17, MUTED);
+      if (m) drawText(ctx, m.skillDesc, x, box.y + box.h - (big ? 84 : 68), big ? 19 : 17, MUTED);
     },
     introInfo(id, skin, baseLines) {
       const m = skin ? SKIN_META[skin.id] : void 0;

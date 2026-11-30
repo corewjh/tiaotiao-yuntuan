@@ -30,7 +30,7 @@ function shopLayout(vp?: AchievementViewport) {
   const fy = tall ? y + h - 84 : 838;
   const ct = tabY + 76;
   const cg = tall ? 18 : 12;
-  const ch = tall ? Math.min(280, Math.floor((fy - 24 - ct - cg * 2) / 3)) : 172;
+  const ch = tall ? Math.min(360, Math.floor((fy - 24 - ct - cg * 2) / 3)) : 172;
   return {
     f: { x: 18, y, w: 732, h }, b: { x: 42, y: y + 26, w: 136, h: 56 },
     t: [{ id: "cosmetics" as const, label: "外观", x: 42, y: tabY, w: 332, h: 56 },
@@ -48,7 +48,8 @@ function productBox(l: ReturnType<typeof shopLayout>, i: number): Box {
 }
 
 function productAction(b: Box): Box {
-  return { x: b.x + 28, y: b.y + b.h - 58, w: b.w - 56, h: 48 };
+  const h = b.h > 200 ? 54 : 48;
+  return { x: b.x + 24, y: b.y + b.h - h - 12, w: b.w - 48, h };
 }
 
 function cosmeticPage(view: ShopView) {
@@ -89,11 +90,11 @@ function drawCard(ctx: CanvasRenderingContext2D, b: Box) {
   ctx.restore();
 }
 
-function preview(ctx: CanvasRenderingContext2D, art: Artwork, item: typeof COSMETICS[number], x: number, y: number) {
+function preview(ctx: CanvasRenderingContext2D, art: Artwork, item: typeof COSMETICS[number], x: number, y: number, sz: number) {
   switch (item.kind) {
-    case "skin": art.sprite(ctx, `ui_char_${item.character || 0}`, x, y, 54, undefined, item.tint); break;
-    case "trail": drawJumpTrail(ctx, item, x - 26, y - 21, -24, -14, 5); break;
-    case "frame": drawPortraitFrame(ctx, art, item, 0, x, y, 56); break;
+    case "skin": art.sprite(ctx, `ui_char_${item.character || 0}`, x, y, sz, undefined, item.tint); break;
+    case "trail": drawJumpTrail(ctx, item, x - sz * 0.45, y - sz * 0.35, -24, -14, sz > 64 ? 7 : 5); break;
+    case "frame": drawPortraitFrame(ctx, art, item, 0, x, y, sz + 2); break;
   }
 }
 
@@ -121,12 +122,13 @@ export function drawShop(ctx: CanvasRenderingContext2D, art: Artwork, view: Shop
         ? !!inventory.equip.skins && inventory.equip.skins[slot] === item.id
         : inventory.equip[item.kind] === item.id;
       drawCard(ctx, box);
+      const sz = box.h > 200 ? 92 : 54;
       if (item.kind === "skin" && sp) {
-        preview(ctx, art, item, x, box.y + Math.round((box.h - 60) * 0.3));
+        preview(ctx, art, item, x, box.y + Math.round((box.h - 68) * 0.36), sz);
         sp.drawShopSkin(ctx, item, box);
       } else {
-        preview(ctx, art, item, x, box.y + Math.round((box.h - 60) * 0.4));
-        text(ctx, item.name, x, box.y + box.h - 76, 25);
+        preview(ctx, art, item, x, box.y + Math.round((box.h - 68) * 0.42), sz);
+        text(ctx, item.name, x, box.y + box.h - (box.h > 200 ? 94 : 76), box.h > 200 ? 27 : 25);
       }
       const price = cosmeticPrice(item), action = productAction(box);
       if (owned) button(ctx, art, action, equipped ? "装备中 · 卸下" : "已拥有 · 装备", equipped);

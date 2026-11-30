@@ -10601,7 +10601,7 @@
     const fy = tall ? y + h - 84 : 838;
     const ct = tabY + 76;
     const cg = tall ? 18 : 12;
-    const ch = tall ? Math.min(280, Math.floor((fy - 24 - ct - cg * 2) / 3)) : 172;
+    const ch = tall ? Math.min(360, Math.floor((fy - 24 - ct - cg * 2) / 3)) : 172;
     return {
       f: { x: 18, y, w: 732, h },
       b: { x: 42, y: y + 26, w: 136, h: 56 },
@@ -10625,7 +10625,8 @@
     return { x: 42 + i % 2 * 352, y: l.ct + Math.floor(i / 2) * (l.ch + l.cg), w: 332, h: l.ch };
   }
   function productAction(b) {
-    return { x: b.x + 28, y: b.y + b.h - 58, w: b.w - 56, h: 48 };
+    const h = b.h > 200 ? 54 : 48;
+    return { x: b.x + 24, y: b.y + b.h - h - 12, w: b.w - 48, h };
   }
   function cosmeticPage(view) {
     return COSMETICS.slice(view.page * PAGE_SIZE, (view.page + 1) * PAGE_SIZE);
@@ -10661,16 +10662,16 @@
     ctx2.stroke();
     ctx2.restore();
   }
-  function preview(ctx2, art2, item, x, y) {
+  function preview(ctx2, art2, item, x, y, sz) {
     switch (item.kind) {
       case "skin":
-        art2.sprite(ctx2, `ui_char_${item.character || 0}`, x, y, 54, void 0, item.tint);
+        art2.sprite(ctx2, `ui_char_${item.character || 0}`, x, y, sz, void 0, item.tint);
         break;
       case "trail":
-        drawJumpTrail(ctx2, item, x - 26, y - 21, -24, -14, 5);
+        drawJumpTrail(ctx2, item, x - sz * 0.45, y - sz * 0.35, -24, -14, sz > 64 ? 7 : 5);
         break;
       case "frame":
-        drawPortraitFrame(ctx2, art2, item, 0, x, y, 56);
+        drawPortraitFrame(ctx2, art2, item, 0, x, y, sz + 2);
         break;
     }
   }
@@ -10696,12 +10697,13 @@
         const slot = item.kind === "skin" ? item.character === void 0 ? activeChar : item.character : 0;
         const equipped = item.kind === "skin" ? !!inventory.equip.skins && inventory.equip.skins[slot] === item.id : inventory.equip[item.kind] === item.id;
         drawCard(ctx2, box);
+        const sz = box.h > 200 ? 92 : 54;
         if (item.kind === "skin" && sp) {
-          preview(ctx2, art2, item, x, box.y + Math.round((box.h - 60) * 0.3));
+          preview(ctx2, art2, item, x, box.y + Math.round((box.h - 68) * 0.36), sz);
           sp.drawShopSkin(ctx2, item, box);
         } else {
-          preview(ctx2, art2, item, x, box.y + Math.round((box.h - 60) * 0.4));
-          text(ctx2, item.name, x, box.y + box.h - 76, 25);
+          preview(ctx2, art2, item, x, box.y + Math.round((box.h - 68) * 0.42), sz);
+          text(ctx2, item.name, x, box.y + box.h - (box.h > 200 ? 94 : 76), box.h > 200 ? 27 : 25);
         }
         const price = cosmeticPrice(item), action = productAction(box);
         if (owned) button(ctx2, art2, action, equipped ? "\u88C5\u5907\u4E2D \xB7 \u5378\u4E0B" : "\u5DF2\u62E5\u6709 \xB7 \u88C5\u5907", equipped);
