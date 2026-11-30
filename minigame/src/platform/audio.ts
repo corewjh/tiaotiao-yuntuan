@@ -124,15 +124,17 @@ export function createAudio() {
       if (!sfxEnabled) stopEffects();
     },
     stopEffects,
-    play(sound: Sound, character: CharacterId = 0, volume = 1) {
+    play(sound: Sound, character: CharacterId = 0, volume = 1, world = 0) {
       if (!sfxEnabled) return;
       // TODO(verify): Confirm medal pitch order on device. M1 rotates the three recorded variants.
       const file = sound === "inv_get" ? `power_${character}`
         : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length]
         : sound === "score_roll" ? "score_tick" : sound;
-      const src = sound === "death" && deathSfxReady
+      const src = deathSfxReady && sound === "death"
         ? `subpkg_sfx/sfx_death_${character}.mp3`
-        : `audio/sfx_${file}.mp3`;
+        : deathSfxReady && world >= 1 && world <= 8 && /^(jump|spring|vanish|boost)$/.test(sound)
+          ? `subpkg_sfx/sfx_w${world}_${sound}.mp3`
+          : `audio/sfx_${file}.mp3`;
       const voice = voices.find(v => !v.busy && v.audio.src === src)
         ?? voices.find(v => !v.busy)
         ?? voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);

@@ -3695,11 +3695,11 @@
         if (!sfxEnabled) stopEffects();
       },
       stopEffects,
-      play(sound, character = 0, volume = 1) {
+      play(sound, character = 0, volume = 1, world2 = 0) {
         var _a6, _b6;
         if (!sfxEnabled) return;
         const file = sound === "inv_get" ? `power_${character}` : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound === "score_roll" ? "score_tick" : sound;
-        const src = sound === "death" && deathSfxReady ? `subpkg_sfx/sfx_death_${character}.mp3` : `audio/sfx_${file}.mp3`;
+        const src = deathSfxReady && sound === "death" ? `subpkg_sfx/sfx_death_${character}.mp3` : deathSfxReady && world2 >= 1 && world2 <= 8 && /^(jump|spring|vanish|boost)$/.test(sound) ? `subpkg_sfx/sfx_w${world2}_${sound}.mp3` : `audio/sfx_${file}.mp3`;
         const voice = (_b6 = (_a6 = voices.find((v) => !v.busy && v.audio.src === src)) != null ? _a6 : voices.find((v) => !v.busy)) != null ? _b6 : voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
         if (voice.busy) voice.audio.stop();
         if (voice.audio.src !== src) voice.audio.src = src;
@@ -7490,8 +7490,8 @@
       return loader;
     });
   }
-  function activateWorldSkin(world2, art2) {
-    if ((loader == null ? void 0 : loader.activeWorld()) !== world2) art2.setPlatformSkin(null);
+  function activateWorldSkin(world2, art2, keep = false) {
+    if (!keep && loader && loader.activeWorld() !== world2) art2.setPlatformSkin(null);
     const token = ++gen;
     return ensureLoader().then((s) => !s || token !== gen ? null : s.loadWorld(world2)).then((map) => {
       if (!map || token !== gen) return false;
@@ -10825,6 +10825,7 @@
     const s = equippedSkinFor(shopEquip, c);
     return s ? s.id : void 0;
   };
+  var activeSfxWorld = () => !world || sideLevel ? 0 : world.endless ? world.endless.world : level.world;
   function fitCanvas() {
     var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     const { windowWidth, windowHeight, pixelRatio, safeArea } = (_c = (_b6 = (_a6 = platform).getWindowInfo) == null ? void 0 : _b6.call(_a6)) != null ? _c : platform.getSystemInfoSync();
@@ -11039,7 +11040,7 @@
     scene = "playing";
     accumulator = 0;
     enterTut();
-    if (visible) audio.play("jump");
+    if (visible) audio.play("jump", activeChar, 1, level.world);
   }
   function endlessOpen() {
     return selection.unlockAll || canPlayEndless(progress);
@@ -11237,7 +11238,7 @@
     setBossFx(null);
     art.clearTintCaches();
     (_a6 = getWorldThumbs()) == null ? void 0 : _a6.release();
-    clearWorldSkin(art);
+    void activateWorldSkin(run.endless.world, art);
     art.releaseAllBosses();
     art.releaseAllSides();
     void art.loadTone(backgroundTone(LEVELS[(run.endless.world - 1) * 3].background)).catch(() => {
@@ -11247,7 +11248,7 @@
     previousTime = void 0;
     accumulator = 0;
     enterTut();
-    if (visible) audio.play("jump");
+    if (visible) audio.play("jump", character, 1, run.endless.world);
   }
   function clearMenu() {
     var _a6;
@@ -12112,19 +12113,21 @@
         if (world.endless && world.endless.world !== previousEndlessWorld) {
           void art.loadTone(backgroundTone(LEVELS[(world.endless.world - 1) * 3].background)).catch(() => {
           });
+          void activateWorldSkin(world.endless.world, art, true);
         }
         const power = powerHintEvent(world);
         if (power) powerHint = refreshPowerHint(powerHint, power);
         if (tut) tut.onWorldTick(world, controls.scheme, controls.autoDoubleJump);
         const bossFx = getBossFx();
         const fxSounds = world.arena && (bossFx == null ? void 0 : bossFx.onTick) ? bossFx.onTick(world) : [];
+        const sfxW = activeSfxWorld();
         for (const sound of world.sounds) {
           if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
             resultFx.friendPending = true;
-          } else audio.play(sound, world.character);
+          } else audio.play(sound, world.character, 1, sfxW);
         }
         for (const sound of fxSounds) {
-          if (!world.sounds.includes(sound)) audio.play(sound, world.character);
+          if (!world.sounds.includes(sound)) audio.play(sound, world.character, 1, sfxW);
         }
         if ((_g = (_f = world.endless) == null ? void 0 : _f.perks) == null ? void 0 : _g.offers.length) {
           accumulator = 0;
@@ -12223,7 +12226,7 @@
     const keepTone = inCampaignStage ? backgroundTone(endlessWorld === void 0 ? level.background : LEVELS[(endlessWorld - 1) * 3].background) : scene === "select" && !sideHub && !sideMenu ? backgroundTone(LEVELS[selection.page * 3].background) : void 0;
     const keepBoss = !sideLevel && inCampaignStage && level.kind === "boss" && !(world == null ? void 0 : world.endless) ? BOSS_ORDER[level.world - 1] : void 0;
     (_d = getWorldThumbs()) == null ? void 0 : _d.release();
-    if (!inCampaignStage || (world == null ? void 0 : world.endless)) clearWorldSkin(art);
+    if (!inCampaignStage) clearWorldSkin(art);
     art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
   });
 })();

@@ -25,8 +25,8 @@ function ensureLoader(): Promise<WorldSkinLoader | null> {
   });
 }
 
-export function activateWorldSkin(world: number, art: Artwork): Promise<boolean> {
-  if (loader?.activeWorld() !== world) art.setPlatformSkin(null);
+export function activateWorldSkin(world: number, art: Artwork, keep = false): Promise<boolean> {
+  if (!keep && loader && loader.activeWorld() !== world) art.setPlatformSkin(null);
   const token = ++gen;
   return ensureLoader().then(s => !s || token !== gen ? null : s.loadWorld(world)).then(map => {
     if (!map || token !== gen) return false;

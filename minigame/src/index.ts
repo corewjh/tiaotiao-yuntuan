@@ -159,6 +159,7 @@ const LOAD_ABORT_MS = 15000;
 const entranceTime = () => entranceSkipped ? ENTRANCE.done : sceneAge;
 const selectedCharacter = (): CharacterId => selection.devCharacter ?? characters.character;
 const equippedSkinId = (c: CharacterId) => { const s = equippedSkinFor(shopEquip, c); return s ? s.id : undefined; };
+const activeSfxWorld = () => !world || sideLevel ? 0 : world.endless ? world.endless.world : level.world;
 
 function fitCanvas() {
   const { windowWidth, windowHeight, pixelRatio, safeArea } =
@@ -348,7 +349,7 @@ async function startLevel(id: number, entry: "enter" | "retry") {
   scene = "playing";
   accumulator = 0;
   enterTut();
-  if (visible) audio.play("jump");
+  if (visible) audio.play("jump", activeChar, 1, level.world);
 }
 
 // Dev「全部解锁」also opens the side chapters, their stages and endless (session only, never saved).
@@ -529,7 +530,7 @@ function startEndless() {
   setBossFx(null);
   art.clearTintCaches();
   getWorldThumbs()?.release();
-  clearWorldSkin(art);
+  void activateWorldSkin(run.endless!.world, art);
   art.releaseAllBosses();
   art.releaseAllSides();
   void art.loadTone(backgroundTone(LEVELS[(run.endless!.world - 1) * 3].background)).catch(() => {});
@@ -538,7 +539,7 @@ function startEndless() {
   previousTime = undefined;
   accumulator = 0;
   enterTut();
-  if (visible) audio.play("jump");
+  if (visible) audio.play("jump", character, 1, run.endless!.world);
 }
 
 function clearMenu() {
@@ -1279,19 +1280,21 @@ function frame(now: number) {
       if (!wasFighting && fighting && world.session.bossHp === null && showSideBossLine(0, "playing")) break;
       if (world.endless && world.endless.world !== previousEndlessWorld) {
         void art.loadTone(backgroundTone(LEVELS[(world.endless.world - 1) * 3].background)).catch(() => {});
+        void activateWorldSkin(world.endless.world, art, true);
       }
       const power = powerHintEvent(world);
       if (power) powerHint = refreshPowerHint(powerHint, power);
       if (tut) tut.onWorldTick(world, controls.scheme, controls.autoDoubleJump);
       const bossFx = getBossFx();
       const fxSounds = world.arena && bossFx?.onTick ? bossFx.onTick(world) : [];
+      const sfxW = activeSfxWorld();
       for (const sound of world.sounds) {
         if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
           resultFx.friendPending = true;
-        } else audio.play(sound, world.character);
+        } else audio.play(sound, world.character, 1, sfxW);
       }
       for (const sound of fxSounds) {
-        if (!world.sounds.includes(sound)) audio.play(sound, world.character);
+        if (!world.sounds.includes(sound)) audio.play(sound, world.character, 1, sfxW);
       }
       if (world.endless?.perks?.offers.length) {
         accumulator = 0;
@@ -1388,6 +1391,6 @@ platform.onMemoryWarning?.(result => {
     ? BOSS_ORDER[level.world - 1]
     : undefined;
   getWorldThumbs()?.release();
-  if (!inCampaignStage || world?.endless) clearWorldSkin(art);
+  if (!inCampaignStage) clearWorldSkin(art);
   art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
 });
