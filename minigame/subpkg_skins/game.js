@@ -1048,14 +1048,14 @@ function renderTrailCurve(ctx, trail, rawPts, phase, scale = 1) {
   const lw = Math.max(1.6, 2 * scale);
   ctx.save();
   if (trail.id === "trail-rainbow") {
-    const cols = ["#ff6f91", "#ffc94d", "#4fd69c", "#4eb8ff", "#a985ff"];
-    const spread = 3.8 * scale;
-    drawTaperedRibbon(ctx, pts, 24 * scale, INK, 0.28);
+    const cols = ["#ff5c7a", "#ff9b42", "#ffe047", "#52d68a", "#3ed4e8", "#4da6ff", "#a67bff"];
+    const spread = 2.75 * scale;
+    drawTaperedRibbon(ctx, pts, 25 * scale, INK, 0.28);
     for (let b = 0; b < cols.length; b++) {
       const off = (b - (cols.length - 1) / 2) * spread;
-      drawTaperedRibbon(ctx, pts, 5.2 * scale, cols[b], 0.88, off * 0.55, off * 0.85);
+      drawTaperedRibbon(ctx, pts, 3.8 * scale, cols[b], 0.9, off * 0.55, off * 0.85);
     }
-    drawTaperedRibbon(ctx, pts, 3 * scale, "#ffffff", 0.52);
+    drawTaperedRibbon(ctx, pts, 2.4 * scale, "#ffffff", 0.44);
     for (let i = 0; i < 7; i++) {
       const u = (phase * 0.52 + i / 7) % 1 * 0.88 + 0.06;
       const s2 = sampleAlong(pts, u);
