@@ -159,49 +159,89 @@ def add_filtered_noise(
         mix[idx] += sig * gain * env
 
 
+def add_bp_noise(
+    mix: list[float], offset_ms: float, dur_ms: float, gain: float,
+    seed: int, center_hz: float, q: float = 3.0, burst_decay: float = 1.6,
+    sweep_to_hz: float | None = None,
+) -> None:
+    """Clean 2-pole resonant bandpass filtered noise (airy wind, petal rustle, sand, halo air)."""
+    rng = random.Random(seed)
+    start = int(round(offset_ms * SAMPLE_RATE / 1000.0))
+    n = int(round(dur_ms * SAMPLE_RATE / 1000.0))
+    attack = max(1, int(0.012 * SAMPLE_RATE))
+    y1 = y2 = x1 = x2 = 0.0
+    for k in range(n):
+        idx = start + k
+        if idx >= len(mix):
+            break
+        u = k / max(1, n - 1)
+        f = center_hz if sweep_to_hz is None else center_hz + (sweep_to_hz - center_hz) * u
+        w0 = 2.0 * math.pi * max(60.0, min(16000.0, f)) / SAMPLE_RATE
+        alpha = math.sin(w0) / (2.0 * q)
+        b0 = alpha
+        b2 = -alpha
+        a0 = 1.0 + alpha
+        a1 = -2.0 * math.cos(w0)
+        a2 = 1.0 - alpha
+        x0 = rng.uniform(-1.0, 1.0)
+        y0 = (b0 * x0 + b2 * x2 - a1 * y1 - a2 * y2) / a0
+        x2, x1 = x1, x0
+        y2, y1 = y1, y0
+        env = (k / attack if k < attack else 1.0) * ((1.0 - u) ** burst_decay)
+        mix[idx] += y0 * gain * env
+
+
+def add_cavity_tap(
+    mix: list[float], offset_ms: float, dur_ms: float, f_body: float, f_ring: float,
+    gain: float, pitch_bend: float = 1.18,
+) -> None:
+    """Warm organic hollow-body / terracotta / shell percussion pop (zero metallic harshness)."""
+    add_chirp(mix, offset_ms, dur_ms, f_body, f_body * pitch_bend, gain * 0.78, curve=0.55)
+    add_chirp(mix, offset_ms, dur_ms * 0.55, f_ring, f_ring * 0.92, gain * 0.42, curve=0.8)
+
+
 def synth_world_sfx(world: int, kind: str) -> list[float]:
     dur_map = {"jump": 0.22, "spring": 0.34, "vanish": 0.28, "boost": 0.40}
     n = int(round(dur_map[kind] * SAMPLE_RATE))
     mix = [0.0] * n
 
-    if world == 1:  # 花海：花瓣木琴 + 轻快花铃
+    if world == 1:  # 花海：软弹花瓣「噗啾」+ 轻柔花瓣簌簌（纯物理拟音）
         if kind == "jump":
-            add_sample(mix, "samples_marimba", 76, 0, 0.85, 140)
-            add_chirp(mix, 0, 110, 420, 740, 0.40, curve=0.75, harmonic2=0.15)
+            add_chirp(mix, 0, 115, 310, 690, 0.84, curve=1.25, harmonic2=0.10)
+            add_chirp(mix, 14, 70, 560, 880, 0.26, curve=1.1)
+            add_bp_noise(mix, 0, 85, 0.22, 111, center_hz=2600, q=2.2, burst_decay=2.2)
         elif kind == "spring":
-            add_chirp(mix, 0, 260, 340, 1080, 0.50, curve=0.7, vibrato_hz=26, vibrato_depth=0.08)
-            add_sample(mix, "samples", 76, 20, 0.70, 220)
-            add_sample(mix, "samples", 83, 85, 0.85, 220)
+            add_chirp(mix, 0, 260, 260, 920, 0.76, curve=0.95, vibrato_hz=22, vibrato_depth=0.09, harmonic2=0.08)
+            add_chirp(mix, 42, 155, 520, 1240, 0.38, curve=1.35)
+            add_bp_noise(mix, 10, 170, 0.24, 112, center_hz=2400, sweep_to_hz=4200, q=2.0, burst_decay=1.6)
         elif kind == "vanish":
-            add_filtered_noise(mix, 0, 210, 0.45, 101, lp_alpha=0.35, hp_alpha=0.85, burst_decay=1.8)
-            add_sample(mix, "samples", 84, 0, 0.65, 110)
-            add_sample(mix, "samples", 79, 55, 0.55, 120)
-            add_sample(mix, "samples", 74, 115, 0.45, 130)
+            add_bp_noise(mix, 0, 230, 0.56, 113, center_hz=3100, sweep_to_hz=1700, q=1.8, burst_decay=1.45)
+            for i, (f0, f1) in enumerate(((760, 520), (620, 410), (490, 320))):
+                add_chirp(mix, i * 54, 72, f0, f1, 0.34, curve=1.2)
         else:  # boost
-            add_filtered_noise(mix, 0, 340, 0.32, 102, lp_alpha=0.22, hp_alpha=0.80, burst_decay=1.2)
-            add_chirp(mix, 0, 320, 440, 1520, 0.35, curve=1.2)
-            for i, m in enumerate((72, 76, 79, 84)):
-                add_sample(mix, "samples", m, i * 48, 0.75, 190)
+            add_bp_noise(mix, 0, 360, 0.44, 114, center_hz=1100, sweep_to_hz=3800, q=1.7, burst_decay=1.05)
+            add_chirp(mix, 0, 310, 340, 1380, 0.58, curve=1.25, harmonic2=0.10)
+            add_chirp(mix, 70, 210, 680, 1860, 0.28, curve=1.4)
 
-    elif world == 2:  # 夜林：星光风铃 + 晶莹钟声
+    elif world == 2:  # 夜林：清透水晶/萤火珠「叮啵」短泛音（纯物理拟音）
         if kind == "jump":
-            add_sample(mix, "samples", 81, 0, 0.90, 170)
-            add_chirp(mix, 0, 95, 660, 1180, 0.28, curve=0.65)
+            add_chirp(mix, 0, 110, 520, 1260, 0.76, curve=1.55)
+            add_chirp(mix, 6, 82, 1560, 2240, 0.30, curve=1.2)
+            add_bp_noise(mix, 0, 60, 0.16, 211, center_hz=5200, q=3.5, burst_decay=2.5)
         elif kind == "spring":
-            add_chirp(mix, 0, 270, 480, 1560, 0.42, curve=0.8, vibrato_hz=22, vibrato_depth=0.06)
-            add_sample(mix, "samples", 79, 0, 0.70, 200)
-            add_sample(mix, "samples", 84, 70, 0.85, 240)
+            add_chirp(mix, 0, 250, 420, 1480, 0.66, curve=1.1, vibrato_hz=20, vibrato_depth=0.07)
+            add_chirp(mix, 48, 175, 1120, 2360, 0.38, curve=1.45)
+            add_bp_noise(mix, 25, 180, 0.22, 212, center_hz=4200, sweep_to_hz=7200, q=3.0, burst_decay=1.5)
         elif kind == "vanish":
-            add_filtered_noise(mix, 0, 220, 0.38, 201, lp_alpha=0.55, hp_alpha=0.92, burst_decay=1.7, crackle=0.35)
-            for i, f in enumerate((1920, 1480, 1140)):
-                add_chirp(mix, i * 48, 95, f, f * 0.78, 0.36, harmonic2=0.25)
+            add_bp_noise(mix, 0, 220, 0.34, 213, center_hz=5600, sweep_to_hz=2800, q=2.6, burst_decay=1.5)
+            for i, (f0, f1) in enumerate(((2180, 1720), (1740, 1320), (1380, 980), (1080, 760))):
+                add_chirp(mix, i * 44, 62, f0, f1, 0.38, curve=1.35)
         else:  # boost
-            add_chirp(mix, 0, 360, 520, 2100, 0.36, curve=1.3, harmonic2=0.2)
-            for i, m in enumerate((74, 79, 81, 84)):
-                add_sample(mix, "samples", m, i * 44, 0.80, 210)
-            add_filtered_noise(mix, 20, 300, 0.25, 202, lp_alpha=0.45, hp_alpha=0.88, burst_decay=1.4)
+            add_bp_noise(mix, 0, 350, 0.34, 214, center_hz=2200, sweep_to_hz=7400, q=2.2, burst_decay=1.1)
+            add_chirp(mix, 0, 330, 480, 2040, 0.56, curve=1.35)
+            add_chirp(mix, 55, 250, 1040, 3120, 0.26, curve=1.45)
 
-    elif world == 3:  # 荷塘：水滴清脆波纹 + 弹润荷叶
+    elif world == 3:  # 荷塘：水滴清脆波纹 + 弹润荷叶（需求方确认满意，保持原样）
         if kind == "jump":
             add_chirp(mix, 0, 130, 360, 1040, 0.85, curve=1.6)
             add_chirp(mix, 18, 90, 520, 1280, 0.35, curve=1.4)
@@ -218,41 +258,42 @@ def synth_world_sfx(world: int, kind: str) -> list[float]:
             add_chirp(mix, 0, 310, 300, 1650, 0.55, curve=1.35)
             add_sample(mix, "samples_harp", 79, 60, 0.65, 260)
 
-    elif world == 4:  # 海滩：清脆贝壳敲击 + 海浪沙砾
+    elif world == 4:  # 海滩：空心贝壳/椰壳「哒啵」脆敲 + 微浪（纯物理拟音）
         if kind == "jump":
-            add_sample(mix, "samples_marimba", 72, 0, 0.85, 120)
-            add_chirp(mix, 0, 80, 620, 920, 0.45, curve=0.6, fm_ratio=2.4, fm_idx=1.8)
+            add_cavity_tap(mix, 0, 95, 420, 980, 0.88, pitch_bend=1.32)
+            add_bp_noise(mix, 4, 65, 0.20, 411, center_hz=1900, q=2.5, burst_decay=2.6)
         elif kind == "spring":
-            add_chirp(mix, 0, 250, 310, 1120, 0.55, curve=0.75, vibrato_hz=24, vibrato_depth=0.09, fm_ratio=1.5, fm_idx=1.2)
-            add_sample(mix, "samples_marimba", 76, 0, 0.70, 140)
-            add_sample(mix, "samples_marimba", 84, 75, 0.80, 180)
+            add_cavity_tap(mix, 0, 105, 340, 820, 0.75, pitch_bend=1.45)
+            add_chirp(mix, 36, 230, 360, 1140, 0.62, curve=0.9, vibrato_hz=21, vibrato_depth=0.09)
+            add_bp_noise(mix, 20, 160, 0.26, 412, center_hz=1400, sweep_to_hz=3200, q=1.8, burst_decay=1.8)
         elif kind == "vanish":
-            add_filtered_noise(mix, 0, 220, 0.58, 401, lp_alpha=0.48, hp_alpha=0.82, burst_decay=1.9, crackle=0.55)
-            for i, f in enumerate((1180, 920, 680)):
-                add_chirp(mix, i * 42, 65, f, f * 0.7, 0.40, fm_ratio=2.7, fm_idx=2.0)
+            for i, (fb, fr) in enumerate(((640, 1420), (520, 1180), (420, 960), (350, 780))):
+                add_cavity_tap(mix, i * 44, 52, fb, fr, 0.58 - i * 0.08, pitch_bend=0.86)
+            add_bp_noise(mix, 0, 210, 0.34, 413, center_hz=2800, sweep_to_hz=1500, q=1.6, burst_decay=1.6)
         else:  # boost
-            add_filtered_noise(mix, 0, 380, 0.48, 402, lp_alpha=0.18, hp_alpha=0.55, burst_decay=1.0)
-            for i, m in enumerate((72, 76, 79, 84)):
-                add_sample(mix, "samples_marimba", m, i * 44, 0.82, 170)
+            add_bp_noise(mix, 0, 370, 0.52, 414, center_hz=750, sweep_to_hz=2900, q=1.3, burst_decay=1.0)
+            add_cavity_tap(mix, 0, 90, 380, 920, 0.65, pitch_bend=1.4)
+            add_chirp(mix, 28, 300, 380, 1520, 0.54, curve=1.25)
 
-    elif world == 5:  # 云端：金边竖琴 + 仙气和弦
+    elif world == 5:  # 云端：蓬松气垫软弹 + 高空仙气光晕气音（纯物理拟音）
         if kind == "jump":
-            add_sample(mix, "samples_harp", 79, 0, 0.92, 180)
-            add_filtered_noise(mix, 0, 90, 0.22, 501, lp_alpha=0.18, hp_alpha=0.82, burst_decay=2.2)
+            add_chirp(mix, 0, 125, 250, 620, 0.76, curve=1.15)
+            add_bp_noise(mix, 0, 115, 0.36, 511, center_hz=2800, sweep_to_hz=5400, q=2.8, burst_decay=1.9)
+            add_chirp(mix, 12, 110, 1280, 1980, 0.24, curve=1.3)
         elif kind == "spring":
-            for i, m in enumerate((72, 76, 79, 84)):
-                add_sample(mix, "samples_harp", m, i * 32, 0.78, 220)
-            add_chirp(mix, 0, 260, 420, 1340, 0.34, curve=0.8)
+            add_chirp(mix, 0, 270, 210, 860, 0.68, curve=0.95, vibrato_hz=17, vibrato_depth=0.08)
+            add_chirp(mix, 30, 230, 980, 2160, 0.32, curve=1.25)
+            add_bp_noise(mix, 0, 260, 0.42, 512, center_hz=2400, sweep_to_hz=6400, q=2.6, burst_decay=1.35)
         elif kind == "vanish":
-            add_filtered_noise(mix, 0, 240, 0.40, 502, lp_alpha=0.16, hp_alpha=0.78, burst_decay=1.5)
-            for i, m in enumerate((84, 79, 74)):
-                add_sample(mix, "samples_harp", m, i * 50, 0.65, 140)
+            add_bp_noise(mix, 0, 250, 0.58, 513, center_hz=2200, sweep_to_hz=4800, q=1.7, burst_decay=1.35)
+            add_chirp(mix, 0, 175, 920, 440, 0.34, curve=1.1)
+            add_chirp(mix, 40, 150, 1840, 1240, 0.20, curve=1.2)
         else:  # boost
-            for i, m in enumerate((64, 67, 72, 76, 79, 84)):
-                add_sample(mix, "samples_harp", m, i * 36, 0.78, 230)
-            add_filtered_noise(mix, 0, 350, 0.30, 503, lp_alpha=0.22, hp_alpha=0.80, burst_decay=1.2)
+            add_bp_noise(mix, 0, 380, 0.54, 514, center_hz=1500, sweep_to_hz=6600, q=2.0, burst_decay=1.0)
+            add_chirp(mix, 0, 340, 320, 1480, 0.52, curve=1.25)
+            add_chirp(mix, 45, 290, 1120, 2860, 0.30, curve=1.35)
 
-    elif world == 6:  # 天空海：晶莹泡泡啵啵声 + 弹性水母
+    elif world == 6:  # 天空海：晶莹泡泡啵啵声 + 弹性水母（需求方确认满意，保持原样）
         if kind == "jump":
             add_chirp(mix, 0, 125, 260, 1180, 0.88, curve=2.1)
             add_chirp(mix, 20, 80, 620, 1620, 0.32, curve=1.8)
@@ -268,37 +309,40 @@ def synth_world_sfx(world: int, kind: str) -> list[float]:
                 add_chirp(mix, i * 46, 75, 340 + i * 110, 1280 + i * 180, 0.55, curve=1.9)
             add_filtered_noise(mix, 0, 360, 0.32, 602, lp_alpha=0.26, hp_alpha=0.78, burst_decay=1.2)
 
-    elif world == 7:  # 沙漠：砂岩低沉陶鼓 + 干沙沙声
+    elif world == 7:  # 沙漠：温润陶土/沙丘「咚沙」拍弹 + 干细流沙（纯物理拟音）
         if kind == "jump":
-            add_sample(mix, "samples_marimba", 64, 0, 0.90, 140)
-            add_chirp(mix, 0, 110, 210, 420, 0.55, curve=0.7)
-            add_filtered_noise(mix, 0, 75, 0.25, 701, lp_alpha=0.38, hp_alpha=0.72, burst_decay=2.5)
+            add_cavity_tap(mix, 0, 115, 190, 480, 0.86, pitch_bend=1.55)
+            add_bp_noise(mix, 12, 95, 0.32, 711, center_hz=3200, sweep_to_hz=2100, q=1.8, burst_decay=2.1)
         elif kind == "spring":
-            add_chirp(mix, 0, 280, 180, 680, 0.68, curve=0.75, vibrato_hz=22, vibrato_depth=0.10)
-            add_sample(mix, "samples_marimba", 65, 0, 0.72, 160)
-            add_sample(mix, "samples_marimba", 72, 80, 0.80, 200)
+            add_chirp(mix, 0, 270, 160, 620, 0.78, curve=0.85, vibrato_hz=19, vibrato_depth=0.11, harmonic2=0.12)
+            add_cavity_tap(mix, 0, 90, 210, 520, 0.48, pitch_bend=1.3)
+            add_bp_noise(mix, 20, 200, 0.34, 712, center_hz=2400, sweep_to_hz=4100, q=1.7, burst_decay=1.5)
         elif kind == "vanish":
-            add_filtered_noise(mix, 0, 250, 0.68, 702, lp_alpha=0.45, hp_alpha=0.70, burst_decay=1.5, crackle=0.65)
-            add_chirp(mix, 0, 140, 320, 140, 0.42, curve=0.9)
+            add_bp_noise(mix, 0, 250, 0.62, 713, center_hz=2900, sweep_to_hz=1200, q=1.4, burst_decay=1.3)
+            for i, (fb, fr) in enumerate(((320, 740), (260, 600), (210, 480))):
+                add_cavity_tap(mix, i * 56, 62, fb, fr, 0.44, pitch_bend=0.82)
         else:  # boost
-            add_filtered_noise(mix, 0, 380, 0.52, 703, lp_alpha=0.26, hp_alpha=0.62, burst_decay=1.1)
-            add_chirp(mix, 0, 320, 220, 980, 0.48, curve=1.1, harmonic2=0.22)
-            for i, m in enumerate((65, 69, 72, 77)):
-                add_sample(mix, "samples_marimba", m, i * 48, 0.75, 180)
+            add_bp_noise(mix, 0, 380, 0.56, 714, center_hz=900, sweep_to_hz=3400, q=1.5, burst_decay=1.0)
+            add_chirp(mix, 0, 330, 190, 980, 0.64, curve=1.15, harmonic2=0.14)
 
-    else:  # world == 8 雷峰：雷云石脉冲电火花 + 雷鸣
+    else:  # world == 8 雷峰：厚实雷云低弹 + 干净静电脆珠（去掉刺耳 FM 噪点）
         if kind == "jump":
-            add_chirp(mix, 0, 115, 280, 680, 0.62, curve=0.8, fm_ratio=3.1, fm_idx=2.6)
-            add_filtered_noise(mix, 0, 65, 0.35, 801, lp_alpha=0.60, hp_alpha=0.86, burst_decay=2.6, crackle=0.45)
+            add_chirp(mix, 0, 125, 145, 420, 0.86, curve=0.95, harmonic2=0.14)
+            add_chirp(mix, 10, 48, 1280, 2480, 0.30, curve=1.8)
+            add_bp_noise(mix, 0, 55, 0.24, 811, center_hz=4400, q=2.6, burst_decay=2.8)
         elif kind == "spring":
-            add_chirp(mix, 0, 270, 220, 1160, 0.62, curve=0.85, vibrato_hz=32, vibrato_depth=0.09, fm_ratio=2.0, fm_idx=3.2)
-            add_filtered_noise(mix, 15, 160, 0.32, 802, lp_alpha=0.58, hp_alpha=0.84, burst_decay=2.0, crackle=0.5)
+            add_chirp(mix, 0, 270, 130, 720, 0.78, curve=0.9, vibrato_hz=24, vibrato_depth=0.10, harmonic2=0.14)
+            add_chirp(mix, 40, 140, 880, 2240, 0.36, curve=1.6)
+            add_bp_noise(mix, 18, 150, 0.28, 812, center_hz=3600, sweep_to_hz=6200, q=2.4, burst_decay=1.8)
         elif kind == "vanish":
-            add_filtered_noise(mix, 0, 240, 0.65, 803, lp_alpha=0.65, hp_alpha=0.85, burst_decay=1.7, crackle=0.40)
-            add_chirp(mix, 0, 170, 560, 150, 0.48, curve=0.9, fm_ratio=3.5, fm_idx=3.4)
+            add_chirp(mix, 0, 165, 280, 105, 0.64, curve=0.85, harmonic2=0.12)
+            add_bp_noise(mix, 0, 220, 0.50, 813, center_hz=3400, sweep_to_hz=1400, q=1.8, burst_decay=1.5)
+            for i, f in enumerate((1960, 1420, 980)):
+                add_chirp(mix, i * 48, 38, f, f * 1.45, 0.28, curve=1.9)
         else:  # boost
-            add_chirp(mix, 0, 350, 190, 1580, 0.58, curve=1.2, fm_ratio=2.5, fm_idx=3.8)
-            add_filtered_noise(mix, 0, 370, 0.48, 804, lp_alpha=0.52, hp_alpha=0.75, burst_decay=1.1, crackle=0.55)
+            add_chirp(mix, 0, 350, 140, 1180, 0.68, curve=1.15, harmonic2=0.16)
+            add_chirp(mix, 55, 220, 860, 2840, 0.32, curve=1.55)
+            add_bp_noise(mix, 0, 370, 0.46, 814, center_hz=680, sweep_to_hz=4800, q=1.6, burst_decay=1.05)
 
     # Smooth tail cosine fade-out
     fade = min(n, int(round(0.035 * SAMPLE_RATE)))
