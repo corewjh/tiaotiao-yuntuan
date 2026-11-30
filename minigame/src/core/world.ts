@@ -2,7 +2,7 @@ import {
   ARENA_CLOUD_TICKS, AUTO_RISE_CAMERA_END, CAMERA_LINE, CHARACTER, CHECKPOINT_CAMERA_LINE, DEATH_MARGIN, FALL_CAP, FINISH_FRAMES, INITIAL_LIVES,
   ENDLESS, INITIAL_SECONDS, JUMP, LAND_BASE, MAGNET_VIEW, MARKER, OBJECT, PLATFORM_OFFSET, TICKS_PER_SECOND, VIEW, WARNING_SECONDS,
 } from "./constants.ts";
-import { advanceCurseShots, attractMedals, attractsMedals } from "./characterPowers.ts";
+import { advanceCurseShots, attractMedals, attractsMedals, enemySpeedScale, pushSkinFx, stepSkinCombat, triggerMageBlast } from "./characterPowers.ts";
 import { collide, enterDeath } from "./collide.ts";
 import { advanceEffects } from "./effects.ts";
 import { ENDLESS_START_ROWS } from "./endless.ts";
@@ -34,17 +34,17 @@ export function createWorld(rows: LevelRows, random = Math.random,
   const objects = createObjects(rows);
   const player = playerAtMarker(objects, MARKER.start, character);
   if (skin) player.skin = skin;
-  // x.java:2219–2220 and 3166–3172 pick the first -5 marker, including disappearing platforms.
-  const goal = objects.find(obj => isPlatform(obj.type) && obj.param === MARKER.goal)?.y ?? null;
-  const autoRiseLine = objects.find(obj => obj.type === OBJECT.platform && obj.param === MARKER.autoRise)?.y ?? null;
+  const goalObj = objects.find(obj => isPlatform(obj.type) && obj.param === MARKER.goal);
+  const goal = goalObj ? goalObj.y : null;
+  const autoObj = objects.find(obj => obj.type === OBJECT.platform && obj.param === MARKER.autoRise);
+  const autoRiseLine = autoObj ? autoObj.y : null;
   const top = Math.min(...rows.map(([, y]) => y));
   const cameraTop = Math.max(0, top - VIEW);
-  // TODO(ask): Confirm the starting framing. x.java:2182 reads original background-map height.
   const camera = Math.max(cameraTop, player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
   const mapHeight = camera - cameraTop + VIEW;
   const difficulty = session.difficulty;
   const arena = createArena(boss, difficulty);
-  if (arena?.boss && session.bossHp !== null) arena.boss.hp = Math.min(session.bossHp, arena.boss.maxHp);
+  if (arena && arena.boss && session.bossHp !== null) arena.boss.hp = Math.min(session.bossHp, arena.boss.maxHp);
   return {
     endless: null, weather: weather ? createWeather(weather) : null,
     modifiers: DEFAULT_RUN_MODIFIERS, session, difficulty, arenaCloud: null,
@@ -72,18 +72,17 @@ export function createEndlessWorld(seed: number, character: CharacterId = CHARAC
   return world;
 }
 
-export function isWorldFrozen(world: Readonly<World>) {
-  return world.paused || (world.endless?.perks?.offers.length ?? 0) > 0 || Boolean(world.sideMod?.isFrozen?.());
+export function isWorldFrozen(w: Readonly<World>) {
+  return w.paused || !!(w.endless && w.endless.perks && w.endless.perks.offers.length > 0) || !!(w.sideMod && w.sideMod.isFrozen && w.sideMod.isFrozen());
 }
 
 function rescueFromFall(world: World) {
-  // TODO(verify): [本作] GAME_RULES §7. Fit an ordinary cloud inside the bottom edge.
   const p = world.player;
   const y = world.camera + VIEW - objectBox(OBJECT.platform).height;
   world.arenaCloud = { x: p.x, y, ticks: ARENA_CLOUD_TICKS };
   p.y = y + PLATFORM_OFFSET + LAND_BASE;
   startBounce(p, "rise");
-  if (p.flip?.direction === -1) p.vy = JUMP.rise;
+  if (p.flip && p.flip.direction === -1) p.vy = JUMP.rise;
   world.sounds.push("spring");
 }
 
@@ -98,19 +97,17 @@ function rescueFromCeiling(world: World) {
 
 function loseLife(world: World) {
   world.extraLifeAwarded = false;
-  world.curseShots = []; // q.java:103–104 also clears target references on restart.
+  world.curseShots = [];
   world.arenaCloud = null;
   if (--world.lives === 0) {
     world.result = "gameover";
     world.sounds.push("gameover");
-    world.endless?.finish(world);
+    if (world.endless) world.endless.finish(world);
     return;
   }
-  // x.java:3778–3792 re-enters case 13. It reloads the layout and visits
-  // the last marked -1/-2/-3 platform (2163–2193), then restarts the clock (2222).
   world.objects = createObjects(world.rows);
   if (world.weather) {
-    world.weather = world.arena?.boss?.ownsWeather ? null : world.weather.restart();
+    world.weather = world.arena && world.arena.boss && world.arena.boss.ownsWeather ? null : world.weather.restart();
   }
   world.difficulty = world.session.difficulty;
   if (world.arena) {
@@ -123,28 +120,20 @@ function loseLife(world: World) {
   const flip = world.player.flip, skin = world.player.skin;
   world.player = playerAtMarker(world.objects, world.checkpoint, world.character);
   if (skin) world.player.skin = skin;
-  if (flip) {
-    flip.reset();
-    world.player.flip = flip;
-  }
+  if (flip) { flip.reset(); world.player.flip = flip; }
   world.camera = Math.max(world.cameraTop, world.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
   world.previousCamera = world.camera;
-  // [本作] TODO(verify): GAME_RULES §7 / M2.8d. A forced Boss -3 without a saved
-  // landing uses the latest checkpoint; starting over without a checkpoint retains source resets.
-  const snapshot = world.checkpoint === MARKER.start ? null
-    : world.checkpointSnapshots[world.checkpoint] ?? world.lastCheckpointSnapshot;
-  world.medals = snapshot?.medals ?? 0;
-  world.score = snapshot?.score ?? 0;
-  world.extraLifeAwarded = snapshot?.extraLifeAwarded ?? false;
-  world.medalChain = world.enemyChain = 0;
+  const s = world.checkpoint === MARKER.start ? null : world.checkpointSnapshots[world.checkpoint] || world.lastCheckpointSnapshot;
+  world.medals = s ? s.medals : 0;
+  world.score = s ? s.score : 0;
+  world.extraLifeAwarded = s ? s.extraLifeAwarded : false;
+  world.medalChain = world.enemyChain = world.extraLifeFlash = world.finishFrames = 0;
   world.coins = [];
   world.combo = null;
-  world.seconds = snapshot?.seconds ?? INITIAL_SECONDS;
-  world.extraLifeFlash = 0;
+  world.seconds = s ? s.seconds : INITIAL_SECONDS;
   world.autoRiseUsed = false;
-  world.finishFrames = 0;
   world.result = "playing";
-  world.sideMod?.onReset?.(world);
+  if (world.sideMod && world.sideMod.onReset) world.sideMod.onReset(world);
 }
 
 export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
@@ -158,43 +147,32 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   }
   if (world.result === "gameover") return;
   const finishing = world.result === "finishing";
-  const arena = world.arena;
-  const entering = arena?.phase === "entry";
-  const fighting = arena?.phase === "fight";
-  const flipArena = fighting && !!arena.boss?.ceilingRescue;
+  const arena = world.arena, mod = world.sideMod;
+  const entering = !!(arena && arena.phase === "entry"), fighting = !!(arena && arena.phase === "fight");
+  const flipArena = fighting && !!(arena.boss && arena.boss.ceilingRescue);
   world.tick++;
   world.previousCamera = world.camera;
   const p = world.player;
-  // x.java:2271–2273,3693–3712. The opening tick of states 15/18 initializes the state.
   if (arena && (entering || fighting) && arena.frames === 0 && p.state !== "dead") {
-    arena.frames = 1;
-    p.px = p.x;
-    p.py = p.y;
-    p.previouslyLanded = p.landed;
-    for (const obj of world.objects) {
-      obj.px = obj.x;
-      obj.py = obj.y;
-    }
+    arena.frames = 1; p.px = p.x; p.py = p.y; p.previouslyLanded = p.landed;
+    for (const obj of world.objects) { obj.px = obj.x; obj.py = obj.y; }
     return;
   }
-  if (p.invincible > 0 && --p.invincible === 0 && p.skin === "palette-lazy" && p.state !== "dead") {
-    p.sleepShield = true;
-  }
+  if (p.invincible > 0 && --p.invincible === 0 && p.skin === "palette-lazy" && p.state !== "dead") p.sleepShield = true;
   if (p.blink > 0) p.blink--;
   if (world.arenaCloud && --world.arenaCloud.ticks === 0) world.arenaCloud = null;
   if (world.extraLifeFlash > 0) world.extraLifeFlash--;
   advanceEffects(world);
-  const magnet = attractsMedals(p);
+  const magnet = attractsMedals(p), slow = enemySpeedScale(p), wt = world.weather;
   for (const obj of world.objects) {
-    // c.java:271: keep stars in the magnet's bottom margin until this tick's pull.
-    advanceObject(obj, world.camera, magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0,
-      world.weather?.rainClouds.get(obj)?.baseY);
+    const rc = wt ? wt.rainClouds.get(obj) : undefined;
+    advanceObject(obj, world.camera, magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0, rc ? rc.baseY : undefined, slow);
   }
-  world.weather?.step(world.objects, world.camera, world.random, p.y);
-  world.sideMod?.stepBefore?.(world);
-  if (entering && ++arena.frames > 1) world.camera = Math.max(world.cameraTop, world.camera - ENTRY_CAMERA_STEP);
+  if (wt) wt.step(world.objects, world.camera, world.random, p.y);
+  if (mod && mod.stepBefore) mod.stepBefore(world);
+  if (entering && ++arena!.frames > 1) world.camera = Math.max(world.cameraTop, world.camera - ENTRY_CAMERA_STEP);
 
-  if (!world.endless && !world.sideMod?.noTimer && !finishing && !entering && world.tick % TICKS_PER_SECOND === 0 && world.seconds > 0) {
+  if (!world.endless && !(mod && mod.noTimer) && !finishing && !entering && world.tick % TICKS_PER_SECOND === 0 && world.seconds > 0) {
     world.seconds--;
     if (world.seconds === 0 && p.state !== "dead") {
       p.px = p.x;
@@ -208,7 +186,12 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
     }
   }
 
-  if (stepPlayer(p, input, world.tick, world.modifiers)) world.sounds.push("double_jump");
+  if (stepPlayer(p, input, world.tick, world.modifiers)) {
+    world.sounds.push("double_jump");
+    if (p.skin === "skin-white-mage" && p.invincible > 0) triggerMageBlast(world);
+    else if (p.skin === "skin-pink-ninja") pushSkinFx(p, "ninja_afterimage", p.x, p.y);
+    else if (p.skin === "palette-white" && p.invincible > 0) pushSkinFx(p, "pilot_wind", p.x, p.y);
+  }
   if (p.state === "dead") {
     if (p.vy === FALL_CAP && p.y > world.camera + VIEW + DEATH_MARGIN) {
       loseLife(world);
@@ -217,6 +200,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   } else {
     attractMedals(world);
     collide(world);
+    stepSkinCombat(world);
     if (world.player.state !== "dead") {
       if (!finishing && !world.finishOnGoalLanding && world.goal !== null && p.y < world.goal) {
         if (!arena) {
@@ -242,21 +226,18 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
         p.landed = false;
         world.autoRiseUsed = true;
       }
-      if (!world.sideMod?.stepCamera?.(world)) {
+      if (!(mod && mod.stepCamera && mod.stepCamera(world))) {
         world.camera = Math.max(world.cameraTop, Math.min(world.camera, p.y - VIEW * CAMERA_LINE));
       }
-      world.sideMod?.stepAfter?.(world);
+      if (mod && mod.stepAfter) mod.stepAfter(world);
       const endless = world.endless;
-      endless?.sync(world);
-      const mod = world.sideMod;
-      if (endless?.advanceCloudSea(world)) {
+      if (endless) endless.sync(world);
+      if (endless && endless.advanceCloudSea(world)) {
         if (!world.modifiers.consumeCatcher()) enterDeath(world);
         else {
           const platform = endless.catchAboveCloudSea(world);
           if (platform) {
-            p.x = p.px = platform.x;
-            p.y = p.py = platform.y;
-            p.vx = p.coast = 0;
+            p.x = p.px = platform.x; p.y = p.py = platform.y; p.vx = p.coast = 0;
             startBounce(p, "rise");
             p.landed = p.previouslyLanded = false;
             world.sounds.push("spring");
@@ -266,18 +247,21 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
             world.arenaCloud!.y = p.y - PLATFORM_OFFSET - LAND_BASE;
           }
         }
-      } else if (flipArena && p.flip?.direction === -1 && p.y <= world.camera) {
+      } else if (flipArena && p.flip && p.flip.direction === -1 && p.y <= world.camera) {
         rescueFromCeiling(world);
-      } else if ((mod && mod.isOutOfView && mod.isOutOfView(world)) ?? p.y > world.camera + VIEW + DEATH_MARGIN) {
-        if ((fighting && (p.state === "fall" || p.state === "hurt" || flipArena)) || world.modifiers.consumeCatcher()) {
-          rescueFromFall(world);
-        } else if (!mod?.onFallOut?.(world)) enterDeath(world);
+      } else {
+        const out = mod && mod.isOutOfView ? mod.isOutOfView(world) : undefined;
+        if (out !== undefined ? out : p.y > world.camera + VIEW + DEATH_MARGIN) {
+          if ((fighting && (p.state === "fall" || p.state === "hurt" || flipArena)) || world.modifiers.consumeCatcher()) {
+            rescueFromFall(world);
+          } else if (!(mod && mod.onFallOut && mod.onFallOut(world))) enterDeath(world);
+        }
       }
     }
     if (arena && world.player.state !== "dead") {
       if (entering) {
         if (arena.frames === ENTRY_FRAME) {
-          arena.boss ??= new arena.create(world.difficulty);
+          if (!arena.boss) arena.boss = new arena.create(world.difficulty);
           if (world.session.bossHp !== null) arena.boss.hp = Math.min(world.session.bossHp, arena.boss.maxHp);
           arena.phase = "fight";
           arena.frames = 0;
@@ -293,15 +277,15 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
         }
         arena.frames++;
         arena.boss.step(world, true);
-      } else {
-        arena.boss?.step(world, false);
+      } else if (arena.boss) {
+        arena.boss.step(world, false);
       }
     }
   }
 
-  if (p.state !== "dead") p.flip?.advance(world.tick);
+  if (p.state !== "dead" && p.flip) p.flip.advance(world.tick);
   advanceCurseShots(world);
-  if (finishing && !world.sideMod?.customTransition && ++world.finishFrames === FINISH_FRAMES) {
+  if (finishing && !(mod && mod.customTransition) && ++world.finishFrames === FINISH_FRAMES) {
     world.result = "clear";
     world.settlement = scoreOnClear(world.score, world.medals, world.seconds);
   }

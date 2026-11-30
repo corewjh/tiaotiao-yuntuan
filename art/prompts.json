@@ -4883,5 +4883,25 @@
       "side2": { "theme": "重力翻转·上下对称磁浮晶云+双面磁极小怪", "enemySource": "art/source/enemy_s2.jpg", "platformSource": "art/source/side_plat_s2.jpg", "atlas": "minigame/subpkg_side2/atlas_side2_skin.png" },
       "side3": { "theme": "传送门·星环云石+光环旋涡小灵", "enemySource": "art/source/enemy_s3.jpg", "platformSource": "art/source/side_plat_s3.jpg", "atlas": "minigame/subpkg_side3/atlas_side3_skin.png" }
     }
+  },
+  "m314Skins": {
+    "reference": "art/style/icon_1024.png",
+    "processing": "tools/process_m314_skins.ts",
+    "preview": "art/m314_skins_preview.png",
+    "portraits": "minigame/subpkg_skins/atlas_skin_portraits.png",
+    "skins": {
+      "palette-white": { "theme": "小白团·晴空飞行员", "source": "art/source/skin_palette_white.jpg", "atlas": "minigame/subpkg_skins/atlas_skin_palette_white.png" },
+      "skin-white-mage": { "theme": "小白团·星尘魔法师", "source": "art/source/skin_white_mage.jpg", "atlas": "minigame/subpkg_skins/atlas_skin_white_mage.png" },
+      "palette-pink": { "theme": "粉粉团·葡萄舞者", "source": "art/source/skin_palette_pink.jpg", "atlas": "minigame/subpkg_skins/atlas_skin_palette_pink.png" },
+      "skin-pink-ninja": { "theme": "粉粉团·樱花忍者", "source": "art/source/skin_pink_ninja.jpg", "atlas": "minigame/subpkg_skins/atlas_skin_pink_ninja.png" },
+      "palette-lazy": { "theme": "懒懒团·薄荷睡衣", "source": "art/source/skin_palette_lazy.jpg", "atlas": "minigame/subpkg_skins/atlas_skin_palette_lazy.png" },
+      "skin-lazy-milk": { "theme": "懒懒团·奶茶暖冬", "source": "art/source/skin_lazy_milk.jpg", "atlas": "minigame/subpkg_skins/atlas_skin_lazy_milk.png" },
+      "palette-egg": { "theme": "蛋蛋团·蜜桃派对", "source": "art/source/skin_palette_egg.jpg", "atlas": "minigame/subpkg_skins/atlas_skin_palette_egg.png" },
+      "skin-egg-mecha": { "theme": "蛋蛋团·机甲小鸡", "source": "art/source/skin_egg_mecha.jpg", "atlas": "minigame/subpkg_skins/atlas_skin_egg_mecha.png" },
+      "crown-0": { "theme": "小白团·王冠礼服", "source": "art/source/skin_crown_0.jpg", "atlas": "minigame/subpkg_skins/atlas_skin_crown_0.png" },
+      "crown-1": { "theme": "粉粉团·王冠礼服", "source": "art/source/skin_crown_1.jpg", "atlas": "minigame/subpkg_skins/atlas_skin_crown_1.png" },
+      "crown-2": { "theme": "懒懒团·王冠礼服", "source": "art/source/skin_crown_2.jpg", "atlas": "minigame/subpkg_skins/atlas_skin_crown_2.png" },
+      "crown-3": { "theme": "蛋蛋团·王冠礼服", "source": "art/source/skin_crown_3.jpg", "atlas": "minigame/subpkg_skins/atlas_skin_crown_3.png" }
+    }
   }
 }

@@ -266,7 +266,7 @@ export class Artwork {
       for (const img of record.windImages) img.src = "";
       if (this.windImages === record.windImages) this.windImages = [];
     }
-    record.mod?.dispose?.();
+    if (record.mod && record.mod.dispose) record.mod.dispose();
     for (const img of record.fxImages) img.src = "";
     record.frames = [];
     record.atlasImages = [];
@@ -295,11 +295,10 @@ export class Artwork {
       const atlases: Atlas[] = [];
       if (art.atlas) {
         const atlas: Atlas = JSON.parse(fs.readFileSync(`${root}/${art.atlas}.json`, "utf8"));
-        if (!(art.requiredFrames ?? []).every(frame => atlas.frames?.[frame]?.rect)) throw new Error(`外传 ${chapter} 图集不完整`);
+        if (art.requiredFrames && !art.requiredFrames.every(f => atlas.frames && atlas.frames[f] && atlas.frames[f].rect)) throw new Error(`外传 ${chapter} 图集不完整`);
         atlases.push(atlas);
       }
-      const loose = (art.looseSprites ?? []).map(({ image, name, frame }): Atlas => ({ image, frames: { [name]: frame } }));
-      atlases.push(...loose);
+      if (art.looseSprites) atlases.push(...art.looseSprites.map(({ image: im, name, frame }): Atlas => ({ image: im, frames: { [name]: frame } })));
       const wind = art.windImages;
       const [, , loadedAtlases] = await Promise.all([
         wind
@@ -328,8 +327,7 @@ export class Artwork {
         this.disposeSideRecord(record);
         return;
       }
-      // Not awaited: effects never delay or fail the chapter.
-      if (mod?.create && art.fxFiles) void this.loadFx(root, art.fxFiles, timeout, mod, record);
+      if (mod && mod.create && art.fxFiles) void this.loadFx(root, art.fxFiles, timeout, mod, record);
     }).catch((error: unknown) => {
       this.sideLoads.delete(chapter);
       if (this.sideResources.get(chapter) === record) this.sideResources.delete(chapter);
@@ -376,7 +374,7 @@ export class Artwork {
       return;
     }
     if (isTone(name)) void this.loadTone(name).catch(() => {});
-    const fallback = this.backgrounds.get("morning") ?? this.backgrounds.get("title");
+    const fallback = this.backgrounds.get("morning") || this.backgrounds.get("title");
     if (fallback) ctx.drawImage(fallback, x, y, w, h);
     else {
       ctx.fillStyle = "#c8ebff";
@@ -417,23 +415,24 @@ export class Artwork {
   private spriteSkin(key: string) {
     const skins = this.appearance.skins;
     if (!skins || key === "player_inv") return undefined;
-    const character = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
-    if (character === null) return undefined;
-    const id = (character === 0 ? character : Number(character[1] ?? character[2])) as 0 | 1 | 2 | 3;
-    return skins[id];
+    const ch = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
+    if (ch === null) return undefined;
+    return skins[(ch === 0 ? 0 : Number(ch[1] || ch[2])) as 0 | 1 | 2 | 3];
   }
 
   sprite(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, width?: number, height?: number,
          effect: boolean | "gray" | "wet" | Tint = false) {
-    const { frame, image: img } = this.platformSkin?.get(key) ?? this.frames.get(key)!;
+    const skin = effect ? undefined : this.spriteSkin(key);
+    const sp = skin ? getSkinPack() : null;
+    const hit = skin && sp && sp.resolveFrame ? sp.resolveFrame(skin.id, key) : null;
+    const { frame, image: img } = hit || (this.platformSkin && this.platformSkin.get(key)) || this.frames.get(key)!;
     const { rect, anchor } = frame;
-    const w = width ?? rect.w;
-    const h = height ?? rect.h * w / rect.w;
+    const w = width !== undefined ? width : rect.w;
+    const h = height !== undefined ? height : rect.h * w / rect.w;
     const left = x - anchor.x * w / rect.w;
     const top = y - anchor.y * h / rect.h;
-    const skin = effect ? undefined : this.spriteSkin(key);
-    const color = typeof effect === "object" ? effect : skin ? skin.tint : undefined;
-    if (!effect && !color) {
+    const color = hit ? undefined : typeof effect === "object" ? effect : skin ? skin.tint : undefined;
+    if (hit || (!effect && !color)) {
       ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h, left, top, w, h);
       return;
     }

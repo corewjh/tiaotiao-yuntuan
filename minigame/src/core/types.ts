@@ -46,6 +46,14 @@ export interface Player {
   skin?: string;
   sleepShield?: boolean;
   scatterTimer?: number;
+  mageClouds?: number;
+  mageCharge?: boolean;
+  springHang?: number;
+  ninjaTurn?: number;
+  skinDash?: { vx: number; vy: number; ticks: number; kind: "pilot" | "ninja" };
+  invExtend?: number;
+  orbitAngle?: number;
+  skinFx?: { kind: string; x: number; y: number; age: number }[];
 }
 
 export interface StageObject {
@@ -69,6 +77,9 @@ export interface StageObject {
   curseLocked: boolean;
   flagRaisedAt: number | null;
   hit: { age: number; vx: number; vy: number } | null;
+  mageCounted?: boolean;
+  mageSaved?: boolean;
+  slowCarry?: number;
 }
 
 export type WorldSound =

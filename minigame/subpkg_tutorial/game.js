@@ -57,15 +57,41 @@ module.exports = __toCommonJS(index_exports);
 var VIEW = 128;
 var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 };
 var SKIN_SKILLS = {
+  pilotPassiveFallScale: 0.88,
   glideFallScale: 0.5,
+  pilotDashVx: 6,
+  pilotDashVy: -6,
+  pilotDashTicks: 6,
+  pilotDashRadius: 16,
+  mageCloudEvery: 8,
+  mageMaxExtraJumps: 3,
+  mageBlastRx: 22,
+  mageBlastRy: 20,
+  grapeMoveRiseSpeed: -9.8,
   shockwaveRiseSpeed: -10,
-  shockwaveHalfW: 1.5,
-  shockwaveHalfH: 1,
+  shockwaveHalfW: 1.8,
+  shockwaveHalfH: 1.25,
+  ninjaTurnTicks: 6,
+  ninjaMoveScale: 1.22,
+  ninjaDashSpeed: 7,
+  ninjaDashVy: -2,
+  ninjaDashTicks: 6,
+  ninjaDashRadius: 18,
+  mintPassiveMagnetRadius: 24,
+  mintPassiveMagnetStep: 3,
   sleepShieldBlinkTicks: 50,
+  milkSpringHangTicks: 2,
+  milkSlowRatio: 0.6,
+  milkStarExtendTicks: 4,
+  milkMaxExtendTicks: 40,
   scatterInterval: 20,
   scatterSpeed: 6,
   scatterMaxShots: 12,
-  scatterAngles: [-Math.PI / 4, 0, Math.PI / 4]
+  scatterAngles: [-Math.PI / 4, 0, Math.PI / 4],
+  mechaAuraRadius: 20,
+  mechaOrbitRadius: 22,
+  mechaOrbitSpeed: 0.32,
+  mechaOrbHitRadius: 8
 };
 var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
 var JUMP = { rise: -9, spring: -13, boost: -19, double: -5, triple: -7 };
@@ -199,12 +225,12 @@ var DEFAULT_RUN_MODIFIERS = Object.freeze({
 });
 
 // minigame/src/core/player.ts
-function canUseInvincibleJump(player) {
-  return player.extraJumps === 1 && player.character === CHARACTER.white && player.invincible > 0 && player.skin !== "palette-white";
+function canUseInvincibleJump(p) {
+  if (p.character !== CHARACTER.white || p.invincible <= 0) return false;
+  return p.skin === "skin-white-mage" ? p.extraJumps >= 1 && p.extraJumps < SKIN_SKILLS.mageMaxExtraJumps : p.extraJumps === 1 && p.skin !== "palette-white";
 }
-function canDoubleJump(player, modifiers = DEFAULT_RUN_MODIFIERS) {
-  var _a, _b;
-  return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt" && player.state !== "dead" && player.vy * ((_b = (_a = player.flip) == null ? void 0 : _a.direction) != null ? _b : 1) > JUMP.double && (player.extraJumps === 0 || canUseInvincibleJump(player) || modifiers.airJumpCharges > 0);
+function canDoubleJump(p, m = DEFAULT_RUN_MODIFIERS) {
+  return p.state !== "standing" && p.state !== "autoRise" && p.state !== "hurt" && p.state !== "dead" && p.vy * (p.flip ? p.flip.direction : 1) > JUMP.double && (p.extraJumps === 0 || canUseInvincibleJump(p) || m.airJumpCharges > 0);
 }
 
 // minigame/src/tutorial/copy.ts

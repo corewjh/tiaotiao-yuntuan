@@ -1,3 +1,4 @@
+import { enemySpeedScale } from "../characterPowers.ts";
 import { collide, hurt } from "../collide.ts";
 import { DIFFICULTY, PLAYER_BOX_PIXELS } from "../constants.ts";
 import { advanceObject, createObject } from "../objects.ts";
@@ -164,9 +165,10 @@ export abstract class Boss implements BossTraits {
   }
 
   protected updateMinions(world: World) {
+    const slow = enemySpeedScale(world.player);
     for (const [index, minion] of this.minions.entries()) {
       if (!minion) continue;
-      advanceObject(minion, world.camera);
+      advanceObject(minion, world.camera, 0, minion.y, slow);
       if (minion.consumed) this.minions[index] = null;
       else collide(world, [minion], this.minionCollisionScale);
     }

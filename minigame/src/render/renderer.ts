@@ -500,9 +500,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
   const currentY = p.landed ? p.y - landingOffset : p.y;
   const y = (tween(previousY, currentY, alpha) - camera) * SY;
-  const trail = art.appearance?.trail;
-  if (trail && !hidePlayer && !p.landed && p.state !== "standing" && p.state !== "dead" && p.state !== "hurt") {
-    drawJumpTrail(ctx, trail, x, y - 18 * direction, (p.x - p.px) * SX, (p.y - p.py) * SY, world.tick + alpha);
+  const sp = getSkinPack();
+  const trail = art.appearance && art.appearance.trail;
+  if (trail) {
+    if (sp && sp.drawTrail) sp.drawTrail(ctx, trail, world, camera, alpha, hidePlayer);
+    else if (!hidePlayer && !p.landed && p.state !== "standing" && p.state !== "dead" && p.state !== "hurt") {
+      drawJumpTrail(ctx, trail, x, y - 18 * direction, (p.x - p.px) * SX, (p.y - p.py) * SY, world.tick + alpha);
+    }
   }
   if (!hidePlayer && p.landed) art.sprite(ctx, "fx_dust", x, y);
   if (!hidePlayer && p.state === "double" && p.age < 3) art.sprite(ctx, `fx_star_${p.age}`, x + 26, y + 12 * direction);
@@ -515,20 +519,20 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     ctx.restore();
   }
   effects(ctx, art, world, alpha);
-  const bounds = endlessHud?.cards && !hidePlayer ? {
+  const bounds = endlessHud && endlessHud.cards && !hidePlayer ? {
     left: x - PLAYER_SPRITE_BOUNDS.halfWidth, right: x + PLAYER_SPRITE_BOUNDS.halfWidth,
     top: y - PLAYER_SPRITE_BOUNDS.height, bottom: y,
   } : null;
-  drawCloudSea(ctx, world, camera, alpha, options.cloudFlash ?? 0, options.hudBottom ?? 76, endlessHud?.cards ?? null);
-  mod?.drawOverlay?.(ctx, art, world);
-  mod?.drawFront?.(ctx, art, world, camera, alpha, x, y);
+  drawCloudSea(ctx, world, camera, alpha, options.cloudFlash || 0, options.hudBottom || 76, endlessHud ? endlessHud.cards : null);
+  if (mod && mod.drawOverlay) mod.drawOverlay(ctx, art, world);
+  if (mod && mod.drawFront) mod.drawFront(ctx, art, world, camera, alpha, x, y);
   if (shaking) ctx.restore();
-  if (!mod?.drawCustomHud?.(ctx, art, world, camera, hudRightY)) {
+  if (!(mod && mod.drawCustomHud && mod.drawCustomHud(ctx, art, world, camera, hudRightY))) {
     hud(ctx, art, world, camera, hudRightY, endlessHud, bounds);
   }
-  if (p.sleepShield && !hidePlayer) {
-    const sp = getSkinPack();
-    if (sp && sp.drawSleepShield) sp.drawSleepShield(ctx, x, y, direction, world.tick);
+  if (!hidePlayer && sp) {
+    if (sp.drawSkinFx) sp.drawSkinFx(ctx, world, x, y, direction, camera, alpha);
+    else if (p.sleepShield && sp.drawSleepShield) sp.drawSleepShield(ctx, x, y, direction, world.tick);
   }
   drawEndlessWarnings(ctx, world);
   mod?.drawHud?.(ctx, art, world);

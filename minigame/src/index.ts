@@ -159,7 +159,12 @@ let loadToken = 0;
 const LOAD_ABORT_MS = 15000;
 const entranceTime = () => entranceSkipped ? ENTRANCE.done : sceneAge;
 const selectedCharacter = (): CharacterId => selection.devCharacter !== null ? selection.devCharacter : characters.character;
-const equippedSkinId = (c: CharacterId) => { const s = equippedSkinFor(shopEquip, c); return s ? s.id : undefined; };
+const equippedSkinId = (c: CharacterId) => {
+  const s = equippedSkinFor(shopEquip, c), id = s ? s.id : undefined;
+  const p = getSkinPack();
+  if (p && p.ensureSkin) void p.ensureSkin(id, c);
+  return id;
+};
 const activeSfxWorld = () => !world ? 0 : sideLevel ? (sideLevel.chapter <= 3 ? 100 + sideLevel.chapter : 0) : world.endless ? world.endless.world : level.world;
 const releaseThumbs = () => { const t = getWorldThumbs(); if (t) t.release(); };
 const achHost = {
@@ -762,7 +767,7 @@ function chooseStage(action: SelectAction) {
   if (typeof action === "object" && "skin" in action) {
     const sp = getSkinPack();
     const next = sp ? sp.cycle(shopEquip, shopOwned, selectedCharacter(), action.skin) : null;
-    if (next && saveShopEquip(next)) { shopEquip = next; art.appearance = equippedAppearance(shopEquip); }
+    if (next && saveShopEquip(next)) { shopEquip = next; art.appearance = equippedAppearance(shopEquip); equippedSkinId(selectedCharacter()); }
   } else if (typeof action === "object") {
     const id = action.character;
     const active = selectedCharacter();
@@ -895,7 +900,7 @@ function touchShop(view: ShopView, x: number, y: number) {
     case "cosmetic": {
       if (shopOwned.includes(action.id)) {
         const next = toggleCosmetic(shopEquip, shopOwned, action.id, selectedCharacter());
-        if (next && saveShopEquip(next)) { shopEquip = next; art.appearance = equippedAppearance(shopEquip); }
+        if (next && saveShopEquip(next)) { shopEquip = next; art.appearance = equippedAppearance(shopEquip); equippedSkinId(selectedCharacter()); }
         else view.notice = "装备保存失败，请重试";
       } else {
         const entry = findCosmetic(action.id);
@@ -1411,7 +1416,7 @@ function loadMainAssets() {
     scene = "title";
     void preloadStoryPackage();
     void preloadSfxPackage();
-    void preloadSkinPack();
+    void preloadSkinPack().then(ok => { if (ok) equippedSkinId(selectedCharacter()); });
     void preloadAchievementPack().then(ok => { if (ok) bootAch(); });
     void ensureTutorialModule().then(m => { tut = m; });
     if (visible) audio.startMusic();
@@ -1442,5 +1447,7 @@ platform.onMemoryWarning?.(result => {
     : undefined;
   releaseThumbs();
   if (!inCampaignStage && !sideLevel) clearWorldSkin(art);
+  const spMem = getSkinPack();
+  if (spMem && spMem.releaseUnused) spMem.releaseUnused();
   art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
 });

@@ -3946,15 +3946,41 @@ var MusicBoxDebugPanel = class {
 var VIEW = 128;
 var ORIGINAL_WIDTH = 240;
 var SKIN_SKILLS = {
+  pilotPassiveFallScale: 0.88,
   glideFallScale: 0.5,
+  pilotDashVx: 6,
+  pilotDashVy: -6,
+  pilotDashTicks: 6,
+  pilotDashRadius: 16,
+  mageCloudEvery: 8,
+  mageMaxExtraJumps: 3,
+  mageBlastRx: 22,
+  mageBlastRy: 20,
+  grapeMoveRiseSpeed: -9.8,
   shockwaveRiseSpeed: -10,
-  shockwaveHalfW: 1.5,
-  shockwaveHalfH: 1,
+  shockwaveHalfW: 1.8,
+  shockwaveHalfH: 1.25,
+  ninjaTurnTicks: 6,
+  ninjaMoveScale: 1.22,
+  ninjaDashSpeed: 7,
+  ninjaDashVy: -2,
+  ninjaDashTicks: 6,
+  ninjaDashRadius: 18,
+  mintPassiveMagnetRadius: 24,
+  mintPassiveMagnetStep: 3,
   sleepShieldBlinkTicks: 50,
+  milkSpringHangTicks: 2,
+  milkSlowRatio: 0.6,
+  milkStarExtendTicks: 4,
+  milkMaxExtendTicks: 40,
   scatterInterval: 20,
   scatterSpeed: 6,
   scatterMaxShots: 12,
-  scatterAngles: [-Math.PI / 4, 0, Math.PI / 4]
+  scatterAngles: [-Math.PI / 4, 0, Math.PI / 4],
+  mechaAuraRadius: 20,
+  mechaOrbitRadius: 22,
+  mechaOrbitSpeed: 0.32,
+  mechaOrbHitRadius: 8
 };
 var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
 var JUMP = { rise: -9, spring: -13, boost: -19, double: -5, triple: -7 };

@@ -34,7 +34,7 @@ export function createObjects(rows: LevelRows): StageObject[] {
     .map(([x, y, type, param]) => createObject(x, y, type, param));
 }
 
-export function advanceObject(obj: StageObject, camera: number, bottomMargin = 0, restingY = obj.y) {
+export function advanceObject(obj: StageObject, camera: number, bottomMargin = 0, restingY = obj.y, enemySpeedScale = 1) {
   obj.px = obj.x;
   obj.py = obj.y;
   if (obj.consumed) return;
@@ -62,8 +62,9 @@ export function advanceObject(obj: StageObject, camera: number, bottomMargin = 0
   }
   if (screenY < -OBJECT_BOX_PIXELS[obj.type][1] - PATROL_ABOVE_PX) return;
   obj.age++;
-  if (obj.param <= 0 || (!isPlatform(obj.type) && !isEnemy(obj.type))) return;
-  const step = obj.direction * PATROL_SPEED;
+  const enemy = isEnemy(obj.type);
+  if (obj.param <= 0 || (!isPlatform(obj.type) && !enemy)) return;
+  const step = obj.direction * PATROL_SPEED * (enemy ? enemySpeedScale : 1);
   const patrolX = (obj.patrolX ?? obj.x) + step;
   if (obj.patrolX !== undefined) obj.patrolX = patrolX;
   obj.x += step;
