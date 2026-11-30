@@ -1728,7 +1728,7 @@ function land(world, obj) {
     }
     world.checkpoint = obj.param;
     const right = obj.x + objectBox(obj.type).width;
-    const flag = world.objects.find((item) => item.type === OBJECT.checkpointFlag && item.y === obj.y + 1 && item.x > obj.x && item.x <= right);
+    const flag = world.objects.find((item) => item.type === OBJECT.checkpointFlag && Math.abs(item.y - obj.y) <= 8 && item.x > obj.x && item.x <= right);
     if ((flag == null ? void 0 : flag.flagRaisedAt) === null) {
       flag.flagRaisedAt = world.tick;
       world.sounds.push("medal");

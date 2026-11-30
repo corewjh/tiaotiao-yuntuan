@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import data from "../data/levels24.json" with { type: "json" };
 import { JUMP, LAND_BASE, LAND_WINDOW, OBJECT, PLATFORM_OFFSET, VIEW } from "../minigame/src/core/constants.ts";
+import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
+import { NO_INPUT } from "../minigame/src/core/types.ts";
 import { isEnemy, objectBox } from "../minigame/src/core/objects.ts";
 import { playerBox, spawnPlayer, startBounce, stepPlayer } from "../minigame/src/core/player.ts";
 
@@ -96,4 +98,28 @@ test("Playtest fix 2: no non-replay mainline level has an extreme dx >= 80 cross
       assert.ok(anyEasy || minDx < 80, `L${lv.id} (${lv.world}-${lv.stage}) cutY=${cutY} still has extreme dx=${minDx} choke point`);
     }
   }
+});
+
+test("Playtest fix (checkpoint flags): landing on every checkpoint cloud in all 24 mainline levels raises its flag", () => {
+  let checked = 0;
+  for (const lv of data.levels) {
+    const cps = lv.rows.filter(r => r[2] === OBJECT.platform && (r[3] === -2 || r[3] === -3));
+    for (const [cx, cy] of cps) {
+      const w = createWorld(lv.rows, () => 0.5);
+      const p = w.player;
+      p.x = p.px = cx + 12;
+      p.y = cy - 2;
+      p.py = cy - 6;
+      p.state = "fall";
+      p.vy = 4;
+      p.heldGravity = 0;
+      w.camera = w.previousCamera = Math.max(w.cameraTop, cy - 60);
+      stepWorld(w, NO_INPUT);
+      const raised = w.objects.filter(o => o.type === OBJECT.checkpointFlag && o.flagRaisedAt !== null);
+      assert.ok(raised.length >= 1, `L${lv.id} (${lv.world}-${lv.stage}) checkpoint [${cx},${cy}] should raise its flag`);
+      assert.ok(w.sounds.includes("medal"), `L${lv.id} (${lv.world}-${lv.stage}) checkpoint should chime`);
+      checked++;
+    }
+  }
+  assert.ok(checked >= 30, `verified ${checked} checkpoint flags across all 24 levels`);
 });

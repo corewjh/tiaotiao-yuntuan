@@ -140,6 +140,7 @@
 1. **沙漠 7-1 / 7-2 小怪巡逻 & 18 处极端跨屏卡点**（commit `58a844e`）：在 `tools/levels/build_levels.py` 集成 `apply_playtest_fixes`，为 7-1（24 只）和 7-2（30 只）沙漠小怪补齐 24 单位安全巡逻区间，并在 18 处 `dx ≥ 80` 且普通单跳/默认自动二段跳均不可达的跨屏点（含天空海 6-1 `[101, 2296] → [8, 2242]`）补齐 17 块过渡云；同步刷新 `data/design/extra_stars.json` 基线哈希，既有 `extraStars` / `endless` / `replayBaseline` 零改动全过，新增 `tests/levelFixes.test.ts`。
 2. **八世界踏板音效 + 无尽切世界皮肤与音效联动**（commit `a3f6582`）：`tools/audio/make_world_sfx.py` 离线合成 8 世界 × 4 类（`jump`/`spring`/`vanish`/`boost`）共 32 个踏板音效放入 `subpkg_sfx`（总计 `184,383 B`，峰值误差 ≤ 0.7 dB）；主线与无尽模式均按当前世界播放对应踏板音效，无尽模式每 450 米切世界时同步后台平滑切换踏板皮肤（加载期不闪回默认云）；新增 `tests/worldSfx.test.ts`。
 3. **商店去标签 + 开发版加币按钮 + M3.12 成就规格**：去掉皮肤卡片左上角「人物皮肤」四字；商店底部栏新增开发/体验版（`showsDevTools`）专用「`+10000 币`」按钮（正式版隐藏，绕过每日上限直接落盘）；在 `docs/DEV_SPEC.md` 写入 **M3.12 成就系统** 完整立项规格（另开分支实现）。
+4. **世界 5–8 存档旗不升旗 Bug 修复**：`minigame/src/core/collide.ts` 匹配存档旗的 y 偏移从写死 `=== obj.y + 1` 放宽为 `Math.abs(item.y - obj.y) <= 8`（修复 5-1/5-2/6-1/6-2/7-1/7-2/8-1/8-2 共 10 面存档旗踩踏后不升旗不响铃的问题，仍按原版 `c.java` 规则需踩到存档云触发），在 `tests/levelFixes.test.ts` 新增全 24 关存档旗踩踏校验（全量 **676 项测试通过**，`minigame/game.js` 增量 `+8,161 B ≤ 8,192 B`）。
 
 
 
