@@ -28,3 +28,21 @@
   - `minigame/src/worldTheme/constants.ts` 集中记录 `DEATH_SFX` 常量（标 `TODO(verify)`）。
   - 新增 `tests/deathSfx.test.ts`（2 项测试，全量 650 项通过）。
 
+## 块 80：生成八个主线世界踏板皮肤图集（`subpkg_worlds`）
+- **状态**：已完成
+- **包体**：`subpkg_worlds` 8 套图集（PNG + JSON）合计 `192,864 B`（约 `188.3 KiB`，远低于 `400 KB` 上限），主包零新增图片
+- **改动**：
+  - 参照 `art/style/icon_1024.png` 用图像模型生成 8 套主题形态与材质差异化的 6 基础踏板原图（归档于 gitignored `art/source/world_plat_w1..w8.jpg`，提示词清单补录至 `art/prompts.json`）：
+    1. 花海：分层粉桃色花瓣垫（带花蕊与小绿叶）
+    2. 夜林：暖金星光串联桥
+    3. 荷塘：带叶脉与露珠的翠绿荷叶
+    4. 海滩：珠光珊瑚肋纹扇贝
+    5. 云端：金边雕纹彩虹极光云
+    6. 天空海：晶莹蓝紫肥皂泡泡筏
+    7. 沙漠：暖赭石雕纹砂岩块
+    8. 雷峰：电光脉络暗紫雷云石
+  - 新增确定性后处理脚本 `tools/process_world_platforms.ts`：防误抠二维连通域拆分 + 紫边去色 + 精确上沿对齐（普通/移动/消失/尖刺/终点顶沿齐平 `y=0..2`，弹簧 `spring_0/1/2` 齐平 `anchor.y=9` 的休止/压缩/回弹帧，消失 `vanish_0..2` 渐进碎散）+ `pngquant` 量化打包，输出 `minigame/subpkg_worlds/atlas_world_{1..8}.{png,json}` 与 8×11 拼图预览 `art/world_platforms_preview.png`。
+  - 登记 `subpkg_worlds` 到 `minigame/game.json`，在 `minigame/src/worldTheme/constants.ts` 集中记录 `WORLD_PLATFORMS` 常量（标 `TODO(verify)`）。
+  - 新增 `tests/worldPlatformAssets.test.ts`（2 项测试，校验 8 套 × 11 帧的帧名、144×48 尺寸、锚点与 `atlas_main.json` 完全一致及分包 ≤ 400 KB）。
+
+

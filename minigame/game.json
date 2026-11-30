@@ -9,6 +9,7 @@
     {"name": "side3", "root": "subpkg_side3"},
     {"name": "side4", "root": "subpkg_side4"},
     {"name": "tutorial", "root": "subpkg_tutorial"},
-    {"name": "sfx", "root": "subpkg_sfx"}
+    {"name": "sfx", "root": "subpkg_sfx"},
+    {"name": "worlds", "root": "subpkg_worlds"}
   ]
 }

@@ -33,3 +33,39 @@ export const DEATH_SFX = {
     { id: 3, name: "蛋蛋团", instrument: "samples_marimba+samples", notes: [84, 79, 76, 72, 60], stepMs: 70 },
   ],
 } as const;
+
+/** Block 80-81: Per-world platform skin atlases in subpkg_worlds. TODO(verify) */
+export const WORLD_PLATFORMS = {
+  subpackageName: "worlds",
+  subpackageRoot: "subpkg_worlds",
+  worldCount: 8,
+  frameWidth: 144,
+  frameHeight: 48,
+  anchorX: 72,
+  springAnchorY: 9,
+  defaultAnchorY: 0,
+  maxPackageBytes: 400_000,
+  frameNames: [
+    "plat_normal",
+    "plat_move",
+    "plat_vanish",
+    "plat_vanish_0",
+    "plat_vanish_1",
+    "plat_vanish_2",
+    "plat_spike",
+    "plat_spring_0",
+    "plat_spring_1",
+    "plat_spring_2",
+    "plat_goal",
+  ] as readonly string[],
+  themes: [
+    "花海·花瓣",
+    "夜林·星星",
+    "荷塘·荷叶",
+    "海滩·贝壳",
+    "云端·金边彩云",
+    "天空海·泡泡",
+    "沙漠·砂岩",
+    "雷峰·雷云石",
+  ] as readonly string[],
+} as const;
