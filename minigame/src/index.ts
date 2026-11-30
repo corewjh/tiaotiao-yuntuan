@@ -69,7 +69,7 @@ import { BGM_EMPTY_NOTICE, BGM_EMPTY_NOTICE_MS, drawSoundSettings, soundBubbleIc
 import { playOverlays } from "./scenes/playOverlay.ts";
 import { ENTRANCE, pageSlide, panelPop, resultTapBlocked, selectEntrance } from "./scenes/entrance.ts";
 import { clearFxGradients } from "./render/celebration.ts";
-import { drawShop, shopActionAt } from "./scenes/shop.ts";
+import { DEV_SHOP_COINS_BONUS, drawShop, shopActionAt } from "./scenes/shop.ts";
 import type { ShopView } from "./scenes/shop.ts";
 import { drawSideHub, drawSideMenu, sideActionAt, sideHubActionAt } from "./scenes/side.ts";
 
@@ -157,9 +157,10 @@ let pageFlip: { time: number; direction: number } | null = null;
 let loadToken = 0;
 const LOAD_ABORT_MS = 15000;
 const entranceTime = () => entranceSkipped ? ENTRANCE.done : sceneAge;
-const selectedCharacter = (): CharacterId => selection.devCharacter ?? characters.character;
+const selectedCharacter = (): CharacterId => selection.devCharacter !== null ? selection.devCharacter : characters.character;
 const equippedSkinId = (c: CharacterId) => { const s = equippedSkinFor(shopEquip, c); return s ? s.id : undefined; };
 const activeSfxWorld = () => !world || sideLevel ? 0 : world.endless ? world.endless.world : level.world;
+const releaseThumbs = () => { const t = getWorldThumbs(); if (t) t.release(); };
 
 function fitCanvas() {
   const { windowWidth, windowHeight, pixelRatio, safeArea } =
@@ -298,7 +299,7 @@ async function startLevel(id: number, entry: "enter" | "retry") {
   sideHub = false;
   sideMenu = null;
   world = null;
-  getWorldThumbs()?.release();
+  releaseThumbs();
   powerHint = null;
   retryLevel = null;
   controls.reset();
@@ -384,7 +385,7 @@ async function startSideLevel(id: number, chapter: SideChapter) {
   controls.reset();
   scene = "loading";
   art.clearTintCaches();
-  getWorldThumbs()?.release();
+  releaseThumbs();
   clearWorldSkin(art);
   art.releaseAllBosses();
   art.releaseAllSides(chapter);
@@ -483,7 +484,7 @@ function finishLevel() {
 }
 
 function endlessCharacter() {
-  return world?.endless ? world.character : selection.devCharacter ?? characters.character;
+  return world && world.endless ? world.character : selectedCharacter();
 }
 
 function openEndlessEntry() {
@@ -529,7 +530,7 @@ function startEndless() {
   world = run;
   setBossFx(null);
   art.clearTintCaches();
-  getWorldThumbs()?.release();
+  releaseThumbs();
   void activateWorldSkin(run.endless!.world, art);
   art.releaseAllBosses();
   art.releaseAllSides();
@@ -711,7 +712,7 @@ function choose(action: Action) {
   } else if (action === "title") {
     scene = "title";
     art.clearTintCaches();
-    getWorldThumbs()?.release();
+    releaseThumbs();
     clearWorldSkin(art);
     art.releaseAllBosses();
     art.releaseAllSides();
@@ -746,7 +747,7 @@ function chooseStage(action: SelectAction) {
     if (next && saveShopEquip(next)) { shopEquip = next; art.appearance = equippedAppearance(shopEquip); }
   } else if (typeof action === "object") {
     const id = action.character;
-    const active = selection.devCharacter ?? characters.character;
+    const active = selectedCharacter();
     const available = selection.unlockAll || characters.unlockedCharacters[id];
     if (!characterIntroTap(characterIntro, id, active, available)) {
       audio.play("ui_tap");
@@ -846,13 +847,17 @@ function purchaseCharacter(id: CharacterId) {
 }
 
 function touchShop(view: ShopView, x: number, y: number) {
-  const action = shopActionAt(view, x, y);
+  const action = shopActionAt(view, x, y, devBuild);
   if (!action) return;
   view.notice = undefined;
   switch (action.type) {
     case "close": shopView = null; break;
     case "tab": view.tab = action.tab; view.page = 0; break;
     case "page": view.page = action.page; break;
+    case "devCoins":
+      starWallet = { ...starWallet, balance: starWallet.balance + DEV_SHOP_COINS_BONUS };
+      saveStarWallet(starWallet);
+      break;
     case "item": {
       const purchase = buyShopItem(purchaseWallet(), shopItems, action.id);
       if (!purchase) view.notice = starWallet.balance < SHOP_ITEMS[action.id].price ? "星星余额不足" : "道具已满";
@@ -862,7 +867,7 @@ function touchShop(view: ShopView, x: number, y: number) {
     }
     case "cosmetic": {
       if (shopOwned.includes(action.id)) {
-        const next = toggleCosmetic(shopEquip, shopOwned, action.id, selection.devCharacter ?? characters.character);
+        const next = toggleCosmetic(shopEquip, shopOwned, action.id, selectedCharacter());
         if (next && saveShopEquip(next)) { shopEquip = next; art.appearance = equippedAppearance(shopEquip); }
         else view.notice = "装备保存失败，请重试";
       } else {
@@ -1193,7 +1198,7 @@ function render(alpha: number) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
       drawShop(context, art, shopView, { balance: starWallet.balance, owned: shopOwned, equip: shopEquip, items: shopItems,
-        character: selectedCharacter() });
+        character: selectedCharacter(), dev: devBuild });
     } else if (open !== null) drawCharacterIntro(context, art, characterIntro,
       selection.unlockAll || characters.unlockedCharacters[open], starWallet.balance, equippedSkinFor(shopEquip, open));
   }
@@ -1390,7 +1395,7 @@ platform.onMemoryWarning?.(result => {
   const keepBoss = !sideLevel && inCampaignStage && level.kind === "boss" && !world?.endless
     ? BOSS_ORDER[level.world - 1]
     : undefined;
-  getWorldThumbs()?.release();
+  releaseThumbs();
   if (!inCampaignStage) clearWorldSkin(art);
   art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
 });

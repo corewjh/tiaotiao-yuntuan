@@ -805,12 +805,12 @@
   };
   var fits = (e, id) => e.character === void 0 || e.character === id;
   function restoreShopEquip(saved, owned) {
-    var _a6;
     if (!saved || typeof saved !== "object") return {};
     const v = saved, eq = {}, sk = {};
     for (const k of ["trail", "frame"]) {
       const id = v[k];
-      if (typeof id === "string" && owned.includes(id) && ((_a6 = findCosmetic(id)) == null ? void 0 : _a6.kind) === k) eq[k] = id;
+      const entry = typeof id === "string" ? findCosmetic(id) : void 0;
+      if (entry && owned.includes(entry.id) && entry.kind === k) eq[k] = entry.id;
     }
     const rs = v.skins && typeof v.skins === "object" ? v.skins : null;
     if (rs) for (const c of CHAR_IDS) {
@@ -860,12 +860,11 @@
     };
   }
   function toggleCosmetic(equip, owned, id, active = 0) {
-    var _a6;
     const e = findCosmetic(id);
     if (!e || !owned.includes(id)) return null;
     const n = { ...equip };
     if (e.kind === "skin") {
-      const c = (_a6 = e.character) != null ? _a6 : active, sk = { ...equip.skins };
+      const c = e.character !== void 0 ? e.character : active, sk = { ...equip.skins };
       if (sk[c] === id) delete sk[c];
       else sk[c] = id;
       if (Object.keys(sk).length) n.skins = sk;
@@ -7480,7 +7479,7 @@
       if (ok && !loader) {
         try {
           const m = typeof __require === "function" ? __require("./subpkg_worlds/game.js") : null;
-          if (m == null ? void 0 : m.createWorldSkins) {
+          if (m && m.createWorldSkins) {
             const fs = platform.getFileSystemManager();
             loader = m.createWorldSkins({ createImage: () => platform.createImage(), readFileSync: (p, e) => fs.readFileSync(p, e) });
           }
@@ -7502,7 +7501,7 @@
   function clearWorldSkin(art2) {
     gen++;
     art2.setPlatformSkin(null);
-    loader == null ? void 0 : loader.release();
+    if (loader) loader.release();
   }
 
   // minigame/src/scenes/endlessHud.ts
@@ -8873,7 +8872,7 @@
     drawButton(ctx2, art2, CLOSE, "\u8FD4\u56DE\u9009\u5173", true);
   }
   function drawCharacters(ctx2, art2, selection2, characters2, portrait = 1, skin) {
-    var _a6, _b6;
+    var _a6;
     const active = (_a6 = selection2.devCharacter) != null ? _a6 : characters2.character;
     for (const id of CHARACTER_IDS) {
       const open = selection2.unlockAll || characters2.unlockedCharacters[id];
@@ -8890,7 +8889,8 @@
         text(ctx2, `\u901A\u8FC7 ${stageLabel(previous)} \u89E3\u9501`, CENTER3, 222, 26);
       }
     } else if (skin) {
-      (_b6 = getSkinPack()) == null ? void 0 : _b6.drawSkinBar(ctx2, art2, active, skin.equip, skin.owned, SKIN_BAR);
+      const sp = getSkinPack();
+      if (sp) sp.drawSkinBar(ctx2, art2, active, skin.equip, skin.owned, SKIN_BAR);
     }
   }
   function drawLevelSelect(ctx2, art2, selection2, progress2, characters2, devBuild2, motion = {}) {
@@ -10294,7 +10294,6 @@
 
   // minigame/src/render/characterIntro.ts
   function drawCharacterIntro(ctx2, art2, intro, unlocked, walletBalance, skin) {
-    var _a6, _b6;
     const id = intro.open;
     if (id === null) return;
     const box = CHARACTER_INTRO_BOX;
@@ -10305,7 +10304,7 @@
     if (unlocked) {
       art2.sprite(ctx2, `ui_char_${id}`, 384, 335, 112);
       art2.sprite(ctx2, `txt_char_name_${id}`, 384, 428, 160);
-      const info = (_a6 = getSkinPack()) == null ? void 0 : _a6.introInfo(id, skin, CHARACTER_POWERS[id].lines);
+      const sp = getSkinPack(), info = sp ? sp.introInfo(id, skin, CHARACTER_POWERS[id].lines) : null;
       const lines = info ? info.lines : CHARACTER_POWERS[id].lines;
       for (const [i, line] of lines.entries()) text(ctx2, line, 384, 495 + i * 40, 29);
       text(ctx2, info ? info.sub : "\u5403\u5230\u65E0\u654C\u5149\u7403\u540E\u751F\u6548", 384, 602, 28, "#52608e");
@@ -10328,7 +10327,7 @@
         text(ctx2, `\u7528\u661F\u661F\u89E3\u9501 \xB7 ${CHARACTER_UNLOCK_PRICE}`, 384, button2.y + button2.h / 2, 25);
       }
     }
-    text(ctx2, (_b6 = intro.purchaseNotice) != null ? _b6 : "\u70B9\u5361\u7247\u5916\u5173\u95ED", 384, 740, 25, intro.purchaseNotice ? "#993d45" : "#52608e");
+    text(ctx2, intro.purchaseNotice || "\u70B9\u5361\u7247\u5916\u5173\u95ED", 384, 740, 25, intro.purchaseNotice ? "#993d45" : "#52608e");
     ctx2.restore();
   }
 
@@ -10539,6 +10538,7 @@
   }
 
   // minigame/src/scenes/shop.ts
+  var DEV_SHOP_COINS_BONUS = 1e4;
   var PAGE_SIZE = 6;
   var PAGES = Math.ceil(COSMETICS.length / PAGE_SIZE);
   var BACK3 = { x: 78, y: 125, w: 125, h: 56 };
@@ -10549,6 +10549,7 @@
   var ITEM_IDS = ["starter", "reroll"];
   var PREVIOUS2 = { x: 228, y: 838, w: 84, h: 55 };
   var NEXT2 = { ...PREVIOUS2, x: 456 };
+  var DEV_COINS = { x: 554, y: 838, w: 136, h: 55 };
   var MUTED2 = "#495678";
   function inside3(box, x, y) {
     return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
@@ -10562,8 +10563,9 @@
   function cosmeticPage(view) {
     return COSMETICS.slice(view.page * PAGE_SIZE, (view.page + 1) * PAGE_SIZE);
   }
-  function shopActionAt(view, x, y) {
+  function shopActionAt(view, x, y, dev = false) {
     if (inside3(BACK3, x, y)) return { type: "close" };
+    if (dev && inside3(DEV_COINS, x, y)) return { type: "devCoins" };
     const tab = TABS.find((entry) => inside3(entry, x, y));
     if (tab) return { type: "tab", tab: tab.id };
     if (view.tab === "items") {
@@ -10580,10 +10582,9 @@
     text(ctx2, label, box.x + box.w / 2, box.y + box.h / 2, size);
   }
   function preview(ctx2, art2, item, x, y) {
-    var _a6;
     switch (item.kind) {
       case "skin":
-        art2.sprite(ctx2, `ui_char_${(_a6 = item.character) != null ? _a6 : 0}`, x, y, 54, void 0, item.tint);
+        art2.sprite(ctx2, `ui_char_${item.character || 0}`, x, y, 54, void 0, item.tint);
         break;
       case "trail":
         drawJumpTrail(ctx2, item, x - 26, y - 21, -24, -14, 5);
@@ -10594,7 +10595,6 @@
     }
   }
   function drawShop(ctx2, art2, view, inventory) {
-    var _a6;
     art2.panel(ctx2, 54, 99, 660, 833);
     button(ctx2, art2, BACK3, "\u8FD4\u56DE");
     text(ctx2, "\u5546\u5E97", 384, 153, 43);
@@ -10608,12 +10608,12 @@
     ctx2.restore();
     for (const tab of TABS) button(ctx2, art2, tab, tab.label, view.tab === tab.id, 29);
     if (view.tab === "cosmetics") {
-      const activeChar = (_a6 = inventory.character) != null ? _a6 : 0, sp = getSkinPack();
+      const activeChar = inventory.character || 0, sp = getSkinPack();
       cosmeticPage(view).forEach((item, index) => {
-        var _a7;
         const box = productBox(index), x = box.x + box.w / 2;
         const owned = inventory.owned.includes(item.id);
-        const equipped = item.kind === "skin" ? !!inventory.equip.skins && inventory.equip.skins[(_a7 = item.character) != null ? _a7 : activeChar] === item.id : inventory.equip[item.kind] === item.id;
+        const slot = item.kind === "skin" ? item.character === void 0 ? activeChar : item.character : 0;
+        const equipped = item.kind === "skin" ? !!inventory.equip.skins && inventory.equip.skins[slot] === item.id : inventory.equip[item.kind] === item.id;
         art2.panel(ctx2, box.x, box.y, box.w, box.h);
         if (item.kind === "skin" && sp) {
           preview(ctx2, art2, item, x, box.y + 34);
@@ -10642,6 +10642,7 @@
       });
       text(ctx2, "\u4E24\u79CD\u9053\u5177\u5404\u9650\u6BCF\u5C40\u4F7F\u7528\u4E00\u6B21", 384, 483, 26, MUTED2);
     }
+    if (inventory.dev) button(ctx2, art2, DEV_COINS, "+10000 \u5E01", false, 20);
     if (view.notice) text(ctx2, view.notice, 384, 904, 23, "#993d45");
   }
 
@@ -10817,15 +10818,16 @@
   var loadToken = 0;
   var LOAD_ABORT_MS = 15e3;
   var entranceTime = () => entranceSkipped ? ENTRANCE.done : sceneAge;
-  var selectedCharacter = () => {
-    var _a6;
-    return (_a6 = selection.devCharacter) != null ? _a6 : characters.character;
-  };
+  var selectedCharacter = () => selection.devCharacter !== null ? selection.devCharacter : characters.character;
   var equippedSkinId = (c) => {
     const s = equippedSkinFor(shopEquip, c);
     return s ? s.id : void 0;
   };
   var activeSfxWorld = () => !world || sideLevel ? 0 : world.endless ? world.endless.world : level.world;
+  var releaseThumbs = () => {
+    const t = getWorldThumbs();
+    if (t) t.release();
+  };
   function fitCanvas() {
     var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     const { windowWidth, windowHeight, pixelRatio, safeArea } = (_c = (_b6 = (_a6 = platform).getWindowInfo) == null ? void 0 : _b6.call(_a6)) != null ? _c : platform.getSystemInfoSync();
@@ -10973,7 +10975,6 @@
     scene = "storyList";
   }
   async function startLevel(id, entry) {
-    var _a6;
     const chapter = sideChapterForLevel(id);
     if (chapter) return startSideLevel(id, chapter);
     const selected = LEVELS.find((entry2) => entry2.id === id);
@@ -10982,7 +10983,7 @@
     sideHub = false;
     sideMenu = null;
     world = null;
-    (_a6 = getWorldThumbs()) == null ? void 0 : _a6.release();
+    releaseThumbs();
     powerHint = null;
     retryLevel = null;
     controls.reset();
@@ -11058,7 +11059,7 @@
     return selection.unlockAll || canEnterSide(chapter, progress, sideUnlocked[chapter]);
   }
   async function startSideLevel(id, chapter) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h;
     if (sideChapter(chapter).devOnly && !devBuild) return;
     if (!sideAccess(chapter) || !sideStageOpen(chapter, id)) return;
     const token = ++loadToken;
@@ -11070,13 +11071,13 @@
     controls.reset();
     scene = "loading";
     art.clearTintCaches();
-    (_a6 = getWorldThumbs()) == null ? void 0 : _a6.release();
+    releaseThumbs();
     clearWorldSkin(art);
     art.releaseAllBosses();
     art.releaseAllSides(chapter);
     levelSession = new LevelSession(difficulty);
     try {
-      const selected = (_b6 = await loadSideLevels(LOAD_ABORT_MS, chapter)) == null ? void 0 : _b6.find((entry) => entry.id === id);
+      const selected = (_a6 = await loadSideLevels(LOAD_ABORT_MS, chapter)) == null ? void 0 : _a6.find((entry) => entry.id === id);
       if (token !== loadToken) return;
       if (!selected) throw new Error("\u5916\u4F20\u5173\u5361\u52A0\u8F7D\u5931\u8D25");
       const sideModule = loadSideModule(chapter);
@@ -11087,14 +11088,14 @@
       world = createWorld(
         selected.rows,
         void 0,
-        (_d = (_c = sideModule.bossClass) == null ? void 0 : _c.call(sideModule, selected)) != null ? _d : null,
+        (_c = (_b6 = sideModule.bossClass) == null ? void 0 : _b6.call(sideModule, selected)) != null ? _c : null,
         character,
         levelSession,
         void 0,
         equippedSkinId(character)
       );
-      setBossFx(selected.kind === "boss" ? (_f = (_e = sideModule.createBossFx) == null ? void 0 : _e.call(sideModule)) != null ? _f : null : null);
-      (_g = sideModule.attach) == null ? void 0 : _g.call(sideModule, world, selected, {
+      setBossFx(selected.kind === "boss" ? (_e = (_d = sideModule.createBossFx) == null ? void 0 : _d.call(sideModule)) != null ? _e : null : null);
+      (_f = sideModule.attach) == null ? void 0 : _f.call(sideModule, world, selected, {
         isMusicEnabled: () => true,
         isSfxEnabled: () => audio.sfxEnabled,
         showDevTools: devBuild,
@@ -11119,7 +11120,7 @@
       scene = "playing";
       accumulator = 0;
       enterTut();
-      if (visible && !((_i = (_h = world.sideMod) == null ? void 0 : _h.isFrozen) == null ? void 0 : _i.call(_h))) audio.play("jump");
+      if (visible && !((_h = (_g = world.sideMod) == null ? void 0 : _g.isFrozen) == null ? void 0 : _h.call(_g))) audio.play("jump");
     } catch (error) {
       if (token !== loadToken) return;
       console.warn("\u5916\u4F20\u52A0\u8F7D\u5931\u8D25", error);
@@ -11187,8 +11188,7 @@
     accumulator = 0;
   }
   function endlessCharacter() {
-    var _a6;
-    return (world == null ? void 0 : world.endless) ? world.character : (_a6 = selection.devCharacter) != null ? _a6 : characters.character;
+    return world && world.endless ? world.character : selectedCharacter();
   }
   function openEndlessEntry() {
     endlessEntryOpen = true;
@@ -11203,7 +11203,6 @@
     return true;
   }
   function startEndless() {
-    var _a6;
     if (!endlessOpen()) return;
     if (startingPerk && !spendEndlessItem("starter")) {
       startingPerkSaveError = true;
@@ -11237,7 +11236,7 @@
     world = run;
     setBossFx(null);
     art.clearTintCaches();
-    (_a6 = getWorldThumbs()) == null ? void 0 : _a6.release();
+    releaseThumbs();
     void activateWorldSkin(run.endless.world, art);
     art.releaseAllBosses();
     art.releaseAllSides();
@@ -11331,7 +11330,7 @@
     syncCustomBgm();
   }
   function choose(action) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h;
+    var _a6, _b6, _c, _d, _e, _f, _g;
     if (action === "toggleDifficulty") {
       difficulty = difficulty === "normal" ? "easy" : "normal";
       saveDifficulty(difficulty);
@@ -11441,12 +11440,12 @@
     } else if (action === "title") {
       scene = "title";
       art.clearTintCaches();
-      (_c = getWorldThumbs()) == null ? void 0 : _c.release();
+      releaseThumbs();
       clearWorldSkin(art);
       art.releaseAllBosses();
       art.releaseAllSides();
       titleTime = 0;
-      (_e = (_d = world == null ? void 0 : world.sideMod) == null ? void 0 : _d.onAudioStop) == null ? void 0 : _e.call(_d);
+      (_d = (_c = world == null ? void 0 : world.sideMod) == null ? void 0 : _c.onAudioStop) == null ? void 0 : _d.call(_c);
       leaveTut();
       setBossFx(null);
       world = null;
@@ -11461,13 +11460,12 @@
     } else if (action === "retry" && mainLoadFailed) {
       loadMainAssets();
     } else {
-      (_g = (_f = world == null ? void 0 : world.sideMod) == null ? void 0 : _f.onAudioStop) == null ? void 0 : _g.call(_f);
-      const id = action === "retry" ? (_h = retryLevel != null ? retryLevel : sideLevel == null ? void 0 : sideLevel.id) != null ? _h : level.id : action;
+      (_f = (_e = world == null ? void 0 : world.sideMod) == null ? void 0 : _e.onAudioStop) == null ? void 0 : _f.call(_e);
+      const id = action === "retry" ? (_g = retryLevel != null ? retryLevel : sideLevel == null ? void 0 : sideLevel.id) != null ? _g : level.id : action;
       void startLevel(id, action === "retry" ? "retry" : "enter");
     }
   }
   function chooseStage(action) {
-    var _a6;
     selection.lockedCharacterHint = null;
     selection.lockedLevelHint = null;
     if (typeof action === "object" && "skin" in action) {
@@ -11479,7 +11477,7 @@
       }
     } else if (typeof action === "object") {
       const id = action.character;
-      const active = (_a6 = selection.devCharacter) != null ? _a6 : characters.character;
+      const active = selectedCharacter();
       const available = selection.unlockAll || characters.unlockedCharacters[id];
       if (!characterIntroTap(characterIntro, id, active, available)) {
         audio.play("ui_tap");
@@ -11497,8 +11495,8 @@
       void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {
       });
       void preloadStoryPackage().then((ok) => {
-        var _a7;
-        if (ok && scene === "select") void ((_a7 = loadWorldThumbs()) == null ? void 0 : _a7.load(selection.page + 1));
+        var _a6;
+        if (ok && scene === "select") void ((_a6 = loadWorldThumbs()) == null ? void 0 : _a6.load(selection.page + 1));
       });
       if (LEVELS.some((entry) => entry.kind === "boss" && progress[entry.id].unlocked)) void art.preloadBossPackage().catch(() => {
       });
@@ -11577,8 +11575,7 @@
     audio.play("ui_tap");
   }
   function touchShop(view, x, y) {
-    var _a6;
-    const action = shopActionAt(view, x, y);
+    const action = shopActionAt(view, x, y, devBuild);
     if (!action) return;
     view.notice = void 0;
     switch (action.type) {
@@ -11592,6 +11589,10 @@
       case "page":
         view.page = action.page;
         break;
+      case "devCoins":
+        starWallet = { ...starWallet, balance: starWallet.balance + DEV_SHOP_COINS_BONUS };
+        saveStarWallet(starWallet);
+        break;
       case "item": {
         const purchase = buyShopItem(purchaseWallet(), shopItems, action.id);
         if (!purchase) view.notice = starWallet.balance < SHOP_ITEMS[action.id].price ? "\u661F\u661F\u4F59\u989D\u4E0D\u8DB3" : "\u9053\u5177\u5DF2\u6EE1";
@@ -11604,7 +11605,7 @@
       }
       case "cosmetic": {
         if (shopOwned.includes(action.id)) {
-          const next = toggleCosmetic(shopEquip, shopOwned, action.id, (_a6 = selection.devCharacter) != null ? _a6 : characters.character);
+          const next = toggleCosmetic(shopEquip, shopOwned, action.id, selectedCharacter());
           if (next && saveShopEquip(next)) {
             shopEquip = next;
             art.appearance = equippedAppearance(shopEquip);
@@ -11992,7 +11993,8 @@
           owned: shopOwned,
           equip: shopEquip,
           items: shopItems,
-          character: selectedCharacter()
+          character: selectedCharacter(),
+          dev: devBuild
         });
       } else if (open !== null) drawCharacterIntro(
         context,
@@ -12218,14 +12220,14 @@
   });
   var _a5, _b5;
   (_b5 = (_a5 = platform).onMemoryWarning) == null ? void 0 : _b5.call(_a5, (result) => {
-    var _a6, _b6, _c, _d;
+    var _a6, _b6, _c;
     console.warn("\u5185\u5B58\u544A\u8B66", result == null ? void 0 : result.level);
     const activeSide = (_b6 = (_a6 = sideLevel == null ? void 0 : sideLevel.chapter) != null ? _a6 : sideMenu) != null ? _b6 : void 0;
     const inCampaignStage = !sideLevel && (scene === "playing" || scene === "clear" || scene === "gameover" || scene === "endlessResult" || victory !== null);
     const endlessWorld = (_c = world == null ? void 0 : world.endless) == null ? void 0 : _c.world;
     const keepTone = inCampaignStage ? backgroundTone(endlessWorld === void 0 ? level.background : LEVELS[(endlessWorld - 1) * 3].background) : scene === "select" && !sideHub && !sideMenu ? backgroundTone(LEVELS[selection.page * 3].background) : void 0;
     const keepBoss = !sideLevel && inCampaignStage && level.kind === "boss" && !(world == null ? void 0 : world.endless) ? BOSS_ORDER[level.world - 1] : void 0;
-    (_d = getWorldThumbs()) == null ? void 0 : _d.release();
+    releaseThumbs();
     if (!inCampaignStage) clearWorldSkin(art);
     art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
   });

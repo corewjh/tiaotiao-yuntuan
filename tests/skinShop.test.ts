@@ -30,7 +30,7 @@ Object.defineProperty(globalThis, "wx", {
 
 const { setSkinPackForTest } = await import("../minigame/src/render/skinPack.ts");
 const { drawLevelSelect, selectActionAt, SKIN_BAR } = await import("../minigame/src/scenes/levelSelect.ts");
-const { drawShop } = await import("../minigame/src/scenes/shop.ts");
+const { drawShop, shopActionAt } = await import("../minigame/src/scenes/shop.ts");
 
 test("M3.11 Block 83: palette renamed to skin (人物皮肤), 4 skins at 1500, 72-crown 王冠皮肤 keeps original powers", () => {
   assert.equal(SKIN_KIND_LABEL, "人物皮肤");
@@ -111,9 +111,19 @@ test("M3.11 Block 83: per-character equip, legacy palette save migration, level-
     drawShop(canvasMock({ fillText: t => { shopLabels.push(String(t)); } }), art, { tab: "cosmetics", page: 0 }, {
       balance: 5000, owned, equip, items: { starter: 0, reroll: 0 }, character: CHARACTER.white,
     });
-    assert.ok(shopLabels.includes("人物皮肤"));
     assert.ok(shopLabels.includes("小白团 · 晴空"));
     assert.ok(shopLabels.includes("无敌时下落减半，二段跳回1次"));
+    assert.ok(!shopLabels.includes("人物皮肤"), "shop skin card omits top-left category label");
+    assert.ok(!shopLabels.includes("+10000 币"), "dev coin button hidden in release mode");
+    assert.equal(shopActionAt({ tab: "cosmetics", page: 0 }, 620, 860, false), undefined);
+
+    // Dev/trial mode exposes +10000 币 test button in shop bottom bar
+    const devLabels: string[] = [];
+    drawShop(canvasMock({ fillText: t => { devLabels.push(String(t)); } }), art, { tab: "cosmetics", page: 0 }, {
+      balance: 100, owned: [], equip: {}, items: { starter: 0, reroll: 0 }, character: CHARACTER.white, dev: true,
+    });
+    assert.ok(devLabels.includes("+10000 币"), "dev coin button visible in dev/trial mode");
+    assert.deepEqual(shopActionAt({ tab: "cosmetics", page: 0 }, 620, 860, true), { type: "devCoins" });
   } finally {
     setSkinPackForTest(null);
   }

@@ -552,7 +552,6 @@ function createSkinPack() {
       var _a;
       const x = box.x + box.w / 2;
       drawSkinAccessory(ctx, `ui_char_${(_a = item.character) != null ? _a : 0}`, x - 27, box.y + 7, 54, 54, item.id);
-      drawText(ctx, SKIN_KIND_LABEL, box.x + 56, box.y + 22, 16, MUTED);
       drawText(ctx, item.name, x, box.y + 74, 22, INK);
       const m = SKIN_META[item.id];
       if (m) drawText(ctx, m.skillDesc, x, box.y + 98, 17, MUTED);

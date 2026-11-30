@@ -19,7 +19,7 @@ export function drawCharacterIntro(ctx: CanvasRenderingContext2D, art: Artwork,
   if (unlocked) {
     art.sprite(ctx, `ui_char_${id}`, 384, 335, 112);
     art.sprite(ctx, `txt_char_name_${id}`, 384, 428, 160);
-    const info = getSkinPack()?.introInfo(id, skin, CHARACTER_POWERS[id].lines);
+    const sp = getSkinPack(), info = sp ? sp.introInfo(id, skin, CHARACTER_POWERS[id].lines) : null;
     const lines = info ? info.lines : CHARACTER_POWERS[id].lines;
     for (const [i, line] of lines.entries()) text(ctx, line, 384, 495 + i * 40, 29);
     text(ctx, info ? info.sub : "吃到无敌光球后生效", 384, 602, 28, "#52608e");
@@ -36,6 +36,6 @@ export function drawCharacterIntro(ctx: CanvasRenderingContext2D, art: Artwork,
       text(ctx, `用星星解锁 · ${CHARACTER_UNLOCK_PRICE}`, 384, button.y + button.h / 2, 25);
     }
   }
-  text(ctx, intro.purchaseNotice ?? "点卡片外关闭", 384, 740, 25, intro.purchaseNotice ? "#993d45" : "#52608e");
+  text(ctx, intro.purchaseNotice || "点卡片外关闭", 384, 740, 25, intro.purchaseNotice ? "#993d45" : "#52608e");
   ctx.restore();
 }

@@ -7,7 +7,7 @@ let loader: WorldSkinLoader | null = null;
 let gen = 0;
 
 export function setWorldSkinLoaderForTest(custom: WorldSkinLoader | null) { loader = custom; }
-export function resetWorldSkinForTest() { gen++; loader?.release(); loader = null; resetSubpackageCache("worlds"); }
+export function resetWorldSkinForTest() { gen++; if (loader) loader.release(); loader = null; resetSubpackageCache("worlds"); }
 
 function ensureLoader(): Promise<WorldSkinLoader | null> {
   if (loader) return Promise.resolve(loader);
@@ -15,7 +15,7 @@ function ensureLoader(): Promise<WorldSkinLoader | null> {
     if (ok && !loader) {
       try {
         const m = typeof require === "function" ? require("./subpkg_worlds/game.js") as { createWorldSkins?: (h: WorldSkinHost) => WorldSkinLoader } : null;
-        if (m?.createWorldSkins) {
+        if (m && m.createWorldSkins) {
           const fs = platform.getFileSystemManager();
           loader = m.createWorldSkins({ createImage: () => platform.createImage(), readFileSync: (p, e) => fs.readFileSync(p, e) });
         }
@@ -38,5 +38,5 @@ export function activateWorldSkin(world: number, art: Artwork, keep = false): Pr
 export function clearWorldSkin(art: Artwork) {
   gen++;
   art.setPlatformSkin(null);
-  loader?.release();
+  if (loader) loader.release();
 }

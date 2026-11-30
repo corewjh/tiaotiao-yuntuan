@@ -68,7 +68,8 @@ export function restoreShopEquip(saved: unknown, owned: readonly string[]): Shop
   const v = saved as Record<string, unknown>, eq: ShopEquip = {}, sk: Partial<Record<CharacterId, string>> = {};
   for (const k of ["trail", "frame"] as const) {
     const id = v[k];
-    if (typeof id === "string" && owned.includes(id) && findCosmetic(id)?.kind === k) eq[k] = id;
+    const entry = typeof id === "string" ? findCosmetic(id) : undefined;
+    if (entry && owned.includes(entry.id) && entry.kind === k) eq[k] = entry.id;
   }
   const rs = v.skins && typeof v.skins === "object" ? v.skins as Record<string, unknown> : null;
   if (rs) for (const c of CHAR_IDS) {
@@ -119,7 +120,7 @@ export function toggleCosmetic(equip: ShopEquip, owned: readonly string[], id: s
   if (!e || !owned.includes(id)) return null;
   const n: ShopEquip = { ...equip };
   if (e.kind === "skin") {
-    const c = e.character ?? active, sk = { ...equip.skins };
+    const c = e.character !== undefined ? e.character : active, sk = { ...equip.skins };
     if (sk[c] === id) delete sk[c]; else sk[c] = id;
     if (Object.keys(sk).length) n.skins = sk; else delete n.skins;
     return n;

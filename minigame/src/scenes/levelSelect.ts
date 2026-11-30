@@ -169,7 +169,8 @@ function drawCharacters(ctx: CanvasRenderingContext2D, art: Artwork, selection: 
       text(ctx, `通过 ${stageLabel(previous)} 解锁`, CENTER, 222, 26);
     }
   } else if (skin) {
-    getSkinPack()?.drawSkinBar(ctx, art, active, skin.equip, skin.owned, SKIN_BAR);
+    const sp = getSkinPack();
+    if (sp) sp.drawSkinBar(ctx, art, active, skin.equip, skin.owned, SKIN_BAR);
   }
 }
 

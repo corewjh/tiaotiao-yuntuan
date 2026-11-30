@@ -9,9 +9,10 @@ import { getSkinPack } from "../render/skinPack.ts";
 type Tab = "cosmetics" | "items";
 interface Box { x: number; y: number; w: number; h: number }
 export interface ShopView { tab: Tab; page: number; notice?: string }
-interface Inventory { balance: number; owned: readonly string[]; equip: ShopEquip; items: ShopItems; character?: CharacterId }
+interface Inventory { balance: number; owned: readonly string[]; equip: ShopEquip; items: ShopItems; character?: CharacterId; dev?: boolean }
 type ShopAction = { type: "close" } | { type: "tab"; tab: Tab } | { type: "page"; page: number }
-  | { type: "cosmetic"; id: string } | { type: "item"; id: ShopItem };
+  | { type: "cosmetic"; id: string } | { type: "item"; id: ShopItem } | { type: "devCoins" };
+export const DEV_SHOP_COINS_BONUS = 10000; // TODO(verify): dev/trial-only star coin grant in shop.
 
 const PAGE_SIZE = 6;
 const PAGES = Math.ceil(COSMETICS.length / PAGE_SIZE);
@@ -23,6 +24,7 @@ const TABS = [
 const ITEM_IDS = ["starter", "reroll"] as const;
 const PREVIOUS = { x: 228, y: 838, w: 84, h: 55 };
 const NEXT = { ...PREVIOUS, x: 456 };
+const DEV_COINS = { x: 554, y: 838, w: 136, h: 55 };
 const MUTED = "#495678";
 
 function inside(box: Box, x: number, y: number) {
@@ -41,8 +43,9 @@ function cosmeticPage(view: ShopView) {
   return COSMETICS.slice(view.page * PAGE_SIZE, (view.page + 1) * PAGE_SIZE);
 }
 
-export function shopActionAt(view: ShopView, x: number, y: number): ShopAction | undefined {
+export function shopActionAt(view: ShopView, x: number, y: number, dev = false): ShopAction | undefined {
   if (inside(BACK, x, y)) return { type: "close" };
+  if (dev && inside(DEV_COINS, x, y)) return { type: "devCoins" };
   const tab = TABS.find(entry => inside(entry, x, y));
   if (tab) return { type: "tab", tab: tab.id };
   if (view.tab === "items") {
@@ -62,7 +65,7 @@ function button(ctx: CanvasRenderingContext2D, art: Artwork, box: Box, label: st
 
 function preview(ctx: CanvasRenderingContext2D, art: Artwork, item: typeof COSMETICS[number], x: number, y: number) {
   switch (item.kind) {
-    case "skin": art.sprite(ctx, `ui_char_${item.character ?? 0}`, x, y, 54, undefined, item.tint); break;
+    case "skin": art.sprite(ctx, `ui_char_${item.character || 0}`, x, y, 54, undefined, item.tint); break;
     case "trail": drawJumpTrail(ctx, item, x - 26, y - 21, -24, -14, 5); break;
     case "frame": drawPortraitFrame(ctx, art, item, 0, x, y, 56); break;
   }
@@ -82,12 +85,13 @@ export function drawShop(ctx: CanvasRenderingContext2D, art: Artwork, view: Shop
   ctx.restore();
   for (const tab of TABS) button(ctx, art, tab, tab.label, view.tab === tab.id, 29);
   if (view.tab === "cosmetics") {
-    const activeChar = inventory.character ?? 0, sp = getSkinPack();
+    const activeChar = inventory.character || 0, sp = getSkinPack();
     cosmeticPage(view).forEach((item, index) => {
       const box = productBox(index), x = box.x + box.w / 2;
       const owned = inventory.owned.includes(item.id);
+      const slot = item.kind === "skin" ? (item.character === undefined ? activeChar : item.character) : 0;
       const equipped = item.kind === "skin"
-        ? !!inventory.equip.skins && inventory.equip.skins[item.character ?? activeChar] === item.id
+        ? !!inventory.equip.skins && inventory.equip.skins[slot] === item.id
         : inventory.equip[item.kind] === item.id;
       art.panel(ctx, box.x, box.y, box.w, box.h);
       if (item.kind === "skin" && sp) {
@@ -117,5 +121,6 @@ export function drawShop(ctx: CanvasRenderingContext2D, art: Artwork, view: Shop
     });
     text(ctx, "两种道具各限每局使用一次", 384, 483, 26, MUTED);
   }
+  if (inventory.dev) button(ctx, art, DEV_COINS, "+10000 币", false, 20);
   if (view.notice) text(ctx, view.notice, 384, 904, 23, "#993d45");
 }
