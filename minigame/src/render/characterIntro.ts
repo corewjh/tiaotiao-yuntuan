@@ -1,11 +1,14 @@
 import { CHARACTER_UNLOCK_PRICE } from "../core/shop.ts";
+import type { SkinCosmetic } from "../core/shop.ts";
 import { CHARACTER_BUY_BOX, CHARACTER_INTRO_BOX, CHARACTER_POWERS } from "../scenes/characterIntro.ts";
 import type { CharacterIntro } from "../scenes/characterIntro.ts";
 import type { Artwork } from "./artwork.ts";
 import { text } from "./renderer.ts";
+import { getSkinPack } from "./skinPack.ts";
 
 export function drawCharacterIntro(ctx: CanvasRenderingContext2D, art: Artwork,
-                                    intro: Readonly<CharacterIntro>, unlocked: boolean, walletBalance?: number) {
+                                    intro: Readonly<CharacterIntro>, unlocked: boolean, walletBalance?: number,
+                                    skin?: SkinCosmetic) {
   const id = intro.open;
   if (id === null) return;
   const box = CHARACTER_INTRO_BOX;
@@ -16,8 +19,10 @@ export function drawCharacterIntro(ctx: CanvasRenderingContext2D, art: Artwork,
   if (unlocked) {
     art.sprite(ctx, `ui_char_${id}`, 384, 335, 112);
     art.sprite(ctx, `txt_char_name_${id}`, 384, 428, 160);
-    for (const [i, line] of CHARACTER_POWERS[id].lines.entries()) text(ctx, line, 384, 495 + i * 40, 29);
-    text(ctx, "吃到无敌光球后生效", 384, 602, 30, "#52608e");
+    const info = getSkinPack()?.introInfo(id, skin, CHARACTER_POWERS[id].lines);
+    const lines = info ? info.lines : CHARACTER_POWERS[id].lines;
+    for (const [i, line] of lines.entries()) text(ctx, line, 384, 495 + i * 40, 29);
+    text(ctx, info ? info.sub : "吃到无敌光球后生效", 384, 602, 28, "#52608e");
   } else {
     art.sprite(ctx, "ui_char_locked", 384, 335, 112);
     text(ctx, "？？？", 384, 428, 40);

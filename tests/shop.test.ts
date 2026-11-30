@@ -11,7 +11,7 @@ const wallet = { balance: trailPrice + SHOP_ITEMS.starter.price + SHOP_ITEMS.rer
   day: "2026-11-21", bankedToday: 100, adBonusToday: 0 };
 
 test("shop prices, inventory and crown exclusivity match the catalog", () => {
-  const expectedPrice = { palette: 1500, trail: 1000, frame: 800 };
+  const expectedPrice = { skin: 1500, trail: 1000, frame: 800 };
   const purchasable = COSMETICS.filter(entry => entry.crowns === undefined);
   assert.equal(purchasable.length, 9);
   for (const entry of purchasable) assert.equal(cosmeticPrice(entry), expectedPrice[entry.kind]);

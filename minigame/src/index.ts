@@ -10,7 +10,7 @@ import { buySide, bySideChapter, canEnterSide, isDevOnlySideStage, isSideLevel, 
 import type { SideChapter } from "./core/sideChapters.ts";
 import type { UpgradePerkId } from "./core/perks.ts";
 import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
-import { buyCharacter, buyCosmetic, buyShopItem, cosmeticPrice, equippedAppearance, findCosmetic,
+import { buyCharacter, buyCosmetic, buyShopItem, cosmeticPrice, equippedAppearance, equippedSkinFor, findCosmetic,
   migrateRemovedClouds, SHOP_ITEMS, spendShopItem, toggleCosmetic } from "./core/shop.ts";
 import type { ShopItem } from "./core/shop.ts";
 import { bankStars, localWalletDay, walletOnDay } from "./core/starWallet.ts";
@@ -36,6 +36,7 @@ import { showsDevTools } from "./platform/devTools.ts";
 import type { KeyEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { getBossFx, loadMainBossFx, setBossFx } from "./render/bossFx.ts";
+import { getSkinPack, preloadSkinPack } from "./render/skinPack.ts";
 import { activateWorldSkin, clearWorldSkin } from "./render/worldSkin.ts";
 import { drawJoystick, drawSky, drawWorld, HUD_RIGHT, text } from "./render/renderer.ts";
 import { drawEndlessEntry, drawStartingPerks, endlessEntryActionAt, startingPerkActionAt } from "./scenes/endlessEntry.ts";
@@ -733,7 +734,10 @@ function choose(action: Action) {
 function chooseStage(action: SelectAction) {
   selection.lockedCharacterHint = null;
   selection.lockedLevelHint = null;
-  if (typeof action === "object") {
+  if (typeof action === "object" && "skin" in action) {
+    const next = getSkinPack()?.cycle(shopEquip, shopOwned, selection.devCharacter ?? characters.character, action.skin);
+    if (next && saveShopEquip(next)) { shopEquip = next; art.appearance = equippedAppearance(shopEquip); }
+  } else if (typeof action === "object") {
     const id = action.character;
     const active = selection.devCharacter ?? characters.character;
     const available = selection.unlockAll || characters.unlockedCharacters[id];
@@ -851,7 +855,7 @@ function touchShop(view: ShopView, x: number, y: number) {
     }
     case "cosmetic": {
       if (shopOwned.includes(action.id)) {
-        const next = toggleCosmetic(shopEquip, shopOwned, action.id);
+        const next = toggleCosmetic(shopEquip, shopOwned, action.id, selection.devCharacter ?? characters.character);
         if (next && saveShopEquip(next)) { shopEquip = next; art.appearance = equippedAppearance(shopEquip); }
         else view.notice = "装备保存失败，请重试";
       } else {
@@ -1171,7 +1175,7 @@ function render(alpha: number) {
   else if (active === "select") {
     drawLevelSelect(context, art, selection, progress, characters, devBuild, {
       entrance: selectEntrance(entranceTime()), slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : undefined,
-      endlessOpen: endlessOpen() });
+      endlessOpen: endlessOpen(), skin: { equip: shopEquip, owned: shopOwned } });
     const open = characterIntro.open;
     if (sideMenu) {
       drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu, devBuild);
@@ -1181,9 +1185,10 @@ function render(alpha: number) {
     } else if (shopView) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-      drawShop(context, art, shopView, { balance: starWallet.balance, owned: shopOwned, equip: shopEquip, items: shopItems });
+      drawShop(context, art, shopView, { balance: starWallet.balance, owned: shopOwned, equip: shopEquip, items: shopItems,
+        character: selection.devCharacter ?? characters.character });
     } else if (open !== null) drawCharacterIntro(context, art, characterIntro,
-      selection.unlockAll || characters.unlockedCharacters[open], starWallet.balance);
+      selection.unlockAll || characters.unlockedCharacters[open], starWallet.balance, equippedSkinFor(shopEquip, open));
   }
   else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
   else if (active === "perkChoice" && world?.endless?.perks) drawPerkChoice(context, art, world.endless.perks);
@@ -1348,6 +1353,7 @@ function loadMainAssets() {
     scene = "title";
     void preloadStoryPackage();
     void preloadSfxPackage();
+    void preloadSkinPack();
     void ensureTutorialModule().then(m => { tut = m; });
     if (visible) audio.startMusic();
   }).catch((error: unknown) => {

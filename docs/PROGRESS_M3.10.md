@@ -75,6 +75,26 @@
 | `subpkg_worlds`（新） | — | 197,363 B | 8 世界踏板图集 + `game.js`（≤ 400 KB） |
 | 单元测试 | 644 pass | 658 pass | +14 项新测试，0 失败 |
 
+---
+
+# M3.11 进度：人物配色改为人物皮肤（块 83–86）
+
+基线（M3.10 完成后 / M3.11 开始前）：
+- `minigame/game.js`：`670,651 B`（硬约束：M3.11 增量 ≤ `5,120 B`）
+- 主包总计：`2,680,509 B`
+- 既有测试：658 项全通过
+
+## 块 83：数据、商店、分角色装备与选角皮肤切换
+- **状态**：已完成
+- **包体**：`minigame/game.js` `673,823 B`（本块 **+3,172 B** ≤ 5 KB），主包 `2,683,728 B`，新分包 `subpkg_skins` `11,667 B`
+- **改动**：
+  - `minigame/src/core/shop.ts`、`minigame/src/core/crownMilestones.ts`：`palette` 类改为 `skin` 类（展示名「人物皮肤」），4 款售价仍为 1500（小白团·晴空、粉粉团·葡萄、懒懒团·薄荷、蛋蛋团·桃子），72 顶王冠奖励由「王冠配色」改为「王冠皮肤」（全角色可用、保留原特技）。沿用既有 `palette-*` / `crown-palette` 商品 ID，无需迁移 `shopOwned`。
+  - `shopEquip` 改为按角色独立存皮肤 `{ skins?: { [charId]: skinId }, trail?, frame? }`（不新增存档键），`restoreShopEquip` 自动将旧单一 `palette` 装备迁移到对应角色（`crown-palette` 迁至全四角色），`loadShopEquip` 自动写回迁移结果。
+  - 新建分包 `subpkg_skins`（`minigame/src/skins/meta.ts`、`minigame/src/skins/index.ts` → `minigame/subpkg_skins/game.js`），承接全部皮肤元数据（≤16 字技能说明、短名、配饰 ID）、选角页皮肤条绘制与切换循环、商店卡片文案及角色说明卡文案；主包仅保留极小加载钩子 `minigame/src/render/skinPack.ts`。
+  - `minigame/src/scenes/levelSelect.ts`：在角色卡下方空隙（`y=198..246`）加入皮肤切换条（显示皮肤名与 ≤16 字技能说明，左右点击切换当前角色皮肤）。
+  - 授权改写旧测试：`tests/bossFx.test.ts`（基线按方案 1 更新为 `670,651 B` 并注明原 M3.8 基线）、`tests/shop.test.ts`（`palette`→`skin`）、`tests/shopApp.test.ts`（`shopEquip` 断言 `{ skins: { 0: "palette-white" } }`）；新增 `tests/skinShop.test.ts`（3 项测试，含 `670,651 B` 基线 ≤ 5,120 B 预算校验）。
+
+
 
 
 

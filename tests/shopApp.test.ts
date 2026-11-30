@@ -74,7 +74,7 @@ test("the app purchases and equips cosmetics, persists character and item purcha
     assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: wallet.balance - palettePrice });
     assert.deepEqual(storage.get("shopOwned"), ["palette-white"]);
     click(225, 410);
-    assert.deepEqual(storage.get("shopEquip"), { palette: "palette-white" });
+    assert.deepEqual(storage.get("shopEquip"), { skins: { 0: "palette-white" } });
     frame();
     assert.ok(labels.includes("装备中 · 卸下"));
     click(530, 225);

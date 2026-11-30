@@ -414,12 +414,12 @@ export class Artwork {
   }
 
   private spriteTint(key: string) {
-    const palette = this.appearance.palette;
-    if (!palette || key === "player_inv") return undefined;
+    const skins = this.appearance.skins;
+    if (!skins || key === "player_inv") return undefined;
     const character = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
     if (character === null) return undefined;
-    const id = character === 0 ? character : Number(character[1] ?? character[2]);
-    return palette.character === undefined || palette.character === id ? palette.tint : undefined;
+    const id = (character === 0 ? character : Number(character[1] ?? character[2])) as 0 | 1 | 2 | 3;
+    return skins[id]?.tint;
   }
 
   sprite(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, width?: number, height?: number,

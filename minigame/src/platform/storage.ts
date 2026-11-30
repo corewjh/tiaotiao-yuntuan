@@ -58,7 +58,7 @@ export function loadShopEquip(owned: readonly string[]) {
   try {
     const raw = platform.getStorageSync(SHOP_EQUIP_KEY);
     const equip = restoreShopEquip(raw, owned);
-    if (raw && typeof raw === "object" && "cloud" in raw) saveShopEquip(equip);
+    if (raw && typeof raw === "object" && ("cloud" in raw || "palette" in raw)) saveShopEquip(equip);
     return equip;
   } catch (error) {
     console.warn("读取商店装备存档失败", error);

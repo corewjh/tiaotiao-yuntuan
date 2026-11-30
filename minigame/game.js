@@ -388,7 +388,7 @@
     { crowns: 10, id: "crown-frame", label: "\u738B\u51A0\u5934\u50CF\u6846" },
     { crowns: 30, id: "crown-trail", label: "\u738B\u51A0\u62D6\u5C3E" },
     { crowns: 50, id: "crown-trail-comet", label: "\u738B\u51A0\u5F57\u661F\u62D6\u5C3E" },
-    { crowns: 72, id: "crown-palette", label: "\u738B\u51A0\u914D\u8272" }
+    { crowns: 72, id: "crown-palette", label: "\u738B\u51A0\u76AE\u80A4" }
   ];
   function grantCrownMilestones(progress2, owned) {
     const total = Object.values(progress2).reduce((sum, entry) => sum + entry.bestCrowns, 0);
@@ -759,17 +759,18 @@
   }
 
   // minigame/src/core/shop.ts
-  var PRICES = { palette: 1500, trail: 1e3, frame: 800, starter: 300, reroll: 100, character: 2500 };
+  var PRICES = { skin: 1500, trail: 1e3, frame: 800, starter: 300, reroll: 100, character: 2500 };
   var REMOVED_CLOUD_REFUND = 2200;
   var REMOVED_PAID_CLOUDS = ["cloud-candy", "cloud-sunset"];
   var REMOVED_MILESTONE_CLOUD = "crown-cloud";
   var CHARACTER_UNLOCK_PRICE = PRICES.character;
-  var [crownFrame, crownTrail, crownComet, crownPalette] = CROWN_MILESTONES;
+  var CHAR_IDS = [0, 1, 2, 3];
+  var [crownFrame, crownTrail, crownComet, crownSkin] = CROWN_MILESTONES;
   var COSMETICS = [
-    { id: "palette-white", kind: "palette", character: CHARACTER.white, name: "\u5C0F\u767D\u56E2 \xB7 \u6674\u7A7A\u84DD", tint: [148, 222, 255] },
-    { id: "palette-pink", kind: "palette", character: CHARACTER.pink, name: "\u7C89\u7C89\u56E2 \xB7 \u8461\u8404\u7D2B", tint: [180, 159, 250] },
-    { id: "palette-lazy", kind: "palette", character: CHARACTER.lazy, name: "\u61D2\u61D2\u56E2 \xB7 \u8584\u8377\u7EFF", tint: [136, 233, 187] },
-    { id: "palette-egg", kind: "palette", character: CHARACTER.egg, name: "\u86CB\u86CB\u56E2 \xB7 \u6843\u5B50\u7C89", tint: [255, 165, 183] },
+    { id: "palette-white", kind: "skin", character: CHARACTER.white, name: "\u5C0F\u767D\u56E2 \xB7 \u6674\u7A7A", tint: [148, 222, 255] },
+    { id: "palette-pink", kind: "skin", character: CHARACTER.pink, name: "\u7C89\u7C89\u56E2 \xB7 \u8461\u8404", tint: [180, 159, 250] },
+    { id: "palette-lazy", kind: "skin", character: CHARACTER.lazy, name: "\u61D2\u61D2\u56E2 \xB7 \u8584\u8377", tint: [136, 233, 187] },
+    { id: "palette-egg", kind: "skin", character: CHARACTER.egg, name: "\u86CB\u86CB\u56E2 \xB7 \u6843\u5B50", tint: [255, 165, 183] },
     { id: "trail-rainbow", kind: "trail", name: "\u5F69\u8679\u62D6\u5C3E", shape: "dots", colors: ["#ff9eb0", "#ffde8c", "#9deacb", "#92c8ff", "#c9b5ff"] },
     { id: "trail-stars", kind: "trail", name: "\u661F\u5C51\u62D6\u5C3E", shape: "stars", colors: ["#fff8ca", "#ffe493", "#e1d6ff"] },
     { id: "trail-rain", kind: "trail", name: "\u96E8\u6EF4\u62D6\u5C3E", shape: "rain", colors: ["#a3e8f9", "#a5c6ff", "#effaff"] },
@@ -777,21 +778,40 @@
     { id: "frame-peach", kind: "frame", name: "\u871C\u6843\u5934\u50CF\u6846", border: "#ffacb6", accent: "#fff3cb" },
     { id: crownFrame.id, kind: "frame", name: crownFrame.label, crowns: crownFrame.crowns, border: "#ffcd65", accent: "#fff9d4" },
     { id: crownTrail.id, kind: "trail", name: crownTrail.label, crowns: crownTrail.crowns, shape: "stars", colors: ["#ffd06b", "#fff9c4", "#f7a769"] },
-    // M3.10 Block 82 [本作] TODO(verify): gold-purple comet trail replacing 50-crown cloud skin.
     { id: crownComet.id, kind: "trail", name: crownComet.label, crowns: crownComet.crowns, shape: "stars", colors: ["#ffd06b", "#c9b5ff", "#fff9c4"] },
-    { id: crownPalette.id, kind: "palette", name: crownPalette.label, crowns: crownPalette.crowns, tint: [255, 213, 117] }
+    { id: crownSkin.id, kind: "skin", name: crownSkin.label, crowns: crownSkin.crowns, tint: [255, 213, 117] }
   ];
   var SHOP_ITEMS = {
     starter: { name: "\u5F00\u5C40\u5361", price: PRICES.starter, detail: "\u5F00\u5C40\u9009\u4E00\u5F20\u5361\uFF0C\u83B7\u5F97 1 \u6B21\u6216 1 \u5C42" },
     reroll: { name: "\u91CD\u9009\u5238", price: PRICES.reroll, detail: "\u4E09\u9009\u4E00\u65F6\u6362\u4E00\u6279\u5361" }
   };
   var STARTING_PERKS = Object.keys(PERKS.cards).filter((id) => PERKS.cards[id].category !== "fallback");
-  var findCosmetic = (id) => COSMETICS.find((entry) => entry.id === id);
+  var findCosmetic = (id) => COSMETICS.find((e) => e.id === id);
   var cosmeticPrice = (entry) => entry.crowns === void 0 ? PRICES[entry.kind] : null;
+  var asSkin = (id) => {
+    const e = typeof id === "string" ? findCosmetic(id) : void 0;
+    return e && e.kind === "skin" ? e : void 0;
+  };
+  var fits = (e, id) => e.character === void 0 || e.character === id;
   function restoreShopEquip(saved, owned) {
+    var _a6;
     if (!saved || typeof saved !== "object") return {};
-    const values = saved;
-    return Object.fromEntries(COSMETICS.filter((entry) => values[entry.kind] === entry.id && owned.includes(entry.id)).map((entry) => [entry.kind, entry.id]));
+    const v = saved, eq = {}, sk = {};
+    for (const k of ["trail", "frame"]) {
+      const id = v[k];
+      if (typeof id === "string" && owned.includes(id) && ((_a6 = findCosmetic(id)) == null ? void 0 : _a6.kind) === k) eq[k] = id;
+    }
+    const rs = v.skins && typeof v.skins === "object" ? v.skins : null;
+    if (rs) for (const c of CHAR_IDS) {
+      const e = asSkin(rs[c]);
+      if (e && owned.includes(e.id) && fits(e, c)) sk[c] = e.id;
+    }
+    const leg = typeof v.palette === "string" && owned.includes(v.palette) ? asSkin(v.palette) : void 0;
+    if (leg) {
+      for (const c of leg.character !== void 0 ? [leg.character] : CHAR_IDS) if (!sk[c]) sk[c] = leg.id;
+    }
+    if (Object.keys(sk).length) eq.skins = sk;
+    return eq;
   }
   function itemCount(count) {
     return typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : 0;
@@ -800,23 +820,22 @@
     const values = saved && typeof saved === "object" ? saved : {};
     return { starter: itemCount(values.starter), reroll: itemCount(values.reroll) };
   }
+  function equippedSkinFor(equip, c) {
+    const e = equip.skins ? asSkin(equip.skins[c]) : void 0;
+    return e && fits(e, c) ? e : void 0;
+  }
   function equippedAppearance(equip) {
-    const appearance = {};
-    for (const entry of COSMETICS) {
-      if (equip[entry.kind] !== entry.id) continue;
-      switch (entry.kind) {
-        case "palette":
-          appearance.palette = entry;
-          break;
-        case "trail":
-          appearance.trail = entry;
-          break;
-        case "frame":
-          appearance.frame = entry;
-          break;
-      }
+    const a = {}, s = {};
+    for (const e of COSMETICS) {
+      if (e.kind === "trail" && equip.trail === e.id) a.trail = e;
+      else if (e.kind === "frame" && equip.frame === e.id) a.frame = e;
     }
-    return appearance;
+    for (const c of CHAR_IDS) {
+      const e = equippedSkinFor(equip, c);
+      if (e) s[c] = e;
+    }
+    if (Object.keys(s).length) a.skins = s;
+    return a;
   }
   function migrateRemovedClouds(owned, wallet) {
     const paid = /* @__PURE__ */ new Set();
@@ -829,13 +848,22 @@
       wallet: refund > 0 ? { ...wallet, balance: wallet.balance + refund } : wallet
     };
   }
-  function toggleCosmetic(equip, owned, id) {
-    const entry = findCosmetic(id);
-    if (!entry || !owned.includes(id)) return null;
-    const next = { ...equip };
-    if (next[entry.kind] === id) delete next[entry.kind];
-    else next[entry.kind] = id;
-    return next;
+  function toggleCosmetic(equip, owned, id, active = 0) {
+    var _a6;
+    const e = findCosmetic(id);
+    if (!e || !owned.includes(id)) return null;
+    const n = { ...equip };
+    if (e.kind === "skin") {
+      const c = (_a6 = e.character) != null ? _a6 : active, sk = { ...equip.skins };
+      if (sk[c] === id) delete sk[c];
+      else sk[c] = id;
+      if (Object.keys(sk).length) n.skins = sk;
+      else delete n.skins;
+      return n;
+    }
+    if (n[e.kind] === id) delete n[e.kind];
+    else n[e.kind] = id;
+    return n;
   }
   function buyCosmetic(wallet, owned, id) {
     const item = findCosmetic(id);
@@ -3735,7 +3763,7 @@
     try {
       const raw = platform.getStorageSync(SHOP_EQUIP_KEY);
       const equip = restoreShopEquip(raw, owned);
-      if (raw && typeof raw === "object" && "cloud" in raw) saveShopEquip(equip);
+      if (raw && typeof raw === "object" && ("cloud" in raw || "palette" in raw)) saveShopEquip(equip);
       return equip;
     } catch (error) {
       console.warn("\u8BFB\u53D6\u5546\u5E97\u88C5\u5907\u5B58\u6863\u5931\u8D25", error);
@@ -7235,13 +7263,13 @@
       return this.platformSkin !== null;
     }
     spriteTint(key) {
-      var _a6;
-      const palette = this.appearance.palette;
-      if (!palette || key === "player_inv") return void 0;
+      var _a6, _b6;
+      const skins = this.appearance.skins;
+      if (!skins || key === "player_inv") return void 0;
       const character = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
       if (character === null) return void 0;
       const id = character === 0 ? character : Number((_a6 = character[1]) != null ? _a6 : character[2]);
-      return palette.character === void 0 || palette.character === id ? palette.tint : void 0;
+      return (_b6 = skins[id]) == null ? void 0 : _b6.tint;
     }
     sprite(ctx2, key, x, y, width, height, effect = false) {
       var _a6, _b6;
@@ -7338,6 +7366,24 @@
     } catch {
       return null;
     }
+  }
+
+  // minigame/src/render/skinPack.ts
+  var pack = null;
+  function getSkinPack() {
+    return pack;
+  }
+  function preloadSkinPack() {
+    return pack ? Promise.resolve(true) : loadSubpackageOnce("skins").then((ok) => {
+      if (ok && !pack) {
+        try {
+          const m = typeof __require === "function" ? __require("./subpkg_skins/game.js") : null;
+          if (m && m.createSkinPack) pack = m.createSkinPack();
+        } catch {
+        }
+      }
+      return !!pack;
+    });
   }
 
   // minigame/src/render/worldSkin.ts
@@ -8636,6 +8682,7 @@
   }));
   var CENTER3 = DESIGN_WIDTH / 2;
   var ENDLESS_BUTTON = { x: 62, y: 16, w: 158, h: 60 };
+  var SKIN_BAR = { x: 62, y: 198, w: 644, h: 48 };
   var THUMBNAIL = { x: 144, y: 252, w: 480, h: 146 };
   var PREVIOUS = { x: 44, y: 281, w: 88, h: 88 };
   var NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
@@ -8664,6 +8711,7 @@
     if (endlessUnlocked && inside2(ENDLESS_BUTTON, x, y)) return "endless";
     const character = CHARACTER_IDS.find((id) => inside2(characterBox(id), x, y));
     if (character !== void 0) return { character };
+    if (!selection2.lockedLevelHint && inside2(SKIN_BAR, x, y)) return { skin: x < CENTER3 ? -1 : 1 };
     if (selection2.page > 0 && inside2(PREVIOUS, x, y)) return "previous";
     if (selection2.page < WORLDS.length - 1 && inside2(NEXT, x, y)) return "next";
     if (inside2(BACK, x, y)) return "title";
@@ -8735,8 +8783,8 @@
     }
     drawButton(ctx2, art2, CLOSE, "\u8FD4\u56DE\u9009\u5173", true);
   }
-  function drawCharacters(ctx2, art2, selection2, characters2, portrait = 1) {
-    var _a6;
+  function drawCharacters(ctx2, art2, selection2, characters2, portrait = 1, skin) {
+    var _a6, _b6;
     const active = (_a6 = selection2.devCharacter) != null ? _a6 : characters2.character;
     for (const id of CHARACTER_IDS) {
       const open = selection2.unlockAll || characters2.unlockedCharacters[id];
@@ -8752,6 +8800,8 @@
         art2.panel(ctx2, CENTER3 - 170, 199, 340, 47, "ui_btn_secondary");
         text(ctx2, `\u901A\u8FC7 ${stageLabel(previous)} \u89E3\u9501`, CENTER3, 222, 26);
       }
+    } else if (skin) {
+      (_b6 = getSkinPack()) == null ? void 0 : _b6.drawSkinBar(ctx2, art2, active, skin.equip, skin.owned, SKIN_BAR);
     }
   }
   function drawLevelSelect(ctx2, art2, selection2, progress2, characters2, devBuild2, motion = {}) {
@@ -8773,7 +8823,7 @@
     };
     shift(0, (_a6 = entrance == null ? void 0 : entrance.titleY) != null ? _a6 : 0, 1, () => art2.sprite(ctx2, "txt_choose", CENTER3, 46));
     if ((_b6 = motion.endlessOpen) != null ? _b6 : canPlayEndless(progress2)) drawButton(ctx2, art2, ENDLESS_BUTTON, "\u65E0\u5C3D", true);
-    drawCharacters(ctx2, art2, selection2, characters2, (_c = entrance == null ? void 0 : entrance.portrait) != null ? _c : 1);
+    drawCharacters(ctx2, art2, selection2, characters2, (_c = entrance == null ? void 0 : entrance.portrait) != null ? _c : 1, motion.skin);
     shift((_d = slide == null ? void 0 : slide.dx) != null ? _d : 0, 0, (_e = slide == null ? void 0 : slide.alpha) != null ? _e : 1, () => drawThumbnail(ctx2, art2, world2, page, isWorldUnlocked(page, progress2, unlockAll)));
     if (page > 0) drawButton(ctx2, art2, PREVIOUS, "\u2039");
     if (page < WORLDS.length - 1) drawButton(ctx2, art2, NEXT, "\u203A");
@@ -10154,8 +10204,8 @@
   }
 
   // minigame/src/render/characterIntro.ts
-  function drawCharacterIntro(ctx2, art2, intro, unlocked, walletBalance) {
-    var _a6;
+  function drawCharacterIntro(ctx2, art2, intro, unlocked, walletBalance, skin) {
+    var _a6, _b6;
     const id = intro.open;
     if (id === null) return;
     const box = CHARACTER_INTRO_BOX;
@@ -10166,8 +10216,10 @@
     if (unlocked) {
       art2.sprite(ctx2, `ui_char_${id}`, 384, 335, 112);
       art2.sprite(ctx2, `txt_char_name_${id}`, 384, 428, 160);
-      for (const [i, line] of CHARACTER_POWERS[id].lines.entries()) text(ctx2, line, 384, 495 + i * 40, 29);
-      text(ctx2, "\u5403\u5230\u65E0\u654C\u5149\u7403\u540E\u751F\u6548", 384, 602, 30, "#52608e");
+      const info = (_a6 = getSkinPack()) == null ? void 0 : _a6.introInfo(id, skin, CHARACTER_POWERS[id].lines);
+      const lines = info ? info.lines : CHARACTER_POWERS[id].lines;
+      for (const [i, line] of lines.entries()) text(ctx2, line, 384, 495 + i * 40, 29);
+      text(ctx2, info ? info.sub : "\u5403\u5230\u65E0\u654C\u5149\u7403\u540E\u751F\u6548", 384, 602, 28, "#52608e");
     } else {
       art2.sprite(ctx2, "ui_char_locked", 384, 335, 112);
       text(ctx2, "\uFF1F\uFF1F\uFF1F", 384, 428, 40);
@@ -10187,7 +10239,7 @@
         text(ctx2, `\u7528\u661F\u661F\u89E3\u9501 \xB7 ${CHARACTER_UNLOCK_PRICE}`, 384, button2.y + button2.h / 2, 25);
       }
     }
-    text(ctx2, (_a6 = intro.purchaseNotice) != null ? _a6 : "\u70B9\u5361\u7247\u5916\u5173\u95ED", 384, 740, 25, intro.purchaseNotice ? "#993d45" : "#52608e");
+    text(ctx2, (_b6 = intro.purchaseNotice) != null ? _b6 : "\u70B9\u5361\u7247\u5916\u5173\u95ED", 384, 740, 25, intro.purchaseNotice ? "#993d45" : "#52608e");
     ctx2.restore();
   }
 
@@ -10437,8 +10489,8 @@
   function preview(ctx2, art2, item, x, y) {
     var _a6;
     switch (item.kind) {
-      case "palette":
-        art2.sprite(ctx2, `ui_char_${(_a6 = item.character) != null ? _a6 : 0}`, x, y, 64, void 0, item.tint);
+      case "skin":
+        art2.sprite(ctx2, `ui_char_${(_a6 = item.character) != null ? _a6 : 0}`, x, y, 54, void 0, item.tint);
         break;
       case "trail":
         drawJumpTrail(ctx2, item, x - 26, y - 21, -24, -14, 5);
@@ -10449,6 +10501,7 @@
     }
   }
   function drawShop(ctx2, art2, view, inventory) {
+    var _a6;
     art2.panel(ctx2, 54, 99, 660, 833);
     button(ctx2, art2, BACK3, "\u8FD4\u56DE");
     text(ctx2, "\u5546\u5E97", 384, 153, 43);
@@ -10462,12 +10515,20 @@
     ctx2.restore();
     for (const tab of TABS) button(ctx2, art2, tab, tab.label, view.tab === tab.id, 29);
     if (view.tab === "cosmetics") {
+      const activeChar = (_a6 = inventory.character) != null ? _a6 : 0, sp = getSkinPack();
       cosmeticPage(view).forEach((item, index) => {
+        var _a7;
         const box = productBox(index), x = box.x + box.w / 2;
-        const owned = inventory.owned.includes(item.id), equipped = inventory.equip[item.kind] === item.id;
+        const owned = inventory.owned.includes(item.id);
+        const equipped = item.kind === "skin" ? !!inventory.equip.skins && inventory.equip.skins[(_a7 = item.character) != null ? _a7 : activeChar] === item.id : inventory.equip[item.kind] === item.id;
         art2.panel(ctx2, box.x, box.y, box.w, box.h);
-        preview(ctx2, art2, item, x, box.y + 45);
-        text(ctx2, item.name, x, box.y + 95, 25);
+        if (item.kind === "skin" && sp) {
+          preview(ctx2, art2, item, x, box.y + 34);
+          sp.drawShopSkin(ctx2, item, box);
+        } else {
+          preview(ctx2, art2, item, x, box.y + 45);
+          text(ctx2, item.name, x, box.y + 95, 25);
+        }
         const price = cosmeticPrice(item), action = productAction(box);
         if (owned) button(ctx2, art2, action, equipped ? "\u88C5\u5907\u4E2D \xB7 \u5378\u4E0B" : "\u5DF2\u62E5\u6709 \xB7 \u88C5\u5907", equipped);
         else if (price === null) text(ctx2, `\u7D2F\u8BA1 ${item.crowns} \u9876\u738B\u51A0\u89E3\u9501`, x, action.y + action.h / 2, 22, MUTED2);
@@ -11287,12 +11348,18 @@
     }
   }
   function chooseStage(action) {
-    var _a6;
+    var _a6, _b6, _c;
     selection.lockedCharacterHint = null;
     selection.lockedLevelHint = null;
-    if (typeof action === "object") {
+    if (typeof action === "object" && "skin" in action) {
+      const next = (_b6 = getSkinPack()) == null ? void 0 : _b6.cycle(shopEquip, shopOwned, (_a6 = selection.devCharacter) != null ? _a6 : characters.character, action.skin);
+      if (next && saveShopEquip(next)) {
+        shopEquip = next;
+        art.appearance = equippedAppearance(shopEquip);
+      }
+    } else if (typeof action === "object") {
       const id = action.character;
-      const active = (_a6 = selection.devCharacter) != null ? _a6 : characters.character;
+      const active = (_c = selection.devCharacter) != null ? _c : characters.character;
       const available = selection.unlockAll || characters.unlockedCharacters[id];
       if (!characterIntroTap(characterIntro, id, active, available)) {
         audio.play("ui_tap");
@@ -11390,6 +11457,7 @@
     audio.play("ui_tap");
   }
   function touchShop(view, x, y) {
+    var _a6;
     const action = shopActionAt(view, x, y);
     if (!action) return;
     view.notice = void 0;
@@ -11416,7 +11484,7 @@
       }
       case "cosmetic": {
         if (shopOwned.includes(action.id)) {
-          const next = toggleCosmetic(shopEquip, shopOwned, action.id);
+          const next = toggleCosmetic(shopEquip, shopOwned, action.id, (_a6 = selection.devCharacter) != null ? _a6 : characters.character);
           if (next && saveShopEquip(next)) {
             shopEquip = next;
             art.appearance = equippedAppearance(shopEquip);
@@ -11673,7 +11741,7 @@
     context.restore();
   }
   function render(alpha) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q;
     const { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, pause } = screen;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const active = activeScene();
@@ -11787,7 +11855,8 @@
       drawLevelSelect(context, art, selection, progress, characters, devBuild, {
         entrance: selectEntrance(entranceTime()),
         slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : void 0,
-        endlessOpen: endlessOpen()
+        endlessOpen: endlessOpen(),
+        skin: { equip: shopEquip, owned: shopOwned }
       });
       const open = characterIntro.open;
       if (sideMenu) {
@@ -11798,17 +11867,24 @@
       } else if (shopView) {
         context.fillStyle = "rgba(23,28,68,0.38)";
         context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-        drawShop(context, art, shopView, { balance: starWallet.balance, owned: shopOwned, equip: shopEquip, items: shopItems });
+        drawShop(context, art, shopView, {
+          balance: starWallet.balance,
+          owned: shopOwned,
+          equip: shopEquip,
+          items: shopItems,
+          character: (_i = selection.devCharacter) != null ? _i : characters.character
+        });
       } else if (open !== null) drawCharacterIntro(
         context,
         art,
         characterIntro,
         selection.unlockAll || characters.unlockedCharacters[open],
-        starWallet.balance
+        starWallet.balance,
+        equippedSkinFor(shopEquip, open)
       );
     } else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
-    else if (active === "perkChoice" && ((_i = world == null ? void 0 : world.endless) == null ? void 0 : _i.perks)) drawPerkChoice(context, art, world.endless.perks);
-    else if (active === "endlessResult" && ((_j = world == null ? void 0 : world.endless) == null ? void 0 : _j.result)) {
+    else if (active === "perkChoice" && ((_j = world == null ? void 0 : world.endless) == null ? void 0 : _j.perks)) drawPerkChoice(context, art, world.endless.perks);
+    else if (active === "endlessResult" && ((_k = world == null ? void 0 : world.endless) == null ? void 0 : _k.result)) {
       const pop = panelPop(entranceTime());
       if (!pop.done) {
         context.save();
@@ -11823,13 +11899,13 @@
         world.endless.result,
         newEndlessRecord,
         void 0,
-        (_k = world.endless.perks) == null ? void 0 : _k.build,
+        (_l = world.endless.perks) == null ? void 0 : _l.build,
         walletCapsule,
         world.character
       );
       if (!pop.done) context.restore();
-    } else if (active === "clear" && ((_l = world == null ? void 0 : world.sideMod) == null ? void 0 : _l.customClear)) {
-      (_n = (_m = world.sideMod).drawClear) == null ? void 0 : _n.call(_m, context, art);
+    } else if (active === "clear" && ((_m = world == null ? void 0 : world.sideMod) == null ? void 0 : _m.customClear)) {
+      (_o = (_n = world.sideMod).drawClear) == null ? void 0 : _o.call(_n, context, art);
     } else {
       drawMenu(
         context,
@@ -11847,7 +11923,7 @@
         world == null ? void 0 : world.character,
         { show: audio.hasCustomBgm && (sideLevel == null ? void 0 : sideLevel.chapter) !== 4, enabled: audio.bgmEnabled }
       );
-      if (active === "clear") (_p = (_o = world == null ? void 0 : world.sideMod) == null ? void 0 : _o.drawClear) == null ? void 0 : _p.call(_o, context, art);
+      if (active === "clear") (_q = (_p = world == null ? void 0 : world.sideMod) == null ? void 0 : _p.drawClear) == null ? void 0 : _q.call(_p, context, art);
     }
     if (endlessEntryOpen) {
       context.fillStyle = "rgba(23,28,68,0.38)";
@@ -11997,6 +12073,7 @@
       scene = "title";
       void preloadStoryPackage();
       void preloadSfxPackage();
+      void preloadSkinPack();
       void ensureTutorialModule().then((m) => {
         tut = m;
       });
