@@ -4123,14 +4123,12 @@
 
   // minigame/src/platform/achievements.ts
   var pack = null;
-  function getAchievementPack() {
-    return pack;
-  }
+  var getAchievementPack = () => pack;
   function preloadAchievementPack() {
     return pack ? Promise.resolve(true) : loadSubpackageOnce("achievements").then((ok) => {
-      if (ok && !pack) {
+      if (ok && !pack && typeof __require === "function") {
         try {
-          const m = typeof __require === "function" ? __require("./subpkg_achievements/game.js") : null;
+          const m = __require("./subpkg_achievements/game.js");
           if (m && m.createAchievementPack) pack = m.createAchievementPack();
         } catch {
         }
@@ -8961,11 +8959,11 @@
     if (motion.achBadge) {
       ctx2.save();
       ctx2.beginPath();
-      ctx2.arc(ACHIEVEMENTS_BUTTON.x + ACHIEVEMENTS_BUTTON.w - 10, ACHIEVEMENTS_BUTTON.y + 10, 10, 0, Math.PI * 2);
+      ctx2.arc(532, 808, 10, 0, 6.29);
       ctx2.fillStyle = "#ff4d5a";
       ctx2.fill();
       ctx2.lineWidth = 2.5;
-      ctx2.strokeStyle = "#ffffff";
+      ctx2.strokeStyle = "#fff";
       ctx2.stroke();
       ctx2.restore();
     }
@@ -10650,14 +10648,14 @@
     art2.panel(ctx2, box.x, box.y, box.w, box.h, active ? "ui_btn_primary" : "ui_btn_secondary");
     text(ctx2, label, box.x + box.w / 2, box.y + box.h / 2, size);
   }
-  function drawCard(ctx2, b) {
+  function roundBox(ctx2, x, y, w, h, r, fill, stroke, lw = 2.5) {
     ctx2.save();
-    ctx2.fillStyle = "#fffdf9";
-    ctx2.strokeStyle = "#bcc7ee";
-    ctx2.lineWidth = 2.5;
+    ctx2.fillStyle = fill;
+    ctx2.strokeStyle = stroke;
+    ctx2.lineWidth = lw;
     ctx2.beginPath();
-    if (ctx2.roundRect) ctx2.roundRect(b.x, b.y, b.w, b.h, 20);
-    else ctx2.rect(b.x, b.y, b.w, b.h);
+    if (ctx2.roundRect) ctx2.roundRect(x, y, w, h, r);
+    else ctx2.rect(x, y, w, h);
     ctx2.fill();
     ctx2.stroke();
     ctx2.restore();
@@ -10696,7 +10694,7 @@
         const owned = inventory.owned.includes(item.id);
         const slot = item.kind === "skin" ? item.character === void 0 ? activeChar : item.character : 0;
         const equipped = item.kind === "skin" ? !!inventory.equip.skins && inventory.equip.skins[slot] === item.id : inventory.equip[item.kind] === item.id;
-        drawCard(ctx2, box);
+        roundBox(ctx2, box.x, box.y, box.w, box.h, 20, "#fffdf9", "#bcc7ee");
         const sz = box.h > 200 ? 92 : 54;
         if (item.kind === "skin" && sp) {
           preview(ctx2, art2, item, x, box.y + Math.round((box.h - 68) * 0.36), sz);
@@ -10716,7 +10714,7 @@
     } else {
       ITEM_IDS.forEach((id, index) => {
         const item = SHOP_ITEMS[id], box = productBox(l, index), x = box.x + box.w / 2;
-        drawCard(ctx2, box);
+        roundBox(ctx2, box.x, box.y, box.w, box.h, 20, "#fffdf9", "#bcc7ee");
         art2.sprite(ctx2, id === "starter" ? "perk_shield" : "perk_fbStars", x - 72, box.y + 48, 65);
         text(ctx2, item.name, x + 28, box.y + 38, 28);
         text(ctx2, `\u6301\u6709 ${inventory.items[id]}`, x + 28, box.y + 72, 21, MUTED2);
@@ -10726,7 +10724,10 @@
       text(ctx2, "\u4E24\u79CD\u9053\u5177\u5404\u9650\u6BCF\u5C40\u4F7F\u7528\u4E00\u6B21", 384, l.ct + l.ch + 40, 26, MUTED2);
     }
     if (inventory.dev) button(ctx2, art2, l.d, "+10000 \u5E01", false, 20);
-    if (view.notice) text(ctx2, view.notice, 384, l.f.y + l.f.h - 14, 22, "#993d45");
+    if (view.notice) {
+      roundBox(ctx2, 214, l.fy - 62, 340, 50, 25, "#fff2f4", "#e06c7c", 3);
+      text(ctx2, view.notice, 384, l.fy - 37, 24, "#b83244");
+    }
   }
 
   // minigame/src/scenes/side.ts
@@ -10925,13 +10926,16 @@
     if (p) p.init(achHost);
     return p;
   };
-  var achViewport = () => ({
-    x: -screen.x / screen.scale,
-    y: -screen.y / screen.scale,
-    width: screen.windowWidth / screen.scale,
-    height: screen.windowHeight / screen.scale,
-    topSafe: screen.capsuleBounds ? screen.capsuleBounds.bottom : void 0
-  });
+  var achViewport = () => {
+    const s = screen;
+    return {
+      x: -s.x / s.scale,
+      y: -s.y / s.scale,
+      width: s.windowWidth / s.scale,
+      height: s.windowHeight / s.scale,
+      topSafe: s.capsuleBounds ? s.capsuleBounds.bottom : void 0
+    };
+  };
   function fitCanvas() {
     var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     const { windowWidth, windowHeight, pixelRatio, safeArea } = (_c = (_b6 = (_a6 = platform).getWindowInfo) == null ? void 0 : _b6.call(_a6)) != null ? _c : platform.getSystemInfoSync();

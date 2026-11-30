@@ -208,11 +208,11 @@ export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, sel
   if (motion.achBadge) {
     ctx.save();
     ctx.beginPath();
-    ctx.arc(ACHIEVEMENTS_BUTTON.x + ACHIEVEMENTS_BUTTON.w - 10, ACHIEVEMENTS_BUTTON.y + 10, 10, 0, Math.PI * 2);
+    ctx.arc(532, 808, 10, 0, 6.29);
     ctx.fillStyle = "#ff4d5a";
     ctx.fill();
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = "#ffffff";
+    ctx.strokeStyle = "#fff";
     ctx.stroke();
     ctx.restore();
   }

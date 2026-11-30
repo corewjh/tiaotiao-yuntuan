@@ -168,11 +168,11 @@ const achHost = {
   addStars: (n: number) => { starWallet = { ...starWallet, balance: starWallet.balance + n }; saveStarWallet(starWallet); },
 };
 const bootAch = () => { const p = getAchievementPack(); if (p) p.init(achHost); return p; };
-const achViewport = () => ({
-  x: -screen.x / screen.scale, y: -screen.y / screen.scale,
-  width: screen.windowWidth / screen.scale, height: screen.windowHeight / screen.scale,
-  topSafe: screen.capsuleBounds ? screen.capsuleBounds.bottom : undefined,
-});
+const achViewport = () => {
+  const s = screen;
+  return { x: -s.x / s.scale, y: -s.y / s.scale, width: s.windowWidth / s.scale, height: s.windowHeight / s.scale,
+    topSafe: s.capsuleBounds ? s.capsuleBounds.bottom : undefined };
+};
 
 function fitCanvas() {
   const { windowWidth, windowHeight, pixelRatio, safeArea } =

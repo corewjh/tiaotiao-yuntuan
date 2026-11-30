@@ -77,14 +77,14 @@ function button(ctx: CanvasRenderingContext2D, art: Artwork, box: Box, label: st
   text(ctx, label, box.x + box.w / 2, box.y + box.h / 2, size);
 }
 
-function drawCard(ctx: CanvasRenderingContext2D, b: Box) {
+function roundBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string, stroke: string, lw = 2.5) {
   ctx.save();
-  ctx.fillStyle = "#fffdf9";
-  ctx.strokeStyle = "#bcc7ee";
-  ctx.lineWidth = 2.5;
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = lw;
   ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(b.x, b.y, b.w, b.h, 20);
-  else ctx.rect(b.x, b.y, b.w, b.h);
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+  else ctx.rect(x, y, w, h);
   ctx.fill();
   ctx.stroke();
   ctx.restore();
@@ -121,7 +121,7 @@ export function drawShop(ctx: CanvasRenderingContext2D, art: Artwork, view: Shop
       const equipped = item.kind === "skin"
         ? !!inventory.equip.skins && inventory.equip.skins[slot] === item.id
         : inventory.equip[item.kind] === item.id;
-      drawCard(ctx, box);
+      roundBox(ctx, box.x, box.y, box.w, box.h, 20, "#fffdf9", "#bcc7ee");
       const sz = box.h > 200 ? 92 : 54;
       if (item.kind === "skin" && sp) {
         preview(ctx, art, item, x, box.y + Math.round((box.h - 68) * 0.36), sz);
@@ -141,7 +141,7 @@ export function drawShop(ctx: CanvasRenderingContext2D, art: Artwork, view: Shop
   } else {
     ITEM_IDS.forEach((id, index) => {
       const item = SHOP_ITEMS[id], box = productBox(l, index), x = box.x + box.w / 2;
-      drawCard(ctx, box);
+      roundBox(ctx, box.x, box.y, box.w, box.h, 20, "#fffdf9", "#bcc7ee");
       art.sprite(ctx, id === "starter" ? "perk_shield" : "perk_fbStars", x - 72, box.y + 48, 65);
       text(ctx, item.name, x + 28, box.y + 38, 28);
       text(ctx, `持有 ${inventory.items[id]}`, x + 28, box.y + 72, 21, MUTED);
@@ -151,5 +151,8 @@ export function drawShop(ctx: CanvasRenderingContext2D, art: Artwork, view: Shop
     text(ctx, "两种道具各限每局使用一次", 384, l.ct + l.ch + 40, 26, MUTED);
   }
   if (inventory.dev) button(ctx, art, l.d, "+10000 币", false, 20);
-  if (view.notice) text(ctx, view.notice, 384, l.f.y + l.f.h - 14, 22, "#993d45");
+  if (view.notice) {
+    roundBox(ctx, 214, l.fy - 62, 340, 50, 25, "#fff2f4", "#e06c7c", 3);
+    text(ctx, view.notice, 384, l.fy - 37, 24, "#b83244");
+  }
 }
