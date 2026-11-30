@@ -7,6 +7,7 @@ import type { SkinPack } from "./meta.ts";
 import { drawSkinAccessory, drawSleepShield } from "./accessories.ts";
 import { ensureSkinAtlas, releaseUnusedSkinAtlases, resolvePortraitFrame, resolveSkinFrame } from "./atlases.ts";
 import { drawSkinFx } from "./fx.ts";
+import { drawArchedTrail, drawShopTrail } from "./trails.ts";
 
 const INK = "#171c44";
 const MUTED = "#495678";
@@ -101,5 +102,7 @@ export function createSkinPack(): SkinPack {
     drawAccessory: drawSkinAccessory,
     drawSleepShield,
     drawSkinFx,
+    drawTrail: drawArchedTrail,
+    drawShopTrail,
   };
 }

@@ -90,12 +90,12 @@ function roundBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: number
   ctx.restore();
 }
 
-function preview(ctx: CanvasRenderingContext2D, art: Artwork, item: typeof COSMETICS[number], x: number, y: number, sz: number) {
-  switch (item.kind) {
-    case "skin": art.sprite(ctx, `ui_char_${item.character || 0}`, x, y, sz, undefined, item.tint); break;
-    case "trail": drawJumpTrail(ctx, item, x - sz * 0.45, y - sz * 0.35, -24, -14, sz > 64 ? 7 : 5); break;
-    case "frame": drawPortraitFrame(ctx, art, item, 0, x, y, sz + 2); break;
-  }
+function preview(ctx: CanvasRenderingContext2D, art: Artwork, item: typeof COSMETICS[number], x: number, y: number, sz: number, ch: CharacterId, sp = getSkinPack()) {
+  if (item.kind === "skin") art.sprite(ctx, `ui_char_${item.character || 0}`, x, y, sz, undefined, item.tint);
+  else if (item.kind === "trail") {
+    if (sp && sp.drawShopTrail) sp.drawShopTrail(ctx, item, x, y, sz > 64 ? 220 : 140, sz > 64 ? 108 : 66);
+    else drawJumpTrail(ctx, item, x - sz * 0.45, y - sz * 0.35, -24, -14, sz > 64 ? 7 : 5);
+  } else drawPortraitFrame(ctx, art, item, ch, x, y, sz + 2);
 }
 
 export function drawShop(ctx: CanvasRenderingContext2D, art: Artwork, view: ShopView, inventory: Inventory, vp?: AchievementViewport) {
@@ -124,9 +124,9 @@ export function drawShop(ctx: CanvasRenderingContext2D, art: Artwork, view: Shop
       roundBox(ctx, box.x, box.y, box.w, box.h, 20, "#fffdf9", "#bcc7ee");
       const sz = box.h > 200 ? 92 : 54;
       if (item.kind === "skin" && sp) {
-        sp.drawShopSkin(ctx, item, box, activeChar, () => preview(ctx, art, item, x, box.y + Math.round((box.h - 68) * 0.36), sz));
+        sp.drawShopSkin(ctx, item, box, activeChar, () => preview(ctx, art, item, x, box.y + Math.round((box.h - 68) * 0.36), sz, activeChar, sp));
       } else {
-        preview(ctx, art, item, x, box.y + Math.round((box.h - 68) * 0.42), sz);
+        preview(ctx, art, item, x, box.y + Math.round((box.h - 68) * 0.42), sz, activeChar, sp);
         text(ctx, item.name, x, box.y + box.h - (box.h > 200 ? 94 : 76), box.h > 200 ? 27 : 25);
       }
       const price = cosmeticPrice(item), action = productAction(box);

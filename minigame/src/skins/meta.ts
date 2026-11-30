@@ -1,6 +1,8 @@
 // M3.11 / M3.14 centralized skin metadata & SkinPack contract (all numeric values TODO(verify)).
 import type { CharacterId, World } from "../core/types.ts";
-import type { ShopEquip, SkinCosmetic } from "../core/shop.ts";
+import type { Appearance, ShopEquip, SkinCosmetic } from "../core/shop.ts";
+
+export type TrailCosmetic = NonNullable<Appearance["trail"]>;
 
 export type SkinSkillId =
   | "pilot" | "mage" | "grape" | "ninja"
@@ -126,4 +128,6 @@ export interface SkinPack {
   drawAccessory?(ctx: CanvasRenderingContext2D, key: string, left: number, top: number, w: number, h: number, skinId: string): void;
   drawSleepShield?(ctx: CanvasRenderingContext2D, x: number, y: number, dir: -1 | 1, tick: number): void;
   drawSkinFx?(ctx: CanvasRenderingContext2D, world: Readonly<World>, x: number, y: number, dir: -1 | 1, camera: number, alpha: number): void;
+  drawTrail?(ctx: CanvasRenderingContext2D, trail: TrailCosmetic, world: Readonly<World>, camera: number, alpha: number, hidePlayer: boolean): void;
+  drawShopTrail?(ctx: CanvasRenderingContext2D, trail: TrailCosmetic, cx: number, cy: number, width: number, height: number): void;
 }

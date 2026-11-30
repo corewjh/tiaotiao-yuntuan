@@ -24,12 +24,13 @@
 - **蛋蛋团 · 机甲小鸡**（`双星轨道球`）：平时加速环冲刺期间带电磁护晕弹开擦肩小怪；无敌召唤 2 颗轨道光球绕身旋转扫飞靠近小怪。
 
 ### 3. 表现与商店接入
-- `Artwork.sprite` 命中 `subpkg_skins` 精绘帧时直接绘制原汁原味手绘贴图，彻底跳过旧 RGB tint 与简笔画配件；`subpkg_skins` 未加载时保持平滑降级。
+- `Artwork.sprite` 命中 `subpkg_skins` 精绘帧时直接绘制原汁原味手绘贴图，彻底跳过旧 RGB tint 与简笔画配件（覆盖局内动作帧、选关/商店头像、登顶与击败 Boss 庆祝及结算欢呼动画 `cheer_0..3_0..3`）；`subpkg_skins` 未加载时保持平滑降级。
 - 8 套皮肤全部配齐局内视觉特效（`minigame/src/skins/fx.ts`，0 字节主包增量）。
+- 5 款跳起拖尾全面重做（`minigame/src/skins/trails.ts`，0 字节主包增量）：升级为真实世界坐标弧线历史轨迹缓冲（重开/传送门自动重置、落地/停顿自然淡出），柔和通透治愈风差异化重绘「彩虹粉彩丝带+微光泡泡」「星屑银河薄雾+旋转星芒」「雨滴清透水波+无黑边高光雨珠」「36 冠暖金香槟星光丝带」「50 冠紫金流光彗星尾」；商店拖尾卡片同步升级为动态弧线流动预览，头像框预览同步展示当前选定角色及所穿皮肤。
 - 商店高卡片直接展示精绘大头像 + 平时/无敌双段技能说明；选关皮肤切换条与角色说明卡同步展示双段技能。
 
 ## 体积与验收记录
-- 主包 `minigame/game.js`：`691,045 B`（较 post-M3.13 基线 `686,099 B` 增量 **`+4,946 B` ≤ `5,120 B`**）
-- 主包文件总计：`2,701,011 B`（`2.58 MiB` ≤ `4 MB`）
-- `subpkg_skins`：`655,094 B`（≤ `2 MB`）
-- `npm run typecheck && npm run build && npm run size && npm test` 全绿通过（`691 / 691`，含 `tests/m314Skins.test.ts` 与 `replay_m33b.json.gz`）。
+- 主包 `minigame/game.js`：`691,018 B`（较 post-M3.13 基线 `686,099 B` 增量 **`+4,919 B` ≤ `5,120 B`**）
+- 主包文件总计：`2,700,984 B`（`2.58 MiB` ≤ `4 MB`）
+- `subpkg_skins`：`664,421 B`（≤ `2 MB`）
+- `npm run typecheck && npm run build && npm run size && npm test` 全绿通过（`692 / 692`，含 `tests/m314Skins.test.ts` 与 `replay_m33b.json.gz`）。

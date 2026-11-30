@@ -8568,7 +8568,7 @@
     for (let y = clouds; y < height; y += tile) art2.sprite(ctx2, `bg_${tone}_clouds`, 0, y, width, tile);
   }
   function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y, options = {}) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s;
     const camera = tween(world2.previousCamera, world2.camera, alpha);
     const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = options.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
     const p = world2.player;
@@ -8625,9 +8625,13 @@
     const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
     const currentY = p.landed ? p.y - landingOffset : p.y;
     const y = (tween(previousY, currentY, alpha) - camera) * SY;
-    const trail = (_q = art2.appearance) == null ? void 0 : _q.trail;
-    if (trail && !hidePlayer && !p.landed && p.state !== "standing" && p.state !== "dead" && p.state !== "hurt") {
-      drawJumpTrail(ctx2, trail, x, y - 18 * direction, (p.x - p.px) * SX, (p.y - p.py) * SY, world2.tick + alpha);
+    const sp = getSkinPack();
+    const trail = art2.appearance && art2.appearance.trail;
+    if (trail) {
+      if (sp && sp.drawTrail) sp.drawTrail(ctx2, trail, world2, camera, alpha, hidePlayer);
+      else if (!hidePlayer && !p.landed && p.state !== "standing" && p.state !== "dead" && p.state !== "hurt") {
+        drawJumpTrail(ctx2, trail, x, y - 18 * direction, (p.x - p.px) * SX, (p.y - p.py) * SY, world2.tick + alpha);
+      }
     }
     if (!hidePlayer && p.landed) art2.sprite(ctx2, "fx_dust", x, y);
     if (!hidePlayer && p.state === "double" && p.age < 3) art2.sprite(ctx2, `fx_star_${p.age}`, x + 26, y + 12 * direction);
@@ -8640,28 +8644,27 @@
       ctx2.restore();
     }
     effects(ctx2, art2, world2, alpha);
-    const bounds = (endlessHud == null ? void 0 : endlessHud.cards) && !hidePlayer ? {
+    const bounds = endlessHud && endlessHud.cards && !hidePlayer ? {
       left: x - PLAYER_SPRITE_BOUNDS.halfWidth,
       right: x + PLAYER_SPRITE_BOUNDS.halfWidth,
       top: y - PLAYER_SPRITE_BOUNDS.height,
       bottom: y
     } : null;
-    drawCloudSea(ctx2, world2, camera, alpha, (_r = options.cloudFlash) != null ? _r : 0, (_s = options.hudBottom) != null ? _s : 76, (_t = endlessHud == null ? void 0 : endlessHud.cards) != null ? _t : null);
-    (_u = mod == null ? void 0 : mod.drawOverlay) == null ? void 0 : _u.call(mod, ctx2, art2, world2);
-    (_v = mod == null ? void 0 : mod.drawFront) == null ? void 0 : _v.call(mod, ctx2, art2, world2, camera, alpha, x, y);
+    drawCloudSea(ctx2, world2, camera, alpha, options.cloudFlash || 0, options.hudBottom || 76, endlessHud ? endlessHud.cards : null);
+    if (mod && mod.drawOverlay) mod.drawOverlay(ctx2, art2, world2);
+    if (mod && mod.drawFront) mod.drawFront(ctx2, art2, world2, camera, alpha, x, y);
     if (shaking) ctx2.restore();
-    if (!((_w = mod == null ? void 0 : mod.drawCustomHud) == null ? void 0 : _w.call(mod, ctx2, art2, world2, camera, hudRightY))) {
+    if (!(mod && mod.drawCustomHud && mod.drawCustomHud(ctx2, art2, world2, camera, hudRightY))) {
       hud(ctx2, art2, world2, camera, hudRightY, endlessHud, bounds);
     }
-    if (!hidePlayer) {
-      const sp = getSkinPack();
-      if (sp && sp.drawSkinFx) sp.drawSkinFx(ctx2, world2, x, y, direction, camera, alpha);
-      else if (p.sleepShield && sp && sp.drawSleepShield) sp.drawSleepShield(ctx2, x, y, direction, world2.tick);
+    if (!hidePlayer && sp) {
+      if (sp.drawSkinFx) sp.drawSkinFx(ctx2, world2, x, y, direction, camera, alpha);
+      else if (p.sleepShield && sp.drawSleepShield) sp.drawSleepShield(ctx2, x, y, direction, world2.tick);
     }
     drawEndlessWarnings(ctx2, world2);
-    (_x = mod == null ? void 0 : mod.drawHud) == null ? void 0 : _x.call(mod, ctx2, art2, world2);
-    if (boss && ((_y = world2.arena) == null ? void 0 : _y.phase) === "fight" && !boss.exited) {
-      drawBossHealth(ctx2, art2, boss, (_z = bossFx == null ? void 0 : bossFx.healthRatio) == null ? void 0 : _z.call(bossFx, world2, boss, alpha));
+    (_q = mod == null ? void 0 : mod.drawHud) == null ? void 0 : _q.call(mod, ctx2, art2, world2);
+    if (boss && ((_r = world2.arena) == null ? void 0 : _r.phase) === "fight" && !boss.exited) {
+      drawBossHealth(ctx2, art2, boss, (_s = bossFx == null ? void 0 : bossFx.healthRatio) == null ? void 0 : _s.call(bossFx, world2, boss, alpha));
     }
     return {
       x,
@@ -10816,18 +10819,12 @@
     ctx2.stroke();
     ctx2.restore();
   }
-  function preview(ctx2, art2, item, x, y, sz) {
-    switch (item.kind) {
-      case "skin":
-        art2.sprite(ctx2, `ui_char_${item.character || 0}`, x, y, sz, void 0, item.tint);
-        break;
-      case "trail":
-        drawJumpTrail(ctx2, item, x - sz * 0.45, y - sz * 0.35, -24, -14, sz > 64 ? 7 : 5);
-        break;
-      case "frame":
-        drawPortraitFrame(ctx2, art2, item, 0, x, y, sz + 2);
-        break;
-    }
+  function preview(ctx2, art2, item, x, y, sz, ch, sp = getSkinPack()) {
+    if (item.kind === "skin") art2.sprite(ctx2, `ui_char_${item.character || 0}`, x, y, sz, void 0, item.tint);
+    else if (item.kind === "trail") {
+      if (sp && sp.drawShopTrail) sp.drawShopTrail(ctx2, item, x, y, sz > 64 ? 220 : 140, sz > 64 ? 108 : 66);
+      else drawJumpTrail(ctx2, item, x - sz * 0.45, y - sz * 0.35, -24, -14, sz > 64 ? 7 : 5);
+    } else drawPortraitFrame(ctx2, art2, item, ch, x, y, sz + 2);
   }
   function drawShop(ctx2, art2, view, inventory, vp) {
     const l = shopLayout(vp);
@@ -10853,9 +10850,9 @@
         roundBox(ctx2, box.x, box.y, box.w, box.h, 20, "#fffdf9", "#bcc7ee");
         const sz = box.h > 200 ? 92 : 54;
         if (item.kind === "skin" && sp) {
-          sp.drawShopSkin(ctx2, item, box, activeChar, () => preview(ctx2, art2, item, x, box.y + Math.round((box.h - 68) * 0.36), sz));
+          sp.drawShopSkin(ctx2, item, box, activeChar, () => preview(ctx2, art2, item, x, box.y + Math.round((box.h - 68) * 0.36), sz, activeChar, sp));
         } else {
-          preview(ctx2, art2, item, x, box.y + Math.round((box.h - 68) * 0.42), sz);
+          preview(ctx2, art2, item, x, box.y + Math.round((box.h - 68) * 0.42), sz, activeChar, sp);
           text(ctx2, item.name, x, box.y + box.h - (box.h > 200 ? 94 : 76), box.h > 200 ? 27 : 25);
         }
         const price = cosmeticPrice(item), action = productAction(box);

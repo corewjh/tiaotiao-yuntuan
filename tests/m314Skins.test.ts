@@ -8,10 +8,11 @@ import { createObject } from "../minigame/src/core/objects.ts";
 import { canDoubleJump, stepPlayer } from "../minigame/src/core/player.ts";
 import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
-import { equippedAppearance } from "../minigame/src/core/shop.ts";
+import { COSMETICS, equippedAppearance } from "../minigame/src/core/shop.ts";
 import { createSkinPack } from "../minigame/src/skins/index.ts";
 import { ensureSkinAtlas, releaseUnusedSkinAtlases, resolveSkinFrame } from "../minigame/src/skins/atlases.ts";
 import { drawSkinFx } from "../minigame/src/skins/fx.ts";
+import { drawArchedTrail, drawShopTrail, resetTrailHistory } from "../minigame/src/skins/trails.ts";
 
 const POSES = [
   "rise_0", "rise_1", "rise_2", "fall_0", "fall_1", "land",
@@ -354,4 +355,88 @@ test("M3.14 dual-tier skills: Egg (蜜桃派对 + 机甲小鸡) + VFX renderer s
   } as unknown as CanvasRenderingContext2D;
   drawSkinFx(ctx, wMecha, 384, 500, 1, wMecha.camera, 0);
   assert.ok(ops.includes("arc") && ops.includes("ellipse"));
+});
+
+test("M3.14 arched trails: all 5 trails render distinct soft arched histories, reset on teleport, and animate in shop", async () => {
+  const trails = COSMETICS.filter((c): c is Extract<typeof c, { kind: "trail" }> => c.kind === "trail");
+  assert.equal(trails.length, 5);
+
+  const makeCtx = () => {
+    const ops: string[] = [];
+    let depth = 0;
+    const ctx = {
+      save() { depth++; ops.push("save"); },
+      restore() { depth--; ops.push("restore"); },
+      translate() {}, rotate() {},
+      beginPath() {}, closePath() {},
+      moveTo() { ops.push("moveTo"); },
+      lineTo() { ops.push("lineTo"); },
+      quadraticCurveTo() { ops.push("quad"); },
+      arc() { ops.push("arc"); },
+      fill() { ops.push("fill"); },
+      stroke() { ops.push("stroke"); },
+      drawImage() { ops.push("drawImage"); },
+      fillStyle: "", strokeStyle: "", lineWidth: 1, lineCap: "butt", lineJoin: "miter", globalAlpha: 1,
+    } as unknown as CanvasRenderingContext2D;
+    return { ctx, ops, depth: () => depth };
+  };
+
+  for (const trail of trails) {
+    resetTrailHistory();
+    const w = createWorld(FLAT_ROWS, () => 0.5, null, CHARACTER.white);
+    w.player.state = "rise";
+    const { ctx, ops, depth } = makeCtx();
+    for (let i = 0; i < 6; i++) {
+      w.tick = i + 1;
+      w.player.px = 50 + i * 2;
+      w.player.x = 52 + i * 2;
+      w.player.py = 180 - i * 4;
+      w.player.y = 176 - i * 4;
+      drawArchedTrail(ctx, trail, w, w.camera, 0.5, false);
+    }
+    assert.equal(depth(), 0, `balanced save/restore for ${trail.id}`);
+    assert.ok(ops.includes("stroke") && ops.includes("fill"), `${trail.id} renders both ribbon and particles`);
+
+    // Teleport reset: large jump clears history so no stray cross-screen line is drawn on the teleport tick.
+    const { ctx: tCtx, ops: tOps, depth: tDepth } = makeCtx();
+    w.tick = 10;
+    w.player.px = 120; w.player.x = 120;
+    w.player.py = 40; w.player.y = 40;
+    drawArchedTrail(tCtx, trail, w, w.camera, 0, false);
+    assert.equal(tDepth(), 0);
+    assert.equal(tOps.includes("stroke"), false, `${trail.id} clears history on sudden teleport`);
+
+    // Shop animated arc preview.
+    const { ctx: sCtx, ops: sOps, depth: sDepth } = makeCtx();
+    drawShopTrail(sCtx, trail, 200, 300, 220, 108);
+    assert.equal(sDepth(), 0);
+    assert.ok(sOps.includes("stroke") && sOps.includes("fill"), `${trail.id} shop arc preview draws cleanly`);
+  }
+
+  // Shop frame preview uses activeChar rather than hardcoded White Cloud (0).
+  const g = globalThis as Record<string, unknown>;
+  const prevWx = g.wx;
+  g.wx = { getStorageSync: () => undefined, setStorageSync() {} };
+  try {
+    const { drawShop } = await import("../minigame/src/scenes/shop.ts");
+    const { setSkinPackForTest } = await import("../minigame/src/render/skinPack.ts");
+    setSkinPackForTest(createSkinPack());
+    const drawnKeys: string[] = [];
+    const art = {
+      panel() {},
+      sprite(_c: unknown, key: string) { drawnKeys.push(key); },
+    } as never;
+    const { ctx } = makeCtx();
+    (ctx as unknown as { fillText(): void }).fillText = () => {};
+    (ctx as unknown as { roundRect(): void }).roundRect = () => {};
+    (ctx as unknown as { rect(): void }).rect = () => {};
+    // Page 1 contains frame-sky & frame-peach (COSMETICS index 11..12)
+    drawShop(ctx, art, { tab: "cosmetics", page: 1 }, {
+      balance: 0, owned: [], equip: {}, items: { starter: 0, reroll: 0 }, character: CHARACTER.egg,
+    });
+    assert.ok(drawnKeys.includes("ui_char_3"), "shop frame preview renders active character (egg = 3)");
+    setSkinPackForTest(null);
+  } finally {
+    if (prevWx === undefined) delete g.wx; else g.wx = prevWx;
+  }
 });
