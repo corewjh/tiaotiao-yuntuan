@@ -1,21 +1,27 @@
-import { loadObservedSubpackage } from "./diagnostics.ts";
+import { loadSubpackageOnce } from "./diagnostics.ts";
 import { STORIES } from "../core/story.ts";
 import type { StoryId } from "../core/story.ts";
 import { saveStorySeen } from "./storage.ts";
 import { platform } from "./wx.ts";
+import type { WorldThumbHook, WorldThumbHost } from "../worldTheme/thumbnails.ts";
 
 export const STORY_LOAD_TIMEOUT_MS = 3000;
-let packageLoad: Promise<boolean> | undefined;
+let worldThumbs: WorldThumbHook | null = null;
+
+export function getWorldThumbs() { return worldThumbs; }
+export function setWorldThumbs(hook: WorldThumbHook | null) { worldThumbs = hook; }
+export function loadWorldThumbs(): WorldThumbHook | null {
+  if (!worldThumbs) {
+    try {
+      const m = typeof require === "function" ? require("./subpkg_story/game.js") as { createWorldThumbs?: (h: WorldThumbHost) => WorldThumbHook } : null;
+      if (m?.createWorldThumbs) worldThumbs = m.createWorldThumbs({ createImage: () => platform.createImage(), createCanvas: () => platform.createCanvas() });
+    } catch {}
+  }
+  return worldThumbs;
+}
 
 export function preloadStoryPackage() {
-  packageLoad ??= new Promise<boolean>(resolve => {
-    if (!platform.loadSubpackage) return resolve(false);
-    loadObservedSubpackage({ name: "story", success: () => resolve(true), fail: () => resolve(false) });
-  }).catch(() => false).then(loaded => {
-    if (!loaded) packageLoad = undefined;
-    return loaded;
-  });
-  return packageLoad;
+  return loadSubpackageOnce("story");
 }
 
 export async function loadStoryImage(id: StoryId): Promise<HTMLImageElement | null> {

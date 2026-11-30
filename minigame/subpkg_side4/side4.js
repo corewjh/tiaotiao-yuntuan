@@ -3945,6 +3945,17 @@ var MusicBoxDebugPanel = class {
 // minigame/src/core/constants.ts
 var VIEW = 128;
 var ORIGINAL_WIDTH = 240;
+var SKIN_SKILLS = {
+  glideFallScale: 0.5,
+  shockwaveRiseSpeed: -10,
+  shockwaveHalfW: 1.5,
+  shockwaveHalfH: 1,
+  sleepShieldBlinkTicks: 50,
+  scatterInterval: 20,
+  scatterSpeed: 6,
+  scatterMaxShots: 12,
+  scatterAngles: [-Math.PI / 4, 0, Math.PI / 4]
+};
 var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
 var JUMP = { rise: -9, spring: -13, boost: -19, double: -5, triple: -7 };
 var TAKEOFF_SPEED_FRAMES = 2;

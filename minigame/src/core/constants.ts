@@ -9,6 +9,18 @@ export const ORIGINAL_HEIGHT = 320;
 
 export const CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 } as const; // q.java:161, 331–346; CHARACTERS §2.
 export const PINK_INVINCIBLE_JUMP = -11; // q.java:158–163; TODO(verify) CHARACTERS §2.
+// [本作] TODO(verify): M3.11 Block 85 skin skill constants (invincible-only).
+export const SKIN_SKILLS = {
+  glideFallScale: 0.5,
+  shockwaveRiseSpeed: -10,
+  shockwaveHalfW: 1.5,
+  shockwaveHalfH: 1,
+  sleepShieldBlinkTicks: 50,
+  scatterInterval: 20,
+  scatterSpeed: 6,
+  scatterMaxShots: 12,
+  scatterAngles: [-Math.PI / 4, 0, Math.PI / 4],
+} as const;
 // a.java:121–136, c.java:63–66,270–275 and q.java:346–361; TODO(verify) reference-screen conversion in CHARACTERS §3.
 export const MAGNET_STEP = 9;
 export const MAGNET_VIEW = { top: 12, bottom: 4 } as const;

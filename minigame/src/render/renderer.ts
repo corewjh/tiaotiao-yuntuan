@@ -20,6 +20,7 @@ import type { SideChapter } from "../core/sideChapters.ts";
 import { drawBoss, drawBossHealth } from "./boss.ts";
 import { getBossFx } from "./bossFx.ts";
 import type { BossFx } from "./bossFx.ts";
+import { getSkinPack } from "./skinPack.ts";
 import { drawJumpTrail } from "./appearance.ts";
 import { clipOutsideCardColumn } from "./levelUp.ts";
 
@@ -524,6 +525,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   if (shaking) ctx.restore();
   if (!mod?.drawCustomHud?.(ctx, art, world, camera, hudRightY)) {
     hud(ctx, art, world, camera, hudRightY, endlessHud, bounds);
+  }
+  if (p.sleepShield && !hidePlayer) {
+    const sp = getSkinPack();
+    if (sp && sp.drawSleepShield) sp.drawSleepShield(ctx, x, y, direction, world.tick);
   }
   drawEndlessWarnings(ctx, world);
   mod?.drawHud?.(ctx, art, world);

@@ -43,6 +43,9 @@ export interface Player {
   previouslyLanded: boolean;
   flip?: GravityFlip;
   bossKnock?: { E: number; direction: -1 | 1; firstFrame: boolean };
+  skin?: string;
+  sleepShield?: boolean;
+  scatterTimer?: number;
 }
 
 export interface StageObject {
@@ -75,8 +78,10 @@ export type WorldSound =
 export type LevelRows = readonly (readonly number[])[];
 export interface ScreenPoint { x: number; y: number; px: number; py: number }
 export interface CurseShot extends ScreenPoint {
-  target: StageObject;
+  target: StageObject | null;
   boss: Boss | null;
+  vx?: number;
+  vy?: number;
 }
 export interface Coin extends ScreenPoint {
   sampleX: number; speed: number; direction: -1 | 1; a: number; b: number; c: number;

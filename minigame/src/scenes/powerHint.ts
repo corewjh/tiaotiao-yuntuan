@@ -8,9 +8,10 @@ export const POWER_HINT = { duration: 3630, entrance: 280, hold: 3000, exit: 350
   fade: 120, peak: 1.06, entranceX: -700, exitX: 900, exitVolume: 0.4,
   glowWidth: 28, warning: 2000 } as const;
 export const POWER_BANNER = { x: 84, y: 112, w: 600, h: 140 } as const;
-export interface PowerEvent { type: "power"; character: CharacterId }
+export interface PowerEvent { type: "power"; character: CharacterId; skin?: string }
 export interface PowerHint {
   character: CharacterId;
+  skin?: string;
   elapsed: number;
   glowElapsed?: number;
   exitSoundPlayed?: boolean;
@@ -19,15 +20,19 @@ export interface PowerHint {
 export type PowerPhase = "enter" | "hold" | "exit" | "done";
 
 export function powerHintEvent(world: Readonly<World>): PowerEvent | null {
-  return world.sounds.includes("inv_get") ? { type: "power", character: world.character } : null;
+  if (!world.sounds.includes("inv_get")) return null;
+  return world.player.skin
+    ? { type: "power", character: world.character, skin: world.player.skin }
+    : { type: "power", character: world.character };
 }
 
 export function refreshPowerHint(hint: PowerHint | null, event: PowerEvent): PowerHint {
   if (!hint || hint.elapsed >= POWER_HINT.duration) {
-    return { character: event.character, elapsed: 0, glowElapsed: 0, exitSoundPlayed: false,
+    return { character: event.character, skin: event.skin, elapsed: 0, glowElapsed: 0, exitSoundPlayed: false,
       quality: hint?.quality ?? { slow: 0, reduced: false } };
   }
   hint.character = event.character;
+  hint.skin = event.skin;
   // Keep a running entrance; a visible banner returns to a fresh hold without re-entering.
   if (hint.elapsed >= POWER_HINT.entrance) hint.elapsed = POWER_HINT.entrance;
   hint.glowElapsed = 0;

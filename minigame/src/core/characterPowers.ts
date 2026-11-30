@@ -1,8 +1,8 @@
 import type { Boss } from "./boss/boss.ts";
 import { knockEnemy } from "./collide.ts";
 import { CHARACTER, CURSE_VIEW, MAGNET_STEP, MAGNET_VIEW, OBJECT, OBJECT_BOX_PIXELS, ORIGINAL_HEIGHT,
-  POWER_VIEW_PADDING, VIEW } from "./constants.ts";
-import { isEnemy, objectBounds } from "./objects.ts";
+  POWER_VIEW_PADDING, SKIN_SKILLS, VIEW } from "./constants.ts";
+import { isEnemy, objectBounds, objectBox } from "./objects.ts";
 import type { Player, StageObject, World } from "./types.ts";
 
 function steer(point: { x: number; y: number }, x: number, y: number, halfStep: boolean) {
@@ -26,7 +26,8 @@ function withinView(object: StageObject, camera: number, range: { top: number; b
 }
 
 export function attractsMedals(player: Readonly<Player>) {
-  return player.character === CHARACTER.lazy && player.invincible > 0 && player.state !== "dead";
+  return player.character === CHARACTER.lazy && player.invincible > 0 && player.state !== "dead"
+    && player.skin !== "palette-lazy";
 }
 
 export function attractMedals(world: World) {
@@ -38,6 +39,31 @@ export function attractMedals(world: World) {
       steer(medal, player.x, player.y, false);
     }
   }
+}
+
+function eachLiveEnemy(world: World, fn: (obj: StageObject, boss: Boss | null) => boolean | void) {
+  for (const obj of world.objects) {
+    if (isEnemy(obj.type) && !obj.consumed && !obj.hit && fn(obj, null)) return true;
+  }
+  const boss = world.arena && world.arena.phase === "fight" ? world.arena.boss : null;
+  if (boss && boss.hp > 0) {
+    for (const minion of boss.minions) {
+      if (minion && isEnemy(minion.type) && !minion.consumed && !minion.hit && fn(minion, boss)) return true;
+    }
+  }
+  return false;
+}
+
+export function triggerShockwave(world: World, surface: number) {
+  const plat = objectBox(OBJECT.platform);
+  const rx = plat.width * SKIN_SKILLS.shockwaveHalfW, ry = plat.height * SKIN_SKILLS.shockwaveHalfH;
+  const cx = world.player.x;
+  eachLiveEnemy(world, (obj, boss) => {
+    const { left, top, width, height } = objectBounds(obj, boss ? boss.minionCollisionScale : 1);
+    if (left <= cx + rx && left + width >= cx - rx && top <= surface + ry && top + height >= surface - ry) {
+      knockEnemy(world, obj);
+    }
+  });
 }
 
 function lockEnemy(world: World, target: StageObject, boss: Boss | null) {
@@ -52,24 +78,51 @@ function lockEnemy(world: World, target: StageObject, boss: Boss | null) {
 
 export function advanceCurseShots(world: World) {
   if (world.character !== CHARACTER.egg) return;
-  const activeBoss = world.arena?.phase === "fight" ? world.arena.boss : null;
-  if (world.player.invincible > 0 && world.player.state !== "dead") {
-    for (const target of world.objects) lockEnemy(world, target, null);
-    if (activeBoss && activeBoss.hp > 0) {
-      for (const minion of activeBoss.minions) {
-        if (minion) lockEnemy(world, minion, activeBoss);
+  const p = world.player;
+  const activeBoss = world.arena && world.arena.phase === "fight" ? world.arena.boss : null;
+  if (p.skin === "palette-egg") {
+    if (p.invincible > 0 && p.state !== "dead") {
+      const t = p.scatterTimer || 0;
+      if (t === 0) {
+        let fired = 0;
+        for (const a of SKIN_SKILLS.scatterAngles) {
+          if (world.curseShots.length >= SKIN_SKILLS.scatterMaxShots) break;
+          world.curseShots.push({
+            x: p.x, y: p.y, px: p.x, py: p.y, target: null, boss: null,
+            vx: Math.sin(a) * SKIN_SKILLS.scatterSpeed, vy: -Math.cos(a) * SKIN_SKILLS.scatterSpeed,
+          });
+          fired++;
+        }
+        if (fired > 0) world.sounds.push("curse_fire");
       }
-    }
+      p.scatterTimer = (t + 1) % SKIN_SKILLS.scatterInterval;
+    } else p.scatterTimer = 0;
+  } else if (p.invincible > 0 && p.state !== "dead") {
+    eachLiveEnemy(world, (target, boss) => { lockEnemy(world, target, boss); });
   }
   // q.java:354–367 advances fired shots even after invincibility. The cast hits the enemy box itself.
   world.curseShots = world.curseShots.filter(shot => {
     const { target, boss } = shot;
+    if (!target) {
+      shot.px = shot.x;
+      shot.py = shot.y;
+      shot.x += shot.vx || 0;
+      shot.y += shot.vy || 0;
+      if (shot.x < 0 || shot.x > VIEW || shot.y < world.camera || shot.y > world.camera + VIEW) return false;
+      return !eachLiveEnemy(world, (obj, b) => {
+        const { left, top, width, height } = objectBounds(obj, b ? b.minionCollisionScale : 1);
+        if (shot.x > left && shot.x < left + width && shot.y > top && shot.y < top + height) {
+          knockEnemy(world, obj);
+          return true;
+        }
+      });
+    }
     if (target.consumed || target.hit || (boss && (boss !== activeBoss || boss.hp === 0 || !boss.minions.includes(target)))) {
       return false;
     }
     shot.px = shot.x;
     shot.py = shot.y;
-    const { left, top, width, height } = objectBounds(target, boss?.minionCollisionScale);
+    const { left, top, width, height } = objectBounds(target, boss ? boss.minionCollisionScale : 1);
     steer(shot, left + width / 2, top + height / 2, true);
     if (shot.x <= left || shot.x >= left + width || shot.y <= top || shot.y >= top + height) return true;
     // Reuse c.java:381–391 knockback. CHARACTERS §3 does not grant chain score for a shot.

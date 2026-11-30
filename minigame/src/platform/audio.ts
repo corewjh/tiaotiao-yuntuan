@@ -1,6 +1,7 @@
 // M3.5 / M3.5b: Fixed BGM removed; cloudSongEnabled is no longer read or written;
 // customBgm stores saved melody + BGM switch state. TODO(verify)
 import type { CharacterId, WorldSound } from "../core/types.ts";
+import { loadSubpackageOnce, resetSubpackageCache } from "./diagnostics.ts";
 import { platform } from "./wx.ts";
 import type { AudioContext } from "./wx.ts";
 
@@ -9,6 +10,13 @@ const SFX_POOL_SIZE = 8;
 const MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"] as const;
 export const CUSTOM_BGM_KEY = "customBgm";
 const SFX_KEY = "sfxEnabled";
+
+let deathSfxReady = false;
+export function isDeathSfxReady() { return deathSfxReady; }
+export function resetDeathSfxState() { deathSfxReady = false; resetSubpackageCache("sfx"); }
+export function preloadSfxPackage() {
+  return deathSfxReady ? Promise.resolve(true) : loadSubpackageOnce("sfx").then(ok => (deathSfxReady = ok));
+}
 
 /**
  * Compact saved note tuple:
@@ -116,13 +124,17 @@ export function createAudio() {
       if (!sfxEnabled) stopEffects();
     },
     stopEffects,
-    play(sound: Sound, character: CharacterId = 0, volume = 1) {
+    play(sound: Sound, character: CharacterId = 0, volume = 1, world = 0) {
       if (!sfxEnabled) return;
       // TODO(verify): Confirm medal pitch order on device. M1 rotates the three recorded variants.
       const file = sound === "inv_get" ? `power_${character}`
         : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length]
         : sound === "score_roll" ? "score_tick" : sound;
-      const src = `audio/sfx_${file}.mp3`;
+      const src = deathSfxReady && sound === "death"
+        ? `subpkg_sfx/sfx_death_${character}.mp3`
+        : deathSfxReady && world >= 1 && world <= 8 && /^(jump|spring|vanish|boost)$/.test(sound)
+          ? `subpkg_sfx/sfx_w${world}_${sound}.mp3`
+          : `audio/sfx_${file}.mp3`;
       const voice = voices.find(v => !v.busy && v.audio.src === src)
         ?? voices.find(v => !v.busy)
         ?? voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);

@@ -9,11 +9,14 @@ import { missingFinalCrowns } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
 import { backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
+import { getWorldThumbs } from "../platform/story.ts";
+import type { ShopEquip } from "../core/shop.ts";
+import { getSkinPack } from "../render/skinPack.ts";
 import type { SelectEntrance } from "./entrance.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 
 export type SelectAction = number | "previous" | "next" | "title" | "unlockAll" | "closeRequirements" | "endless" | "shop" | "side"
-  | { character: CharacterId };
+  | { character: CharacterId } | { skin: -1 | 1 };
 export interface Selection {
   page: number;
   unlockAll: boolean;
@@ -35,6 +38,7 @@ const WORLDS = LEVELS.filter(level => level.stage === 1).map(first => ({
 interface Box { x: number; y: number; w: number; h: number }
 const CENTER = DESIGN_WIDTH / 2;
 const ENDLESS_BUTTON = { x: 62, y: 16, w: 158, h: 60 };
+export const SKIN_BAR = { x: 62, y: 198, w: 644, h: 48 } as const;
 const THUMBNAIL = { x: 144, y: 252, w: 480, h: 146 };
 const PREVIOUS = { x: 44, y: 281, w: 88, h: 88 };
 const NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
@@ -68,6 +72,7 @@ export function selectActionAt(selection: Selection, devBuild: boolean, x: numbe
   if (endlessUnlocked && inside(ENDLESS_BUTTON, x, y)) return "endless";
   const character = CHARACTER_IDS.find(id => inside(characterBox(id), x, y));
   if (character !== undefined) return { character };
+  if (!selection.lockedLevelHint && inside(SKIN_BAR, x, y)) return { skin: x < CENTER ? -1 : 1 };
   if (selection.page > 0 && inside(PREVIOUS, x, y)) return "previous";
   if (selection.page < WORLDS.length - 1 && inside(NEXT, x, y)) return "next";
   if (inside(BACK, x, y)) return "title";
@@ -82,17 +87,24 @@ function drawButton(ctx: CanvasRenderingContext2D, art: Artwork, box: Box, label
   text(ctx, label, box.x + box.w / 2, box.y + box.h / 2, 31);
 }
 
-function drawThumbnail(ctx: CanvasRenderingContext2D, art: Artwork, world: typeof WORLDS[number], page: number) {
+export function isWorldUnlocked(page: number, progress: CampaignProgress, unlockAll: boolean) {
+  const world = WORLDS[page];
+  return !!world && (unlockAll || world.levels.some(level => progress[level.id].unlocked));
+}
+
+function drawThumbnail(ctx: CanvasRenderingContext2D, art: Artwork, world: typeof WORLDS[number], page: number, unlocked: boolean) {
   const { x, y, w, h } = THUMBNAIL;
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
-  const tone = backgroundTone(world.background);
-  const height = w * DESIGN_HEIGHT / DESIGN_WIDTH;
-  const top = y + (h - height) / 4;
-  art.background(ctx, tone, x, top, w, height);
-  art.sprite(ctx, `bg_${tone}_clouds`, x, top, w, height);
+  if (!getWorldThumbs()?.draw(ctx, page + 1, x, y, w, h, unlocked)) {
+    const tone = backgroundTone(world.background);
+    const height = w * DESIGN_HEIGHT / DESIGN_WIDTH;
+    const top = y + (h - height) / 4;
+    art.background(ctx, tone, x, top, w, height);
+    art.sprite(ctx, `bg_${tone}_clouds`, x, top, w, height);
+  }
   ctx.fillStyle = "rgba(23,28,68,0.78)";
   ctx.fillRect(x, y + h - 64, w, 64);
   text(ctx, world.name, CENTER, y + h - 32, 35, "#ffffff");
@@ -139,7 +151,8 @@ function drawRequirements(ctx: CanvasRenderingContext2D, art: Artwork, progress:
 }
 
 function drawCharacters(ctx: CanvasRenderingContext2D, art: Artwork, selection: Selection,
-                        characters: Readonly<CharacterProgress>, portrait = 1) {
+                        characters: Readonly<CharacterProgress>, portrait = 1,
+                        skin?: { equip: ShopEquip; owned: readonly string[] }) {
   const active = selection.devCharacter ?? characters.character;
   for (const id of CHARACTER_IDS) {
     const open = selection.unlockAll || characters.unlockedCharacters[id];
@@ -155,10 +168,16 @@ function drawCharacters(ctx: CanvasRenderingContext2D, art: Artwork, selection: 
       art.panel(ctx, CENTER - 170, 199, 340, 47, "ui_btn_secondary");
       text(ctx, `通过 ${stageLabel(previous)} 解锁`, CENTER, 222, 26);
     }
+  } else if (skin) {
+    const sp = getSkinPack();
+    if (sp) sp.drawSkinBar(ctx, art, active, skin.equip, skin.owned, SKIN_BAR);
   }
 }
 
-export interface SelectMotion { entrance?: SelectEntrance; slide?: { dx: number; alpha: number }; endlessOpen?: boolean }
+export interface SelectMotion {
+  entrance?: SelectEntrance; slide?: { dx: number; alpha: number }; endlessOpen?: boolean;
+  skin?: { equip: ShopEquip; owned: readonly string[] };
+}
 export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, selection: Selection,
                                 progress: CampaignProgress, characters: CharacterProgress, devBuild: boolean,
                                 motion: SelectMotion = {}) {
@@ -173,8 +192,8 @@ export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, sel
   };
   shift(0, entrance?.titleY ?? 0, 1, () => art.sprite(ctx, "txt_choose", CENTER, 46));
   if (motion.endlessOpen ?? canPlayEndless(progress)) drawButton(ctx, art, ENDLESS_BUTTON, "无尽", true);
-  drawCharacters(ctx, art, selection, characters, entrance?.portrait ?? 1);
-  shift(slide?.dx ?? 0, 0, slide?.alpha ?? 1, () => drawThumbnail(ctx, art, world, page));
+  drawCharacters(ctx, art, selection, characters, entrance?.portrait ?? 1, motion.skin);
+  shift(slide?.dx ?? 0, 0, slide?.alpha ?? 1, () => drawThumbnail(ctx, art, world, page, isWorldUnlocked(page, progress, unlockAll)));
   if (page > 0) drawButton(ctx, art, PREVIOUS, "‹");
   if (page < WORLDS.length - 1) drawButton(ctx, art, NEXT, "›");
   for (const [index, level] of world.levels.entries()) {

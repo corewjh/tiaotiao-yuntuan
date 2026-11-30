@@ -4848,5 +4848,20 @@
       "source": "art/source/side3_ring_beast.png",
       "prompt": "Generate a 2x2 sprite sheet matching art/style/icon_1024.png and atlas_boss_flip_beast.png: soft rounded shapes, flat pastel colors with subtle cel shading, thick smooth deep navy (#171c44) outlines, glossy upper-left specular highlights, big expressive glossy dark eyes with pink blush cheeks. Original cute round chubby cloud-spirit creature (Ring Beast / 门环兽), plump pastel periwinkle-teal fluffy round critter with tiny stubby ears/paws and a starry head tuft, wearing 2-3 smooth colorful glowing portal hoops (cyan #3de0d4, pastel pink #ff77c8, sunny gold #ffd447) with thick #171c44 outlines. Clean 2x2 grid on pure solid white (#FFFFFF) background with generous margins: top-left idle (cheerful smile, rings orbiting), top-right attack (puffed cheeks tossing cyan-pink ring), bottom-left hurt (scrunched '> <' eyes, wobbling rings), bottom-right defeat (dizzy spiral eyes, slumped sitting, tilted rings). No text, no labels, no grid lines, no ground shadows."
     }
+  },
+  "m310WorldPlatforms": {
+    "reference": "art/style/icon_1024.png",
+    "processing": "tools/process_world_platforms.ts",
+    "preview": "art/world_platforms_preview.png",
+    "worlds": {
+      "w1": { "theme": "花海·花瓣", "source": "art/source/world_plat_w1.jpg", "atlas": "minigame/subpkg_worlds/atlas_world_1.png" },
+      "w2": { "theme": "夜林·星星", "source": "art/source/world_plat_w2.jpg", "atlas": "minigame/subpkg_worlds/atlas_world_2.png" },
+      "w3": { "theme": "荷塘·荷叶", "source": "art/source/world_plat_w3.jpg", "atlas": "minigame/subpkg_worlds/atlas_world_3.png" },
+      "w4": { "theme": "海滩·贝壳", "source": "art/source/world_plat_w4.jpg", "atlas": "minigame/subpkg_worlds/atlas_world_4.png" },
+      "w5": { "theme": "云端·金边彩云", "source": "art/source/world_plat_w5.jpg", "atlas": "minigame/subpkg_worlds/atlas_world_5.png" },
+      "w6": { "theme": "天空海·泡泡", "source": "art/source/world_plat_w6.jpg", "atlas": "minigame/subpkg_worlds/atlas_world_6.png" },
+      "w7": { "theme": "沙漠·砂岩", "source": "art/source/world_plat_w7.jpg", "atlas": "minigame/subpkg_worlds/atlas_world_7.png" },
+      "w8": { "theme": "雷峰·雷云石", "source": "art/source/world_plat_w8.jpg", "atlas": "minigame/subpkg_worlds/atlas_world_8.png" }
+    }
   }
 }

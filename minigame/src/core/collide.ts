@@ -1,8 +1,9 @@
 import {
   BLINK_TICKS, DEATH_SPEED, ENEMY_HIT_X, ENEMY_HIT_Y, FINISH_LAND_OFFSET, FLIP, HURT_SPEED,
   LAND_BASE, LAND_WINDOW, MARKER, MEDAL_LOSS, OBJECT, PLATFORM_OFFSET, PLATFORM_SINK_FRAMES, PLAYER_DAMAGE_SCALE, RING_BREAK_TICKS,
-  RING_VERTICAL_PADDING, SMALL_SCATTER, SPRING_PRESSED_TICKS, UNDERSIDE_BUFFER, VANISH_TICKS,
+  RING_VERTICAL_PADDING, SKIN_SKILLS, SMALL_SCATTER, SPRING_PRESSED_TICKS, UNDERSIDE_BUFFER, VANISH_TICKS,
 } from "./constants.ts";
+import { triggerShockwave } from "./characterPowers.ts";
 import { scatterMedals } from "./effects.ts";
 import { isEnemy, isPlatform, objectBounds, objectBox } from "./objects.ts";
 import { playerBox, playerDamageBox, startBounce } from "./player.ts";
@@ -27,6 +28,11 @@ export function hurt(world: World, contact?: { y: number; spike?: boolean }) {
   const p = world.player;
   // TODO(verify): [本作] GAME_RULES §7. Blink protects against every damage source.
   if ((world.endless?.perks && p.invincible > 0) || p.blink > 0 || p.state === "dead") return;
+  if (p.sleepShield) {
+    p.sleepShield = false;
+    p.blink = SKIN_SKILLS.sleepShieldBlinkTicks;
+    return;
+  }
   if (world.modifiers.consumeShield()) {
     p.blink = world.modifiers.shieldBlinkTicks;
     return;
@@ -67,7 +73,7 @@ function land(world: World, obj: StageObject) {
     }
     world.checkpoint = obj.param;
     const right = obj.x + objectBox(obj.type).width;
-    const flag = world.objects.find(item => item.type === OBJECT.checkpointFlag && item.y === obj.y + 1
+    const flag = world.objects.find(item => item.type === OBJECT.checkpointFlag && Math.abs(item.y - obj.y) <= 8
       && item.x > obj.x && item.x <= right);
     if (flag?.flagRaisedAt === null) {
       flag.flagRaisedAt = world.tick;
@@ -105,6 +111,7 @@ function land(world: World, obj: StageObject) {
   } else {
     obj.sink = PLATFORM_SINK_FRAMES;
     startBounce(p, "rise");
+    if (p.skin === "palette-pink" && p.invincible > 0) triggerShockwave(world, surface);
     world.sounds.push("jump");
   }
   world.sideMod?.onLand?.(world, obj);
@@ -169,6 +176,7 @@ export function collide(world: World, objects: readonly StageObject[] = world.ob
       if ((rising || autoRising || falling) && inside(half) && head < objY + height && y > objY) {
         obj.consumed = true;
         p.invincible = world.modifiers.invincibleTicks;
+        p.scatterTimer = 0;
         world.sounds.push("inv_get");
       }
     } else if (obj.type === OBJECT.boost) {

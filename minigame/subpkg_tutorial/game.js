@@ -56,6 +56,17 @@ module.exports = __toCommonJS(index_exports);
 // minigame/src/core/constants.ts
 var VIEW = 128;
 var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 };
+var SKIN_SKILLS = {
+  glideFallScale: 0.5,
+  shockwaveRiseSpeed: -10,
+  shockwaveHalfW: 1.5,
+  shockwaveHalfH: 1,
+  sleepShieldBlinkTicks: 50,
+  scatterInterval: 20,
+  scatterSpeed: 6,
+  scatterMaxShots: 12,
+  scatterAngles: [-Math.PI / 4, 0, Math.PI / 4]
+};
 var CURSE_VIEW = { top: VIEW / 10, bottom: 0 };
 var JUMP = { rise: -9, spring: -13, boost: -19, double: -5, triple: -7 };
 var RUN = 4;
@@ -189,7 +200,7 @@ var DEFAULT_RUN_MODIFIERS = Object.freeze({
 
 // minigame/src/core/player.ts
 function canUseInvincibleJump(player) {
-  return player.extraJumps === 1 && player.character === CHARACTER.white && player.invincible > 0;
+  return player.extraJumps === 1 && player.character === CHARACTER.white && player.invincible > 0 && player.skin !== "palette-white";
 }
 function canDoubleJump(player, modifiers = DEFAULT_RUN_MODIFIERS) {
   var _a, _b;
