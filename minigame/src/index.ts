@@ -23,7 +23,7 @@ import { Controller } from "./input/controller.ts";
 import { createAudio, isCustomBgmScene } from "./platform/audio.ts";
 import { ensureSide4Module, getLoadedSide4, loadSideLevels, loadSideModule } from "./platform/side.ts";
 import type { SideLevel } from "./platform/side.ts";
-import { loadStoryImage, playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
+import { getWorldThumbs, loadStoryImage, loadWorldThumbs, playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
 import { loadAutoDoubleJump, loadCharacters, loadControlScheme, loadDifficulty, loadDragSensitivity, loadEndlessBest, loadProgress,
   loadShopEquip, loadShopItems, loadShopOwned, loadStarWallet, loadStorySeen, saveAutoDoubleJump, saveCharacters,
   saveControlScheme, saveDifficulty, saveDragSensitivity, saveEndlessBest, saveProgress, saveShopEquip, saveShopItems,
@@ -281,6 +281,7 @@ async function startLevel(id: number, entry: "enter" | "retry") {
   sideHub = false;
   sideMenu = null;
   world = null;
+  getWorldThumbs()?.release();
   powerHint = null;
   retryLevel = null;
   controls.reset();
@@ -364,6 +365,7 @@ async function startSideLevel(id: number, chapter: SideChapter) {
   controls.reset();
   scene = "loading";
   art.clearTintCaches();
+  getWorldThumbs()?.release();
   art.releaseAllBosses();
   art.releaseAllSides(chapter);
   levelSession = new LevelSession(difficulty);
@@ -505,6 +507,7 @@ function startEndless() {
   world = run;
   setBossFx(null);
   art.clearTintCaches();
+  getWorldThumbs()?.release();
   art.releaseAllBosses();
   art.releaseAllSides();
   void art.loadTone(backgroundTone(LEVELS[(run.endless!.world - 1) * 3].background)).catch(() => {});
@@ -548,6 +551,7 @@ async function openLevelSelect(showFinalRequirements: boolean) {
   // M2.8f G7: before any level this session, open on the world of the stage after the furthest clear.
   selection.page = playedThisSession ? level.world - 1 : resumeWorldPage();
   void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {});
+  void preloadStoryPackage().then(ok => { if (ok && scene === "select") void loadWorldThumbs()?.load(selection.page + 1); });
   selection.showFinalRequirements = showFinalRequirements;
   selection.lockedLevelHint = null;
   selection.lockedCharacterHint = null;
@@ -683,6 +687,7 @@ function choose(action: Action) {
   } else if (action === "title") {
     scene = "title";
     art.clearTintCaches();
+    getWorldThumbs()?.release();
     art.releaseAllBosses();
     art.releaseAllSides();
     titleTime = 0;
@@ -729,6 +734,7 @@ function chooseStage(action: SelectAction) {
     selection.page += action === "next" ? 1 : -1;
     pageFlip = { time: 0, direction: action === "next" ? 1 : -1 };
     void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {});
+    void preloadStoryPackage().then(ok => { if (ok && scene === "select") void loadWorldThumbs()?.load(selection.page + 1); });
     // M2.13 §3.2: preload only the boss subpackage file on level select; never decode Boss atlas images early.
     if (LEVELS.some(entry => entry.kind === "boss" && progress[entry.id].unlocked)) void art.preloadBossPackage().catch(() => {});
   } else if (action === "unlockAll") {
@@ -1350,5 +1356,6 @@ platform.onMemoryWarning?.(result => {
   const keepBoss = !sideLevel && inCampaignStage && level.kind === "boss" && !world?.endless
     ? BOSS_ORDER[level.world - 1]
     : undefined;
+  getWorldThumbs()?.release();
   art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
 });

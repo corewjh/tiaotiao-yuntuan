@@ -3918,6 +3918,21 @@
   // minigame/src/platform/story.ts
   var STORY_LOAD_TIMEOUT_MS = 3e3;
   var packageLoad;
+  var worldThumbs = null;
+  function getWorldThumbs() {
+    return worldThumbs;
+  }
+  function loadWorldThumbs() {
+    if (worldThumbs) return worldThumbs;
+    try {
+      const mod = typeof __require === "function" ? __require("./subpkg_story/game.js") : null;
+      if (typeof (mod == null ? void 0 : mod.createWorldThumbs) === "function") {
+        worldThumbs = mod.createWorldThumbs({ createImage: () => platform.createImage(), createCanvas: () => platform.createCanvas() });
+      }
+    } catch {
+    }
+    return worldThumbs;
+  }
   function preloadStoryPackage() {
     packageLoad != null ? packageLoad : packageLoad = new Promise((resolve) => {
       if (!platform.loadSubpackage) return resolve(false);
@@ -8600,17 +8615,24 @@
     art2.panel(ctx2, box.x, box.y, box.w, box.h, primary ? "ui_btn_primary" : "ui_btn_secondary");
     text(ctx2, label, box.x + box.w / 2, box.y + box.h / 2, 31);
   }
-  function drawThumbnail(ctx2, art2, world2, page) {
+  function isWorldUnlocked(page, progress2, unlockAll) {
+    const world2 = WORLDS[page];
+    return !!world2 && (unlockAll || world2.levels.some((level2) => progress2[level2.id].unlocked));
+  }
+  function drawThumbnail(ctx2, art2, world2, page, unlocked) {
+    var _a6;
     const { x, y, w, h } = THUMBNAIL;
     ctx2.save();
     ctx2.beginPath();
     ctx2.rect(x, y, w, h);
     ctx2.clip();
-    const tone = backgroundTone(world2.background);
-    const height = w * DESIGN_HEIGHT / DESIGN_WIDTH;
-    const top = y + (h - height) / 4;
-    art2.background(ctx2, tone, x, top, w, height);
-    art2.sprite(ctx2, `bg_${tone}_clouds`, x, top, w, height);
+    if (!((_a6 = getWorldThumbs()) == null ? void 0 : _a6.draw(ctx2, page + 1, x, y, w, h, unlocked))) {
+      const tone = backgroundTone(world2.background);
+      const height = w * DESIGN_HEIGHT / DESIGN_WIDTH;
+      const top = y + (h - height) / 4;
+      art2.background(ctx2, tone, x, top, w, height);
+      art2.sprite(ctx2, `bg_${tone}_clouds`, x, top, w, height);
+    }
     ctx2.fillStyle = "rgba(23,28,68,0.78)";
     ctx2.fillRect(x, y + h - 64, w, 64);
     text(ctx2, world2.name, CENTER3, y + h - 32, 35, "#ffffff");
@@ -8691,7 +8713,7 @@
     shift(0, (_a6 = entrance == null ? void 0 : entrance.titleY) != null ? _a6 : 0, 1, () => art2.sprite(ctx2, "txt_choose", CENTER3, 46));
     if ((_b6 = motion.endlessOpen) != null ? _b6 : canPlayEndless(progress2)) drawButton(ctx2, art2, ENDLESS_BUTTON, "\u65E0\u5C3D", true);
     drawCharacters(ctx2, art2, selection2, characters2, (_c = entrance == null ? void 0 : entrance.portrait) != null ? _c : 1);
-    shift((_d = slide == null ? void 0 : slide.dx) != null ? _d : 0, 0, (_e = slide == null ? void 0 : slide.alpha) != null ? _e : 1, () => drawThumbnail(ctx2, art2, world2, page));
+    shift((_d = slide == null ? void 0 : slide.dx) != null ? _d : 0, 0, (_e = slide == null ? void 0 : slide.alpha) != null ? _e : 1, () => drawThumbnail(ctx2, art2, world2, page, isWorldUnlocked(page, progress2, unlockAll)));
     if (page > 0) drawButton(ctx2, art2, PREVIOUS, "\u2039");
     if (page < WORLDS.length - 1) drawButton(ctx2, art2, NEXT, "\u203A");
     for (const [index, level2] of world2.levels.entries()) {
@@ -10718,7 +10740,7 @@
     scene = "storyList";
   }
   async function startLevel(id, entry) {
-    var _a6;
+    var _a6, _b6;
     const chapter = sideChapterForLevel(id);
     if (chapter) return startSideLevel(id, chapter);
     const selected = LEVELS.find((entry2) => entry2.id === id);
@@ -10727,6 +10749,7 @@
     sideHub = false;
     sideMenu = null;
     world = null;
+    (_a6 = getWorldThumbs()) == null ? void 0 : _a6.release();
     powerHint = null;
     retryLevel = null;
     controls.reset();
@@ -10772,7 +10795,7 @@
       level.rows,
       void 0,
       level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null,
-      (_a6 = selection.devCharacter) != null ? _a6 : characters.character,
+      (_b6 = selection.devCharacter) != null ? _b6 : characters.character,
       levelSession
     );
     setBossFx(bossId ? loadMainBossFx() : null);
@@ -10798,7 +10821,7 @@
     return selection.unlockAll || canEnterSide(chapter, progress, sideUnlocked[chapter]);
   }
   async function startSideLevel(id, chapter) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j;
     if (sideChapter(chapter).devOnly && !devBuild) return;
     if (!sideAccess(chapter) || !sideStageOpen(chapter, id)) return;
     const token = ++loadToken;
@@ -10810,21 +10833,22 @@
     controls.reset();
     scene = "loading";
     art.clearTintCaches();
+    (_a6 = getWorldThumbs()) == null ? void 0 : _a6.release();
     art.releaseAllBosses();
     art.releaseAllSides(chapter);
     levelSession = new LevelSession(difficulty);
     try {
-      const selected = (_a6 = await loadSideLevels(LOAD_ABORT_MS, chapter)) == null ? void 0 : _a6.find((entry) => entry.id === id);
+      const selected = (_b6 = await loadSideLevels(LOAD_ABORT_MS, chapter)) == null ? void 0 : _b6.find((entry) => entry.id === id);
       if (token !== loadToken) return;
       if (!selected) throw new Error("\u5916\u4F20\u5173\u5361\u52A0\u8F7D\u5931\u8D25");
       const sideModule = loadSideModule(chapter);
       await art.loadSide(chapter, LOAD_ABORT_MS, sideModule);
       if (token !== loadToken) return;
       sideLevel = { ...selected, chapter };
-      const character = (_b6 = selection.devCharacter) != null ? _b6 : characters.character;
-      world = createWorld(selected.rows, void 0, (_d = (_c = sideModule.bossClass) == null ? void 0 : _c.call(sideModule, selected)) != null ? _d : null, character, levelSession);
-      setBossFx(selected.kind === "boss" ? (_f = (_e = sideModule.createBossFx) == null ? void 0 : _e.call(sideModule)) != null ? _f : null : null);
-      (_g = sideModule.attach) == null ? void 0 : _g.call(sideModule, world, selected, {
+      const character = (_c = selection.devCharacter) != null ? _c : characters.character;
+      world = createWorld(selected.rows, void 0, (_e = (_d = sideModule.bossClass) == null ? void 0 : _d.call(sideModule, selected)) != null ? _e : null, character, levelSession);
+      setBossFx(selected.kind === "boss" ? (_g = (_f = sideModule.createBossFx) == null ? void 0 : _f.call(sideModule)) != null ? _g : null : null);
+      (_h = sideModule.attach) == null ? void 0 : _h.call(sideModule, world, selected, {
         isMusicEnabled: () => true,
         isSfxEnabled: () => audio.sfxEnabled,
         showDevTools: devBuild,
@@ -10849,7 +10873,7 @@
       scene = "playing";
       accumulator = 0;
       enterTut();
-      if (visible && !((_i = (_h = world.sideMod) == null ? void 0 : _h.isFrozen) == null ? void 0 : _i.call(_h))) audio.play("jump");
+      if (visible && !((_j = (_i = world.sideMod) == null ? void 0 : _i.isFrozen) == null ? void 0 : _j.call(_i))) audio.play("jump");
     } catch (error) {
       if (token !== loadToken) return;
       console.warn("\u5916\u4F20\u52A0\u8F7D\u5931\u8D25", error);
@@ -10933,6 +10957,7 @@
     return true;
   }
   function startEndless() {
+    var _a6;
     if (!endlessOpen()) return;
     if (startingPerk && !spendEndlessItem("starter")) {
       startingPerkSaveError = true;
@@ -10960,6 +10985,7 @@
     world = run;
     setBossFx(null);
     art.clearTintCaches();
+    (_a6 = getWorldThumbs()) == null ? void 0 : _a6.release();
     art.releaseAllBosses();
     art.releaseAllSides();
     void art.loadTone(backgroundTone(LEVELS[(run.endless.world - 1) * 3].background)).catch(() => {
@@ -11009,6 +11035,10 @@
     selection.page = playedThisSession ? level.world - 1 : resumeWorldPage();
     void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {
     });
+    void preloadStoryPackage().then((ok) => {
+      var _a7;
+      if (ok && scene === "select") void ((_a7 = loadWorldThumbs()) == null ? void 0 : _a7.load(selection.page + 1));
+    });
     selection.showFinalRequirements = showFinalRequirements;
     selection.lockedLevelHint = null;
     selection.lockedCharacterHint = null;
@@ -11047,7 +11077,7 @@
     syncCustomBgm();
   }
   function choose(action) {
-    var _a6, _b6, _c, _d, _e, _f, _g;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h;
     if (action === "toggleDifficulty") {
       difficulty = difficulty === "normal" ? "easy" : "normal";
       saveDifficulty(difficulty);
@@ -11157,10 +11187,11 @@
     } else if (action === "title") {
       scene = "title";
       art.clearTintCaches();
+      (_c = getWorldThumbs()) == null ? void 0 : _c.release();
       art.releaseAllBosses();
       art.releaseAllSides();
       titleTime = 0;
-      (_d = (_c = world == null ? void 0 : world.sideMod) == null ? void 0 : _c.onAudioStop) == null ? void 0 : _d.call(_c);
+      (_e = (_d = world == null ? void 0 : world.sideMod) == null ? void 0 : _d.onAudioStop) == null ? void 0 : _e.call(_d);
       leaveTut();
       setBossFx(null);
       world = null;
@@ -11175,8 +11206,8 @@
     } else if (action === "retry" && mainLoadFailed) {
       loadMainAssets();
     } else {
-      (_f = (_e = world == null ? void 0 : world.sideMod) == null ? void 0 : _e.onAudioStop) == null ? void 0 : _f.call(_e);
-      const id = action === "retry" ? (_g = retryLevel != null ? retryLevel : sideLevel == null ? void 0 : sideLevel.id) != null ? _g : level.id : action;
+      (_g = (_f = world == null ? void 0 : world.sideMod) == null ? void 0 : _f.onAudioStop) == null ? void 0 : _g.call(_f);
+      const id = action === "retry" ? (_h = retryLevel != null ? retryLevel : sideLevel == null ? void 0 : sideLevel.id) != null ? _h : level.id : action;
       void startLevel(id, action === "retry" ? "retry" : "enter");
     }
   }
@@ -11202,6 +11233,10 @@
       selection.page += action === "next" ? 1 : -1;
       pageFlip = { time: 0, direction: action === "next" ? 1 : -1 };
       void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {
+      });
+      void preloadStoryPackage().then((ok) => {
+        var _a7;
+        if (ok && scene === "select") void ((_a7 = loadWorldThumbs()) == null ? void 0 : _a7.load(selection.page + 1));
       });
       if (LEVELS.some((entry) => entry.kind === "boss" && progress[entry.id].unlocked)) void art.preloadBossPackage().catch(() => {
       });
@@ -11908,13 +11943,14 @@
   });
   var _a5, _b5;
   (_b5 = (_a5 = platform).onMemoryWarning) == null ? void 0 : _b5.call(_a5, (result) => {
-    var _a6, _b6, _c;
+    var _a6, _b6, _c, _d;
     console.warn("\u5185\u5B58\u544A\u8B66", result == null ? void 0 : result.level);
     const activeSide = (_b6 = (_a6 = sideLevel == null ? void 0 : sideLevel.chapter) != null ? _a6 : sideMenu) != null ? _b6 : void 0;
     const inCampaignStage = !sideLevel && (scene === "playing" || scene === "clear" || scene === "gameover" || scene === "endlessResult" || victory !== null);
     const endlessWorld = (_c = world == null ? void 0 : world.endless) == null ? void 0 : _c.world;
     const keepTone = inCampaignStage ? backgroundTone(endlessWorld === void 0 ? level.background : LEVELS[(endlessWorld - 1) * 3].background) : scene === "select" && !sideHub && !sideMenu ? backgroundTone(LEVELS[selection.page * 3].background) : void 0;
     const keepBoss = !sideLevel && inCampaignStage && level.kind === "boss" && !(world == null ? void 0 : world.endless) ? BOSS_ORDER[level.world - 1] : void 0;
+    (_d = getWorldThumbs()) == null ? void 0 : _d.release();
     art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
   });
 })();

@@ -9,6 +9,7 @@ import { missingFinalCrowns } from "../core/progress.ts";
 import type { CampaignProgress } from "../core/progress.ts";
 import { backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "../render/artwork.ts";
 import type { Artwork } from "../render/artwork.ts";
+import { getWorldThumbs } from "../platform/story.ts";
 import type { SelectEntrance } from "./entrance.ts";
 import { drawCrowns, text } from "../render/renderer.ts";
 
@@ -82,17 +83,24 @@ function drawButton(ctx: CanvasRenderingContext2D, art: Artwork, box: Box, label
   text(ctx, label, box.x + box.w / 2, box.y + box.h / 2, 31);
 }
 
-function drawThumbnail(ctx: CanvasRenderingContext2D, art: Artwork, world: typeof WORLDS[number], page: number) {
+export function isWorldUnlocked(page: number, progress: CampaignProgress, unlockAll: boolean) {
+  const world = WORLDS[page];
+  return !!world && (unlockAll || world.levels.some(level => progress[level.id].unlocked));
+}
+
+function drawThumbnail(ctx: CanvasRenderingContext2D, art: Artwork, world: typeof WORLDS[number], page: number, unlocked: boolean) {
   const { x, y, w, h } = THUMBNAIL;
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
-  const tone = backgroundTone(world.background);
-  const height = w * DESIGN_HEIGHT / DESIGN_WIDTH;
-  const top = y + (h - height) / 4;
-  art.background(ctx, tone, x, top, w, height);
-  art.sprite(ctx, `bg_${tone}_clouds`, x, top, w, height);
+  if (!getWorldThumbs()?.draw(ctx, page + 1, x, y, w, h, unlocked)) {
+    const tone = backgroundTone(world.background);
+    const height = w * DESIGN_HEIGHT / DESIGN_WIDTH;
+    const top = y + (h - height) / 4;
+    art.background(ctx, tone, x, top, w, height);
+    art.sprite(ctx, `bg_${tone}_clouds`, x, top, w, height);
+  }
   ctx.fillStyle = "rgba(23,28,68,0.78)";
   ctx.fillRect(x, y + h - 64, w, 64);
   text(ctx, world.name, CENTER, y + h - 32, 35, "#ffffff");
@@ -174,7 +182,7 @@ export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, sel
   shift(0, entrance?.titleY ?? 0, 1, () => art.sprite(ctx, "txt_choose", CENTER, 46));
   if (motion.endlessOpen ?? canPlayEndless(progress)) drawButton(ctx, art, ENDLESS_BUTTON, "无尽", true);
   drawCharacters(ctx, art, selection, characters, entrance?.portrait ?? 1);
-  shift(slide?.dx ?? 0, 0, slide?.alpha ?? 1, () => drawThumbnail(ctx, art, world, page));
+  shift(slide?.dx ?? 0, 0, slide?.alpha ?? 1, () => drawThumbnail(ctx, art, world, page, isWorldUnlocked(page, progress, unlockAll)));
   if (page > 0) drawButton(ctx, art, PREVIOUS, "‹");
   if (page < WORLDS.length - 1) drawButton(ctx, art, NEXT, "›");
   for (const [index, level] of world.levels.entries()) {

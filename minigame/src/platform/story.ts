@@ -3,9 +3,25 @@ import { STORIES } from "../core/story.ts";
 import type { StoryId } from "../core/story.ts";
 import { saveStorySeen } from "./storage.ts";
 import { platform } from "./wx.ts";
+import type { WorldThumbHook, WorldThumbHost } from "../worldTheme/thumbnails.ts";
 
 export const STORY_LOAD_TIMEOUT_MS = 3000;
 let packageLoad: Promise<boolean> | undefined;
+let worldThumbs: WorldThumbHook | null = null;
+
+export function getWorldThumbs() { return worldThumbs; }
+export function setWorldThumbs(hook: WorldThumbHook | null) { worldThumbs = hook; }
+export function loadWorldThumbs(): WorldThumbHook | null {
+  if (worldThumbs) return worldThumbs;
+  try {
+    const mod = typeof require === "function"
+      ? require("./subpkg_story/game.js") as { createWorldThumbs?: (host: WorldThumbHost) => WorldThumbHook } : null;
+    if (typeof mod?.createWorldThumbs === "function") {
+      worldThumbs = mod.createWorldThumbs({ createImage: () => platform.createImage(), createCanvas: () => platform.createCanvas() });
+    }
+  } catch { /* fallback to sky */ }
+  return worldThumbs;
+}
 
 export function preloadStoryPackage() {
   packageLoad ??= new Promise<boolean>(resolve => {
