@@ -872,7 +872,7 @@ function purchaseCharacter(id: CharacterId) {
 }
 
 function touchShop(view: ShopView, x: number, y: number) {
-  const action = shopActionAt(view, x, y, devBuild);
+  const action = shopActionAt(view, x, y, devBuild, achViewport());
   if (!action) return;
   view.notice = undefined;
   switch (action.type) {
@@ -1217,10 +1217,13 @@ function render(alpha: number) {
     isSideLevel(retryLevel ?? 0));
   else if (active === "select") {
     const ap = getAchievementPack();
-    drawLevelSelect(context, art, selection, progress, characters, devBuild, {
-      entrance: selectEntrance(entranceTime()), slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : undefined,
-      endlessOpen: endlessOpen(), skin: { equip: shopEquip, owned: shopOwned },
-      achBadge: !!(ap && ap.hasUnclaimed()) });
+    const fullOverlay = !!shopView || !!(ap && ap.isOpen());
+    if (!fullOverlay) {
+      drawLevelSelect(context, art, selection, progress, characters, devBuild, {
+        entrance: selectEntrance(entranceTime()), slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : undefined,
+        endlessOpen: endlessOpen(), skin: { equip: shopEquip, owned: shopOwned },
+        achBadge: !!(ap && ap.hasUnclaimed()) });
+    }
     const open = characterIntro.open;
     if (sideMenu) {
       drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu, devBuild);
@@ -1228,10 +1231,8 @@ function render(alpha: number) {
     } else if (sideHub) {
       drawSideHub(context, art, chapter => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }), devBuild);
     } else if (shopView) {
-      context.fillStyle = "rgba(23,28,68,0.38)";
-      context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
       drawShop(context, art, shopView, { balance: starWallet.balance, owned: shopOwned, equip: shopEquip, items: shopItems,
-        character: selectedCharacter(), dev: devBuild });
+        character: selectedCharacter(), dev: devBuild }, achViewport());
     } else if (ap && ap.isOpen()) {
       ap.drawPanel(context, art, starWallet.balance, achViewport());
     } else if (open !== null) drawCharacterIntro(context, art, characterIntro,

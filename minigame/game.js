@@ -4062,8 +4062,7 @@
     try {
       platform.setStorageSync(ACHIEVEMENTS_KEY, data);
       return true;
-    } catch (error) {
-      console.warn("\u4FDD\u5B58\u6210\u5C31\u5B58\u6863\u5931\u8D25", error);
+    } catch {
       return false;
     }
   }
@@ -10590,45 +10589,77 @@
   var DEV_SHOP_COINS_BONUS = 1e4;
   var PAGE_SIZE = 6;
   var PAGES = Math.ceil(COSMETICS.length / PAGE_SIZE);
-  var BACK3 = { x: 78, y: 125, w: 125, h: 56 };
-  var TABS = [
-    { id: "cosmetics", label: "\u5916\u89C2", x: 96, y: 197, w: 278, h: 56 },
-    { id: "items", label: "\u65E0\u5C3D\u9053\u5177", x: 394, y: 197, w: 278, h: 56 }
-  ];
   var ITEM_IDS = ["starter", "reroll"];
-  var PREVIOUS2 = { x: 228, y: 838, w: 84, h: 55 };
-  var NEXT2 = { ...PREVIOUS2, x: 456 };
-  var DEV_COINS = { x: 554, y: 838, w: 136, h: 55 };
-  var MUTED2 = "#495678";
+  var MUTED2 = "#55608a";
+  function shopLayout(vp) {
+    const tall = !!(vp && vp.height > 1200);
+    const top = tall ? Math.max(vp.y + 18, (vp.topSafe !== void 0 ? vp.topSafe : vp.y) + 12) : 96;
+    const rawH = tall ? Math.max(848, vp.y + vp.height - 20 - top) : 848;
+    const h = Math.min(rawH, 1400);
+    const y = tall ? top + (rawH - h) * 0.25 : 96;
+    const tabY = y + 100;
+    const fy = tall ? y + h - 84 : 838;
+    const ct = tabY + 76;
+    const cg = tall ? 18 : 12;
+    const ch = tall ? Math.min(280, Math.floor((fy - 24 - ct - cg * 2) / 3)) : 172;
+    return {
+      f: { x: 18, y, w: 732, h },
+      b: { x: 42, y: y + 26, w: 136, h: 56 },
+      t: [
+        { id: "cosmetics", label: "\u5916\u89C2", x: 42, y: tabY, w: 332, h: 56 },
+        { id: "items", label: "\u65E0\u5C3D\u9053\u5177", x: 394, y: tabY, w: 332, h: 56 }
+      ],
+      ct,
+      cg,
+      ch,
+      fy,
+      p: { x: 224, y: fy, w: 84, h: 56 },
+      n: { x: 460, y: fy, w: 84, h: 56 },
+      d: { x: 566, y: fy, w: 160, h: 56 }
+    };
+  }
   function inside3(box, x, y) {
     return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
   }
-  function productBox(index) {
-    return { x: 84 + index % 2 * 310, y: 273 + Math.floor(index / 2) * 184, w: 290, h: 170 };
+  function productBox(l, i) {
+    return { x: 42 + i % 2 * 352, y: l.ct + Math.floor(i / 2) * (l.ch + l.cg), w: 332, h: l.ch };
   }
-  function productAction(box) {
-    return { x: box.x + 32, y: box.y + 115, w: box.w - 64, h: 46 };
+  function productAction(b) {
+    return { x: b.x + 28, y: b.y + b.h - 58, w: b.w - 56, h: 48 };
   }
   function cosmeticPage(view) {
     return COSMETICS.slice(view.page * PAGE_SIZE, (view.page + 1) * PAGE_SIZE);
   }
-  function shopActionAt(view, x, y, dev = false) {
-    if (inside3(BACK3, x, y)) return { type: "close" };
-    if (dev && inside3(DEV_COINS, x, y)) return { type: "devCoins" };
-    const tab = TABS.find((entry) => inside3(entry, x, y));
+  function shopActionAt(view, x, y, dev = false, vp) {
+    const l = shopLayout(vp);
+    if (inside3(l.b, x, y)) return { type: "close" };
+    if (dev && inside3(l.d, x, y)) return { type: "devCoins" };
+    const tab = l.t.find((entry) => inside3(entry, x, y));
     if (tab) return { type: "tab", tab: tab.id };
     if (view.tab === "items") {
-      const id = ITEM_IDS.find((_, index) => inside3(productAction(productBox(index)), x, y));
+      const id = ITEM_IDS.find((_, index) => inside3(productAction(productBox(l, index)), x, y));
       return id ? { type: "item", id } : void 0;
     }
-    if (view.page > 0 && inside3(PREVIOUS2, x, y)) return { type: "page", page: view.page - 1 };
-    if (view.page < PAGES - 1 && inside3(NEXT2, x, y)) return { type: "page", page: view.page + 1 };
-    const item = cosmeticPage(view).find((_, index) => inside3(productAction(productBox(index)), x, y));
+    if (view.page > 0 && inside3(l.p, x, y)) return { type: "page", page: view.page - 1 };
+    if (view.page < PAGES - 1 && inside3(l.n, x, y)) return { type: "page", page: view.page + 1 };
+    const item = cosmeticPage(view).find((_, index) => inside3(productAction(productBox(l, index)), x, y));
     return item ? { type: "cosmetic", id: item.id } : void 0;
   }
   function button(ctx2, art2, box, label, active = false, size = 24) {
     art2.panel(ctx2, box.x, box.y, box.w, box.h, active ? "ui_btn_primary" : "ui_btn_secondary");
     text(ctx2, label, box.x + box.w / 2, box.y + box.h / 2, size);
+  }
+  function drawCard(ctx2, b) {
+    ctx2.save();
+    ctx2.fillStyle = "#fffdf9";
+    ctx2.strokeStyle = "#bcc7ee";
+    ctx2.lineWidth = 2.5;
+    ctx2.beginPath();
+    if (ctx2.roundRect) ctx2.roundRect(b.x, b.y, b.w, b.h, 20);
+    else ctx2.rect(b.x, b.y, b.w, b.h);
+    ctx2.fill();
+    ctx2.stroke();
+    ctx2.restore();
   }
   function preview(ctx2, art2, item, x, y) {
     switch (item.kind) {
@@ -10643,56 +10674,57 @@
         break;
     }
   }
-  function drawShop(ctx2, art2, view, inventory) {
-    art2.panel(ctx2, 54, 99, 660, 833);
-    button(ctx2, art2, BACK3, "\u8FD4\u56DE");
-    text(ctx2, "\u5546\u5E97", 384, 153, 43);
-    art2.sprite(ctx2, "ui_icon_medal", 523, 151, 42);
+  function drawShop(ctx2, art2, view, inventory, vp) {
+    const l = shopLayout(vp);
+    art2.panel(ctx2, l.f.x, l.f.y, l.f.w, l.f.h);
+    button(ctx2, art2, l.b, "\u8FD4\u56DE");
+    text(ctx2, "\u5546\u5E97", 384, l.b.y + 28, 42);
+    art2.sprite(ctx2, "ui_icon_medal", 538, l.b.y + 26, 40);
     ctx2.save();
-    ctx2.fillStyle = "#171c44";
+    ctx2.fillStyle = "#1b2250";
     ctx2.font = "bold 28px sans-serif";
     ctx2.textAlign = "left";
     ctx2.textBaseline = "middle";
-    ctx2.fillText(String(inventory.balance), 552, 153, 135);
+    ctx2.fillText(String(inventory.balance), 566, l.b.y + 28, 150);
     ctx2.restore();
-    for (const tab of TABS) button(ctx2, art2, tab, tab.label, view.tab === tab.id, 29);
+    for (const tab of l.t) button(ctx2, art2, tab, tab.label, view.tab === tab.id, 28);
     if (view.tab === "cosmetics") {
       const activeChar = inventory.character || 0, sp = getSkinPack();
       cosmeticPage(view).forEach((item, index) => {
-        const box = productBox(index), x = box.x + box.w / 2;
+        const box = productBox(l, index), x = box.x + box.w / 2;
         const owned = inventory.owned.includes(item.id);
         const slot = item.kind === "skin" ? item.character === void 0 ? activeChar : item.character : 0;
         const equipped = item.kind === "skin" ? !!inventory.equip.skins && inventory.equip.skins[slot] === item.id : inventory.equip[item.kind] === item.id;
-        art2.panel(ctx2, box.x, box.y, box.w, box.h);
+        drawCard(ctx2, box);
         if (item.kind === "skin" && sp) {
-          preview(ctx2, art2, item, x, box.y + 34);
+          preview(ctx2, art2, item, x, box.y + Math.round((box.h - 60) * 0.3));
           sp.drawShopSkin(ctx2, item, box);
         } else {
-          preview(ctx2, art2, item, x, box.y + 45);
-          text(ctx2, item.name, x, box.y + 95, 25);
+          preview(ctx2, art2, item, x, box.y + Math.round((box.h - 60) * 0.4));
+          text(ctx2, item.name, x, box.y + box.h - 76, 25);
         }
         const price = cosmeticPrice(item), action = productAction(box);
         if (owned) button(ctx2, art2, action, equipped ? "\u88C5\u5907\u4E2D \xB7 \u5378\u4E0B" : "\u5DF2\u62E5\u6709 \xB7 \u88C5\u5907", equipped);
         else if (price === null) text(ctx2, `\u7D2F\u8BA1 ${item.crowns} \u9876\u738B\u51A0\u89E3\u9501`, x, action.y + action.h / 2, 22, MUTED2);
         else button(ctx2, art2, action, `${price} \u661F\u661F \xB7 \u8D2D\u4E70`, inventory.balance >= price);
       });
-      if (view.page > 0) button(ctx2, art2, PREVIOUS2, "\u2039", false, 34);
-      if (view.page < PAGES - 1) button(ctx2, art2, NEXT2, "\u203A", false, 34);
-      text(ctx2, `${view.page + 1} / ${PAGES}`, 384, 864, 26, MUTED2);
+      if (view.page > 0) button(ctx2, art2, l.p, "\u2039", false, 34);
+      if (view.page < PAGES - 1) button(ctx2, art2, l.n, "\u203A", false, 34);
+      text(ctx2, `${view.page + 1} / ${PAGES}`, 384, l.fy + 28, 26, MUTED2);
     } else {
       ITEM_IDS.forEach((id, index) => {
-        const item = SHOP_ITEMS[id], box = productBox(index), x = box.x + box.w / 2;
-        art2.panel(ctx2, box.x, box.y, box.w, box.h);
-        art2.sprite(ctx2, id === "starter" ? "perk_shield" : "perk_fbStars", x - 66, box.y + 43, 65);
-        text(ctx2, item.name, x + 24, box.y + 33, 28);
-        text(ctx2, `\u6301\u6709 ${inventory.items[id]}`, x + 24, box.y + 66, 21, MUTED2);
-        text(ctx2, item.detail, x, box.y + 91, 19, MUTED2);
+        const item = SHOP_ITEMS[id], box = productBox(l, index), x = box.x + box.w / 2;
+        drawCard(ctx2, box);
+        art2.sprite(ctx2, id === "starter" ? "perk_shield" : "perk_fbStars", x - 72, box.y + 48, 65);
+        text(ctx2, item.name, x + 28, box.y + 38, 28);
+        text(ctx2, `\u6301\u6709 ${inventory.items[id]}`, x + 28, box.y + 72, 21, MUTED2);
+        text(ctx2, item.detail, x, box.y + box.h - 76, 19, MUTED2);
         button(ctx2, art2, productAction(box), `${item.price} \u661F\u661F \xB7 \u8D2D\u4E70`, inventory.balance >= item.price);
       });
-      text(ctx2, "\u4E24\u79CD\u9053\u5177\u5404\u9650\u6BCF\u5C40\u4F7F\u7528\u4E00\u6B21", 384, 483, 26, MUTED2);
+      text(ctx2, "\u4E24\u79CD\u9053\u5177\u5404\u9650\u6BCF\u5C40\u4F7F\u7528\u4E00\u6B21", 384, l.ct + l.ch + 40, 26, MUTED2);
     }
-    if (inventory.dev) button(ctx2, art2, DEV_COINS, "+10000 \u5E01", false, 20);
-    if (view.notice) text(ctx2, view.notice, 384, 904, 23, "#993d45");
+    if (inventory.dev) button(ctx2, art2, l.d, "+10000 \u5E01", false, 20);
+    if (view.notice) text(ctx2, view.notice, 384, l.f.y + l.f.h - 14, 22, "#993d45");
   }
 
   // minigame/src/scenes/side.ts
@@ -10701,7 +10733,7 @@
     return SIDE_CHAPTERS;
   }
   var STAGE_LABEL = { x: 243, size: 30 };
-  var BACK4 = { x: 250, y: 778, w: 268, h: 74 };
+  var BACK3 = { x: 250, y: 778, w: 268, h: 74 };
   var BUY = { x: 164, y: 506, w: 440, h: 90 };
   var rowBox2 = (index) => ({ x: 98, y: 284 + 116 * index, w: 572, h: 98 });
   function inside4(x, y, box) {
@@ -10709,7 +10741,7 @@
   }
   function sideHubActionAt(x, y, showDevOnly = false) {
     var _a6;
-    if (inside4(x, y, BACK4)) return "back";
+    if (inside4(x, y, BACK3)) return "back";
     return (_a6 = visibleSideChapters(showDevOnly).find((_, i) => inside4(x, y, rowBox2(i)))) == null ? void 0 : _a6.chapter;
   }
   function drawSideHub(ctx2, art2, chapterState, showDevOnly = false) {
@@ -10717,7 +10749,7 @@
     ctx2.fillRect(-1e3, -1e3, 2768, 3024);
     art2.panel(ctx2, 56, 176, 656, 706);
     text(ctx2, "\u5916\u4F20", 384, 231, 43);
-    art2.panel(ctx2, BACK4.x, BACK4.y, BACK4.w, BACK4.h, "ui_btn_secondary");
+    art2.panel(ctx2, BACK3.x, BACK3.y, BACK3.w, BACK3.h, "ui_btn_secondary");
     text(ctx2, "\u8FD4\u56DE\u9009\u5173", 384, 815, 30);
     for (const [index, meta] of visibleSideChapters(showDevOnly).entries()) {
       const { unlocked, progress: progress2 } = chapterState(meta.chapter);
@@ -10740,7 +10772,7 @@
     }
   }
   function sideActionAt(x, y, unlocked, chapter = 1, dev = false) {
-    if (inside4(x, y, BACK4)) return "back";
+    if (inside4(x, y, BACK3)) return "back";
     if (!unlocked) return inside4(x, y, BUY) ? "buy" : void 0;
     return visibleSideStageIds(chapter, dev).find((_, i) => inside4(x, y, rowBox2(i)));
   }
@@ -10751,7 +10783,7 @@
     art2.panel(ctx2, 56, 176, 656, 706);
     const meta = sideChapter(chapter);
     text(ctx2, (_a6 = meta.menuTitle) != null ? _a6 : meta.title, 384, 231, 43);
-    art2.panel(ctx2, BACK4.x, BACK4.y, BACK4.w, BACK4.h, "ui_btn_secondary");
+    art2.panel(ctx2, BACK3.x, BACK3.y, BACK3.w, BACK3.h, "ui_btn_secondary");
     text(ctx2, chapter === 4 ? "\u8FD4\u56DE\u9996\u9875" : "\u8FD4\u56DE\u5916\u4F20", 384, 815, 30);
     if (!unlocked) {
       art2.sprite(ctx2, "ui_lock", 384, 362, 82);
@@ -11658,7 +11690,7 @@
     audio.play("ui_tap");
   }
   function touchShop(view, x, y) {
-    const action = shopActionAt(view, x, y, devBuild);
+    const action = shopActionAt(view, x, y, devBuild, achViewport());
     if (!action) return;
     view.notice = void 0;
     switch (action.type) {
@@ -12065,13 +12097,16 @@
     );
     else if (active === "select") {
       const ap = getAchievementPack();
-      drawLevelSelect(context, art, selection, progress, characters, devBuild, {
-        entrance: selectEntrance(entranceTime()),
-        slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : void 0,
-        endlessOpen: endlessOpen(),
-        skin: { equip: shopEquip, owned: shopOwned },
-        achBadge: !!(ap && ap.hasUnclaimed())
-      });
+      const fullOverlay = !!shopView || !!(ap && ap.isOpen());
+      if (!fullOverlay) {
+        drawLevelSelect(context, art, selection, progress, characters, devBuild, {
+          entrance: selectEntrance(entranceTime()),
+          slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : void 0,
+          endlessOpen: endlessOpen(),
+          skin: { equip: shopEquip, owned: shopOwned },
+          achBadge: !!(ap && ap.hasUnclaimed())
+        });
+      }
       const open = characterIntro.open;
       if (sideMenu) {
         drawSideMenu(context, art, sideAccess(sideMenu), starWallet.balance, sideProgressView(sideMenu), sideNotice, sideMenu, devBuild);
@@ -12079,8 +12114,6 @@
       } else if (sideHub) {
         drawSideHub(context, art, (chapter) => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }), devBuild);
       } else if (shopView) {
-        context.fillStyle = "rgba(23,28,68,0.38)";
-        context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
         drawShop(context, art, shopView, {
           balance: starWallet.balance,
           owned: shopOwned,
@@ -12088,7 +12121,7 @@
           items: shopItems,
           character: selectedCharacter(),
           dev: devBuild
-        });
+        }, achViewport());
       } else if (ap && ap.isOpen()) {
         ap.drawPanel(context, art, starWallet.balance, achViewport());
       } else if (open !== null) drawCharacterIntro(

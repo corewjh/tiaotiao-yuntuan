@@ -293,11 +293,8 @@ export function saveProgress(progress: CampaignProgress) {
 }
 
 export function loadAchievementsRaw(): unknown {
-  try { return platform.getStorageSync(ACHIEVEMENTS_KEY); }
-  catch { return undefined; }
+  try { return platform.getStorageSync(ACHIEVEMENTS_KEY); } catch { return undefined; }
 }
-
 export function saveAchievementsRaw(data: unknown) {
-  try { platform.setStorageSync(ACHIEVEMENTS_KEY, data); return true; }
-  catch (error) { console.warn("保存成就存档失败", error); return false; }
+  try { platform.setStorageSync(ACHIEVEMENTS_KEY, data); return true; } catch { return false; }
 }

@@ -1,4 +1,5 @@
 // M3.12 Achievement Hall full-screen UI & hit-testing (lives in subpkg_achievements).
+// Native palette sampled from atlas_ui.png: ivory-to-ice panel, periwinkle secondary, sky-cyan primary, pastel butter gold.
 import { ACHIEVEMENTS, CATEGORY_LABELS, FILTER_ORDER } from "./catalog.ts";
 import { achievementProgress, unclaimedCount } from "./engine.ts";
 import type {
@@ -26,9 +27,9 @@ export interface PanelLayout {
 }
 
 const DEFAULT_VIEW: AchievementViewport = { x: 0, y: 0, width: 768, height: 1024 };
-const INK = "#171c44";
-const MUTED = "#4e5c7d";
-const SUBTLE = "#7381a1";
+const INK = "#1b2250";
+const MUTED = "#55608a";
+const SUBTLE = "#7c87ad";
 
 function inside(box: Box, x: number, y: number) {
   return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
@@ -73,18 +74,18 @@ export function computePanelLayout(viewport?: AchievementViewport): PanelLayout 
   const frameY = topFloor + (rawH - frameH) * 0.25;
   const frame: Box = { x: frameX, y: frameY, w: frameW, h: frameH };
 
-  const pad = 22;
+  const pad = 26;
   const innerX = frame.x + pad;
   const innerW = frame.w - pad * 2;
-  const headerY = frame.y + 46;
-  const back: Box = { x: innerX, y: frame.y + 18, w: 120, h: 54 };
-  const summaryY = frame.y + 98;
+  const headerY = frame.y + 52;
+  const back: Box = { x: innerX, y: frame.y + 24, w: 120, h: 54 };
+  const summaryY = frame.y + 104;
 
   // Two roomy rows of category pills (4 on row 1, 3 on row 2)
   const tabH = 48;
   const tabGapX = 12;
   const tabGapY = 10;
-  const tabRow1Y = frame.y + 132;
+  const tabRow1Y = frame.y + 136;
   const tabRow2Y = tabRow1Y + tabH + tabGapY;
   const row1W = (innerW - tabGapX * 3) / 4;
   const row2W = (innerW - tabGapX * 2) / 3;
@@ -113,7 +114,7 @@ export function computePanelLayout(viewport?: AchievementViewport): PanelLayout 
 }
 
 function cardBox(layout: PanelLayout, index: number): Box {
-  const pad = 22;
+  const pad = 26;
   return {
     x: layout.frame.x + pad,
     y: layout.listTop + index * (layout.cardH + layout.cardGap),
@@ -123,8 +124,8 @@ function cardBox(layout: PanelLayout, index: number): Box {
 }
 
 function claimBox(card: Box): Box {
-  const h = Math.min(68, card.h - 36);
-  return { x: card.x + card.w - 166, y: card.y + (card.h - h) / 2, w: 148, h };
+  const h = Math.min(66, card.h - 36);
+  return { x: card.x + card.w - 164, y: card.y + (card.h - h) / 2, w: 146, h };
 }
 
 export function filteredAchievements(filter: AchievementFilter, save: Readonly<AchievementSave>): readonly AchievementDef[] {
@@ -196,16 +197,14 @@ function drawPillButton(
   bottomColor: string,
   lipColor: string,
   strokeColor: string,
-  radius = 18,
+  radius = 22,
   lineWidth = 3,
 ) {
   ctx.save();
-  // Bottom 3D lip
   ctx.fillStyle = lipColor;
-  roundRect(ctx, box.x, box.y + 3, box.w, box.h, radius);
+  roundRect(ctx, box.x, box.y + 3, box.w, box.h - 1, radius);
   ctx.fill();
 
-  // Main body
   const grad = ctx.createLinearGradient ? ctx.createLinearGradient(0, box.y, 0, box.y + box.h) : null;
   if (grad) {
     grad.addColorStop(0, topColor);
@@ -217,12 +216,11 @@ function drawPillButton(
   roundRect(ctx, box.x, box.y, box.w, box.h - 3, radius);
   ctx.fill();
 
-  // Top gloss sheen
-  ctx.fillStyle = "rgba(255,255,255,0.34)";
-  roundRect(ctx, box.x + 8, box.y + 4, box.w - 16, Math.max(8, (box.h - 10) * 0.36), Math.max(6, radius - 6));
+  // Gloss highlight bubble matching atlas_ui.png buttons
+  ctx.fillStyle = "rgba(255,255,255,0.42)";
+  roundRect(ctx, box.x + 12, box.y + 4, box.w - 24, Math.max(7, (box.h - 10) * 0.34), Math.max(6, radius - 8));
   ctx.fill();
 
-  // Outline
   ctx.lineWidth = lineWidth;
   ctx.strokeStyle = strokeColor;
   roundRect(ctx, box.x, box.y, box.w, box.h - 2, radius);
@@ -230,67 +228,105 @@ function drawPillButton(
   ctx.restore();
 }
 
+function drawNativeFrame(ctx: CanvasRenderingContext2D, frame: Box) {
+  ctx.save();
+  // Soft lavender drop shadow
+  ctx.fillStyle = "rgba(27,34,80,0.16)";
+  roundRect(ctx, frame.x, frame.y + 7, frame.w, frame.h, 36);
+  ctx.fill();
+
+  // Native atlas_ui.png double rim: soft sky-periwinkle outer ring + warm ivory-to-ice inner surface
+  const rimGrad = ctx.createLinearGradient ? ctx.createLinearGradient(0, frame.y, 0, frame.y + frame.h) : null;
+  if (rimGrad) {
+    rimGrad.addColorStop(0, "#b9dbfb");
+    rimGrad.addColorStop(0.55, "#b7cef8");
+    rimGrad.addColorStop(1, "#c2c6f6");
+    ctx.fillStyle = rimGrad;
+  } else {
+    ctx.fillStyle = "#b7cef8";
+  }
+  roundRect(ctx, frame.x, frame.y, frame.w, frame.h, 36);
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+
+  // Inner cream-to-ice surface (matches ui_panel inside atlas_ui.png)
+  const inset = 10;
+  const innerGrad = ctx.createLinearGradient ? ctx.createLinearGradient(0, frame.y + inset, 0, frame.y + frame.h - inset) : null;
+  if (innerGrad) {
+    innerGrad.addColorStop(0, "#fffdf7");
+    innerGrad.addColorStop(0.45, "#f5f7ff");
+    innerGrad.addColorStop(1, "#e5edff");
+    ctx.fillStyle = innerGrad;
+  } else {
+    ctx.fillStyle = "#f7f9ff";
+  }
+  roundRect(ctx, frame.x + inset, frame.y + inset, frame.w - inset * 2, frame.h - inset * 2, 28);
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#95b2e8";
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawBadgeIcon(ctx: CanvasRenderingContext2D, def: AchievementDef, cx: number, cy: number,
                        unlocked: boolean, hiddenLocked: boolean) {
   ctx.save();
-  // Ribbon tails behind unlocked medal
   if (unlocked) {
-    ctx.fillStyle = "#ff8559";
+    ctx.fillStyle = "#ff9ea8";
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(cx - 18, cy + 20);
-    ctx.lineTo(cx - 26, cy + 44);
-    ctx.lineTo(cx - 13, cy + 38);
-    ctx.lineTo(cx - 4, cy + 45);
+    ctx.moveTo(cx - 17, cy + 20);
+    ctx.lineTo(cx - 24, cy + 43);
+    ctx.lineTo(cx - 12, cy + 37);
+    ctx.lineTo(cx - 4, cy + 44);
     ctx.lineTo(cx - 2, cy + 22);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.moveTo(cx + 18, cy + 20);
-    ctx.lineTo(cx + 26, cy + 44);
-    ctx.lineTo(cx + 13, cy + 38);
-    ctx.lineTo(cx + 4, cy + 45);
+    ctx.moveTo(cx + 17, cy + 20);
+    ctx.lineTo(cx + 24, cy + 43);
+    ctx.lineTo(cx + 12, cy + 37);
+    ctx.lineTo(cx + 4, cy + 44);
     ctx.lineTo(cx + 2, cy + 22);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
   }
 
-  // Soft outer rim
   ctx.beginPath();
-  ctx.arc(cx, cy, 37, 0, Math.PI * 2);
-  ctx.fillStyle = unlocked ? "#fff6cf" : "#e5ecf7";
+  ctx.arc(cx, cy, 36, 0, Math.PI * 2);
+  ctx.fillStyle = unlocked ? "#fff5c8" : "#e7eaf9";
   ctx.fill();
   ctx.lineWidth = 3;
-  ctx.strokeStyle = unlocked ? INK : "#99a6c2";
+  ctx.strokeStyle = unlocked ? INK : "#9aa4c9";
   ctx.stroke();
 
-  // Inner colored disc
   ctx.beginPath();
-  ctx.arc(cx, cy, 30, 0, Math.PI * 2);
-  ctx.fillStyle = unlocked ? def.accent : "#cfd8ea";
+  ctx.arc(cx, cy, 29, 0, Math.PI * 2);
+  ctx.fillStyle = unlocked ? def.accent : "#d5daf0";
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = unlocked ? "rgba(23,28,68,0.35)" : "rgba(115,129,161,0.3)";
+  ctx.strokeStyle = unlocked ? "rgba(27,34,80,0.28)" : "rgba(124,135,173,0.28)";
   ctx.stroke();
 
-  // Top-left gloss crescent
   ctx.beginPath();
-  ctx.arc(cx - 8, cy - 10, 12, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(255,255,255,0.28)";
+  ctx.arc(cx - 8, cy - 10, 11, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,0.34)";
   ctx.fill();
 
   if (hiddenLocked) {
-    label(ctx, "?", cx, cy + 2, 34, "#677596");
+    label(ctx, "?", cx, cy + 2, 34, "#747fa6");
     ctx.restore();
     return;
   }
 
-  ctx.fillStyle = unlocked ? "#fffbe0" : "#9aa6c2";
-  ctx.strokeStyle = unlocked ? INK : "#7884a1";
+  ctx.fillStyle = unlocked ? "#fffdf0" : "#a7b0cf";
+  ctx.strokeStyle = unlocked ? INK : "#818bb0";
   ctx.lineWidth = 2.4;
   switch (def.icon) {
     case "crown":
@@ -336,7 +372,7 @@ function drawBadgeIcon(ctx: CanvasRenderingContext2D, def: AchievementDef, cx: n
       ctx.arc(cx, cy + 2, 15, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = unlocked ? INK : "#7884a1";
+      ctx.fillStyle = unlocked ? INK : "#818bb0";
       ctx.beginPath();
       ctx.arc(cx - 5, cy, 2.8, 0, Math.PI * 2);
       ctx.arc(cx + 5, cy, 2.8, 0, Math.PI * 2);
@@ -388,33 +424,6 @@ function drawBadgeIcon(ctx: CanvasRenderingContext2D, def: AchievementDef, cx: n
   ctx.restore();
 }
 
-function drawBackdrop(ctx: CanvasRenderingContext2D, v: AchievementViewport) {
-  ctx.save();
-  const grad = ctx.createLinearGradient ? ctx.createLinearGradient(0, v.y, 0, v.y + v.height) : null;
-  if (grad) {
-    grad.addColorStop(0, "#9cd4ff");
-    grad.addColorStop(0.5, "#d6edff");
-    grad.addColorStop(1, "#e7f3ff");
-    ctx.fillStyle = grad;
-  } else {
-    ctx.fillStyle = "#cde7ff";
-  }
-  ctx.fillRect(v.x - 4, v.y - 4, v.width + 8, v.height + 8);
-
-  // Subtle decorative cloud puffs along top & bottom edges
-  ctx.fillStyle = "rgba(255,255,255,0.45)";
-  const puffs = [
-    [v.x + 80, v.y + 40, 90], [v.x + 190, v.y + 20, 70], [v.x + v.width - 90, v.y + 50, 86],
-    [v.x + 110, v.y + v.height - 30, 100], [v.x + v.width - 120, v.y + v.height - 20, 110],
-  ];
-  for (const [cx, cy, r] of puffs) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
 export function drawPanel(
   ctx: CanvasRenderingContext2D,
   art: AchievementArt,
@@ -427,97 +436,69 @@ export function drawPanel(
   const layout = computePanelLayout(viewport);
   const { frame, back, tabs, prev, next, pageCenterX, claimAll, headerY, summaryY } = layout;
 
-  // 1. Full-screen dedicated sky backdrop (completely covers underlying level select)
-  drawBackdrop(ctx, layout.view);
+  // 1. Native atlas_ui.png double-rimmed ivory-to-lavender main container (sits on the real game sky!)
+  drawNativeFrame(ctx, frame);
 
-  // 2. Main storybook container card
-  ctx.save();
-  ctx.fillStyle = "rgba(23,28,68,0.14)";
-  roundRect(ctx, frame.x, frame.y + 8, frame.w, frame.h, 32);
-  ctx.fill();
-
-  const bodyGrad = ctx.createLinearGradient ? ctx.createLinearGradient(0, frame.y, 0, frame.y + frame.h) : null;
-  if (bodyGrad) {
-    bodyGrad.addColorStop(0, "#fdfeff");
-    bodyGrad.addColorStop(1, "#eef5ff");
-    ctx.fillStyle = bodyGrad;
-  } else {
-    ctx.fillStyle = "#f7fbff";
-  }
-  roundRect(ctx, frame.x, frame.y, frame.w, frame.h, 32);
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = INK;
-  ctx.stroke();
-  ctx.restore();
-
-  // 3. Header row: Back button | Title | Star wallet pill
-  drawPillButton(ctx, back, "#eef3ff", "#d4e0fa", "#a8bae3", INK, 18, 3);
+  // 2. Header row: Periwinkle Back button | Title | Soft butter-gold star balance pill
+  drawPillButton(ctx, back, "#e5e8ff", "#c1c7f7", "#9ba2df", INK, 22, 3);
   label(ctx, "‹ 返回", back.x + back.w / 2, back.y + back.h / 2 - 1, 25, INK);
 
   label(ctx, "成就殿堂", frame.x + frame.w / 2 - 18, headerY, 38, INK);
 
-  const coinBox: Box = { x: frame.x + frame.w - 22 - 196, y: frame.y + 20, w: 196, h: 50 };
+  const coinBox: Box = { x: frame.x + frame.w - 26 - 192, y: frame.y + 26, w: 192, h: 48 };
   ctx.save();
-  ctx.fillStyle = "#fff7db";
-  roundRect(ctx, coinBox.x, coinBox.y, coinBox.w, coinBox.h, 25);
+  ctx.fillStyle = "#fff8df";
+  roundRect(ctx, coinBox.x, coinBox.y, coinBox.w, coinBox.h, 24);
   ctx.fill();
-  ctx.lineWidth = 2.8;
-  ctx.strokeStyle = "#e3a624";
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = "#e6b446";
   ctx.stroke();
   ctx.restore();
-  art.sprite(ctx, "ui_icon_medal", coinBox.x + 29, coinBox.y + coinBox.h / 2, 36);
-  label(ctx, String(balance), coinBox.x + 56, coinBox.y + coinBox.h / 2 + 1, 26, INK, "left", coinBox.w - 68);
+  art.sprite(ctx, "ui_icon_medal", coinBox.x + 28, coinBox.y + coinBox.h / 2, 36);
+  label(ctx, String(balance), coinBox.x + 54, coinBox.y + coinBox.h / 2 + 1, 26, INK, "left", coinBox.w - 66);
 
-  // 4. Overall progress summary strip
+  // 3. Soft lavender summary progress strip
   const unlockedTotal = Object.keys(save.unlocked).length;
   const readyCount = unclaimedCount(save);
-  const sumBox: Box = { x: frame.x + 22, y: summaryY - 17, w: frame.w - 44, h: 36 };
+  const sumBox: Box = { x: frame.x + 26, y: summaryY - 17, w: frame.w - 52, h: 36 };
   ctx.save();
-  ctx.fillStyle = "#e7f1ff";
+  ctx.fillStyle = "#ebefff";
   roundRect(ctx, sumBox.x, sumBox.y, sumBox.w, sumBox.h, 18);
   ctx.fill();
   const ratioAll = ACHIEVEMENTS.length > 0 ? unlockedTotal / ACHIEVEMENTS.length : 0;
-  const barX = sumBox.x + 112;
-  const barW = sumBox.w - 270;
-  ctx.fillStyle = "#d0e1fa";
+  const barX = sumBox.x + 108;
+  const barW = sumBox.w - 268;
+  ctx.fillStyle = "#d5dcf8";
   roundRect(ctx, barX, sumBox.y + 10, barW, 16, 8);
   ctx.fill();
   if (ratioAll > 0) {
-    ctx.fillStyle = "#ffb82e";
+    ctx.fillStyle = "#ffc74d";
     roundRect(ctx, barX, sumBox.y + 10, Math.max(16, barW * ratioAll), 16, 8);
     ctx.fill();
   }
   ctx.restore();
-  label(ctx, "总进度", sumBox.x + 56, summaryY + 1, 20, MUTED);
+  label(ctx, "总进度", sumBox.x + 54, summaryY + 1, 20, MUTED);
   label(
     ctx,
     readyCount > 0 ? `${unlockedTotal}/${ACHIEVEMENTS.length} · 待领 ${readyCount}` : `${unlockedTotal} / ${ACHIEVEMENTS.length}`,
-    sumBox.x + sumBox.w - 16, summaryY + 1, 20, readyCount > 0 ? "#c87100" : INK, "right",
+    sumBox.x + sumBox.w - 16, summaryY + 1, 20, readyCount > 0 ? "#c67a10" : INK, "right",
   );
 
-  // 5. Two-row roomy category tabs
+  // 4. Two-row roomy category tabs (sky-cyan active + lavender-white inactive matching ui_btn_primary/secondary)
   for (const tab of tabs) {
     const active = view.filter === tab.filter;
     if (active) {
-      drawPillButton(ctx, tab.box, "#6ac5ff", "#3a98f5", "#236fc2", INK, 16, 3);
-      label(ctx, CATEGORY_LABELS[tab.filter], tab.box.x + tab.box.w / 2, tab.box.y + tab.box.h / 2 - 1, 24, "#ffffff");
+      drawPillButton(ctx, tab.box, "#88e7ff", "#49c3ff", "#2a9ce0", INK, 20, 3);
+      label(ctx, CATEGORY_LABELS[tab.filter], tab.box.x + tab.box.w / 2, tab.box.y + tab.box.h / 2 - 1, 24, INK);
     } else {
-      ctx.save();
-      ctx.fillStyle = "#ffffff";
-      roundRect(ctx, tab.box.x, tab.box.y, tab.box.w, tab.box.h, 16);
-      ctx.fill();
-      ctx.lineWidth = 2.4;
-      ctx.strokeStyle = "#b9c9e8";
-      ctx.stroke();
-      ctx.restore();
-      label(ctx, CATEGORY_LABELS[tab.filter], tab.box.x + tab.box.w / 2, tab.box.y + tab.box.h / 2, 23, MUTED);
+      drawPillButton(ctx, tab.box, "#eef0ff", "#d4d9fb", "#b3b9ea", "#5b6696", 20, 2.4);
+      label(ctx, CATEGORY_LABELS[tab.filter], tab.box.x + tab.box.w / 2, tab.box.y + tab.box.h / 2 - 1, 23, MUTED);
     }
     if (hasUnclaimedInFilter(tab.filter, save)) {
       ctx.save();
       ctx.beginPath();
       ctx.arc(tab.box.x + tab.box.w - 8, tab.box.y + 8, 8, 0, Math.PI * 2);
-      ctx.fillStyle = "#ff4757";
+      ctx.fillStyle = "#ff5c72";
       ctx.fill();
       ctx.lineWidth = 2.4;
       ctx.strokeStyle = "#ffffff";
@@ -526,7 +507,7 @@ export function drawPanel(
     }
   }
 
-  // 6. Spacious achievement cards (zero 9-slice distortion, zero text collision)
+  // 5. Spacious warm-ivory & periwinkle achievement cards
   const items = filteredAchievements(view.filter, save);
   const pages = Math.max(1, Math.ceil(items.length / layout.pageSize));
   const page = Math.min(view.page, pages - 1);
@@ -541,48 +522,43 @@ export function drawPanel(
     const hiddenLocked = Boolean(def.hidden) && !unlocked;
 
     ctx.save();
-    // Subtle bottom shadow bevel
-    ctx.fillStyle = ready ? "rgba(235,163,16,0.22)" : "rgba(23,28,68,0.08)";
-    roundRect(ctx, card.x, card.y + 4, card.w, card.h, 22);
+    ctx.fillStyle = ready ? "rgba(232,174,52,0.2)" : "rgba(124,136,204,0.14)";
+    roundRect(ctx, card.x, card.y + 4, card.w, card.h, 24);
     ctx.fill();
 
-    // Card surface
-    ctx.fillStyle = ready ? "#fffbeb" : unlocked ? "#ffffff" : "#f2f6fd";
-    roundRect(ctx, card.x, card.y, card.w, card.h, 22);
+    ctx.fillStyle = ready ? "#fffbe9" : unlocked ? "#fffdf9" : "#f4f6fd";
+    roundRect(ctx, card.x, card.y, card.w, card.h, 24);
     ctx.fill();
-    ctx.lineWidth = ready ? 3.5 : 2.5;
-    ctx.strokeStyle = ready ? "#eba310" : unlocked ? "#9ec4ea" : "#c7d4eb";
+    ctx.lineWidth = ready ? 3.2 : 2.4;
+    ctx.strokeStyle = ready ? "#e8ae32" : unlocked ? "#b2c7f2" : "#ccd3ee";
     ctx.stroke();
     ctx.restore();
 
-    // Left badge crest
-    drawBadgeIcon(ctx, def, card.x + 62, card.y + card.h / 2 - (unlocked ? 4 : 0), unlocked, hiddenLocked);
+    drawBadgeIcon(ctx, def, card.x + 60, card.y + card.h / 2 - (unlocked ? 4 : 0), unlocked, hiddenLocked);
 
-    // Middle 3-row info block with generous vertical rhythm
-    const tx = card.x + 118;
+    const tx = card.x + 116;
     const titleY = card.y + card.h * 0.25;
     const descY = card.y + card.h * 0.52;
     const barY = card.y + card.h * 0.78;
     const title = hiddenLocked ? "???" : def.title;
     const desc = hiddenLocked ? "达成隐藏条件后揭晓" : def.desc;
 
-    label(ctx, title, tx, titleY, 27, unlocked ? INK : "#5b698a", "left", 376);
-    label(ctx, desc, tx, descY, 21, MUTED, "left", 384);
+    label(ctx, title, tx, titleY, 27, unlocked ? INK : "#636f96", "left", 374);
+    label(ctx, desc, tx, descY, 21, MUTED, "left", 382);
 
-    // Progress bar + text
     const prog = achievementProgress(def, save, snapshot);
     const ratio = hiddenLocked ? 0 : Math.max(0, Math.min(1, prog.target > 0 ? prog.current / prog.target : 0));
-    const pBarW = 228;
+    const pBarW = 224;
     const pBarH = 16;
     ctx.save();
-    ctx.fillStyle = "#dde7f7";
+    ctx.fillStyle = "#e2e7f8";
     roundRect(ctx, tx, barY - pBarH / 2, pBarW, pBarH, 8);
     ctx.fill();
     if (ratio > 0) {
-      ctx.fillStyle = unlocked ? "#44c27d" : "#5aa8ff";
+      ctx.fillStyle = unlocked ? "#58cf93" : "#5ac4ff";
       roundRect(ctx, tx, barY - pBarH / 2, Math.max(16, pBarW * ratio), pBarH, 8);
       ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,0.32)";
+      ctx.fillStyle = "rgba(255,255,255,0.38)";
       roundRect(ctx, tx + 3, barY - pBarH / 2 + 2, Math.max(10, pBarW * ratio - 6), 5, 3);
       ctx.fill();
     }
@@ -590,73 +566,72 @@ export function drawPanel(
     label(
       ctx,
       hiddenLocked ? "隐藏" : prog.label,
-      tx + pBarW + 14, barY, 19, unlocked ? "#238a53" : SUBTLE, "left", 148,
+      tx + pBarW + 14, barY, 19, unlocked ? "#2c8a5e" : SUBTLE, "left", 146,
     );
 
-    // Right reward / claim pill
     const act = claimBox(card);
     if (ready) {
-      drawPillButton(ctx, act, "#ffe46b", "#ffb92c", "#d68400", INK, 18, 3);
+      drawPillButton(ctx, act, "#fff192", "#ffc547", "#de9424", INK, 20, 3);
       label(ctx, `领 +${def.reward}★`, act.x + act.w / 2, act.y + act.h / 2 - 1, 23, INK, "center", act.w - 14);
     } else if (claimed) {
       ctx.save();
-      ctx.fillStyle = "#e3f8ec";
-      roundRect(ctx, act.x, act.y + 6, act.w, act.h - 12, 16);
+      ctx.fillStyle = "#e3f8ee";
+      roundRect(ctx, act.x, act.y + 6, act.w, act.h - 12, 18);
       ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "#79ce9e";
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = "#76cca0";
       ctx.stroke();
       ctx.restore();
-      label(ctx, "✓ 已领取", act.x + act.w / 2, act.y + act.h / 2, 22, "#228550");
+      label(ctx, "✓ 已领取", act.x + act.w / 2, act.y + act.h / 2, 22, "#267d57");
     } else {
       ctx.save();
-      ctx.fillStyle = "#e6eefb";
-      roundRect(ctx, act.x, act.y + 6, act.w, act.h - 12, 16);
+      ctx.fillStyle = "#ebeffb";
+      roundRect(ctx, act.x, act.y + 6, act.w, act.h - 12, 18);
       ctx.fill();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = "#c2d0e8";
+      ctx.strokeStyle = "#c7cfe9";
       ctx.stroke();
       ctx.restore();
       label(ctx, `+${def.reward}★`, act.x + act.w / 2, act.y + act.h / 2, 22, SUBTLE);
     }
   }
 
-  // 7. Bottom footer bar: pagination + claim all
+  // 6. Footer pagination (periwinkle pills) + pastel butter-gold Claim All
   if (page > 0) {
-    drawPillButton(ctx, prev, "#eef3ff", "#d4e0fa", "#a8bae3", INK, 18, 3);
+    drawPillButton(ctx, prev, "#e5e8ff", "#c1c7f7", "#9ba2df", INK, 20, 3);
     label(ctx, "‹", prev.x + prev.w / 2, prev.y + prev.h / 2 - 2, 34, INK);
   } else {
     ctx.save();
-    ctx.fillStyle = "#e7eef9";
-    roundRect(ctx, prev.x, prev.y + 4, prev.w, prev.h - 8, 16);
+    ctx.fillStyle = "#ebeffb";
+    roundRect(ctx, prev.x, prev.y + 4, prev.w, prev.h - 8, 18);
     ctx.fill();
     ctx.restore();
-    label(ctx, "‹", prev.x + prev.w / 2, prev.y + prev.h / 2 - 1, 32, "#aebbd4");
+    label(ctx, "‹", prev.x + prev.w / 2, prev.y + prev.h / 2 - 1, 32, "#b5bdd9");
   }
   label(ctx, `${page + 1} / ${pages}`, pageCenterX, prev.y + prev.h / 2, 26, INK);
   if (page < pages - 1) {
-    drawPillButton(ctx, next, "#eef3ff", "#d4e0fa", "#a8bae3", INK, 18, 3);
+    drawPillButton(ctx, next, "#e5e8ff", "#c1c7f7", "#9ba2df", INK, 20, 3);
     label(ctx, "›", next.x + next.w / 2, next.y + next.h / 2 - 2, 34, INK);
   } else {
     ctx.save();
-    ctx.fillStyle = "#e7eef9";
-    roundRect(ctx, next.x, next.y + 4, next.w, next.h - 8, 16);
+    ctx.fillStyle = "#ebeffb";
+    roundRect(ctx, next.x, next.y + 4, next.w, next.h - 8, 18);
     ctx.fill();
     ctx.restore();
-    label(ctx, "›", next.x + next.w / 2, next.y + next.h / 2 - 1, 32, "#aebbd4");
+    label(ctx, "›", next.x + next.w / 2, next.y + next.h / 2 - 1, 32, "#b5bdd9");
   }
 
   const readySum = unclaimedRewardSum(save);
   if (readySum > 0) {
-    drawPillButton(ctx, claimAll, "#ffe46b", "#ffb92c", "#d68400", INK, 20, 3);
+    drawPillButton(ctx, claimAll, "#fff192", "#ffc547", "#de9424", INK, 22, 3);
     label(ctx, `全部领取 (+${readySum}★)`, claimAll.x + claimAll.w / 2, claimAll.y + claimAll.h / 2 - 1, 26, INK, "center", claimAll.w - 18);
   } else {
     ctx.save();
-    ctx.fillStyle = "#e6eefb";
-    roundRect(ctx, claimAll.x, claimAll.y + 4, claimAll.w, claimAll.h - 8, 18);
+    ctx.fillStyle = "#ebeffb";
+    roundRect(ctx, claimAll.x, claimAll.y + 4, claimAll.w, claimAll.h - 8, 20);
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = "#c5d3ea";
+    ctx.strokeStyle = "#c9d1ec";
     ctx.stroke();
     ctx.restore();
     label(
