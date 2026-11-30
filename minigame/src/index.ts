@@ -20,7 +20,7 @@ import type { CharacterId, Difficulty, World } from "./core/types.ts";
 import { createEndlessWorld, createWorld, isWorldFrozen } from "./core/world.ts";
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
-import { createAudio, isCustomBgmScene } from "./platform/audio.ts";
+import { createAudio, isCustomBgmScene, preloadSfxPackage } from "./platform/audio.ts";
 import { ensureSide4Module, getLoadedSide4, loadSideLevels, loadSideModule } from "./platform/side.ts";
 import type { SideLevel } from "./platform/side.ts";
 import { getWorldThumbs, loadStoryImage, loadWorldThumbs, playUnseenStories, preloadStoryPackage } from "./platform/story.ts";
@@ -1329,6 +1329,7 @@ function loadMainAssets() {
   void art.load().then(() => {
     scene = "title";
     void preloadStoryPackage();
+    void preloadSfxPackage();
     void ensureTutorialModule().then(m => { tut = m; });
     if (visible) audio.startMusic();
   }).catch((error: unknown) => {

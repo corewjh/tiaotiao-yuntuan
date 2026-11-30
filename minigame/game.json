@@ -8,6 +8,7 @@
     {"name": "side2", "root": "subpkg_side2"},
     {"name": "side3", "root": "subpkg_side3"},
     {"name": "side4", "root": "subpkg_side4"},
-    {"name": "tutorial", "root": "subpkg_tutorial"}
+    {"name": "tutorial", "root": "subpkg_tutorial"},
+    {"name": "sfx", "root": "subpkg_sfx"}
   ]
 }

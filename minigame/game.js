@@ -3459,11 +3459,34 @@
     return device.platform === "devtools" && (version === void 0 || version === "develop");
   }
 
+  // minigame/src/platform/diagnostics.ts
+  function loadObservedSubpackage(options) {
+    if (!platform.loadSubpackage) {
+      options.fail();
+      return;
+    }
+    platform.loadSubpackage({ name: options.name, success: options.success, fail: options.fail });
+  }
+
   // minigame/src/platform/audio.ts
   var SFX_POOL_SIZE = 8;
   var MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"];
   var CUSTOM_BGM_KEY = "customBgm";
   var SFX_KEY = "sfxEnabled";
+  var deathSfxReady = false;
+  var sfxLoad;
+  function preloadSfxPackage() {
+    if (deathSfxReady) return Promise.resolve(true);
+    sfxLoad != null ? sfxLoad : sfxLoad = new Promise((resolve) => {
+      if (!platform.loadSubpackage) return resolve(false);
+      loadObservedSubpackage({ name: "sfx", success: () => resolve(true), fail: () => resolve(false) });
+    }).catch(() => false).then((ok) => {
+      deathSfxReady = ok;
+      if (!ok) sfxLoad = void 0;
+      return ok;
+    });
+    return sfxLoad;
+  }
   function isCustomBgmScene(scene2, sideMenu2, sideChapter2) {
     return scene2 !== "loading" && scene2 !== "error" && sideMenu2 !== 4 && sideChapter2 !== 4;
   }
@@ -3556,7 +3579,7 @@
         var _a6, _b6;
         if (!sfxEnabled) return;
         const file = sound === "inv_get" ? `power_${character}` : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound === "score_roll" ? "score_tick" : sound;
-        const src = `audio/sfx_${file}.mp3`;
+        const src = sound === "death" && deathSfxReady ? `subpkg_sfx/sfx_death_${character}.mp3` : `audio/sfx_${file}.mp3`;
         const voice = (_b6 = (_a6 = voices.find((v) => !v.busy && v.audio.src === src)) != null ? _a6 : voices.find((v) => !v.busy)) != null ? _b6 : voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
         if (voice.busy) voice.audio.stop();
         if (voice.audio.src !== src) voice.audio.src = src;
@@ -3566,15 +3589,6 @@
         voice.audio.play();
       }
     };
-  }
-
-  // minigame/src/platform/diagnostics.ts
-  function loadObservedSubpackage(options) {
-    if (!platform.loadSubpackage) {
-      options.fail();
-      return;
-    }
-    platform.loadSubpackage({ name: options.name, success: options.success, fail: options.fail });
   }
 
   // minigame/src/platform/side.ts
@@ -11921,6 +11935,7 @@
     void art.load().then(() => {
       scene = "title";
       void preloadStoryPackage();
+      void preloadSfxPackage();
       void ensureTutorialModule().then((m) => {
         tut = m;
       });

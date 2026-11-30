@@ -1,6 +1,7 @@
 // M3.5 / M3.5b: Fixed BGM removed; cloudSongEnabled is no longer read or written;
 // customBgm stores saved melody + BGM switch state. TODO(verify)
 import type { CharacterId, WorldSound } from "../core/types.ts";
+import { loadObservedSubpackage } from "./diagnostics.ts";
 import { platform } from "./wx.ts";
 import type { AudioContext } from "./wx.ts";
 
@@ -9,6 +10,24 @@ const SFX_POOL_SIZE = 8;
 const MEDAL_VARIANTS = ["medal_1", "medal_2", "medal_3"] as const;
 export const CUSTOM_BGM_KEY = "customBgm";
 const SFX_KEY = "sfxEnabled";
+
+let deathSfxReady = false;
+let sfxLoad: Promise<boolean> | undefined;
+
+export function isDeathSfxReady() { return deathSfxReady; }
+export function resetDeathSfxState() { deathSfxReady = false; sfxLoad = undefined; }
+export function preloadSfxPackage(): Promise<boolean> {
+  if (deathSfxReady) return Promise.resolve(true);
+  sfxLoad ??= new Promise<boolean>(resolve => {
+    if (!platform.loadSubpackage) return resolve(false);
+    loadObservedSubpackage({ name: "sfx", success: () => resolve(true), fail: () => resolve(false) });
+  }).catch(() => false).then(ok => {
+    deathSfxReady = ok;
+    if (!ok) sfxLoad = undefined;
+    return ok;
+  });
+  return sfxLoad;
+}
 
 /**
  * Compact saved note tuple:
@@ -122,7 +141,9 @@ export function createAudio() {
       const file = sound === "inv_get" ? `power_${character}`
         : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length]
         : sound === "score_roll" ? "score_tick" : sound;
-      const src = `audio/sfx_${file}.mp3`;
+      const src = sound === "death" && deathSfxReady
+        ? `subpkg_sfx/sfx_death_${character}.mp3`
+        : `audio/sfx_${file}.mp3`;
       const voice = voices.find(v => !v.busy && v.audio.src === src)
         ?? voices.find(v => !v.busy)
         ?? voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
