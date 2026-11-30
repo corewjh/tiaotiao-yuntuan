@@ -70,7 +70,7 @@ export function createAchievementPack(): AchievementPack {
         evalAndToast({
           type: "clear", levelId, isBoss, isSide,
           crowns: world.settlement.crowns, medals: world.settlement.medals,
-          damaged, paidSkin: Boolean(sk && sk !== "crown-palette"),
+          damaged, paidSkin: Boolean(sk && sk !== "crown-palette"), character: world.character,
         });
       }
     },

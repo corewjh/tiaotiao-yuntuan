@@ -121,6 +121,7 @@ function stateMetIds(snapshot: AchievementSnapshot, save: Readonly<AchievementSa
   if (sideCleared(snapshot, 2, 204)) met.add("side_2_clear");
   if (sideCleared(snapshot, 3, 304)) met.add("side_3_clear");
   if (maxMedals >= ACHIEVEMENT_TUNING.singleRunStars) met.add("side_stars_60");
+  if (snapshot.unlockedCharacters[4]) met.add("hidden_amen_join");
 
   return met;
 }
@@ -167,6 +168,7 @@ export function evaluateAchievements(
     if (!event.isSide && event.isBoss && event.crowns >= 3) met.add("boss_three_crowns");
     if (!event.isSide && !event.isBoss && !event.damaged) met.add("hidden_no_damage_climb");
     if (event.paidSkin) met.add("hidden_skin_clear");
+    if (event.isSide && event.isBoss && event.levelId === 104 && event.character === 4) met.add("hidden_amen_vs_thunder");
   }
 
   const res = applyUnlocks(working, met, now);

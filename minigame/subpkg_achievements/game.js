@@ -55,7 +55,18 @@ var ACHIEVEMENT_TUNING = {
 };
 var MAINLINE_BOSS_LEVEL_IDS = [3, 6, 9, 12, 15, 18, 21, 24];
 var MAINLINE_TOTAL_LEVELS = 24;
-var PAID_SKIN_IDS = ["palette-white", "palette-pink", "palette-lazy", "palette-egg"];
+var PAID_SKIN_IDS = [
+  "palette-white",
+  "skin-white-mage",
+  "palette-pink",
+  "skin-pink-ninja",
+  "palette-lazy",
+  "skin-lazy-milk",
+  "palette-egg",
+  "skin-egg-mecha",
+  "skin-amen-rainbow",
+  "skin-amen-storm"
+];
 var CATEGORY_LABELS = {
   all: "\u5168\u90E8",
   main: "\u4E3B\u7EBF",
@@ -291,7 +302,7 @@ var ACHIEVEMENTS = [
     icon: "star",
     accent: "#ffe074"
   },
-  // 6. 隐藏成就 (2) — 500 stars
+  // 6. 隐藏成就 (4) — 1,200 stars
   {
     id: "hidden_no_damage_climb",
     category: "hidden",
@@ -313,6 +324,28 @@ var ACHIEVEMENTS = [
     target: 1,
     icon: "skin",
     accent: "#ff9ed0"
+  },
+  {
+    id: "hidden_amen_join",
+    category: "hidden",
+    title: "\u7B2C\u4E94\u6735\u4E91",
+    desc: "\u8FCE\u63A5\u963F\u95F7\u52A0\u5165",
+    reward: 300,
+    hidden: true,
+    target: 1,
+    icon: "cloud",
+    accent: "#a8b2e0"
+  },
+  {
+    id: "hidden_amen_vs_thunder",
+    category: "hidden",
+    title: "\u7236\u5B50\u5207\u78CB",
+    desc: "\u7528\u963F\u95F7\u51FB\u8D25\u5916\u4F20 1 \u96F7\u96E8\u4E91",
+    reward: 400,
+    hidden: true,
+    target: 1,
+    icon: "boss",
+    accent: "#82c4ff"
   }
 ];
 var ACHIEVEMENT_BY_ID = Object.fromEntries(
@@ -429,6 +462,7 @@ function stateMetIds(snapshot, save, extraHeight = 0, extraMedals = 0) {
   if (sideCleared(snapshot, 2, 204)) met.add("side_2_clear");
   if (sideCleared(snapshot, 3, 304)) met.add("side_3_clear");
   if (maxMedals >= ACHIEVEMENT_TUNING.singleRunStars) met.add("side_stars_60");
+  if (snapshot.unlockedCharacters[4]) met.add("hidden_amen_join");
   return met;
 }
 function applyUnlocks(save, ids, now) {
@@ -464,6 +498,7 @@ function evaluateAchievements(save, snapshot, event, now = Date.now()) {
     if (!event.isSide && event.isBoss && event.crowns >= 3) met.add("boss_three_crowns");
     if (!event.isSide && !event.isBoss && !event.damaged) met.add("hidden_no_damage_climb");
     if (event.paidSkin) met.add("hidden_skin_clear");
+    if (event.isSide && event.isBoss && event.levelId === 104 && event.character === 4) met.add("hidden_amen_vs_thunder");
   }
   const res = applyUnlocks(working, met, now);
   return { save: res.save, changed: res.changed || statChanged, newlyUnlocked: res.newlyUnlocked };
@@ -1273,7 +1308,8 @@ function createAchievementPack() {
           crowns: world.settlement.crowns,
           medals: world.settlement.medals,
           damaged,
-          paidSkin: Boolean(sk && sk !== "crown-palette")
+          paidSkin: Boolean(sk && sk !== "crown-palette"),
+          character: world.character
         });
       }
     },

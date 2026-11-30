@@ -6,7 +6,7 @@ import { text } from "./renderer.ts";
 import { cachedGradient, fxCount } from "./celebration.ts";
 import { getSkinPack } from "./skinPack.ts";
 
-const POWER_COLORS = ["164,232,255", "255,142,196", "186,167,255", "255,225,125"] as const;
+const POWER_COLORS = ["164,232,255", "255,142,196", "186,167,255", "255,225,125", "186,194,236"] as const;
 const TRAIL_ALPHA = [0.35, 0.22, 0.12, 0.06] as const;
 const FULL_QUALITY = { reduced: false, slow: 0 } as const;
 

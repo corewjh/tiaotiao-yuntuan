@@ -2,7 +2,7 @@ import {
   ARENA_CLOUD_TICKS, AUTO_RISE_CAMERA_END, CAMERA_LINE, CHARACTER, CHECKPOINT_CAMERA_LINE, DEATH_MARGIN, FALL_CAP, FINISH_FRAMES, INITIAL_LIVES,
   ENDLESS, INITIAL_SECONDS, JUMP, LAND_BASE, MAGNET_VIEW, MARKER, OBJECT, PLATFORM_OFFSET, TICKS_PER_SECOND, VIEW, WARNING_SECONDS,
 } from "./constants.ts";
-import { advanceCurseShots, attractMedals, attractsMedals, enemySpeedScale, pushSkinFx, stepSkinCombat, triggerMageBlast } from "./characterPowers.ts";
+import { advanceCurseShots, attractMedals, attractsMedals, enemySpeedScale, pushSkinFx, stepSkinCombat, triggerAmenArc, triggerMageBlast } from "./characterPowers.ts";
 import { collide, enterDeath } from "./collide.ts";
 import { advanceEffects } from "./effects.ts";
 import { ENDLESS_START_ROWS } from "./endless.ts";
@@ -191,6 +191,7 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
     if (p.skin === "skin-white-mage" && p.invincible > 0) triggerMageBlast(world);
     else if (p.skin === "skin-pink-ninja") pushSkinFx(p, "ninja_afterimage", p.x, p.y);
     else if (p.skin === "palette-white" && p.invincible > 0) pushSkinFx(p, "pilot_wind", p.x, p.y);
+    else if (p.skin === "skin-amen-storm") triggerAmenArc(world);
   }
   if (p.state === "dead") {
     if (p.vy === FALL_CAP && p.y > world.camera + VIEW + DEATH_MARGIN) {

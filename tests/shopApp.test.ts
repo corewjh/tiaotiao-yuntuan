@@ -87,7 +87,7 @@ test("the app purchases and equips cosmetics, persists character and item purcha
     frame();
     assert.ok(labels.includes(`用星星解锁 · ${CHARACTER_UNLOCK_PRICE}`));
     click(384, 602);
-    assert.deepEqual(storage.get("unlockedCharacters"), [true, true, true, false]);
+    assert.deepEqual(storage.get("unlockedCharacters"), [true, true, true, false, false]);
     assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: remaining });
     click(45, 100);
     click(470, 132);

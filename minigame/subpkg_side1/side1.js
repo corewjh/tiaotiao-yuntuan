@@ -795,7 +795,7 @@ function createBossFx() {
 var VIEW = 128;
 var ORIGINAL_WIDTH = 240;
 var ORIGINAL_HEIGHT = 320;
-var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 };
+var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3, amen: 4 };
 var PINK_INVINCIBLE_JUMP = -11;
 var SKIN_SKILLS = {
   pilotPassiveFallScale: 0.88,
@@ -1726,9 +1726,10 @@ function knockFromBoss(p, alwaysLeft) {
 
 // minigame/src/core/characterPowers.ts
 var S = SKIN_SKILLS;
-function pushSkinFx(p, kind, x = p.x, y = p.y) {
+var AMEN_RAINBOW_BLINK_BONUS = 20;
+function pushSkinFx(p, kind, x = p.x, y = p.y, tx, ty) {
   const l = p.skinFx || (p.skinFx = []);
-  l.push({ kind, x, y, age: 0 });
+  l.push(tx !== void 0 ? { kind, x, y, age: 0, tx, ty } : { kind, x, y, age: 0 });
   if (l.length > 12) l.shift();
 }
 var enemySpeedScale = (p) => p.skin === "skin-lazy-milk" && p.invincible > 0 && p.state !== "dead" ? 1 - S.milkSlowRatio : 1;
@@ -1846,7 +1847,7 @@ function hurt(world, contact) {
   if (sm && sm.onHurt) sm.onHurt(world);
   p.jumpBuffer = null;
   p.vy = HURT_SPEED * (p.flip ? p.flip.direction : 1);
-  p.blink = BLINK_TICKS;
+  p.blink = BLINK_TICKS + (p.skin === "skin-amen-rainbow" ? AMEN_RAINBOW_BLINK_BONUS : 0);
   p.age = 0;
   world.sounds.push("hurt");
   scatterMedals(world, world.medals >= MEDAL_LOSS ? MEDAL_LOSS : SMALL_SCATTER);
@@ -1914,7 +1915,7 @@ function land(world, obj) {
     if (p.skin === "palette-pink") {
       if (p.invincible > 0) triggerShockwave(world, surface);
       else if (moving) pushSkinFx(p, "grape_ripple", p.x, surface);
-    }
+    } else if (p.skin === "skin-amen-rainbow") pushSkinFx(p, "amen_rainbow_land", p.x, surface);
     world.sounds.push("jump");
   }
   if (world.sideMod && world.sideMod.onLand) world.sideMod.onLand(world, obj);
@@ -1976,6 +1977,7 @@ function collide(world, objects = world.objects, boxScale = 1) {
         p.invincible = world.modifiers.invincibleTicks;
         p.scatterTimer = 0;
         p.invExtend = 0;
+        p.amenTimer = 0;
         world.sounds.push("inv_get");
       }
     } else if (obj.type === OBJECT.boost) {

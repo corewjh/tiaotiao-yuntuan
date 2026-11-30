@@ -30,7 +30,7 @@ export interface Appearance {
   frame?: Extract<Cosmetic, { kind: "frame" }>;
 }
 
-const CHAR_IDS: readonly CharacterId[] = [0, 1, 2, 3];
+const CHAR_IDS: readonly CharacterId[] = [0, 1, 2, 3, 4];
 const [crownFrame, crownTrail, crownComet, crownSkin] = CROWN_MILESTONES;
 const s = (id: string, character: CharacterId, name: string, tint: Tint, price?: number): SkinCosmetic =>
   price !== undefined ? { id, kind: "skin", character, name, tint, price } : { id, kind: "skin", character, name, tint };
@@ -43,6 +43,8 @@ export const COSMETICS: readonly Cosmetic[] = [
   s("skin-lazy-milk", CHARACTER.lazy, "懒懒团 · 奶茶暖冬", [232, 192, 148], SKIN_TIER2_PRICE),
   s("palette-egg", CHARACTER.egg, "蛋蛋团 · 蜜桃派对", [255, 165, 183]),
   s("skin-egg-mecha", CHARACTER.egg, "蛋蛋团 · 机甲小鸡", [255, 222, 118], SKIN_TIER2_PRICE),
+  s("skin-amen-rainbow", CHARACTER.amen, "阿闷 · 晴后彩虹", [180, 210, 245]),
+  s("skin-amen-storm", CHARACTER.amen, "阿闷 · 雷雨小霸王", [150, 160, 215], SKIN_TIER2_PRICE),
   { id: "trail-rainbow", kind: "trail", name: "彩虹拖尾", shape: "dots", colors: ["#ff9eb0", "#ffde8c", "#9deacb", "#92c8ff", "#c9b5ff"] },
   { id: "trail-stars", kind: "trail", name: "星屑拖尾", shape: "stars", colors: ["#fff8ca", "#ffe493", "#e1d6ff"] },
   { id: "trail-rain", kind: "trail", name: "雨滴拖尾", shape: "rain", colors: ["#a3e8f9", "#a5c6ff", "#effaff"] },
@@ -155,7 +157,7 @@ export function spendShopItem(items: ShopItems, id: ShopItem): ShopItems | null 
 }
 
 export function buyCharacter(wallet: StarWallet, progress: CharacterProgress, id: CharacterId) {
-  if (progress.unlockedCharacters[id] !== false || wallet.balance < CHARACTER_UNLOCK_PRICE) return null;
+  if (id === CHARACTER.amen || progress.unlockedCharacters[id] !== false || wallet.balance < CHARACTER_UNLOCK_PRICE) return null;
   const unlockedCharacters = [...progress.unlockedCharacters];
   unlockedCharacters[id] = true;
   return { wallet: { ...wallet, balance: wallet.balance - CHARACTER_UNLOCK_PRICE }, unlockedCharacters };

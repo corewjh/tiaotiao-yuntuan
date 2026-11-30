@@ -7,6 +7,22 @@ import { playerBox } from "./player.ts";
 import type { Player, StageObject, World } from "./types.ts";
 
 const S = SKIN_SKILLS;
+// [本作] TODO(verify): M3.15 Character 4 (阿闷) power & dual-tier skin tuning constants.
+export const AMEN_RAINBOW_BLINK_BONUS = 20;
+export const AMEN_SKILLS = {
+  rainInterval: 12,
+  rainRx: 38,
+  rainTop: 16,
+  rainBottom: 58,
+  rainbowBlinkBonus: AMEN_RAINBOW_BLINK_BONUS,
+  rainbowInterval: 18,
+  rainbowRadius: 34,
+  arcRx: 18,
+  arcDepth: 26,
+  stormInterval: 22,
+  stormMaxStrikes: 2,
+} as const;
+const A = AMEN_SKILLS;
 
 function steer(point: { x: number; y: number }, x: number, y: number, half: boolean, base = MAGNET_STEP) {
   const dx = x - point.x, dy = y - point.y, major = Math.max(Math.abs(dx), Math.abs(dy));
@@ -23,9 +39,9 @@ function withinView(o: StageObject, camera: number, range: { top: number; bottom
   return y >= -h - POWER_VIEW_PADDING + range.top && y <= VIEW + range.bottom;
 }
 
-export function pushSkinFx(p: Player, kind: string, x = p.x, y = p.y) {
+export function pushSkinFx(p: Player, kind: string, x = p.x, y = p.y, tx?: number, ty?: number) {
   const l = p.skinFx || (p.skinFx = []);
-  l.push({ kind, x, y, age: 0 });
+  l.push(tx !== undefined ? { kind, x, y, age: 0, tx, ty } : { kind, x, y, age: 0 });
   if (l.length > 12) l.shift();
 }
 
@@ -85,6 +101,43 @@ export function firePeachPop(world: World) {
   pushSkinFx(p, "peach_pop");
 }
 
+export function triggerAmenArc(world: World) {
+  const p = world.player, ry = A.arcDepth / 2;
+  knockBox(world, p.x, p.y + ry * (p.flip ? p.flip.direction : 1), A.arcRx, ry);
+  pushSkinFx(p, "amen_arc", p.x, p.y);
+}
+
+function stepAmen(world: World, cy: number, dir: number) {
+  const p = world.player;
+  if (p.invincible <= 0) { p.amenTimer = 0; return; }
+  const t = p.amenTimer || 0, sk = p.skin;
+  const iv = sk === "skin-amen-rainbow" ? A.rainbowInterval : sk === "skin-amen-storm" ? A.stormInterval : A.rainInterval;
+  if (t === 0) {
+    if (sk === "skin-amen-rainbow") {
+      knockBox(world, p.x, cy, A.rainbowRadius, A.rainbowRadius);
+      pushSkinFx(p, "amen_rainbow_wave", p.x, cy);
+    } else {
+      const storm = sk === "skin-amen-storm";
+      const hits: [StageObject, number, number, number][] = [];
+      eachLiveEnemy(world, (o, b) => {
+        if (storm && !withinView(o, world.camera, CURSE_VIEW)) return;
+        const r = objectBounds(o, b ? b.minionCollisionScale : 1);
+        const ex = r.left + r.width / 2, ey = r.top + r.height / 2, dx = ex - p.x, dy = (ey - p.y) * dir;
+        if (!storm && (Math.abs(dx) > A.rainRx || dy < -A.rainTop || dy > A.rainBottom)) return;
+        hits.push([o, ex, ey, dx * dx + (ey - cy) * (ey - cy)]);
+      });
+      hits.sort((a, b) => a[3] - b[3]);
+      for (let i = 0; i < hits.length && i < (storm ? A.stormMaxStrikes : 1); i++) {
+        const [o, ex, ey] = hits[i];
+        knockEnemy(world, o);
+        if (storm) pushSkinFx(p, "amen_strike", ex, ey);
+        else pushSkinFx(p, "amen_bolt", p.x, p.y - 24 * dir, ex, ey);
+      }
+    }
+  }
+  p.amenTimer = (t + 1) % iv;
+}
+
 export function stepSkinCombat(world: World) {
   const p = world.player;
   if (p.skinFx) {
@@ -92,7 +145,8 @@ export function stepSkinCombat(world: World) {
     p.skinFx = p.skinFx.filter(f => f.age <= 14);
   }
   if (p.state === "dead") return;
-  const cy = p.y - (playerBox(p).height / 2) * (p.flip ? p.flip.direction : 1);
+  const dir = p.flip ? p.flip.direction : 1;
+  const cy = p.y - (playerBox(p).height / 2) * dir;
   if (p.skinDash) {
     const n = p.skinDash.kind === "ninja", r = n ? S.ninjaDashRadius : S.pilotDashRadius;
     knockBox(world, p.x, cy, r, r);
@@ -108,6 +162,7 @@ export function stepSkinCombat(world: World) {
       }
     }
   }
+  if (p.character === CHARACTER.amen) stepAmen(world, cy, dir);
 }
 
 function lockEnemy(world: World, target: StageObject, boss: Boss | null) {

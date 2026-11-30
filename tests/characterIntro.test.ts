@@ -13,15 +13,15 @@ const { CHARACTER_INTRO_KEY, characterIntroTap, closeCharacterIntroOutside, load
 const { drawCharacterIntro } = await import("../minigame/src/render/characterIntro.ts");
 Reflect.deleteProperty(globalThis, "wx");
 
-test("intro records migrate old/malformed saves to four booleans and survive storage round trips", () => {
+test("intro records migrate old/malformed saves to five booleans and survive storage round trips", () => {
   for (const saved of [undefined, null, "true", {}, [1, "true", null, undefined]]) {
-    assert.deepEqual(restoreCharIntroSeen(saved), [false, false, false, false]);
+    assert.deepEqual(restoreCharIntroSeen(saved), [false, false, false, false, false]);
   }
   storage.clear();
   const intro = loadCharacterIntro();
   assert.equal(characterIntroTap(intro, 1, 0, true), true);
   assert.equal(intro.open, 1);
-  assert.deepEqual(storage.get(CHARACTER_INTRO_KEY), [false, true, false, false]);
+  assert.deepEqual(storage.get(CHARACTER_INTRO_KEY), [false, true, false, false, false]);
   const restored = loadCharacterIntro();
   assert.deepEqual(restored.seen, intro.seen);
   assert.equal(characterIntroTap(restored, 1, 0, true), true);

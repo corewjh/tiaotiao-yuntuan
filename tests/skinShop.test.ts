@@ -32,10 +32,10 @@ const { setSkinPackForTest } = await import("../minigame/src/render/skinPack.ts"
 const { drawLevelSelect, selectActionAt, SKIN_BAR } = await import("../minigame/src/scenes/levelSelect.ts");
 const { drawShop, shopActionAt } = await import("../minigame/src/scenes/shop.ts");
 
-test("M3.11 / M3.14: 8 paid skins (4×1500 + 4×1800) + 72-crown 王冠皮肤 keeps original powers", () => {
+test("M3.11 / M3.14 / M3.15: 10 paid skins (5×1500 + 5×1800) + 72-crown 王冠皮肤 keeps original powers", () => {
   assert.equal(SKIN_KIND_LABEL, "人物皮肤");
   const skins = COSMETICS.filter(c => c.kind === "skin");
-  assert.equal(skins.length, 9);
+  assert.equal(skins.length, 11);
 
   const paid = skins.filter(s => s.crowns === undefined);
   assert.deepEqual(
@@ -49,6 +49,8 @@ test("M3.11 / M3.14: 8 paid skins (4×1500 + 4×1800) + 72-crown 王冠皮肤 ke
       [CHARACTER.lazy, "懒懒团 · 奶茶暖冬", 1800, "暖冬慢享"],
       [CHARACTER.egg, "蛋蛋团 · 蜜桃派对", 1500, "三向散花弹"],
       [CHARACTER.egg, "蛋蛋团 · 机甲小鸡", 1800, "双星轨道球"],
+      [CHARACTER.amen, "阿闷 · 晴后彩虹", 1500, "彩虹光幕"],
+      [CHARACTER.amen, "阿闷 · 雷雨小霸王", 1800, "落雷天罚"],
     ],
   );
   for (const s of skins) {
@@ -74,9 +76,9 @@ test("M3.11 Block 83: per-character equip, legacy palette save migration, level-
   const migPink = restoreShopEquip({ palette: "palette-pink" }, owned);
   assert.deepEqual(migPink, { skins: { 1: "palette-pink" } });
 
-  // Legacy crown-palette migrates to all 4 characters
+  // Legacy crown-palette migrates to all 5 characters
   const migCrown = restoreShopEquip({ palette: "crown-palette" }, owned);
-  assert.deepEqual(migCrown, { skins: { 0: "crown-palette", 1: "crown-palette", 2: "crown-palette", 3: "crown-palette" } });
+  assert.deepEqual(migCrown, { skins: { 0: "crown-palette", 1: "crown-palette", 2: "crown-palette", 3: "crown-palette", 4: "crown-palette" } });
 
   // Each character equips independently without clobbering others
   let equip = toggleCosmetic({}, owned, "palette-white", CHARACTER.white)!;
@@ -140,9 +142,9 @@ test("M3.11 Block 83: per-character equip, legacy palette save migration, level-
   assert.equal(typeof mod.exports.createSkinPack, "function");
 });
 
-test("M3.11+ main-package budget: minigame/game.js delta vs post-M3.13 baseline (686,099 B) stays <= 5,120 B", () => {
-  // Rolling check tracks M3.14+ against post-M3.13 main (686,099 B) with standard 5 KB (5,120 B) per-milestone cap.
-  const BASELINE_GAME_JS = 686099;
+test("M3.11+ main-package budget: minigame/game.js delta vs post-M3.14 baseline (691,018 B) stays <= 5,120 B", () => {
+  // Rolling check tracks M3.15+ against post-M3.14 main (691,018 B) with standard 5 KB (5,120 B) per-milestone cap.
+  const BASELINE_GAME_JS = 691018;
   const current = statSync(new URL("../minigame/game.js", import.meta.url)).size;
   const delta = current - BASELINE_GAME_JS;
   assert.ok(delta <= 5 * 1024, `main game.js delta ${delta} B exceeds 5,120 B budget (baseline ${BASELINE_GAME_JS}, now ${current})`);

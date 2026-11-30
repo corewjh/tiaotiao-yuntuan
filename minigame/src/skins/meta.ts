@@ -96,10 +96,26 @@ export const SKIN_META: Readonly<Record<string, SkinMeta>> = {
     accessory: "peachLeaf",
     slug: "egg_mecha",
   },
+  "skin-amen-rainbow": {
+    shortName: "彩虹光幕",
+    skillDesc: "长闪烁微光 · 无敌彩虹光幕",
+    passiveDesc: "平时：受击无敌延长 + 落点彩虹微光",
+    invDesc: "无敌：展开大圈彩虹光幕弹飞小怪",
+    accessory: "crown",
+    slug: "amen_rainbow",
+  },
+  "skin-amen-storm": {
+    shortName: "落雷天罚",
+    skillDesc: "空跳电弧 · 无敌双道落雷",
+    passiveDesc: "平时：二段跳脚底电弧震飞贴身小怪",
+    invDesc: "无敌：定时精准劈落垂直闪电（至多2道）",
+    accessory: "crown",
+    slug: "amen_storm",
+  },
   "crown-palette": {
     shortName: "",
     skillDesc: "全角色金冠礼服 · 保留原特技",
-    passiveDesc: "外观：全4角色专属金冠礼服贴图",
+    passiveDesc: "外观：全角色专属金冠礼服贴图",
     invDesc: "特技：完整保留各角色原版特技",
     accessory: "crown",
   },
@@ -110,6 +126,7 @@ export const DEFAULT_POWER_DESC: readonly string[] = [
   "无敌时从云上起跳更高",
   "无敌时自动吸来屏幕里的星星",
   "无敌时自动放光弹击飞敌人",
+  "无敌时召唤小雷阵雨劈飞小怪",
 ];
 
 export interface SkinPack {

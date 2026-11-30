@@ -10,6 +10,7 @@ export const CHARACTER_POWERS = [
   { name: "粉粉团", short: "超高跳", lines: ["无敌时从云上起跳更高"] },
   { name: "懒懒团", short: "吸星星", lines: ["无敌时自动吸来屏幕里的星星"] },
   { name: "蛋蛋团", short: "追踪光弹", lines: ["无敌时自动放光弹，", "击飞屏幕里的敌人"] },
+  { name: "阿闷", short: "小雷阵雨", lines: ["无敌时召唤迷你小雷云，", "定时劈落小雷电击飞小怪"] },
 ] as const;
 export interface CharacterIntro {
   seen: boolean[];

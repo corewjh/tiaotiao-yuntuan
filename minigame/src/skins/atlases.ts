@@ -92,6 +92,10 @@ function evictExcess(keep?: ReadonlySet<string>) {
 }
 
 export function ensureSkinAtlas(skinId: string | undefined, character: CharacterId = 0): Promise<void> {
+  if (character === 4) {
+    const am = (globalThis as unknown as { __amenPack?: { ensureSkin(s?: string): Promise<void> } }).__amenPack;
+    return am ? am.ensureSkin(skinId) : Promise.resolve();
+  }
   const jobs: Promise<void>[] = [ensurePortraits()];
   const slug = skinSlugFor(skinId, character);
   if (slug && !actionAtlases.has(slug)) {
@@ -163,6 +167,10 @@ export function resolveSkinFrame(skinId: string, key: string): ResolvedSkinFrame
 }
 
 export function resolvePortraitFrame(skinId: string, character: CharacterId = 0): ResolvedSkinFrame | null {
+  if (character === 4) {
+    const am = (globalThis as unknown as { __amenPack?: { resolvePortrait(s?: string): ResolvedSkinFrame | null } }).__amenPack;
+    return am ? am.resolvePortrait(skinId) : null;
+  }
   if (!portraits) {
     void ensurePortraits();
     return null;

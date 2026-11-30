@@ -7,9 +7,9 @@ export const CAMERA_LINE = 0.41;
 export const ORIGINAL_WIDTH = 240;
 export const ORIGINAL_HEIGHT = 320;
 
-export const CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 } as const; // q.java:161, 331–346; CHARACTERS §2.
+export const CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3, amen: 4 } as const; // q.java:161, 331–346; CHARACTERS §2; M3.15 [本作] amen=4.
 export const PINK_INVINCIBLE_JUMP = -11; // q.java:158–163; TODO(verify) CHARACTERS §2.
-// [本作] TODO(verify): M3.11 / M3.14 skin dual-tier skill constants (light passive + invincible ultimate).
+// [本作] TODO(verify): M3.11 / M3.14 / M3.15 skin dual-tier skill & Amen power constants.
 export const SKIN_SKILLS = {
   pilotPassiveFallScale: 0.88,
   glideFallScale: 0.5,

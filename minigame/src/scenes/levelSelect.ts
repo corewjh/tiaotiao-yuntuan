@@ -55,8 +55,8 @@ function levelBox(index: number): Box {
   return { x: 62, y: 418 + index * 120, w: 644, h: 106 };
 }
 
-function characterBox(id: CharacterId): Box {
-  return { x: 62 + id * 164, y: 87, w: 152, h: 106 };
+function characterBox(id: CharacterId, five: boolean): Box {
+  return { x: 62 + id * (five ? 131 : 164), y: 87, w: five ? 120 : 152, h: 106 };
 }
 
 function inside(box: Box, x: number, y: number) {
@@ -68,10 +68,11 @@ function stageLabel(level: Level) {
 }
 
 export function selectActionAt(selection: Selection, devBuild: boolean, x: number, y: number,
-                               endlessUnlocked = false): SelectAction | undefined {
+                               endlessUnlocked = false, amenOpen = false): SelectAction | undefined {
   if (selection.showFinalRequirements) return inside(CLOSE, x, y) ? "closeRequirements" : undefined;
   if (endlessUnlocked && inside(ENDLESS_BUTTON, x, y)) return "endless";
-  const character = CHARACTER_IDS.find(id => inside(characterBox(id), x, y));
+  const five = selection.unlockAll || amenOpen;
+  const character = CHARACTER_IDS.find(id => (five || id < 4) && inside(characterBox(id, five), x, y));
   if (character !== undefined) return { character };
   if (!selection.lockedLevelHint && inside(SKIN_BAR, x, y)) return { skin: x < CENTER ? -1 : 1 };
   if (selection.page > 0 && inside(PREVIOUS, x, y)) return "previous";
@@ -155,14 +156,16 @@ function drawRequirements(ctx: CanvasRenderingContext2D, art: Artwork, progress:
 function drawCharacters(ctx: CanvasRenderingContext2D, art: Artwork, selection: Selection,
                         characters: Readonly<CharacterProgress>, portrait = 1,
                         skin?: { equip: ShopEquip; owned: readonly string[] }) {
-  const active = selection.devCharacter ?? characters.character;
+  const active = selection.devCharacter !== null ? selection.devCharacter : characters.character;
+  const five = selection.unlockAll || !!characters.unlockedCharacters[4];
   for (const id of CHARACTER_IDS) {
+    if (!five && id === 4) continue;
     const open = selection.unlockAll || characters.unlockedCharacters[id];
-    const box = characterBox(id);
-    const x = box.x + box.w / 2;
+    const box = characterBox(id, five), x = box.x + box.w / 2;
     art.panel(ctx, box.x, box.y, box.w, box.h, id === active ? "ui_btn_primary" : "ui_btn_secondary");
-    art.sprite(ctx, open ? `ui_char_${id}` : "ui_char_locked", x, box.y + 41, 64 * portrait);
-    art.sprite(ctx, open ? `txt_char_name_${id}` : `txt_char_unlock_${id}`, x, box.y + 84);
+    art.sprite(ctx, open ? `ui_char_${id}` : "ui_char_locked", x, box.y + 41, (five ? 56 : 64) * portrait);
+    if (id === 4) text(ctx, "阿闷", x, box.y + 84, 24);
+    else art.sprite(ctx, open ? `txt_char_name_${id}` : `txt_char_unlock_${id}`, x, box.y + 84, five ? (open ? 100 : 106) : undefined);
   }
   if (selection.lockedLevelHint) {
     const previous = LEVELS.find(level => level.id === selection.lockedLevelHint! - 1);
@@ -193,15 +196,16 @@ export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, sel
     if (dx === 0 && dy === 0 && alpha === 1) { draw(); return; }
     ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(dx, dy); draw(); ctx.restore();
   };
-  shift(0, entrance?.titleY ?? 0, 1, () => art.sprite(ctx, "txt_choose", CENTER, 46));
-  if (motion.endlessOpen ?? canPlayEndless(progress)) drawButton(ctx, art, ENDLESS_BUTTON, "无尽", true);
-  drawCharacters(ctx, art, selection, characters, entrance?.portrait ?? 1, motion.skin);
-  shift(slide?.dx ?? 0, 0, slide?.alpha ?? 1, () => drawThumbnail(ctx, art, world, page, isWorldUnlocked(page, progress, unlockAll)));
+  shift(0, entrance ? entrance.titleY : 0, 1, () => art.sprite(ctx, "txt_choose", CENTER, 46));
+  if (motion.endlessOpen !== undefined ? motion.endlessOpen : canPlayEndless(progress)) drawButton(ctx, art, ENDLESS_BUTTON, "无尽", true);
+  drawCharacters(ctx, art, selection, characters, entrance ? entrance.portrait : 1, motion.skin);
+  const sdx = slide ? slide.dx : 0, sa = slide ? slide.alpha : 1;
+  shift(sdx, 0, sa, () => drawThumbnail(ctx, art, world, page, isWorldUnlocked(page, progress, unlockAll)));
   if (page > 0) drawButton(ctx, art, PREVIOUS, "‹");
   if (page < WORLDS.length - 1) drawButton(ctx, art, NEXT, "›");
   for (const [index, level] of world.levels.entries()) {
-    const card = entrance?.cards[index];
-    shift(slide?.dx ?? 0, card?.dy ?? 0, (card?.alpha ?? 1) * (slide?.alpha ?? 1), () => drawLevelCard(ctx, art, level, index, progress, unlockAll));
+    const card = entrance ? entrance.cards[index] : undefined;
+    shift(sdx, card ? card.dy : 0, (card ? card.alpha : 1) * sa, () => drawLevelCard(ctx, art, level, index, progress, unlockAll));
   }
   drawButton(ctx, art, BACK, "回首页");
   drawButton(ctx, art, ACHIEVEMENTS_BUTTON, "成就");

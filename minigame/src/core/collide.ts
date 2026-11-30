@@ -3,7 +3,7 @@ import {
   LAND_BASE, LAND_WINDOW, MARKER, MEDAL_LOSS, OBJECT, PLATFORM_OFFSET, PLATFORM_SINK_FRAMES, PLAYER_DAMAGE_SCALE, RING_BREAK_TICKS,
   RING_VERTICAL_PADDING, SKIN_SKILLS, SMALL_SCATTER, SPRING_PRESSED_TICKS, UNDERSIDE_BUFFER, VANISH_TICKS,
 } from "./constants.ts";
-import { firePeachPop, pushSkinFx, triggerShockwave } from "./characterPowers.ts";
+import { AMEN_RAINBOW_BLINK_BONUS, firePeachPop, pushSkinFx, triggerShockwave } from "./characterPowers.ts";
 import { scatterMedals } from "./effects.ts";
 import { isEnemy, isPlatform, objectBounds, objectBox } from "./objects.ts";
 import { playerBox, playerDamageBox, startBounce } from "./player.ts";
@@ -36,7 +36,7 @@ export function hurt(world: World, contact?: { y: number; spike?: boolean }) {
   if (sm && sm.onHurt) sm.onHurt(world);
   p.jumpBuffer = null;
   p.vy = HURT_SPEED * (p.flip ? p.flip.direction : 1);
-  p.blink = BLINK_TICKS;
+  p.blink = BLINK_TICKS + (p.skin === "skin-amen-rainbow" ? AMEN_RAINBOW_BLINK_BONUS : 0);
   p.age = 0;
   world.sounds.push("hurt");
   scatterMedals(world, world.medals >= MEDAL_LOSS ? MEDAL_LOSS : SMALL_SCATTER);
@@ -101,7 +101,7 @@ function land(world: World, obj: StageObject) {
     if (p.skin === "palette-pink") {
       if (p.invincible > 0) triggerShockwave(world, surface);
       else if (moving) pushSkinFx(p, "grape_ripple", p.x, surface);
-    }
+    } else if (p.skin === "skin-amen-rainbow") pushSkinFx(p, "amen_rainbow_land", p.x, surface);
     world.sounds.push("jump");
   }
   if (world.sideMod && world.sideMod.onLand) world.sideMod.onLand(world, obj);
@@ -171,6 +171,7 @@ export function collide(world: World, objects: readonly StageObject[] = world.ob
         p.invincible = world.modifiers.invincibleTicks;
         p.scatterTimer = 0;
         p.invExtend = 0;
+        p.amenTimer = 0;
         world.sounds.push("inv_get");
       }
     } else if (obj.type === OBJECT.boost) {

@@ -55,7 +55,7 @@ module.exports = __toCommonJS(index_exports);
 
 // minigame/src/core/constants.ts
 var VIEW = 128;
-var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 };
+var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3, amen: 4 };
 var SKIN_SKILLS = {
   pilotPassiveFallScale: 0.88,
   glideFallScale: 0.5,
