@@ -4,6 +4,7 @@ import type { ShopEquip, SkinCosmetic } from "../core/shop.ts";
 import { COSMETICS, equippedSkinFor } from "../core/shop.ts";
 import { DEFAULT_POWER_DESC, SKIN_KIND_LABEL, SKIN_META } from "./meta.ts";
 import type { SkinPack } from "./meta.ts";
+import { drawSkinAccessory } from "./accessories.ts";
 
 const INK = "#171c44";
 const MUTED = "#495678";
@@ -57,6 +58,7 @@ export function createSkinPack(): SkinPack {
     },
     drawShopSkin(ctx, item, box) {
       const x = box.x + box.w / 2;
+      drawSkinAccessory(ctx, `ui_char_${item.character ?? 0}`, x - 27, box.y + 7, 54, 54, item.id);
       drawText(ctx, SKIN_KIND_LABEL, box.x + 56, box.y + 22, 16, MUTED);
       drawText(ctx, item.name, x, box.y + 74, 22, INK);
       const m = SKIN_META[item.id];
@@ -67,5 +69,6 @@ export function createSkinPack(): SkinPack {
       if (skin && m && m.shortName) return { lines: [skin.name, m.skillDesc], sub: "吃到无敌光球后生效" };
       return { lines: baseLines, sub: skin ? `${skin.name} · 吃到无敌光球后生效` : "吃到无敌光球后生效" };
     },
+    drawAccessory: drawSkinAccessory,
   };
 }

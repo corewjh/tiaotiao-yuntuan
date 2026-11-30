@@ -94,6 +94,14 @@
   - `minigame/src/scenes/levelSelect.ts`：在角色卡下方空隙（`y=198..246`）加入皮肤切换条（显示皮肤名与 ≤16 字技能说明，左右点击切换当前角色皮肤）。
   - 授权改写旧测试：`tests/bossFx.test.ts`（基线按方案 1 更新为 `670,651 B` 并注明原 M3.8 基线）、`tests/shop.test.ts`（`palette`→`skin`）、`tests/shopApp.test.ts`（`shopEquip` 断言 `{ skins: { 0: "palette-white" } }`）；新增 `tests/skinShop.test.ts`（3 项测试，含 `670,651 B` 基线 ≤ 5,120 B 预算校验）。
 
+## 块 84：外观 A（换色 + 头顶配饰）
+- **状态**：已完成
+- **包体**：`minigame/game.js` `673,979 B`（本块 **+156 B**，M3.11 累计 **+3,328 B** ≤ 5 KB），主包 `2,683,884 B`，`subpkg_skins` `19,564 B`
+- **改动**：
+  - `minigame/src/skins/accessories.ts`：新增集中头顶锚点表 `HEAD_ANCHORS` / `CHAR_NUDGE`（标 `TODO(verify)`），覆盖四人物全部动作帧（`rise_0..2`、`fall_0..1`、`land`、`dbl_0..2` 含倒立翻滚 `dbl_1`、`hurt`、`dead`）、头像（`ui_char_0..3`）与欢呼帧（`cheer_*`）；实现 5 款矢量 Canvas2D 配饰（晴空小风车、葡萄发夹、薄荷叶睡帽、桃子小叶片、金色小王冠），统一打包进 `subpkg_skins/game.js`。
+  - `minigame/src/render/artwork.ts`：将 `spriteTint` 精简改为 `spriteSkin`，在绘制已换色人物精灵与头像后调用 `getSkinPack().drawAccessory(...)`；`subpkg_skins/game.js` 的 `drawShopSkin` 同时为商店未装备预览补画对应配饰（主包 0 增量）。
+  - 新增 `tests/skinAccessories.test.ts`（4 项测试，全量 **665 项测试通过**）。
+
 
 
 

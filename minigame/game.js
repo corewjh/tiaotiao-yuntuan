@@ -6906,6 +6906,24 @@
     }
   };
 
+  // minigame/src/render/skinPack.ts
+  var pack = null;
+  function getSkinPack() {
+    return pack;
+  }
+  function preloadSkinPack() {
+    return pack ? Promise.resolve(true) : loadSubpackageOnce("skins").then((ok) => {
+      if (ok && !pack) {
+        try {
+          const m = typeof __require === "function" ? __require("./subpkg_skins/game.js") : null;
+          if (m && m.createSkinPack) pack = m.createSkinPack();
+        } catch {
+        }
+      }
+      return !!pack;
+    });
+  }
+
   // minigame/src/render/artwork.ts
   var TONES = ["morning", "day", "dusk", "night", "cloudtop", "skysea", "desert", "storm"];
   var DESIGN_WIDTH = 768;
@@ -7262,14 +7280,14 @@
     hasPlatformSkin() {
       return this.platformSkin !== null;
     }
-    spriteTint(key) {
-      var _a6, _b6;
+    spriteSkin(key) {
+      var _a6;
       const skins = this.appearance.skins;
       if (!skins || key === "player_inv") return void 0;
       const character = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
       if (character === null) return void 0;
       const id = character === 0 ? character : Number((_a6 = character[1]) != null ? _a6 : character[2]);
-      return (_b6 = skins[id]) == null ? void 0 : _b6.tint;
+      return skins[id];
     }
     sprite(ctx2, key, x, y, width, height, effect = false) {
       var _a6, _b6;
@@ -7279,7 +7297,8 @@
       const h = height != null ? height : rect.h * w / rect.w;
       const left = x - anchor.x * w / rect.w;
       const top = y - anchor.y * h / rect.h;
-      const color = typeof effect === "object" ? effect : effect ? void 0 : this.spriteTint(key);
+      const skin = effect ? void 0 : this.spriteSkin(key);
+      const color = typeof effect === "object" ? effect : skin ? skin.tint : void 0;
       if (!effect && !color) {
         ctx2.drawImage(img, rect.x, rect.y, rect.w, rect.h, left, top, w, h);
         return;
@@ -7324,6 +7343,10 @@
         }
       }
       ctx2.drawImage(variant, left, top, w, h);
+      if (skin) {
+        const sp = getSkinPack();
+        if (sp && sp.drawAccessory) sp.drawAccessory(ctx2, key, left, top, w, h, skin.id);
+      }
     }
     panel(ctx2, x, y, w, h, key = "ui_panel") {
       const { frame: frame2, image: img } = this.frames.get(key);
@@ -7366,24 +7389,6 @@
     } catch {
       return null;
     }
-  }
-
-  // minigame/src/render/skinPack.ts
-  var pack = null;
-  function getSkinPack() {
-    return pack;
-  }
-  function preloadSkinPack() {
-    return pack ? Promise.resolve(true) : loadSubpackageOnce("skins").then((ok) => {
-      if (ok && !pack) {
-        try {
-          const m = typeof __require === "function" ? __require("./subpkg_skins/game.js") : null;
-          if (m && m.createSkinPack) pack = m.createSkinPack();
-        } catch {
-        }
-      }
-      return !!pack;
-    });
   }
 
   // minigame/src/render/worldSkin.ts

@@ -196,6 +196,262 @@ var DEFAULT_POWER_DESC = [
   "\u65E0\u654C\u65F6\u81EA\u52A8\u653E\u5149\u5F39\u51FB\u98DE\u654C\u4EBA"
 ];
 
+// minigame/src/skins/accessories.ts
+var OUTLINE = "#25234a";
+var HEAD_ANCHORS = {
+  rise_0: { nx: 0.52, ny: 0.31, rot: -0.08, scale: 1 },
+  rise_1: { nx: 0.5, ny: 0.3, rot: 0.08, scale: 1 },
+  rise_2: { nx: 0.52, ny: 0.32, rot: 0, scale: 1 },
+  fall_0: { nx: 0.52, ny: 0.25, rot: 0, scale: 1 },
+  fall_1: { nx: 0.52, ny: 0.26, rot: 0.05, scale: 1 },
+  land: { nx: 0.52, ny: 0.54, rot: 0, scale: 0.94 },
+  dbl_0: { nx: 0.53, ny: 0.23, rot: -0.06, scale: 1 },
+  dbl_1: { nx: 0.46, ny: 0.88, rot: Math.PI, scale: 1 },
+  dbl_2: { nx: 0.5, ny: 0.23, rot: 0.06, scale: 1 },
+  hurt: { nx: 0.56, ny: 0.19, rot: -0.14, scale: 1 },
+  dead: { nx: 0.54, ny: 0.17, rot: 0.14, scale: 1 },
+  portrait: { nx: 0.52, ny: 0.14, rot: 0, scale: 1.05 },
+  cheer_0: { nx: 0.54, ny: 0.2, rot: 0, scale: 1.05 },
+  cheer_1: { nx: 0.54, ny: 0.12, rot: -0.05, scale: 1.05 },
+  cheer_2: { nx: 0.56, ny: 0.12, rot: 0.05, scale: 1.05 },
+  cheer_3: { nx: 0.54, ny: 0.12, rot: 0, scale: 1.05 }
+};
+var CHAR_NUDGE = [
+  { dx: 0, dy: 0.02 },
+  { dx: 0.03, dy: -0.01 },
+  { dx: 0.02, dy: -0.02 },
+  { dx: 0, dy: -0.01 }
+];
+var ACCESSORY_WIDTH_RATIO = 0.28;
+function resolveHeadAnchor(key) {
+  var _a;
+  if (key === "player_inv" || key === "ui_char_locked") return null;
+  let character = -1;
+  let pose = "";
+  if (key.startsWith("player_")) {
+    character = 0;
+    pose = key.slice(7);
+  } else {
+    const m = /^(?:p([1-3])_(.+)|ui_char_([0-3])$|cheer_([0-3])_([0-3]))$/.exec(key);
+    if (!m) return null;
+    if (m[1]) {
+      character = Number(m[1]);
+      pose = m[2];
+    } else if (m[3]) {
+      character = Number(m[3]);
+      pose = "portrait";
+    } else {
+      character = Number(m[4]);
+      pose = `cheer_${m[5]}`;
+    }
+  }
+  const base = HEAD_ANCHORS[pose];
+  if (!base) return null;
+  const n = (_a = CHAR_NUDGE[character]) != null ? _a : CHAR_NUDGE[0];
+  const sign = pose === "dbl_1" ? -1 : 1;
+  return {
+    character,
+    pose,
+    anchor: {
+      nx: base.nx + n.dx * sign,
+      ny: base.ny + n.dy * sign,
+      rot: base.rot,
+      scale: base.scale
+    }
+  };
+}
+function circle(ctx, x, y, r, fill, strokeWidth) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (strokeWidth) {
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = strokeWidth;
+    ctx.stroke();
+  }
+}
+function drawWindmill(ctx, s) {
+  const lw = Math.max(1.4, s * 0.11);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = lw * 1.45;
+  ctx.beginPath();
+  ctx.moveTo(0, s * 0.25);
+  ctx.lineTo(0, -s * 0.42);
+  ctx.stroke();
+  ctx.strokeStyle = "#f4cf7a";
+  ctx.lineWidth = lw * 0.65;
+  ctx.stroke();
+  const blades = ["#66c4ff", "#ffe875", "#ff9ec4", "#8ce8c4"];
+  ctx.save();
+  ctx.translate(0, -s * 0.48);
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+    ctx.rotate(i * Math.PI / 2 + 0.35);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(s * 0.36, -s * 0.14, s * 0.56, -s * 0.42);
+    ctx.quadraticCurveTo(s * 0.12, -s * 0.54, 0, -s * 0.16);
+    ctx.closePath();
+    ctx.fillStyle = blades[i];
+    ctx.fill();
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+    ctx.restore();
+  }
+  circle(ctx, 0, 0, s * 0.15, "#fff29a", lw);
+  ctx.restore();
+}
+function drawGrape(ctx, s) {
+  const lw = Math.max(1.4, s * 0.11);
+  ctx.save();
+  ctx.translate(s * 0.18, -s * 0.08);
+  ctx.rotate(0.18);
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.52, -s * 0.05);
+  ctx.lineTo(s * 0.44, -s * 0.05);
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = lw * 1.6;
+  ctx.lineCap = "round";
+  ctx.stroke();
+  ctx.strokeStyle = "#ffd66b";
+  ctx.lineWidth = lw * 0.7;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.06, -s * 0.22);
+  ctx.quadraticCurveTo(s * 0.34, -s * 0.58, s * 0.44, -s * 0.18);
+  ctx.quadraticCurveTo(s * 0.18, -s * 0.06, -s * 0.06, -s * 0.22);
+  ctx.fillStyle = "#79db72";
+  ctx.fill();
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = lw;
+  ctx.stroke();
+  const berries = [
+    [-0.22, -0.22, "#9a5be6"],
+    [0.06, -0.2, "#b47aff"],
+    [-0.08, 0.02, "#8747d6"],
+    [0.18, 0.04, "#a968f5"]
+  ];
+  for (const [bx, by, col] of berries) {
+    circle(ctx, bx * s, by * s, s * 0.21, col, lw);
+    circle(ctx, (bx - 0.06) * s, (by - 0.06) * s, s * 0.055, "#f5eaff");
+  }
+  ctx.restore();
+}
+function drawMintCap(ctx, s) {
+  const lw = Math.max(1.4, s * 0.11);
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.62, s * 0.08);
+  ctx.quadraticCurveTo(-s * 0.3, -s * 0.68, s * 0.36, -s * 0.56);
+  ctx.quadraticCurveTo(s * 0.72, -s * 0.46, s * 0.76, -s * 0.04);
+  ctx.quadraticCurveTo(s * 0.28, -s * 0.18, -s * 0.62, s * 0.08);
+  ctx.closePath();
+  ctx.fillStyle = "#76e3b8";
+  ctx.fill();
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = lw;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.24, -s * 0.16);
+  ctx.quadraticCurveTo(s * 0.12, -s * 0.42, s * 0.48, -s * 0.3);
+  ctx.strokeStyle = "#c8ffea";
+  ctx.lineWidth = lw * 0.65;
+  ctx.lineCap = "round";
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.64, s * 0.08);
+  ctx.quadraticCurveTo(0, -s * 0.12, s * 0.56, s * 0.04);
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = lw * 1.9;
+  ctx.stroke();
+  ctx.strokeStyle = "#e6fff4";
+  ctx.lineWidth = lw * 0.95;
+  ctx.stroke();
+  circle(ctx, s * 0.78, -s * 0.02, s * 0.19, "#fff6cc", lw);
+}
+function drawPeachLeaf(ctx, s) {
+  const lw = Math.max(1.4, s * 0.11);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, s * 0.12);
+  ctx.quadraticCurveTo(-s * 0.04, -s * 0.16, 0, -s * 0.3);
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = lw * 1.3;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, -s * 0.18);
+  ctx.quadraticCurveTo(-s * 0.52, -s * 0.56, -s * 0.6, -s * 0.12);
+  ctx.quadraticCurveTo(-s * 0.3, s * 0.04, 0, -s * 0.18);
+  ctx.fillStyle = "#76d96a";
+  ctx.fill();
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = lw;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, -s * 0.22);
+  ctx.quadraticCurveTo(s * 0.48, -s * 0.66, s * 0.62, -s * 0.22);
+  ctx.quadraticCurveTo(s * 0.32, -s * 0.02, 0, -s * 0.22);
+  ctx.fillStyle = "#9cf089";
+  ctx.fill();
+  ctx.stroke();
+  circle(ctx, 0, -s * 0.28, s * 0.17, "#ff9eb8", lw);
+  circle(ctx, -s * 0.05, -s * 0.33, s * 0.05, "#fff0f5");
+}
+function drawCrown(ctx, s) {
+  const lw = Math.max(1.4, s * 0.11);
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.56, s * 0.06);
+  ctx.lineTo(-s * 0.64, -s * 0.44);
+  ctx.lineTo(-s * 0.24, -s * 0.18);
+  ctx.lineTo(0, -s * 0.62);
+  ctx.lineTo(s * 0.24, -s * 0.18);
+  ctx.lineTo(s * 0.64, -s * 0.44);
+  ctx.lineTo(s * 0.56, s * 0.06);
+  ctx.closePath();
+  ctx.fillStyle = "#ffd34d";
+  ctx.fill();
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = lw;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.54, s * 0.04);
+  ctx.lineTo(s * 0.54, s * 0.04);
+  ctx.strokeStyle = "#e89c24";
+  ctx.lineWidth = lw * 1.1;
+  ctx.stroke();
+  circle(ctx, 0, -s * 0.14, s * 0.1, "#ff6b8b");
+  circle(ctx, -s * 0.32, -s * 0.1, s * 0.075, "#6dd5ff");
+  circle(ctx, s * 0.32, -s * 0.1, s * 0.075, "#6dd5ff");
+  circle(ctx, 0, -s * 0.64, s * 0.09, "#fff4ad", lw * 0.75);
+}
+var DRAWERS = {
+  windmill: drawWindmill,
+  grape: drawGrape,
+  mintCap: drawMintCap,
+  peachLeaf: drawPeachLeaf,
+  crown: drawCrown
+};
+function drawSkinAccessory(ctx, key, left, top, w, h, skinId) {
+  const meta = SKIN_META[skinId];
+  const resolved = meta ? resolveHeadAnchor(key) : null;
+  if (!meta || !resolved) return false;
+  const drawer = DRAWERS[meta.accessory];
+  const { anchor } = resolved;
+  const s = w * ACCESSORY_WIDTH_RATIO * anchor.scale;
+  ctx.save();
+  ctx.translate(left + w * anchor.nx, top + h * anchor.ny);
+  if (anchor.rot) ctx.rotate(anchor.rot);
+  drawer(ctx, s);
+  ctx.restore();
+  return true;
+}
+
 // minigame/src/skins/index.ts
 var INK = "#171c44";
 var MUTED = "#495678";
@@ -247,7 +503,9 @@ function createSkinPack() {
       if (desc) drawText(ctx, desc, cx, bar.y + 35, 17, MUTED);
     },
     drawShopSkin(ctx, item, box) {
+      var _a;
       const x = box.x + box.w / 2;
+      drawSkinAccessory(ctx, `ui_char_${(_a = item.character) != null ? _a : 0}`, x - 27, box.y + 7, 54, 54, item.id);
       drawText(ctx, SKIN_KIND_LABEL, box.x + 56, box.y + 22, 16, MUTED);
       drawText(ctx, item.name, x, box.y + 74, 22, INK);
       const m = SKIN_META[item.id];
@@ -257,6 +515,7 @@ function createSkinPack() {
       const m = skin ? SKIN_META[skin.id] : void 0;
       if (skin && m && m.shortName) return { lines: [skin.name, m.skillDesc], sub: "\u5403\u5230\u65E0\u654C\u5149\u7403\u540E\u751F\u6548" };
       return { lines: baseLines, sub: skin ? `${skin.name} \xB7 \u5403\u5230\u65E0\u654C\u5149\u7403\u540E\u751F\u6548` : "\u5403\u5230\u65E0\u654C\u5149\u7403\u540E\u751F\u6548" };
-    }
+    },
+    drawAccessory: drawSkinAccessory
   };
 }

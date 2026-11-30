@@ -14,6 +14,7 @@ import { platform } from "../platform/wx.ts";
 import { sideChapter, sideSky } from "../core/sideChapters.ts";
 import type { SIDE_CHAPTER_DEFS, SideChapter } from "../core/sideChapters.ts";
 import type { SideModule } from "../platform/side.ts";
+import { getSkinPack } from "./skinPack.ts";
 
 interface Frame {
   rect: { x: number; y: number; w: number; h: number };
@@ -413,13 +414,13 @@ export class Artwork {
     return this.platformSkin !== null;
   }
 
-  private spriteTint(key: string) {
+  private spriteSkin(key: string) {
     const skins = this.appearance.skins;
     if (!skins || key === "player_inv") return undefined;
     const character = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
     if (character === null) return undefined;
     const id = (character === 0 ? character : Number(character[1] ?? character[2])) as 0 | 1 | 2 | 3;
-    return skins[id]?.tint;
+    return skins[id];
   }
 
   sprite(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, width?: number, height?: number,
@@ -430,7 +431,8 @@ export class Artwork {
     const h = height ?? rect.h * w / rect.w;
     const left = x - anchor.x * w / rect.w;
     const top = y - anchor.y * h / rect.h;
-    const color = typeof effect === "object" ? effect : effect ? undefined : this.spriteTint(key);
+    const skin = effect ? undefined : this.spriteSkin(key);
+    const color = typeof effect === "object" ? effect : skin ? skin.tint : undefined;
     if (!effect && !color) {
       ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h, left, top, w, h);
       return;
@@ -476,6 +478,10 @@ export class Artwork {
       }
     }
     ctx.drawImage(variant, left, top, w, h);
+    if (skin) {
+      const sp = getSkinPack();
+      if (sp && sp.drawAccessory) sp.drawAccessory(ctx, key, left, top, w, h, skin.id);
+    }
   }
 
   panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, key = "ui_panel") {
