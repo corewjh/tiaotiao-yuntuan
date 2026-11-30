@@ -12,7 +12,7 @@ export {
   achievementProgress, backfillAchievements, claimAchievement, claimAllAchievements, evaluateAchievements,
   restoreAchievements, unclaimedCount,
 } from "./engine.ts";
-export { drawPanel, filteredAchievements, panelActionAt, totalPagesFor } from "./panel.ts";
+export { computePanelLayout, drawPanel, filteredAchievements, panelActionAt, totalPagesFor } from "./panel.ts";
 export { AchievementToastQueue } from "./toast.ts";
 
 export function createAchievementPack(): AchievementPack {
@@ -86,9 +86,9 @@ export function createAchievementPack(): AchievementPack {
     isOpen() {
       return view !== null;
     },
-    touch(x, y) {
+    touch(x, y, viewport) {
       if (!view || !host) { view = null; return null; }
-      const action = panelActionAt(view, save, x, y);
+      const action = panelActionAt(view, save, x, y, viewport);
       if (!action) return null;
       view.notice = undefined;
       if (action.type === "close") { view = null; return "ui_back"; }
@@ -106,8 +106,8 @@ export function createAchievementPack(): AchievementPack {
     advanceToast(elapsedMs) {
       toasts.advance(elapsedMs);
     },
-    drawPanel(ctx, art, balance) {
-      if (view && host) drawPanel(ctx, art, view, save, host.snapshot(), balance);
+    drawPanel(ctx, art, balance, viewport) {
+      if (view && host) drawPanel(ctx, art, view, save, host.snapshot(), balance, viewport);
     },
     drawToast(ctx, art, topY) {
       if (toasts.hasActive()) toasts.draw(ctx, art, topY);

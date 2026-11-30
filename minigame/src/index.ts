@@ -168,6 +168,11 @@ const achHost = {
   addStars: (n: number) => { starWallet = { ...starWallet, balance: starWallet.balance + n }; saveStarWallet(starWallet); },
 };
 const bootAch = () => { const p = getAchievementPack(); if (p) p.init(achHost); return p; };
+const achViewport = () => ({
+  x: -screen.x / screen.scale, y: -screen.y / screen.scale,
+  width: screen.windowWidth / screen.scale, height: screen.windowHeight / screen.scale,
+  topSafe: screen.capsuleBounds ? screen.capsuleBounds.bottom : undefined,
+});
 
 function fitCanvas() {
   const { windowWidth, windowHeight, pixelRatio, safeArea } =
@@ -976,7 +981,7 @@ platform.onTouchStart(({ changedTouches }) => {
       }
       const apTap = getAchievementPack();
       if (apTap && apTap.isOpen()) {
-        const sfx = apTap.touch(x / screen.scale, y / screen.scale);
+        const sfx = apTap.touch(x / screen.scale, y / screen.scale, achViewport());
         if (sfx) audio.play(sfx);
         return;
       }
@@ -1228,9 +1233,7 @@ function render(alpha: number) {
       drawShop(context, art, shopView, { balance: starWallet.balance, owned: shopOwned, equip: shopEquip, items: shopItems,
         character: selectedCharacter(), dev: devBuild });
     } else if (ap && ap.isOpen()) {
-      context.fillStyle = "rgba(23,28,68,0.38)";
-      context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-      ap.drawPanel(context, art, starWallet.balance);
+      ap.drawPanel(context, art, starWallet.balance, achViewport());
     } else if (open !== null) drawCharacterIntro(context, art, characterIntro,
       selection.unlockAll || characters.unlockedCharacters[open], starWallet.balance, equippedSkinFor(shopEquip, open));
   }

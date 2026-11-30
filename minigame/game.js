@@ -10891,6 +10891,13 @@
     if (p) p.init(achHost);
     return p;
   };
+  var achViewport = () => ({
+    x: -screen.x / screen.scale,
+    y: -screen.y / screen.scale,
+    width: screen.windowWidth / screen.scale,
+    height: screen.windowHeight / screen.scale,
+    topSafe: screen.capsuleBounds ? screen.capsuleBounds.bottom : void 0
+  });
   function fitCanvas() {
     var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     const { windowWidth, windowHeight, pixelRatio, safeArea } = (_c = (_b6 = (_a6 = platform).getWindowInfo) == null ? void 0 : _b6.call(_a6)) != null ? _c : platform.getSystemInfoSync();
@@ -11776,7 +11783,7 @@
         }
         const apTap = getAchievementPack();
         if (apTap && apTap.isOpen()) {
-          const sfx = apTap.touch(x / screen.scale, y / screen.scale);
+          const sfx = apTap.touch(x / screen.scale, y / screen.scale, achViewport());
           if (sfx) audio.play(sfx);
           return;
         }
@@ -12083,9 +12090,7 @@
           dev: devBuild
         });
       } else if (ap && ap.isOpen()) {
-        context.fillStyle = "rgba(23,28,68,0.38)";
-        context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-        ap.drawPanel(context, art, starWallet.balance);
+        ap.drawPanel(context, art, starWallet.balance, achViewport());
       } else if (open !== null) drawCharacterIntro(
         context,
         art,

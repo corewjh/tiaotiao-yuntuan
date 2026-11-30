@@ -3,8 +3,8 @@ import { readFileSync, statSync } from "node:fs";
 import test from "node:test";
 import {
   ACHIEVEMENTS, ACHIEVEMENT_BY_ID, AchievementToastQueue, achievementProgress, backfillAchievements,
-  claimAchievement, claimAllAchievements, createAchievementPack, drawPanel, evaluateAchievements,
-  panelActionAt, restoreAchievements, unclaimedCount,
+  claimAchievement, claimAllAchievements, computePanelLayout, createAchievementPack, drawPanel,
+  evaluateAchievements, panelActionAt, restoreAchievements, unclaimedCount,
 } from "../minigame/src/achievements/index.ts";
 import type { AchievementArt, AchievementSnapshot } from "../minigame/src/achievements/types.ts";
 import { restoreProgress } from "../minigame/src/core/progress.ts";
@@ -218,13 +218,14 @@ test("M3.12 silent legacy backfill + hidden masking + panel interactions", () =>
   assert.ok(!hiddenTexts.includes("零伤飞跃"));
 
   // Open panel, click claimAll -> credits all 3 backfilled rewards (150 + 200 + 300 = 650) and clears red dot
+  const layout = computePanelLayout();
   pack.open();
   assert.equal(pack.isOpen(), true);
-  assert.equal(pack.touch(500, 870), "ui_tap");
+  assert.equal(pack.touch(layout.claimAll.x + 50, layout.claimAll.y + 30), "ui_tap");
   assert.equal(stored.stars, 650);
   assert.equal(pack.hasUnclaimed(), false);
   // Close panel
-  assert.equal(pack.touch(120, 145), "ui_back");
+  assert.equal(pack.touch(layout.back.x + 40, layout.back.y + 24), "ui_back");
   assert.equal(pack.isOpen(), false);
 
   // Progress helper reports numeric progress for locked multi-step achievement
@@ -233,9 +234,14 @@ test("M3.12 silent legacy backfill + hidden masking + panel interactions", () =>
   assert.equal(prog.target, 2000);
   assert.equal(prog.label, "1200 / 2000 米");
 
-  // Panel filter hit test works
-  const act = panelActionAt({ filter: "all", page: 0 }, pack.getSave(), 100, 210);
+  // Panel filter hit test works + tall phone viewport clears WeChat capsule & fits >= 5 cards
+  const firstTab = layout.tabs[0].box;
+  const act = panelActionAt({ filter: "all", page: 0 }, pack.getSave(), firstTab.x + 20, firstTab.y + 20);
   assert.deepEqual(act, { type: "filter", filter: "all" });
+  const tall = computePanelLayout({ x: 0, y: -260, width: 768, height: 1620, topSafe: -140 });
+  assert.ok(tall.frame.y >= -128, "tall frame should clear WeChat capsule topSafe");
+  assert.ok(tall.frame.h >= 1200, "tall frame should expand generously to fill tall screen");
+  assert.ok(tall.pageSize >= 5 && tall.cardH >= 140, "tall layout shows spacious cards");
 });
 
 test("M3.12 top toast queue: queues multiple unlocks sequentially and fades out cleanly", () => {

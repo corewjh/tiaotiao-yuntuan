@@ -52,6 +52,14 @@ export interface AchievementArt {
   sprite(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, w?: number, h?: number): void;
 }
 
+export interface AchievementViewport {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly topSafe?: number;
+}
+
 export type AchievementPanelAction =
   | { readonly type: "close" }
   | { readonly type: "filter"; readonly filter: AchievementFilter }
@@ -87,9 +95,9 @@ export interface AchievementPack {
   hasUnclaimed(): boolean;
   open(): void;
   isOpen(): boolean;
-  touch(x: number, y: number): "ui_tap" | "ui_back" | null;
+  touch(x: number, y: number, viewport?: AchievementViewport): "ui_tap" | "ui_back" | null;
   advanceToast(elapsedMs: number): void;
-  drawPanel(ctx: CanvasRenderingContext2D, art: AchievementArt, balance: number): void;
+  drawPanel(ctx: CanvasRenderingContext2D, art: AchievementArt, balance: number, viewport?: AchievementViewport): void;
   drawToast(ctx: CanvasRenderingContext2D, art: AchievementArt, topY?: number): void;
   getSave(): Readonly<AchievementSave>;
 }
