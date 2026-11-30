@@ -32,25 +32,30 @@ const { setSkinPackForTest } = await import("../minigame/src/render/skinPack.ts"
 const { drawLevelSelect, selectActionAt, SKIN_BAR } = await import("../minigame/src/scenes/levelSelect.ts");
 const { drawShop, shopActionAt } = await import("../minigame/src/scenes/shop.ts");
 
-test("M3.11 Block 83: palette renamed to skin (人物皮肤), 4 skins at 1500, 72-crown 王冠皮肤 keeps original powers", () => {
+test("M3.11 / M3.14: 8 paid skins (4×1500 + 4×1800) + 72-crown 王冠皮肤 keeps original powers", () => {
   assert.equal(SKIN_KIND_LABEL, "人物皮肤");
   const skins = COSMETICS.filter(c => c.kind === "skin");
-  assert.equal(skins.length, 5);
+  assert.equal(skins.length, 9);
 
   const paid = skins.filter(s => s.crowns === undefined);
   assert.deepEqual(
     paid.map(s => [s.character, s.name, cosmeticPrice(s), SKIN_META[s.id]?.shortName]),
     [
-      [CHARACTER.white, "小白团 · 晴空", 1500, "滑翔"],
-      [CHARACTER.pink, "粉粉团 · 葡萄", 1500, "落地冲击波"],
-      [CHARACTER.lazy, "懒懒团 · 薄荷", 1500, "睡眠护盾"],
-      [CHARACTER.egg, "蛋蛋团 · 桃子", 1500, "散花弹"],
+      [CHARACTER.white, "小白团 · 晴空飞行员", 1500, "御风滑翔"],
+      [CHARACTER.white, "小白团 · 星尘魔法师", 1800, "星尘四段跳"],
+      [CHARACTER.pink, "粉粉团 · 葡萄舞者", 1500, "紫花冲击波"],
+      [CHARACTER.pink, "粉粉团 · 樱花忍者", 1800, "樱影疾冲"],
+      [CHARACTER.lazy, "懒懒团 · 薄荷睡衣", 1500, "薄荷泡泡盾"],
+      [CHARACTER.lazy, "懒懒团 · 奶茶暖冬", 1800, "暖冬慢享"],
+      [CHARACTER.egg, "蛋蛋团 · 蜜桃派对", 1500, "三向散花弹"],
+      [CHARACTER.egg, "蛋蛋团 · 机甲小鸡", 1800, "双星轨道球"],
     ],
   );
   for (const s of skins) {
     const meta = SKIN_META[s.id];
     assert.ok(meta, `missing SKIN_META for ${s.id}`);
     assert.ok(meta.skillDesc.length > 0 && meta.skillDesc.length <= 16, `skillDesc too long: ${meta.skillDesc}`);
+    assert.ok(meta.passiveDesc.length > 0 && meta.invDesc.length > 0);
   }
 
   const m72 = CROWN_MILESTONES.find(m => m.crowns === 72)!;
@@ -104,15 +109,15 @@ test("M3.11 Block 83: per-character equip, legacy palette save migration, level-
     const art = { panel() {}, sprite() {}, background() {}, hasSprite: () => false } as never;
     const progress = restoreProgress();
     drawLevelSelect(ctx, art, sel, progress, restoreCharacters(progress), false, { skin: { equip, owned } });
-    assert.ok(labels.includes("皮肤：小白团 · 晴空"));
-    assert.ok(labels.includes("无敌时下落减半，二段跳回1次"));
+    assert.ok(labels.includes("皮肤：小白团 · 晴空飞行员"));
+    assert.ok(labels.includes("轻降缓冲 · 无敌御风冲刺"));
 
     const shopLabels: string[] = [];
     drawShop(canvasMock({ fillText: t => { shopLabels.push(String(t)); } }), art, { tab: "cosmetics", page: 0 }, {
       balance: 5000, owned, equip, items: { starter: 0, reroll: 0 }, character: CHARACTER.white,
     });
-    assert.ok(shopLabels.includes("小白团 · 晴空"));
-    assert.ok(shopLabels.includes("无敌时下落减半，二段跳回1次"));
+    assert.ok(shopLabels.includes("小白团 · 晴空飞行员"));
+    assert.ok(shopLabels.includes("轻降缓冲 · 无敌御风冲刺"));
     assert.ok(!shopLabels.includes("人物皮肤"), "shop skin card omits top-left category label");
     assert.ok(!shopLabels.includes("+10000 币"), "dev coin button hidden in release mode");
     assert.equal(shopActionAt({ tab: "cosmetics", page: 0 }, 620, 860, false), undefined);
@@ -135,9 +140,9 @@ test("M3.11 Block 83: per-character equip, legacy palette save migration, level-
   assert.equal(typeof mod.exports.createSkinPack, "function");
 });
 
-test("M3.11+ main-package budget: minigame/game.js delta vs post-M3.12 baseline (683,870 B) stays <= 5,120 B", () => {
-  // Rolling check tracks M3.13+ against post-M3.12 main (683,870 B) with standard 5 KB (5,120 B) per-milestone cap.
-  const BASELINE_GAME_JS = 683870;
+test("M3.11+ main-package budget: minigame/game.js delta vs post-M3.13 baseline (686,099 B) stays <= 5,120 B", () => {
+  // Rolling check tracks M3.14+ against post-M3.13 main (686,099 B) with standard 5 KB (5,120 B) per-milestone cap.
+  const BASELINE_GAME_JS = 686099;
   const current = statSync(new URL("../minigame/game.js", import.meta.url)).size;
   const delta = current - BASELINE_GAME_JS;
   assert.ok(delta <= 5 * 1024, `main game.js delta ${delta} B exceeds 5,120 B budget (baseline ${BASELINE_GAME_JS}, now ${current})`);

@@ -5,8 +5,9 @@ import type { PerkId, UpgradePerkId } from "./perks.ts";
 import type { StarWallet } from "./starWallet.ts";
 import type { CharacterId } from "./types.ts";
 
-// DEV_SPEC M2.11 §3, M2.12, M3.10 Block 82, M3.11 Block 83 [本作] TODO(verify): prices in stars.
+// DEV_SPEC M2.11 §3, M2.12, M3.10 Block 82, M3.11 Block 83, M3.14 [本作] TODO(verify): prices in stars.
 const PRICES = { skin: 1500, trail: 1000, frame: 800, starter: 300, reroll: 100, character: 2500 } as const;
+const SKIN_TIER2_PRICE = 1800; // TODO(verify): M3.14 second skin per character.
 export const REMOVED_CLOUD_REFUND = 2200; // TODO(verify)
 const REMOVED_PAID_CLOUDS: readonly string[] = ["cloud-candy", "cloud-sunset"];
 const REMOVED_MILESTONE_CLOUD = "crown-cloud";
@@ -16,7 +17,7 @@ export type ShopItems = Record<ShopItem, number>;
 export type Tint = readonly [red: number, green: number, blue: number];
 type TrailShape = "dots" | "stars" | "rain";
 type CosmeticStyle =
-  | { kind: "skin"; character?: CharacterId; tint: Tint }
+  | { kind: "skin"; character?: CharacterId; tint: Tint; price?: number }
   | { kind: "trail"; shape: TrailShape; colors: readonly string[] }
   | { kind: "frame"; border: string; accent: string };
 export type Cosmetic = CosmeticStyle & { id: string; name: string; crowns?: number };
@@ -31,11 +32,17 @@ export interface Appearance {
 
 const CHAR_IDS: readonly CharacterId[] = [0, 1, 2, 3];
 const [crownFrame, crownTrail, crownComet, crownSkin] = CROWN_MILESTONES;
+const s = (id: string, character: CharacterId, name: string, tint: Tint, price?: number): SkinCosmetic =>
+  price !== undefined ? { id, kind: "skin", character, name, tint, price } : { id, kind: "skin", character, name, tint };
 export const COSMETICS: readonly Cosmetic[] = [
-  { id: "palette-white", kind: "skin", character: CHARACTER.white, name: "小白团 · 晴空", tint: [148, 222, 255] },
-  { id: "palette-pink", kind: "skin", character: CHARACTER.pink, name: "粉粉团 · 葡萄", tint: [180, 159, 250] },
-  { id: "palette-lazy", kind: "skin", character: CHARACTER.lazy, name: "懒懒团 · 薄荷", tint: [136, 233, 187] },
-  { id: "palette-egg", kind: "skin", character: CHARACTER.egg, name: "蛋蛋团 · 桃子", tint: [255, 165, 183] },
+  s("palette-white", CHARACTER.white, "小白团 · 晴空飞行员", [148, 222, 255]),
+  s("skin-white-mage", CHARACTER.white, "小白团 · 星尘魔法师", [158, 168, 255], SKIN_TIER2_PRICE),
+  s("palette-pink", CHARACTER.pink, "粉粉团 · 葡萄舞者", [180, 159, 250]),
+  s("skin-pink-ninja", CHARACTER.pink, "粉粉团 · 樱花忍者", [255, 162, 198], SKIN_TIER2_PRICE),
+  s("palette-lazy", CHARACTER.lazy, "懒懒团 · 薄荷睡衣", [136, 233, 187]),
+  s("skin-lazy-milk", CHARACTER.lazy, "懒懒团 · 奶茶暖冬", [232, 192, 148], SKIN_TIER2_PRICE),
+  s("palette-egg", CHARACTER.egg, "蛋蛋团 · 蜜桃派对", [255, 165, 183]),
+  s("skin-egg-mecha", CHARACTER.egg, "蛋蛋团 · 机甲小鸡", [255, 222, 118], SKIN_TIER2_PRICE),
   { id: "trail-rainbow", kind: "trail", name: "彩虹拖尾", shape: "dots", colors: ["#ff9eb0", "#ffde8c", "#9deacb", "#92c8ff", "#c9b5ff"] },
   { id: "trail-stars", kind: "trail", name: "星屑拖尾", shape: "stars", colors: ["#fff8ca", "#ffe493", "#e1d6ff"] },
   { id: "trail-rain", kind: "trail", name: "雨滴拖尾", shape: "rain", colors: ["#a3e8f9", "#a5c6ff", "#effaff"] },
@@ -56,7 +63,8 @@ export const STARTING_PERKS = (Object.keys(PERKS.cards) as PerkId[]).filter((id)
   PERKS.cards[id].category !== "fallback");
 
 export const findCosmetic = (id: string | undefined) => COSMETICS.find(e => e.id === id);
-export const cosmeticPrice = (entry: Cosmetic) => entry.crowns === undefined ? PRICES[entry.kind] : null;
+export const cosmeticPrice = (entry: Cosmetic) =>
+  entry.crowns === undefined ? (entry.kind === "skin" && entry.price !== undefined ? entry.price : PRICES[entry.kind]) : null;
 const asSkin = (id: unknown): SkinCosmetic | undefined => {
   const e = typeof id === "string" ? findCosmetic(id) : undefined;
   return e && e.kind === "skin" ? e : undefined;

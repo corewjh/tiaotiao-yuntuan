@@ -37,10 +37,10 @@ test("M3.11 Block 85 (小白团·晴空 滑翔): halves downward fall cap & rest
   p.extraJumps = 1;
   assert.equal(canDoubleJump(p), false);
 
-  // Outside invincibility, downward vy returns to full FALL_CAP (7).
+  // Outside invincibility, M3.14 light passive gently caps downward fall at FALL_CAP * pilotPassiveFallScale (6.16).
   p.invincible = 0;
   for (let i = 0; i < 10; i++) stepPlayer(p, NO_INPUT, 20 + i);
-  assert.equal(p.vy, FALL_CAP);
+  assert.equal(p.vy, FALL_CAP * SKIN_SKILLS.pilotPassiveFallScale);
 
   // Crown skin keeps original triple jump & full FALL_CAP.
   const crown = createWorld(FLAT_ROWS, () => 0.5, null, CHARACTER.white, undefined, undefined, "crown-palette");
@@ -143,9 +143,9 @@ test("M3.11 Block 85 (懒懒团·薄荷 睡眠护盾): no magnet, grants 1 non-s
   const startMedalX = medal.x;
 
   w.player.invincible = 2;
-  assert.equal(attractsMedals(w.player), false, "mint skin disables medal magnet");
+  assert.equal(attractsMedals(w.player), true, "M3.14 mint skin expands star magnet while invincible");
   stepWorld(w, NO_INPUT);
-  assert.equal(medal.x, startMedalX, "medal is not pulled");
+  assert.notEqual(medal.x, startMedalX, "medal is pulled while invincible");
   assert.equal(w.player.invincible, 1);
   assert.ok(!w.player.sleepShield, "shield not granted before invincibility ends");
 
@@ -301,10 +301,14 @@ test("M3.11 Block 85: power banner shows skin skill short name (original for def
   setSkinPackForTest(createSkinPack());
   try {
     const cases: readonly [0 | 1 | 2 | 3, string | undefined, string][] = [
-      [CHARACTER.white, "palette-white", "无敌！滑翔"],
-      [CHARACTER.pink, "palette-pink", "无敌！落地冲击波"],
-      [CHARACTER.lazy, "palette-lazy", "无敌！睡眠护盾"],
-      [CHARACTER.egg, "palette-egg", "无敌！散花弹"],
+      [CHARACTER.white, "palette-white", "无敌！御风滑翔"],
+      [CHARACTER.white, "skin-white-mage", "无敌！星尘四段跳"],
+      [CHARACTER.pink, "palette-pink", "无敌！紫花冲击波"],
+      [CHARACTER.pink, "skin-pink-ninja", "无敌！樱影疾冲"],
+      [CHARACTER.lazy, "palette-lazy", "无敌！薄荷泡泡盾"],
+      [CHARACTER.lazy, "skin-lazy-milk", "无敌！暖冬慢享"],
+      [CHARACTER.egg, "palette-egg", "无敌！三向散花弹"],
+      [CHARACTER.egg, "skin-egg-mecha", "无敌！双星轨道球"],
       [CHARACTER.white, undefined, "无敌！三段跳"],
       [CHARACTER.pink, "crown-palette", "无敌！超高跳"],
     ];

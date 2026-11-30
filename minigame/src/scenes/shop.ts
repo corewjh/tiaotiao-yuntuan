@@ -124,8 +124,7 @@ export function drawShop(ctx: CanvasRenderingContext2D, art: Artwork, view: Shop
       roundBox(ctx, box.x, box.y, box.w, box.h, 20, "#fffdf9", "#bcc7ee");
       const sz = box.h > 200 ? 92 : 54;
       if (item.kind === "skin" && sp) {
-        preview(ctx, art, item, x, box.y + Math.round((box.h - 68) * 0.36), sz);
-        sp.drawShopSkin(ctx, item, box);
+        sp.drawShopSkin(ctx, item, box, activeChar, () => preview(ctx, art, item, x, box.y + Math.round((box.h - 68) * 0.36), sz));
       } else {
         preview(ctx, art, item, x, box.y + Math.round((box.h - 68) * 0.42), sz);
         text(ctx, item.name, x, box.y + box.h - (box.h > 200 ? 94 : 76), box.h > 200 ? 27 : 25);

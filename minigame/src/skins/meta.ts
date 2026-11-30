@@ -1,25 +1,106 @@
-// M3.11 centralized skin metadata & skill constants (all numeric values TODO(verify)).
-import type { CharacterId } from "../core/types.ts";
+// M3.11 / M3.14 centralized skin metadata & SkinPack contract (all numeric values TODO(verify)).
+import type { CharacterId, World } from "../core/types.ts";
 import type { ShopEquip, SkinCosmetic } from "../core/shop.ts";
 
-export type SkinSkillId = "glide" | "shockwave" | "sleepShield" | "scatter";
+export type SkinSkillId =
+  | "pilot" | "mage" | "grape" | "ninja"
+  | "mint" | "milk" | "peach" | "mecha";
 export type SkinAccessoryId = "windmill" | "grape" | "mintCap" | "peachLeaf" | "crown";
+
+export interface SkinFrameRect {
+  readonly rect: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
+  readonly anchor: { readonly x: number; readonly y: number };
+}
+
+export interface ResolvedSkinFrame {
+  readonly image: HTMLImageElement;
+  readonly frame: SkinFrameRect;
+}
 
 export interface SkinMeta {
   readonly shortName: string;
   readonly skillDesc: string;
+  readonly passiveDesc: string;
+  readonly invDesc: string;
   readonly accessory: SkinAccessoryId;
+  readonly slug?: string;
 }
 
 export const SKIN_KIND_LABEL = "人物皮肤";
 
-/** Block 83-84: Per-skin metadata (skill descriptions <= 16 chars, banner short names, accessory IDs). TODO(verify) */
+/** M3.14: Per-skin metadata (dual-tier light passive + invincible ultimate). TODO(verify) */
 export const SKIN_META: Readonly<Record<string, SkinMeta>> = {
-  "palette-white": { shortName: "滑翔", skillDesc: "无敌时下落减半，二段跳回1次", accessory: "windmill" },
-  "palette-pink": { shortName: "落地冲击波", skillDesc: "无敌时落地冲击波击飞周围小怪", accessory: "grape" },
-  "palette-lazy": { shortName: "睡眠护盾", skillDesc: "无敌结束获1层护盾挡1次伤", accessory: "mintCap" },
-  "palette-egg": { shortName: "散花弹", skillDesc: "无敌时定时齐射三向直线光弹", accessory: "peachLeaf" },
-  "crown-palette": { shortName: "", skillDesc: "全角色可用 · 保留原特技", accessory: "crown" },
+  "palette-white": {
+    shortName: "御风滑翔",
+    skillDesc: "轻降缓冲 · 无敌御风冲刺",
+    passiveDesc: "平时：极限下落微减速",
+    invDesc: "无敌：下落减半 + 空中御风冲刺",
+    accessory: "windmill",
+    slug: "palette_white",
+  },
+  "skin-white-mage": {
+    shortName: "星尘四段跳",
+    skillDesc: "8云护脆云 · 无敌4段星爆",
+    passiveDesc: "平时：每踩8朵云延缓脆云碎裂",
+    invDesc: "无敌：4段跳 + 空跳星尘震飞小怪",
+    accessory: "windmill",
+    slug: "white_mage",
+  },
+  "palette-pink": {
+    shortName: "紫花冲击波",
+    skillDesc: "移云拔高 · 无敌大圈震怪",
+    passiveDesc: "平时：移动云起跳微拔高带花纹",
+    invDesc: "无敌：落地大圈紫花波震飞小怪",
+    accessory: "grape",
+    slug: "palette_pink",
+  },
+  "skin-pink-ninja": {
+    shortName: "樱影疾冲",
+    skillDesc: "灵巧变向 · 无敌樱影疾冲",
+    passiveDesc: "平时：二段跳空中变向更灵巧",
+    invDesc: "无敌：二段跳樱影疾冲撞飞小怪",
+    accessory: "grape",
+    slug: "pink_ninja",
+  },
+  "palette-lazy": {
+    shortName: "薄荷泡泡盾",
+    skillDesc: "轻吸星星 · 无敌吸星+泡泡盾",
+    passiveDesc: "平时：贴身小半径轻吸星星",
+    invDesc: "无敌：扩大吸星 + 结束获1层盾",
+    accessory: "mintCap",
+    slug: "palette_lazy",
+  },
+  "skin-lazy-milk": {
+    shortName: "暖冬慢享",
+    skillDesc: "弹簧滞空 · 无敌减速+续杯",
+    passiveDesc: "平时：弹簧云顶峰多滞空2帧",
+    invDesc: "无敌：小怪减速60% + 吃星续杯",
+    accessory: "mintCap",
+    slug: "lazy_milk",
+  },
+  "palette-egg": {
+    shortName: "三向散花弹",
+    skillDesc: "弹簧礼花 · 无敌三向齐射",
+    passiveDesc: "平时：弹簧/加速环上放1颗礼花弹",
+    invDesc: "无敌：定时齐射三向散花弹",
+    accessory: "peachLeaf",
+    slug: "palette_egg",
+  },
+  "skin-egg-mecha": {
+    shortName: "双星轨道球",
+    skillDesc: "冲刺护晕 · 无敌双球扫怪",
+    passiveDesc: "平时：加速环冲刺电磁护晕弹怪",
+    invDesc: "无敌：双轨道光球绕身扫飞小怪",
+    accessory: "peachLeaf",
+    slug: "egg_mecha",
+  },
+  "crown-palette": {
+    shortName: "",
+    skillDesc: "全角色金冠礼服 · 保留原特技",
+    passiveDesc: "外观：全4角色专属金冠礼服贴图",
+    invDesc: "特技：完整保留各角色原版特技",
+    accessory: "crown",
+  },
 };
 
 export const DEFAULT_POWER_DESC: readonly string[] = [
@@ -36,8 +117,13 @@ export interface SkinPack {
   cycle(equip: ShopEquip, owned: readonly string[], c: CharacterId, dir: -1 | 1): ShopEquip | null;
   drawSkinBar(ctx: CanvasRenderingContext2D, art: { panel(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, k?: string): void },
               active: CharacterId, equip: ShopEquip, owned: readonly string[], bar: { x: number; y: number; w: number; h: number }): void;
-  drawShopSkin(ctx: CanvasRenderingContext2D, item: SkinCosmetic, box: { x: number; y: number; w: number; h: number }): void;
+  drawShopSkin(ctx: CanvasRenderingContext2D, item: SkinCosmetic, box: { x: number; y: number; w: number; h: number },
+               activeChar?: CharacterId, fallback?: () => void): void;
   introInfo(id: CharacterId, skin: SkinCosmetic | undefined, baseLines: readonly string[]): { lines: readonly string[]; sub: string };
+  resolveFrame?(skinId: string, key: string): ResolvedSkinFrame | null;
+  ensureSkin?(skinId: string | undefined, character?: CharacterId): Promise<void>;
+  releaseUnused?(keepSlugs?: readonly string[]): void;
   drawAccessory?(ctx: CanvasRenderingContext2D, key: string, left: number, top: number, w: number, h: number, skinId: string): void;
   drawSleepShield?(ctx: CanvasRenderingContext2D, x: number, y: number, dir: -1 | 1, tick: number): void;
+  drawSkinFx?(ctx: CanvasRenderingContext2D, world: Readonly<World>, x: number, y: number, dir: -1 | 1, camera: number, alpha: number): void;
 }

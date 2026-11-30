@@ -526,9 +526,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   if (!mod?.drawCustomHud?.(ctx, art, world, camera, hudRightY)) {
     hud(ctx, art, world, camera, hudRightY, endlessHud, bounds);
   }
-  if (p.sleepShield && !hidePlayer) {
+  if (!hidePlayer) {
     const sp = getSkinPack();
-    if (sp && sp.drawSleepShield) sp.drawSleepShield(ctx, x, y, direction, world.tick);
+    if (sp && sp.drawSkinFx) sp.drawSkinFx(ctx, world, x, y, direction, camera, alpha);
+    else if (p.sleepShield && sp && sp.drawSleepShield) sp.drawSleepShield(ctx, x, y, direction, world.tick);
   }
   drawEndlessWarnings(ctx, world);
   mod?.drawHud?.(ctx, art, world);

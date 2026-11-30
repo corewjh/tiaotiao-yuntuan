@@ -26,15 +26,41 @@
   var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 };
   var PINK_INVINCIBLE_JUMP = -11;
   var SKIN_SKILLS = {
+    pilotPassiveFallScale: 0.88,
     glideFallScale: 0.5,
+    pilotDashVx: 6,
+    pilotDashVy: -6,
+    pilotDashTicks: 6,
+    pilotDashRadius: 16,
+    mageCloudEvery: 8,
+    mageMaxExtraJumps: 3,
+    mageBlastRx: 22,
+    mageBlastRy: 20,
+    grapeMoveRiseSpeed: -9.8,
     shockwaveRiseSpeed: -10,
-    shockwaveHalfW: 1.5,
-    shockwaveHalfH: 1,
+    shockwaveHalfW: 1.8,
+    shockwaveHalfH: 1.25,
+    ninjaTurnTicks: 6,
+    ninjaMoveScale: 1.22,
+    ninjaDashSpeed: 7,
+    ninjaDashVy: -2,
+    ninjaDashTicks: 6,
+    ninjaDashRadius: 18,
+    mintPassiveMagnetRadius: 24,
+    mintPassiveMagnetStep: 3,
     sleepShieldBlinkTicks: 50,
+    milkSpringHangTicks: 2,
+    milkSlowRatio: 0.6,
+    milkStarExtendTicks: 4,
+    milkMaxExtendTicks: 40,
     scatterInterval: 20,
     scatterSpeed: 6,
     scatterMaxShots: 12,
-    scatterAngles: [-Math.PI / 4, 0, Math.PI / 4]
+    scatterAngles: [-Math.PI / 4, 0, Math.PI / 4],
+    mechaAuraRadius: 20,
+    mechaOrbitRadius: 22,
+    mechaOrbitSpeed: 0.32,
+    mechaOrbHitRadius: 8
   };
   var MAGNET_STEP = 9;
   var MAGNET_VIEW = { top: 12, bottom: 4 };
@@ -771,17 +797,23 @@
 
   // minigame/src/core/shop.ts
   var PRICES = { skin: 1500, trail: 1e3, frame: 800, starter: 300, reroll: 100, character: 2500 };
+  var SKIN_TIER2_PRICE = 1800;
   var REMOVED_CLOUD_REFUND = 2200;
   var REMOVED_PAID_CLOUDS = ["cloud-candy", "cloud-sunset"];
   var REMOVED_MILESTONE_CLOUD = "crown-cloud";
   var CHARACTER_UNLOCK_PRICE = PRICES.character;
   var CHAR_IDS = [0, 1, 2, 3];
   var [crownFrame, crownTrail, crownComet, crownSkin] = CROWN_MILESTONES;
+  var s = (id, character, name, tint, price) => price !== void 0 ? { id, kind: "skin", character, name, tint, price } : { id, kind: "skin", character, name, tint };
   var COSMETICS = [
-    { id: "palette-white", kind: "skin", character: CHARACTER.white, name: "\u5C0F\u767D\u56E2 \xB7 \u6674\u7A7A", tint: [148, 222, 255] },
-    { id: "palette-pink", kind: "skin", character: CHARACTER.pink, name: "\u7C89\u7C89\u56E2 \xB7 \u8461\u8404", tint: [180, 159, 250] },
-    { id: "palette-lazy", kind: "skin", character: CHARACTER.lazy, name: "\u61D2\u61D2\u56E2 \xB7 \u8584\u8377", tint: [136, 233, 187] },
-    { id: "palette-egg", kind: "skin", character: CHARACTER.egg, name: "\u86CB\u86CB\u56E2 \xB7 \u6843\u5B50", tint: [255, 165, 183] },
+    s("palette-white", CHARACTER.white, "\u5C0F\u767D\u56E2 \xB7 \u6674\u7A7A\u98DE\u884C\u5458", [148, 222, 255]),
+    s("skin-white-mage", CHARACTER.white, "\u5C0F\u767D\u56E2 \xB7 \u661F\u5C18\u9B54\u6CD5\u5E08", [158, 168, 255], SKIN_TIER2_PRICE),
+    s("palette-pink", CHARACTER.pink, "\u7C89\u7C89\u56E2 \xB7 \u8461\u8404\u821E\u8005", [180, 159, 250]),
+    s("skin-pink-ninja", CHARACTER.pink, "\u7C89\u7C89\u56E2 \xB7 \u6A31\u82B1\u5FCD\u8005", [255, 162, 198], SKIN_TIER2_PRICE),
+    s("palette-lazy", CHARACTER.lazy, "\u61D2\u61D2\u56E2 \xB7 \u8584\u8377\u7761\u8863", [136, 233, 187]),
+    s("skin-lazy-milk", CHARACTER.lazy, "\u61D2\u61D2\u56E2 \xB7 \u5976\u8336\u6696\u51AC", [232, 192, 148], SKIN_TIER2_PRICE),
+    s("palette-egg", CHARACTER.egg, "\u86CB\u86CB\u56E2 \xB7 \u871C\u6843\u6D3E\u5BF9", [255, 165, 183]),
+    s("skin-egg-mecha", CHARACTER.egg, "\u86CB\u86CB\u56E2 \xB7 \u673A\u7532\u5C0F\u9E21", [255, 222, 118], SKIN_TIER2_PRICE),
     { id: "trail-rainbow", kind: "trail", name: "\u5F69\u8679\u62D6\u5C3E", shape: "dots", colors: ["#ff9eb0", "#ffde8c", "#9deacb", "#92c8ff", "#c9b5ff"] },
     { id: "trail-stars", kind: "trail", name: "\u661F\u5C51\u62D6\u5C3E", shape: "stars", colors: ["#fff8ca", "#ffe493", "#e1d6ff"] },
     { id: "trail-rain", kind: "trail", name: "\u96E8\u6EF4\u62D6\u5C3E", shape: "rain", colors: ["#a3e8f9", "#a5c6ff", "#effaff"] },
@@ -798,7 +830,7 @@
   };
   var STARTING_PERKS = Object.keys(PERKS.cards).filter((id) => PERKS.cards[id].category !== "fallback");
   var findCosmetic = (id) => COSMETICS.find((e) => e.id === id);
-  var cosmeticPrice = (entry) => entry.crowns === void 0 ? PRICES[entry.kind] : null;
+  var cosmeticPrice = (entry) => entry.crowns === void 0 ? entry.kind === "skin" && entry.price !== void 0 ? entry.price : PRICES[entry.kind] : null;
   var asSkin = (id) => {
     const e = typeof id === "string" ? findCosmetic(id) : void 0;
     return e && e.kind === "skin" ? e : void 0;
@@ -836,16 +868,16 @@
     return e && fits(e, c) ? e : void 0;
   }
   function equippedAppearance(equip) {
-    const a = {}, s = {};
+    const a = {}, s2 = {};
     for (const e of COSMETICS) {
       if (e.kind === "trail" && equip.trail === e.id) a.trail = e;
       else if (e.kind === "frame" && equip.frame === e.id) a.frame = e;
     }
     for (const c of CHAR_IDS) {
       const e = equippedSkinFor(equip, c);
-      if (e) s[c] = e;
+      if (e) s2[c] = e;
     }
-    if (Object.keys(s).length) a.skins = s;
+    if (Object.keys(s2).length) a.skins = s2;
     return a;
   }
   function migrateRemovedClouds(owned, wallet) {
@@ -1051,7 +1083,7 @@
   function createObjects(rows) {
     return rows.filter(([, , type]) => type === OBJECT.checkpointFlag || OBJECT_BOX_PIXELS[type] !== void 0).map(([x, y, type, param]) => createObject(x, y, type, param));
   }
-  function advanceObject(obj, camera, bottomMargin = 0, restingY = obj.y) {
+  function advanceObject(obj, camera, bottomMargin = 0, restingY = obj.y, enemySpeedScale2 = 1) {
     var _a6;
     obj.px = obj.x;
     obj.py = obj.y;
@@ -1079,8 +1111,9 @@
     }
     if (screenY2 < -OBJECT_BOX_PIXELS[obj.type][1] - PATROL_ABOVE_PX) return;
     obj.age++;
-    if (obj.param <= 0 || !isPlatform(obj.type) && !isEnemy(obj.type)) return;
-    const step = obj.direction * PATROL_SPEED;
+    const enemy = isEnemy(obj.type);
+    if (obj.param <= 0 || !isPlatform(obj.type) && !enemy) return;
+    const step = obj.direction * PATROL_SPEED * (enemy ? enemySpeedScale2 : 1);
     const patrolX = ((_a6 = obj.patrolX) != null ? _a6 : obj.x) + step;
     if (obj.patrolX !== void 0) obj.patrolX = patrolX;
     obj.x += step;
@@ -1143,23 +1176,24 @@
       removedTop: height * (1 - PLAYER_DAMAGE_SCALE)
     };
   }
-  function canUseInvincibleJump(player) {
-    return player.extraJumps === 1 && player.character === CHARACTER.white && player.invincible > 0 && player.skin !== "palette-white";
+  function canUseInvincibleJump(p) {
+    if (p.character !== CHARACTER.white || p.invincible <= 0) return false;
+    return p.skin === "skin-white-mage" ? p.extraJumps >= 1 && p.extraJumps < SKIN_SKILLS.mageMaxExtraJumps : p.extraJumps === 1 && p.skin !== "palette-white";
   }
-  function canDoubleJump(player, modifiers = DEFAULT_RUN_MODIFIERS) {
-    var _a6, _b6;
-    return player.state !== "standing" && player.state !== "autoRise" && player.state !== "hurt" && player.state !== "dead" && player.vy * ((_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1) > JUMP.double && (player.extraJumps === 0 || canUseInvincibleJump(player) || modifiers.airJumpCharges > 0);
+  function canDoubleJump(p, m = DEFAULT_RUN_MODIFIERS) {
+    return p.state !== "standing" && p.state !== "autoRise" && p.state !== "hurt" && p.state !== "dead" && p.vy * (p.flip ? p.flip.direction : 1) > JUMP.double && (p.extraJumps === 0 || canUseInvincibleJump(p) || m.airJumpCharges > 0);
   }
-  function startBounce(player, kind, modifiers = DEFAULT_RUN_MODIFIERS) {
-    var _a6, _b6;
+  function startBounce(player, kind, modifiers = DEFAULT_RUN_MODIFIERS, moving = false) {
     player.state = kind;
-    const speed = kind === "rise" && player.character === CHARACTER.pink && player.invincible > 0 ? player.skin === "palette-pink" ? SKIN_SKILLS.shockwaveRiseSpeed : PINK_INVINCIBLE_JUMP : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
-    player.vy = speed * ((_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1);
-    player.age = 0;
-    player.extraJumps = 0;
+    const S2 = SKIN_SKILLS, s2 = player.skin;
+    const speed = kind === "rise" && player.character === CHARACTER.pink ? player.invincible > 0 ? s2 === "palette-pink" ? S2.shockwaveRiseSpeed : s2 === "skin-pink-ninja" ? JUMP.rise : PINK_INVINCIBLE_JUMP : s2 === "palette-pink" && moving ? S2.grapeMoveRiseSpeed : JUMP.rise : kind === "spring" ? modifiers.springSpeed : JUMP[kind];
+    player.vy = speed * (player.flip ? player.flip.direction : 1);
+    player.age = player.extraJumps = player.ninjaTurn = 0;
     player.jumpBuffer = null;
     player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
     player.landed = kind !== "boost";
+    player.skinDash = void 0;
+    player.springHang = kind === "spring" && s2 === "skin-lazy-milk" ? S2.milkSpringHangTicks : 0;
   }
   function spawnPlayer(x, y, character = CHARACTER.white) {
     const player = {
@@ -1186,65 +1220,83 @@
     player.landed = false;
     return player;
   }
-  function knockFromBoss(player, alwaysLeft) {
-    var _a6, _b6;
-    const direction = alwaysLeft || player.vx > 0 ? -1 : 1;
-    player.bossKnock = { E: 8, direction, firstFrame: true };
-    player.vx = player.coast = direction * 6;
-    player.state = "double";
-    player.jumpBuffer = null;
-    player.vy = JUMP.double * ((_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1);
-    player.age = player.heldGravity = 0;
+  function knockFromBoss(p, alwaysLeft) {
+    const direction = alwaysLeft || p.vx > 0 ? -1 : 1;
+    p.bossKnock = { E: 8, direction, firstFrame: true };
+    p.vx = p.coast = direction * 6;
+    p.state = "double";
+    p.jumpBuffer = null;
+    p.vy = JUMP.double * (p.flip ? p.flip.direction : 1);
+    p.age = p.heldGravity = 0;
   }
-  function moveHorizontally(player, input, tick, jump, scale) {
-    const knock = player.bossKnock;
-    if (knock == null ? void 0 : knock.firstFrame) {
+  function moveHorizontally(p, input, tick, jump, scale) {
+    const knock = p.bossKnock;
+    if (knock && knock.firstFrame) {
       knock.firstFrame = false;
-      player.vx = 0;
+      p.vx = 0;
       return;
     }
-    const walk = WALK * scale;
-    const run = RUN * scale;
-    let move = jump === "L" ? -walk : jump === "R" ? walk : input.pressR ? walk : input.pressL ? -walk : input.heldR ? run : input.heldL ? -run : player.coast;
+    const agile = p.skin === "skin-pink-ninja" && (p.ninjaTurn || 0) > 0;
+    const sc = agile ? scale * SKIN_SKILLS.ninjaMoveScale : scale;
+    const walk = WALK * sc, run = RUN * sc;
+    let move = jump === "L" ? -walk : jump === "R" ? walk : input.pressR ? walk : input.pressL ? -walk : input.heldR ? run : input.heldL ? -run : p.coast;
+    if (agile && move && Math.sign(move) === -Math.sign(p.coast)) p.coast = 0;
     if (knock && Math.sign(move) === -knock.direction) {
       const held = knock.direction === 1 ? input.heldL : input.heldR;
       const fresh = knock.direction === 1 ? input.pressL || jump === "L" : input.pressR || jump === "R";
-      if (fresh) player.bossKnock = void 0;
+      if (fresh) p.bossKnock = void 0;
       else if (held && knock.E > 0) {
         knock.E--;
-        move = player.coast;
+        move = p.coast;
       }
     }
-    if (player.state === "hurt") move = Math.max(-HURT_RUN * scale, Math.min(HURT_RUN * scale, move));
-    if (move !== 0) player.facing = move < 0 ? -1 : 1;
-    const x = player.x + move;
-    player.x = Math.max(0, Math.min(VIEW, x));
-    player.vx = x <= 0 || x >= VIEW ? 0 : move;
-    const decay = tick % COAST_INTERVAL === 0 ? COAST_DECAY * scale : 0;
-    player.coast = Math.sign(player.vx) * Math.max(0, Math.abs(player.vx) - decay);
+    if (p.state === "hurt") move = Math.max(-HURT_RUN * scale, Math.min(HURT_RUN * scale, move));
+    if (move !== 0) p.facing = move < 0 ? -1 : 1;
+    const x = p.x + move;
+    p.x = Math.max(0, Math.min(VIEW, x));
+    p.vx = x <= 0 || x >= VIEW ? 0 : move;
+    const decay = tick % COAST_INTERVAL === 0 ? COAST_DECAY * sc : 0;
+    p.coast = Math.sign(p.vx) * Math.max(0, Math.abs(p.vx) - decay);
   }
   function stepPlayer(player, input, tick, modifiers = DEFAULT_RUN_MODIFIERS) {
-    var _a6, _b6, _c, _d, _e, _f, _g;
+    const S2 = SKIN_SKILLS;
     player.px = player.x;
     player.py = player.y;
     player.previouslyLanded = player.landed;
     player.landed = false;
     player.age++;
     const blocked = player.state === "standing" || player.state === "hurt" || player.state === "dead" || player.state === "autoRise";
-    if (blocked) player.jumpBuffer = null;
+    if (blocked) {
+      player.jumpBuffer = null;
+      player.skinDash = void 0;
+      player.springHang = player.ninjaTurn = 0;
+    }
     if (player.state === "standing") return false;
-    const gravityDirection = player.state === "dead" ? 1 : (_b6 = (_a6 = player.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1;
-    const gravity = GRAVITY * (player.state === "dead" ? 1 : (_d = (_c = player.flip) == null ? void 0 : _c.gravityScale) != null ? _d : 1);
-    const cap = player.skin === "palette-white" && player.invincible > 0 && player.state !== "dead" ? FALL_CAP * SKIN_SKILLS.glideFallScale : FALL_CAP;
+    const gravityDirection = player.state === "dead" ? 1 : player.flip ? player.flip.direction : 1;
+    const gravity = GRAVITY * (player.state === "dead" ? 1 : player.flip ? player.flip.gravityScale : 1);
+    const cap = player.skin === "palette-white" && player.state !== "dead" ? FALL_CAP * (player.invincible > 0 ? S2.glideFallScale : S2.pilotPassiveFallScale) : FALL_CAP;
     const fallSpeed = Math.min(cap, player.vy * gravityDirection + gravity) * gravityDirection;
     const fresh = input.pressJump !== null;
-    const requested = fresh ? input.pressJump : (_f = (_e = player.jumpBuffer) == null ? void 0 : _e.direction) != null ? _f : null;
+    const requested = fresh ? input.pressJump : player.jumpBuffer ? player.jumpBuffer.direction : null;
     const opensThisTick = !fresh && player.jumpBuffer !== null && player.heldGravity === 0 && canDoubleJump({ ...player, vy: fallSpeed }, modifiers);
-    const jump = !blocked && !((_g = player.bossKnock) == null ? void 0 : _g.firstFrame) && (canDoubleJump(player, modifiers) || opensThisTick) ? requested : null;
+    const jump = !blocked && !(player.bossKnock && player.bossKnock.firstFrame) && (canDoubleJump(player, modifiers) || opensThisTick) ? requested : null;
     if (jump !== null) player.jumpBuffer = null;
     else if (!blocked && fresh) player.jumpBuffer = { direction: input.pressJump, ticks: DOUBLE_JUMP_BUFFER_TICKS };
     else if (player.jumpBuffer && --player.jumpBuffer.ticks === 0) player.jumpBuffer = null;
+    if (jump !== null && player.skin === "skin-pink-ninja") player.ninjaTurn = S2.ninjaTurnTicks;
+    const dash = !blocked ? player.skinDash : void 0;
+    if (dash && jump === null) {
+      const nx = player.x + dash.vx;
+      player.x = Math.max(0, Math.min(VIEW, nx));
+      player.vx = player.coast = nx <= 0 || nx >= VIEW ? 0 : dash.vx;
+      player.facing = dash.vx < 0 ? -1 : 1;
+      player.y += player.vy = dash.vy;
+      if (--dash.ticks <= 0) player.skinDash = void 0;
+      if (player.ninjaTurn) player.ninjaTurn--;
+      return false;
+    }
     if (player.state !== "dead") moveHorizontally(player, input, tick, jump, modifiers.movementScale);
+    if (player.ninjaTurn) player.ninjaTurn--;
     if (player.state === "autoRise") {
       player.y += AUTO_RISE_STEP;
       return false;
@@ -1255,9 +1307,18 @@
       player.vy = (invincibleJump ? JUMP.triple : JUMP.double) * gravityDirection;
       if (player.extraJumps === 0 || invincibleJump) player.extraJumps++;
       else modifiers.consumeAirJump();
-      player.heldGravity = 0;
+      player.heldGravity = player.springHang = player.age = 0;
       player.state = "double";
-      player.age = 0;
+      if (player.invincible > 0 && (player.skin === "palette-white" || player.skin === "skin-pink-ninja")) {
+        const dir = jump === "L" ? -1 : jump === "R" ? 1 : input.heldL ? -1 : input.heldR ? 1 : player.facing;
+        const n = player.skin === "skin-pink-ninja";
+        player.skinDash = {
+          kind: n ? "ninja" : "pilot",
+          vx: dir * (n ? S2.ninjaDashSpeed : S2.pilotDashVx),
+          vy: (n ? S2.ninjaDashVy : S2.pilotDashVy) * gravityDirection,
+          ticks: n ? S2.ninjaDashTicks : S2.pilotDashTicks
+        };
+      }
       return true;
     }
     if (player.state === "hurt" || player.state === "dead") {
@@ -1273,6 +1334,7 @@
       }
       player.y += player.vy;
       if (player.heldGravity > 0) player.heldGravity--;
+      else if (player.springHang && player.state === "spring" && player.vy * gravityDirection >= -1) player.springHang--;
       else player.vy = fallSpeed;
     }
     return false;
@@ -1280,23 +1342,18 @@
 
   // minigame/src/core/collide.ts
   function enterDeath(world2) {
-    var _a6;
-    const p = world2.player;
+    const p = world2.player, a = world2.arena;
     if (p.state === "dead") return;
-    if (((_a6 = world2.arena) == null ? void 0 : _a6.phase) === "fight" && world2.arena.boss) {
-      world2.session.bossHp = world2.arena.boss.hp;
-    }
+    if (a && a.phase === "fight" && a.boss) world2.session.bossHp = a.boss.hp;
     p.state = "dead";
     p.jumpBuffer = null;
     p.vy = DEATH_SPEED;
-    p.age = 0;
-    p.vx = p.coast = p.blink = 0;
+    p.age = p.vx = p.coast = p.blink = 0;
     world2.sounds.push("death");
   }
   function hurt(world2, contact) {
-    var _a6, _b6, _c, _d, _e, _f, _g;
-    const p = world2.player;
-    if (((_a6 = world2.endless) == null ? void 0 : _a6.perks) && p.invincible > 0 || p.blink > 0 || p.state === "dead") return;
+    const p = world2.player, sm = world2.sideMod;
+    if (world2.endless && world2.endless.perks && p.invincible > 0 || p.blink > 0 || p.state === "dead") return;
     if (p.sleepShield) {
       p.sleepShield = false;
       p.blink = SKIN_SKILLS.sleepShieldBlinkTicks;
@@ -1311,14 +1368,14 @@
       if (contact.spike) world2.sounds.push("spike");
     }
     if (world2.medals === 0) {
-      (_c = (_b6 = world2.sideMod) == null ? void 0 : _b6.onHurt) == null ? void 0 : _c.call(_b6, world2);
+      if (sm && sm.onHurt) sm.onHurt(world2);
       enterDeath(world2);
       return;
     }
     p.state = "hurt";
-    (_e = (_d = world2.sideMod) == null ? void 0 : _d.onHurt) == null ? void 0 : _e.call(_d, world2);
+    if (sm && sm.onHurt) sm.onHurt(world2);
     p.jumpBuffer = null;
-    p.vy = HURT_SPEED * ((_g = (_f = p.flip) == null ? void 0 : _f.direction) != null ? _g : 1);
+    p.vy = HURT_SPEED * (p.flip ? p.flip.direction : 1);
     p.blink = BLINK_TICKS;
     p.age = 0;
     world2.sounds.push("hurt");
@@ -1327,24 +1384,18 @@
     world2.sounds.push("medal_scatter");
   }
   function land(world2, obj) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k;
-    const p = world2.player;
-    const direction = (_b6 = (_a6 = p.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1;
+    const p = world2.player, direction = p.flip ? p.flip.direction : 1;
     const surface = direction === 1 ? obj.y : obj.y + objectBox(obj.type).height;
     if (obj.type === OBJECT.platform && (obj.param === MARKER.checkpoint || obj.param === MARKER.upperCheckpoint)) {
       if (!world2.endless) {
-        (_e = (_c = world2.checkpointSnapshots)[_d = obj.param]) != null ? _e : _c[_d] = {
-          medals: world2.medals,
-          score: world2.score,
-          seconds: world2.seconds,
-          extraLifeAwarded: world2.extraLifeAwarded
-        };
-        world2.lastCheckpointSnapshot = world2.checkpointSnapshots[obj.param];
+        const snaps = world2.checkpointSnapshots;
+        if (!snaps[obj.param]) snaps[obj.param] = { medals: world2.medals, score: world2.score, seconds: world2.seconds, extraLifeAwarded: world2.extraLifeAwarded };
+        world2.lastCheckpointSnapshot = snaps[obj.param];
       }
       world2.checkpoint = obj.param;
       const right = obj.x + objectBox(obj.type).width;
       const flag = world2.objects.find((item) => item.type === OBJECT.checkpointFlag && Math.abs(item.y - obj.y) <= 8 && item.x > obj.x && item.x <= right);
-      if ((flag == null ? void 0 : flag.flagRaisedAt) === null) {
+      if (flag && flag.flagRaisedAt === null) {
         flag.flagRaisedAt = world2.tick;
         world2.sounds.push("medal");
       }
@@ -1353,36 +1404,50 @@
       world2.result = "finishing";
       world2.sounds.push("clear");
     }
-    if (obj.type === OBJECT.vanish) {
-      if (direction === 1) {
-        obj.vanish = VANISH_TICKS;
-        world2.sounds.push("vanish");
-      } else if (obj.flipVanish === void 0) {
-        obj.flipVanish = FLIP.vanishTicks;
+    if (p.skin === "skin-white-mage" && !obj.mageCounted) {
+      obj.mageCounted = true;
+      if (!p.mageCharge && (p.mageClouds = (p.mageClouds || 0) + 1) >= SKIN_SKILLS.mageCloudEvery) {
+        p.mageClouds = 0;
+        p.mageCharge = true;
       }
     }
+    if (obj.type === OBJECT.vanish) {
+      if (p.skin === "skin-white-mage" && p.mageCharge && !obj.mageSaved) {
+        p.mageCharge = false;
+        obj.mageSaved = true;
+        pushSkinFx(p, "mage_save", p.x, surface);
+      } else if (direction === 1) {
+        obj.vanish = VANISH_TICKS;
+        world2.sounds.push("vanish");
+      } else if (obj.flipVanish === void 0) obj.flipVanish = FLIP.vanishTicks;
+    }
     if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
-    (_f = world2.weather) == null ? void 0 : _f.land(obj);
-    if (world2.result === "finishing" || ((_h = (_g = world2.arena) == null ? void 0 : _g.boss) == null ? void 0 : _h.hp) === 0) {
+    if (world2.weather) world2.weather.land(obj);
+    const boss = world2.arena ? world2.arena.boss : null;
+    if (world2.result === "finishing" || boss && boss.hp === 0) {
       p.y = surface + direction * FINISH_LAND_OFFSET;
-      p.vx = p.vy = p.coast = 0;
-      p.age = 0;
+      p.vx = p.vy = p.coast = p.age = 0;
       p.state = "standing";
       p.jumpBuffer = null;
       return;
     }
     p.y = surface + direction * (PLATFORM_OFFSET + LAND_BASE);
-    if (obj.type === OBJECT.flipCloud) (_i = p.flip) == null ? void 0 : _i.queue(world2.tick);
+    if (obj.type === OBJECT.flipCloud && p.flip) p.flip.queue(world2.tick);
     if (obj.type === OBJECT.spring) {
       startBounce(p, "spring", world2.modifiers);
+      firePeachPop(world2);
       world2.sounds.push("spring");
     } else {
+      const moving = obj.param > 0;
       obj.sink = PLATFORM_SINK_FRAMES;
-      startBounce(p, "rise");
-      if (p.skin === "palette-pink" && p.invincible > 0) triggerShockwave(world2, surface);
+      startBounce(p, "rise", world2.modifiers, moving);
+      if (p.skin === "palette-pink") {
+        if (p.invincible > 0) triggerShockwave(world2, surface);
+        else if (moving) pushSkinFx(p, "grape_ripple", p.x, surface);
+      }
       world2.sounds.push("jump");
     }
-    (_k = (_j = world2.sideMod) == null ? void 0 : _j.onLand) == null ? void 0 : _k.call(_j, world2, obj);
+    if (world2.sideMod && world2.sideMod.onLand) world2.sideMod.onLand(world2, obj);
   }
   function knockEnemy(world2, obj) {
     const halfPlayer = playerBox(world2.player).width >> 1;
@@ -1391,9 +1456,8 @@
     world2.sounds.push("enemy_hit");
   }
   function collide(world2, objects = world2.objects, boxScale = 1) {
-    var _a6, _b6, _c;
-    const p = world2.player;
-    const direction = (_b6 = (_a6 = p.flip) == null ? void 0 : _a6.direction) != null ? _b6 : 1;
+    var _a6;
+    const p = world2.player, direction = p.flip ? p.flip.direction : 1;
     for (const obj of objects) {
       if (p.state === "dead") break;
       if (obj.consumed || obj.hit || obj.vanish > 0 || obj.type === OBJECT.finishFlag || obj.type === OBJECT.checkpointFlag) continue;
@@ -1428,12 +1492,20 @@
         if (inside5(half + reach) && (fallingPickup || (rising || autoRising) && overlapsFromBelow)) {
           obj.consumed = true;
           addMedal(world2);
+          if (p.skin === "skin-lazy-milk" && p.invincible > 0) {
+            const used = p.invExtend || 0, add = Math.min(SKIN_SKILLS.milkStarExtendTicks, SKIN_SKILLS.milkMaxExtendTicks - used);
+            if (add > 0) {
+              p.invincible += add;
+              p.invExtend = used + add;
+            }
+          }
         }
       } else if (obj.type === OBJECT.orb) {
         if ((rising || autoRising || falling) && inside5(half) && head < objY + height && y > objY) {
           obj.consumed = true;
           p.invincible = world2.modifiers.invincibleTicks;
           p.scatterTimer = 0;
+          p.invExtend = 0;
           world2.sounds.push("inv_get");
         }
       } else if (obj.type === OBJECT.boost) {
@@ -1444,6 +1516,7 @@
           }
           p.y = (objY - LAND_BASE) * direction;
           startBounce(p, "boost");
+          firePeachPop(world2);
           world2.sounds.push("boost");
         }
       } else if (obj.type === OBJECT.ring) {
@@ -1456,7 +1529,7 @@
       } else if (isEnemy(obj.type) && p.blink === 0 && inside5(quarter)) {
         if (rising && overlapsFromBelow || falling && inLandingWindow && invincible) {
           knockEnemy(world2, obj);
-          if (((_c = world2.arena) == null ? void 0 : _c.phase) !== "fight") addEnemyScore(world2);
+          if (((_a6 = world2.arena) == null ? void 0 : _a6.phase) !== "fight") addEnemyScore(world2);
         } else if (falling && inLandingWindow && inside5(quarter * PLAYER_DAMAGE_SCALE)) {
           hurt(world2, { y: (top + LAND_BASE) * direction });
         }
@@ -1465,56 +1538,96 @@
   }
 
   // minigame/src/core/characterPowers.ts
-  function steer(point, x, y, halfStep) {
-    const dx = x - point.x;
-    const dy = y - point.y;
-    const major = Math.max(Math.abs(dx), Math.abs(dy));
-    const step = (delta) => {
-      const amount = major > 0 ? Math.trunc(delta * MAGNET_STEP / major) : MAGNET_STEP;
-      return halfStep ? Math.trunc(amount / 2) : amount;
+  var S = SKIN_SKILLS;
+  function steer(point, x, y, half, base = MAGNET_STEP) {
+    const dx = x - point.x, dy = y - point.y, major = Math.max(Math.abs(dx), Math.abs(dy));
+    const step = (d) => {
+      const a = major > 0 ? Math.trunc(d * base / major) : base;
+      return half ? Math.trunc(a / 2) : a;
     };
     point.x += step(dx);
     point.y += step(dy);
   }
-  function withinView(object, camera, range) {
-    const height = OBJECT_BOX_PIXELS[object.type][1] * VIEW / ORIGINAL_HEIGHT;
-    const y = object.y - camera;
-    return y >= -height - POWER_VIEW_PADDING + range.top && y <= VIEW + range.bottom;
+  function withinView(o, camera, range) {
+    const h = OBJECT_BOX_PIXELS[o.type][1] * VIEW / ORIGINAL_HEIGHT, y = o.y - camera;
+    return y >= -h - POWER_VIEW_PADDING + range.top && y <= VIEW + range.bottom;
   }
-  function attractsMedals(player) {
-    return player.character === CHARACTER.lazy && player.invincible > 0 && player.state !== "dead" && player.skin !== "palette-lazy";
+  function pushSkinFx(p, kind, x = p.x, y = p.y) {
+    const l = p.skinFx || (p.skinFx = []);
+    l.push({ kind, x, y, age: 0 });
+    if (l.length > 12) l.shift();
   }
+  var enemySpeedScale = (p) => p.skin === "skin-lazy-milk" && p.invincible > 0 && p.state !== "dead" ? 1 - S.milkSlowRatio : 1;
+  var attractsMedals = (p) => p.character === CHARACTER.lazy && p.invincible > 0 && p.state !== "dead" && p.skin !== "skin-lazy-milk";
   function attractMedals(world2) {
-    const { player } = world2;
-    if (!attractsMedals(player)) return;
-    for (const medal of world2.objects) {
-      if (medal.type === OBJECT.medal && !medal.consumed && withinView(medal, world2.camera, MAGNET_VIEW)) {
-        steer(medal, player.x, player.y, false);
-      }
+    const p = world2.player;
+    if (attractsMedals(p)) {
+      for (const m of world2.objects) if (m.type === OBJECT.medal && !m.consumed && withinView(m, world2.camera, MAGNET_VIEW)) steer(m, p.x, p.y, false);
+      return;
+    }
+    if (p.skin !== "palette-lazy" || p.state === "dead") return;
+    const b = objectBox(OBJECT.medal), r2 = S.mintPassiveMagnetRadius * S.mintPassiveMagnetRadius;
+    for (const m of world2.objects) {
+      if (m.type !== OBJECT.medal || m.consumed) continue;
+      const dx = m.x + b.width / 2 - p.x, dy = m.y + b.height / 2 - p.y;
+      if (dx * dx + dy * dy <= r2) steer(m, p.x, p.y, false, S.mintPassiveMagnetStep);
     }
   }
   function eachLiveEnemy(world2, fn) {
-    for (const obj of world2.objects) {
-      if (isEnemy(obj.type) && !obj.consumed && !obj.hit && fn(obj, null)) return true;
-    }
+    for (const o of world2.objects) if (isEnemy(o.type) && !o.consumed && !o.hit && fn(o, null)) return true;
     const boss = world2.arena && world2.arena.phase === "fight" ? world2.arena.boss : null;
     if (boss && boss.hp > 0) {
-      for (const minion of boss.minions) {
-        if (minion && isEnemy(minion.type) && !minion.consumed && !minion.hit && fn(minion, boss)) return true;
-      }
+      for (const m of boss.minions) if (m && isEnemy(m.type) && !m.consumed && !m.hit && fn(m, boss)) return true;
     }
     return false;
   }
-  function triggerShockwave(world2, surface) {
-    const plat = objectBox(OBJECT.platform);
-    const rx = plat.width * SKIN_SKILLS.shockwaveHalfW, ry = plat.height * SKIN_SKILLS.shockwaveHalfH;
-    const cx = world2.player.x;
-    eachLiveEnemy(world2, (obj, boss) => {
-      const { left, top, width, height } = objectBounds(obj, boss ? boss.minionCollisionScale : 1);
-      if (left <= cx + rx && left + width >= cx - rx && top <= surface + ry && top + height >= surface - ry) {
-        knockEnemy(world2, obj);
-      }
+  function knockBox(world2, cx, cy, rx, ry) {
+    eachLiveEnemy(world2, (o, b) => {
+      const { left, top, width, height } = objectBounds(o, b ? b.minionCollisionScale : 1);
+      if (left <= cx + rx && left + width >= cx - rx && top <= cy + ry && top + height >= cy - ry) knockEnemy(world2, o);
     });
+  }
+  function triggerShockwave(world2, surface) {
+    const pl = objectBox(OBJECT.platform);
+    knockBox(world2, world2.player.x, surface, pl.width * S.shockwaveHalfW, pl.height * S.shockwaveHalfH);
+    pushSkinFx(world2.player, "shockwave", world2.player.x, surface);
+  }
+  function triggerMageBlast(world2) {
+    const p = world2.player;
+    knockBox(world2, p.x, p.y, S.mageBlastRx, S.mageBlastRy);
+    pushSkinFx(p, "mage_blast");
+  }
+  function firePeachPop(world2) {
+    const p = world2.player;
+    if (p.skin !== "palette-egg" || p.state === "dead" || world2.curseShots.length >= S.scatterMaxShots) return;
+    const dir = p.flip ? p.flip.direction : 1;
+    world2.curseShots.push({ x: p.x, y: p.y, px: p.x, py: p.y, target: null, boss: null, vx: 0, vy: -S.scatterSpeed * dir });
+    world2.sounds.push("curse_fire");
+    pushSkinFx(p, "peach_pop");
+  }
+  function stepSkinCombat(world2) {
+    const p = world2.player;
+    if (p.skinFx) {
+      for (const f of p.skinFx) f.age++;
+      p.skinFx = p.skinFx.filter((f) => f.age <= 14);
+    }
+    if (p.state === "dead") return;
+    const cy = p.y - playerBox(p).height / 2 * (p.flip ? p.flip.direction : 1);
+    if (p.skinDash) {
+      const n = p.skinDash.kind === "ninja", r = n ? S.ninjaDashRadius : S.pilotDashRadius;
+      knockBox(world2, p.x, cy, r, r);
+      pushSkinFx(p, n ? "ninja_afterimage" : "pilot_wind");
+    }
+    if (p.skin === "skin-egg-mecha") {
+      if (p.state === "boost") knockBox(world2, p.x, cy, S.mechaAuraRadius, S.mechaAuraRadius);
+      if (p.invincible > 0) {
+        p.orbitAngle = (p.orbitAngle || 0) + S.mechaOrbitSpeed;
+        for (let i = 0; i < 2; i++) {
+          const a = p.orbitAngle + i * Math.PI;
+          knockBox(world2, p.x + Math.cos(a) * S.mechaOrbitRadius, cy + Math.sin(a) * S.mechaOrbitRadius, S.mechaOrbHitRadius, S.mechaOrbHitRadius);
+        }
+      }
+    }
   }
   function lockEnemy(world2, target, boss) {
     if (!isEnemy(target.type) || target.consumed || target.hit || target.curseLocked || !withinView(target, world2.camera, CURSE_VIEW)) return;
@@ -1525,15 +1638,14 @@
   }
   function advanceCurseShots(world2) {
     if (world2.character !== CHARACTER.egg) return;
-    const p = world2.player;
-    const activeBoss = world2.arena && world2.arena.phase === "fight" ? world2.arena.boss : null;
+    const p = world2.player, activeBoss = world2.arena && world2.arena.phase === "fight" ? world2.arena.boss : null;
     if (p.skin === "palette-egg") {
       if (p.invincible > 0 && p.state !== "dead") {
         const t = p.scatterTimer || 0;
         if (t === 0) {
           let fired = 0;
-          for (const a of SKIN_SKILLS.scatterAngles) {
-            if (world2.curseShots.length >= SKIN_SKILLS.scatterMaxShots) break;
+          for (const a of S.scatterAngles) {
+            if (world2.curseShots.length >= S.scatterMaxShots) break;
             world2.curseShots.push({
               x: p.x,
               y: p.y,
@@ -1541,16 +1653,16 @@
               py: p.y,
               target: null,
               boss: null,
-              vx: Math.sin(a) * SKIN_SKILLS.scatterSpeed,
-              vy: -Math.cos(a) * SKIN_SKILLS.scatterSpeed
+              vx: Math.sin(a) * S.scatterSpeed,
+              vy: -Math.cos(a) * S.scatterSpeed
             });
             fired++;
           }
           if (fired > 0) world2.sounds.push("curse_fire");
         }
-        p.scatterTimer = (t + 1) % SKIN_SKILLS.scatterInterval;
+        p.scatterTimer = (t + 1) % S.scatterInterval;
       } else p.scatterTimer = 0;
-    } else if (p.invincible > 0 && p.state !== "dead") {
+    } else if (p.skin !== "skin-egg-mecha" && p.invincible > 0 && p.state !== "dead") {
       eachLiveEnemy(world2, (target, boss) => {
         lockEnemy(world2, target, boss);
       });
@@ -1563,17 +1675,15 @@
         shot.x += shot.vx || 0;
         shot.y += shot.vy || 0;
         if (shot.x < 0 || shot.x > VIEW || shot.y < world2.camera || shot.y > world2.camera + VIEW) return false;
-        return !eachLiveEnemy(world2, (obj, b) => {
-          const { left: left2, top: top2, width: width2, height: height2 } = objectBounds(obj, b ? b.minionCollisionScale : 1);
+        return !eachLiveEnemy(world2, (o, b) => {
+          const { left: left2, top: top2, width: width2, height: height2 } = objectBounds(o, b ? b.minionCollisionScale : 1);
           if (shot.x > left2 && shot.x < left2 + width2 && shot.y > top2 && shot.y < top2 + height2) {
-            knockEnemy(world2, obj);
+            knockEnemy(world2, o);
             return true;
           }
         });
       }
-      if (target.consumed || target.hit || boss && (boss !== activeBoss || boss.hp === 0 || !boss.minions.includes(target))) {
-        return false;
-      }
+      if (target.consumed || target.hit || boss && (boss !== activeBoss || boss.hp === 0 || !boss.minions.includes(target))) return false;
       shot.px = shot.x;
       shot.py = shot.y;
       const { left, top, width, height } = objectBounds(target, boss ? boss.minionCollisionScale : 1);
@@ -2329,9 +2439,10 @@
       }
     }
     updateMinions(world2) {
+      const slow = enemySpeedScale(world2.player);
       for (const [index, minion] of this.minions.entries()) {
         if (!minion) continue;
-        advanceObject(minion, world2.camera);
+        advanceObject(minion, world2.camera, 0, minion.y, slow);
         if (minion.consumed) this.minions[index] = null;
         else collide(world2, [minion], this.minionCollisionScale);
       }
@@ -2887,19 +2998,20 @@
     return spawnPlayer(platform2.x + Math.floor(width / 2), platform2.y + LAND_BASE, character);
   }
   function createWorld(rows, random = Math.random, boss = null, character = CHARACTER.white, session = new LevelSession(), weather, skin) {
-    var _a6, _b6, _c, _d;
     const objects = createObjects(rows);
     const player = playerAtMarker(objects, MARKER.start, character);
     if (skin) player.skin = skin;
-    const goal = (_b6 = (_a6 = objects.find((obj) => isPlatform(obj.type) && obj.param === MARKER.goal)) == null ? void 0 : _a6.y) != null ? _b6 : null;
-    const autoRiseLine = (_d = (_c = objects.find((obj) => obj.type === OBJECT.platform && obj.param === MARKER.autoRise)) == null ? void 0 : _c.y) != null ? _d : null;
+    const goalObj = objects.find((obj) => isPlatform(obj.type) && obj.param === MARKER.goal);
+    const goal = goalObj ? goalObj.y : null;
+    const autoObj = objects.find((obj) => obj.type === OBJECT.platform && obj.param === MARKER.autoRise);
+    const autoRiseLine = autoObj ? autoObj.y : null;
     const top = Math.min(...rows.map(([, y]) => y));
     const cameraTop = Math.max(0, top - VIEW);
     const camera = Math.max(cameraTop, player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
     const mapHeight = camera - cameraTop + VIEW;
     const difficulty2 = session.difficulty;
     const arena = createArena(boss, difficulty2);
-    if ((arena == null ? void 0 : arena.boss) && session.bossHp !== null) arena.boss.hp = Math.min(session.bossHp, arena.boss.maxHp);
+    if (arena && arena.boss && session.bossHp !== null) arena.boss.hp = Math.min(session.bossHp, arena.boss.maxHp);
     return {
       endless: null,
       weather: weather ? createWeather(weather) : null,
@@ -2954,18 +3066,16 @@
     world2.endless.sync(world2);
     return world2;
   }
-  function isWorldFrozen(world2) {
-    var _a6, _b6, _c, _d, _e;
-    return world2.paused || ((_c = (_b6 = (_a6 = world2.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.offers.length) != null ? _c : 0) > 0 || Boolean((_e = (_d = world2.sideMod) == null ? void 0 : _d.isFrozen) == null ? void 0 : _e.call(_d));
+  function isWorldFrozen(w) {
+    return w.paused || !!(w.endless && w.endless.perks && w.endless.perks.offers.length > 0) || !!(w.sideMod && w.sideMod.isFrozen && w.sideMod.isFrozen());
   }
   function rescueFromFall(world2) {
-    var _a6;
     const p = world2.player;
     const y = world2.camera + VIEW - objectBox(OBJECT.platform).height;
     world2.arenaCloud = { x: p.x, y, ticks: ARENA_CLOUD_TICKS };
     p.y = y + PLATFORM_OFFSET + LAND_BASE;
     startBounce(p, "rise");
-    if (((_a6 = p.flip) == null ? void 0 : _a6.direction) === -1) p.vy = JUMP.rise;
+    if (p.flip && p.flip.direction === -1) p.vy = JUMP.rise;
     world2.sounds.push("spring");
   }
   function rescueFromCeiling(world2) {
@@ -2977,19 +3087,18 @@
     world2.sounds.push("spring");
   }
   function loseLife(world2) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j;
     world2.extraLifeAwarded = false;
     world2.curseShots = [];
     world2.arenaCloud = null;
     if (--world2.lives === 0) {
       world2.result = "gameover";
       world2.sounds.push("gameover");
-      (_a6 = world2.endless) == null ? void 0 : _a6.finish(world2);
+      if (world2.endless) world2.endless.finish(world2);
       return;
     }
     world2.objects = createObjects(world2.rows);
     if (world2.weather) {
-      world2.weather = ((_c = (_b6 = world2.arena) == null ? void 0 : _b6.boss) == null ? void 0 : _c.ownsWeather) ? null : world2.weather.restart();
+      world2.weather = world2.arena && world2.arena.boss && world2.arena.boss.ownsWeather ? null : world2.weather.restart();
     }
     world2.difficulty = world2.session.difficulty;
     if (world2.arena) {
@@ -3008,22 +3117,19 @@
     }
     world2.camera = Math.max(world2.cameraTop, world2.player.y - LAND_BASE - VIEW * CHECKPOINT_CAMERA_LINE);
     world2.previousCamera = world2.camera;
-    const snapshot = world2.checkpoint === MARKER.start ? null : (_d = world2.checkpointSnapshots[world2.checkpoint]) != null ? _d : world2.lastCheckpointSnapshot;
-    world2.medals = (_e = snapshot == null ? void 0 : snapshot.medals) != null ? _e : 0;
-    world2.score = (_f = snapshot == null ? void 0 : snapshot.score) != null ? _f : 0;
-    world2.extraLifeAwarded = (_g = snapshot == null ? void 0 : snapshot.extraLifeAwarded) != null ? _g : false;
-    world2.medalChain = world2.enemyChain = 0;
+    const s2 = world2.checkpoint === MARKER.start ? null : world2.checkpointSnapshots[world2.checkpoint] || world2.lastCheckpointSnapshot;
+    world2.medals = s2 ? s2.medals : 0;
+    world2.score = s2 ? s2.score : 0;
+    world2.extraLifeAwarded = s2 ? s2.extraLifeAwarded : false;
+    world2.medalChain = world2.enemyChain = world2.extraLifeFlash = world2.finishFrames = 0;
     world2.coins = [];
     world2.combo = null;
-    world2.seconds = (_h = snapshot == null ? void 0 : snapshot.seconds) != null ? _h : INITIAL_SECONDS;
-    world2.extraLifeFlash = 0;
+    world2.seconds = s2 ? s2.seconds : INITIAL_SECONDS;
     world2.autoRiseUsed = false;
-    world2.finishFrames = 0;
     world2.result = "playing";
-    (_j = (_i = world2.sideMod) == null ? void 0 : _i.onReset) == null ? void 0 : _j.call(_i, world2);
+    if (world2.sideMod && world2.sideMod.onReset) world2.sideMod.onReset(world2);
   }
   function stepWorld(world2, input) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
     world2.sounds.length = 0;
     if (isWorldFrozen(world2)) return;
     if (world2.settlement) {
@@ -3034,10 +3140,9 @@
     }
     if (world2.result === "gameover") return;
     const finishing = world2.result === "finishing";
-    const arena = world2.arena;
-    const entering = (arena == null ? void 0 : arena.phase) === "entry";
-    const fighting = (arena == null ? void 0 : arena.phase) === "fight";
-    const flipArena = fighting && !!((_a6 = arena.boss) == null ? void 0 : _a6.ceilingRescue);
+    const arena = world2.arena, mod = world2.sideMod;
+    const entering = !!(arena && arena.phase === "entry"), fighting = !!(arena && arena.phase === "fight");
+    const flipArena = fighting && !!(arena.boss && arena.boss.ceilingRescue);
     world2.tick++;
     world2.previousCamera = world2.camera;
     const p = world2.player;
@@ -3052,26 +3157,20 @@
       }
       return;
     }
-    if (p.invincible > 0 && --p.invincible === 0 && p.skin === "palette-lazy" && p.state !== "dead") {
-      p.sleepShield = true;
-    }
+    if (p.invincible > 0 && --p.invincible === 0 && p.skin === "palette-lazy" && p.state !== "dead") p.sleepShield = true;
     if (p.blink > 0) p.blink--;
     if (world2.arenaCloud && --world2.arenaCloud.ticks === 0) world2.arenaCloud = null;
     if (world2.extraLifeFlash > 0) world2.extraLifeFlash--;
     advanceEffects(world2);
-    const magnet = attractsMedals(p);
+    const magnet = attractsMedals(p), slow = enemySpeedScale(p), wt = world2.weather;
     for (const obj of world2.objects) {
-      advanceObject(
-        obj,
-        world2.camera,
-        magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0,
-        (_c = (_b6 = world2.weather) == null ? void 0 : _b6.rainClouds.get(obj)) == null ? void 0 : _c.baseY
-      );
+      const rc = wt ? wt.rainClouds.get(obj) : void 0;
+      advanceObject(obj, world2.camera, magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0, rc ? rc.baseY : void 0, slow);
     }
-    (_d = world2.weather) == null ? void 0 : _d.step(world2.objects, world2.camera, world2.random, p.y);
-    (_f = (_e = world2.sideMod) == null ? void 0 : _e.stepBefore) == null ? void 0 : _f.call(_e, world2);
+    if (wt) wt.step(world2.objects, world2.camera, world2.random, p.y);
+    if (mod && mod.stepBefore) mod.stepBefore(world2);
     if (entering && ++arena.frames > 1) world2.camera = Math.max(world2.cameraTop, world2.camera - ENTRY_CAMERA_STEP);
-    if (!world2.endless && !((_g = world2.sideMod) == null ? void 0 : _g.noTimer) && !finishing && !entering && world2.tick % TICKS_PER_SECOND === 0 && world2.seconds > 0) {
+    if (!world2.endless && !(mod && mod.noTimer) && !finishing && !entering && world2.tick % TICKS_PER_SECOND === 0 && world2.seconds > 0) {
       world2.seconds--;
       if (world2.seconds === 0 && p.state !== "dead") {
         p.px = p.x;
@@ -3084,7 +3183,12 @@
         world2.sounds.push("time_warn");
       }
     }
-    if (stepPlayer(p, input, world2.tick, world2.modifiers)) world2.sounds.push("double_jump");
+    if (stepPlayer(p, input, world2.tick, world2.modifiers)) {
+      world2.sounds.push("double_jump");
+      if (p.skin === "skin-white-mage" && p.invincible > 0) triggerMageBlast(world2);
+      else if (p.skin === "skin-pink-ninja") pushSkinFx(p, "ninja_afterimage", p.x, p.y);
+      else if (p.skin === "palette-white" && p.invincible > 0) pushSkinFx(p, "pilot_wind", p.x, p.y);
+    }
     if (p.state === "dead") {
       if (p.vy === FALL_CAP && p.y > world2.camera + VIEW + DEATH_MARGIN) {
         loseLife(world2);
@@ -3093,6 +3197,7 @@
     } else {
       attractMedals(world2);
       collide(world2);
+      stepSkinCombat(world2);
       if (world2.player.state !== "dead") {
         if (!finishing && !world2.finishOnGoalLanding && world2.goal !== null && p.y < world2.goal) {
           if (!arena) {
@@ -3115,14 +3220,13 @@
           p.landed = false;
           world2.autoRiseUsed = true;
         }
-        if (!((_i = (_h = world2.sideMod) == null ? void 0 : _h.stepCamera) == null ? void 0 : _i.call(_h, world2))) {
+        if (!(mod && mod.stepCamera && mod.stepCamera(world2))) {
           world2.camera = Math.max(world2.cameraTop, Math.min(world2.camera, p.y - VIEW * CAMERA_LINE));
         }
-        (_k = (_j = world2.sideMod) == null ? void 0 : _j.stepAfter) == null ? void 0 : _k.call(_j, world2);
+        if (mod && mod.stepAfter) mod.stepAfter(world2);
         const endless = world2.endless;
-        endless == null ? void 0 : endless.sync(world2);
-        const mod = world2.sideMod;
-        if (endless == null ? void 0 : endless.advanceCloudSea(world2)) {
+        if (endless) endless.sync(world2);
+        if (endless && endless.advanceCloudSea(world2)) {
           if (!world2.modifiers.consumeCatcher()) enterDeath(world2);
           else {
             const platform2 = endless.catchAboveCloudSea(world2);
@@ -3139,18 +3243,21 @@
               world2.arenaCloud.y = p.y - PLATFORM_OFFSET - LAND_BASE;
             }
           }
-        } else if (flipArena && ((_l = p.flip) == null ? void 0 : _l.direction) === -1 && p.y <= world2.camera) {
+        } else if (flipArena && p.flip && p.flip.direction === -1 && p.y <= world2.camera) {
           rescueFromCeiling(world2);
-        } else if ((_m = mod && mod.isOutOfView && mod.isOutOfView(world2)) != null ? _m : p.y > world2.camera + VIEW + DEATH_MARGIN) {
-          if (fighting && (p.state === "fall" || p.state === "hurt" || flipArena) || world2.modifiers.consumeCatcher()) {
-            rescueFromFall(world2);
-          } else if (!((_n = mod == null ? void 0 : mod.onFallOut) == null ? void 0 : _n.call(mod, world2))) enterDeath(world2);
+        } else {
+          const out = mod && mod.isOutOfView ? mod.isOutOfView(world2) : void 0;
+          if (out !== void 0 ? out : p.y > world2.camera + VIEW + DEATH_MARGIN) {
+            if (fighting && (p.state === "fall" || p.state === "hurt" || flipArena) || world2.modifiers.consumeCatcher()) {
+              rescueFromFall(world2);
+            } else if (!(mod && mod.onFallOut && mod.onFallOut(world2))) enterDeath(world2);
+          }
         }
       }
       if (arena && world2.player.state !== "dead") {
         if (entering) {
           if (arena.frames === ENTRY_FRAME) {
-            (_o = arena.boss) != null ? _o : arena.boss = new arena.create(world2.difficulty);
+            if (!arena.boss) arena.boss = new arena.create(world2.difficulty);
             if (world2.session.bossHp !== null) arena.boss.hp = Math.min(world2.session.bossHp, arena.boss.maxHp);
             arena.phase = "fight";
             arena.frames = 0;
@@ -3168,14 +3275,14 @@
           }
           arena.frames++;
           arena.boss.step(world2, true);
-        } else {
-          (_p = arena.boss) == null ? void 0 : _p.step(world2, false);
+        } else if (arena.boss) {
+          arena.boss.step(world2, false);
         }
       }
     }
-    if (p.state !== "dead") (_q = p.flip) == null ? void 0 : _q.advance(world2.tick);
+    if (p.state !== "dead" && p.flip) p.flip.advance(world2.tick);
     advanceCurseShots(world2);
-    if (finishing && !((_r = world2.sideMod) == null ? void 0 : _r.customTransition) && ++world2.finishFrames === FINISH_FRAMES) {
+    if (finishing && !(mod && mod.customTransition) && ++world2.finishFrames === FINISH_FRAMES) {
       world2.result = "clear";
       world2.settlement = scoreOnClear(world2.score, world2.medals, world2.seconds);
     }
@@ -7250,7 +7357,6 @@
       }).catch(() => void 0);
     }
     disposeSideRecord(record) {
-      var _a6, _b6;
       record.disposed = true;
       for (const key of record.frames) this.frames.delete(key);
       for (const img of record.atlasImages) img.src = "";
@@ -7259,7 +7365,7 @@
         for (const img of record.windImages) img.src = "";
         if (this.windImages === record.windImages) this.windImages = [];
       }
-      (_b6 = (_a6 = record.mod) == null ? void 0 : _a6.dispose) == null ? void 0 : _b6.call(_a6);
+      if (record.mod && record.mod.dispose) record.mod.dispose();
       for (const img of record.fxImages) img.src = "";
       record.frames = [];
       record.atlasImages = [];
@@ -7283,19 +7389,14 @@
       };
       this.sideResources.set(chapter, record);
       load = Promise.resolve().then(async () => {
-        var _a6, _b6;
         const fs = platform.getFileSystemManager();
         const atlases = [];
         if (art2.atlas) {
           const atlas = JSON.parse(fs.readFileSync(`${root}/${art2.atlas}.json`, "utf8"));
-          if (!((_a6 = art2.requiredFrames) != null ? _a6 : []).every((frame2) => {
-            var _a7, _b7;
-            return (_b7 = (_a7 = atlas.frames) == null ? void 0 : _a7[frame2]) == null ? void 0 : _b7.rect;
-          })) throw new Error(`\u5916\u4F20 ${chapter} \u56FE\u96C6\u4E0D\u5B8C\u6574`);
+          if (art2.requiredFrames && !art2.requiredFrames.every((f) => atlas.frames && atlas.frames[f] && atlas.frames[f].rect)) throw new Error(`\u5916\u4F20 ${chapter} \u56FE\u96C6\u4E0D\u5B8C\u6574`);
           atlases.push(atlas);
         }
-        const loose = ((_b6 = art2.looseSprites) != null ? _b6 : []).map(({ image: image2, name, frame: frame2 }) => ({ image: image2, frames: { [name]: frame2 } }));
-        atlases.push(...loose);
+        if (art2.looseSprites) atlases.push(...art2.looseSprites.map(({ image: im, name, frame: frame2 }) => ({ image: im, frames: { [name]: frame2 } })));
         const wind = art2.windImages;
         const [, , loadedAtlases] = await Promise.all([
           wind ? Promise.all(wind.map((name) => image(`${root}/${name}.png`, timeout))).then((images) => {
@@ -7322,7 +7423,7 @@
           this.disposeSideRecord(record);
           return;
         }
-        if ((mod == null ? void 0 : mod.create) && art2.fxFiles) void this.loadFx(root, art2.fxFiles, timeout, mod, record);
+        if (mod && mod.create && art2.fxFiles) void this.loadFx(root, art2.fxFiles, timeout, mod, record);
       }).catch((error) => {
         this.sideLoads.delete(chapter);
         if (this.sideResources.get(chapter) === record) this.sideResources.delete(chapter);
@@ -7358,7 +7459,6 @@
       return this.loadSide(1, timeout);
     }
     background(ctx2, name, x, y, w, h) {
-      var _a6;
       const img = this.backgrounds.get(name);
       if (img) {
         if (isTone(name)) this.touchTone(name);
@@ -7367,7 +7467,7 @@
       }
       if (isTone(name)) void this.loadTone(name).catch(() => {
       });
-      const fallback = (_a6 = this.backgrounds.get("morning")) != null ? _a6 : this.backgrounds.get("title");
+      const fallback = this.backgrounds.get("morning") || this.backgrounds.get("title");
       if (fallback) ctx2.drawImage(fallback, x, y, w, h);
       else {
         ctx2.fillStyle = "#c8ebff";
@@ -7399,25 +7499,24 @@
       return this.platformSkin !== null;
     }
     spriteSkin(key) {
-      var _a6;
       const skins = this.appearance.skins;
       if (!skins || key === "player_inv") return void 0;
-      const character = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
-      if (character === null) return void 0;
-      const id = character === 0 ? character : Number((_a6 = character[1]) != null ? _a6 : character[2]);
-      return skins[id];
+      const ch = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
+      if (ch === null) return void 0;
+      return skins[ch === 0 ? 0 : Number(ch[1] || ch[2])];
     }
     sprite(ctx2, key, x, y, width, height, effect = false) {
-      var _a6, _b6;
-      const { frame: frame2, image: img } = (_b6 = (_a6 = this.platformSkin) == null ? void 0 : _a6.get(key)) != null ? _b6 : this.frames.get(key);
+      const skin = effect ? void 0 : this.spriteSkin(key);
+      const sp = skin ? getSkinPack() : null;
+      const hit = skin && sp && sp.resolveFrame ? sp.resolveFrame(skin.id, key) : null;
+      const { frame: frame2, image: img } = hit || this.platformSkin && this.platformSkin.get(key) || this.frames.get(key);
       const { rect, anchor } = frame2;
-      const w = width != null ? width : rect.w;
-      const h = height != null ? height : rect.h * w / rect.w;
+      const w = width !== void 0 ? width : rect.w;
+      const h = height !== void 0 ? height : rect.h * w / rect.w;
       const left = x - anchor.x * w / rect.w;
       const top = y - anchor.y * h / rect.h;
-      const skin = effect ? void 0 : this.spriteSkin(key);
-      const color = typeof effect === "object" ? effect : skin ? skin.tint : void 0;
-      if (!effect && !color) {
+      const color = hit ? void 0 : typeof effect === "object" ? effect : skin ? skin.tint : void 0;
+      if (hit || !effect && !color) {
         ctx2.drawImage(img, rect.x, rect.y, rect.w, rect.h, left, top, w, h);
         return;
       }
@@ -7462,8 +7561,8 @@
       }
       ctx2.drawImage(variant, left, top, w, h);
       if (skin) {
-        const sp = getSkinPack();
-        if (sp && sp.drawAccessory) sp.drawAccessory(ctx2, key, left, top, w, h, skin.id);
+        const sp2 = getSkinPack();
+        if (sp2 && sp2.drawAccessory) sp2.drawAccessory(ctx2, key, left, top, w, h, skin.id);
       }
     }
     panel(ctx2, x, y, w, h, key = "ui_panel") {
@@ -7539,7 +7638,7 @@
     dropSideImg();
     if (!keep && loader && loader.activeWorld() !== world2) art2.setPlatformSkin(null);
     const token = ++gen;
-    return ensureLoader().then((s) => !s || token !== gen ? null : s.loadWorld(world2)).then((map) => {
+    return ensureLoader().then((s2) => !s2 || token !== gen ? null : s2.loadWorld(world2)).then((map) => {
       if (!map || token !== gen) return false;
       art2.setPlatformSkin(map);
       return true;
@@ -8554,9 +8653,10 @@
     if (!((_w = mod == null ? void 0 : mod.drawCustomHud) == null ? void 0 : _w.call(mod, ctx2, art2, world2, camera, hudRightY))) {
       hud(ctx2, art2, world2, camera, hudRightY, endlessHud, bounds);
     }
-    if (p.sleepShield && !hidePlayer) {
+    if (!hidePlayer) {
       const sp = getSkinPack();
-      if (sp && sp.drawSleepShield) sp.drawSleepShield(ctx2, x, y, direction, world2.tick);
+      if (sp && sp.drawSkinFx) sp.drawSkinFx(ctx2, world2, x, y, direction, camera, alpha);
+      else if (p.sleepShield && sp && sp.drawSleepShield) sp.drawSleepShield(ctx2, x, y, direction, world2.tick);
     }
     drawEndlessWarnings(ctx2, world2);
     (_x = mod == null ? void 0 : mod.drawHud) == null ? void 0 : _x.call(mod, ctx2, art2, world2);
@@ -9346,15 +9446,15 @@
     return { x: side ? view.x + view.width - CANNON.edge : view.x + CANNON.edge, y: view.y + view.height - CANNON.base };
   }
   function cannonPiece(id, side, seconds, view) {
-    const s = Math.max(0, seconds), k = CANNON.drag, burst = (1 - Math.exp(-k * s)) / k, scale = view.height / 1024;
+    const s2 = Math.max(0, seconds), k = CANNON.drag, burst = (1 - Math.exp(-k * s2)) / k, scale = view.height / 1024;
     const origin = cannonOrigin(side, view);
     const reach = (CANNON.reach + noise(id) * CANNON.reachSpread) * k;
     const rise = (CANNON.rise + noise(id + 80) * CANNON.riseSpread) * scale * k;
     const terminal = CANNON.terminal * scale * (0.7 + 0.6 * noise(id + 40));
-    const sway = Math.sin(s * 2.2 + id) * CANNON.sway * Math.min(1, s * 2);
+    const sway = Math.sin(s2 * 2.2 + id) * CANNON.sway * Math.min(1, s2 * 2);
     return {
       x: origin.x + (side ? -1 : 1) * reach * burst + sway,
-      y: origin.y + terminal * s - (rise + terminal) * burst
+      y: origin.y + terminal * s2 - (rise + terminal) * burst
     };
   }
   function victoryTitle(cue) {
@@ -10753,8 +10853,7 @@
         roundBox(ctx2, box.x, box.y, box.w, box.h, 20, "#fffdf9", "#bcc7ee");
         const sz = box.h > 200 ? 92 : 54;
         if (item.kind === "skin" && sp) {
-          preview(ctx2, art2, item, x, box.y + Math.round((box.h - 68) * 0.36), sz);
-          sp.drawShopSkin(ctx2, item, box);
+          sp.drawShopSkin(ctx2, item, box, activeChar, () => preview(ctx2, art2, item, x, box.y + Math.round((box.h - 68) * 0.36), sz));
         } else {
           preview(ctx2, art2, item, x, box.y + Math.round((box.h - 68) * 0.42), sz);
           text(ctx2, item.name, x, box.y + box.h - (box.h > 200 ? 94 : 76), box.h > 200 ? 27 : 25);
@@ -10960,8 +11059,10 @@
   var entranceTime = () => entranceSkipped ? ENTRANCE.done : sceneAge;
   var selectedCharacter = () => selection.devCharacter !== null ? selection.devCharacter : characters.character;
   var equippedSkinId = (c) => {
-    const s = equippedSkinFor(shopEquip, c);
-    return s ? s.id : void 0;
+    const s2 = equippedSkinFor(shopEquip, c), id = s2 ? s2.id : void 0;
+    const p = getSkinPack();
+    if (p && p.ensureSkin) void p.ensureSkin(id, c);
+    return id;
   };
   var activeSfxWorld = () => !world ? 0 : sideLevel ? sideLevel.chapter <= 3 ? 100 + sideLevel.chapter : 0 : world.endless ? world.endless.world : level.world;
   var releaseThumbs = () => {
@@ -10983,13 +11084,13 @@
     return p;
   };
   var achViewport = () => {
-    const s = screen;
+    const s2 = screen;
     return {
-      x: -s.x / s.scale,
-      y: -s.y / s.scale,
-      width: s.windowWidth / s.scale,
-      height: s.windowHeight / s.scale,
-      topSafe: s.capsuleBounds ? s.capsuleBounds.bottom : void 0
+      x: -s2.x / s2.scale,
+      y: -s2.y / s2.scale,
+      width: s2.windowWidth / s2.scale,
+      height: s2.windowHeight / s2.scale,
+      topSafe: s2.capsuleBounds ? s2.capsuleBounds.bottom : void 0
     };
   };
   function fitCanvas() {
@@ -11645,6 +11746,7 @@
       if (next && saveShopEquip(next)) {
         shopEquip = next;
         art.appearance = equippedAppearance(shopEquip);
+        equippedSkinId(selectedCharacter());
       }
     } else if (typeof action === "object") {
       const id = action.character;
@@ -11789,6 +11891,7 @@
           if (next && saveShopEquip(next)) {
             shopEquip = next;
             art.appearance = equippedAppearance(shopEquip);
+            equippedSkinId(selectedCharacter());
           } else view.notice = "\u88C5\u5907\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5";
         } else {
           const entry = findCosmetic(action.id);
@@ -12396,7 +12499,9 @@
       scene = "title";
       void preloadStoryPackage();
       void preloadSfxPackage();
-      void preloadSkinPack();
+      void preloadSkinPack().then((ok) => {
+        if (ok) equippedSkinId(selectedCharacter());
+      });
       void preloadAchievementPack().then((ok) => {
         if (ok) bootAch();
       });
@@ -12431,6 +12536,8 @@
     const keepBoss = !sideLevel && inCampaignStage && level.kind === "boss" && !(world == null ? void 0 : world.endless) ? BOSS_ORDER[level.world - 1] : void 0;
     releaseThumbs();
     if (!inCampaignStage && !sideLevel) clearWorldSkin(art);
+    const spMem = getSkinPack();
+    if (spMem && spMem.releaseUnused) spMem.releaseUnused();
     art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
   });
 })();

@@ -23,9 +23,9 @@ test("M3.10 Block 82: cloud cosmetic kind is removed, 50-crown milestone is crow
   assert.equal(COSMETICS.some(entry => (entry.kind as string) === "cloud"), false);
 
   const purchasable = COSMETICS.filter(entry => entry.crowns === undefined);
-  assert.equal(purchasable.length, 9);
+  assert.equal(purchasable.length, 13);
   const total = purchasable.reduce((sum, entry) => sum + (cosmeticPrice(entry) ?? 0), 0);
-  assert.equal(total, 10_600);
+  assert.equal(total, 17_800);
 
   const milestone50 = CROWN_MILESTONES.find(m => m.crowns === 50)!;
   assert.equal(milestone50.id, "crown-trail-comet");

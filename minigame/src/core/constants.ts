@@ -9,17 +9,43 @@ export const ORIGINAL_HEIGHT = 320;
 
 export const CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 } as const; // q.java:161, 331–346; CHARACTERS §2.
 export const PINK_INVINCIBLE_JUMP = -11; // q.java:158–163; TODO(verify) CHARACTERS §2.
-// [本作] TODO(verify): M3.11 Block 85 skin skill constants (invincible-only).
+// [本作] TODO(verify): M3.11 / M3.14 skin dual-tier skill constants (light passive + invincible ultimate).
 export const SKIN_SKILLS = {
+  pilotPassiveFallScale: 0.88,
   glideFallScale: 0.5,
+  pilotDashVx: 6,
+  pilotDashVy: -6,
+  pilotDashTicks: 6,
+  pilotDashRadius: 16,
+  mageCloudEvery: 8,
+  mageMaxExtraJumps: 3,
+  mageBlastRx: 22,
+  mageBlastRy: 20,
+  grapeMoveRiseSpeed: -9.8,
   shockwaveRiseSpeed: -10,
-  shockwaveHalfW: 1.5,
-  shockwaveHalfH: 1,
+  shockwaveHalfW: 1.8,
+  shockwaveHalfH: 1.25,
+  ninjaTurnTicks: 6,
+  ninjaMoveScale: 1.22,
+  ninjaDashSpeed: 7,
+  ninjaDashVy: -2,
+  ninjaDashTicks: 6,
+  ninjaDashRadius: 18,
+  mintPassiveMagnetRadius: 24,
+  mintPassiveMagnetStep: 3,
   sleepShieldBlinkTicks: 50,
+  milkSpringHangTicks: 2,
+  milkSlowRatio: 0.6,
+  milkStarExtendTicks: 4,
+  milkMaxExtendTicks: 40,
   scatterInterval: 20,
   scatterSpeed: 6,
   scatterMaxShots: 12,
   scatterAngles: [-Math.PI / 4, 0, Math.PI / 4],
+  mechaAuraRadius: 20,
+  mechaOrbitRadius: 22,
+  mechaOrbitSpeed: 0.32,
+  mechaOrbHitRadius: 8,
 } as const;
 // a.java:121–136, c.java:63–66,270–275 and q.java:346–361; TODO(verify) reference-screen conversion in CHARACTERS §3.
 export const MAGNET_STEP = 9;
