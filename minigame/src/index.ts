@@ -11,7 +11,7 @@ import type { SideChapter } from "./core/sideChapters.ts";
 import type { UpgradePerkId } from "./core/perks.ts";
 import { fastForwardSettlement, takeNewFriendSound } from "./core/score.ts";
 import { buyCharacter, buyCosmetic, buyShopItem, cosmeticPrice, equippedAppearance, findCosmetic,
-  SHOP_ITEMS, spendShopItem, toggleCosmetic } from "./core/shop.ts";
+  migrateRemovedClouds, SHOP_ITEMS, spendShopItem, toggleCosmetic } from "./core/shop.ts";
 import type { ShopItem } from "./core/shop.ts";
 import { bankStars, localWalletDay, walletOnDay } from "./core/starWallet.ts";
 import { FRIEND_LINES, advanceStory, beginStory, storiesBeforeLevel, storyAfterClear } from "./core/story.ts";
@@ -89,12 +89,24 @@ let sideHub = false;
 let sideMenu: SideChapter | null = null;
 let sideNotice: string | null = null;
 let sideLevel: (SideLevel & { chapter: SideChapter }) | null = null;
+let starWallet = loadStarWallet();
 let shopOwned = loadShopOwned();
+const cloudMig = migrateRemovedClouds(shopOwned, starWallet);
+if (cloudMig.changed) {
+  if (cloudMig.refund > 0) {
+    if (saveShopPurchase(starWallet, { wallet: cloudMig.wallet, owned: cloudMig.owned })) {
+      starWallet = cloudMig.wallet;
+      shopOwned = cloudMig.owned;
+    }
+  } else {
+    shopOwned = cloudMig.owned;
+    saveShopOwned(shopOwned);
+  }
+}
 if (grantCrownMilestones(progress, shopOwned).length) saveShopOwned(shopOwned);
 let shopEquip = loadShopEquip(shopOwned);
 let shopItems = loadShopItems();
 art.appearance = equippedAppearance(shopEquip);
-let starWallet = loadStarWallet();
 const characters = loadCharacters(progress);
 const characterIntro = loadCharacterIntro();
 const storySeen = loadStorySeen();

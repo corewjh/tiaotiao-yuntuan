@@ -61,7 +61,6 @@ function button(ctx: CanvasRenderingContext2D, art: Artwork, box: Box, label: st
 function preview(ctx: CanvasRenderingContext2D, art: Artwork, item: typeof COSMETICS[number], x: number, y: number) {
   switch (item.kind) {
     case "palette": art.sprite(ctx, `ui_char_${item.character ?? 0}`, x, y, 64, undefined, item.tint); break;
-    case "cloud": art.sprite(ctx, "plat_normal", x, y - 12, 106, undefined, item.tint); break;
     case "trail": drawJumpTrail(ctx, item, x - 26, y - 21, -24, -14, 5); break;
     case "frame": drawPortraitFrame(ctx, art, item, 0, x, y, 56); break;
   }

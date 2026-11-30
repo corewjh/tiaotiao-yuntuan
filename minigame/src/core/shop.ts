@@ -5,8 +5,11 @@ import type { PerkId, UpgradePerkId } from "./perks.ts";
 import type { StarWallet } from "./starWallet.ts";
 import type { CharacterId } from "./types.ts";
 
-// DEV_SPEC M2.11 §3 and M2.12 [本作] TODO(verify): prices in stars.
-const PRICES = { palette: 1500, trail: 1000, cloud: 2200, frame: 800, starter: 300, reroll: 100, character: 2500 } as const;
+// DEV_SPEC M2.11 §3, M2.12 & M3.10 Block 82 [本作] TODO(verify): prices in stars.
+const PRICES = { palette: 1500, trail: 1000, frame: 800, starter: 300, reroll: 100, character: 2500 } as const;
+export const REMOVED_CLOUD_REFUND = 2200; // TODO(verify): refund per removed paid cloud skin
+const REMOVED_PAID_CLOUDS: readonly string[] = ["cloud-candy", "cloud-sunset"];
+const REMOVED_MILESTONE_CLOUD = "crown-cloud";
 export const CHARACTER_UNLOCK_PRICE = PRICES.character;
 export type ShopItem = "starter" | "reroll";
 export type ShopItems = Record<ShopItem, number>;
@@ -14,7 +17,6 @@ export type Tint = readonly [red: number, green: number, blue: number];
 type TrailShape = "dots" | "stars" | "rain";
 type CosmeticStyle =
   | { kind: "palette"; character?: CharacterId; tint: Tint }
-  | { kind: "cloud"; tint: Tint }
   | { kind: "trail"; shape: TrailShape; colors: readonly string[] }
   | { kind: "frame"; border: string; accent: string };
 type Cosmetic = CosmeticStyle & { id: string; name: string; crowns?: number };
@@ -22,7 +24,7 @@ export type CosmeticKind = Cosmetic["kind"];
 export type ShopEquip = Partial<Record<CosmeticKind, string>>;
 export type Appearance = { [K in CosmeticKind]?: Extract<Cosmetic, { kind: K }> };
 
-const [crownFrame, crownTrail, crownCloud, crownPalette] = CROWN_MILESTONES;
+const [crownFrame, crownTrail, crownComet, crownPalette] = CROWN_MILESTONES;
 export const COSMETICS: readonly Cosmetic[] = [
   { id: "palette-white", kind: "palette", character: CHARACTER.white, name: "小白团 · 晴空蓝", tint: [148, 222, 255] },
   { id: "palette-pink", kind: "palette", character: CHARACTER.pink, name: "粉粉团 · 葡萄紫", tint: [180, 159, 250] },
@@ -31,13 +33,12 @@ export const COSMETICS: readonly Cosmetic[] = [
   { id: "trail-rainbow", kind: "trail", name: "彩虹拖尾", shape: "dots", colors: ["#ff9eb0", "#ffde8c", "#9deacb", "#92c8ff", "#c9b5ff"] },
   { id: "trail-stars", kind: "trail", name: "星屑拖尾", shape: "stars", colors: ["#fff8ca", "#ffe493", "#e1d6ff"] },
   { id: "trail-rain", kind: "trail", name: "雨滴拖尾", shape: "rain", colors: ["#a3e8f9", "#a5c6ff", "#effaff"] },
-  { id: "cloud-candy", kind: "cloud", name: "棉花糖踏板云", tint: [255, 173, 218] },
-  { id: "cloud-sunset", kind: "cloud", name: "晚霞踏板云", tint: [255, 187, 124] },
   { id: "frame-sky", kind: "frame", name: "晴空头像框", border: "#9bdaff", accent: "#ecfbff" },
   { id: "frame-peach", kind: "frame", name: "蜜桃头像框", border: "#ffacb6", accent: "#fff3cb" },
   { id: crownFrame.id, kind: "frame", name: crownFrame.label, crowns: crownFrame.crowns, border: "#ffcd65", accent: "#fff9d4" },
   { id: crownTrail.id, kind: "trail", name: crownTrail.label, crowns: crownTrail.crowns, shape: "stars", colors: ["#ffd06b", "#fff9c4", "#f7a769"] },
-  { id: crownCloud.id, kind: "cloud", name: crownCloud.label, crowns: crownCloud.crowns, tint: [191, 169, 250] },
+  // M3.10 Block 82 [本作] TODO(verify): gold-purple comet trail replacing 50-crown cloud skin.
+  { id: crownComet.id, kind: "trail", name: crownComet.label, crowns: crownComet.crowns, shape: "stars", colors: ["#ffd06b", "#c9b5ff", "#fff9c4"] },
   { id: crownPalette.id, kind: "palette", name: crownPalette.label, crowns: crownPalette.crowns, tint: [255, 213, 117] },
 ];
 
@@ -75,11 +76,18 @@ export function equippedAppearance(equip: ShopEquip): Appearance {
     switch (entry.kind) {
       case "palette": appearance.palette = entry; break;
       case "trail": appearance.trail = entry; break;
-      case "cloud": appearance.cloud = entry; break;
       case "frame": appearance.frame = entry; break;
     }
   }
   return appearance;
+}
+
+export function migrateRemovedClouds(owned: readonly string[], wallet: StarWallet) {
+  const paid = new Set<string>();
+  const nextOwned = owned.filter(id => REMOVED_PAID_CLOUDS.includes(id) ? (paid.add(id), false) : id !== REMOVED_MILESTONE_CLOUD);
+  const refund = paid.size * REMOVED_CLOUD_REFUND;
+  return { changed: nextOwned.length !== owned.length, refund, owned: nextOwned,
+    wallet: refund > 0 ? { ...wallet, balance: wallet.balance + refund } : wallet };
 }
 
 export function toggleCosmetic(equip: ShopEquip, owned: readonly string[], id: string): ShopEquip | null {

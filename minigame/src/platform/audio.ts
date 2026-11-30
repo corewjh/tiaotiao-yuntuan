@@ -1,7 +1,7 @@
 // M3.5 / M3.5b: Fixed BGM removed; cloudSongEnabled is no longer read or written;
 // customBgm stores saved melody + BGM switch state. TODO(verify)
 import type { CharacterId, WorldSound } from "../core/types.ts";
-import { loadObservedSubpackage } from "./diagnostics.ts";
+import { loadSubpackageOnce, resetSubpackageCache } from "./diagnostics.ts";
 import { platform } from "./wx.ts";
 import type { AudioContext } from "./wx.ts";
 
@@ -12,21 +12,10 @@ export const CUSTOM_BGM_KEY = "customBgm";
 const SFX_KEY = "sfxEnabled";
 
 let deathSfxReady = false;
-let sfxLoad: Promise<boolean> | undefined;
-
 export function isDeathSfxReady() { return deathSfxReady; }
-export function resetDeathSfxState() { deathSfxReady = false; sfxLoad = undefined; }
-export function preloadSfxPackage(): Promise<boolean> {
-  if (deathSfxReady) return Promise.resolve(true);
-  sfxLoad ??= new Promise<boolean>(resolve => {
-    if (!platform.loadSubpackage) return resolve(false);
-    loadObservedSubpackage({ name: "sfx", success: () => resolve(true), fail: () => resolve(false) });
-  }).catch(() => false).then(ok => {
-    deathSfxReady = ok;
-    if (!ok) sfxLoad = undefined;
-    return ok;
-  });
-  return sfxLoad;
+export function resetDeathSfxState() { deathSfxReady = false; resetSubpackageCache("sfx"); }
+export function preloadSfxPackage() {
+  return deathSfxReady ? Promise.resolve(true) : loadSubpackageOnce("sfx").then(ok => (deathSfxReady = ok));
 }
 
 /**

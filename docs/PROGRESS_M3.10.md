@@ -56,5 +56,25 @@
     - 按块 82 补充要求，主线踏板一律用世界皮肤（不叠付费云外观 tint）。
   - 新增 `tests/worldPlatformRuntime.test.ts`（3 项测试，全量 655 项通过）。
 
+## 块 82：商店去掉踏板云
+- **状态**：已完成
+- **包体**：主包 `2,680,509 B`（本块含共享分包加载抽离净变 **-84 B**，M3.10 全里程碑累计增量 **+4,484 B** ≤ 5 KB）
+- **改动**：
+  - `minigame/src/core/shop.ts`、`minigame/src/scenes/shop.ts`、`minigame/src/render/artwork.ts`：完整移除 `cloud` 类外观（下架「棉花糖踏板云」「晚霞踏板云」，去掉商店预览与 `plat_normal` tint），可购外观共 9 件、总价 `10,600` 星星。
+  - `minigame/src/core/crownMilestones.ts`、`minigame/src/core/shop.ts`：50 顶王冠奖励由「王冠踏板云」（`crown-cloud`）改为「王冠彗星拖尾」（`crown-trail-comet`，`stars` 形状，金紫配色 `#ffd06b`、`#c9b5ff`、`#fff9c4`，标 `TODO(verify)`）。
+  - `minigame/src/core/shop.ts`、`minigame/src/platform/storage.ts`、`minigame/src/index.ts`：新增幂等迁移 `migrateRemovedClouds`，读档时从 `shopOwned` 移除 `cloud-candy` / `cloud-sunset` 并按每件 `2200` 星星退回 `starWallet.balance`（不受每日上限限制、原子写回防重复退款、不新增存档键名），移除 `crown-cloud`（不退星，已满 50 王冠自动发放 `crown-trail-comet`），`loadShopEquip` 自动清理并写回旧 `cloud` 装备槽。
+  - 抽离公共 `loadSubpackageOnce` 到 `minigame/src/platform/diagnostics.ts`，消除 `story` / `sfx` / `worlds` 重复分包加载包装，将主包总增量稳定压在 `5 KB` 以内。
+  - 同步 `docs/GAME_RULES.md` §14 经济与王冠里程碑条目；改写授权旧测试 `tests/shop.test.ts`（断言可购件数 11→9、去除 `cloud` 单价并校验总价 `10,600`），新增 `tests/cloudRemoval.test.ts`（3 项测试，全量 **658 项测试通过**）。
+
+## 体积与测试汇总
+| 项 | 基线（`main @ 88d2575`） | 完成后 | 增量 / 限制 |
+|---|---:|---:|---|
+| 主包（`minigame`） | 2,676,025 B | 2,680,509 B | **+4,484 B**（≤ 5 KB） |
+| `subpkg_story` | 608,159 B | 614,067 B | +5,908 B |
+| `subpkg_sfx`（新） | — | 47,551 B | 4 段角色死亡音效 + `game.js` |
+| `subpkg_worlds`（新） | — | 197,363 B | 8 世界踏板图集 + `game.js`（≤ 400 KB） |
+| 单元测试 | 644 pass | 658 pass | +14 项新测试，0 失败 |
+
+
 
 

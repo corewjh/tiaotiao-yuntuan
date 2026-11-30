@@ -387,7 +387,7 @@
   var CROWN_MILESTONES = [
     { crowns: 10, id: "crown-frame", label: "\u738B\u51A0\u5934\u50CF\u6846" },
     { crowns: 30, id: "crown-trail", label: "\u738B\u51A0\u62D6\u5C3E" },
-    { crowns: 50, id: "crown-cloud", label: "\u738B\u51A0\u8E0F\u677F\u4E91" },
+    { crowns: 50, id: "crown-trail-comet", label: "\u738B\u51A0\u5F57\u661F\u62D6\u5C3E" },
     { crowns: 72, id: "crown-palette", label: "\u738B\u51A0\u914D\u8272" }
   ];
   function grantCrownMilestones(progress2, owned) {
@@ -759,9 +759,12 @@
   }
 
   // minigame/src/core/shop.ts
-  var PRICES = { palette: 1500, trail: 1e3, cloud: 2200, frame: 800, starter: 300, reroll: 100, character: 2500 };
+  var PRICES = { palette: 1500, trail: 1e3, frame: 800, starter: 300, reroll: 100, character: 2500 };
+  var REMOVED_CLOUD_REFUND = 2200;
+  var REMOVED_PAID_CLOUDS = ["cloud-candy", "cloud-sunset"];
+  var REMOVED_MILESTONE_CLOUD = "crown-cloud";
   var CHARACTER_UNLOCK_PRICE = PRICES.character;
-  var [crownFrame, crownTrail, crownCloud, crownPalette] = CROWN_MILESTONES;
+  var [crownFrame, crownTrail, crownComet, crownPalette] = CROWN_MILESTONES;
   var COSMETICS = [
     { id: "palette-white", kind: "palette", character: CHARACTER.white, name: "\u5C0F\u767D\u56E2 \xB7 \u6674\u7A7A\u84DD", tint: [148, 222, 255] },
     { id: "palette-pink", kind: "palette", character: CHARACTER.pink, name: "\u7C89\u7C89\u56E2 \xB7 \u8461\u8404\u7D2B", tint: [180, 159, 250] },
@@ -770,13 +773,12 @@
     { id: "trail-rainbow", kind: "trail", name: "\u5F69\u8679\u62D6\u5C3E", shape: "dots", colors: ["#ff9eb0", "#ffde8c", "#9deacb", "#92c8ff", "#c9b5ff"] },
     { id: "trail-stars", kind: "trail", name: "\u661F\u5C51\u62D6\u5C3E", shape: "stars", colors: ["#fff8ca", "#ffe493", "#e1d6ff"] },
     { id: "trail-rain", kind: "trail", name: "\u96E8\u6EF4\u62D6\u5C3E", shape: "rain", colors: ["#a3e8f9", "#a5c6ff", "#effaff"] },
-    { id: "cloud-candy", kind: "cloud", name: "\u68C9\u82B1\u7CD6\u8E0F\u677F\u4E91", tint: [255, 173, 218] },
-    { id: "cloud-sunset", kind: "cloud", name: "\u665A\u971E\u8E0F\u677F\u4E91", tint: [255, 187, 124] },
     { id: "frame-sky", kind: "frame", name: "\u6674\u7A7A\u5934\u50CF\u6846", border: "#9bdaff", accent: "#ecfbff" },
     { id: "frame-peach", kind: "frame", name: "\u871C\u6843\u5934\u50CF\u6846", border: "#ffacb6", accent: "#fff3cb" },
     { id: crownFrame.id, kind: "frame", name: crownFrame.label, crowns: crownFrame.crowns, border: "#ffcd65", accent: "#fff9d4" },
     { id: crownTrail.id, kind: "trail", name: crownTrail.label, crowns: crownTrail.crowns, shape: "stars", colors: ["#ffd06b", "#fff9c4", "#f7a769"] },
-    { id: crownCloud.id, kind: "cloud", name: crownCloud.label, crowns: crownCloud.crowns, tint: [191, 169, 250] },
+    // M3.10 Block 82 [本作] TODO(verify): gold-purple comet trail replacing 50-crown cloud skin.
+    { id: crownComet.id, kind: "trail", name: crownComet.label, crowns: crownComet.crowns, shape: "stars", colors: ["#ffd06b", "#c9b5ff", "#fff9c4"] },
     { id: crownPalette.id, kind: "palette", name: crownPalette.label, crowns: crownPalette.crowns, tint: [255, 213, 117] }
   ];
   var SHOP_ITEMS = {
@@ -809,15 +811,23 @@
         case "trail":
           appearance.trail = entry;
           break;
-        case "cloud":
-          appearance.cloud = entry;
-          break;
         case "frame":
           appearance.frame = entry;
           break;
       }
     }
     return appearance;
+  }
+  function migrateRemovedClouds(owned, wallet) {
+    const paid = /* @__PURE__ */ new Set();
+    const nextOwned = owned.filter((id) => REMOVED_PAID_CLOUDS.includes(id) ? (paid.add(id), false) : id !== REMOVED_MILESTONE_CLOUD);
+    const refund = paid.size * REMOVED_CLOUD_REFUND;
+    return {
+      changed: nextOwned.length !== owned.length,
+      refund,
+      owned: nextOwned,
+      wallet: refund > 0 ? { ...wallet, balance: wallet.balance + refund } : wallet
+    };
   }
   function toggleCosmetic(equip, owned, id) {
     const entry = findCosmetic(id);
@@ -3467,6 +3477,18 @@
     }
     platform.loadSubpackage({ name: options.name, success: options.success, fail: options.fail });
   }
+  var subpkgLoads = /* @__PURE__ */ new Map();
+  function loadSubpackageOnce(name) {
+    let p = subpkgLoads.get(name);
+    if (!p) {
+      p = new Promise((done) => loadObservedSubpackage({ name, success: () => done(true), fail: () => done(false) })).catch(() => false).then((ok) => {
+        if (!ok) subpkgLoads.delete(name);
+        return ok;
+      });
+      subpkgLoads.set(name, p);
+    }
+    return p;
+  }
 
   // minigame/src/platform/audio.ts
   var SFX_POOL_SIZE = 8;
@@ -3474,18 +3496,8 @@
   var CUSTOM_BGM_KEY = "customBgm";
   var SFX_KEY = "sfxEnabled";
   var deathSfxReady = false;
-  var sfxLoad;
   function preloadSfxPackage() {
-    if (deathSfxReady) return Promise.resolve(true);
-    sfxLoad != null ? sfxLoad : sfxLoad = new Promise((resolve) => {
-      if (!platform.loadSubpackage) return resolve(false);
-      loadObservedSubpackage({ name: "sfx", success: () => resolve(true), fail: () => resolve(false) });
-    }).catch(() => false).then((ok) => {
-      deathSfxReady = ok;
-      if (!ok) sfxLoad = void 0;
-      return ok;
-    });
-    return sfxLoad;
+    return deathSfxReady ? Promise.resolve(true) : loadSubpackageOnce("sfx").then((ok) => deathSfxReady = ok);
   }
   function isCustomBgmScene(scene2, sideMenu2, sideChapter2) {
     return scene2 !== "loading" && scene2 !== "error" && sideMenu2 !== 4 && sideChapter2 !== 4;
@@ -3721,7 +3733,10 @@
   }
   function loadShopEquip(owned) {
     try {
-      return restoreShopEquip(platform.getStorageSync(SHOP_EQUIP_KEY), owned);
+      const raw = platform.getStorageSync(SHOP_EQUIP_KEY);
+      const equip = restoreShopEquip(raw, owned);
+      if (raw && typeof raw === "object" && "cloud" in raw) saveShopEquip(equip);
+      return equip;
     } catch (error) {
       console.warn("\u8BFB\u53D6\u5546\u5E97\u88C5\u5907\u5B58\u6863\u5931\u8D25", error);
       return {};
@@ -3931,31 +3946,22 @@
 
   // minigame/src/platform/story.ts
   var STORY_LOAD_TIMEOUT_MS = 3e3;
-  var packageLoad;
   var worldThumbs = null;
   function getWorldThumbs() {
     return worldThumbs;
   }
   function loadWorldThumbs() {
-    if (worldThumbs) return worldThumbs;
-    try {
-      const mod = typeof __require === "function" ? __require("./subpkg_story/game.js") : null;
-      if (typeof (mod == null ? void 0 : mod.createWorldThumbs) === "function") {
-        worldThumbs = mod.createWorldThumbs({ createImage: () => platform.createImage(), createCanvas: () => platform.createCanvas() });
+    if (!worldThumbs) {
+      try {
+        const m = typeof __require === "function" ? __require("./subpkg_story/game.js") : null;
+        if (m == null ? void 0 : m.createWorldThumbs) worldThumbs = m.createWorldThumbs({ createImage: () => platform.createImage(), createCanvas: () => platform.createCanvas() });
+      } catch {
       }
-    } catch {
     }
     return worldThumbs;
   }
   function preloadStoryPackage() {
-    packageLoad != null ? packageLoad : packageLoad = new Promise((resolve) => {
-      if (!platform.loadSubpackage) return resolve(false);
-      loadObservedSubpackage({ name: "story", success: () => resolve(true), fail: () => resolve(false) });
-    }).catch(() => false).then((loaded) => {
-      if (!loaded) packageLoad = void 0;
-      return loaded;
-    });
-    return packageLoad;
+    return loadSubpackageOnce("story");
   }
   async function loadStoryImage(id) {
     let timeout;
@@ -7229,13 +7235,12 @@
       return this.platformSkin !== null;
     }
     spriteTint(key) {
-      var _a6, _b6, _c;
-      if (key === "plat_normal") return ((_a6 = this.platformSkin) == null ? void 0 : _a6.has(key)) ? void 0 : (_b6 = this.appearance.cloud) == null ? void 0 : _b6.tint;
+      var _a6;
       const palette = this.appearance.palette;
       if (!palette || key === "player_inv") return void 0;
       const character = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
       if (character === null) return void 0;
-      const id = character === 0 ? character : Number((_c = character[1]) != null ? _c : character[2]);
+      const id = character === 0 ? character : Number((_a6 = character[1]) != null ? _a6 : character[2]);
       return palette.character === void 0 || palette.character === id ? palette.tint : void 0;
     }
     sprite(ctx2, key, x, y, width, height, effect = false) {
@@ -7336,44 +7341,32 @@
   }
 
   // minigame/src/render/worldSkin.ts
-  var pkgLoad;
   var loader = null;
   var gen = 0;
   function ensureLoader() {
     if (loader) return Promise.resolve(loader);
-    pkgLoad != null ? pkgLoad : pkgLoad = new Promise((resolve) => {
-      if (!platform.loadSubpackage) return resolve(false);
-      loadObservedSubpackage({ name: "worlds", success: () => resolve(true), fail: () => resolve(false) });
-    }).catch(() => false).then((ok) => {
-      if (!ok) pkgLoad = void 0;
-      return ok;
-    });
-    return pkgLoad.then((ok) => {
-      if (!ok) return null;
-      if (loader) return loader;
-      try {
-        const mod = typeof __require === "function" ? __require("./subpkg_worlds/game.js") : null;
-        if (typeof (mod == null ? void 0 : mod.createWorldSkins) === "function") {
-          const fs = platform.getFileSystemManager();
-          loader = mod.createWorldSkins({
-            createImage: () => platform.createImage(),
-            readFileSync: (path, enc) => fs.readFileSync(path, enc)
-          });
+    return loadSubpackageOnce("worlds").then((ok) => {
+      if (ok && !loader) {
+        try {
+          const m = typeof __require === "function" ? __require("./subpkg_worlds/game.js") : null;
+          if (m == null ? void 0 : m.createWorldSkins) {
+            const fs = platform.getFileSystemManager();
+            loader = m.createWorldSkins({ createImage: () => platform.createImage(), readFileSync: (p, e) => fs.readFileSync(p, e) });
+          }
+        } catch {
         }
-      } catch {
       }
       return loader;
     });
   }
-  async function activateWorldSkin(world2, art2) {
+  function activateWorldSkin(world2, art2) {
     if ((loader == null ? void 0 : loader.activeWorld()) !== world2) art2.setPlatformSkin(null);
     const token = ++gen;
-    const skins = await ensureLoader();
-    if (!skins || token !== gen) return false;
-    const map = await skins.loadWorld(world2);
-    if (!map || token !== gen) return false;
-    art2.setPlatformSkin(map);
-    return true;
+    return ensureLoader().then((s) => !s || token !== gen ? null : s.loadWorld(world2)).then((map) => {
+      if (!map || token !== gen) return false;
+      art2.setPlatformSkin(map);
+      return true;
+    });
   }
   function clearWorldSkin(art2) {
     gen++;
@@ -10447,9 +10440,6 @@
       case "palette":
         art2.sprite(ctx2, `ui_char_${(_a6 = item.character) != null ? _a6 : 0}`, x, y, 64, void 0, item.tint);
         break;
-      case "cloud":
-        art2.sprite(ctx2, "plat_normal", x, y - 12, 106, void 0, item.tint);
-        break;
       case "trail":
         drawJumpTrail(ctx2, item, x - 26, y - 21, -24, -14, 5);
         break;
@@ -10603,12 +10593,24 @@
   var sideMenu = null;
   var sideNotice = null;
   var sideLevel = null;
+  var starWallet = loadStarWallet();
   var shopOwned = loadShopOwned();
+  var cloudMig = migrateRemovedClouds(shopOwned, starWallet);
+  if (cloudMig.changed) {
+    if (cloudMig.refund > 0) {
+      if (saveShopPurchase(starWallet, { wallet: cloudMig.wallet, owned: cloudMig.owned })) {
+        starWallet = cloudMig.wallet;
+        shopOwned = cloudMig.owned;
+      }
+    } else {
+      shopOwned = cloudMig.owned;
+      saveShopOwned(shopOwned);
+    }
+  }
   if (grantCrownMilestones(progress, shopOwned).length) saveShopOwned(shopOwned);
   var shopEquip = loadShopEquip(shopOwned);
   var shopItems = loadShopItems();
   art.appearance = equippedAppearance(shopEquip);
-  var starWallet = loadStarWallet();
   var characters = loadCharacters(progress);
   var characterIntro = loadCharacterIntro();
   var storySeen = loadStorySeen();

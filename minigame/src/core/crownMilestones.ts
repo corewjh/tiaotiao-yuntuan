@@ -4,7 +4,7 @@ import type { CampaignProgress } from "./progress.ts";
 export const CROWN_MILESTONES = [
   { crowns: 10, id: "crown-frame", label: "王冠头像框" },
   { crowns: 30, id: "crown-trail", label: "王冠拖尾" },
-  { crowns: 50, id: "crown-cloud", label: "王冠踏板云" },
+  { crowns: 50, id: "crown-trail-comet", label: "王冠彗星拖尾" },
   { crowns: 72, id: "crown-palette", label: "王冠配色" },
 ] as const;
 

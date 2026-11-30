@@ -414,7 +414,6 @@ export class Artwork {
   }
 
   private spriteTint(key: string) {
-    if (key === "plat_normal") return this.platformSkin?.has(key) ? undefined : this.appearance.cloud?.tint;
     const palette = this.appearance.palette;
     if (!palette || key === "player_inv") return undefined;
     const character = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
