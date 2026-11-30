@@ -106,23 +106,33 @@ test("M3.14 runtime atlas routing: Artwork.sprite uses illustrated skin atlas di
 
     assert.ok(resolveSkinFrame("skin-white-mage", "player_rise_0"));
     assert.ok(resolveSkinFrame("skin-white-mage", "ui_char_0"));
+    assert.ok(resolveSkinFrame("skin-white-mage", "cheer_0_0"));
+    assert.ok(resolveSkinFrame("skin-white-mage", "cheer_0_2"));
     assert.ok(resolveSkinFrame("crown-palette", "p1_fall_0"));
     assert.ok(resolveSkinFrame("crown-palette", "ui_char_1"));
+    assert.ok(resolveSkinFrame("crown-palette", "cheer_1_1"));
+    assert.ok(resolveSkinFrame("crown-palette", "cheer_1_3"));
 
     const art = new Artwork();
     const fallbackImg = { tag: "base" } as unknown as HTMLImageElement;
     const frames = (art as unknown as { frames: Map<string, { image: HTMLImageElement; frame: { rect: { x: number; y: number; w: number; h: number }; anchor: { x: number; y: number } } }> }).frames;
     frames.set("player_rise_0", { image: fallbackImg, frame: { rect: { x: 0, y: 0, w: 96, h: 112 }, anchor: { x: 48, y: 112 } } });
     frames.set("p1_fall_0", { image: fallbackImg, frame: { rect: { x: 0, y: 0, w: 96, h: 112 }, anchor: { x: 48, y: 112 } } });
+    frames.set("cheer_0_2", { image: fallbackImg, frame: { rect: { x: 0, y: 0, w: 200, h: 200 }, anchor: { x: 100, y: 188 } } });
+    frames.set("cheer_1_3", { image: fallbackImg, frame: { rect: { x: 0, y: 0, w: 200, h: 200 }, anchor: { x: 100, y: 188 } } });
     art.appearance = equippedAppearance({ skins: { 0: "skin-white-mage", 1: "crown-palette" } });
 
     const drawnImages: unknown[] = [];
     const ctx = { drawImage: (img: unknown) => { drawnImages.push(img); } } as unknown as CanvasRenderingContext2D;
     art.sprite(ctx, "player_rise_0", 200, 300);
     art.sprite(ctx, "p1_fall_0", 200, 300);
-    assert.equal(drawnImages.length, 2);
+    art.sprite(ctx, "cheer_0_2", 384, 650, 200);
+    art.sprite(ctx, "cheer_1_3", 384, 650, 150);
+    assert.equal(drawnImages.length, 4);
     assert.notEqual(drawnImages[0], fallbackImg, "player_rise_0 renders illustrated mage sheet directly");
     assert.notEqual(drawnImages[1], fallbackImg, "p1_fall_0 renders illustrated pink royal crown sheet directly");
+    assert.notEqual(drawnImages[2], fallbackImg, "victory/result cheer_0_2 renders illustrated mage sheet directly");
+    assert.notEqual(drawnImages[3], fallbackImg, "victory/result cheer_1_3 renders illustrated pink royal crown sheet directly");
 
     releaseUnusedSkinAtlases();
     assert.ok(createdImages.some(im => im.src === ""), "releaseUnusedSkinAtlases clears unused action atlas image src");

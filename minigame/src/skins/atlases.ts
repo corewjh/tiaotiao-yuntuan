@@ -126,12 +126,15 @@ export function releaseUnusedSkinAtlases(keepSlugs: readonly string[] = []) {
   }
 }
 
+const CHEER_POSES = ["land", "dbl_0", "fall_0", "dbl_2"] as const;
+
 function parseSpriteKey(key: string): { character: CharacterId; pose: string; portrait: boolean } | null {
   if (key === "player_inv" || key === "ui_char_locked") return null;
   if (key.startsWith("player_")) return { character: 0, pose: key.slice(7), portrait: false };
-  const m = /^(?:p([1-3])_(.+)|ui_char_([0-3]))$/.exec(key);
+  const m = /^(?:p([1-3])_(.+)|ui_char_([0-3])|cheer_([0-3])_([0-3]))$/.exec(key);
   if (!m) return null;
   if (m[1]) return { character: Number(m[1]) as CharacterId, pose: m[2], portrait: false };
+  if (m[4]) return { character: Number(m[4]) as CharacterId, pose: CHEER_POSES[Number(m[5])], portrait: false };
   return { character: Number(m[3]) as CharacterId, pose: "portrait", portrait: true };
 }
 
