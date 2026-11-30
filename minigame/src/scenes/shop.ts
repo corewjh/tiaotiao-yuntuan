@@ -10,15 +10,18 @@ import { getSkinPack } from "../render/skinPack.ts";
 type Tab = "cosmetics" | "items";
 interface Box { x: number; y: number; w: number; h: number }
 export interface ShopView { tab: Tab; page: number; notice?: string }
-interface Inventory { balance: number; owned: readonly string[]; equip: ShopEquip; items: ShopItems; character?: CharacterId; dev?: boolean }
+interface Inventory { balance: number; owned: readonly string[]; equip: ShopEquip; items: ShopItems; character?: CharacterId; dev?: boolean; amenOpen?: boolean }
 type ShopAction = { type: "close" } | { type: "tab"; tab: Tab } | { type: "page"; page: number }
   | { type: "cosmetic"; id: string } | { type: "item"; id: ShopItem } | { type: "devCoins" };
 export const DEV_SHOP_COINS_BONUS = 10000; // TODO(verify): dev/trial-only star coin grant in shop.
 
 const PAGE_SIZE = 6;
-const PAGES = Math.ceil(COSMETICS.length / PAGE_SIZE);
 const ITEM_IDS = ["starter", "reroll"] as const;
 const MUTED = "#55608a";
+
+export function visibleCosmetics(amenOpen = false) {
+  return amenOpen ? COSMETICS : COSMETICS.filter(e => e.kind !== "skin" || e.character !== 4);
+}
 
 function shopLayout(vp?: AchievementViewport) {
   const tall = !!(vp && vp.height > 1200);
@@ -52,11 +55,7 @@ function productAction(b: Box): Box {
   return { x: b.x + 24, y: b.y + b.h - h - 12, w: b.w - 48, h };
 }
 
-function cosmeticPage(view: ShopView) {
-  return COSMETICS.slice(view.page * PAGE_SIZE, (view.page + 1) * PAGE_SIZE);
-}
-
-export function shopActionAt(view: ShopView, x: number, y: number, dev = false, vp?: AchievementViewport): ShopAction | undefined {
+export function shopActionAt(view: ShopView, x: number, y: number, dev = false, vp?: AchievementViewport, amenOpen = false): ShopAction | undefined {
   const l = shopLayout(vp);
   if (inside(l.b, x, y)) return { type: "close" };
   if (dev && inside(l.d, x, y)) return { type: "devCoins" };
@@ -66,9 +65,10 @@ export function shopActionAt(view: ShopView, x: number, y: number, dev = false, 
     const id = ITEM_IDS.find((_, index) => inside(productAction(productBox(l, index)), x, y));
     return id ? { type: "item", id } : undefined;
   }
+  const list = visibleCosmetics(amenOpen), pages = Math.ceil(list.length / PAGE_SIZE);
   if (view.page > 0 && inside(l.p, x, y)) return { type: "page", page: view.page - 1 };
-  if (view.page < PAGES - 1 && inside(l.n, x, y)) return { type: "page", page: view.page + 1 };
-  const item = cosmeticPage(view).find((_, index) => inside(productAction(productBox(l, index)), x, y));
+  if (view.page < pages - 1 && inside(l.n, x, y)) return { type: "page", page: view.page + 1 };
+  const item = list.slice(view.page * PAGE_SIZE, (view.page + 1) * PAGE_SIZE).find((_, index) => inside(productAction(productBox(l, index)), x, y));
   return item ? { type: "cosmetic", id: item.id } : undefined;
 }
 
@@ -114,7 +114,8 @@ export function drawShop(ctx: CanvasRenderingContext2D, art: Artwork, view: Shop
   for (const tab of l.t) button(ctx, art, tab, tab.label, view.tab === tab.id, 28);
   if (view.tab === "cosmetics") {
     const activeChar = inventory.character || 0, sp = getSkinPack();
-    cosmeticPage(view).forEach((item, index) => {
+    const list = visibleCosmetics(!!inventory.amenOpen), pages = Math.ceil(list.length / PAGE_SIZE);
+    list.slice(view.page * PAGE_SIZE, (view.page + 1) * PAGE_SIZE).forEach((item, index) => {
       const box = productBox(l, index), x = box.x + box.w / 2;
       const owned = inventory.owned.includes(item.id);
       const slot = item.kind === "skin" ? (item.character === undefined ? activeChar : item.character) : 0;
@@ -135,8 +136,8 @@ export function drawShop(ctx: CanvasRenderingContext2D, art: Artwork, view: Shop
       else button(ctx, art, action, `${price} 星星 · 购买`, inventory.balance >= price);
     });
     if (view.page > 0) button(ctx, art, l.p, "‹", false, 34);
-    if (view.page < PAGES - 1) button(ctx, art, l.n, "›", false, 34);
-    text(ctx, `${view.page + 1} / ${PAGES}`, 384, l.fy + 28, 26, MUTED);
+    if (view.page < pages - 1) button(ctx, art, l.n, "›", false, 34);
+    text(ctx, `${view.page + 1} / ${pages}`, 384, l.fy + 28, 26, MUTED);
   } else {
     ITEM_IDS.forEach((id, index) => {
       const item = SHOP_ITEMS[id], box = productBox(l, index), x = box.x + box.w / 2;

@@ -142,17 +142,19 @@ export function createAudio() {
     play(sound: Sound, character: CharacterId = 0, volume = 1, world = 0) {
       if (!sfxEnabled) return;
       // TODO(verify): Confirm medal pitch order on device. M1 rotates the three recorded variants.
-      const file = sound === "inv_get" ? `power_${character}`
+      const file = sound === "inv_get" ? `power_${character === 4 ? 0 : character}`
         : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length]
         : sound === "score_roll" ? "score_tick" : sound;
       const plat = /^(jump|spring|vanish|boost)$/.test(sound);
       const src = deathSfxReady && sound === "death"
         ? `subpkg_sfx/sfx_death_${character}.mp3`
-        : deathSfxReady && plat && world >= 1 && world <= 8
-          ? `subpkg_sfx/sfx_w${world}_${sound}.mp3`
-          : deathSfxReady && plat && world >= 101 && world <= 103
-            ? `subpkg_sfx/sfx_s${world - 100}_${sound}.mp3`
-            : `audio/sfx_${file}.mp3`;
+        : deathSfxReady && sound === "inv_get" && character === 4
+          ? "subpkg_sfx/sfx_power_4.mp3"
+          : deathSfxReady && plat && world >= 1 && world <= 8
+            ? `subpkg_sfx/sfx_w${world}_${sound}.mp3`
+            : deathSfxReady && plat && world >= 101 && world <= 103
+              ? `subpkg_sfx/sfx_s${world - 100}_${sound}.mp3`
+              : `audio/sfx_${file}.mp3`;
       dispatch(src, volume);
     },
   };

@@ -15,6 +15,7 @@ import { sideChapter, sideSky } from "../core/sideChapters.ts";
 import type { SIDE_CHAPTER_DEFS, SideChapter } from "../core/sideChapters.ts";
 import type { SideModule } from "../platform/side.ts";
 import { getSkinPack } from "./skinPack.ts";
+import { getAmenPack } from "./amenPack.ts";
 
 interface Frame {
   rect: { x: number; y: number; w: number; h: number };
@@ -415,17 +416,20 @@ export class Artwork {
   private spriteSkin(key: string) {
     const skins = this.appearance.skins;
     if (!skins || key === "player_inv") return undefined;
-    const ch = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
+    const ch = key.startsWith("player_") ? 0 : /^(?:p([1-4])_|(?:ui_char_|cheer_)([0-4])(?:_|$))/.exec(key);
     if (ch === null) return undefined;
-    return skins[(ch === 0 ? 0 : Number(ch[1] || ch[2])) as 0 | 1 | 2 | 3];
+    return skins[(ch === 0 ? 0 : Number(ch[1] || ch[2])) as 0 | 1 | 2 | 3 | 4];
   }
 
   sprite(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, width?: number, height?: number,
          effect: boolean | "gray" | "wet" | Tint = false) {
     const skin = effect ? undefined : this.spriteSkin(key);
-    const sp = skin ? getSkinPack() : null;
-    const hit = skin && sp && sp.resolveFrame ? sp.resolveFrame(skin.id, key) : null;
-    const { frame, image: img } = hit || (this.platformSkin && this.platformSkin.get(key)) || this.frames.get(key)!;
+    const isAmen = key === "ui_char_4" || key.startsWith("p4_") || key.startsWith("cheer_4_");
+    const am = isAmen ? getAmenPack() : null, sp = !isAmen && skin ? getSkinPack() : null;
+    const hit = am ? am.resolveFrame(skin ? skin.id : undefined, key)
+      : skin && sp && sp.resolveFrame ? sp.resolveFrame(skin.id, key) : null;
+    const fk = isAmen ? key.replace("p4_", "player_").replace("_4", "_0") : key;
+    const { frame, image: img } = hit || (this.platformSkin && this.platformSkin.get(key)) || this.frames.get(fk)!;
     const { rect, anchor } = frame;
     const w = width !== undefined ? width : rect.w;
     const h = height !== undefined ? height : rect.h * w / rect.w;

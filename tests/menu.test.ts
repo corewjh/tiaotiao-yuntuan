@@ -152,7 +152,7 @@ test("the four character slots route separately from stage taps", () => {
   const selection = {
     page: 0, unlockAll: false, showFinalRequirements: false, lockedCharacterHint: null, devCharacter: null,
   };
-  for (const [index, id] of Object.values(CHARACTER).entries()) {
+  for (const [index, id] of ([CHARACTER.white, CHARACTER.pink, CHARACTER.lazy, CHARACTER.egg] as const).entries()) {
     assert.deepEqual(selectActionAt(selection, false, 138 + 164 * index, 134), { character: id });
   }
   assert.equal(selectActionAt(selection, false, 300, 470), 1);

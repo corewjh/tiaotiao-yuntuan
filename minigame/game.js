@@ -23,7 +23,7 @@
   var CAMERA_LINE = 0.41;
   var ORIGINAL_WIDTH = 240;
   var ORIGINAL_HEIGHT = 320;
-  var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 };
+  var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3, amen: 4 };
   var PINK_INVINCIBLE_JUMP = -11;
   var SKIN_SKILLS = {
     pilotPassiveFallScale: 0.88,
@@ -419,6 +419,11 @@
     progress2.unlockedCharacters[entry.character] = true;
     return entry.character;
   }
+  function unlockAmen(progress2) {
+    if (progress2.unlockedCharacters[CHARACTER.amen]) return false;
+    progress2.unlockedCharacters[CHARACTER.amen] = true;
+    return true;
+  }
 
   // minigame/src/core/crownMilestones.ts
   var CROWN_MILESTONES = [
@@ -802,7 +807,7 @@
   var REMOVED_PAID_CLOUDS = ["cloud-candy", "cloud-sunset"];
   var REMOVED_MILESTONE_CLOUD = "crown-cloud";
   var CHARACTER_UNLOCK_PRICE = PRICES.character;
-  var CHAR_IDS = [0, 1, 2, 3];
+  var CHAR_IDS = [0, 1, 2, 3, 4];
   var [crownFrame, crownTrail, crownComet, crownSkin] = CROWN_MILESTONES;
   var s = (id, character, name, tint, price) => price !== void 0 ? { id, kind: "skin", character, name, tint, price } : { id, kind: "skin", character, name, tint };
   var COSMETICS = [
@@ -814,6 +819,8 @@
     s("skin-lazy-milk", CHARACTER.lazy, "\u61D2\u61D2\u56E2 \xB7 \u5976\u8336\u6696\u51AC", [232, 192, 148], SKIN_TIER2_PRICE),
     s("palette-egg", CHARACTER.egg, "\u86CB\u86CB\u56E2 \xB7 \u871C\u6843\u6D3E\u5BF9", [255, 165, 183]),
     s("skin-egg-mecha", CHARACTER.egg, "\u86CB\u86CB\u56E2 \xB7 \u673A\u7532\u5C0F\u9E21", [255, 222, 118], SKIN_TIER2_PRICE),
+    s("skin-amen-rainbow", CHARACTER.amen, "\u963F\u95F7 \xB7 \u6674\u540E\u5F69\u8679", [180, 210, 245]),
+    s("skin-amen-storm", CHARACTER.amen, "\u963F\u95F7 \xB7 \u96F7\u96E8\u5C0F\u9738\u738B", [150, 160, 215], SKIN_TIER2_PRICE),
     { id: "trail-rainbow", kind: "trail", name: "\u5F69\u8679\u62D6\u5C3E", shape: "dots", colors: ["#ff9eb0", "#ffde8c", "#9deacb", "#92c8ff", "#c9b5ff"] },
     { id: "trail-stars", kind: "trail", name: "\u661F\u5C51\u62D6\u5C3E", shape: "stars", colors: ["#fff8ca", "#ffe493", "#e1d6ff"] },
     { id: "trail-rain", kind: "trail", name: "\u96E8\u6EF4\u62D6\u5C3E", shape: "rain", colors: ["#a3e8f9", "#a5c6ff", "#effaff"] },
@@ -922,7 +929,7 @@
     return items[id] > 0 ? { ...items, [id]: items[id] - 1 } : null;
   }
   function buyCharacter(wallet, progress2, id) {
-    if (progress2.unlockedCharacters[id] !== false || wallet.balance < CHARACTER_UNLOCK_PRICE) return null;
+    if (id === CHARACTER.amen || progress2.unlockedCharacters[id] !== false || wallet.balance < CHARACTER_UNLOCK_PRICE) return null;
     const unlockedCharacters = [...progress2.unlockedCharacters];
     unlockedCharacters[id] = true;
     return { wallet: { ...wallet, balance: wallet.balance - CHARACTER_UNLOCK_PRICE }, unlockedCharacters };
@@ -1167,8 +1174,8 @@
   }
   function playerDamageBox(player, pixels = false) {
     const frames = PLAYER_BOX_PIXELS[player.state];
-    const [w, h] = frames[player.age % frames.length];
-    const { width, height } = pixels ? { width: w, height: h } : playerBox(player);
+    const [w, h2] = frames[player.age % frames.length];
+    const { width, height } = pixels ? { width: w, height: h2 } : playerBox(player);
     return {
       width: width * PLAYER_DAMAGE_SCALE,
       height: height * PLAYER_DAMAGE_SCALE,
@@ -1376,7 +1383,7 @@
     if (sm && sm.onHurt) sm.onHurt(world2);
     p.jumpBuffer = null;
     p.vy = HURT_SPEED * (p.flip ? p.flip.direction : 1);
-    p.blink = BLINK_TICKS;
+    p.blink = BLINK_TICKS + (p.skin === "skin-amen-rainbow" ? AMEN_RAINBOW_BLINK_BONUS : 0);
     p.age = 0;
     world2.sounds.push("hurt");
     scatterMedals(world2, world2.medals >= MEDAL_LOSS ? MEDAL_LOSS : SMALL_SCATTER);
@@ -1444,7 +1451,7 @@
       if (p.skin === "palette-pink") {
         if (p.invincible > 0) triggerShockwave(world2, surface);
         else if (moving) pushSkinFx(p, "grape_ripple", p.x, surface);
-      }
+      } else if (p.skin === "skin-amen-rainbow") pushSkinFx(p, "amen_rainbow_land", p.x, surface);
       world2.sounds.push("jump");
     }
     if (world2.sideMod && world2.sideMod.onLand) world2.sideMod.onLand(world2, obj);
@@ -1506,6 +1513,7 @@
           p.invincible = world2.modifiers.invincibleTicks;
           p.scatterTimer = 0;
           p.invExtend = 0;
+          p.amenTimer = 0;
           world2.sounds.push("inv_get");
         }
       } else if (obj.type === OBJECT.boost) {
@@ -1539,6 +1547,21 @@
 
   // minigame/src/core/characterPowers.ts
   var S = SKIN_SKILLS;
+  var AMEN_RAINBOW_BLINK_BONUS = 20;
+  var AMEN_SKILLS = {
+    rainInterval: 12,
+    rainRx: 38,
+    rainTop: 16,
+    rainBottom: 58,
+    rainbowBlinkBonus: AMEN_RAINBOW_BLINK_BONUS,
+    rainbowInterval: 18,
+    rainbowRadius: 34,
+    arcRx: 18,
+    arcDepth: 26,
+    stormInterval: 22,
+    stormMaxStrikes: 2
+  };
+  var A = AMEN_SKILLS;
   function steer(point, x, y, half, base = MAGNET_STEP) {
     const dx = x - point.x, dy = y - point.y, major = Math.max(Math.abs(dx), Math.abs(dy));
     const step = (d) => {
@@ -1549,12 +1572,12 @@
     point.y += step(dy);
   }
   function withinView(o, camera, range) {
-    const h = OBJECT_BOX_PIXELS[o.type][1] * VIEW / ORIGINAL_HEIGHT, y = o.y - camera;
-    return y >= -h - POWER_VIEW_PADDING + range.top && y <= VIEW + range.bottom;
+    const h2 = OBJECT_BOX_PIXELS[o.type][1] * VIEW / ORIGINAL_HEIGHT, y = o.y - camera;
+    return y >= -h2 - POWER_VIEW_PADDING + range.top && y <= VIEW + range.bottom;
   }
-  function pushSkinFx(p, kind, x = p.x, y = p.y) {
+  function pushSkinFx(p, kind, x = p.x, y = p.y, tx, ty) {
     const l = p.skinFx || (p.skinFx = []);
-    l.push({ kind, x, y, age: 0 });
+    l.push(tx !== void 0 ? { kind, x, y, age: 0, tx, ty } : { kind, x, y, age: 0 });
     if (l.length > 12) l.shift();
   }
   var enemySpeedScale = (p) => p.skin === "skin-lazy-milk" && p.invincible > 0 && p.state !== "dead" ? 1 - S.milkSlowRatio : 1;
@@ -1605,6 +1628,44 @@
     world2.sounds.push("curse_fire");
     pushSkinFx(p, "peach_pop");
   }
+  function triggerAmenArc(world2) {
+    const p = world2.player, ry = A.arcDepth / 2;
+    knockBox(world2, p.x, p.y + ry * (p.flip ? p.flip.direction : 1), A.arcRx, ry);
+    pushSkinFx(p, "amen_arc", p.x, p.y);
+  }
+  function stepAmen(world2, cy, dir) {
+    const p = world2.player;
+    if (p.invincible <= 0) {
+      p.amenTimer = 0;
+      return;
+    }
+    const t = p.amenTimer || 0, sk = p.skin;
+    const iv = sk === "skin-amen-rainbow" ? A.rainbowInterval : sk === "skin-amen-storm" ? A.stormInterval : A.rainInterval;
+    if (t === 0) {
+      if (sk === "skin-amen-rainbow") {
+        knockBox(world2, p.x, cy, A.rainbowRadius, A.rainbowRadius);
+        pushSkinFx(p, "amen_rainbow_wave", p.x, cy);
+      } else {
+        const storm = sk === "skin-amen-storm";
+        const hits = [];
+        eachLiveEnemy(world2, (o, b) => {
+          if (storm && !withinView(o, world2.camera, CURSE_VIEW)) return;
+          const r = objectBounds(o, b ? b.minionCollisionScale : 1);
+          const ex = r.left + r.width / 2, ey = r.top + r.height / 2, dx = ex - p.x, dy = (ey - p.y) * dir;
+          if (!storm && (Math.abs(dx) > A.rainRx || dy < -A.rainTop || dy > A.rainBottom)) return;
+          hits.push([o, ex, ey, dx * dx + (ey - cy) * (ey - cy)]);
+        });
+        hits.sort((a, b) => a[3] - b[3]);
+        for (let i = 0; i < hits.length && i < (storm ? A.stormMaxStrikes : 1); i++) {
+          const [o, ex, ey] = hits[i];
+          knockEnemy(world2, o);
+          if (storm) pushSkinFx(p, "amen_strike", ex, ey);
+          else pushSkinFx(p, "amen_bolt", p.x, p.y - 24 * dir, ex, ey);
+        }
+      }
+    }
+    p.amenTimer = (t + 1) % iv;
+  }
   function stepSkinCombat(world2) {
     const p = world2.player;
     if (p.skinFx) {
@@ -1612,7 +1673,8 @@
       p.skinFx = p.skinFx.filter((f) => f.age <= 14);
     }
     if (p.state === "dead") return;
-    const cy = p.y - playerBox(p).height / 2 * (p.flip ? p.flip.direction : 1);
+    const dir = p.flip ? p.flip.direction : 1;
+    const cy = p.y - playerBox(p).height / 2 * dir;
     if (p.skinDash) {
       const n = p.skinDash.kind === "ninja", r = n ? S.ninjaDashRadius : S.pilotDashRadius;
       knockBox(world2, p.x, cy, r, r);
@@ -1628,6 +1690,7 @@
         }
       }
     }
+    if (p.character === CHARACTER.amen) stepAmen(world2, cy, dir);
   }
   function lockEnemy(world2, target, boss) {
     if (!isEnemy(target.type) || target.consumed || target.hit || target.curseLocked || !withinView(target, world2.camera, CURSE_VIEW)) return;
@@ -3188,6 +3251,7 @@
       if (p.skin === "skin-white-mage" && p.invincible > 0) triggerMageBlast(world2);
       else if (p.skin === "skin-pink-ninja") pushSkinFx(p, "ninja_afterimage", p.x, p.y);
       else if (p.skin === "palette-white" && p.invincible > 0) pushSkinFx(p, "pilot_wind", p.x, p.y);
+      else if (p.skin === "skin-amen-storm") triggerAmenArc(world2);
     }
     if (p.state === "dead") {
       if (p.vy === FALL_CAP && p.y > world2.camera + VIEW + DEATH_MARGIN) {
@@ -3816,9 +3880,9 @@
       },
       play(sound, character = 0, volume = 1, world2 = 0) {
         if (!sfxEnabled) return;
-        const file = sound === "inv_get" ? `power_${character}` : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound === "score_roll" ? "score_tick" : sound;
+        const file = sound === "inv_get" ? `power_${character === 4 ? 0 : character}` : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound === "score_roll" ? "score_tick" : sound;
         const plat = /^(jump|spring|vanish|boost)$/.test(sound);
-        const src = deathSfxReady && sound === "death" ? `subpkg_sfx/sfx_death_${character}.mp3` : deathSfxReady && plat && world2 >= 1 && world2 <= 8 ? `subpkg_sfx/sfx_w${world2}_${sound}.mp3` : deathSfxReady && plat && world2 >= 101 && world2 <= 103 ? `subpkg_sfx/sfx_s${world2 - 100}_${sound}.mp3` : `audio/sfx_${file}.mp3`;
+        const src = deathSfxReady && sound === "death" ? `subpkg_sfx/sfx_death_${character}.mp3` : deathSfxReady && sound === "inv_get" && character === 4 ? "subpkg_sfx/sfx_power_4.mp3" : deathSfxReady && plat && world2 >= 1 && world2 <= 8 ? `subpkg_sfx/sfx_w${world2}_${sound}.mp3` : deathSfxReady && plat && world2 >= 101 && world2 <= 103 ? `subpkg_sfx/sfx_s${world2 - 100}_${sound}.mp3` : `audio/sfx_${file}.mp3`;
         dispatch(src, volume);
       }
     };
@@ -7149,6 +7213,26 @@
     });
   }
 
+  // minigame/src/render/amenPack.ts
+  var h = globalThis;
+  var getAmenPack = () => h.__amenPack || null;
+  function preloadAmenPack(skinId) {
+    const ready = (ok) => {
+      const p = ok ? h.__amenPack : null;
+      if (p) void p.ensureSkin(skinId);
+      return !!p;
+    };
+    if (h.__amenPack) return Promise.resolve(ready(true));
+    return loadSubpackageOnce("amen").then((ok) => {
+      if (ok && !h.__amenPack) try {
+        const m = typeof __require === "function" ? __require("./subpkg_amen/game.js") : null;
+        if (m && m.createAmenPack) h.__amenPack = m.createAmenPack();
+      } catch {
+      }
+      return ready(ok);
+    });
+  }
+
   // minigame/src/render/artwork.ts
   var TONES = ["morning", "day", "dusk", "night", "cloudtop", "skysea", "desert", "storm"];
   var DESIGN_WIDTH = 768;
@@ -7458,20 +7542,20 @@
     loadSide1(timeout) {
       return this.loadSide(1, timeout);
     }
-    background(ctx2, name, x, y, w, h) {
+    background(ctx2, name, x, y, w, h2) {
       const img = this.backgrounds.get(name);
       if (img) {
         if (isTone(name)) this.touchTone(name);
-        ctx2.drawImage(img, x, y, w, h);
+        ctx2.drawImage(img, x, y, w, h2);
         return;
       }
       if (isTone(name)) void this.loadTone(name).catch(() => {
       });
       const fallback = this.backgrounds.get("morning") || this.backgrounds.get("title");
-      if (fallback) ctx2.drawImage(fallback, x, y, w, h);
+      if (fallback) ctx2.drawImage(fallback, x, y, w, h2);
       else {
         ctx2.fillStyle = "#c8ebff";
-        ctx2.fillRect(x, y, w, h);
+        ctx2.fillRect(x, y, w, h2);
       }
     }
     sideStoryImage(chapter = 1) {
@@ -7480,8 +7564,8 @@
     cover(ctx2, name, width, height) {
       const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
       const w = DESIGN_WIDTH * scale;
-      const h = DESIGN_HEIGHT * scale;
-      this.background(ctx2, name, (width - w) / 2, (height - h) / 2, w, h);
+      const h2 = DESIGN_HEIGHT * scale;
+      this.background(ctx2, name, (width - w) / 2, (height - h2) / 2, w, h2);
     }
     hasSprite(key) {
       return this.frames.has(key);
@@ -7501,23 +7585,25 @@
     spriteSkin(key) {
       const skins = this.appearance.skins;
       if (!skins || key === "player_inv") return void 0;
-      const ch = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
+      const ch = key.startsWith("player_") ? 0 : /^(?:p([1-4])_|(?:ui_char_|cheer_)([0-4])(?:_|$))/.exec(key);
       if (ch === null) return void 0;
       return skins[ch === 0 ? 0 : Number(ch[1] || ch[2])];
     }
     sprite(ctx2, key, x, y, width, height, effect = false) {
       const skin = effect ? void 0 : this.spriteSkin(key);
-      const sp = skin ? getSkinPack() : null;
-      const hit = skin && sp && sp.resolveFrame ? sp.resolveFrame(skin.id, key) : null;
-      const { frame: frame2, image: img } = hit || this.platformSkin && this.platformSkin.get(key) || this.frames.get(key);
+      const isAmen = key === "ui_char_4" || key.startsWith("p4_") || key.startsWith("cheer_4_");
+      const am = isAmen ? getAmenPack() : null, sp = !isAmen && skin ? getSkinPack() : null;
+      const hit = am ? am.resolveFrame(skin ? skin.id : void 0, key) : skin && sp && sp.resolveFrame ? sp.resolveFrame(skin.id, key) : null;
+      const fk = isAmen ? key.replace("p4_", "player_").replace("_4", "_0") : key;
+      const { frame: frame2, image: img } = hit || this.platformSkin && this.platformSkin.get(key) || this.frames.get(fk);
       const { rect, anchor } = frame2;
       const w = width !== void 0 ? width : rect.w;
-      const h = height !== void 0 ? height : rect.h * w / rect.w;
+      const h2 = height !== void 0 ? height : rect.h * w / rect.w;
       const left = x - anchor.x * w / rect.w;
-      const top = y - anchor.y * h / rect.h;
+      const top = y - anchor.y * h2 / rect.h;
       const color = hit ? void 0 : typeof effect === "object" ? effect : skin ? skin.tint : void 0;
       if (hit || !effect && !color) {
-        ctx2.drawImage(img, rect.x, rect.y, rect.w, rect.h, left, top, w, h);
+        ctx2.drawImage(img, rect.x, rect.y, rect.w, rect.h, left, top, w, h2);
         return;
       }
       const variants = color ? this.colors : effect === "gray" ? this.grays : this.highlights;
@@ -7559,20 +7645,20 @@
           }
         }
       }
-      ctx2.drawImage(variant, left, top, w, h);
+      ctx2.drawImage(variant, left, top, w, h2);
       if (skin) {
         const sp2 = getSkinPack();
-        if (sp2 && sp2.drawAccessory) sp2.drawAccessory(ctx2, key, left, top, w, h, skin.id);
+        if (sp2 && sp2.drawAccessory) sp2.drawAccessory(ctx2, key, left, top, w, h2, skin.id);
       }
     }
-    panel(ctx2, x, y, w, h, key = "ui_panel") {
+    panel(ctx2, x, y, w, h2, key = "ui_panel") {
       const { frame: frame2, image: img } = this.frames.get(key);
       const { rect, slice } = frame2;
       const { left, right, top, bottom } = slice;
       const sx = [0, left, rect.w - right, rect.w];
       const sy = [0, top, rect.h - bottom, rect.h];
       const dx = [0, left, w - right, w];
-      const dy = [0, top, h - bottom, h];
+      const dy = [0, top, h2 - bottom, h2];
       for (let r = 0; r < 3; r++) {
         for (let c = 0; c < 3; c++) {
           ctx2.drawImage(
@@ -7966,10 +8052,10 @@
     ctx2.restore();
   }
   function drawVignette(ctx2, view, amount) {
-    const { x, y, width: w, height: h } = view;
-    const gradient = cachedGradient(ctx2, `vignette:${x}:${y}:${w}:${h}`, () => {
-      const r = Math.hypot(w, h) / 2;
-      const g = ctx2.createRadialGradient(x + w / 2, y + h / 2, r * 0.22, x + w / 2, y + h / 2, r);
+    const { x, y, width: w, height: h2 } = view;
+    const gradient = cachedGradient(ctx2, `vignette:${x}:${y}:${w}:${h2}`, () => {
+      const r = Math.hypot(w, h2) / 2;
+      const g = ctx2.createRadialGradient(x + w / 2, y + h2 / 2, r * 0.22, x + w / 2, y + h2 / 2, r);
       g.addColorStop(0, "rgba(23,28,68,0)");
       g.addColorStop(1, "rgba(23,28,68,0.45)");
       return g;
@@ -7977,7 +8063,7 @@
     ctx2.save();
     ctx2.globalAlpha = clamp01(amount);
     ctx2.fillStyle = gradient;
-    ctx2.fillRect(x, y, w, h);
+    ctx2.fillRect(x, y, w, h2);
     ctx2.restore();
   }
   function drawConfetti(ctx2, i, x, y, time, alpha = 1) {
@@ -8013,16 +8099,16 @@
   }
   function drawCloudCurtain(ctx2, view, progress2) {
     if (progress2 <= 0 || progress2 >= 2) return;
-    const { x, y, width: w, height: h } = view;
+    const { x, y, width: w, height: h2 } = view;
     const body = cloudCurtainBody(view, progress2), sway = Math.sin(progress2 * 3) * 6;
     ctx2.save();
     ctx2.beginPath();
-    ctx2.rect(x, y, w, h);
+    ctx2.rect(x, y, w, h2);
     ctx2.clip();
     for (const back of [true, false]) {
       const grow = back ? CLOUD.back : 0, lift = back ? CLOUD.rim : 0, pad = CLOUD_OVERLAP + lift;
       ctx2.fillStyle = back ? CLOUD.backColor : CLOUD.front;
-      ctx2.fillRect(x, body.top - pad, w, h + 2 * pad);
+      ctx2.fillRect(x, body.top - pad, w, h2 + 2 * pad);
       ctx2.beginPath();
       puffRow(ctx2, view, body.top, -1, 11, grow, lift, sway);
       puffRow(ctx2, view, body.bottom, 1, 37, grow, lift, -sway);
@@ -8217,7 +8303,6 @@
     }
   }
   function drawObject(ctx2, art2, obj, camera, alpha, ordinaryTakeoff, tick, spritePrefix, mod = null, inverted = false) {
-    var _a6, _b6;
     if (obj.consumed || obj.vanish && VANISH_TICKS - obj.vanish >= VANISH_VISIBLE_TICKS) return;
     if (obj.type === OBJECT.checkpointFlag) {
       const raising = obj.flagRaisedAt === null ? null : tick - obj.flagRaisedAt;
@@ -8230,13 +8315,13 @@
     const y = (tween(obj.py, obj.y, alpha) - camera) * SY;
     if (y < -160 || y > DESIGN_HEIGHT + 160) return;
     const platformY = y + (ordinaryTakeoff && obj.sink > 0 ? PLATFORM_OFFSET * SY : 0);
-    if ((_a6 = mod == null ? void 0 : mod.drawCloud) == null ? void 0 : _a6.call(mod, ctx2, art2, obj, x, platformY)) return;
+    if (mod && mod.drawCloud && mod.drawCloud(ctx2, art2, obj, x, platformY)) return;
     const frame2 = spritePrefix ? `${spritePrefix}_${obj.hit ? "hit" : Math.floor(obj.age / 2) % 2}` : objectSprite(obj);
     if (isPlatform(obj.type) || obj.type === OBJECT.finishFlag) {
       if (inverted && isPlatform(obj.type)) {
         drawInvertedCloud(ctx2, art2, frame2, x, 2 * y - platformY + height * SY);
       } else {
-        art2.sprite(ctx2, frame2, x, platformY, void 0, void 0, !!((_b6 = mod == null ? void 0 : mod.cloudHighlight) == null ? void 0 : _b6.call(mod, obj)));
+        art2.sprite(ctx2, frame2, x, platformY, void 0, void 0, !!(mod && mod.cloudHighlight && mod.cloudHighlight(obj)));
       }
       return;
     }
@@ -8568,21 +8653,21 @@
     for (let y = clouds; y < height; y += tile) art2.sprite(ctx2, `bg_${tone}_clouds`, 0, y, width, tile);
   }
   function drawWorld(ctx2, art2, world2, alpha, hidePlayer = false, hudRightY = HUD_RIGHT.y, options = {}) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s;
+    var _a6, _b6, _c, _d;
     const camera = tween(world2.previousCamera, world2.camera, alpha);
     const endlessHud = ((_a6 = world2.endless) == null ? void 0 : _a6.usesGeneratedLayout) ? (_d = options.hud) != null ? _d : layoutEndlessHud((_c = (_b6 = world2.endless.perks) == null ? void 0 : _b6.build.length) != null ? _c : 0) : void 0;
     const p = world2.player;
-    const direction = (_f = (_e = p.flip) == null ? void 0 : _e.direction) != null ? _f : 1;
-    const mod = (_g = world2.sideMod) != null ? _g : null;
-    const boss = (_h = world2.arena) == null ? void 0 : _h.boss;
+    const direction = p.flip ? p.flip.direction : 1;
+    const mod = world2.sideMod || null;
+    const boss = world2.arena ? world2.arena.boss : null;
     const bossFx = options.bossFx !== void 0 ? options.bossFx : getBossFx();
-    const shake = boss && ((_i = bossFx == null ? void 0 : bossFx.cameraShake) == null ? void 0 : _i.call(bossFx, alpha));
+    const shake = boss && bossFx && bossFx.cameraShake ? bossFx.cameraShake(alpha) : null;
     const shaking = Boolean(shake && (shake.dx || shake.dy));
     if (shaking) {
       ctx2.save();
       ctx2.translate(shake.dx, shake.dy);
     }
-    (_j = mod == null ? void 0 : mod.drawBackdrop) == null ? void 0 : _j.call(mod, ctx2, art2, world2, camera, alpha);
+    if (mod && mod.drawBackdrop) mod.drawBackdrop(ctx2, art2, world2, camera, alpha);
     if (world2.arenaCloud) {
       ctx2.save();
       ctx2.globalAlpha = world2.arenaCloud.ticks / ARENA_CLOUD_TICKS;
@@ -8594,7 +8679,7 @@
     for (const obj of world2.objects) {
       drawObject(ctx2, art2, obj, camera, alpha, p.state === "rise", world2.tick, void 0, mod, direction === -1);
     }
-    (_k = mod == null ? void 0 : mod.drawBehind) == null ? void 0 : _k.call(mod, ctx2, art2, world2, camera, alpha);
+    if (mod && mod.drawBehind) mod.drawBehind(ctx2, art2, world2, camera, alpha);
     if (options.hint) {
       const x2 = options.hint.x * SX, y2 = (options.hint.y - camera) * SY;
       if (y2 > 112 && y2 < DESIGN_HEIGHT - 44) {
@@ -8603,14 +8688,14 @@
       }
     }
     if (boss) {
-      (_l = bossFx == null ? void 0 : bossFx.drawBack) == null ? void 0 : _l.call(bossFx, ctx2, art2, world2, camera, alpha);
-      (_m = mod == null ? void 0 : mod.drawBeforeBoss) == null ? void 0 : _m.call(mod, ctx2, art2, world2, camera, alpha);
-      drawBoss(ctx2, art2, boss, camera, alpha, (_n = bossFx == null ? void 0 : bossFx.spriteTransform) == null ? void 0 : _n.call(bossFx, boss, world2, alpha));
-      (_o = mod == null ? void 0 : mod.drawAfterBoss) == null ? void 0 : _o.call(mod, ctx2, art2, world2, camera, alpha);
+      if (bossFx && bossFx.drawBack) bossFx.drawBack(ctx2, art2, world2, camera, alpha);
+      if (mod && mod.drawBeforeBoss) mod.drawBeforeBoss(ctx2, art2, world2, camera, alpha);
+      drawBoss(ctx2, art2, boss, camera, alpha, bossFx && bossFx.spriteTransform ? bossFx.spriteTransform(boss, world2, alpha) : void 0);
+      if (mod && mod.drawAfterBoss) mod.drawAfterBoss(ctx2, art2, world2, camera, alpha);
       for (const minion of boss.minions) {
         if (minion) drawObject(ctx2, art2, minion, camera, alpha, false, world2.tick, `boss_${boss.id}_minion`);
       }
-      (_p = bossFx == null ? void 0 : bossFx.drawFront) == null ? void 0 : _p.call(bossFx, ctx2, art2, world2, camera, alpha);
+      if (bossFx && bossFx.drawFront) bossFx.drawFront(ctx2, art2, world2, camera, alpha);
     }
     for (const shot of world2.curseShots) {
       art2.sprite(
@@ -8661,10 +8746,14 @@
       if (sp.drawSkinFx) sp.drawSkinFx(ctx2, world2, x, y, direction, camera, alpha);
       else if (p.sleepShield && sp.drawSleepShield) sp.drawSleepShield(ctx2, x, y, direction, world2.tick);
     }
+    if (!hidePlayer && world2.character === CHARACTER.amen) {
+      const am = getAmenPack();
+      if (am) am.drawFx(ctx2, world2, x, y, direction, camera, alpha);
+    }
     drawEndlessWarnings(ctx2, world2);
-    (_q = mod == null ? void 0 : mod.drawHud) == null ? void 0 : _q.call(mod, ctx2, art2, world2);
-    if (boss && ((_r = world2.arena) == null ? void 0 : _r.phase) === "fight" && !boss.exited) {
-      drawBossHealth(ctx2, art2, boss, (_s = bossFx == null ? void 0 : bossFx.healthRatio) == null ? void 0 : _s.call(bossFx, world2, boss, alpha));
+    if (mod && mod.drawHud) mod.drawHud(ctx2, art2, world2);
+    if (boss && world2.arena && world2.arena.phase === "fight" && !boss.exited) {
+      drawBossHealth(ctx2, art2, boss, bossFx && bossFx.healthRatio ? bossFx.healthRatio(world2, boss, alpha) : void 0);
     }
     return {
       x,
@@ -8719,7 +8808,8 @@
     art2.panel(ctx2, 68, 229, 632, 552);
     text(ctx2, "\u65E0\u5C3D\u6A21\u5F0F", CENTER, 285, 46);
     art2.sprite(ctx2, `ui_char_${character}`, 304, 365, 88);
-    art2.sprite(ctx2, `txt_char_name_${character}`, 455, 365);
+    if (character === 4) text(ctx2, "\u963F\u95F7", 455, 365, 36);
+    else art2.sprite(ctx2, `txt_char_name_${character}`, 455, 365);
     if (best) {
       text(ctx2, "\u6700\u9AD8\u5206", 238, 458, 28);
       text(ctx2, String(best.score), 505, 458, 34);
@@ -8820,8 +8910,8 @@
     };
   }
   function walletCapsuleBox(panel) {
-    const { w, h, gap } = WALLET_CAPSULE;
-    return { x: panel.x + (panel.w - w) / 2, y: panel.y + panel.h + gap, w, h };
+    const { w, h: h2, gap } = WALLET_CAPSULE;
+    return { x: panel.x + (panel.w - w) / 2, y: panel.y + panel.h + gap, w, h: h2 };
   }
   function drawFlyingStars(ctx2, art2, c, start, end) {
     var _a6;
@@ -8849,7 +8939,7 @@
   function drawWalletCapsule(ctx2, art2, capsule, panel, starNumber) {
     var _a6;
     const { left, right, progress: progress2, full, lift } = walletCapsuleView(capsule);
-    const { x, y: top, w, h } = walletCapsuleBox(panel);
+    const { x, y: top, w, h: h2 } = walletCapsuleBox(panel);
     const age = (_a6 = capsule.age) != null ? _a6 : 0;
     const y = top - lift - arrivalLift(capsule, age);
     const icon = { x: x + 31, y: y + 27 };
@@ -8860,7 +8950,7 @@
     ctx2.fillStyle = "#fff";
     ctx2.strokeStyle = INK3;
     ctx2.lineWidth = 4;
-    const r = h / 2;
+    const r = h2 / 2;
     const pill = () => {
       ctx2.beginPath();
       ctx2.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5);
@@ -8881,8 +8971,8 @@
         ctx2.globalAlpha = 1;
       }
     } else {
-      ctx2.fillRect(x, y, w, h);
-      ctx2.strokeRect(x, y, w, h);
+      ctx2.fillRect(x, y, w, h2);
+      ctx2.strokeRect(x, y, w, h2);
     }
     art2.sprite(ctx2, "ui_icon_medal", icon.x, icon.y, 31);
     ctx2.fillStyle = INK3;
@@ -8976,8 +9066,8 @@
   function levelBox(index) {
     return { x: 62, y: 418 + index * 120, w: 644, h: 106 };
   }
-  function characterBox(id) {
-    return { x: 62 + id * 164, y: 87, w: 152, h: 106 };
+  function characterBox(id, five) {
+    return { x: 62 + id * (five ? 131 : 164), y: 87, w: five ? 120 : 152, h: 106 };
   }
   function inside2(box, x, y) {
     return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
@@ -8985,11 +9075,12 @@
   function stageLabel(level2) {
     return `${level2.world}-${level2.stage}`;
   }
-  function selectActionAt(selection2, devBuild2, x, y, endlessUnlocked = false) {
+  function selectActionAt(selection2, devBuild2, x, y, endlessUnlocked = false, amenOpen2 = false) {
     var _a6;
     if (selection2.showFinalRequirements) return inside2(CLOSE, x, y) ? "closeRequirements" : void 0;
     if (endlessUnlocked && inside2(ENDLESS_BUTTON, x, y)) return "endless";
-    const character = CHARACTER_IDS.find((id) => inside2(characterBox(id), x, y));
+    const five = selection2.unlockAll || amenOpen2;
+    const character = CHARACTER_IDS.find((id) => (five || id < 4) && inside2(characterBox(id, five), x, y));
     if (character !== void 0) return { character };
     if (!selection2.lockedLevelHint && inside2(SKIN_BAR, x, y)) return { skin: x < CENTER3 ? -1 : 1 };
     if (selection2.page > 0 && inside2(PREVIOUS, x, y)) return "previous";
@@ -9011,39 +9102,39 @@
   }
   function drawThumbnail(ctx2, art2, world2, page, unlocked) {
     var _a6;
-    const { x, y, w, h } = THUMBNAIL;
+    const { x, y, w, h: h2 } = THUMBNAIL;
     ctx2.save();
     ctx2.beginPath();
-    ctx2.rect(x, y, w, h);
+    ctx2.rect(x, y, w, h2);
     ctx2.clip();
-    if (!((_a6 = getWorldThumbs()) == null ? void 0 : _a6.draw(ctx2, page + 1, x, y, w, h, unlocked))) {
+    if (!((_a6 = getWorldThumbs()) == null ? void 0 : _a6.draw(ctx2, page + 1, x, y, w, h2, unlocked))) {
       const tone = backgroundTone(world2.background);
       const height = w * DESIGN_HEIGHT / DESIGN_WIDTH;
-      const top = y + (h - height) / 4;
+      const top = y + (h2 - height) / 4;
       art2.background(ctx2, tone, x, top, w, height);
       art2.sprite(ctx2, `bg_${tone}_clouds`, x, top, w, height);
     }
     ctx2.fillStyle = "rgba(23,28,68,0.78)";
-    ctx2.fillRect(x, y + h - 64, w, 64);
-    text(ctx2, world2.name, CENTER3, y + h - 32, 35, "#ffffff");
-    text(ctx2, `${page + 1} / ${WORLDS.length}`, x + w - 62, y + h - 32, 26, "#ffffff");
+    ctx2.fillRect(x, y + h2 - 64, w, 64);
+    text(ctx2, world2.name, CENTER3, y + h2 - 32, 35, "#ffffff");
+    text(ctx2, `${page + 1} / ${WORLDS.length}`, x + w - 62, y + h2 - 32, 26, "#ffffff");
     ctx2.restore();
     ctx2.lineWidth = 4;
     ctx2.strokeStyle = INK4;
-    ctx2.strokeRect(x, y, w, h);
+    ctx2.strokeRect(x, y, w, h2);
   }
   function drawLevelCard(ctx2, art2, level2, index, progress2, unlockAll) {
     const entry = progress2[level2.id];
     const open = entry.unlocked || unlockAll;
-    const { x, y, w, h } = levelBox(index);
-    art2.panel(ctx2, x, y, w, h, open ? "ui_btn_primary" : "ui_btn_secondary");
-    if (!open) art2.sprite(ctx2, "ui_lock", 116, y + h / 2, 42);
+    const { x, y, w, h: h2 } = levelBox(index);
+    art2.panel(ctx2, x, y, w, h2, open ? "ui_btn_primary" : "ui_btn_secondary");
+    if (!open) art2.sprite(ctx2, "ui_lock", 116, y + h2 / 2, 42);
     const portrait = `ui_boss_icon_${BOSS_ORDER[level2.world - 1]}`;
     if (level2.kind === "boss" && art2.hasSprite(portrait)) {
-      art2.sprite(ctx2, portrait, 175, y + h / 2, 64);
-      text(ctx2, stageLabel(level2), 248, y + h / 2, 42);
+      art2.sprite(ctx2, portrait, 175, y + h2 / 2, 64);
+      text(ctx2, stageLabel(level2), 248, y + h2 / 2, 42);
     } else {
-      text(ctx2, stageLabel(level2), 214, y + (level2.kind === "boss" ? 40 : h / 2), 42);
+      text(ctx2, stageLabel(level2), 214, y + (level2.kind === "boss" ? 40 : h2 / 2), 42);
       if (level2.kind === "boss") text(ctx2, "Boss", 214, y + 77, 26);
     }
     text(ctx2, entry.cleared ? "\u5DF2\u8FC7\u5173" : "\u672A\u8FC7\u5173", 394, y + 33, 30, entry.cleared ? INK4 : MUTED);
@@ -9065,15 +9156,16 @@
     drawButton(ctx2, art2, CLOSE, "\u8FD4\u56DE\u9009\u5173", true);
   }
   function drawCharacters(ctx2, art2, selection2, characters2, portrait = 1, skin) {
-    var _a6;
-    const active = (_a6 = selection2.devCharacter) != null ? _a6 : characters2.character;
+    const active = selection2.devCharacter !== null ? selection2.devCharacter : characters2.character;
+    const five = selection2.unlockAll || !!characters2.unlockedCharacters[4];
     for (const id of CHARACTER_IDS) {
+      if (!five && id === 4) continue;
       const open = selection2.unlockAll || characters2.unlockedCharacters[id];
-      const box = characterBox(id);
-      const x = box.x + box.w / 2;
+      const box = characterBox(id, five), x = box.x + box.w / 2;
       art2.panel(ctx2, box.x, box.y, box.w, box.h, id === active ? "ui_btn_primary" : "ui_btn_secondary");
-      art2.sprite(ctx2, open ? `ui_char_${id}` : "ui_char_locked", x, box.y + 41, 64 * portrait);
-      art2.sprite(ctx2, open ? `txt_char_name_${id}` : `txt_char_unlock_${id}`, x, box.y + 84);
+      art2.sprite(ctx2, open ? `ui_char_${id}` : "ui_char_locked", x, box.y + 41, (five ? 56 : 64) * portrait);
+      if (id === 4) text(ctx2, "\u963F\u95F7", x, box.y + 84, 24);
+      else art2.sprite(ctx2, open ? `txt_char_name_${id}` : `txt_char_unlock_${id}`, x, box.y + 84, five ? open ? 100 : 106 : void 0);
     }
     if (selection2.lockedLevelHint) {
       const previous = LEVELS.find((level2) => level2.id === selection2.lockedLevelHint - 1);
@@ -9087,7 +9179,6 @@
     }
   }
   function drawLevelSelect(ctx2, art2, selection2, progress2, characters2, devBuild2, motion = {}) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     const { page, unlockAll, showFinalRequirements } = selection2;
     const world2 = WORLDS[page];
     const entrance = motion.entrance && !motion.entrance.done ? motion.entrance : void 0;
@@ -9103,15 +9194,16 @@
       draw();
       ctx2.restore();
     };
-    shift(0, (_a6 = entrance == null ? void 0 : entrance.titleY) != null ? _a6 : 0, 1, () => art2.sprite(ctx2, "txt_choose", CENTER3, 46));
-    if ((_b6 = motion.endlessOpen) != null ? _b6 : canPlayEndless(progress2)) drawButton(ctx2, art2, ENDLESS_BUTTON, "\u65E0\u5C3D", true);
-    drawCharacters(ctx2, art2, selection2, characters2, (_c = entrance == null ? void 0 : entrance.portrait) != null ? _c : 1, motion.skin);
-    shift((_d = slide == null ? void 0 : slide.dx) != null ? _d : 0, 0, (_e = slide == null ? void 0 : slide.alpha) != null ? _e : 1, () => drawThumbnail(ctx2, art2, world2, page, isWorldUnlocked(page, progress2, unlockAll)));
+    shift(0, entrance ? entrance.titleY : 0, 1, () => art2.sprite(ctx2, "txt_choose", CENTER3, 46));
+    if (motion.endlessOpen !== void 0 ? motion.endlessOpen : canPlayEndless(progress2)) drawButton(ctx2, art2, ENDLESS_BUTTON, "\u65E0\u5C3D", true);
+    drawCharacters(ctx2, art2, selection2, characters2, entrance ? entrance.portrait : 1, motion.skin);
+    const sdx = slide ? slide.dx : 0, sa = slide ? slide.alpha : 1;
+    shift(sdx, 0, sa, () => drawThumbnail(ctx2, art2, world2, page, isWorldUnlocked(page, progress2, unlockAll)));
     if (page > 0) drawButton(ctx2, art2, PREVIOUS, "\u2039");
     if (page < WORLDS.length - 1) drawButton(ctx2, art2, NEXT, "\u203A");
     for (const [index, level2] of world2.levels.entries()) {
-      const card = entrance == null ? void 0 : entrance.cards[index];
-      shift((_f = slide == null ? void 0 : slide.dx) != null ? _f : 0, (_g = card == null ? void 0 : card.dy) != null ? _g : 0, ((_h = card == null ? void 0 : card.alpha) != null ? _h : 1) * ((_i = slide == null ? void 0 : slide.alpha) != null ? _i : 1), () => drawLevelCard(ctx2, art2, level2, index, progress2, unlockAll));
+      const card = entrance ? entrance.cards[index] : void 0;
+      shift(sdx, card ? card.dy : 0, (card ? card.alpha : 1) * sa, () => drawLevelCard(ctx2, art2, level2, index, progress2, unlockAll));
     }
     drawButton(ctx2, art2, BACK, "\u56DE\u9996\u9875");
     drawButton(ctx2, art2, ACHIEVEMENTS_BUTTON, "\u6210\u5C31");
@@ -10458,7 +10550,8 @@
     { name: "\u5C0F\u767D\u56E2", short: "\u4E09\u6BB5\u8DF3", lines: ["\u65E0\u654C\u65F6\u53EF\u4EE5\u4E09\u6BB5\u8DF3"] },
     { name: "\u7C89\u7C89\u56E2", short: "\u8D85\u9AD8\u8DF3", lines: ["\u65E0\u654C\u65F6\u4ECE\u4E91\u4E0A\u8D77\u8DF3\u66F4\u9AD8"] },
     { name: "\u61D2\u61D2\u56E2", short: "\u5438\u661F\u661F", lines: ["\u65E0\u654C\u65F6\u81EA\u52A8\u5438\u6765\u5C4F\u5E55\u91CC\u7684\u661F\u661F"] },
-    { name: "\u86CB\u86CB\u56E2", short: "\u8FFD\u8E2A\u5149\u5F39", lines: ["\u65E0\u654C\u65F6\u81EA\u52A8\u653E\u5149\u5F39\uFF0C", "\u51FB\u98DE\u5C4F\u5E55\u91CC\u7684\u654C\u4EBA"] }
+    { name: "\u86CB\u86CB\u56E2", short: "\u8FFD\u8E2A\u5149\u5F39", lines: ["\u65E0\u654C\u65F6\u81EA\u52A8\u653E\u5149\u5F39\uFF0C", "\u51FB\u98DE\u5C4F\u5E55\u91CC\u7684\u654C\u4EBA"] },
+    { name: "\u963F\u95F7", short: "\u5C0F\u96F7\u9635\u96E8", lines: ["\u65E0\u654C\u65F6\u53EC\u5524\u8FF7\u4F60\u5C0F\u96F7\u4E91\uFF0C", "\u5B9A\u65F6\u5288\u843D\u5C0F\u96F7\u7535\u51FB\u98DE\u5C0F\u602A"] }
   ];
   function characterPurchaseAt(intro, x, y) {
     const box = CHARACTER_BUY_BOX;
@@ -10508,7 +10601,8 @@
     art2.panel(ctx2, box.x, box.y, box.w, box.h);
     if (unlocked) {
       art2.sprite(ctx2, `ui_char_${id}`, 384, 335, 112);
-      art2.sprite(ctx2, `txt_char_name_${id}`, 384, 428, 160);
+      if (id === 4) text(ctx2, CHARACTER_POWERS[id].name, 384, 428, 40);
+      else art2.sprite(ctx2, `txt_char_name_${id}`, 384, 428, 160);
       const sp = getSkinPack(), info = sp ? sp.introInfo(id, skin, CHARACTER_POWERS[id].lines) : null;
       const lines = info ? info.lines : CHARACTER_POWERS[id].lines;
       for (const [i, line] of lines.entries()) text(ctx2, line, 384, 495 + i * 40, 29);
@@ -10635,7 +10729,7 @@
   }
 
   // minigame/src/render/powerHint.ts
-  var POWER_COLORS = ["164,232,255", "255,142,196", "186,167,255", "255,225,125"];
+  var POWER_COLORS = ["164,232,255", "255,142,196", "186,167,255", "255,225,125", "186,194,236"];
   var TRAIL_ALPHA = [0.35, 0.22, 0.12, 0.06];
   var FULL_QUALITY = { reduced: false, slow: 0 };
   function drawPowerGlow(ctx2, hint, remaining, width, height) {
@@ -10661,8 +10755,8 @@
         return g;
       });
       ctx2.fillStyle = gradient;
-      const [x, y, w, h] = strip.rect;
-      ctx2.fillRect(x, y, w, h);
+      const [x, y, w, h2] = strip.rect;
+      ctx2.fillRect(x, y, w, h2);
     }
     ctx2.restore();
   }
@@ -10745,22 +10839,24 @@
   // minigame/src/scenes/shop.ts
   var DEV_SHOP_COINS_BONUS = 1e4;
   var PAGE_SIZE = 6;
-  var PAGES = Math.ceil(COSMETICS.length / PAGE_SIZE);
   var ITEM_IDS = ["starter", "reroll"];
   var MUTED2 = "#55608a";
+  function visibleCosmetics(amenOpen2 = false) {
+    return amenOpen2 ? COSMETICS : COSMETICS.filter((e) => e.kind !== "skin" || e.character !== 4);
+  }
   function shopLayout(vp) {
     const tall = !!(vp && vp.height > 1200);
     const top = tall ? Math.max(vp.y + 18, (vp.topSafe !== void 0 ? vp.topSafe : vp.y) + 12) : 96;
     const rawH = tall ? Math.max(848, vp.y + vp.height - 20 - top) : 848;
-    const h = Math.min(rawH, 1400);
-    const y = tall ? top + (rawH - h) * 0.25 : 96;
+    const h2 = Math.min(rawH, 1400);
+    const y = tall ? top + (rawH - h2) * 0.25 : 96;
     const tabY = y + 100;
-    const fy = tall ? y + h - 84 : 838;
+    const fy = tall ? y + h2 - 84 : 838;
     const ct = tabY + 76;
     const cg = tall ? 18 : 12;
     const ch = tall ? Math.min(360, Math.floor((fy - 24 - ct - cg * 2) / 3)) : 172;
     return {
-      f: { x: 18, y, w: 732, h },
+      f: { x: 18, y, w: 732, h: h2 },
       b: { x: 42, y: y + 26, w: 136, h: 56 },
       t: [
         { id: "cosmetics", label: "\u5916\u89C2", x: 42, y: tabY, w: 332, h: 56 },
@@ -10782,13 +10878,10 @@
     return { x: 42 + i % 2 * 352, y: l.ct + Math.floor(i / 2) * (l.ch + l.cg), w: 332, h: l.ch };
   }
   function productAction(b) {
-    const h = b.h > 200 ? 54 : 48;
-    return { x: b.x + 24, y: b.y + b.h - h - 12, w: b.w - 48, h };
+    const h2 = b.h > 200 ? 54 : 48;
+    return { x: b.x + 24, y: b.y + b.h - h2 - 12, w: b.w - 48, h: h2 };
   }
-  function cosmeticPage(view) {
-    return COSMETICS.slice(view.page * PAGE_SIZE, (view.page + 1) * PAGE_SIZE);
-  }
-  function shopActionAt(view, x, y, dev = false, vp) {
+  function shopActionAt(view, x, y, dev = false, vp, amenOpen2 = false) {
     const l = shopLayout(vp);
     if (inside3(l.b, x, y)) return { type: "close" };
     if (dev && inside3(l.d, x, y)) return { type: "devCoins" };
@@ -10798,23 +10891,24 @@
       const id = ITEM_IDS.find((_, index) => inside3(productAction(productBox(l, index)), x, y));
       return id ? { type: "item", id } : void 0;
     }
+    const list = visibleCosmetics(amenOpen2), pages = Math.ceil(list.length / PAGE_SIZE);
     if (view.page > 0 && inside3(l.p, x, y)) return { type: "page", page: view.page - 1 };
-    if (view.page < PAGES - 1 && inside3(l.n, x, y)) return { type: "page", page: view.page + 1 };
-    const item = cosmeticPage(view).find((_, index) => inside3(productAction(productBox(l, index)), x, y));
+    if (view.page < pages - 1 && inside3(l.n, x, y)) return { type: "page", page: view.page + 1 };
+    const item = list.slice(view.page * PAGE_SIZE, (view.page + 1) * PAGE_SIZE).find((_, index) => inside3(productAction(productBox(l, index)), x, y));
     return item ? { type: "cosmetic", id: item.id } : void 0;
   }
   function button(ctx2, art2, box, label, active = false, size = 24) {
     art2.panel(ctx2, box.x, box.y, box.w, box.h, active ? "ui_btn_primary" : "ui_btn_secondary");
     text(ctx2, label, box.x + box.w / 2, box.y + box.h / 2, size);
   }
-  function roundBox(ctx2, x, y, w, h, r, fill, stroke, lw = 2.5) {
+  function roundBox(ctx2, x, y, w, h2, r, fill, stroke, lw = 2.5) {
     ctx2.save();
     ctx2.fillStyle = fill;
     ctx2.strokeStyle = stroke;
     ctx2.lineWidth = lw;
     ctx2.beginPath();
-    if (ctx2.roundRect) ctx2.roundRect(x, y, w, h, r);
-    else ctx2.rect(x, y, w, h);
+    if (ctx2.roundRect) ctx2.roundRect(x, y, w, h2, r);
+    else ctx2.rect(x, y, w, h2);
     ctx2.fill();
     ctx2.stroke();
     ctx2.restore();
@@ -10842,7 +10936,8 @@
     for (const tab of l.t) button(ctx2, art2, tab, tab.label, view.tab === tab.id, 28);
     if (view.tab === "cosmetics") {
       const activeChar = inventory.character || 0, sp = getSkinPack();
-      cosmeticPage(view).forEach((item, index) => {
+      const list = visibleCosmetics(!!inventory.amenOpen), pages = Math.ceil(list.length / PAGE_SIZE);
+      list.slice(view.page * PAGE_SIZE, (view.page + 1) * PAGE_SIZE).forEach((item, index) => {
         const box = productBox(l, index), x = box.x + box.w / 2;
         const owned = inventory.owned.includes(item.id);
         const slot = item.kind === "skin" ? item.character === void 0 ? activeChar : item.character : 0;
@@ -10861,8 +10956,8 @@
         else button(ctx2, art2, action, `${price} \u661F\u661F \xB7 \u8D2D\u4E70`, inventory.balance >= price);
       });
       if (view.page > 0) button(ctx2, art2, l.p, "\u2039", false, 34);
-      if (view.page < PAGES - 1) button(ctx2, art2, l.n, "\u203A", false, 34);
-      text(ctx2, `${view.page + 1} / ${PAGES}`, 384, l.fy + 28, 26, MUTED2);
+      if (view.page < pages - 1) button(ctx2, art2, l.n, "\u203A", false, 34);
+      text(ctx2, `${view.page + 1} / ${pages}`, 384, l.fy + 28, 26, MUTED2);
     } else {
       ITEM_IDS.forEach((id, index) => {
         const item = SHOP_ITEMS[id], box = productBox(l, index), x = box.x + box.w / 2;
@@ -11055,16 +11150,21 @@
   var LOAD_ABORT_MS = 15e3;
   var entranceTime = () => entranceSkipped ? ENTRANCE.done : sceneAge;
   var selectedCharacter = () => selection.devCharacter !== null ? selection.devCharacter : characters.character;
+  var amenOpen = () => selection.unlockAll || !!characters.unlockedCharacters[4];
   var equippedSkinId = (c) => {
     const s2 = equippedSkinFor(shopEquip, c), id = s2 ? s2.id : void 0;
     const p = getSkinPack();
     if (p && p.ensureSkin) void p.ensureSkin(id, c);
+    if (c === 4) void preloadAmenPack(id);
     return id;
   };
   var activeSfxWorld = () => !world ? 0 : sideLevel ? sideLevel.chapter <= 3 ? 100 + sideLevel.chapter : 0 : world.endless ? world.endless.world : level.world;
   var releaseThumbs = () => {
     const t = getWorldThumbs();
     if (t) t.release();
+  };
+  var stopSideAudio = () => {
+    if (world && world.sideMod && world.sideMod.onAudioStop) world.sideMod.onAudioStop();
   };
   var achHost = {
     load: loadAchievementsRaw,
@@ -11368,13 +11468,11 @@
         onSaveCustomBgm: (record) => audio.saveCustomBgm(record),
         playSideFx: (k, v) => audio.playFx(k, v),
         onRetry: () => {
-          var _a7, _b7;
-          (_b7 = (_a7 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a7.onAudioStop) == null ? void 0 : _b7.call(_a7);
+          stopSideAudio();
           void startSideLevel(id, chapter);
         },
         onExit: () => {
-          var _a7, _b7;
-          (_b7 = (_a7 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a7.onAudioStop) == null ? void 0 : _b7.call(_a7);
+          stopSideAudio();
           clearWorldSkin(art);
           setBossFx(null);
           world = null;
@@ -11541,7 +11639,6 @@
     return next.world - 1;
   }
   async function openLevelSelect(showFinalRequirements) {
-    var _a6, _b6;
     loadToken++;
     retryLevel = null;
     const ending = scene === "clear" && !sideLevel ? storyAfterClear(level.id, storySeen) : void 0;
@@ -11550,6 +11647,16 @@
       await playUnseenStories([ending], storySeen, showStory);
     }
     scene = "select";
+    if (progress[FINAL_LEVEL_ID].cleared && unlockAmen(characters)) {
+      saveCharacters(characters);
+      const ap = bootAch();
+      if (ap) ap.onShop();
+      audio.play("new_friend");
+      void preloadAmenPack().then((ok) => {
+        const am = ok ? getAmenPack() : null;
+        if (am && scene === "select") am.openReveal();
+      });
+    } else if (amenOpen()) equippedSkinId(4);
     art.clearTintCaches();
     clearWorldSkin(art);
     art.releaseAllBosses();
@@ -11558,8 +11665,8 @@
     void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {
     });
     void preloadStoryPackage().then((ok) => {
-      var _a7;
-      if (ok && scene === "select") void ((_a7 = loadWorldThumbs()) == null ? void 0 : _a7.load(selection.page + 1));
+      var _a6;
+      if (ok && scene === "select") void ((_a6 = loadWorldThumbs()) == null ? void 0 : _a6.load(selection.page + 1));
     });
     selection.showFinalRequirements = showFinalRequirements;
     selection.lockedLevelHint = null;
@@ -11570,7 +11677,7 @@
     sideLevel = null;
     sideHub = false;
     sideNotice = null;
-    (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
+    stopSideAudio();
     leaveTut();
     setBossFx(null);
     world = null;
@@ -11599,7 +11706,7 @@
     syncCustomBgm();
   }
   function choose(action) {
-    var _a6, _b6, _c, _d, _e, _f, _g;
+    var _a6, _b6, _c;
     if (action === "toggleDifficulty") {
       difficulty = difficulty === "normal" ? "easy" : "normal";
       saveDifficulty(difficulty);
@@ -11714,7 +11821,7 @@
       art.releaseAllBosses();
       art.releaseAllSides();
       titleTime = 0;
-      (_d = (_c = world == null ? void 0 : world.sideMod) == null ? void 0 : _c.onAudioStop) == null ? void 0 : _d.call(_c);
+      stopSideAudio();
       leaveTut();
       setBossFx(null);
       world = null;
@@ -11729,8 +11836,8 @@
     } else if (action === "retry" && mainLoadFailed) {
       loadMainAssets();
     } else {
-      (_f = (_e = world == null ? void 0 : world.sideMod) == null ? void 0 : _e.onAudioStop) == null ? void 0 : _f.call(_e);
-      const id = action === "retry" ? (_g = retryLevel != null ? retryLevel : sideLevel == null ? void 0 : sideLevel.id) != null ? _g : level.id : action;
+      stopSideAudio();
+      const id = action === "retry" ? (_c = retryLevel != null ? retryLevel : sideLevel == null ? void 0 : sideLevel.id) != null ? _c : level.id : action;
       void startLevel(id, action === "retry" ? "retry" : "enter");
     }
   }
@@ -11773,6 +11880,7 @@
     } else if (action === "unlockAll") {
       selection.unlockAll = !selection.unlockAll;
       if (!selection.unlockAll) selection.devCharacter = null;
+      else equippedSkinId(4);
     } else if (action === "closeRequirements") {
       selection.showFinalRequirements = false;
     } else if (action === "endless") {
@@ -11854,7 +11962,7 @@
     audio.play("ui_tap");
   }
   function touchShop(view, x, y) {
-    const action = shopActionAt(view, x, y, devBuild, achViewport());
+    const action = shopActionAt(view, x, y, devBuild, achViewport(), amenOpen());
     if (!action) return;
     view.notice = void 0;
     switch (action.type) {
@@ -11965,6 +12073,11 @@
         return;
       }
       if (active === "select") {
+        const amTap = getAmenPack();
+        if (amTap && amTap.isRevealOpen()) {
+          if (amTap.touchReveal(x / screen.scale, y / screen.scale)) audio.play("ui_tap");
+          return;
+        }
         if (sideMenu) {
           if (sideMenu === 4) (_b6 = (_a6 = getLoadedSide4()) == null ? void 0 : _a6.dismissToast) == null ? void 0 : _b6.call(_a6);
           touchSide(x / screen.scale, y / screen.scale, sideMenu);
@@ -11990,7 +12103,7 @@
           return;
         }
         if (closeCharacterIntroOutside(characterIntro, x / screen.scale, y / screen.scale)) return;
-        const action2 = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, endlessOpen());
+        const action2 = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, endlessOpen(), amenOpen());
         if (action2 !== void 0) {
           chooseStage(action2);
           return;
@@ -12116,14 +12229,13 @@
     }
   }
   platform.onHide(() => {
-    var _a6, _b6;
     visible = false;
     previousTime = void 0;
     audio.suspendMusic();
     if (scene === "playing" && !victory) pauseGame();
     else {
       audio.stopEffects();
-      (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
+      stopSideAudio();
       syncCustomBgm();
     }
   });
@@ -12285,7 +12397,8 @@
           equip: shopEquip,
           items: shopItems,
           character: selectedCharacter(),
-          dev: devBuild
+          dev: devBuild,
+          amenOpen: amenOpen()
         }, achViewport());
       } else if (ap && ap.isOpen()) {
         ap.drawPanel(context, art, starWallet.balance, achViewport());
@@ -12297,6 +12410,8 @@
         starWallet.balance,
         equippedSkinFor(shopEquip, open)
       );
+      const amDraw = getAmenPack();
+      if (amDraw && amDraw.isRevealOpen()) amDraw.drawReveal(context, art, achViewport());
     } else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
     else if (active === "perkChoice" && ((_i = world == null ? void 0 : world.endless) == null ? void 0 : _i.perks)) drawPerkChoice(context, art, world.endless.perks);
     else if (active === "endlessResult" && ((_j = world == null ? void 0 : world.endless) == null ? void 0 : _j.result)) {
@@ -12391,6 +12506,8 @@
     if (scene === "title") titleTime += elapsed;
     const apFrame = getAchievementPack();
     if (apFrame) apFrame.advanceToast(elapsed);
+    const amFrame = getAmenPack();
+    if (amFrame) amFrame.advanceReveal(elapsed);
     if (soundNoticeMs > 0) soundNoticeMs = Math.max(0, soundNoticeMs - elapsed);
     if (sideMenu === 4) (_b6 = (_a6 = getLoadedSide4()) == null ? void 0 : _a6.stepToast) == null ? void 0 : _b6.call(_a6, elapsed);
     syncCustomBgm(elapsed);
@@ -12499,6 +12616,7 @@
       void preloadSkinPack().then((ok) => {
         if (ok) equippedSkinId(selectedCharacter());
       });
+      if (characters.unlockedCharacters[4]) equippedSkinId(4);
       void preloadAchievementPack().then((ok) => {
         if (ok) bootAch();
       });
@@ -12535,6 +12653,8 @@
     if (!inCampaignStage && !sideLevel) clearWorldSkin(art);
     const spMem = getSkinPack();
     if (spMem && spMem.releaseUnused) spMem.releaseUnused();
+    const amMem = getAmenPack();
+    if (amMem) amMem.releaseUnused();
     art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
   });
 })();

@@ -53,7 +53,8 @@ export interface Player {
   skinDash?: { vx: number; vy: number; ticks: number; kind: "pilot" | "ninja" };
   invExtend?: number;
   orbitAngle?: number;
-  skinFx?: { kind: string; x: number; y: number; age: number }[];
+  amenTimer?: number;
+  skinFx?: { kind: string; x: number; y: number; age: number; tx?: number; ty?: number }[];
 }
 
 export interface StageObject {

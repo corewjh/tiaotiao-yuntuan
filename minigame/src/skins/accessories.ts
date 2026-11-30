@@ -51,7 +51,7 @@ export function resolveHeadAnchor(key: string): { character: number; pose: strin
     character = 0;
     pose = key.slice(7);
   } else {
-    const m = /^(?:p([1-3])_(.+)|ui_char_([0-3])$|cheer_([0-3])_([0-3]))$/.exec(key);
+    const m = /^(?:p([1-4])_(.+)|ui_char_([0-4])$|cheer_([0-4])_([0-3]))$/.exec(key);
     if (!m) return null;
     if (m[1]) {
       character = Number(m[1]);

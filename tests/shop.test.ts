@@ -13,12 +13,12 @@ const wallet = { balance: trailPrice + SHOP_ITEMS.starter.price + SHOP_ITEMS.rer
 test("shop prices, inventory and crown exclusivity match the catalog", () => {
   const expectedPrice = { skin: 1500, trail: 1000, frame: 800 };
   const purchasable = COSMETICS.filter(entry => entry.crowns === undefined);
-  assert.equal(purchasable.length, 13);
+  assert.equal(purchasable.length, 15);
   for (const entry of purchasable) {
     const expected = entry.kind === "skin" && entry.price !== undefined ? entry.price : expectedPrice[entry.kind];
     assert.equal(cosmeticPrice(entry), expected);
   }
-  assert.equal(purchasable.reduce((sum, entry) => sum + (cosmeticPrice(entry) ?? 0), 0), 17800);
+  assert.equal(purchasable.reduce((sum, entry) => sum + (cosmeticPrice(entry) ?? 0), 0), 21100);
   assert.deepEqual([SHOP_ITEMS.starter.price, SHOP_ITEMS.reroll.price, CHARACTER_UNLOCK_PRICE], [300, 100, 2500]);
   assert.equal(COSMETICS.filter(entry => entry.crowns !== undefined).length, 4);
   assert.equal(buyCosmetic({ ...wallet, balance: trailPrice - 1 }, [], "trail-rain"), null);

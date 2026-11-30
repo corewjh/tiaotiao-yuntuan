@@ -18,7 +18,8 @@ export function drawCharacterIntro(ctx: CanvasRenderingContext2D, art: Artwork,
   art.panel(ctx, box.x, box.y, box.w, box.h);
   if (unlocked) {
     art.sprite(ctx, `ui_char_${id}`, 384, 335, 112);
-    art.sprite(ctx, `txt_char_name_${id}`, 384, 428, 160);
+    if (id === 4) text(ctx, CHARACTER_POWERS[id].name, 384, 428, 40);
+    else art.sprite(ctx, `txt_char_name_${id}`, 384, 428, 160);
     const sp = getSkinPack(), info = sp ? sp.introInfo(id, skin, CHARACTER_POWERS[id].lines) : null;
     const lines = info ? info.lines : CHARACTER_POWERS[id].lines;
     for (const [i, line] of lines.entries()) text(ctx, line, 384, 495 + i * 40, 29);

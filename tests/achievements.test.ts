@@ -59,10 +59,10 @@ const fakeArt: AchievementArt = {
   sprite() {},
 };
 
-test("M3.12 catalog: 20 regular across 5 categories + 2 hidden = 22 achievements totaling 7,050 stars", () => {
-  assert.equal(ACHIEVEMENTS.length, 22);
+test("M3.12 / M3.15 catalog: 20 regular across 5 categories + 4 hidden = 24 achievements totaling 7,750 stars", () => {
+  assert.equal(ACHIEVEMENTS.length, 24);
   const ids = new Set(ACHIEVEMENTS.map(a => a.id));
-  assert.equal(ids.size, 22);
+  assert.equal(ids.size, 24);
   const counts: Record<string, number> = {};
   let totalReward = 0;
   for (const a of ACHIEVEMENTS) {
@@ -70,9 +70,9 @@ test("M3.12 catalog: 20 regular across 5 categories + 2 hidden = 22 achievements
     totalReward += a.reward;
     assert.ok(a.reward >= 150 && a.reward <= 600, `${a.id} reward out of range`);
   }
-  assert.deepEqual(counts, { main: 4, boss: 4, endless: 4, collect: 4, side: 4, hidden: 2 });
-  assert.equal(totalReward, 7050);
-  assert.equal(ACHIEVEMENTS.filter(a => a.hidden).length, 2);
+  assert.deepEqual(counts, { main: 4, boss: 4, endless: 4, collect: 4, side: 4, hidden: 4 });
+  assert.equal(totalReward, 7750);
+  assert.equal(ACHIEVEMENTS.filter(a => a.hidden).length, 4);
 });
 
 test("M3.12 triggers: all 22 achievements unlock on exact conditions and never duplicate", () => {
@@ -312,8 +312,8 @@ test("M3.12 levelSelect button + red dot + subpackage failure degradation + CJS 
   new Function("module", "exports", code)(mod, mod.exports);
   assert.equal(typeof mod.exports.createAchievementPack, "function");
 
-  // Main package delta strictly <= 5 KB (5,120 B) vs post-M3.13 baseline 686,099 B
-  const BASELINE_GAME_JS = 686099;
+  // Main package delta strictly <= 5 KB (5,120 B) vs post-M3.14 baseline 691,018 B
+  const BASELINE_GAME_JS = 691018;
   const current = statSync(new URL("../minigame/game.js", import.meta.url)).size;
   const delta = current - BASELINE_GAME_JS;
   assert.ok(delta <= 5 * 1024, `main game.js delta ${delta} B exceeds 5,120 B budget (baseline ${BASELINE_GAME_JS}, now ${current})`);

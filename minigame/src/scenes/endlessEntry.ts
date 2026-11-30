@@ -35,7 +35,8 @@ export function drawEndlessEntry(ctx: CanvasRenderingContext2D, art: Artwork,
   art.panel(ctx, 68, 229, 632, 552);
   text(ctx, "无尽模式", CENTER, 285, 46);
   art.sprite(ctx, `ui_char_${character}`, 304, 365, 88);
-  art.sprite(ctx, `txt_char_name_${character}`, 455, 365);
+  if (character === 4) text(ctx, "阿闷", 455, 365, 36);
+  else art.sprite(ctx, `txt_char_name_${character}`, 455, 365);
   if (best) {
     text(ctx, "最高分", 238, 458, 28);
     text(ctx, String(best.score), 505, 458, 34);

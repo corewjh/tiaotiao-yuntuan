@@ -36,7 +36,8 @@ export interface AchievementSnapshot {
 
 export type AchievementEvent =
   | { readonly type: "clear"; readonly levelId: number; readonly isBoss: boolean; readonly isSide: boolean;
-      readonly crowns: number; readonly medals: number; readonly damaged: boolean; readonly paidSkin: boolean }
+      readonly crowns: number; readonly medals: number; readonly damaged: boolean; readonly paidSkin: boolean;
+      readonly character?: number }
   | { readonly type: "endless"; readonly height: number; readonly medals: number; readonly ended?: boolean }
   | { readonly type: "medals"; readonly medals: number }
   | { readonly type: "shop" };

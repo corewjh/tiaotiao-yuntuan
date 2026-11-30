@@ -30,7 +30,7 @@ module.exports = __toCommonJS(index_exports);
 var VIEW = 128;
 var ORIGINAL_WIDTH = 240;
 var ORIGINAL_HEIGHT = 320;
-var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3 };
+var CHARACTER = { white: 0, pink: 1, lazy: 2, egg: 3, amen: 4 };
 var SKIN_SKILLS = {
   pilotPassiveFallScale: 0.88,
   glideFallScale: 0.5,
@@ -212,6 +212,8 @@ var COSMETICS = [
   s("skin-lazy-milk", CHARACTER.lazy, "\u61D2\u61D2\u56E2 \xB7 \u5976\u8336\u6696\u51AC", [232, 192, 148], SKIN_TIER2_PRICE),
   s("palette-egg", CHARACTER.egg, "\u86CB\u86CB\u56E2 \xB7 \u871C\u6843\u6D3E\u5BF9", [255, 165, 183]),
   s("skin-egg-mecha", CHARACTER.egg, "\u86CB\u86CB\u56E2 \xB7 \u673A\u7532\u5C0F\u9E21", [255, 222, 118], SKIN_TIER2_PRICE),
+  s("skin-amen-rainbow", CHARACTER.amen, "\u963F\u95F7 \xB7 \u6674\u540E\u5F69\u8679", [180, 210, 245]),
+  s("skin-amen-storm", CHARACTER.amen, "\u963F\u95F7 \xB7 \u96F7\u96E8\u5C0F\u9738\u738B", [150, 160, 215], SKIN_TIER2_PRICE),
   { id: "trail-rainbow", kind: "trail", name: "\u5F69\u8679\u62D6\u5C3E", shape: "dots", colors: ["#ff9eb0", "#ffde8c", "#9deacb", "#92c8ff", "#c9b5ff"] },
   { id: "trail-stars", kind: "trail", name: "\u661F\u5C51\u62D6\u5C3E", shape: "stars", colors: ["#fff8ca", "#ffe493", "#e1d6ff"] },
   { id: "trail-rain", kind: "trail", name: "\u96E8\u6EF4\u62D6\u5C3E", shape: "rain", colors: ["#a3e8f9", "#a5c6ff", "#effaff"] },
@@ -305,10 +307,26 @@ var SKIN_META = {
     accessory: "peachLeaf",
     slug: "egg_mecha"
   },
+  "skin-amen-rainbow": {
+    shortName: "\u5F69\u8679\u5149\u5E55",
+    skillDesc: "\u957F\u95EA\u70C1\u5FAE\u5149 \xB7 \u65E0\u654C\u5F69\u8679\u5149\u5E55",
+    passiveDesc: "\u5E73\u65F6\uFF1A\u53D7\u51FB\u65E0\u654C\u5EF6\u957F + \u843D\u70B9\u5F69\u8679\u5FAE\u5149",
+    invDesc: "\u65E0\u654C\uFF1A\u5C55\u5F00\u5927\u5708\u5F69\u8679\u5149\u5E55\u5F39\u98DE\u5C0F\u602A",
+    accessory: "crown",
+    slug: "amen_rainbow"
+  },
+  "skin-amen-storm": {
+    shortName: "\u843D\u96F7\u5929\u7F5A",
+    skillDesc: "\u7A7A\u8DF3\u7535\u5F27 \xB7 \u65E0\u654C\u53CC\u9053\u843D\u96F7",
+    passiveDesc: "\u5E73\u65F6\uFF1A\u4E8C\u6BB5\u8DF3\u811A\u5E95\u7535\u5F27\u9707\u98DE\u8D34\u8EAB\u5C0F\u602A",
+    invDesc: "\u65E0\u654C\uFF1A\u5B9A\u65F6\u7CBE\u51C6\u5288\u843D\u5782\u76F4\u95EA\u7535\uFF08\u81F3\u591A2\u9053\uFF09",
+    accessory: "crown",
+    slug: "amen_storm"
+  },
   "crown-palette": {
     shortName: "",
     skillDesc: "\u5168\u89D2\u8272\u91D1\u51A0\u793C\u670D \xB7 \u4FDD\u7559\u539F\u7279\u6280",
-    passiveDesc: "\u5916\u89C2\uFF1A\u51684\u89D2\u8272\u4E13\u5C5E\u91D1\u51A0\u793C\u670D\u8D34\u56FE",
+    passiveDesc: "\u5916\u89C2\uFF1A\u5168\u89D2\u8272\u4E13\u5C5E\u91D1\u51A0\u793C\u670D\u8D34\u56FE",
     invDesc: "\u7279\u6280\uFF1A\u5B8C\u6574\u4FDD\u7559\u5404\u89D2\u8272\u539F\u7248\u7279\u6280",
     accessory: "crown"
   }
@@ -317,7 +335,8 @@ var DEFAULT_POWER_DESC = [
   "\u65E0\u654C\u65F6\u53EF\u4EE5\u4E09\u6BB5\u8DF3",
   "\u65E0\u654C\u65F6\u4ECE\u4E91\u4E0A\u8D77\u8DF3\u66F4\u9AD8",
   "\u65E0\u654C\u65F6\u81EA\u52A8\u5438\u6765\u5C4F\u5E55\u91CC\u7684\u661F\u661F",
-  "\u65E0\u654C\u65F6\u81EA\u52A8\u653E\u5149\u5F39\u51FB\u98DE\u654C\u4EBA"
+  "\u65E0\u654C\u65F6\u81EA\u52A8\u653E\u5149\u5F39\u51FB\u98DE\u654C\u4EBA",
+  "\u65E0\u654C\u65F6\u53EC\u5524\u5C0F\u96F7\u9635\u96E8\u5288\u98DE\u5C0F\u602A"
 ];
 
 // minigame/src/skins/accessories.ts
@@ -356,7 +375,7 @@ function resolveHeadAnchor(key) {
     character = 0;
     pose = key.slice(7);
   } else {
-    const m = /^(?:p([1-3])_(.+)|ui_char_([0-3])$|cheer_([0-3])_([0-3]))$/.exec(key);
+    const m = /^(?:p([1-4])_(.+)|ui_char_([0-4])$|cheer_([0-4])_([0-3]))$/.exec(key);
     if (!m) return null;
     if (m[1]) {
       character = Number(m[1]);
@@ -683,6 +702,10 @@ function evictExcess(keep) {
   }
 }
 function ensureSkinAtlas(skinId, character = 0) {
+  if (character === 4) {
+    const am = globalThis.__amenPack;
+    return am ? am.ensureSkin(skinId) : Promise.resolve();
+  }
   const jobs = [ensurePortraits()];
   const slug = skinSlugFor(skinId, character);
   if (slug && !actionAtlases.has(slug)) {
@@ -749,6 +772,10 @@ function resolveSkinFrame(skinId, key) {
   return frame ? { image: atlas.image, frame } : null;
 }
 function resolvePortraitFrame(skinId, character = 0) {
+  if (character === 4) {
+    const am = globalThis.__amenPack;
+    return am ? am.resolvePortrait(skinId) : null;
+  }
   if (!portraits) {
     void ensurePortraits();
     return null;

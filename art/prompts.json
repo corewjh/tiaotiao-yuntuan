@@ -4903,5 +4903,20 @@
       "crown-2": { "theme": "懒懒团·王冠礼服", "source": "art/source/skin_crown_2.jpg", "atlas": "minigame/subpkg_skins/atlas_skin_crown_2.png" },
       "crown-3": { "theme": "蛋蛋团·王冠礼服", "source": "art/source/skin_crown_3.jpg", "atlas": "minigame/subpkg_skins/atlas_skin_crown_3.png" }
     }
+  },
+  "m315Amen": {
+    "reference": [
+      "art/style/icon_1024.png",
+      "minigame/subpkg_story/story_end.jpg"
+    ],
+    "processing": "tools/process_m315_amen.ts",
+    "preview": "art/m315_amen_preview.png",
+    "portraits": "minigame/subpkg_amen/atlas_amen_portraits.png",
+    "sheets": {
+      "base": { "theme": "阿闷·暖雾灰小云团本体", "source": "art/source/amen_base.jpg", "atlas": "minigame/subpkg_amen/atlas_amen_base.png" },
+      "skin-amen-rainbow": { "theme": "阿闷·晴后彩虹", "source": "art/source/amen_rainbow.jpg", "atlas": "minigame/subpkg_amen/atlas_amen_rainbow.png" },
+      "skin-amen-storm": { "theme": "阿闷·雷雨小霸王", "source": "art/source/amen_storm.jpg", "atlas": "minigame/subpkg_amen/atlas_amen_storm.png" },
+      "crown-4": { "theme": "阿闷·王冠礼服", "source": "art/source/amen_crown.jpg", "atlas": "minigame/subpkg_amen/atlas_amen_crown.png" }
+    }
   }
 }

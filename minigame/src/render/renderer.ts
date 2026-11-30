@@ -21,6 +21,7 @@ import { drawBoss, drawBossHealth } from "./boss.ts";
 import { getBossFx } from "./bossFx.ts";
 import type { BossFx } from "./bossFx.ts";
 import { getSkinPack } from "./skinPack.ts";
+import { getAmenPack } from "./amenPack.ts";
 import { drawJumpTrail } from "./appearance.ts";
 import { clipOutsideCardColumn } from "./levelUp.ts";
 
@@ -84,13 +85,13 @@ function drawObject(ctx: CanvasRenderingContext2D, art: Artwork, obj: StageObjec
   const y = (tween(obj.py, obj.y, alpha) - camera) * SY;
   if (y < -160 || y > DESIGN_HEIGHT + 160) return;
   const platformY = y + (ordinaryTakeoff && obj.sink > 0 ? PLATFORM_OFFSET * SY : 0);
-  if (mod?.drawCloud?.(ctx, art, obj, x, platformY)) return;
+  if (mod && mod.drawCloud && mod.drawCloud(ctx, art, obj, x, platformY)) return;
   const frame = spritePrefix ? `${spritePrefix}_${obj.hit ? "hit" : Math.floor(obj.age / 2) % 2}` : objectSprite(obj);
   if (isPlatform(obj.type) || obj.type === OBJECT.finishFlag) {
     if (inverted && isPlatform(obj.type)) {
       drawInvertedCloud(ctx, art, frame, x, 2 * y - platformY + height * SY);
     } else {
-      art.sprite(ctx, frame, x, platformY, undefined, undefined, !!mod?.cloudHighlight?.(obj));
+      art.sprite(ctx, frame, x, platformY, undefined, undefined, !!(mod && mod.cloudHighlight && mod.cloudHighlight(obj)));
     }
     return;
   }
@@ -451,17 +452,17 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     ? options.hud ?? layoutEndlessHud(world.endless.perks?.build.length ?? 0) : undefined;
 
   const p = world.player;
-  const direction = p.flip?.direction ?? 1;
-  const mod = world.sideMod ?? null;
-  const boss = world.arena?.boss;
+  const direction = p.flip ? p.flip.direction : 1;
+  const mod = world.sideMod || null;
+  const boss = world.arena ? world.arena.boss : null;
   const bossFx = options.bossFx !== undefined ? options.bossFx : getBossFx();
-  const shake = boss && bossFx?.cameraShake?.(alpha);
+  const shake = boss && bossFx && bossFx.cameraShake ? bossFx.cameraShake(alpha) : null;
   const shaking = Boolean(shake && (shake.dx || shake.dy));
   if (shaking) {
     ctx.save();
     ctx.translate(shake!.dx, shake!.dy);
   }
-  mod?.drawBackdrop?.(ctx, art, world, camera, alpha);
+  if (mod && mod.drawBackdrop) mod.drawBackdrop(ctx, art, world, camera, alpha);
   if (world.arenaCloud) {
     ctx.save();
     ctx.globalAlpha = world.arenaCloud.ticks / ARENA_CLOUD_TICKS;
@@ -473,7 +474,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   for (const obj of world.objects) {
     drawObject(ctx, art, obj, camera, alpha, p.state === "rise", world.tick, undefined, mod, direction === -1);
   }
-  mod?.drawBehind?.(ctx, art, world, camera, alpha);
+  if (mod && mod.drawBehind) mod.drawBehind(ctx, art, world, camera, alpha);
   if (options.hint) {
     const x = options.hint.x * SX, y = (options.hint.y - camera) * SY;
     if (y > 112 && y < DESIGN_HEIGHT - 44) {
@@ -482,14 +483,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     }
   }
   if (boss) {
-    bossFx?.drawBack?.(ctx, art, world, camera, alpha);
-    mod?.drawBeforeBoss?.(ctx, art, world, camera, alpha);
-    drawBoss(ctx, art, boss, camera, alpha, bossFx?.spriteTransform?.(boss, world, alpha));
-    mod?.drawAfterBoss?.(ctx, art, world, camera, alpha);
+    if (bossFx && bossFx.drawBack) bossFx.drawBack(ctx, art, world, camera, alpha);
+    if (mod && mod.drawBeforeBoss) mod.drawBeforeBoss(ctx, art, world, camera, alpha);
+    drawBoss(ctx, art, boss, camera, alpha, bossFx && bossFx.spriteTransform ? bossFx.spriteTransform(boss, world, alpha) : undefined);
+    if (mod && mod.drawAfterBoss) mod.drawAfterBoss(ctx, art, world, camera, alpha);
     for (const minion of boss.minions) {
       if (minion) drawObject(ctx, art, minion, camera, alpha, false, world.tick, `boss_${boss.id}_minion`);
     }
-    bossFx?.drawFront?.(ctx, art, world, camera, alpha);
+    if (bossFx && bossFx.drawFront) bossFx.drawFront(ctx, art, world, camera, alpha);
   }
   for (const shot of world.curseShots) {
     art.sprite(ctx, `fx_curse_${world.tick % 2}`, tween(shot.px, shot.x, alpha) * SX,
@@ -534,10 +535,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
     if (sp.drawSkinFx) sp.drawSkinFx(ctx, world, x, y, direction, camera, alpha);
     else if (p.sleepShield && sp.drawSleepShield) sp.drawSleepShield(ctx, x, y, direction, world.tick);
   }
+  if (!hidePlayer && world.character === CHARACTER.amen) {
+    const am = getAmenPack();
+    if (am) am.drawFx(ctx, world, x, y, direction, camera, alpha);
+  }
   drawEndlessWarnings(ctx, world);
-  mod?.drawHud?.(ctx, art, world);
-  if (boss && world.arena?.phase === "fight" && !boss.exited) {
-    drawBossHealth(ctx, art, boss, bossFx?.healthRatio?.(world, boss, alpha));
+  if (mod && mod.drawHud) mod.drawHud(ctx, art, world);
+  if (boss && world.arena && world.arena.phase === "fight" && !boss.exited) {
+    drawBossHealth(ctx, art, boss, bossFx && bossFx.healthRatio ? bossFx.healthRatio(world, boss, alpha) : undefined);
   }
   return { x, y, frame: playerSprite(p, world.tick), facing: p.facing,
     invincible: p.invincible > 0 && p.state !== "dead" };

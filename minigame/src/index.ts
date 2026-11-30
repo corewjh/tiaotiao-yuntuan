@@ -1,6 +1,6 @@
 import { LEVELS } from "./core/levels.ts";
 import { BOSS_ORDER } from "./core/boss/animation.ts";
-import { selectCharacter, unlockCharacter } from "./core/characterProgress.ts";
+import { selectCharacter, unlockAmen, unlockCharacter } from "./core/characterProgress.ts";
 import { JOYSTICK, MAX_FRAME_STEPS, TICK_MS, VIEW } from "./core/constants.ts";
 import { grantCrownMilestones } from "./core/crownMilestones.ts";
 import { canPlayEndless, newEndlessBest, nextEndlessSeed } from "./core/endlessProgress.ts";
@@ -38,6 +38,7 @@ import type { KeyEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { getBossFx, loadMainBossFx, setBossFx } from "./render/bossFx.ts";
 import { getSkinPack, preloadSkinPack } from "./render/skinPack.ts";
+import { getAmenPack, preloadAmenPack } from "./render/amenPack.ts";
 import { activateSideSkin, activateWorldSkin, clearWorldSkin } from "./render/worldSkin.ts";
 import { drawJoystick, drawSky, drawWorld, HUD_RIGHT, text } from "./render/renderer.ts";
 import { drawEndlessEntry, drawStartingPerks, endlessEntryActionAt, startingPerkActionAt } from "./scenes/endlessEntry.ts";
@@ -159,14 +160,17 @@ let loadToken = 0;
 const LOAD_ABORT_MS = 15000;
 const entranceTime = () => entranceSkipped ? ENTRANCE.done : sceneAge;
 const selectedCharacter = (): CharacterId => selection.devCharacter !== null ? selection.devCharacter : characters.character;
+const amenOpen = () => selection.unlockAll || !!characters.unlockedCharacters[4];
 const equippedSkinId = (c: CharacterId) => {
   const s = equippedSkinFor(shopEquip, c), id = s ? s.id : undefined;
   const p = getSkinPack();
   if (p && p.ensureSkin) void p.ensureSkin(id, c);
+  if (c === 4) void preloadAmenPack(id);
   return id;
 };
 const activeSfxWorld = () => !world ? 0 : sideLevel ? (sideLevel.chapter <= 3 ? 100 + sideLevel.chapter : 0) : world.endless ? world.endless.world : level.world;
 const releaseThumbs = () => { const t = getWorldThumbs(); if (t) t.release(); };
+const stopSideAudio = () => { if (world && world.sideMod && world.sideMod.onAudioStop) world.sideMod.onAudioStop(); };
 const achHost = {
   load: loadAchievementsRaw, save: saveAchievementsRaw,
   snapshot: () => ({ progress, sideProgress, endlessBest, unlockedCharacters: characters.unlockedCharacters, shopOwned }),
@@ -426,8 +430,8 @@ async function startSideLevel(id: number, chapter: SideChapter) {
       isMusicEnabled: () => true, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild,
       hasCustomBgm: () => audio.hasCustomBgm, onSaveCustomBgm: record => audio.saveCustomBgm(record),
       playSideFx: (k, v) => audio.playFx(k, v),
-      onRetry: () => { world?.sideMod?.onAudioStop?.(); void startSideLevel(id, chapter); },
-      onExit: () => { world?.sideMod?.onAudioStop?.(); clearWorldSkin(art); setBossFx(null); world = null; sideLevel = null; scene = "select"; sideMenu = chapter; },
+      onRetry: () => { stopSideAudio(); void startSideLevel(id, chapter); },
+      onExit: () => { stopSideAudio(); clearWorldSkin(art); setBossFx(null); world = null; sideLevel = null; scene = "select"; sideMenu = chapter; },
     });
     world.paused = !visible;
     scene = "playing";
@@ -592,6 +596,13 @@ async function openLevelSelect(showFinalRequirements: boolean) {
     await playUnseenStories([ending], storySeen, showStory);
   }
   scene = "select";
+  if (progress[FINAL_LEVEL_ID].cleared && unlockAmen(characters)) {
+    saveCharacters(characters);
+    const ap = bootAch();
+    if (ap) ap.onShop();
+    audio.play("new_friend");
+    void preloadAmenPack().then(ok => { const am = ok ? getAmenPack() : null; if (am && scene === "select") am.openReveal(); });
+  } else if (amenOpen()) equippedSkinId(4);
   art.clearTintCaches();
   clearWorldSkin(art);
   art.releaseAllBosses();
@@ -609,7 +620,7 @@ async function openLevelSelect(showFinalRequirements: boolean) {
   sideLevel = null;
   sideHub = false;
   sideNotice = null;
-  world?.sideMod?.onAudioStop?.();
+  stopSideAudio();
   leaveTut();
   setBossFx(null);
   world = null;
@@ -740,7 +751,7 @@ function choose(action: Action) {
     art.releaseAllBosses();
     art.releaseAllSides();
     titleTime = 0;
-    world?.sideMod?.onAudioStop?.();
+    stopSideAudio();
     leaveTut();
     setBossFx(null);
     world = null;
@@ -755,7 +766,7 @@ function choose(action: Action) {
   } else if (action === "retry" && mainLoadFailed) {
     loadMainAssets();
   } else {
-    world?.sideMod?.onAudioStop?.();
+    stopSideAudio();
     const id = action === "retry" ? retryLevel ?? sideLevel?.id ?? level.id : action;
     void startLevel(id, action === "retry" ? "retry" : "enter");
   }
@@ -793,6 +804,7 @@ function chooseStage(action: SelectAction) {
   } else if (action === "unlockAll") {
     selection.unlockAll = !selection.unlockAll;
     if (!selection.unlockAll) selection.devCharacter = null;
+    else equippedSkinId(4);
   } else if (action === "closeRequirements") {
     selection.showFinalRequirements = false;
   } else if (action === "endless") {
@@ -879,7 +891,7 @@ function purchaseCharacter(id: CharacterId) {
 }
 
 function touchShop(view: ShopView, x: number, y: number) {
-  const action = shopActionAt(view, x, y, devBuild, achViewport());
+  const action = shopActionAt(view, x, y, devBuild, achViewport(), amenOpen());
   if (!action) return;
   view.notice = undefined;
   switch (action.type) {
@@ -973,6 +985,11 @@ platform.onTouchStart(({ changedTouches }) => {
       return;
     }
     if (active === "select") {
+      const amTap = getAmenPack();
+      if (amTap && amTap.isRevealOpen()) {
+        if (amTap.touchReveal(x / screen.scale, y / screen.scale)) audio.play("ui_tap");
+        return;
+      }
       if (sideMenu) {
         if (sideMenu === 4) getLoadedSide4()?.dismissToast?.();
         touchSide(x / screen.scale, y / screen.scale, sideMenu);
@@ -998,7 +1015,7 @@ platform.onTouchStart(({ changedTouches }) => {
         return;
       }
       if (closeCharacterIntroOutside(characterIntro, x / screen.scale, y / screen.scale)) return;
-      const action = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, endlessOpen());
+      const action = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, endlessOpen(), amenOpen());
       if (action !== undefined) {
         chooseStage(action);
         return;
@@ -1120,7 +1137,7 @@ platform.onHide(() => {
   if (scene === "playing" && !victory) pauseGame();
   else {
     audio.stopEffects();
-    world?.sideMod?.onAudioStop?.();
+    stopSideAudio();
     syncCustomBgm();
   }
 });
@@ -1239,11 +1256,13 @@ function render(alpha: number) {
       drawSideHub(context, art, chapter => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }), devBuild);
     } else if (shopView) {
       drawShop(context, art, shopView, { balance: starWallet.balance, owned: shopOwned, equip: shopEquip, items: shopItems,
-        character: selectedCharacter(), dev: devBuild }, achViewport());
+        character: selectedCharacter(), dev: devBuild, amenOpen: amenOpen() }, achViewport());
     } else if (ap && ap.isOpen()) {
       ap.drawPanel(context, art, starWallet.balance, achViewport());
     } else if (open !== null) drawCharacterIntro(context, art, characterIntro,
       selection.unlockAll || characters.unlockedCharacters[open], starWallet.balance, equippedSkinFor(shopEquip, open));
+    const amDraw = getAmenPack();
+    if (amDraw && amDraw.isRevealOpen()) amDraw.drawReveal(context, art, achViewport());
   }
   else if (active === "storyList") drawStoryList(context, art, storySeen, storyReplayFailed);
   else if (active === "perkChoice" && world?.endless?.perks) drawPerkChoice(context, art, world.endless.perks);
@@ -1312,6 +1331,8 @@ function frame(now: number) {
   if (scene === "title") titleTime += elapsed;
   const apFrame = getAchievementPack();
   if (apFrame) apFrame.advanceToast(elapsed);
+  const amFrame = getAmenPack();
+  if (amFrame) amFrame.advanceReveal(elapsed);
   if (soundNoticeMs > 0) soundNoticeMs = Math.max(0, soundNoticeMs - elapsed);
   if (sideMenu === 4) getLoadedSide4()?.stepToast?.(elapsed);
   syncCustomBgm(elapsed);
@@ -1417,6 +1438,7 @@ function loadMainAssets() {
     void preloadStoryPackage();
     void preloadSfxPackage();
     void preloadSkinPack().then(ok => { if (ok) equippedSkinId(selectedCharacter()); });
+    if (characters.unlockedCharacters[4]) equippedSkinId(4);
     void preloadAchievementPack().then(ok => { if (ok) bootAch(); });
     void ensureTutorialModule().then(m => { tut = m; });
     if (visible) audio.startMusic();
@@ -1449,5 +1471,7 @@ platform.onMemoryWarning?.(result => {
   if (!inCampaignStage && !sideLevel) clearWorldSkin(art);
   const spMem = getSkinPack();
   if (spMem && spMem.releaseUnused) spMem.releaseUnused();
+  const amMem = getAmenPack();
+  if (amMem) amMem.releaseUnused();
   art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
 });

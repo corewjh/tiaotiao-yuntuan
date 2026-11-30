@@ -37,3 +37,9 @@ export function unlockCharacter(progress: CharacterProgress, clearedLevel: numbe
   progress.unlockedCharacters[entry.character] = true;
   return entry.character;
 }
+
+export function unlockAmen(progress: CharacterProgress) {
+  if (progress.unlockedCharacters[CHARACTER.amen]) return false;
+  progress.unlockedCharacters[CHARACTER.amen] = true;
+  return true;
+}

@@ -1,4 +1,4 @@
-// M3.12 Achievement Catalog — 20 regular (5 categories × 4) + 2 hidden = 22 achievements (7,050 stars total).
+// M3.12 / M3.15 Achievement Catalog — 20 regular (5 categories × 4) + 4 hidden = 24 achievements (7,750 stars total).
 // All rewards and thresholds are [本作] TODO(verify).
 import type { AchievementCategory, AchievementDef, AchievementFilter } from "./types.ts";
 
@@ -14,7 +14,13 @@ export const ACHIEVEMENT_TUNING = {
 
 export const MAINLINE_BOSS_LEVEL_IDS = [3, 6, 9, 12, 15, 18, 21, 24] as const;
 export const MAINLINE_TOTAL_LEVELS = 24;
-export const PAID_SKIN_IDS = ["palette-white", "palette-pink", "palette-lazy", "palette-egg"] as const;
+export const PAID_SKIN_IDS = [
+  "palette-white", "skin-white-mage",
+  "palette-pink", "skin-pink-ninja",
+  "palette-lazy", "skin-lazy-milk",
+  "palette-egg", "skin-egg-mecha",
+  "skin-amen-rainbow", "skin-amen-storm",
+] as const;
 
 export const CATEGORY_LABELS: Readonly<Record<AchievementFilter, string>> = {
   all: "全部",
@@ -125,7 +131,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     reward: 200, target: ACHIEVEMENT_TUNING.singleRunStars, unit: "颗", icon: "star", accent: "#ffe074",
   },
 
-  // 6. 隐藏成就 (2) — 500 stars
+  // 6. 隐藏成就 (4) — 1,200 stars
   {
     id: "hidden_no_damage_climb", category: "hidden", title: "零伤飞跃", desc: "无伤通关任意主线攀登关",
     reward: 300, hidden: true, target: 1, icon: "shield", accent: "#7ae5c3",
@@ -133,6 +139,14 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: "hidden_skin_clear", category: "hidden", title: "皮肤初体验", desc: "装备任意付费皮肤通关一关",
     reward: 200, hidden: true, target: 1, icon: "skin", accent: "#ff9ed0",
+  },
+  {
+    id: "hidden_amen_join", category: "hidden", title: "第五朵云", desc: "迎接阿闷加入",
+    reward: 300, hidden: true, target: 1, icon: "cloud", accent: "#a8b2e0",
+  },
+  {
+    id: "hidden_amen_vs_thunder", category: "hidden", title: "父子切磋", desc: "用阿闷击败外传 1 雷雨云",
+    reward: 400, hidden: true, target: 1, icon: "boss", accent: "#82c4ff",
   },
 ];
 
