@@ -369,6 +369,7 @@ test("M3.14 arched trails: all 5 trails render distinct soft arched histories, r
       restore() { depth--; ops.push("restore"); },
       translate() {}, rotate() {},
       beginPath() {}, closePath() {},
+      rect() {}, roundRect() {}, clip() {},
       moveTo() { ops.push("moveTo"); },
       lineTo() { ops.push("lineTo"); },
       quadraticCurveTo() { ops.push("quad"); },

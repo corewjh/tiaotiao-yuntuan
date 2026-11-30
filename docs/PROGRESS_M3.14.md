@@ -32,5 +32,5 @@
 ## 体积与验收记录
 - 主包 `minigame/game.js`：`691,018 B`（较 post-M3.13 基线 `686,099 B` 增量 **`+4,919 B` ≤ `5,120 B`**）
 - 主包文件总计：`2,700,984 B`（`2.58 MiB` ≤ `4 MB`）
-- `subpkg_skins`：`664,421 B`（≤ `2 MB`）
+- `subpkg_skins`：`668,917 B`（≤ `2 MB`）
 - `npm run typecheck && npm run build && npm run size && npm test` 全绿通过（`692 / 692`，含 `tests/m314Skins.test.ts` 与 `replay_m33b.json.gz`）。
