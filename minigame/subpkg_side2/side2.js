@@ -2564,8 +2564,21 @@ function dispose() {
 function bossClass(level) {
   return level.kind === "boss" ? FlipBeast : null;
 }
-function attach(world, _level) {
+function attach(world, _level, context) {
   world.player.flip = new GravityFlip();
   const climb = createFlipClimbMod(world);
-  world.sideMod = { ...climb, ...flipHooks(world, () => fx, () => climb.getHover(), (w) => climb.getGoalVisual(w)) };
+  const base2 = { ...climb, ...flipHooks(world, () => fx, () => climb.getHover(), (w) => climb.getGoalVisual(w)) };
+  let prevDir = world.player.flip.direction;
+  world.sideMod = {
+    ...base2,
+    stepAfter(w) {
+      var _a, _b, _c;
+      (_a = base2.stepAfter) == null ? void 0 : _a.call(base2, w);
+      const dir = (_b = w.player.flip) == null ? void 0 : _b.direction;
+      if (dir !== void 0 && dir !== prevDir) {
+        prevDir = dir;
+        (_c = context == null ? void 0 : context.playSideFx) == null ? void 0 : _c.call(context, dir === -1 ? "s2_flip_up" : "s2_flip_down", 0.85);
+      }
+    }
+  };
 }

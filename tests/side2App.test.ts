@@ -155,7 +155,7 @@ test("the app retries Side 2 independently and preserves Side 1, campaign, and c
     await flush();
     assert.equal(downloads, 2);
     assert.deepEqual(reads, ["subpkg_side2/levels.json", "subpkg_side2/atlas_boss_flip_beast.json",
-      "subpkg_side2/atlas_boss_flip_beast.json"]);
+      "subpkg_side2/atlas_boss_flip_beast.json", "subpkg_side2/atlas_side2_skin.json"]);
     assert.ok(!playing.some(src => src.includes("bgm_")));
 
     frame(110);

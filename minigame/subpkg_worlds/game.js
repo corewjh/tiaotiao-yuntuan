@@ -77,16 +77,28 @@ var WORLD_PLATFORMS = {
 };
 
 // minigame/src/worldTheme/worldSkins.ts
+var ENEMY_TYPES = [10, 11, 12, 13, 14, 15, 16];
 function createWorldSkins(host) {
   let currentWorld = null;
   let currentImg = null;
+  let currentEnemyImg = null;
   let currentMap = null;
   let gen = 0;
   function dropCurrent() {
     if (currentImg) currentImg.src = "";
+    if (currentEnemyImg) currentEnemyImg.src = "";
     currentImg = null;
+    currentEnemyImg = null;
     currentMap = null;
     currentWorld = null;
+  }
+  function loadImg(src) {
+    return new Promise((resolve) => {
+      const sprite = host.createImage();
+      sprite.onload = () => resolve(sprite);
+      sprite.onerror = () => resolve(null);
+      sprite.src = src;
+    });
   }
   return {
     activeWorld() {
@@ -97,6 +109,7 @@ function createWorldSkins(host) {
       dropCurrent();
     },
     async loadWorld(world) {
+      var _a, _b, _c;
       if (!Number.isInteger(world) || world < 1 || world > WORLD_PLATFORMS.worldCount) return null;
       if (currentWorld === world && currentMap) return currentMap;
       const token = ++gen;
@@ -108,22 +121,40 @@ function createWorldSkins(host) {
           const f = atlas.frames[name];
           if (!(f == null ? void 0 : f.rect) || f.rect.w !== WORLD_PLATFORMS.frameWidth || f.rect.h !== WORLD_PLATFORMS.frameHeight) return null;
         }
-        const img = await new Promise((resolve) => {
-          const sprite = host.createImage();
-          sprite.onload = () => resolve(sprite);
-          sprite.onerror = () => resolve(null);
-          sprite.src = `${root}/${atlas.image}`;
-        });
-        if (!img) return null;
+        let enemyAtlas = null;
+        try {
+          const parsed = JSON.parse(host.readFileSync(`${root}/atlas_enemy_w${world}.json`, "utf8"));
+          if ((parsed == null ? void 0 : parsed.image) && ((_a = parsed.frames) == null ? void 0 : _a.enemy_0) && ((_b = parsed.frames) == null ? void 0 : _b.enemy_1) && ((_c = parsed.frames) == null ? void 0 : _c.enemy_hit)) {
+            enemyAtlas = parsed;
+          }
+        } catch {
+        }
+        const [img, enemyImg] = await Promise.all([
+          loadImg(`${root}/${atlas.image}`),
+          enemyAtlas ? loadImg(`${root}/${enemyAtlas.image}`) : Promise.resolve(null)
+        ]);
+        if (!img) {
+          if (enemyImg) enemyImg.src = "";
+          return null;
+        }
         if (token !== gen) {
           img.src = "";
+          if (enemyImg) enemyImg.src = "";
           return null;
         }
         dropCurrent();
         const map = /* @__PURE__ */ new Map();
         for (const name of WORLD_PLATFORMS.frameNames) map.set(name, { image: img, frame: atlas.frames[name] });
+        if (enemyAtlas && enemyImg) {
+          for (const t of ENEMY_TYPES) {
+            map.set(`enemy${t}_0`, { image: enemyImg, frame: enemyAtlas.frames.enemy_0 });
+            map.set(`enemy${t}_1`, { image: enemyImg, frame: enemyAtlas.frames.enemy_1 });
+            map.set(`enemy${t}_hit`, { image: enemyImg, frame: enemyAtlas.frames.enemy_hit });
+          }
+        }
         currentWorld = world;
         currentImg = img;
+        currentEnemyImg = enemyImg;
         currentMap = map;
         return map;
       } catch {

@@ -102,6 +102,18 @@ export function createAudio() {
     }
   }
 
+  function dispatch(src: string, volume: number) {
+    const voice = voices.find(v => !v.busy && v.audio.src === src)
+      ?? voices.find(v => !v.busy)
+      ?? voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
+    if (voice.busy) voice.audio.stop();
+    if (voice.audio.src !== src) voice.audio.src = src;
+    voice.audio.volume = Math.max(0, Math.min(1, volume));
+    voice.busy = true;
+    voice.order = ++serial;
+    voice.audio.play();
+  }
+
   return {
     get sfxEnabled() { return sfxEnabled; },
     get hasCustomBgm() { return customBgm !== null; },
@@ -124,26 +136,24 @@ export function createAudio() {
       if (!sfxEnabled) stopEffects();
     },
     stopEffects,
+    playFx(key: string, volume = 1) {
+      if (sfxEnabled && deathSfxReady) dispatch(`subpkg_sfx/sfx_${key}.mp3`, volume);
+    },
     play(sound: Sound, character: CharacterId = 0, volume = 1, world = 0) {
       if (!sfxEnabled) return;
       // TODO(verify): Confirm medal pitch order on device. M1 rotates the three recorded variants.
       const file = sound === "inv_get" ? `power_${character}`
         : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length]
         : sound === "score_roll" ? "score_tick" : sound;
+      const plat = /^(jump|spring|vanish|boost)$/.test(sound);
       const src = deathSfxReady && sound === "death"
         ? `subpkg_sfx/sfx_death_${character}.mp3`
-        : deathSfxReady && world >= 1 && world <= 8 && /^(jump|spring|vanish|boost)$/.test(sound)
+        : deathSfxReady && plat && world >= 1 && world <= 8
           ? `subpkg_sfx/sfx_w${world}_${sound}.mp3`
-          : `audio/sfx_${file}.mp3`;
-      const voice = voices.find(v => !v.busy && v.audio.src === src)
-        ?? voices.find(v => !v.busy)
-        ?? voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
-      if (voice.busy) voice.audio.stop();
-      if (voice.audio.src !== src) voice.audio.src = src;
-      voice.audio.volume = Math.max(0, Math.min(1, volume));
-      voice.busy = true;
-      voice.order = ++serial;
-      voice.audio.play();
+          : deathSfxReady && plat && world >= 101 && world <= 103
+            ? `subpkg_sfx/sfx_s${world - 100}_${sound}.mp3`
+            : `audio/sfx_${file}.mp3`;
+      dispatch(src, volume);
     },
   };
 }

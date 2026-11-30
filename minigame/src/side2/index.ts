@@ -11,6 +11,8 @@ import { createFlipClimbMod } from "./climbView.ts";
 import { FlipBeast } from "./flipBeast.ts";
 import { flipHooks } from "./render.ts";
 
+import type { SideAttachContext } from "../platform/side.ts";
+
 interface Side2Level { readonly kind: "climb" | "boss" }
 
 export const version = 1;
@@ -32,8 +34,20 @@ export function bossClass(level: Side2Level): BossClass | null {
   return level.kind === "boss" ? FlipBeast : null;
 }
 
-export function attach(world: World, _level: Side2Level) {
+export function attach(world: World, _level: Side2Level, context?: SideAttachContext) {
   world.player.flip = new GravityFlip();
   const climb = createFlipClimbMod(world);
-  world.sideMod = { ...climb, ...flipHooks(world, () => fx, () => climb.getHover(), w => climb.getGoalVisual(w)) };
+  const base = { ...climb, ...flipHooks(world, () => fx, () => climb.getHover(), w => climb.getGoalVisual(w)) };
+  let prevDir: -1 | 1 = world.player.flip.direction;
+  world.sideMod = {
+    ...base,
+    stepAfter(w) {
+      base.stepAfter?.(w);
+      const dir = w.player.flip?.direction;
+      if (dir !== undefined && dir !== prevDir) {
+        prevDir = dir;
+        context?.playSideFx?.(dir === -1 ? "s2_flip_up" : "s2_flip_down", 0.85);
+      }
+    },
+  };
 }

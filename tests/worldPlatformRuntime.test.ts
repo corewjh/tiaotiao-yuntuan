@@ -184,7 +184,7 @@ test("M3.10 Block 81: bundled subpkg_worlds/game.js loads as CJS and exports cre
   for (let w = 1; w <= WORLD_PLATFORMS.worldCount; w++) {
     const map = await skins.loadWorld(w);
     assert.ok(map, `world ${w} must load`);
-    assert.equal(map.size, 11);
+    assert.equal(map.size, 32); // M3.13: 11 platform frames + 21 themed enemy frames (enemy10..16 × 3)
   }
   skins.release();
   assert.equal(skins.activeWorld(), null);

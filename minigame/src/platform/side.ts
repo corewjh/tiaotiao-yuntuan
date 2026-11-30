@@ -32,6 +32,7 @@ export interface SideAttachContext {
   readonly onRetry?: () => void;
   readonly onExit?: () => void;
   readonly openMoodPicker?: boolean;
+  readonly playSideFx?: (key: string, volume?: number) => void;
 }
 
 /** The shape every side gameplay module exports, bundled or shipped as `<root>/<script>`. */

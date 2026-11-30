@@ -3662,6 +3662,16 @@
         voice.busy = false;
       }
     }
+    function dispatch(src, volume) {
+      var _a6, _b6;
+      const voice = (_b6 = (_a6 = voices.find((v) => !v.busy && v.audio.src === src)) != null ? _a6 : voices.find((v) => !v.busy)) != null ? _b6 : voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
+      if (voice.busy) voice.audio.stop();
+      if (voice.audio.src !== src) voice.audio.src = src;
+      voice.audio.volume = Math.max(0, Math.min(1, volume));
+      voice.busy = true;
+      voice.order = ++serial;
+      voice.audio.play();
+    }
     return {
       get sfxEnabled() {
         return sfxEnabled;
@@ -3694,18 +3704,15 @@
         if (!sfxEnabled) stopEffects();
       },
       stopEffects,
+      playFx(key, volume = 1) {
+        if (sfxEnabled && deathSfxReady) dispatch(`subpkg_sfx/sfx_${key}.mp3`, volume);
+      },
       play(sound, character = 0, volume = 1, world2 = 0) {
-        var _a6, _b6;
         if (!sfxEnabled) return;
         const file = sound === "inv_get" ? `power_${character}` : sound === "medal" ? MEDAL_VARIANTS[medal++ % MEDAL_VARIANTS.length] : sound === "score_roll" ? "score_tick" : sound;
-        const src = deathSfxReady && sound === "death" ? `subpkg_sfx/sfx_death_${character}.mp3` : deathSfxReady && world2 >= 1 && world2 <= 8 && /^(jump|spring|vanish|boost)$/.test(sound) ? `subpkg_sfx/sfx_w${world2}_${sound}.mp3` : `audio/sfx_${file}.mp3`;
-        const voice = (_b6 = (_a6 = voices.find((v) => !v.busy && v.audio.src === src)) != null ? _a6 : voices.find((v) => !v.busy)) != null ? _b6 : voices.reduce((oldest, v) => v.order < oldest.order ? v : oldest);
-        if (voice.busy) voice.audio.stop();
-        if (voice.audio.src !== src) voice.audio.src = src;
-        voice.audio.volume = Math.max(0, Math.min(1, volume));
-        voice.busy = true;
-        voice.order = ++serial;
-        voice.audio.play();
+        const plat = /^(jump|spring|vanish|boost)$/.test(sound);
+        const src = deathSfxReady && sound === "death" ? `subpkg_sfx/sfx_death_${character}.mp3` : deathSfxReady && plat && world2 >= 1 && world2 <= 8 ? `subpkg_sfx/sfx_w${world2}_${sound}.mp3` : deathSfxReady && plat && world2 >= 101 && world2 <= 103 ? `subpkg_sfx/sfx_s${world2 - 100}_${sound}.mp3` : `audio/sfx_${file}.mp3`;
+        dispatch(src, volume);
       }
     };
   }
@@ -7504,7 +7511,14 @@
 
   // minigame/src/render/worldSkin.ts
   var loader = null;
+  var sideImg = null;
   var gen = 0;
+  function dropSideImg() {
+    if (sideImg) {
+      sideImg.src = "";
+      sideImg = null;
+    }
+  }
   function ensureLoader() {
     if (loader) return Promise.resolve(loader);
     return loadSubpackageOnce("worlds").then((ok) => {
@@ -7522,6 +7536,7 @@
     });
   }
   function activateWorldSkin(world2, art2, keep = false) {
+    dropSideImg();
     if (!keep && loader && loader.activeWorld() !== world2) art2.setPlatformSkin(null);
     const token = ++gen;
     return ensureLoader().then((s) => !s || token !== gen ? null : s.loadWorld(world2)).then((map) => {
@@ -7530,8 +7545,49 @@
       return true;
     });
   }
+  function activateSideSkin(chapter, art2) {
+    art2.setPlatformSkin(null);
+    dropSideImg();
+    if (loader) loader.release();
+    const token = ++gen;
+    return Promise.resolve().then(async () => {
+      try {
+        const root = `subpkg_side${chapter}`;
+        const raw = platform.getFileSystemManager().readFileSync(`${root}/atlas_side${chapter}_skin.json`, "utf8");
+        const atlas = JSON.parse(raw);
+        if (!atlas.image || !atlas.frames) return false;
+        const img = await new Promise((done) => {
+          const sp = platform.createImage();
+          sp.onload = () => done(sp);
+          sp.onerror = () => done(null);
+          sp.src = `${root}/${atlas.image}`;
+        });
+        if (!img) return false;
+        if (token !== gen) {
+          img.src = "";
+          return false;
+        }
+        const map = /* @__PURE__ */ new Map();
+        for (const k in atlas.frames) if (k.startsWith("plat_")) map.set(k, { image: img, frame: atlas.frames[k] });
+        const f = atlas.frames;
+        if (f.enemy_0 && f.enemy_1 && f.enemy_hit) {
+          for (let t = 10; t <= 16; t++) {
+            map.set(`enemy${t}_0`, { image: img, frame: f.enemy_0 });
+            map.set(`enemy${t}_1`, { image: img, frame: f.enemy_1 });
+            map.set(`enemy${t}_hit`, { image: img, frame: f.enemy_hit });
+          }
+        }
+        sideImg = img;
+        art2.setPlatformSkin(map);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  }
   function clearWorldSkin(art2) {
     gen++;
+    dropSideImg();
     art2.setPlatformSkin(null);
     if (loader) loader.release();
   }
@@ -10907,7 +10963,7 @@
     const s = equippedSkinFor(shopEquip, c);
     return s ? s.id : void 0;
   };
-  var activeSfxWorld = () => !world || sideLevel ? 0 : world.endless ? world.endless.world : level.world;
+  var activeSfxWorld = () => !world ? 0 : sideLevel ? sideLevel.chapter <= 3 ? 100 + sideLevel.chapter : 0 : world.endless ? world.endless.world : level.world;
   var releaseThumbs = () => {
     const t = getWorldThumbs();
     if (t) t.release();
@@ -11193,6 +11249,7 @@
       const sideModule = loadSideModule(chapter);
       await art.loadSide(chapter, LOAD_ABORT_MS, sideModule);
       if (token !== loadToken) return;
+      if (chapter <= 3) void activateSideSkin(chapter, art);
       sideLevel = { ...selected, chapter };
       const character = selectedCharacter();
       world = createWorld(
@@ -11211,6 +11268,7 @@
         showDevTools: devBuild,
         hasCustomBgm: () => audio.hasCustomBgm,
         onSaveCustomBgm: (record) => audio.saveCustomBgm(record),
+        playSideFx: (k, v) => audio.playFx(k, v),
         onRetry: () => {
           var _a7, _b7;
           (_b7 = (_a7 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a7.onAudioStop) == null ? void 0 : _b7.call(_a7);
@@ -11219,6 +11277,7 @@
         onExit: () => {
           var _a7, _b7;
           (_b7 = (_a7 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a7.onAudioStop) == null ? void 0 : _b7.call(_a7);
+          clearWorldSkin(art);
           setBossFx(null);
           world = null;
           sideLevel = null;
@@ -11230,7 +11289,7 @@
       scene = "playing";
       accumulator = 0;
       enterTut();
-      if (visible && !((_h = (_g = world.sideMod) == null ? void 0 : _g.isFrozen) == null ? void 0 : _h.call(_g))) audio.play("jump");
+      if (visible && !((_h = (_g = world.sideMod) == null ? void 0 : _g.isFrozen) == null ? void 0 : _h.call(_g))) audio.play("jump", character, 1, chapter <= 3 ? 100 + chapter : 0);
     } catch (error) {
       if (token !== loadToken) return;
       console.warn("\u5916\u4F20\u52A0\u8F7D\u5931\u8D25", error);
@@ -12371,7 +12430,7 @@
     const keepTone = inCampaignStage ? backgroundTone(endlessWorld === void 0 ? level.background : LEVELS[(endlessWorld - 1) * 3].background) : scene === "select" && !sideHub && !sideMenu ? backgroundTone(LEVELS[selection.page * 3].background) : void 0;
     const keepBoss = !sideLevel && inCampaignStage && level.kind === "boss" && !(world == null ? void 0 : world.endless) ? BOSS_ORDER[level.world - 1] : void 0;
     releaseThumbs();
-    if (!inCampaignStage) clearWorldSkin(art);
+    if (!inCampaignStage && !sideLevel) clearWorldSkin(art);
     art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
   });
 })();

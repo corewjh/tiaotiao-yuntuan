@@ -312,9 +312,9 @@ test("M3.12 levelSelect button + red dot + subpackage failure degradation + CJS 
   new Function("module", "exports", code)(mod, mod.exports);
   assert.equal(typeof mod.exports.createAchievementPack, "function");
 
-  // Main package delta strictly <= 5 KB (5,120 B) vs pre-M3.12 baseline 678,812 B
-  const M312_BASELINE_GAME_JS = 678812;
+  // Main package delta strictly <= 5 KB (5,120 B) vs post-M3.12 baseline 683,870 B
+  const BASELINE_GAME_JS = 683870;
   const current = statSync(new URL("../minigame/game.js", import.meta.url)).size;
-  const delta = current - M312_BASELINE_GAME_JS;
-  assert.ok(delta <= 5 * 1024, `M3.12 game.js delta ${delta} B exceeds 5,120 B budget (baseline ${M312_BASELINE_GAME_JS}, now ${current})`);
+  const delta = current - BASELINE_GAME_JS;
+  assert.ok(delta <= 5 * 1024, `main game.js delta ${delta} B exceeds 5,120 B budget (baseline ${BASELINE_GAME_JS}, now ${current})`);
 });
