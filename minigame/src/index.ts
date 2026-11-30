@@ -38,7 +38,7 @@ import type { KeyEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { getBossFx, loadMainBossFx, setBossFx } from "./render/bossFx.ts";
 import { getSkinPack, preloadSkinPack } from "./render/skinPack.ts";
-import { activateWorldSkin, clearWorldSkin } from "./render/worldSkin.ts";
+import { activateSideSkin, activateWorldSkin, clearWorldSkin } from "./render/worldSkin.ts";
 import { drawJoystick, drawSky, drawWorld, HUD_RIGHT, text } from "./render/renderer.ts";
 import { drawEndlessEntry, drawStartingPerks, endlessEntryActionAt, startingPerkActionAt } from "./scenes/endlessEntry.ts";
 import { layoutEndlessHud, PAUSE_TOUCH_SCALE } from "./scenes/endlessHud.ts";
@@ -160,7 +160,7 @@ const LOAD_ABORT_MS = 15000;
 const entranceTime = () => entranceSkipped ? ENTRANCE.done : sceneAge;
 const selectedCharacter = (): CharacterId => selection.devCharacter !== null ? selection.devCharacter : characters.character;
 const equippedSkinId = (c: CharacterId) => { const s = equippedSkinFor(shopEquip, c); return s ? s.id : undefined; };
-const activeSfxWorld = () => !world || sideLevel ? 0 : world.endless ? world.endless.world : level.world;
+const activeSfxWorld = () => !world ? 0 : sideLevel ? (sideLevel.chapter <= 3 ? 100 + sideLevel.chapter : 0) : world.endless ? world.endless.world : level.world;
 const releaseThumbs = () => { const t = getWorldThumbs(); if (t) t.release(); };
 const achHost = {
   load: loadAchievementsRaw, save: saveAchievementsRaw,
@@ -411,6 +411,7 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     const sideModule = loadSideModule(chapter);
     await art.loadSide(chapter, LOAD_ABORT_MS, sideModule);
     if (token !== loadToken) return;
+    if (chapter <= 3) void activateSideSkin(chapter, art);
     sideLevel = { ...selected, chapter };
     const character = selectedCharacter();
     world = createWorld(selected.rows, undefined, sideModule.bossClass?.(selected) ?? null, character, levelSession,
@@ -419,14 +420,15 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     sideModule.attach?.(world, selected, {
       isMusicEnabled: () => true, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild,
       hasCustomBgm: () => audio.hasCustomBgm, onSaveCustomBgm: record => audio.saveCustomBgm(record),
+      playSideFx: (k, v) => audio.playFx(k, v),
       onRetry: () => { world?.sideMod?.onAudioStop?.(); void startSideLevel(id, chapter); },
-      onExit: () => { world?.sideMod?.onAudioStop?.(); setBossFx(null); world = null; sideLevel = null; scene = "select"; sideMenu = chapter; },
+      onExit: () => { world?.sideMod?.onAudioStop?.(); clearWorldSkin(art); setBossFx(null); world = null; sideLevel = null; scene = "select"; sideMenu = chapter; },
     });
     world.paused = !visible;
     scene = "playing";
     accumulator = 0;
     enterTut();
-    if (visible && !world.sideMod?.isFrozen?.()) audio.play("jump");
+    if (visible && !world.sideMod?.isFrozen?.()) audio.play("jump", character, 1, chapter <= 3 ? 100 + chapter : 0);
   } catch (error) {
     if (token !== loadToken) return;
     console.warn("外传加载失败", error);
@@ -1439,6 +1441,6 @@ platform.onMemoryWarning?.(result => {
     ? BOSS_ORDER[level.world - 1]
     : undefined;
   releaseThumbs();
-  if (!inCampaignStage) clearWorldSkin(art);
+  if (!inCampaignStage && !sideLevel) clearWorldSkin(art);
   art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
 });

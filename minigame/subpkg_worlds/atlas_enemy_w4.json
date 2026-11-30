@@ -1,0 +1,1 @@
+{"image":"atlas_enemy_w4.png","frames":{"enemy_0":{"rect":{"x":2,"y":2,"w":72,"h":80},"anchor":{"x":36,"y":40}},"enemy_1":{"rect":{"x":76,"y":2,"w":72,"h":80},"anchor":{"x":36,"y":40}},"enemy_hit":{"rect":{"x":150,"y":2,"w":72,"h":80},"anchor":{"x":36,"y":40}}}}

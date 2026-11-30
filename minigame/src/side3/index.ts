@@ -2,7 +2,7 @@
 import { createBossFx } from "../bossFx/index.ts";
 import type { BossClass } from "../core/boss/arena.ts";
 import type { World } from "../core/types.ts";
-import type { SideLevel } from "../platform/side.ts";
+import type { SideAttachContext, SideLevel } from "../platform/side.ts";
 import { PORTAL, PortalController, movingPortalPeriod, movingPortalX } from "./portal.ts";
 import type { PortalColor, PortalPairDef, PortalPairState, PortalRole } from "./portal.ts";
 import { create as createFx } from "./fx.ts";
@@ -44,11 +44,18 @@ export function bossClass(level: SideLevel): BossClass | null {
   return createRingBeastClass(data?.bossEntryRows);
 }
 
-export function attach(world: World, level: SideLevel) {
+export function attach(world: World, level: SideLevel, context?: SideAttachContext) {
   const data = level.side3 as Side3LevelData | undefined;
   const portals = new PortalController(data?.pairs ?? [], world);
   const hint = level.hint && data?.hintText ? { x: level.hint.x, y: level.hint.y, text: data.hintText } : undefined;
   portals.drawBehind = (ctx, art, w, camera, alpha) => drawPortalBehind(ctx, art, portals, w, camera, alpha, hint, fx);
   portals.drawFront = (ctx, _art, w, camera, alpha) => drawPortalFront(ctx, portals, w, camera, alpha, fx);
+  const baseStepAfter = portals.stepAfter.bind(portals);
+  portals.stepAfter = w => {
+    baseStepAfter(w);
+    const rem = portals.flash?.remaining;
+    if (rem === PORTAL.flashTicks) context?.playSideFx?.("s3_portal_in", 0.82);
+    else if (rem === PORTAL.flashTicks - 2) context?.playSideFx?.("s3_portal_out", 0.88);
+  };
   world.sideMod = portals;
 }

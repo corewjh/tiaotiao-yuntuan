@@ -3070,12 +3070,20 @@ function bossClass(level) {
   const data = level.side3;
   return createRingBeastClass(data == null ? void 0 : data.bossEntryRows);
 }
-function attach(world, level) {
+function attach(world, level, context) {
   var _a;
   const data = level.side3;
   const portals = new PortalController((_a = data == null ? void 0 : data.pairs) != null ? _a : [], world);
   const hint = level.hint && (data == null ? void 0 : data.hintText) ? { x: level.hint.x, y: level.hint.y, text: data.hintText } : void 0;
   portals.drawBehind = (ctx, art, w, camera, alpha) => drawPortalBehind(ctx, art, portals, w, camera, alpha, hint, fx);
   portals.drawFront = (ctx, _art, w, camera, alpha) => drawPortalFront(ctx, portals, w, camera, alpha, fx);
+  const baseStepAfter = portals.stepAfter.bind(portals);
+  portals.stepAfter = (w) => {
+    var _a2, _b, _c;
+    baseStepAfter(w);
+    const rem = (_a2 = portals.flash) == null ? void 0 : _a2.remaining;
+    if (rem === PORTAL.flashTicks) (_b = context == null ? void 0 : context.playSideFx) == null ? void 0 : _b.call(context, "s3_portal_in", 0.82);
+    else if (rem === PORTAL.flashTicks - 2) (_c = context == null ? void 0 : context.playSideFx) == null ? void 0 : _c.call(context, "s3_portal_out", 0.88);
+  };
   world.sideMod = portals;
 }

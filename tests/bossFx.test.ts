@@ -374,9 +374,8 @@ test("M3.8 Block 75: all three side Bosses declare displayName, render banner wi
 });
 
 test("M3.8 Block 75: built main package delta stays within budget and bossFx contains no side Boss ID strings", () => {
-  // Original pre-M3.8 baseline was 665645; post-M3.10 was 670651 (M3.11 merged into main at 678812).
-  // Rebaselined to 678812 (post-M3.11 / pre-M3.12 main) with general 5 KB (5,120 B) per-milestone cap restored.
-  const BASELINE_GAME_JS = 678812;
+  // Rolling per-milestone check rebaselined to 683870 (post-M3.12 main 97fad4f) with standard 5 KB (5,120 B) cap.
+  const BASELINE_GAME_JS = 683870;
   const gameJsBytes = statSync(new URL("../minigame/game.js", import.meta.url)).size;
   const delta = gameJsBytes - BASELINE_GAME_JS;
   assert.ok(delta <= 5 * 1024, `main game.js delta ${delta} B exceeds 5 KB per-milestone limit`);

@@ -136,7 +136,7 @@ test("the app retries a weather download and image failure, then saves progress 
     await flush();
     assert.equal(downloads, 2); // assets retry after the package and JSON succeeded
     assert.deepEqual(reads, ["subpkg_side1/levels.json", "subpkg_side1/atlas_boss_thunder_cloud.json",
-      "subpkg_side1/atlas_boss_thunder_cloud.json"]);
+      "subpkg_side1/atlas_boss_thunder_cloud.json", "subpkg_side1/atlas_side1_skin.json"]);
     assert.ok(!playing.some(src => src.includes("bgm_")));
     frame(110);
     const progress = storage.get("sideProgress.v1") as ReturnType<typeof restoreSideProgress>;

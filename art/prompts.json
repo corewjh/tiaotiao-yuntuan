@@ -4863,5 +4863,25 @@
       "w7": { "theme": "沙漠·砂岩", "source": "art/source/world_plat_w7.jpg", "atlas": "minigame/subpkg_worlds/atlas_world_7.png" },
       "w8": { "theme": "雷峰·雷云石", "source": "art/source/world_plat_w8.jpg", "atlas": "minigame/subpkg_worlds/atlas_world_8.png" }
     }
+  },
+  "m313EnemiesAndSides": {
+    "reference": "art/style/icon_1024.png",
+    "processing": "tools/process_m313_art.ts",
+    "previews": ["art/m313_enemies_preview.png", "art/m313_side_platforms_preview.png"],
+    "mainlineEnemies": {
+      "w1": { "theme": "花海·花粉小蜜蜂", "source": "art/source/enemy_w1.jpg", "atlas": "minigame/subpkg_worlds/atlas_enemy_w1.png" },
+      "w2": { "theme": "夜林·夜光小蘑菇蝠", "source": "art/source/enemy_w2.jpg", "atlas": "minigame/subpkg_worlds/atlas_enemy_w2.png" },
+      "w3": { "theme": "荷塘·鼓腮小青蛙", "source": "art/source/enemy_w3.jpg", "atlas": "minigame/subpkg_worlds/atlas_enemy_w3.png" },
+      "w4": { "theme": "海滩·珊瑚小寄居蟹", "source": "art/source/enemy_w4.jpg", "atlas": "minigame/subpkg_worlds/atlas_enemy_w4.png" },
+      "w5": { "theme": "云端·风铃小云灵", "source": "art/source/enemy_w5.jpg", "atlas": "minigame/subpkg_worlds/atlas_enemy_w5.png" },
+      "w6": { "theme": "天空海·透亮小水母", "source": "art/source/enemy_w6.jpg", "atlas": "minigame/subpkg_worlds/atlas_enemy_w6.png" },
+      "w7": { "theme": "沙漠·小刺仙人掌", "source": "art/source/enemy_w7.jpg", "atlas": "minigame/subpkg_worlds/atlas_enemy_w7.png" },
+      "w8": { "theme": "雷峰·紫电小雷球", "source": "art/source/enemy_w8.jpg", "atlas": "minigame/subpkg_worlds/atlas_enemy_w8.png" }
+    },
+    "sideSkins": {
+      "side1": { "theme": "天气·气象云+气象小雷雨精灵", "enemySource": "art/source/enemy_s1.jpg", "platformSource": "art/source/side_plat_s1.jpg", "atlas": "minigame/subpkg_side1/atlas_side1_skin.png" },
+      "side2": { "theme": "重力翻转·上下对称磁浮晶云+双面磁极小怪", "enemySource": "art/source/enemy_s2.jpg", "platformSource": "art/source/side_plat_s2.jpg", "atlas": "minigame/subpkg_side2/atlas_side2_skin.png" },
+      "side3": { "theme": "传送门·星环云石+光环旋涡小灵", "enemySource": "art/source/enemy_s3.jpg", "platformSource": "art/source/side_plat_s3.jpg", "atlas": "minigame/subpkg_side3/atlas_side3_skin.png" }
+    }
   }
 }

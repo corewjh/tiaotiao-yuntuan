@@ -2567,7 +2567,41 @@ function dispose() {
 function bossClass(level) {
   return level.kind === "boss" ? ThunderCloud : null;
 }
-function attach(world, level) {
+function attach(world, level, context) {
   if (level.weather) world.weather = new Weather(level.weather);
-  world.sideMod = weatherHooks(world, () => fx);
+  const hooks = weatherHooks(world, () => fx);
+  let prevWarn = false;
+  let prevMelting = /* @__PURE__ */ new Set();
+  let lastZapTick = -1;
+  world.sideMod = {
+    ...hooks,
+    stepAfter(w) {
+      var _a, _b;
+      (_a = hooks.stepAfter) == null ? void 0 : _a.call(hooks, w);
+      const wt = w.weather;
+      const playFx = context == null ? void 0 : context.playSideFx;
+      if (!wt || !playFx) return;
+      const warn = Boolean((_b = wt.gust) == null ? void 0 : _b.warning);
+      if (warn && !prevWarn) playFx("s1_wind", 0.72);
+      prevWarn = warn;
+      let melted = false;
+      for (const obj of prevMelting) {
+        if (!wt.melting.has(obj) && obj.consumed) {
+          melted = true;
+          break;
+        }
+      }
+      if (melted) playFx("s1_melt", 0.78);
+      prevMelting = new Set(wt.melting.keys());
+      if (wt.tick !== lastZapTick) {
+        for (const strikeAt of wt.strikes.values()) {
+          if (strikeAt === wt.tick) {
+            lastZapTick = wt.tick;
+            playFx("s1_zap", 0.85);
+            break;
+          }
+        }
+      }
+    }
+  };
 }
