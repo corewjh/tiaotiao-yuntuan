@@ -85,6 +85,7 @@ export class Artwork {
   private bossAtlasLoads = new Map<string, Promise<void>>();
   private sideLoads = new Map<SideChapter, Promise<void>>();
   private sideResources = new Map<SideChapter, LoadedSideResources>();
+  private platformSkin: Map<string, { image: HTMLImageElement; frame: Frame }> | null = null;
 
   async load() {
     const backgroundJobs = STARTUP_BACKGROUNDS.map(async name => {
@@ -404,8 +405,16 @@ export class Artwork {
     return { offsetX: rect.w / 2 - anchor.x, offsetY: rect.h / 2 - anchor.y, topY: -anchor.y, width: rect.w, height: rect.h };
   }
 
+  setPlatformSkin(skin: Map<string, { image: HTMLImageElement; frame: Frame }> | null) {
+    this.platformSkin = skin;
+  }
+
+  hasPlatformSkin() {
+    return this.platformSkin !== null;
+  }
+
   private spriteTint(key: string) {
-    if (key === "plat_normal") return this.appearance.cloud?.tint;
+    if (key === "plat_normal") return this.platformSkin?.has(key) ? undefined : this.appearance.cloud?.tint;
     const palette = this.appearance.palette;
     if (!palette || key === "player_inv") return undefined;
     const character = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
@@ -416,7 +425,7 @@ export class Artwork {
 
   sprite(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, width?: number, height?: number,
          effect: boolean | "gray" | "wet" | Tint = false) {
-    const { frame, image: img } = this.frames.get(key)!;
+    const { frame, image: img } = this.platformSkin?.get(key) ?? this.frames.get(key)!;
     const { rect, anchor } = frame;
     const w = width ?? rect.w;
     const h = height ?? rect.h * w / rect.w;

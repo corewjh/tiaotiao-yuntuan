@@ -36,6 +36,7 @@ import { showsDevTools } from "./platform/devTools.ts";
 import type { KeyEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { getBossFx, loadMainBossFx, setBossFx } from "./render/bossFx.ts";
+import { activateWorldSkin, clearWorldSkin } from "./render/worldSkin.ts";
 import { drawJoystick, drawSky, drawWorld, HUD_RIGHT, text } from "./render/renderer.ts";
 import { drawEndlessEntry, drawStartingPerks, endlessEntryActionAt, startingPerkActionAt } from "./scenes/endlessEntry.ts";
 import { layoutEndlessHud, PAUSE_TOUCH_SCALE } from "./scenes/endlessHud.ts";
@@ -323,6 +324,7 @@ async function startLevel(id: number, entry: "enter" | "retry") {
   }
   level = selected;
   selection.page = level.world - 1;
+  void activateWorldSkin(selected.world, art);
   world = createWorld(level.rows, undefined, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null,
     selection.devCharacter ?? characters.character, levelSession);
   setBossFx(bossId ? loadMainBossFx() : null);
@@ -366,6 +368,7 @@ async function startSideLevel(id: number, chapter: SideChapter) {
   scene = "loading";
   art.clearTintCaches();
   getWorldThumbs()?.release();
+  clearWorldSkin(art);
   art.releaseAllBosses();
   art.releaseAllSides(chapter);
   levelSession = new LevelSession(difficulty);
@@ -508,6 +511,7 @@ function startEndless() {
   setBossFx(null);
   art.clearTintCaches();
   getWorldThumbs()?.release();
+  clearWorldSkin(art);
   art.releaseAllBosses();
   art.releaseAllSides();
   void art.loadTone(backgroundTone(LEVELS[(run.endless!.world - 1) * 3].background)).catch(() => {});
@@ -546,6 +550,7 @@ async function openLevelSelect(showFinalRequirements: boolean) {
   }
   scene = "select";
   art.clearTintCaches();
+  clearWorldSkin(art);
   art.releaseAllBosses();
   if (!sideMenu) art.releaseAllSides();
   // M2.8f G7: before any level this session, open on the world of the stage after the furthest clear.
@@ -688,6 +693,7 @@ function choose(action: Action) {
     scene = "title";
     art.clearTintCaches();
     getWorldThumbs()?.release();
+    clearWorldSkin(art);
     art.releaseAllBosses();
     art.releaseAllSides();
     titleTime = 0;
@@ -1358,5 +1364,6 @@ platform.onMemoryWarning?.(result => {
     ? BOSS_ORDER[level.world - 1]
     : undefined;
   getWorldThumbs()?.release();
+  if (!inCampaignStage || world?.endless) clearWorldSkin(art);
   art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
 });

@@ -45,4 +45,16 @@
   - 登记 `subpkg_worlds` 到 `minigame/game.json`，在 `minigame/src/worldTheme/constants.ts` 集中记录 `WORLD_PLATFORMS` 常量（标 `TODO(verify)`）。
   - 新增 `tests/worldPlatformAssets.test.ts`（2 项测试，校验 8 套 × 11 帧的帧名、144×48 尺寸、锚点与 `atlas_main.json` 完全一致及分包 ≤ 400 KB）。
 
+## 块 81：踏板换皮运行时接入
+- **状态**：已完成
+- **包体**：主包 `2,680,593 B`（本块 **+2,209 B**，累计 **+4,568 B** ≤ 5 KB），`subpkg_worlds` `197,363 B`（≤ 400 KB）
+- **改动**：
+  - 新增 `minigame/src/worldTheme/worldSkins.ts`，由 `tools/build-side-fx.mjs` 打包进 `minigame/subpkg_worlds/game.js`：单次仅解码 1 个世界的图集，切世界或离场立即清空旧图 `src = ""`。
+  - 新增主包最小钩子 `minigame/src/render/worldSkin.ts` 并在 `minigame/src/render/artwork.ts`、`minigame/src/index.ts`、`minigame/src/platform/diagnostics.ts` 接入：
+    - 进主线关卡时加载对应世界踏板皮肤；Boss 战场云托（`plat_normal`）自动跟随世界皮肤；未就绪或分包失败静默回退默认云。
+    - 进无尽、外传 1–4（含云之歌）、选关/商店、标题页或非主线内存告警时清空皮肤，保持默认云。
+    - 按块 82 补充要求，主线踏板一律用世界皮肤（不叠付费云外观 tint）。
+  - 新增 `tests/worldPlatformRuntime.test.ts`（3 项测试，全量 655 项通过）。
+
+
 

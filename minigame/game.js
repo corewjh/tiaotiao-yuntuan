@@ -6924,6 +6924,7 @@
       this.bossAtlasLoads = /* @__PURE__ */ new Map();
       this.sideLoads = /* @__PURE__ */ new Map();
       this.sideResources = /* @__PURE__ */ new Map();
+      this.platformSkin = null;
     }
     async load() {
       const backgroundJobs = STARTUP_BACKGROUNDS.map(async (name) => {
@@ -7221,18 +7222,25 @@
       const { rect, anchor } = entry.frame;
       return { offsetX: rect.w / 2 - anchor.x, offsetY: rect.h / 2 - anchor.y, topY: -anchor.y, width: rect.w, height: rect.h };
     }
+    setPlatformSkin(skin) {
+      this.platformSkin = skin;
+    }
+    hasPlatformSkin() {
+      return this.platformSkin !== null;
+    }
     spriteTint(key) {
-      var _a6, _b6;
-      if (key === "plat_normal") return (_a6 = this.appearance.cloud) == null ? void 0 : _a6.tint;
+      var _a6, _b6, _c;
+      if (key === "plat_normal") return ((_a6 = this.platformSkin) == null ? void 0 : _a6.has(key)) ? void 0 : (_b6 = this.appearance.cloud) == null ? void 0 : _b6.tint;
       const palette = this.appearance.palette;
       if (!palette || key === "player_inv") return void 0;
       const character = key.startsWith("player_") ? 0 : /^(?:p([1-3])_|(?:ui_char_|cheer_)([0-3])(?:_|$))/.exec(key);
       if (character === null) return void 0;
-      const id = character === 0 ? character : Number((_b6 = character[1]) != null ? _b6 : character[2]);
+      const id = character === 0 ? character : Number((_c = character[1]) != null ? _c : character[2]);
       return palette.character === void 0 || palette.character === id ? palette.tint : void 0;
     }
     sprite(ctx2, key, x, y, width, height, effect = false) {
-      const { frame: frame2, image: img } = this.frames.get(key);
+      var _a6, _b6;
+      const { frame: frame2, image: img } = (_b6 = (_a6 = this.platformSkin) == null ? void 0 : _a6.get(key)) != null ? _b6 : this.frames.get(key);
       const { rect, anchor } = frame2;
       const w = width != null ? width : rect.w;
       const h = height != null ? height : rect.h * w / rect.w;
@@ -7325,6 +7333,52 @@
     } catch {
       return null;
     }
+  }
+
+  // minigame/src/render/worldSkin.ts
+  var pkgLoad;
+  var loader = null;
+  var gen = 0;
+  function ensureLoader() {
+    if (loader) return Promise.resolve(loader);
+    pkgLoad != null ? pkgLoad : pkgLoad = new Promise((resolve) => {
+      if (!platform.loadSubpackage) return resolve(false);
+      loadObservedSubpackage({ name: "worlds", success: () => resolve(true), fail: () => resolve(false) });
+    }).catch(() => false).then((ok) => {
+      if (!ok) pkgLoad = void 0;
+      return ok;
+    });
+    return pkgLoad.then((ok) => {
+      if (!ok) return null;
+      if (loader) return loader;
+      try {
+        const mod = typeof __require === "function" ? __require("./subpkg_worlds/game.js") : null;
+        if (typeof (mod == null ? void 0 : mod.createWorldSkins) === "function") {
+          const fs = platform.getFileSystemManager();
+          loader = mod.createWorldSkins({
+            createImage: () => platform.createImage(),
+            readFileSync: (path, enc) => fs.readFileSync(path, enc)
+          });
+        }
+      } catch {
+      }
+      return loader;
+    });
+  }
+  async function activateWorldSkin(world2, art2) {
+    if ((loader == null ? void 0 : loader.activeWorld()) !== world2) art2.setPlatformSkin(null);
+    const token = ++gen;
+    const skins = await ensureLoader();
+    if (!skins || token !== gen) return false;
+    const map = await skins.loadWorld(world2);
+    if (!map || token !== gen) return false;
+    art2.setPlatformSkin(map);
+    return true;
+  }
+  function clearWorldSkin(art2) {
+    gen++;
+    art2.setPlatformSkin(null);
+    loader == null ? void 0 : loader.release();
   }
 
   // minigame/src/scenes/endlessHud.ts
@@ -10805,6 +10859,7 @@
     }
     level = selected;
     selection.page = level.world - 1;
+    void activateWorldSkin(selected.world, art);
     world = createWorld(
       level.rows,
       void 0,
@@ -10848,6 +10903,7 @@
     scene = "loading";
     art.clearTintCaches();
     (_a6 = getWorldThumbs()) == null ? void 0 : _a6.release();
+    clearWorldSkin(art);
     art.releaseAllBosses();
     art.releaseAllSides(chapter);
     levelSession = new LevelSession(difficulty);
@@ -11000,6 +11056,7 @@
     setBossFx(null);
     art.clearTintCaches();
     (_a6 = getWorldThumbs()) == null ? void 0 : _a6.release();
+    clearWorldSkin(art);
     art.releaseAllBosses();
     art.releaseAllSides();
     void art.loadTone(backgroundTone(LEVELS[(run.endless.world - 1) * 3].background)).catch(() => {
@@ -11044,6 +11101,7 @@
     }
     scene = "select";
     art.clearTintCaches();
+    clearWorldSkin(art);
     art.releaseAllBosses();
     if (!sideMenu) art.releaseAllSides();
     selection.page = playedThisSession ? level.world - 1 : resumeWorldPage();
@@ -11202,6 +11260,7 @@
       scene = "title";
       art.clearTintCaches();
       (_c = getWorldThumbs()) == null ? void 0 : _c.release();
+      clearWorldSkin(art);
       art.releaseAllBosses();
       art.releaseAllSides();
       titleTime = 0;
@@ -11966,6 +12025,7 @@
     const keepTone = inCampaignStage ? backgroundTone(endlessWorld === void 0 ? level.background : LEVELS[(endlessWorld - 1) * 3].background) : scene === "select" && !sideHub && !sideMenu ? backgroundTone(LEVELS[selection.page * 3].background) : void 0;
     const keepBoss = !sideLevel && inCampaignStage && level.kind === "boss" && !(world == null ? void 0 : world.endless) ? BOSS_ORDER[level.world - 1] : void 0;
     (_d = getWorldThumbs()) == null ? void 0 : _d.release();
+    if (!inCampaignStage || (world == null ? void 0 : world.endless)) clearWorldSkin(art);
     art.handleMemoryWarning({ tone: keepTone, boss: keepBoss, side: activeSide });
   });
 })();
