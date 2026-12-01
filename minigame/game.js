@@ -801,7 +801,7 @@
   }
 
   // minigame/src/core/shop.ts
-  var PRICES = { skin: 1500, trail: 1e3, frame: 800, starter: 300, reroll: 100, character: 2500 };
+  var PRICES = { skin: 1500, trail: 1200, frame: 800, starter: 300, reroll: 100, character: 2500 };
   var SKIN_TIER2_PRICE = 1800;
   var REMOVED_CLOUD_REFUND = 2200;
   var REMOVED_PAID_CLOUDS = ["cloud-candy", "cloud-sunset"];
@@ -810,6 +810,7 @@
   var CHAR_IDS = [0, 1, 2, 3, 4];
   var [crownFrame, crownTrail, crownComet, crownSkin] = CROWN_MILESTONES;
   var s = (id, character, name, tint, price) => price !== void 0 ? { id, kind: "skin", character, name, tint, price } : { id, kind: "skin", character, name, tint };
+  var tr = (id, name, shape, colors) => ({ id, kind: "trail", name, shape, colors });
   var COSMETICS = [
     s("palette-white", CHARACTER.white, "\u5C0F\u767D\u56E2 \xB7 \u6674\u7A7A\u98DE\u884C\u5458", [148, 222, 255]),
     s("skin-white-mage", CHARACTER.white, "\u5C0F\u767D\u56E2 \xB7 \u661F\u5C18\u9B54\u6CD5\u5E08", [158, 168, 255], SKIN_TIER2_PRICE),
@@ -821,9 +822,15 @@
     s("skin-egg-mecha", CHARACTER.egg, "\u86CB\u86CB\u56E2 \xB7 \u673A\u7532\u5C0F\u9E21", [255, 222, 118], SKIN_TIER2_PRICE),
     s("skin-amen-rainbow", CHARACTER.amen, "\u963F\u95F7 \xB7 \u6674\u540E\u5F69\u8679", [180, 210, 245]),
     s("skin-amen-storm", CHARACTER.amen, "\u963F\u95F7 \xB7 \u96F7\u96E8\u5C0F\u9738\u738B", [150, 160, 215], SKIN_TIER2_PRICE),
-    { id: "trail-rainbow", kind: "trail", name: "\u5F69\u8679\u62D6\u5C3E", shape: "dots", colors: ["#ff9eb0", "#ffde8c", "#9deacb", "#92c8ff", "#c9b5ff"] },
-    { id: "trail-stars", kind: "trail", name: "\u661F\u5C51\u62D6\u5C3E", shape: "stars", colors: ["#fff8ca", "#ffe493", "#e1d6ff"] },
-    { id: "trail-rain", kind: "trail", name: "\u96E8\u6EF4\u62D6\u5C3E", shape: "rain", colors: ["#a3e8f9", "#a5c6ff", "#effaff"] },
+    tr("trail-rainbow", "\u5F69\u8679\u62D6\u5C3E", "dots", ["#ff9eb0", "#ffde8c", "#9deacb", "#92c8ff", "#c9b5ff"]),
+    tr("trail-stars", "\u661F\u5C51\u62D6\u5C3E", "stars", ["#fff8ca", "#ffe493", "#e1d6ff"]),
+    tr("trail-rain", "\u96E8\u6EF4\u62D6\u5C3E", "rain", ["#a3e8f9", "#a5c6ff", "#effaff"]),
+    tr("trail-sakura", "\u6A31\u82B1\u62D6\u5C3E", "dots", ["#ffb4ce", "#ffdbe9", "#ff8eb4"]),
+    tr("trail-lightning", "\u95EA\u7535\u62D6\u5C3E", "stars", ["#ffe64d", "#6ce6ff", "#fff9c2"]),
+    tr("trail-notes", "\u97F3\u7B26\u62D6\u5C3E", "stars", ["#ff9ab8", "#ffe066", "#7cd4ff"]),
+    tr("trail-aurora", "\u6781\u5149\u62D6\u5C3E", "dots", ["#52f2bd", "#5cd6ff", "#a982ff"]),
+    tr("trail-snow", "\u96EA\u82B1\u62D6\u5C3E", "rain", ["#eaf9ff", "#b8ecff", "#ffffff"]),
+    tr("trail-heart", "\u7231\u5FC3\u62D6\u5C3E", "dots", ["#ff7ea8", "#ffb3c6", "#ffd6e4"]),
     { id: "frame-sky", kind: "frame", name: "\u6674\u7A7A\u5934\u50CF\u6846", border: "#9bdaff", accent: "#ecfbff" },
     { id: "frame-peach", kind: "frame", name: "\u871C\u6843\u5934\u50CF\u6846", border: "#ffacb6", accent: "#fff3cb" },
     { id: crownFrame.id, kind: "frame", name: crownFrame.label, crowns: crownFrame.crowns, border: "#ffcd65", accent: "#fff9d4" },
