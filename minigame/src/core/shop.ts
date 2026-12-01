@@ -6,7 +6,7 @@ import type { StarWallet } from "./starWallet.ts";
 import type { CharacterId } from "./types.ts";
 
 // DEV_SPEC M2.11 §3, M2.12, M3.10 Block 82, M3.11 Block 83, M3.14 [本作] TODO(verify): prices in stars.
-const PRICES = { skin: 1500, trail: 1000, frame: 800, starter: 300, reroll: 100, character: 2500 } as const;
+const PRICES = { skin: 1500, trail: 1200, frame: 800, starter: 300, reroll: 100, character: 2500 } as const;
 const SKIN_TIER2_PRICE = 1800; // TODO(verify): M3.14 second skin per character.
 export const REMOVED_CLOUD_REFUND = 2200; // TODO(verify)
 const REMOVED_PAID_CLOUDS: readonly string[] = ["cloud-candy", "cloud-sunset"];
@@ -34,6 +34,8 @@ const CHAR_IDS: readonly CharacterId[] = [0, 1, 2, 3, 4];
 const [crownFrame, crownTrail, crownComet, crownSkin] = CROWN_MILESTONES;
 const s = (id: string, character: CharacterId, name: string, tint: Tint, price?: number): SkinCosmetic =>
   price !== undefined ? { id, kind: "skin", character, name, tint, price } : { id, kind: "skin", character, name, tint };
+const tr = (id: string, name: string, shape: TrailShape, colors: readonly string[]): Cosmetic =>
+  ({ id, kind: "trail", name, shape, colors });
 export const COSMETICS: readonly Cosmetic[] = [
   s("palette-white", CHARACTER.white, "小白团 · 晴空飞行员", [148, 222, 255]),
   s("skin-white-mage", CHARACTER.white, "小白团 · 星尘魔法师", [158, 168, 255], SKIN_TIER2_PRICE),
@@ -45,9 +47,15 @@ export const COSMETICS: readonly Cosmetic[] = [
   s("skin-egg-mecha", CHARACTER.egg, "蛋蛋团 · 机甲小鸡", [255, 222, 118], SKIN_TIER2_PRICE),
   s("skin-amen-rainbow", CHARACTER.amen, "阿闷 · 晴后彩虹", [180, 210, 245]),
   s("skin-amen-storm", CHARACTER.amen, "阿闷 · 雷雨小霸王", [150, 160, 215], SKIN_TIER2_PRICE),
-  { id: "trail-rainbow", kind: "trail", name: "彩虹拖尾", shape: "dots", colors: ["#ff9eb0", "#ffde8c", "#9deacb", "#92c8ff", "#c9b5ff"] },
-  { id: "trail-stars", kind: "trail", name: "星屑拖尾", shape: "stars", colors: ["#fff8ca", "#ffe493", "#e1d6ff"] },
-  { id: "trail-rain", kind: "trail", name: "雨滴拖尾", shape: "rain", colors: ["#a3e8f9", "#a5c6ff", "#effaff"] },
+  tr("trail-rainbow", "彩虹拖尾", "dots", ["#ff9eb0", "#ffde8c", "#9deacb", "#92c8ff", "#c9b5ff"]),
+  tr("trail-stars", "星屑拖尾", "stars", ["#fff8ca", "#ffe493", "#e1d6ff"]),
+  tr("trail-rain", "雨滴拖尾", "rain", ["#a3e8f9", "#a5c6ff", "#effaff"]),
+  tr("trail-sakura", "樱花拖尾", "dots", ["#ffb4ce", "#ffdbe9", "#ff8eb4"]),
+  tr("trail-lightning", "闪电拖尾", "stars", ["#ffe64d", "#6ce6ff", "#fff9c2"]),
+  tr("trail-notes", "音符拖尾", "stars", ["#ff9ab8", "#ffe066", "#7cd4ff"]),
+  tr("trail-aurora", "极光拖尾", "dots", ["#52f2bd", "#5cd6ff", "#a982ff"]),
+  tr("trail-snow", "雪花拖尾", "rain", ["#eaf9ff", "#b8ecff", "#ffffff"]),
+  tr("trail-heart", "爱心拖尾", "dots", ["#ff7ea8", "#ffb3c6", "#ffd6e4"]),
   { id: "frame-sky", kind: "frame", name: "晴空头像框", border: "#9bdaff", accent: "#ecfbff" },
   { id: "frame-peach", kind: "frame", name: "蜜桃头像框", border: "#ffacb6", accent: "#fff3cb" },
   { id: crownFrame.id, kind: "frame", name: crownFrame.label, crowns: crownFrame.crowns, border: "#ffcd65", accent: "#fff9d4" },

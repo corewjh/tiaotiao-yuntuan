@@ -142,9 +142,9 @@ test("M3.11 Block 83: per-character equip, legacy palette save migration, level-
   assert.equal(typeof mod.exports.createSkinPack, "function");
 });
 
-test("M3.11+ main-package budget: minigame/game.js delta vs post-M3.14 baseline (691,018 B) stays <= 5,120 B", () => {
-  // Rolling check tracks M3.15+ against post-M3.14 main (691,018 B) with standard 5 KB (5,120 B) per-milestone cap.
-  const BASELINE_GAME_JS = 691018;
+test("M3.11+ main-package budget: minigame/game.js delta vs post-M3.15 baseline (695,812 B) stays <= 5,120 B", () => {
+  // Rolling check tracks post-M3.15 changes against main (695,812 B) with standard 5 KB (5,120 B) cap.
+  const BASELINE_GAME_JS = 695812;
   const current = statSync(new URL("../minigame/game.js", import.meta.url)).size;
   const delta = current - BASELINE_GAME_JS;
   assert.ok(delta <= 5 * 1024, `main game.js delta ${delta} B exceeds 5,120 B budget (baseline ${BASELINE_GAME_JS}, now ${current})`);

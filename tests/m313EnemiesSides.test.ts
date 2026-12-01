@@ -200,8 +200,8 @@ test("M3.13 runtime: activateSideSkin maps platforms & enemies, side SFX routing
     if (prevWx === undefined) delete g.wx; else g.wx = prevWx;
   }
 
-  // Rolling main-package delta strictly <= 5 KB (5,120 B) vs post-M3.14 baseline 691,018 B
-  const M313_BASELINE = 691018;
+  // Rolling main-package delta strictly <= 5 KB (5,120 B) vs post-M3.15 baseline 695,812 B
+  const M313_BASELINE = 695812;
   const current = statSync(new URL("../minigame/game.js", import.meta.url)).size;
   assert.ok(current - M313_BASELINE <= 5 * 1024, `M3.13 game.js delta ${current - M313_BASELINE} B exceeds 5 KB cap`);
 });

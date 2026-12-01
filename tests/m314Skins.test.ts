@@ -357,9 +357,9 @@ test("M3.14 dual-tier skills: Egg (蜜桃派对 + 机甲小鸡) + VFX renderer s
   assert.ok(ops.includes("arc") && ops.includes("ellipse"));
 });
 
-test("M3.14 arched trails: all 5 trails render distinct soft arched histories, reset on teleport, and animate in shop", async () => {
+test("M3.14+ trails: all 11 trails render subtle cloud phantoms + hero elements, reset on teleport, and animate in shop", async () => {
   const trails = COSMETICS.filter((c): c is Extract<typeof c, { kind: "trail" }> => c.kind === "trail");
-  assert.equal(trails.length, 5);
+  assert.equal(trails.length, 11);
 
   const makeCtx = () => {
     const ops: string[] = [];
@@ -439,7 +439,7 @@ test("M3.14 arched trails: all 5 trails render distinct soft arched histories, r
   const prevWx = g.wx;
   g.wx = { getStorageSync: () => undefined, setStorageSync() {} };
   try {
-    const { drawShop } = await import("../minigame/src/scenes/shop.ts");
+    const { drawShop, visibleCosmetics } = await import("../minigame/src/scenes/shop.ts");
     const { setSkinPackForTest } = await import("../minigame/src/render/skinPack.ts");
     setSkinPackForTest(createSkinPack());
     const drawnKeys: string[] = [];
@@ -451,8 +451,8 @@ test("M3.14 arched trails: all 5 trails render distinct soft arched histories, r
     (ctx as unknown as { fillText(): void }).fillText = () => {};
     (ctx as unknown as { roundRect(): void }).roundRect = () => {};
     (ctx as unknown as { rect(): void }).rect = () => {};
-    // Page 1 contains frame-sky & frame-peach (COSMETICS index 11..12)
-    drawShop(ctx, art, { tab: "cosmetics", page: 1 }, {
+    const framePage = Math.floor(visibleCosmetics(false).findIndex(c => c.kind === "frame") / 6);
+    drawShop(ctx, art, { tab: "cosmetics", page: framePage }, {
       balance: 0, owned: [], equip: {}, items: { starter: 0, reroll: 0 }, character: CHARACTER.egg,
     });
     assert.ok(drawnKeys.includes("ui_char_3"), "shop frame preview renders active character (egg = 3)");
