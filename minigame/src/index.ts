@@ -71,7 +71,7 @@ import { BGM_EMPTY_NOTICE, BGM_EMPTY_NOTICE_MS, drawSoundSettings, soundBubbleIc
 import { playOverlays } from "./scenes/playOverlay.ts";
 import { ENTRANCE, pageSlide, panelPop, resultTapBlocked, selectEntrance } from "./scenes/entrance.ts";
 import { clearFxGradients } from "./render/celebration.ts";
-import { DEV_SHOP_COINS_BONUS, drawShop, shopActionAt } from "./scenes/shop.ts";
+import { DEV_SHOP_COINS_BONUS, drawShop, lockedSkinChar, shopActionAt } from "./scenes/shop.ts";
 import type { ShopView } from "./scenes/shop.ts";
 import { drawSideHub, drawSideMenu, sideActionAt, sideHubActionAt } from "./scenes/side.ts";
 
@@ -917,6 +917,8 @@ function touchShop(view: ShopView, x: number, y: number) {
       } else {
         const entry = findCosmetic(action.id);
         if (!entry || cosmeticPrice(entry) === null) return;
+        const unlocked = selection.unlockAll ? undefined : characters.unlockedCharacters;
+        if (lockedSkinChar(entry, unlocked) !== null) { view.notice = "请先解锁该角色"; break; }
         const purchase = buyCosmetic(purchaseWallet(), shopOwned, action.id);
         if (!purchase) view.notice = "星星余额不足";
         else if (!saveShopPurchase(starWallet, purchase)) view.notice = "购买保存失败，请重试";
@@ -1257,7 +1259,8 @@ function render(alpha: number) {
       drawSideHub(context, art, chapter => ({ unlocked: sideAccess(chapter), progress: sideProgressView(chapter) }), devBuild);
     } else if (shopView) {
       drawShop(context, art, shopView, { balance: starWallet.balance, owned: shopOwned, equip: shopEquip, items: shopItems,
-        character: selectedCharacter(), dev: devBuild, amenOpen: amenOpen() }, achViewport());
+        character: selectedCharacter(), dev: devBuild, amenOpen: amenOpen(),
+        unlockedCharacters: selection.unlockAll ? undefined : characters.unlockedCharacters }, achViewport());
     } else if (ap && ap.isOpen()) {
       ap.drawPanel(context, art, starWallet.balance, achViewport());
     } else if (open !== null) drawCharacterIntro(context, art, characterIntro,

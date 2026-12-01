@@ -164,7 +164,7 @@ test("M3.14 dual-tier skills: White (晴空飞行员 + 星尘魔法师)", () => 
   assert.ok(enemy.hit !== null, "pilot invincible wind dash knocks nearby enemy");
   assert.equal(boss.hp, initHp, "pilot wind dash never increases Boss damage");
 
-  // 2. 星尘魔法师 (skin-white-mage): passive 8 distinct clouds save vanish cloud once; invincible 4-jump + stardust blast.
+  // 2. 星尘魔法师 (skin-white-mage): vanish clouds ALWAYS break + sound; passive edge star-gate wrap refreshes 1 air-jump once per bounce; invincible 4-jump + stardust blast.
   const rows: [number, number, number, number][] = [
     [52, 200, OBJECT.platform, MARKER.start],
     [52, 10, OBJECT.platform, MARKER.goal],
@@ -180,21 +180,42 @@ test("M3.14 dual-tier skills: White (晴空飞行员 + 星尘魔法师)", () => 
     wm.player.state = "fall"; wm.player.vy = 4; wm.player.heldGravity = 0;
     stepWorld(wm, NO_INPUT);
   }
-  assert.equal(wm.player.mageCharge, true, "landing on 8 distinct clouds charges vanish guard");
 
+  // Even after landing on 8+ clouds, vanishing clouds ALWAYS vanish and trigger vanish SFX!
   const vanish = wm.objects.find(o => o.type === OBJECT.vanish)!;
   wm.player.x = 64; wm.player.px = 64; wm.player.y = vanish.y - 2; wm.player.py = vanish.y - 6;
   wm.player.state = "fall"; wm.player.vy = 4; wm.player.heldGravity = 0;
   stepWorld(wm, NO_INPUT);
-  assert.equal(vanish.vanish, 0, "first landing on vanish cloud is saved by mage charge");
-  assert.equal(wm.player.mageCharge, false, "mage charge consumed");
-  assert.equal(vanish.mageSaved, true);
+  assert.ok(vanish.vanish > 0, "vanish cloud always breaks on first landing with mage skin");
+  assert.ok(wm.sounds.includes("vanish"), "vanish cloud always plays vanish SFX");
 
-  // Second landing on the same vanish cloud breaks it normally.
-  wm.player.x = 64; wm.player.px = 64; wm.player.y = vanish.y - 2; wm.player.py = vanish.y - 6;
-  wm.player.state = "fall"; wm.player.vy = 4; wm.player.heldGravity = 0;
-  stepWorld(wm, NO_INPUT);
-  assert.ok(vanish.vanish > 0, "second landing breaks vanish cloud normally");
+  // Star-Gate horizontal screen wrap: crosses right edge to left edge, spawns dual portals, refreshes 1 air-jump once per bounce.
+  wm.player.x = 127; wm.player.px = 127; wm.player.y = 140; wm.player.py = 140;
+  wm.player.state = "fall"; wm.player.vy = 2; wm.player.extraJumps = 1;
+  wm.player.portalCooldown = 0; wm.player.portalRefreshUsed = false;
+  wm.player.skinFx = [];
+  stepWorld(wm, { ...NO_INPUT, heldR: true });
+  assert.ok(wm.player.x < 16, `mage wraps from right edge to left edge, got x=${wm.player.x}`);
+  assert.equal(wm.player.px, wm.player.x, "px snaps on wrap to prevent streaking across screen");
+  assert.equal(wm.player.extraJumps, 0, "first portal wrap refreshes 1 air-jump to prevent falling");
+  assert.equal(wm.player.portalRefreshUsed, true);
+  assert.equal((wm.player.skinFx || []).filter(f => f.kind === "mage_portal").length, 2, "spawns entry & exit portals");
+
+  // Cooldown prevents immediate edge jitter; second wrap before landing does NOT grant another air-jump refresh.
+  wm.player.x = 1; wm.player.px = 1; wm.player.y = 140; wm.player.py = 140; wm.player.extraJumps = 1;
+  stepWorld(wm, { ...NO_INPUT, heldL: true });
+  assert.equal(wm.player.x, 0, "portal cooldown clamps edge to avoid jitter");
+  wm.player.portalCooldown = 0; wm.player.y = 140; wm.player.py = 140;
+  stepWorld(wm, { ...NO_INPUT, heldL: true });
+  assert.ok(wm.player.x > 112, `mage wraps from left edge to right edge after cooldown, got x=${wm.player.x}`);
+  assert.equal(wm.player.extraJumps, 1, "does not grant a second air-jump refresh before landing");
+
+  // Ordinary white cloud (no mage skin) still stops at the wall.
+  const wn = createWorld(rows, () => 0.5, null, CHARACTER.white);
+  wn.player.x = 127; wn.player.px = 127; wn.player.y = 140; wn.player.py = 140;
+  wn.player.state = "fall"; wn.player.vy = 2;
+  stepWorld(wn, { ...NO_INPUT, heldR: true });
+  assert.equal(wn.player.x, 128, "non-mage characters stay clamped at right boundary");
 
   // Invincible 4-jump (3 airborne jumps) + stardust blast knocking close enemy.
   wm.player.invincible = 60;

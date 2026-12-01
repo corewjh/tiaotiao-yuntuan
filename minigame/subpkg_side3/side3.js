@@ -814,7 +814,7 @@ var SKIN_SKILLS = {
   pilotDashVy: -6,
   pilotDashTicks: 6,
   pilotDashRadius: 16,
-  mageCloudEvery: 8,
+  magePortalCooldown: 10,
   mageMaxExtraJumps: 3,
   mageBlastRx: 22,
   mageBlastRy: 20,
@@ -1133,6 +1133,7 @@ function startBounce(player, kind, modifiers = DEFAULT_RUN_MODIFIERS, moving = f
   player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
   player.landed = kind !== "boost";
   player.skinDash = void 0;
+  player.portalRefreshUsed = false;
   player.springHang = kind === "spring" && s === "skin-lazy-milk" ? S2.milkSpringHangTicks : 0;
 }
 function knockFromBoss(p, alwaysLeft) {
@@ -2251,22 +2252,14 @@ function land(world, obj) {
     world.result = "finishing";
     world.sounds.push("clear");
   }
-  if (p.skin === "skin-white-mage" && !obj.mageCounted) {
-    obj.mageCounted = true;
-    if (!p.mageCharge && (p.mageClouds = (p.mageClouds || 0) + 1) >= SKIN_SKILLS.mageCloudEvery) {
-      p.mageClouds = 0;
-      p.mageCharge = true;
-    }
-  }
   if (obj.type === OBJECT.vanish) {
-    if (p.skin === "skin-white-mage" && p.mageCharge && !obj.mageSaved) {
-      p.mageCharge = false;
-      obj.mageSaved = true;
-      pushSkinFx(p, "mage_save", p.x, surface);
-    } else if (direction === 1) {
+    if (direction === 1) {
       obj.vanish = VANISH_TICKS;
       world.sounds.push("vanish");
-    } else if (obj.flipVanish === void 0) obj.flipVanish = FLIP.vanishTicks;
+    } else if (obj.flipVanish === void 0) {
+      obj.flipVanish = FLIP.vanishTicks;
+      world.sounds.push("vanish");
+    }
   }
   if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
   if (world.weather) world.weather.land(obj);

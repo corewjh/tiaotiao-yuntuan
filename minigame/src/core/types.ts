@@ -46,8 +46,8 @@ export interface Player {
   skin?: string;
   sleepShield?: boolean;
   scatterTimer?: number;
-  mageClouds?: number;
-  mageCharge?: boolean;
+  portalCooldown?: number;
+  portalRefreshUsed?: boolean;
   springHang?: number;
   ninjaTurn?: number;
   skinDash?: { vx: number; vy: number; ticks: number; kind: "pilot" | "ninja" };
@@ -78,8 +78,6 @@ export interface StageObject {
   curseLocked: boolean;
   flagRaisedAt: number | null;
   hit: { age: number; vx: number; vy: number } | null;
-  mageCounted?: boolean;
-  mageSaved?: boolean;
   slowCarry?: number;
 }
 

@@ -32,7 +32,7 @@
     pilotDashVy: -6,
     pilotDashTicks: 6,
     pilotDashRadius: 16,
-    mageCloudEvery: 8,
+    magePortalCooldown: 10,
     mageMaxExtraJumps: 3,
     mageBlastRx: 22,
     mageBlastRy: 20,
@@ -1207,6 +1207,7 @@
     player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
     player.landed = kind !== "boost";
     player.skinDash = void 0;
+    player.portalRefreshUsed = false;
     player.springHang = kind === "spring" && s2 === "skin-lazy-milk" ? S2.milkSpringHangTicks : 0;
   }
   function spawnPlayer(x, y, character = CHARACTER.white) {
@@ -1267,8 +1268,26 @@
     if (p.state === "hurt") move = Math.max(-HURT_RUN * scale, Math.min(HURT_RUN * scale, move));
     if (move !== 0) p.facing = move < 0 ? -1 : 1;
     const x = p.x + move;
-    p.x = Math.max(0, Math.min(VIEW, x));
-    p.vx = x <= 0 || x >= VIEW ? 0 : move;
+    if (p.skin === "skin-white-mage" && !p.portalCooldown && !knock && p.state !== "hurt" && (x < 0 || x > VIEW)) {
+      const toRight = x < 0;
+      p.x = toRight ? Math.max(VIEW - 12, VIEW + x) : Math.min(12, x - VIEW);
+      p.px = p.x;
+      p.vx = move;
+      p.portalCooldown = SKIN_SKILLS.magePortalCooldown;
+      if (!p.portalRefreshUsed) {
+        p.portalRefreshUsed = true;
+        if (p.extraJumps > 0) p.extraJumps--;
+      }
+      const dir = p.flip ? p.flip.direction : 1;
+      const py = p.y - 16 * dir;
+      const fx = p.skinFx || (p.skinFx = []);
+      fx.push({ kind: "mage_portal", x: toRight ? 2 : VIEW - 2, y: py, age: 0, tx: toRight ? -1 : 1 });
+      fx.push({ kind: "mage_portal", x: toRight ? VIEW - 2 : 2, y: py, age: 0, tx: toRight ? 1 : -1 });
+      while (fx.length > 12) fx.shift();
+    } else {
+      p.x = Math.max(0, Math.min(VIEW, x));
+      p.vx = x <= 0 || x >= VIEW ? 0 : move;
+    }
     const decay = tick % COAST_INTERVAL === 0 ? COAST_DECAY * sc : 0;
     p.coast = Math.sign(p.vx) * Math.max(0, Math.abs(p.vx) - decay);
   }
@@ -1298,6 +1317,7 @@
     else if (!blocked && fresh) player.jumpBuffer = { direction: input.pressJump, ticks: DOUBLE_JUMP_BUFFER_TICKS };
     else if (player.jumpBuffer && --player.jumpBuffer.ticks === 0) player.jumpBuffer = null;
     if (jump !== null && player.skin === "skin-pink-ninja") player.ninjaTurn = S2.ninjaTurnTicks;
+    if (player.portalCooldown) player.portalCooldown--;
     const dash = !blocked ? player.skinDash : void 0;
     if (dash && jump === null) {
       const nx = player.x + dash.vx;
@@ -1418,22 +1438,14 @@
       world2.result = "finishing";
       world2.sounds.push("clear");
     }
-    if (p.skin === "skin-white-mage" && !obj.mageCounted) {
-      obj.mageCounted = true;
-      if (!p.mageCharge && (p.mageClouds = (p.mageClouds || 0) + 1) >= SKIN_SKILLS.mageCloudEvery) {
-        p.mageClouds = 0;
-        p.mageCharge = true;
-      }
-    }
     if (obj.type === OBJECT.vanish) {
-      if (p.skin === "skin-white-mage" && p.mageCharge && !obj.mageSaved) {
-        p.mageCharge = false;
-        obj.mageSaved = true;
-        pushSkinFx(p, "mage_save", p.x, surface);
-      } else if (direction === 1) {
+      if (direction === 1) {
         obj.vanish = VANISH_TICKS;
         world2.sounds.push("vanish");
-      } else if (obj.flipVanish === void 0) obj.flipVanish = FLIP.vanishTicks;
+      } else if (obj.flipVanish === void 0) {
+        obj.flipVanish = FLIP.vanishTicks;
+        world2.sounds.push("vanish");
+      }
     }
     if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
     if (world2.weather) world2.weather.land(obj);
@@ -10865,6 +10877,10 @@
   var PAGE_SIZE = 6;
   var ITEM_IDS = ["starter", "reroll"];
   var MUTED2 = "#55608a";
+  var CHAR_NAMES = ["\u5C0F\u767D\u56E2", "\u7C89\u7C89\u56E2", "\u61D2\u61D2\u56E2", "\u86CB\u86CB\u56E2", "\u963F\u95F7"];
+  function lockedSkinChar(item, unlocked) {
+    return item.kind === "skin" && item.character !== void 0 && unlocked && !unlocked[item.character] ? item.character : null;
+  }
   function visibleCosmetics(amenOpen2 = false) {
     return amenOpen2 ? COSMETICS : COSMETICS.filter((e) => e.kind !== "skin" || e.character !== 4);
   }
@@ -10975,8 +10991,10 @@
           text(ctx2, item.name, x, box.y + box.h - (box.h > 200 ? 94 : 76), box.h > 200 ? 27 : 25);
         }
         const price = cosmeticPrice(item), action = productAction(box);
+        const lockedCh = lockedSkinChar(item, inventory.unlockedCharacters);
         if (owned) button(ctx2, art2, action, equipped ? "\u88C5\u5907\u4E2D \xB7 \u5378\u4E0B" : "\u5DF2\u62E5\u6709 \xB7 \u88C5\u5907", equipped);
         else if (price === null) text(ctx2, `\u7D2F\u8BA1 ${item.crowns} \u9876\u738B\u51A0\u89E3\u9501`, x, action.y + action.h / 2, 22, MUTED2);
+        else if (lockedCh !== null) button(ctx2, art2, action, `\u5148\u89E3\u9501 ${CHAR_NAMES[lockedCh]}`, false, 22);
         else button(ctx2, art2, action, `${price} \u661F\u661F \xB7 \u8D2D\u4E70`, inventory.balance >= price);
       });
       if (view.page > 0) button(ctx2, art2, l.p, "\u2039", false, 34);
@@ -12025,6 +12043,11 @@
         } else {
           const entry = findCosmetic(action.id);
           if (!entry || cosmeticPrice(entry) === null) return;
+          const unlocked = selection.unlockAll ? void 0 : characters.unlockedCharacters;
+          if (lockedSkinChar(entry, unlocked) !== null) {
+            view.notice = "\u8BF7\u5148\u89E3\u9501\u8BE5\u89D2\u8272";
+            break;
+          }
           const purchase = buyCosmetic(purchaseWallet(), shopOwned, action.id);
           if (!purchase) view.notice = "\u661F\u661F\u4F59\u989D\u4E0D\u8DB3";
           else if (!saveShopPurchase(starWallet, purchase)) view.notice = "\u8D2D\u4E70\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5";
@@ -12431,7 +12454,8 @@
           items: shopItems,
           character: selectedCharacter(),
           dev: devBuild,
-          amenOpen: amenOpen()
+          amenOpen: amenOpen(),
+          unlockedCharacters: selection.unlockAll ? void 0 : characters.unlockedCharacters
         }, achViewport());
       } else if (ap && ap.isOpen()) {
         ap.drawPanel(context, art, starWallet.balance, achViewport());

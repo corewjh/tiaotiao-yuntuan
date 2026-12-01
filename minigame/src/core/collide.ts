@@ -66,17 +66,9 @@ function land(world: World, obj: StageObject) {
     world.result = "finishing";
     world.sounds.push("clear");
   }
-  if (p.skin === "skin-white-mage" && !obj.mageCounted) {
-    obj.mageCounted = true;
-    if (!p.mageCharge && (p.mageClouds = (p.mageClouds || 0) + 1) >= SKIN_SKILLS.mageCloudEvery) {
-      p.mageClouds = 0; p.mageCharge = true;
-    }
-  }
   if (obj.type === OBJECT.vanish) {
-    if (p.skin === "skin-white-mage" && p.mageCharge && !obj.mageSaved) {
-      p.mageCharge = false; obj.mageSaved = true; pushSkinFx(p, "mage_save", p.x, surface);
-    } else if (direction === 1) { obj.vanish = VANISH_TICKS; world.sounds.push("vanish"); }
-    else if (obj.flipVanish === undefined) obj.flipVanish = FLIP.vanishTicks;
+    if (direction === 1) { obj.vanish = VANISH_TICKS; world.sounds.push("vanish"); }
+    else if (obj.flipVanish === undefined) { obj.flipVanish = FLIP.vanishTicks; world.sounds.push("vanish"); }
   }
   if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
   if (world.weather) world.weather.land(obj);

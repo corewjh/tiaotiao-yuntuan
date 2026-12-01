@@ -42,8 +42,8 @@ export const SKIN_META: Readonly<Record<string, SkinMeta>> = {
   },
   "skin-white-mage": {
     shortName: "星尘四段跳",
-    skillDesc: "8云护脆云 · 无敌4段星爆",
-    passiveDesc: "平时：每踩8朵云延缓脆云碎裂",
+    skillDesc: "星门穿屏 · 无敌4段星爆",
+    passiveDesc: "平时：左右边缘开传送门穿屏并返1次空跳",
     invDesc: "无敌：4段跳 + 空跳星尘震飞小怪",
     accessory: "windmill",
     slug: "white_mage",
