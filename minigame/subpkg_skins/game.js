@@ -82,6 +82,7 @@ var PLAYER_BOX_PIXELS = {
   hurt: [[35, 37]],
   dead: [[31, 33]]
 };
+var GRAVITY = 1;
 var JUMP = { rise: -9, spring: -13, boost: -19, double: -5, triple: -7 };
 var RUN = 4;
 var AUTO_RISE_CAMERA_END = VIEW / 4;
@@ -964,47 +965,160 @@ function drawSkinFx(ctx, world, x, y, dir, camera, _alpha) {
 var SX2 = 768 / VIEW;
 var SY2 = 1024 / VIEW;
 var INK = "#25234a";
-var MAX_POINTS = 14;
-var MAX_JUMP_DIST = 28;
-var LIFE_STEP = 1 / MAX_POINTS;
+var RAINBOW_7 = ["#ff627d", "#ff9f43", "#ffe04d", "#56d98d", "#44d4f0", "#55a6ff", "#ae7eff"];
+var RAINBOW_PHANTOM_TINTS = ["#ffc2d0", "#ffe4a8", "#b9f3e4", "#c5dfff", "#dbc8ff"];
+var MAX_JUMP_DIST = 26;
+var MAX_ACTIVE_NODES = 22;
+var MAX_DETACHED_STRANDS = 2;
+var MAX_PHANTOMS = 6;
+var MAX_MOTES = 18;
+var BODY_CENTER_OFFSET = 5.2;
+var NODE_MAX_AGE = 9.5;
 var trackedWorld = null;
-var trackedTick = -1;
 var trackedTrailId = "";
-var points = [];
+var lastTime = -1;
+var lastSampleWx = 0;
+var lastSampleWy = 0;
+var lastPhantomDist = 0;
+var lastMoteDist = 0;
+var prevVy = 0;
+var spawnCounter = 0;
+var activeStrand = [];
+var detachedStrands = [];
+var phantoms = [];
+var motes = [];
+function clearAllVisuals() {
+  activeStrand = [];
+  detachedStrands = [];
+  phantoms = [];
+  motes = [];
+  lastPhantomDist = 0;
+  lastMoteDist = 0;
+}
+function pseudoRand(seed) {
+  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
 function roundRectPath(ctx, x, y, w, h, r) {
   ctx.beginPath();
   if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, w, h, r);
   else ctx.rect(x, y, w, h);
 }
-function smoothCurve(raw) {
-  if (raw.length <= 2) return [...raw];
-  const out = [raw[0]];
-  for (let i = 1; i < raw.length - 1; i++) {
-    const prev = raw[i - 1], cur = raw[i], next = raw[i + 1];
-    const m0x = (prev.x + cur.x) * 0.5, m0y = (prev.y + cur.y) * 0.5;
-    const m1x = (cur.x + next.x) * 0.5, m1y = (cur.y + next.y) * 0.5;
-    for (let s2 = 1; s2 <= 2; s2++) {
-      const t = s2 / 2;
-      const mt = 1 - t;
-      out.push({
-        x: mt * mt * m0x + 2 * mt * t * cur.x + t * t * m1x,
-        y: mt * mt * m0y + 2 * mt * t * cur.y + t * t * m1y
-      });
+function buildSmoothCurve(raw, subdiv = 3) {
+  const n = raw.length;
+  if (n < 2) return [];
+  const pts = [];
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = raw[Math.max(0, i - 1)];
+    const p1 = raw[i];
+    const p2 = raw[i + 1];
+    const p3 = raw[Math.min(n - 1, i + 2)];
+    for (let s2 = 0; s2 < subdiv; s2++) {
+      const t = s2 / subdiv;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const x = 0.5 * (2 * p1.x + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3);
+      const y = 0.5 * (2 * p1.y + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
+      const life = p1.life + (p2.life - p1.life) * t;
+      pts.push({ x, y, life });
     }
   }
-  out.push(raw[raw.length - 1]);
+  pts.push(raw[n - 1]);
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)];
+    const b = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    out.push({ x: pts[i].x, y: pts[i].y, life: pts[i].life, nx: -dy / len, ny: dx / len });
+  }
   return out;
 }
-function drawFourStar(ctx, x, y, r, rot, fill, stroke, lw) {
+function cloudSilhouettePath(ctx, r) {
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.24, r * 0.54, 0, Math.PI * 2);
+  ctx.arc(-r * 0.46, -r * 0.02, r * 0.44, 0, Math.PI * 2);
+  ctx.arc(r * 0.46, -r * 0.02, r * 0.44, 0, Math.PI * 2);
+  ctx.arc(-r * 0.28, r * 0.28, r * 0.4, 0, Math.PI * 2);
+  ctx.arc(r * 0.28, r * 0.28, r * 0.4, 0, Math.PI * 2);
+  ctx.arc(0, r * 0.14, r * 0.48, 0, Math.PI * 2);
+}
+function drawCloudPhantom(ctx, x, y, r, sx, sy, alpha, haloColor, bodyColor) {
+  if (alpha <= 0.015 || r <= 1) return;
   ctx.save();
+  ctx.translate(x, y);
+  if (typeof ctx.scale === "function") ctx.scale(sx, sy);
+  ctx.globalAlpha = alpha * 0.26;
+  ctx.fillStyle = haloColor;
+  cloudSilhouettePath(ctx, r * 1.18);
+  ctx.fill();
+  ctx.globalAlpha = alpha * 0.48;
+  ctx.fillStyle = bodyColor;
+  cloudSilhouettePath(ctx, r);
+  ctx.fill();
+  ctx.globalAlpha = alpha * 0.34;
+  ctx.fillStyle = "#ffffff";
+  ctx.save();
+  ctx.translate(-r * 0.1, -r * 0.12);
+  cloudSilhouettePath(ctx, r * 0.68);
+  ctx.fill();
+  ctx.restore();
+  ctx.restore();
+}
+function phantomPalette(trailId, tintIdx) {
+  if (trailId === "trail-rainbow") {
+    const i = tintIdx % RAINBOW_PHANTOM_TINTS.length;
+    return [RAINBOW_7[tintIdx * 2 % RAINBOW_7.length], RAINBOW_PHANTOM_TINTS[i]];
+  }
+  if (trailId === "trail-rain") {
+    return ["#6cc9ff", tintIdx % 2 === 0 ? "#d9f5ff" : "#b8e8ff"];
+  }
+  if (trailId === "crown-trail") {
+    return ["#ffbe42", tintIdx % 2 === 0 ? "#fff1b8" : "#ffe082"];
+  }
+  if (trailId === "crown-trail-comet") {
+    return tintIdx % 2 === 0 ? ["#8e66ff", "#e8d6ff"] : ["#ffc845", "#fff3bd"];
+  }
+  return ["#8b9dff", tintIdx % 2 === 0 ? "#e2e6ff" : "#fff4cc"];
+}
+function drawAiryMistBand(ctx, pts, baseWidth, color, baseAlpha, normalOffset = 0) {
+  if (pts.length < 2) return;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = color;
+  const n = pts.length - 1;
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[i], p1 = pts[i + 1];
+    const u = (i + 0.5) / n;
+    const t = 1 - u;
+    const life = Math.min(p0.life, p1.life);
+    const headSoft = Math.min(1, u / 0.14);
+    const tailFade = Math.pow(t, 1.38);
+    const alpha = baseAlpha * life * tailFade * (0.35 + 0.65 * headSoft);
+    if (alpha <= 0.01) continue;
+    const width = Math.max(2.2, baseWidth * (0.88 + 0.34 * u));
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(p0.x + p0.nx * normalOffset, p0.y + p0.ny * normalOffset);
+    ctx.lineTo(p1.x + p1.nx * normalOffset, p1.y + p1.ny * normalOffset);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawFourStar(ctx, x, y, r, rot, fill, stroke, lw, alpha) {
+  if (alpha <= 0.02 || r <= 0.8) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
   ctx.translate(x, y);
   ctx.rotate(rot);
   ctx.beginPath();
   for (let i = 0; i < 8; i++) {
     const a = i * Math.PI / 4;
     const rad = i % 2 === 0 ? r : r * 0.38;
-    const px = Math.cos(a) * rad;
-    const py = Math.sin(a) * rad;
+    const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }
@@ -1017,19 +1131,21 @@ function drawFourStar(ctx, x, y, r, rot, fill, stroke, lw) {
   ctx.stroke();
   ctx.fillStyle = "#ffffff";
   ctx.beginPath();
-  ctx.arc(0, 0, Math.max(1.2, r * 0.2), 0, Math.PI * 2);
+  ctx.arc(0, 0, Math.max(1, r * 0.22), 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
-function drawDiamond(ctx, x, y, r, rot, fill, stroke, lw) {
+function drawDiamond(ctx, x, y, r, rot, fill, stroke, lw, alpha) {
+  if (alpha <= 0.02 || r <= 0.8) return;
   ctx.save();
+  ctx.globalAlpha = alpha;
   ctx.translate(x, y);
   ctx.rotate(rot);
   ctx.beginPath();
   ctx.moveTo(0, -r);
-  ctx.lineTo(r * 0.65, 0);
+  ctx.lineTo(r * 0.62, 0);
   ctx.lineTo(0, r);
-  ctx.lineTo(-r * 0.65, 0);
+  ctx.lineTo(-r * 0.62, 0);
   ctx.closePath();
   ctx.fillStyle = fill;
   ctx.fill();
@@ -1039,51 +1155,8 @@ function drawDiamond(ctx, x, y, r, rot, fill, stroke, lw) {
   ctx.stroke();
   ctx.restore();
 }
-function drawTaperedRibbon(ctx, pts, width, color, baseAlpha, offsetX = 0, offsetY = 0) {
-  if (pts.length < 2) return;
-  ctx.save();
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.strokeStyle = color;
-  const n = pts.length - 1;
-  for (let i = 0; i < n; i++) {
-    const t = 1 - i / n;
-    const fade = Math.pow(t, 0.72);
-    const p0 = pts[i], p1 = pts[i + 1];
-    ctx.globalAlpha = baseAlpha * fade;
-    ctx.lineWidth = Math.max(1.6, width * (0.24 + 0.76 * t));
-    ctx.beginPath();
-    ctx.moveTo(p0.x + offsetX, p0.y + offsetY);
-    ctx.lineTo(p1.x + offsetX, p1.y + offsetY);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-function sampleAlong(pts, u) {
-  const maxIdx = pts.length - 1;
-  const pos = Math.max(0, Math.min(maxIdx, u * maxIdx));
-  const i = Math.min(maxIdx - 1, Math.floor(pos));
-  const f = pos - i;
-  const a = pts[i], b = pts[i + 1];
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const len = Math.hypot(dx, dy) || 1;
-  return { x: a.x + dx * f, y: a.y + dy * f, nx: -dy / len, ny: dx / len };
-}
-function drawMiniCloud(ctx, x, y, r, alpha) {
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = "#ffffff";
-  ctx.strokeStyle = "#4b6296";
-  ctx.lineWidth = Math.max(1.4, r * 0.22);
-  ctx.beginPath();
-  ctx.arc(x - r * 0.65, y + r * 0.14, r * 0.62, 0, Math.PI * 2);
-  ctx.arc(x, y - r * 0.14, r * 0.82, 0, Math.PI * 2);
-  ctx.arc(x + r * 0.68, y + r * 0.12, r * 0.6, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fill();
-  ctx.restore();
-}
 function drawSoftSpark(ctx, x, y, r, alpha) {
+  if (alpha <= 0.02 || r <= 0.6) return;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.fillStyle = "#ffffff";
@@ -1099,181 +1172,327 @@ function drawSoftSpark(ctx, x, y, r, alpha) {
   ctx.fill();
   ctx.restore();
 }
-function renderTrailCurve(ctx, trail, rawPts, phase, scale = 1) {
-  if (rawPts.length < 2) return;
-  const pts = smoothCurve(rawPts);
-  const lw = Math.max(1.6, 2 * scale);
-  ctx.save();
-  if (trail.id === "trail-rainbow") {
-    const cols = ["#ff5c7a", "#ff9b42", "#ffe047", "#52d68a", "#3ed4e8", "#4da6ff", "#a67bff"];
-    const spread = 2.85 * scale;
-    drawTaperedRibbon(ctx, pts, 26 * scale, "#3d4c7a", 0.22);
-    for (let b = 0; b < cols.length; b++) {
-      const off = (b - (cols.length - 1) / 2) * spread;
-      drawTaperedRibbon(ctx, pts, 4.1 * scale, cols[b], 0.92, off * 0.52, off * 0.85);
+function renderMistStrand(ctx, trailId, raw, scale = 1) {
+  if (raw.length < 2) return;
+  const pts = buildSmoothCurve(raw, 3);
+  if (pts.length < 2) return;
+  if (trailId === "trail-rainbow") {
+    drawAiryMistBand(ctx, pts, 52 * scale, "#ffffff", 0.22);
+    const spread = 4.6 * scale;
+    for (let b = 0; b < RAINBOW_7.length; b++) {
+      const off = (b - 3) * spread;
+      drawAiryMistBand(ctx, pts, 8.2 * scale, RAINBOW_7[b], 0.56, off);
     }
-    drawTaperedRibbon(ctx, pts, 2.2 * scale, "#ffffff", 0.42);
-    const cloudSpecs = [
-      [0.64, -7, 7.6],
-      [0.8, 6, 9.2],
-      [0.93, -3, 7]
-    ];
-    for (let i = 0; i < cloudSpecs.length; i++) {
-      const [u, lat, baseR] = cloudSpecs[i];
-      const s2 = sampleAlong(pts, u);
-      const drift = Math.sin(phase * 1.8 + i * 2.1) * 3.2 * scale;
-      drawMiniCloud(ctx, s2.x + s2.nx * (lat * scale + drift), s2.y + s2.ny * (lat * scale + drift), baseR * scale, 0.92 - i * 0.14);
-    }
-    for (let i = 0; i < 4; i++) {
-      const u = (phase * 0.45 + i * 0.25) % 1 * 0.68 + 0.08;
-      const s2 = sampleAlong(pts, u);
-      const lat = Math.sin(phase * 2.4 + i * 2.6) * 10 * scale;
-      const twinkle = 0.65 + 0.35 * Math.sin(phase * 6.5 + i * 1.7);
-      drawSoftSpark(ctx, s2.x + s2.nx * lat, s2.y + s2.ny * lat, (4.2 + (1 - u) * 3.2) * scale * twinkle, (1 - u) * 0.9);
-    }
-  } else if (trail.id === "trail-rain") {
-    drawTaperedRibbon(ctx, pts, 11 * scale, "#62c4ff", 0.34);
-    drawTaperedRibbon(ctx, pts, 4.2 * scale, "#dcf7ff", 0.62);
-    ctx.lineCap = "round";
-    for (let i = 0; i < 11; i++) {
-      const u = (phase * 0.72 + i / 11) % 1 * 0.92 + 0.04;
-      const s2 = sampleAlong(pts, u);
-      const lat = Math.sin(i * 2.9 + phase * 1.4) * (10 + u * 16) * scale;
-      const rx = s2.x + s2.nx * lat;
-      const ry = s2.y + s2.ny * lat;
-      const len = (11 + i % 3 * 5.5) * scale * (0.65 + 0.35 * (1 - u));
-      const dx = -0.34 * len, dy = 0.94 * len;
-      ctx.globalAlpha = Math.pow(1 - u, 0.6) * (i % 2 === 0 ? 0.9 : 0.74);
-      ctx.strokeStyle = i % 3 === 0 ? "#ffffff" : i % 3 === 1 ? "#c6f2ff" : "#5ac4ff";
-      ctx.lineWidth = (i % 3 === 0 ? 2.1 : 1.7) * scale;
-      ctx.beginPath();
-      ctx.moveTo(rx - dx * 0.45, ry - dy * 0.45);
-      ctx.lineTo(rx + dx * 0.55, ry + dy * 0.55);
-      ctx.stroke();
-    }
-    for (let i = 0; i < 3; i++) {
-      const cycle = (phase * 0.48 + i / 3) % 1;
-      const u = 0.24 + cycle * 0.66;
-      const s2 = sampleAlong(pts, u);
-      const lat = (i - 1) * 7 * scale;
-      const rx = (5.5 + cycle * 11.5) * scale;
-      const ry = rx * 0.46;
-      const alpha = (1 - cycle) * 0.78;
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = Math.max(1.4, (2.3 - cycle * 1) * scale);
-      ctx.beginPath();
-      ctx.ellipse(s2.x + s2.nx * lat, s2.y + s2.ny * lat, rx, ry, -0.18, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = alpha * 0.65;
-      ctx.strokeStyle = "#48b6ff";
-      ctx.lineWidth = Math.max(1.1, 1.4 * scale);
-      ctx.beginPath();
-      ctx.ellipse(s2.x + s2.nx * lat, s2.y + s2.ny * lat, rx + 2.2 * scale, ry + 1 * scale, -0.18, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  } else if (trail.id === "crown-trail") {
-    drawTaperedRibbon(ctx, pts, 21 * scale, "#8a5314", 0.32);
-    drawTaperedRibbon(ctx, pts, 15 * scale, "#ffbe3b", 0.78);
-    drawTaperedRibbon(ctx, pts, 6.2 * scale, "#fff6c2", 0.9);
-    for (let i = 0; i < 8; i++) {
-      const u = (phase * 0.5 + i / 8) % 1 * 0.9 + 0.04;
-      const s2 = sampleAlong(pts, u);
-      const sway = Math.sin(phase * 2.3 + i * 2.1) * (7 + u * 14) * scale;
-      const sx = s2.x + s2.nx * sway;
-      const sy = s2.y + s2.ny * sway;
-      const twinkle = 0.82 + 0.18 * Math.sin(phase * 6 + i * 1.7);
-      const r = (6.5 + (1 - u) * 7.2) * scale * twinkle;
-      ctx.globalAlpha = Math.pow(1 - u, 0.65) * 0.96;
-      if (i % 3 === 2) {
-        drawDiamond(ctx, sx, sy, r * 0.78, phase * 1.5 + i, "#ffe785", "#7a4712", lw);
-      } else {
-        drawFourStar(ctx, sx, sy, r, phase * 1.2 + i, i % 2 === 0 ? "#ffd447" : "#fff5b8", "#6e4010", lw);
-      }
-    }
-  } else if (trail.id === "crown-trail-comet") {
-    drawTaperedRibbon(ctx, pts, 26 * scale, "#3a2570", 0.36);
-    drawTaperedRibbon(ctx, pts, 20 * scale, "#8d63f5", 0.74);
-    drawTaperedRibbon(ctx, pts, 11.5 * scale, "#ffc842", 0.88);
-    drawTaperedRibbon(ctx, pts, 4.8 * scale, "#fffdf2", 0.94);
-    const head = pts[0];
-    ctx.globalAlpha = 0.95;
-    drawFourStar(ctx, head.x, head.y, 13.5 * scale, phase * 2.2, "#fff4a8", "#3a2570", lw);
-    for (let i = 0; i < 9; i++) {
-      const u = (phase * 0.6 + i / 9) % 1 * 0.88 + 0.08;
-      const s2 = sampleAlong(pts, u);
-      const sway = Math.sin(phase * 2.7 + i * 2.4) * (7 + u * 16) * scale;
-      const sx = s2.x + s2.nx * sway;
-      const sy = s2.y + s2.ny * sway;
-      const twinkle = 0.8 + 0.2 * Math.sin(phase * 7 + i * 2);
-      const r = (6 + (1 - u) * 7.5) * scale * twinkle;
-      ctx.globalAlpha = Math.pow(1 - u, 0.65) * 0.95;
-      const fill = i % 3 === 0 ? "#c3a1ff" : i % 3 === 1 ? "#ffd447" : "#fff7c7";
-      drawFourStar(ctx, sx, sy, r, -phase * 1.6 + i * 0.9, fill, "#332263", lw);
-    }
+    drawAiryMistBand(ctx, pts, 18 * scale, "#ffffff", 0.26);
+  } else if (trailId === "trail-rain") {
+    drawAiryMistBand(ctx, pts, 46 * scale, "#6cc8ff", 0.24);
+    drawAiryMistBand(ctx, pts, 28 * scale, "#d6f5ff", 0.42);
+    drawAiryMistBand(ctx, pts, 12 * scale, "#ffffff", 0.4);
+  } else if (trailId === "crown-trail") {
+    drawAiryMistBand(ctx, pts, 50 * scale, "#ffbe3b", 0.26);
+    drawAiryMistBand(ctx, pts, 30 * scale, "#ffe58a", 0.48);
+    drawAiryMistBand(ctx, pts, 13 * scale, "#fffbe0", 0.55);
+  } else if (trailId === "crown-trail-comet") {
+    drawAiryMistBand(ctx, pts, 58 * scale, "#875ef5", 0.3);
+    drawAiryMistBand(ctx, pts, 36 * scale, "#c6a6ff", 0.44);
+    drawAiryMistBand(ctx, pts, 20 * scale, "#ffd252", 0.58);
+    drawAiryMistBand(ctx, pts, 9 * scale, "#fffef0", 0.62);
   } else {
-    drawTaperedRibbon(ctx, pts, 18 * scale, "#3f4a8a", 0.3);
-    drawTaperedRibbon(ctx, pts, 13 * scale, "#8998ff", 0.68);
-    drawTaperedRibbon(ctx, pts, 5.2 * scale, "#fff2a8", 0.86);
-    const starCols = ["#ffd94a", "#fff29c", "#bfa8ff"];
-    for (let i = 0; i < 8; i++) {
-      const u = (phase * 0.54 + i / 8) % 1 * 0.9 + 0.05;
-      const s2 = sampleAlong(pts, u);
-      const sway = Math.sin(phase * 2.2 + i * 2.2) * (6 + u * 14) * scale;
-      const sx = s2.x + s2.nx * sway;
-      const sy = s2.y + s2.ny * sway;
-      const twinkle = 0.82 + 0.18 * Math.sin(phase * 6 + i * 1.7);
-      const r = (6 + (1 - u) * 6.8) * scale * twinkle;
-      ctx.globalAlpha = Math.pow(1 - u, 0.65) * 0.95;
-      if (i % 4 === 3) {
-        ctx.fillStyle = "#fff4a8";
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = Math.max(1.4, 1.6 * scale);
-        ctx.beginPath();
-        ctx.arc(sx, sy, r * 0.42, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        drawFourStar(ctx, sx, sy, r, phase * 1.1 + i * 0.7, starCols[i % starCols.length], INK, lw);
-      }
-    }
+    drawAiryMistBand(ctx, pts, 48 * scale, "#8294ff", 0.28);
+    drawAiryMistBand(ctx, pts, 28 * scale, "#cdd6ff", 0.42);
+    drawAiryMistBand(ctx, pts, 12 * scale, "#fff4bd", 0.52);
   }
-  ctx.restore();
+}
+function renderMote(ctx, trailId, m, sx, sy, scale, phase) {
+  const u = Math.max(0, Math.min(1, m.age / m.maxAge));
+  const fade = Math.min(1, u / 0.14) * Math.pow(1 - u, 1.15);
+  if (fade <= 0.02) return;
+  const lw = Math.max(1.2, 1.5 * scale);
+  const twinkle = 0.8 + 0.2 * Math.sin(phase * 6.5 + m.rot * 2.3);
+  if (m.kind === "spark") {
+    drawSoftSpark(ctx, sx, sy, m.size * scale * twinkle * (1 - u * 0.25), fade * 0.88);
+  } else if (m.kind === "rain") {
+    const len = m.size * scale * (0.75 + 0.25 * (1 - u));
+    const dx = -0.32 * len, dy = 0.95 * len;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.globalAlpha = fade * (m.colorIdx % 2 === 0 ? 0.88 : 0.72);
+    ctx.strokeStyle = m.colorIdx % 3 === 0 ? "#ffffff" : m.colorIdx % 3 === 1 ? "#c6f2ff" : "#5cc6ff";
+    ctx.lineWidth = (m.colorIdx % 3 === 0 ? 2 : 1.6) * scale;
+    ctx.beginPath();
+    ctx.moveTo(sx - dx * 0.45, sy - dy * 0.45);
+    ctx.lineTo(sx + dx * 0.55, sy + dy * 0.55);
+    ctx.stroke();
+    ctx.restore();
+  } else if (m.kind === "ripple") {
+    const rx = (5 + u * 14) * scale;
+    const ry = rx * 0.44;
+    ctx.save();
+    ctx.globalAlpha = fade * 0.76;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = Math.max(1.2, (2.2 - u * 1) * scale);
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, rx, ry, -0.15, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = fade * 0.48;
+    ctx.strokeStyle = "#56beff";
+    ctx.lineWidth = Math.max(1, 1.3 * scale);
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, rx + 2.2 * scale, ry + 1 * scale, -0.15, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  } else if (m.kind === "diamond") {
+    drawDiamond(ctx, sx, sy, m.size * scale * twinkle, m.rot, "#ffe888", "#7a4a14", lw, fade * 0.92);
+  } else {
+    let fill = "#ffd94a";
+    let stroke = INK;
+    if (trailId === "crown-trail") {
+      fill = m.colorIdx % 2 === 0 ? "#ffd447" : "#fff5b8";
+      stroke = "#724312";
+    } else if (trailId === "crown-trail-comet") {
+      fill = m.colorIdx % 3 === 0 ? "#c6a4ff" : m.colorIdx % 3 === 1 ? "#ffd447" : "#fff7c7";
+      stroke = "#352468";
+    } else {
+      fill = m.colorIdx % 3 === 0 ? "#ffd94a" : m.colorIdx % 3 === 1 ? "#fff29c" : "#c5b0ff";
+      stroke = "#363c78";
+    }
+    drawFourStar(ctx, sx, sy, m.size * scale * twinkle, m.rot, fill, stroke, lw, fade * 0.92);
+  }
+}
+function spawnThemeMote(trailId, wx, wy, pvx, pvy, dir) {
+  spawnCounter++;
+  const r1 = pseudoRand(spawnCounter * 3.1) - 0.5;
+  const r2 = pseudoRand(spawnCounter * 7.7);
+  if (trailId === "trail-rainbow") {
+    motes.push({
+      kind: "spark",
+      wx: wx + r1 * 6.5,
+      wy: wy + (r2 - 0.5) * 4,
+      vx: pvx * 0.1 + r1 * 0.35,
+      vy: pvy * 0.08 - 0.25 * dir,
+      age: 0,
+      maxAge: 7.5 + r2 * 3,
+      size: 4.5 + r2 * 3.2,
+      rot: r2 * Math.PI,
+      vrot: 0.15,
+      colorIdx: spawnCounter
+    });
+  } else if (trailId === "trail-rain") {
+    const isRipple = spawnCounter % 4 === 0;
+    motes.push({
+      kind: isRipple ? "ripple" : "rain",
+      wx: wx + r1 * 8,
+      wy: wy + (r2 - 0.3) * 4.5,
+      vx: isRipple ? pvx * 0.06 : pvx * 0.08 - 0.45,
+      vy: isRipple ? 0.04 * dir : 1.1 * dir,
+      age: 0,
+      maxAge: isRipple ? 8.5 : 6.5 + r2 * 2.5,
+      size: isRipple ? 1 : 10.5 + r2 * 5.5,
+      rot: 0,
+      vrot: 0,
+      colorIdx: spawnCounter
+    });
+  } else if (trailId === "crown-trail") {
+    motes.push({
+      kind: spawnCounter % 3 === 0 ? "diamond" : "star",
+      wx: wx + r1 * 7.5,
+      wy: wy + (r2 - 0.5) * 4.2,
+      vx: pvx * 0.12 + r1 * 0.45,
+      vy: pvy * 0.1 - 0.18 * dir,
+      age: 0,
+      maxAge: 8.5 + r2 * 3,
+      size: 6.2 + r2 * 4.2,
+      rot: r2 * Math.PI,
+      vrot: (r1 >= 0 ? 1 : -1) * 0.22,
+      colorIdx: spawnCounter
+    });
+  } else {
+    motes.push({
+      kind: "star",
+      wx: wx + r1 * 7.8,
+      wy: wy + (r2 - 0.5) * 4.4,
+      vx: pvx * 0.14 + r1 * 0.5,
+      vy: pvy * 0.1 - 0.16 * dir,
+      age: 0,
+      maxAge: 8.5 + r2 * 3.5,
+      size: (trailId === "crown-trail-comet" ? 6.8 : 5.8) + r2 * 4.2,
+      rot: r2 * Math.PI,
+      vrot: (r1 >= 0 ? 1 : -1) * 0.26,
+      colorIdx: spawnCounter
+    });
+  }
+  if (motes.length > MAX_MOTES) motes.shift();
+}
+function advanceStrand(strand, dt, dir, decayMul) {
+  const drag = Math.exp(-0.28 * dt);
+  for (const n of strand) {
+    n.age += dt * decayMul;
+    n.vx *= drag;
+    n.vy = n.vy * drag - 0.032 * dir * dt;
+    n.wx += n.vx * dt;
+    n.wy += n.vy * dt;
+  }
+  return strand.filter((n) => n.age < n.maxAge);
 }
 function drawArchedTrail(ctx, trail, world, camera, alpha, hidePlayer) {
-  if (trackedWorld !== world || trackedTrailId !== trail.id || world.tick < trackedTick) {
+  const tNow = world.tick + alpha;
+  if (trackedWorld !== world || trackedTrailId !== trail.id || tNow < lastTime - 1e-3) {
     trackedWorld = world;
     trackedTrailId = trail.id;
-    trackedTick = world.tick;
-    points = [];
+    lastTime = tNow;
+    clearAllVisuals();
   }
   const p = world.player;
   const dir = p.flip ? p.flip.direction : 1;
   const active = !hidePlayer && p.state !== "standing" && p.state !== "dead" && p.state !== "hurt";
   const curWx = p.px + (p.x - p.px) * alpha;
-  const curWy = p.py + (p.y - p.py) * alpha - 2.8 * dir;
-  if (world.tick !== trackedTick) {
-    trackedTick = world.tick;
-    const decay = p.landed || !active ? LIFE_STEP * 2.2 : LIFE_STEP;
-    for (const pt of points) pt.life -= decay;
-    points = points.filter((pt) => pt.life > 0.05);
-    if (active) {
-      const prev = points[0];
-      if (prev && Math.hypot(curWx - prev.wx, curWy - prev.wy) > MAX_JUMP_DIST) {
-        points = [];
+  const airborne = active && !p.landed && p.state !== "autoRise";
+  const gEff = dir * (p.flip ? p.flip.gravityScale : 1) * GRAVITY;
+  const subArc = airborne ? 0.5 * gEff * alpha * (1 - alpha) : 0;
+  const curWy = p.py + (p.y - p.py) * alpha - subArc - BODY_CENTER_OFFSET * dir;
+  const dt = Math.max(0, Math.min(1.5, tNow - lastTime));
+  lastTime = tNow;
+  if (active && activeStrand.length > 0 && Math.hypot(curWx - lastSampleWx, curWy - lastSampleWy) > MAX_JUMP_DIST) {
+    clearAllVisuals();
+  }
+  if (dt > 0) {
+    activeStrand = advanceStrand(activeStrand, dt, dir, active ? 1 : 1.9);
+    detachedStrands = detachedStrands.map((s2) => advanceStrand(s2, dt, dir, 1.75)).filter((s2) => s2.length >= 2);
+    const phantomDrag = Math.exp(-0.24 * dt);
+    for (const ph of phantoms) {
+      ph.age += dt;
+      ph.vx *= phantomDrag;
+      ph.vy = ph.vy * phantomDrag - 0.045 * dir * dt;
+      ph.wx += ph.vx * dt;
+      ph.wy += ph.vy * dt;
+    }
+    phantoms = phantoms.filter((ph) => ph.age < ph.maxAge);
+    const moteDrag = Math.exp(-0.2 * dt);
+    for (const m of motes) {
+      m.age += dt;
+      m.rot += m.vrot * dt;
+      if (m.kind === "rain") {
+        m.vy += 0.24 * dir * dt;
+      } else {
+        m.vx *= moteDrag;
+        m.vy = m.vy * moteDrag - 0.03 * dir * dt;
       }
-      if (!prev || Math.hypot(curWx - prev.wx, curWy - prev.wy) >= 0.35) {
-        points.unshift({ wx: curWx, wy: curWy, life: 1 });
-        if (points.length > MAX_POINTS) points.pop();
+      m.wx += m.vx * dt;
+      m.wy += m.vy * dt;
+    }
+    motes = motes.filter((m) => m.age < m.maxAge);
+  }
+  const bounced = p.landed || prevVy * dir > 0.6 && p.vy * dir < -1.5;
+  prevVy = p.vy;
+  if (bounced && activeStrand.length >= 2) {
+    detachedStrands.push(activeStrand);
+    if (detachedStrands.length > MAX_DETACHED_STRANDS) detachedStrands.shift();
+    activeStrand = [];
+  }
+  if (active) {
+    const pvx = p.x - p.px;
+    const pvy = p.y - p.py;
+    const stepDist = activeStrand.length > 0 ? Math.hypot(curWx - lastSampleWx, curWy - lastSampleWy) : 0;
+    if (activeStrand.length === 0 || stepDist >= 1.15 || dt > 0 && activeStrand[0].age >= 0.45) {
+      activeStrand.unshift({
+        wx: curWx,
+        wy: curWy,
+        vx: pvx * 0.06,
+        vy: pvy * 0.05,
+        age: 0,
+        maxAge: NODE_MAX_AGE
+      });
+      if (activeStrand.length > MAX_ACTIVE_NODES) activeStrand.pop();
+      lastSampleWx = curWx;
+      lastSampleWy = curWy;
+    }
+    if (stepDist > 0 && stepDist < MAX_JUMP_DIST) {
+      lastPhantomDist += stepDist;
+      lastMoteDist += stepDist;
+      if (lastPhantomDist >= 4.4) {
+        lastPhantomDist = 0;
+        spawnCounter++;
+        const speed = Math.hypot(pvx, pvy);
+        const fastVert = Math.abs(pvy) > Math.abs(pvx) * 1.4 && speed > 4;
+        const lat = (pseudoRand(spawnCounter * 5.3) - 0.5) * 2.2;
+        phantoms.push({
+          wx: curWx - pvx * 0.22 + lat,
+          wy: curWy - pvy * 0.22,
+          vx: pvx * 0.16 + lat * 0.14,
+          vy: pvy * 0.14 - 0.16 * dir,
+          age: 0,
+          maxAge: 9.2,
+          radius: 31 + pseudoRand(spawnCounter * 9.1) * 5,
+          stretchX: fastVert ? 0.9 : 1.06,
+          stretchY: fastVert ? 1.12 : 0.94,
+          tintIdx: spawnCounter
+        });
+        if (phantoms.length > MAX_PHANTOMS) phantoms.shift();
+      }
+      const moteGap = trail.id === "trail-rain" ? 2.4 : 3.2;
+      if (lastMoteDist >= moteGap) {
+        lastMoteDist = 0;
+        spawnThemeMote(trail.id, curWx, curWy, pvx, pvy, dir);
       }
     }
   }
-  if (points.length < 2) return;
-  const screenPts = points.map((pt, i) => ({
-    x: (i === 0 && active ? curWx : pt.wx) * SX2,
-    y: ((i === 0 && active ? curWy : pt.wy) - camera) * SY2
-  }));
-  renderTrailCurve(ctx, trail, screenPts, (world.tick + alpha) * 0.16, 1);
+  const phase = tNow * 0.16;
+  for (const strand of detachedStrands) {
+    const raw = strand.map((n) => ({ x: n.wx * SX2, y: (n.wy - camera) * SY2, life: Math.max(0, 1 - n.age / n.maxAge) }));
+    renderMistStrand(ctx, trail.id, raw, 1);
+  }
+  if (activeStrand.length >= 2) {
+    const raw = activeStrand.map((n, i) => ({
+      x: (i === 0 && active ? curWx : n.wx) * SX2,
+      y: ((i === 0 && active ? curWy : n.wy) - camera) * SY2,
+      life: Math.max(0, 1 - n.age / n.maxAge)
+    }));
+    renderMistStrand(ctx, trail.id, raw, 1);
+  }
+  for (const ph of phantoms) {
+    const u = Math.max(0, Math.min(1, ph.age / ph.maxAge));
+    const bloom = Math.min(1, u / 0.14);
+    const alphaPh = bloom * Math.pow(1 - u, 1.55);
+    const swell = 0.86 + 0.44 * u;
+    const [halo, body] = phantomPalette(trail.id, ph.tintIdx);
+    drawCloudPhantom(ctx, ph.wx * SX2, (ph.wy - camera) * SY2, ph.radius * swell, ph.stretchX, ph.stretchY, alphaPh, halo, body);
+  }
+  for (const m of motes) {
+    renderMote(ctx, trail.id, m, m.wx * SX2, (m.wy - camera) * SY2, 1, phase);
+  }
+}
+function drawPreviewCloudHead(ctx, x, y, r) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = "#fffdf8";
+  ctx.strokeStyle = "#171c44";
+  ctx.lineWidth = Math.max(1.8, r * 0.13);
+  ctx.lineJoin = "round";
+  cloudSilhouettePath(ctx, r);
+  ctx.stroke();
+  ctx.fill();
+  ctx.fillStyle = "#171c44";
+  ctx.beginPath();
+  ctx.arc(-r * 0.24, -r * 0.02, r * 0.12, 0, Math.PI * 2);
+  ctx.arc(r * 0.24, -r * 0.02, r * 0.12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(-r * 0.27, -r * 0.06, r * 0.045, 0, Math.PI * 2);
+  ctx.arc(r * 0.21, -r * 0.06, r * 0.045, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#ff9eb0";
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.4, r * 0.14, r * 0.12, r * 0.07, 0, 0, Math.PI * 2);
+  ctx.ellipse(r * 0.4, r * 0.14, r * 0.12, r * 0.07, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#171c44";
+  ctx.lineWidth = Math.max(1.2, r * 0.08);
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(0, r * 0.07, r * 0.13, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+  ctx.restore();
 }
 function drawScenicBackdrop(ctx, trailId, x, y, w, h, phase) {
   const night = trailId === "trail-stars" || trailId === "crown-trail" || trailId === "crown-trail-comet";
@@ -1329,22 +1548,57 @@ function drawShopTrail(ctx, trail, cx, cy, width, height) {
   const winH = Math.max(82, Math.min(138, height + 26));
   const wx = cx - winW / 2;
   const wy = cy - winH / 2;
+  const sc = Math.max(0.62, winW / 320);
   drawScenicBackdrop(ctx, trail.id, wx, wy, winW, winH, phase);
   ctx.save();
   roundRectPath(ctx, wx, wy, winW, winH, 18);
   ctx.clip();
-  const pts = [];
-  const count = 10;
+  const raw = [];
+  const bob = Math.sin(phase * 2.1) * 3.5;
+  const count = 11;
   for (let i = 0; i < count; i++) {
-    const t = i / (count - 1);
-    const x = cx + (0.38 - t * 0.76) * winW;
-    const arch = Math.sin(t * Math.PI) * winH * 0.26;
-    const slope = (t - 0.45) * winH * 0.5;
-    const wave = Math.sin(phase * 1.5 - t * 3) * 3;
-    const y = cy + slope - arch + wave;
-    pts.push({ x, y });
+    const u = i / (count - 1);
+    const x = cx + (0.31 - u * 0.68) * winW;
+    const para = u * u * winH * 0.64 - u * winH * 0.22;
+    const y = cy - winH * 0.14 + para + bob * (1 - u * 0.5);
+    raw.push({ x, y, life: 1 - u * 0.15 });
   }
-  renderTrailCurve(ctx, trail, pts, phase, Math.max(0.76, winW / 250));
+  renderMistStrand(ctx, trail.id, raw, sc);
+  const smooth = buildSmoothCurve(raw, 2);
+  const phantomStops = [0.22, 0.44, 0.66, 0.86];
+  for (let i = phantomStops.length - 1; i >= 0; i--) {
+    const u = phantomStops[i];
+    const idx = Math.min(smooth.length - 1, Math.round(u * (smooth.length - 1)));
+    const pt = smooth[idx];
+    const drift = Math.sin(phase * 2 - i * 1.4) * 2.5 * sc;
+    const [halo, body] = phantomPalette(trail.id, i + 1);
+    const alphaPh = Math.pow(1 - u, 1.15) * 0.92;
+    const rad = (17.5 + u * 8.5) * sc;
+    drawCloudPhantom(ctx, pt.x + pt.nx * drift, pt.y + pt.ny * drift - u * 4 * sc, rad, 1.04, 0.96, alphaPh, halo, body);
+  }
+  const moteCount = trail.id === "trail-rain" ? 8 : 6;
+  for (let i = 0; i < moteCount; i++) {
+    const cycle = (phase * 0.45 + i / moteCount) % 1;
+    const u = 0.14 + cycle * 0.78;
+    const idx = Math.min(smooth.length - 1, Math.round(u * (smooth.length - 1)));
+    const pt = smooth[idx];
+    const lat = Math.sin(phase * 2.1 + i * 2.5) * (9 + u * 10) * sc;
+    const kind = trail.id === "trail-rainbow" ? "spark" : trail.id === "trail-rain" ? i % 3 === 0 ? "ripple" : "rain" : trail.id === "crown-trail" && i % 3 === 2 ? "diamond" : "star";
+    renderMote(ctx, trail.id, {
+      kind,
+      wx: 0,
+      wy: 0,
+      vx: 0,
+      vy: 0,
+      age: cycle * 10,
+      maxAge: 10,
+      size: kind === "rain" ? 11 : kind === "spark" ? 5.5 : 7.5,
+      rot: phase * 1.3 + i,
+      vrot: 0,
+      colorIdx: i
+    }, pt.x + pt.nx * lat, pt.y + pt.ny * lat, sc, phase);
+  }
+  drawPreviewCloudHead(ctx, raw[0].x, raw[0].y, 18.5 * sc);
   ctx.restore();
   ctx.save();
   roundRectPath(ctx, wx, wy, winW, winH, 18);
