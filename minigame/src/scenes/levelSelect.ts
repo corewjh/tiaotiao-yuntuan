@@ -38,25 +38,32 @@ const WORLDS = LEVELS.filter(level => level.stage === 1).map(first => ({
 interface Box { x: number; y: number; w: number; h: number }
 const CENTER = DESIGN_WIDTH / 2;
 const ENDLESS_BUTTON = { x: 62, y: 16, w: 158, h: 60 };
-export const SKIN_BAR = { x: 62, y: 198, w: 644, h: 48 } as const;
-const THUMBNAIL = { x: 144, y: 252, w: 480, h: 146 };
-const PREVIOUS = { x: 44, y: 281, w: 88, h: 88 };
-const NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
-const SIDE = { x: 62, y: 798, w: 152, h: 82 };
-const BACK = { x: 226, y: 798, w: 152, h: 82 };
-export const ACHIEVEMENTS_BUTTON = { x: 390, y: 798, w: 152, h: 82 } as const;
-const SHOP = { x: 554, y: 798, w: 152, h: 82 };
-const UNLOCK = { x: 252, y: 894, w: 264, h: 54 };
 const CLOSE = { x: 252, y: 725, w: 264, h: 82 };
 const INK = "#171c44";
 const MUTED = "#495678";
 
-function levelBox(index: number): Box {
-  return { x: 62, y: 418 + index * 120, w: 644, h: 106 };
+export function selectLayout(viewBottom = DESIGN_HEIGHT) {
+  const t = Math.max(0, Math.min(1, (viewBottom - 1160) / 280)), r = (n: number) => Math.round(n * t);
+  const charY = 87 + r(11), skinBar = { x: 62, y: charY + 113 + r(17), w: 644, h: 78 + r(6) };
+  const thumb = { x: 144, y: skinBar.y + skinBar.h + 8 + r(20), w: 480, h: 146 + r(48) };
+  const py = thumb.y + Math.round((thumb.h - 88) / 2), prev = { x: 44, y: py, w: 88, h: 88 }, next = { x: 636, y: py, w: 88, h: 88 };
+  const cardY = thumb.y + thumb.h + 10 + r(20), cardH = 104 + r(6), cardStep = cardH + 10 + r(14);
+  const btnY = cardY + cardStep * 2 + cardH + 20 + r(32), btnH = 82 + r(4);
+  const b = (x: number): Box => ({ x, y: btnY, w: 152, h: btnH });
+  return { charY, skinBar, thumb, prev, next, cardY, cardH, cardStep, side: b(62), back: b(226), ach: b(390), shop: b(554),
+    unlock: { x: 252, y: btnY + btnH + 14 + r(16), w: 264, h: 54 + r(4) } };
 }
 
-function characterBox(id: CharacterId, five: boolean): Box {
-  return { x: 62 + id * (five ? 131 : 164), y: 87, w: five ? 120 : 152, h: 106 };
+const COMPACT = selectLayout();
+export const SKIN_BAR = COMPACT.skinBar;
+export const ACHIEVEMENTS_BUTTON = COMPACT.ach;
+
+function levelBox(layout: ReturnType<typeof selectLayout>, index: number): Box {
+  return { x: 62, y: layout.cardY + index * layout.cardStep, w: 644, h: layout.cardH };
+}
+
+function characterBox(id: CharacterId, five: boolean, y: number): Box {
+  return { x: 62 + id * (five ? 131 : 164), y, w: five ? 120 : 152, h: 106 };
 }
 
 function inside(box: Box, x: number, y: number) {
@@ -68,21 +75,22 @@ function stageLabel(level: Level) {
 }
 
 export function selectActionAt(selection: Selection, devBuild: boolean, x: number, y: number,
-                               endlessUnlocked = false, amenOpen = false): SelectAction | undefined {
+                               endlessUnlocked = false, amenOpen = false, viewBottom = DESIGN_HEIGHT): SelectAction | undefined {
   if (selection.showFinalRequirements) return inside(CLOSE, x, y) ? "closeRequirements" : undefined;
+  const L = selectLayout(viewBottom);
   if (endlessUnlocked && inside(ENDLESS_BUTTON, x, y)) return "endless";
   const five = selection.unlockAll || amenOpen;
-  const character = CHARACTER_IDS.find(id => (five || id < 4) && inside(characterBox(id, five), x, y));
+  const character = CHARACTER_IDS.find(id => (five || id < 4) && inside(characterBox(id, five, L.charY), x, y));
   if (character !== undefined) return { character };
-  if (!selection.lockedLevelHint && inside(SKIN_BAR, x, y)) return { skin: x < CENTER ? -1 : 1 };
-  if (selection.page > 0 && inside(PREVIOUS, x, y)) return "previous";
-  if (selection.page < WORLDS.length - 1 && inside(NEXT, x, y)) return "next";
-  if (inside(BACK, x, y)) return "title";
-  if (inside(ACHIEVEMENTS_BUTTON, x, y)) return "achievements";
-  if (inside(SHOP, x, y)) return "shop";
-  if (inside(SIDE, x, y)) return "side";
-  if (devBuild && inside(UNLOCK, x, y)) return "unlockAll";
-  return WORLDS[selection.page].levels.find((_, index) => inside(levelBox(index), x, y))?.id;
+  if (!selection.lockedLevelHint && inside(L.skinBar, x, y)) return { skin: x < CENTER ? -1 : 1 };
+  if (selection.page > 0 && inside(L.prev, x, y)) return "previous";
+  if (selection.page < WORLDS.length - 1 && inside(L.next, x, y)) return "next";
+  if (inside(L.back, x, y)) return "title";
+  if (inside(L.ach, x, y)) return "achievements";
+  if (inside(L.shop, x, y)) return "shop";
+  if (inside(L.side, x, y)) return "side";
+  if (devBuild && inside(L.unlock, x, y)) return "unlockAll";
+  return WORLDS[selection.page].levels.find((_, index) => inside(levelBox(L, index), x, y))?.id;
 }
 
 function drawButton(ctx: CanvasRenderingContext2D, art: Artwork, box: Box, label: string, primary = false) {
@@ -95,8 +103,8 @@ export function isWorldUnlocked(page: number, progress: CampaignProgress, unlock
   return !!world && (unlockAll || world.levels.some(level => progress[level.id].unlocked));
 }
 
-function drawThumbnail(ctx: CanvasRenderingContext2D, art: Artwork, world: typeof WORLDS[number], page: number, unlocked: boolean) {
-  const { x, y, w, h } = THUMBNAIL;
+function drawThumbnail(ctx: CanvasRenderingContext2D, art: Artwork, world: typeof WORLDS[number], page: number, unlocked: boolean, box: Box) {
+  const { x, y, w, h } = box;
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, w, h);
@@ -118,25 +126,26 @@ function drawThumbnail(ctx: CanvasRenderingContext2D, art: Artwork, world: typeo
   ctx.strokeRect(x, y, w, h);
 }
 
-function drawLevelCard(ctx: CanvasRenderingContext2D, art: Artwork, level: Level, index: number,
+function drawLevelCard(ctx: CanvasRenderingContext2D, art: Artwork, level: Level, box: Box,
                        progress: CampaignProgress, unlockAll: boolean) {
   const entry = progress[level.id];
   const open = entry.unlocked || unlockAll;
-  const { x, y, w, h } = levelBox(index);
+  const { x, y, w, h } = box;
+  const cy = y + h / 2;
   art.panel(ctx, x, y, w, h, open ? "ui_btn_primary" : "ui_btn_secondary");
-  if (!open) art.sprite(ctx, "ui_lock", 116, y + h / 2, 42);
+  if (!open) art.sprite(ctx, "ui_lock", 116, cy, 42);
   const portrait = `ui_boss_icon_${BOSS_ORDER[level.world - 1]}`;
   if (level.kind === "boss" && art.hasSprite(portrait)) {
-    art.sprite(ctx, portrait, 175, y + h / 2, 64);
-    text(ctx, stageLabel(level), 248, y + h / 2, 42);
+    art.sprite(ctx, portrait, 175, cy, 64);
+    text(ctx, stageLabel(level), 248, cy, 42);
   } else {
-    text(ctx, stageLabel(level), 214, y + (level.kind === "boss" ? 40 : h / 2), 42);
-    if (level.kind === "boss") text(ctx, "Boss", 214, y + 77, 26);
+    text(ctx, stageLabel(level), 214, level.kind === "boss" ? cy - 13 : cy, 42);
+    if (level.kind === "boss") text(ctx, "Boss", 214, cy + 24, 26);
   }
-  text(ctx, entry.cleared ? "已过关" : "未过关", 394, y + 33, 30, entry.cleared ? INK : MUTED);
-  drawCrowns(ctx, art, entry.bestCrowns, 394, y + 73, 36);
-  text(ctx, "最高分", 580, y + 33, 26, MUTED);
-  text(ctx, entry.cleared ? String(entry.bestScore) : "—" /* M2.8f G23: same plain digits as HUD and results */, 580, y + 72, 30);
+  text(ctx, entry.cleared ? "已过关" : "未过关", 394, cy - 20, 30, entry.cleared ? INK : MUTED);
+  drawCrowns(ctx, art, entry.bestCrowns, 394, cy + 20, 36);
+  text(ctx, "最高分", 580, cy - 20, 26, MUTED);
+  text(ctx, entry.cleared ? String(entry.bestScore) : "—" /* M2.8f G23: same plain digits as HUD and results */, 580, cy + 19, 30);
 }
 
 function drawRequirements(ctx: CanvasRenderingContext2D, art: Artwork, progress: CampaignProgress) {
@@ -154,28 +163,30 @@ function drawRequirements(ctx: CanvasRenderingContext2D, art: Artwork, progress:
 }
 
 function drawCharacters(ctx: CanvasRenderingContext2D, art: Artwork, selection: Selection,
-                        characters: Readonly<CharacterProgress>, portrait = 1,
+                        characters: Readonly<CharacterProgress>, layout: ReturnType<typeof selectLayout>, portrait = 1,
                         skin?: { equip: ShopEquip; owned: readonly string[] }) {
   const active = selection.devCharacter !== null ? selection.devCharacter : characters.character;
   const five = selection.unlockAll || !!characters.unlockedCharacters[4];
   for (const id of CHARACTER_IDS) {
     if (!five && id === 4) continue;
     const open = selection.unlockAll || characters.unlockedCharacters[id];
-    const box = characterBox(id, five), x = box.x + box.w / 2;
+    const box = characterBox(id, five, layout.charY), x = box.x + box.w / 2;
     art.panel(ctx, box.x, box.y, box.w, box.h, id === active ? "ui_btn_primary" : "ui_btn_secondary");
     art.sprite(ctx, open ? `ui_char_${id}` : "ui_char_locked", x, box.y + 41, (five ? 56 : 64) * portrait);
     if (id === 4) text(ctx, "阿闷", x, box.y + 84, 24);
     else art.sprite(ctx, open ? `txt_char_name_${id}` : `txt_char_unlock_${id}`, x, box.y + 84, five ? (open ? 100 : 106) : undefined);
   }
   if (selection.lockedLevelHint) {
-    const previous = LEVELS.find(level => level.id === selection.lockedLevelHint! - 1);
+    const target = LEVELS.find(level => level.id === selection.lockedLevelHint);
+    const prevId = target && target.stage === 1 && target.world > 1 ? target.id - 2 : selection.lockedLevelHint - 1;
+    const previous = LEVELS.find(level => level.id === prevId);
     if (previous) {
-      art.panel(ctx, CENTER - 170, 199, 340, 47, "ui_btn_secondary");
-      text(ctx, `通过 ${stageLabel(previous)} 解锁`, CENTER, 222, 26);
+      art.panel(ctx, CENTER - 190, layout.skinBar.y, 380, layout.skinBar.h, "ui_btn_secondary");
+      text(ctx, `通过 ${stageLabel(previous)} 解锁`, CENTER, layout.skinBar.y + layout.skinBar.h / 2, 27);
     }
   } else if (skin) {
     const sp = getSkinPack();
-    if (sp) sp.drawSkinBar(ctx, art, active, skin.equip, skin.owned, SKIN_BAR);
+    if (sp) sp.drawSkinBar(ctx, art, active, skin.equip, skin.owned, layout.skinBar);
   }
 }
 
@@ -183,12 +194,14 @@ export interface SelectMotion {
   entrance?: SelectEntrance; slide?: { dx: number; alpha: number }; endlessOpen?: boolean;
   skin?: { equip: ShopEquip; owned: readonly string[] };
   achBadge?: boolean;
+  viewBottom?: number;
 }
 export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, selection: Selection,
                                 progress: CampaignProgress, characters: CharacterProgress, devBuild: boolean,
                                 motion: SelectMotion = {}) {
   const { page, unlockAll, showFinalRequirements } = selection;
   const world = WORLDS[page];
+  const L = selectLayout(motion.viewBottom);
   // [本作] M2.8f F18: drawing-only offsets; every hit box above stays where it is.
   const entrance = motion.entrance && !motion.entrance.done ? motion.entrance : undefined;
   const slide = motion.slide && motion.slide.dx !== 0 ? motion.slide : undefined;
@@ -198,21 +211,21 @@ export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, sel
   };
   shift(0, entrance ? entrance.titleY : 0, 1, () => art.sprite(ctx, "txt_choose", CENTER, 46));
   if (motion.endlessOpen !== undefined ? motion.endlessOpen : canPlayEndless(progress)) drawButton(ctx, art, ENDLESS_BUTTON, "无尽", true);
-  drawCharacters(ctx, art, selection, characters, entrance ? entrance.portrait : 1, motion.skin);
+  drawCharacters(ctx, art, selection, characters, L, entrance ? entrance.portrait : 1, motion.skin);
   const sdx = slide ? slide.dx : 0, sa = slide ? slide.alpha : 1;
-  shift(sdx, 0, sa, () => drawThumbnail(ctx, art, world, page, isWorldUnlocked(page, progress, unlockAll)));
-  if (page > 0) drawButton(ctx, art, PREVIOUS, "‹");
-  if (page < WORLDS.length - 1) drawButton(ctx, art, NEXT, "›");
+  shift(sdx, 0, sa, () => drawThumbnail(ctx, art, world, page, isWorldUnlocked(page, progress, unlockAll), L.thumb));
+  if (page > 0) drawButton(ctx, art, L.prev, "‹");
+  if (page < WORLDS.length - 1) drawButton(ctx, art, L.next, "›");
   for (const [index, level] of world.levels.entries()) {
     const card = entrance ? entrance.cards[index] : undefined;
-    shift(sdx, card ? card.dy : 0, (card ? card.alpha : 1) * sa, () => drawLevelCard(ctx, art, level, index, progress, unlockAll));
+    shift(sdx, card ? card.dy : 0, (card ? card.alpha : 1) * sa, () => drawLevelCard(ctx, art, level, levelBox(L, index), progress, unlockAll));
   }
-  drawButton(ctx, art, BACK, "回首页");
-  drawButton(ctx, art, ACHIEVEMENTS_BUTTON, "成就");
+  drawButton(ctx, art, L.back, "回首页");
+  drawButton(ctx, art, L.ach, "成就");
   if (motion.achBadge) {
     ctx.save();
     ctx.beginPath();
-    ctx.arc(532, 808, 10, 0, 6.29);
+    ctx.arc(L.ach.x + L.ach.w - 10, L.ach.y + 10, 10, 0, 6.29);
     ctx.fillStyle = "#ff4d5a";
     ctx.fill();
     ctx.lineWidth = 2.5;
@@ -220,10 +233,10 @@ export function drawLevelSelect(ctx: CanvasRenderingContext2D, art: Artwork, sel
     ctx.stroke();
     ctx.restore();
   }
-  drawButton(ctx, art, SHOP, "商店");
-  drawButton(ctx, art, SIDE, "外传");
+  drawButton(ctx, art, L.shop, "商店");
+  drawButton(ctx, art, L.side, "外传");
   if (devBuild) {
-    drawButton(ctx, art, UNLOCK, `全部解锁 ${unlockAll ? "开" : "关"}`, unlockAll);
+    drawButton(ctx, art, L.unlock, `全部解锁 ${unlockAll ? "开" : "关"}`, unlockAll);
   }
   if (showFinalRequirements) drawRequirements(ctx, art, progress);
 }

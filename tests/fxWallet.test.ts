@@ -134,8 +134,8 @@ test("M3.2b-4: when the cap cuts a deposit, the extra stars hit the capsule, bou
 
 test("M3.2b-4: a first clear shows the small 'ignores the cap' marker and never throws stars back", () => {
   const first = deposit(WALLET_DAILY_CAP, 60, true);
-  assert.equal(first.credited, 60);
-  assert.equal(keptStars(first, starCount(60)), starCount(60));
+  assert.equal(first.credited, 120);
+  assert.equal(keptStars(first, starCount(120)), starCount(120));
   assert.ok(paint(at(first, 0)).text.includes("首通不计上限"));
   assert.ok(paint(at(first, first.duration)).text.includes("首通不计上限"));
   assert.equal(paint(at(deposit(0, 60), 0)).text.includes("首通不计上限"), false);

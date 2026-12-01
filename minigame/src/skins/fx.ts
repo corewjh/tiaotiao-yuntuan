@@ -29,18 +29,27 @@ export function drawSkinFx(ctx: CanvasRenderingContext2D, world: Readonly<World>
   // 1. Mint Pajamas sleep shield (bubble around player + HUD leaf badge).
   if (p.sleepShield) drawSleepShield(ctx, x, y, dir, tick);
 
-  // 2. Stardust Mage passive charge indicator: orbiting little golden star when 8-cloud vanish guard is ready.
-  if (p.skin === "skin-white-mage" && p.mageCharge) {
-    const a = tick * 0.16;
-    const sx = x + Math.cos(a) * 52;
-    const sy = cy + Math.sin(a) * 34;
+  // 2. Stardust Mage 「星辉延光」: rotating violet-gold rune ring + orbiting stars while invincible.
+  if (p.skin === "skin-white-mage" && p.invincible > 0) {
     ctx.save();
-    starPath(ctx, sx, sy, 12, a);
-    ctx.fillStyle = "#ffe978";
-    ctx.strokeStyle = "#3a3276";
-    ctx.lineWidth = 2;
-    ctx.fill();
+    ctx.translate(x, cy);
+    ctx.rotate(tick * 0.10);
+    ctx.strokeStyle = "rgba(182, 134, 255, 0.72)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 56, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.setLineDash([]);
+    for (let i = 0; i < 3; i++) {
+      const a = tick * 0.08 + i * (Math.PI * 2 / 3);
+      starPath(ctx, Math.cos(a) * 56, Math.sin(a) * 56, 10, a);
+      ctx.fillStyle = i % 2 === 0 ? "#ffe978" : "#d8b4ff";
+      ctx.strokeStyle = "#3a3276";
+      ctx.lineWidth = 1.8;
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -122,10 +131,10 @@ export function drawSkinFx(ctx: CanvasRenderingContext2D, world: Readonly<World>
       ctx.strokeStyle = "#d5a6ff";
       ctx.lineWidth = 3;
       ctx.stroke();
-    } else if (fx.kind === "mage_blast" || fx.kind === "mage_save") {
+    } else if (fx.kind === "mage_blast" || fx.kind === "mage_aura") {
       ctx.beginPath();
       ctx.arc(fxX, fxY, 24 + t * 100, 0, Math.PI * 2);
-      ctx.strokeStyle = fx.kind === "mage_save" ? "#ffe375" : "#9ba7ff";
+      ctx.strokeStyle = fx.kind === "mage_aura" ? "#ffe375" : "#9ba7ff";
       ctx.lineWidth = 4;
       ctx.stroke();
       for (let i = 0; i < 4; i++) {

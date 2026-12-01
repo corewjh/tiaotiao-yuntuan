@@ -40,6 +40,12 @@ export function restoreProgress(saved?: unknown): CampaignProgress {
   for (const { id } of LEVELS) {
     progress[id] = restoreStage(entries[id], id === LEVELS[0].id);
   }
+  for (let i = 0; i < LEVELS.length; i++) {
+    if (LEVELS[i].stage === 2 && progress[LEVELS[i].id].cleared && i + 2 < LEVELS.length) {
+      const nextWorld = LEVELS[i + 2];
+      if (nextWorld.id !== FINAL_LEVEL_ID) progress[nextWorld.id].unlocked = true;
+    }
+  }
   progress[FINAL_LEVEL_ID].unlocked = missingFinalCrowns(progress).length === 0;
   return progress;
 }
@@ -54,8 +60,14 @@ export function recordStageClear(entry: LevelProgress, result: Pick<Settlement, 
 
 export function recordClear(progress: CampaignProgress, id: number, result: Pick<Settlement, "crowns" | "total">) {
   recordStageClear(progress[id], result);
-  const next = LEVELS[LEVELS.findIndex(level => level.id === id) + 1];
+  const index = LEVELS.findIndex(level => level.id === id);
+  const next = LEVELS[index + 1];
   if (next && next.id !== FINAL_LEVEL_ID) progress[next.id].unlocked = true;
+  // Small stages gate mainline; Boss stages never block advancing to the next world's stage 1.
+  if (index >= 0 && LEVELS[index].stage === 2 && index + 2 < LEVELS.length) {
+    const nextWorld = LEVELS[index + 2];
+    if (nextWorld.id !== FINAL_LEVEL_ID) progress[nextWorld.id].unlocked = true;
+  }
   // GAME_RULES §8: The two-crown gate preserves the original collection requirement.
   progress[FINAL_LEVEL_ID].unlocked = missingFinalCrowns(progress).length === 0;
 }

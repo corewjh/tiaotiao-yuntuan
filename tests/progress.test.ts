@@ -3,10 +3,23 @@ import test from "node:test";
 import { FINAL_LEVEL_ID, missingFinalCrowns, recordClear, restoreProgress } from "../minigame/src/core/progress.ts";
 import { scoreOnClear } from "../minigame/src/core/score.ts";
 
-test("only the first stage starts unlocked, and any clear unlocks the next stage", () => {
+test("only the first stage starts unlocked; small stage W-2 unlocks both W-3 Boss and next world (W+1)-1", () => {
   const progress = restoreProgress();
   assert.deepEqual(Object.keys(progress).filter(id => progress[Number(id)].unlocked), ["1"]);
-  for (const id of [1, 2, 3]) recordClear(progress, id, scoreOnClear(0, 49, 300));
+  recordClear(progress, 1, scoreOnClear(0, 49, 300));
+  assert.equal(progress[2].unlocked, true);
+  assert.equal(progress[3].unlocked, false);
+  // Clearing 1-2 unlocks both 1-3 Boss AND 2-1 (Boss does not block mainline)
+  recordClear(progress, 2, scoreOnClear(0, 49, 300));
+  assert.equal(progress[3].unlocked, true);
+  assert.equal(progress[4].unlocked, true);
+  assert.equal(progress[5].unlocked, false);
+  // Restoring a legacy save with 1-2 cleared also migrates 2-1 to unlocked
+  const migrated = restoreProgress({ 1: { unlocked: true, cleared: true }, 2: { unlocked: true, cleared: true }, 3: { unlocked: true } });
+  assert.equal(migrated[4].unlocked, true);
+  assert.equal(migrated[5].unlocked, false);
+  // Clearing 1-3 Boss preserves its record without altering 2-2 lock
+  recordClear(progress, 3, scoreOnClear(0, 49, 300));
   assert.deepEqual(progress[3], { unlocked: true, cleared: true, collected: false, bestScore: 16900, bestCrowns: 1 });
   assert.equal(progress[4].unlocked, true);
   assert.equal(progress[5].unlocked, false);

@@ -168,11 +168,11 @@ test("M3.12 claim & claimAll: idempotent, updates red dot, and bypasses 400/day 
   // Duplicate claim rejected
   assert.equal(claimAchievement(c1.save, "main_first_clear"), null);
 
-  // Verify bypassing daily 400 cap on star wallet
+  // Verify bypassing daily 600 cap on star wallet
   let wallet = restoreStarWallet(undefined);
-  const capped = bankStars(wallet, 500, "2026-11-30", false);
+  const capped = bankStars(wallet, 700, "2026-11-30", false);
   wallet = capped.wallet;
-  assert.equal(wallet.bankedToday, 400);
+  assert.equal(wallet.bankedToday, 600);
   const beforeBalance = wallet.balance;
 
   const cAll = claimAllAchievements(c1.save)!;
@@ -184,7 +184,7 @@ test("M3.12 claim & claimAll: idempotent, updates red dot, and bypasses 400/day 
   // Direct credit (matching index.ts achHost.addStars) bypasses daily cap without altering bankedToday
   wallet = { ...wallet, balance: wallet.balance + c1.reward + cAll.reward };
   assert.equal(wallet.balance, beforeBalance + 350);
-  assert.equal(wallet.bankedToday, 400);
+  assert.equal(wallet.bankedToday, 600);
 });
 
 test("M3.12 silent legacy backfill + hidden masking + panel interactions", () => {

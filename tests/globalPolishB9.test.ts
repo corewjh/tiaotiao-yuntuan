@@ -86,6 +86,10 @@ test("M2.8f G8/G11: locked levels name their unlock stage, and dim layers cover 
   const r = recorder();
   drawLevelSelect(r.ctx, art, selection, progress, restoreCharacters(progress), false);
   assert.ok(r.has("通过 1-2 解锁"));
+  // Boss never blocks mainline: locked 2-1 (id=4) points to 1-2, not 1-3 Boss
+  const r2 = recorder();
+  drawLevelSelect(r2.ctx, art, { ...selection, page: 1, lockedLevelHint: 4 }, progress, restoreCharacters(progress), false);
+  assert.ok(r2.has("通过 1-2 解锁"));
   const dim = recorder();
   drawLevelSelect(dim.ctx, art, { ...selection, showFinalRequirements: true }, progress, restoreCharacters(progress), false);
   assert.ok(dim.rects.some(([x, y, w, h]) => x <= -300 && y <= -300 && x + w >= 1068 && y + h >= 1324));

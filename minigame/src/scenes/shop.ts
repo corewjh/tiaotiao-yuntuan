@@ -10,7 +10,7 @@ import { getSkinPack } from "../render/skinPack.ts";
 type Tab = "cosmetics" | "items";
 interface Box { x: number; y: number; w: number; h: number }
 export interface ShopView { tab: Tab; page: number; notice?: string }
-interface Inventory { balance: number; owned: readonly string[]; equip: ShopEquip; items: ShopItems; character?: CharacterId; dev?: boolean; amenOpen?: boolean }
+interface Inventory { balance: number; owned: readonly string[]; equip: ShopEquip; items: ShopItems; character?: CharacterId; dev?: boolean; amenOpen?: boolean; unlockedCharacters?: readonly boolean[] }
 type ShopAction = { type: "close" } | { type: "tab"; tab: Tab } | { type: "page"; page: number }
   | { type: "cosmetic"; id: string } | { type: "item"; id: ShopItem } | { type: "devCoins" };
 export const DEV_SHOP_COINS_BONUS = 10000; // TODO(verify): dev/trial-only star coin grant in shop.
@@ -18,6 +18,11 @@ export const DEV_SHOP_COINS_BONUS = 10000; // TODO(verify): dev/trial-only star 
 const PAGE_SIZE = 6;
 const ITEM_IDS = ["starter", "reroll"] as const;
 const MUTED = "#55608a";
+const CHAR_NAMES = ["小白团", "粉粉团", "懒懒团", "蛋蛋团", "阿闷"] as const;
+
+export function lockedSkinChar(item: typeof COSMETICS[number], unlocked?: readonly boolean[]): CharacterId | null {
+  return item.kind === "skin" && item.character !== undefined && unlocked && !unlocked[item.character] ? item.character : null;
+}
 
 export function visibleCosmetics(amenOpen = false) {
   return amenOpen ? COSMETICS : COSMETICS.filter(e => e.kind !== "skin" || e.character !== 4);
@@ -131,8 +136,10 @@ export function drawShop(ctx: CanvasRenderingContext2D, art: Artwork, view: Shop
         text(ctx, item.name, x, box.y + box.h - (box.h > 200 ? 94 : 76), box.h > 200 ? 27 : 25);
       }
       const price = cosmeticPrice(item), action = productAction(box);
+      const lockedCh = lockedSkinChar(item, inventory.unlockedCharacters);
       if (owned) button(ctx, art, action, equipped ? "装备中 · 卸下" : "已拥有 · 装备", equipped);
       else if (price === null) text(ctx, `累计 ${item.crowns} 顶王冠解锁`, x, action.y + action.h / 2, 22, MUTED);
+      else if (lockedCh !== null) button(ctx, art, action, `先解锁 ${CHAR_NAMES[lockedCh]}`, false, 22);
       else button(ctx, art, action, `${price} 星星 · 购买`, inventory.balance >= price);
     });
     if (view.page > 0) button(ctx, art, l.p, "‹", false, 34);

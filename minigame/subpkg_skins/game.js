@@ -38,7 +38,7 @@ var SKIN_SKILLS = {
   pilotDashVy: -6,
   pilotDashTicks: 6,
   pilotDashRadius: 16,
-  mageCloudEvery: 8,
+  mageInvBonusTicks: 33,
   mageMaxExtraJumps: 3,
   mageBlastRx: 22,
   mageBlastRy: 20,
@@ -199,7 +199,7 @@ var CROWN_MILESTONES = [
 ];
 
 // minigame/src/core/shop.ts
-var PRICES = { skin: 1500, trail: 1200, frame: 800, starter: 300, reroll: 100, character: 2500 };
+var PRICES = { skin: 1500, trail: 1200, frame: 800, starter: 200, reroll: 80, character: 2500 };
 var SKIN_TIER2_PRICE = 1800;
 var CHARACTER_UNLOCK_PRICE = PRICES.character;
 var [crownFrame, crownTrail, crownComet, crownSkin] = CROWN_MILESTONES;
@@ -261,8 +261,8 @@ var SKIN_META = {
   },
   "skin-white-mage": {
     shortName: "\u661F\u5C18\u56DB\u6BB5\u8DF3",
-    skillDesc: "8\u4E91\u62A4\u8106\u4E91 \xB7 \u65E0\u654C4\u6BB5\u661F\u7206",
-    passiveDesc: "\u5E73\u65F6\uFF1A\u6BCF\u8E298\u6735\u4E91\u5EF6\u7F13\u8106\u4E91\u788E\u88C2",
+    skillDesc: "\u65E0\u654C+2\u79D2 \xB7 4\u6BB5\u661F\u7206",
+    passiveDesc: "\u5E73\u65F6\uFF1A\u661F\u5C18\u5171\u9E23\uFF0C\u65E0\u654C\u5149\u7403\u65F6\u957F+2\u79D2",
     invDesc: "\u65E0\u654C\uFF1A4\u6BB5\u8DF3 + \u7A7A\u8DF3\u661F\u5C18\u9707\u98DE\u5C0F\u602A",
     accessory: "windmill",
     slug: "white_mage"
@@ -841,17 +841,26 @@ function drawSkinFx(ctx, world, x, y, dir, camera, _alpha) {
   const tick = world.tick;
   const cy = y - 48 * dir;
   if (p.sleepShield) drawSleepShield(ctx, x, y, dir, tick);
-  if (p.skin === "skin-white-mage" && p.mageCharge) {
-    const a = tick * 0.16;
-    const sx = x + Math.cos(a) * 52;
-    const sy = cy + Math.sin(a) * 34;
+  if (p.skin === "skin-white-mage" && p.invincible > 0) {
     ctx.save();
-    starPath(ctx, sx, sy, 12, a);
-    ctx.fillStyle = "#ffe978";
-    ctx.strokeStyle = "#3a3276";
-    ctx.lineWidth = 2;
-    ctx.fill();
+    ctx.translate(x, cy);
+    ctx.rotate(tick * 0.1);
+    ctx.strokeStyle = "rgba(182, 134, 255, 0.72)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 56, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.setLineDash([]);
+    for (let i = 0; i < 3; i++) {
+      const a = tick * 0.08 + i * (Math.PI * 2 / 3);
+      starPath(ctx, Math.cos(a) * 56, Math.sin(a) * 56, 10, a);
+      ctx.fillStyle = i % 2 === 0 ? "#ffe978" : "#d8b4ff";
+      ctx.strokeStyle = "#3a3276";
+      ctx.lineWidth = 1.8;
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.restore();
   }
   if (p.skin === "skin-lazy-milk" && p.invincible > 0) {
@@ -927,10 +936,10 @@ function drawSkinFx(ctx, world, x, y, dir, camera, _alpha) {
       ctx.strokeStyle = "#d5a6ff";
       ctx.lineWidth = 3;
       ctx.stroke();
-    } else if (fx.kind === "mage_blast" || fx.kind === "mage_save") {
+    } else if (fx.kind === "mage_blast" || fx.kind === "mage_aura") {
       ctx.beginPath();
       ctx.arc(fxX, fxY, 24 + t * 100, 0, Math.PI * 2);
-      ctx.strokeStyle = fx.kind === "mage_save" ? "#ffe375" : "#9ba7ff";
+      ctx.strokeStyle = fx.kind === "mage_aura" ? "#ffe375" : "#9ba7ff";
       ctx.lineWidth = 4;
       ctx.stroke();
       for (let i = 0; i < 4; i++) {
@@ -1222,23 +1231,64 @@ function drawWaterDroplet(ctx, x, y, r, rot, alpha) {
   ctx.restore();
 }
 function drawSakuraPetal(ctx, x, y, r, rot, colorIdx, alpha) {
-  if (alpha <= 0.02 || r <= 1) return;
+  if (alpha <= 0.02 || r <= 1.2) return;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(x, y);
   ctx.rotate(rot);
+  if (colorIdx % 3 === 2) {
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.75);
+    ctx.quadraticCurveTo(-r * 0.44, r * 0.1, -r * 0.26, -r * 0.62);
+    ctx.lineTo(0, -r * 0.46);
+    ctx.lineTo(r * 0.28, -r * 0.66);
+    ctx.quadraticCurveTo(r * 0.48, r * 0.12, 0, r * 0.75);
+    ctx.closePath();
+    ctx.fillStyle = "#ffc4dc";
+    ctx.fill();
+    ctx.strokeStyle = "#d95c8c";
+    ctx.lineWidth = Math.max(0.9, r * 0.11);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  const fill = colorIdx % 2 === 0 ? "#ffd4e6" : "#ffbdd8";
+  const stroke = "#d95c8c";
+  const lw = Math.max(1, r * 0.1);
+  const step = Math.PI * 2 / 5;
+  for (let i = 0; i < 5; i++) {
+    ctx.save();
+    ctx.rotate(i * step);
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.12);
+    ctx.quadraticCurveTo(-r * 0.4, -r * 0.48, -r * 0.24, -r * 0.96);
+    ctx.quadraticCurveTo(-r * 0.1, -r * 1.06, 0, -r * 0.8);
+    ctx.quadraticCurveTo(r * 0.1, -r * 1.06, r * 0.24, -r * 0.96);
+    ctx.quadraticCurveTo(r * 0.4, -r * 0.48, 0, -r * 0.12);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.fillStyle = "#ff78a8";
   ctx.beginPath();
-  ctx.moveTo(0, r);
-  ctx.quadraticCurveTo(-r * 0.95, r * 0.2, -r * 0.62, -r * 0.72);
-  ctx.quadraticCurveTo(-r * 0.22, -r * 1.05, 0, -r * 0.56);
-  ctx.quadraticCurveTo(r * 0.22, -r * 1.05, r * 0.62, -r * 0.72);
-  ctx.quadraticCurveTo(r * 0.95, r * 0.2, 0, r);
-  ctx.closePath();
-  ctx.fillStyle = colorIdx % 3 === 0 ? "#ff9ec2" : colorIdx % 3 === 1 ? "#ffc8dd" : "#fff0f6";
+  ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = "#d95b8b";
-  ctx.lineWidth = Math.max(1, r * 0.16);
-  ctx.stroke();
+  ctx.fillStyle = "#ffe36e";
+  for (let i = 0; i < 5; i++) {
+    const a = i * step + step * 0.5;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * r * 0.3, Math.sin(a) * r * 0.3, Math.max(0.9, r * 0.095), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = "#fff6c2";
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.max(1.1, r * 0.13), 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 function drawMiniBolt(ctx, x, y, len, rot, colorIdx, alpha) {
@@ -1535,9 +1585,9 @@ function spawnThemeMote(trailId, wx, wy, pvx, pvy, dir) {
       vy: pvy * 0.06 + 0.18 * dir,
       age: 0,
       maxAge: 10.5 + r2 * 3,
-      size: 7.2 + r2 * 3.6,
+      size: 10.2 + r2 * 4,
       rot: r2 * Math.PI * 2,
-      vrot: (r1 >= 0 ? 1 : -1) * (0.28 + r2 * 0.18),
+      vrot: (r1 >= 0 ? 1 : -1) * (0.22 + r2 * 0.15),
       colorIdx: spawnCounter
     });
   } else if (trailId === "trail-lightning") {
@@ -1938,7 +1988,7 @@ function drawShopTrail(ctx, trail, cx, cy, width, height) {
     const pt = smooth[Math.min(smooth.length - 1, Math.round(u * (smooth.length - 1)))];
     const lat = Math.sin(phase * 2 + i * 2.5) * (9 + u * 11) * sc;
     const kind = shopMoteKind(trail.id, i);
-    const size = kind === "droplet" ? 6.8 : kind === "rain" ? 11.5 : kind === "bolt" ? 16 : kind === "note" ? 9.5 : kind === "sakura" || kind === "snow" || kind === "heart" ? 8.6 : kind === "spark" ? 5.6 : 8.5;
+    const size = kind === "droplet" ? 6.8 : kind === "rain" ? 11.5 : kind === "bolt" ? 16 : kind === "note" ? 9.5 : kind === "sakura" ? 12.2 : kind === "snow" || kind === "heart" ? 8.6 : kind === "spark" ? 5.6 : 8.5;
     renderMote(ctx, trail.id, {
       kind,
       wx: 0,
@@ -2010,14 +2060,21 @@ function createSkinPack() {
       const cur = equippedSkinFor(equip, active);
       const multi = characterSkinOptions(active, owned).length > 1;
       art.panel(ctx, bar.x, bar.y, bar.w, bar.h, "ui_btn_secondary");
+      const midY = bar.y + bar.h / 2;
       if (multi) {
-        drawText(ctx, "\u2039", bar.x + 28, bar.y + 24, 30, INK2);
-        drawText(ctx, "\u203A", bar.x + bar.w - 28, bar.y + 24, 30, INK2);
+        drawText(ctx, "\u2039", bar.x + 32, midY, 34, INK2);
+        drawText(ctx, "\u203A", bar.x + bar.w - 32, midY, 34, INK2);
       }
       const cx = bar.x + bar.w / 2;
-      drawText(ctx, cur ? `\u76AE\u80A4\uFF1A${cur.name}` : "\u76AE\u80A4\uFF1A\u9ED8\u8BA4", cx, bar.y + 15, 19, INK2, bar.w - 86);
+      const title = cur ? `\u76AE\u80A4\uFF1A${cur.name}` : "\u76AE\u80A4\uFF1A\u9ED8\u8BA4";
       const desc = cur ? (_b = (_a = SKIN_META[cur.id]) == null ? void 0 : _a.skillDesc) != null ? _b : "" : (_c = DEFAULT_POWER_DESC[active]) != null ? _c : "";
-      if (desc) drawText(ctx, desc, cx, bar.y + 35, 17, MUTED, bar.w - 86);
+      const maxW = bar.w - (multi ? 96 : 48);
+      if (desc) {
+        drawText(ctx, title, cx, bar.y + Math.round(bar.h * 0.34), 24, INK2, maxW);
+        drawText(ctx, desc, cx, bar.y + Math.round(bar.h * 0.7), 20, MUTED, maxW);
+      } else {
+        drawText(ctx, title, cx, midY, 24, INK2, maxW);
+      }
     },
     drawShopSkin(ctx, item, box, activeChar = 0, fallback) {
       var _a;

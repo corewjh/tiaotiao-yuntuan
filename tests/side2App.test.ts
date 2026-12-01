@@ -165,10 +165,10 @@ test("the app retries Side 2 independently and preserves Side 1, campaign, and c
     assert.deepEqual(progress[101], side1);
     assert.deepEqual(storage.get("campaignProgress.v1"), campaign);
     assert.equal(storage.get("shopOwned"), undefined);
-    assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: 1 });
+    assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: 2 });
     click(684, 600);
     frame();
-    assert.ok(labels.includes("+1 首通奖励"));
+    assert.ok(labels.includes("+2 首通×2"));
     click(538, 832);
     await flush();
     frame();

@@ -30,7 +30,7 @@ Object.defineProperty(globalThis, "wx", {
 
 const { setSkinPackForTest } = await import("../minigame/src/render/skinPack.ts");
 const { drawLevelSelect, selectActionAt, SKIN_BAR } = await import("../minigame/src/scenes/levelSelect.ts");
-const { drawShop, shopActionAt } = await import("../minigame/src/scenes/shop.ts");
+const { drawShop, lockedSkinChar, shopActionAt } = await import("../minigame/src/scenes/shop.ts");
 
 test("M3.11 / M3.14 / M3.15: 10 paid skins (5×1500 + 5×1800) + 72-crown 王冠皮肤 keeps original powers", () => {
   assert.equal(SKIN_KIND_LABEL, "人物皮肤");
@@ -131,6 +131,20 @@ test("M3.11 Block 83: per-character equip, legacy palette save migration, level-
     });
     assert.ok(devLabels.includes("+10000 币"), "dev coin button visible in dev/trial mode");
     assert.deepEqual(shopActionAt({ tab: "cosmetics", page: 0 }, 620, 860, true), { type: "devCoins" });
+
+    // Locked characters' skins can be previewed in shop but show locked label instead of price
+    const lockedLabels: string[] = [];
+    const onlyWhite = [true, false, false, false, false];
+    drawShop(canvasMock({ fillText: t => { lockedLabels.push(String(t)); } }), art, { tab: "cosmetics", page: 0 }, {
+      balance: 9999, owned: [], equip: {}, items: { starter: 0, reroll: 0 }, character: CHARACTER.white,
+      unlockedCharacters: onlyWhite,
+    });
+    assert.ok(lockedLabels.includes("粉粉团 · 葡萄舞者"), "locked character skin still previews");
+    assert.ok(lockedLabels.includes("先解锁 粉粉团"), "locked character skin shows unlock requirement instead of buy button");
+    assert.ok(lockedLabels.includes("先解锁 懒懒团"), "locked lazy skin shows unlock requirement");
+    assert.equal(lockedSkinChar(findCosmetic("palette-pink")!, onlyWhite), CHARACTER.pink);
+    assert.equal(lockedSkinChar(findCosmetic("palette-white")!, onlyWhite), null);
+    assert.equal(lockedSkinChar(findCosmetic("trail-sakura")!, onlyWhite), null);
   } finally {
     setSkinPackForTest(null);
   }

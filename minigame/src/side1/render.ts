@@ -127,6 +127,53 @@ export function drawWeatherCloud(ctx: CanvasRenderingContext2D, art: Artwork, ob
   return false;
 }
 
+function drawStormBolt(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number,
+                       width: number, jitter: number, seed: number, segs = 10, forks = true) {
+  const pts: [number, number][] = [[x0, y0]];
+  const dx = x1 - x0, dy = y1 - y0;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  for (let i = 1; i < segs; i++) {
+    const u = i / segs;
+    const off = (Math.sin(seed * 13.7 + i * 5.3) * 0.78 + (i % 2 === 0 ? 0.45 : -0.45)) * jitter;
+    pts.push([x0 + dx * u + nx * off, y0 + dy * u + ny * off]);
+  }
+  pts.push([x1, y1]);
+
+  const strokePath = () => {
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      if (i === 0) ctx.moveTo(pts[i][0], pts[i][1]);
+      else ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+    if (forks && segs >= 6) {
+      for (const idx of [3, 6]) {
+        if (idx >= pts.length - 1) continue;
+        const [fx, fy] = pts[idx];
+        const side = ((idx + Math.floor(seed)) % 2 === 0) ? 1 : -1;
+        const fx1 = fx + side * (jitter * 1.15);
+        const fy1 = fy + 58;
+        ctx.moveTo(fx, fy);
+        ctx.lineTo(fx1, fy1);
+        ctx.lineTo(fx1 + side * (jitter * 0.65), fy1 + 48);
+      }
+    }
+    ctx.stroke();
+  };
+
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(76, 130, 255, 0.76)";
+  ctx.lineWidth = width + 11;
+  strokePath();
+  ctx.strokeStyle = "#ffe34d";
+  ctx.lineWidth = width + 4;
+  strokePath();
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = Math.max(2.4, width * 0.52);
+  strokePath();
+}
+
 /** Thunder-cloud warnings drawn under the Boss body: the chasing-bolt column and the raindrop wind-up. */
 export function drawThunderWarnings(ctx: CanvasRenderingContext2D, art: Artwork, boss: ThunderCloud, camera: number, alpha: number) {
   if (boss.exited) return;
@@ -134,27 +181,66 @@ export function drawThunderWarnings(ctx: CanvasRenderingContext2D, art: Artwork,
   const by = (boss.py + (boss.y - boss.py) * alpha - camera) * H / VIEW;
   if (boss.boltAge >= 0) {
     const column = boss.boltX * W / VIEW;
-    const floor = H - 12;
+    const floor = H - 18;
     const elapsed = boss.boltAge - WEATHER.bossBolt.warningTicks;
+    const t = boss.boltAge + alpha;
+    ctx.save();
     if (elapsed < 0) {
-      ctx.save();
-      ctx.strokeStyle = "#fff1a6";
+      // Dynamic electric charge corridor + flickering preview arc (Amen-style)
+      const charge = Math.max(0, Math.min(1, t / WEATHER.bossBolt.warningTicks));
+      const pulse = 0.55 + 0.45 * Math.sin(t * 0.95) ** 2;
+      const halfCol = 44 - 10 * charge;
+      ctx.globalAlpha *= (0.12 + 0.16 * charge) * pulse;
+      ctx.fillStyle = "#5a9bff";
+      ctx.fillRect(column - halfCol, 0, halfCol * 2, H);
+      ctx.globalAlpha = 0.35 + 0.50 * charge * pulse;
+      drawStormBolt(ctx, column, 0, column, floor, 2.5 + 2 * charge, 14 + 8 * charge, Math.floor(t * 0.8), 9, false);
+      // Electrified target ring at ground & gathering sparks at top
+      ctx.globalAlpha = 0.5 + 0.45 * charge;
+      ctx.strokeStyle = "rgba(76, 130, 255, 0.75)";
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.ellipse(column, floor, 42 * (1.2 - 0.35 * charge), 11, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#ffe34d";
       ctx.lineWidth = 3;
-      ctx.globalAlpha *= 0.55 + 0.4 * Math.sin(boss.boltAge * 0.7) ** 2;
-      ctx.setLineDash([10, 8]);
-      ctx.beginPath();
-      ctx.moveTo(column, 0);
-      for (let i = 1; i <= 16; i++) ctx.lineTo(column + (i % 2 ? 6 : -6), floor * i / 16);
       ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.ellipse(column, floor, 34, 8, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
     } else {
-      const frame = Math.floor(elapsed / LIGHTNING_ANIMATION.ticks_per_frame);
-      art.sprite(ctx, `side_bolt_${frame}`, column, H / 2, 110, H);
+      // Multi-layered Amen-style dynamic branching thunderbolt + electric impact rings!
+      const total = LIGHTNING_ANIMATION.frames * LIGHTNING_ANIMATION.ticks_per_frame;
+      const life = Math.max(0, 1 - elapsed / Math.max(1, total));
+      const flicker = elapsed % 2 === 0 ? 1 : 0.78;
+      // Wide luminous electric corridor glow
+      ctx.globalAlpha *= 0.28 * life * flicker;
+      ctx.fillStyle = "#76b4ff";
+      ctx.fillRect(column - 56, 0, 112, H);
+      ctx.globalAlpha = Math.min(1, (0.55 + 0.45 * life) * flicker);
+      const seed = Math.floor(t * 1.4);
+      drawStormBolt(ctx, column, -12, column, floor, 10 * (0.65 + 0.35 * life), 24, seed, 11, true);
+      // Secondary twisting companion arc
+      ctx.globalAlpha *= 0.72;
+      drawStormBolt(ctx, column + (seed % 2 ? 12 : -12), -12, column, floor, 4.5, 32, seed + 19, 8, false);
+      // Impact shockwave & crackling sparks at floor
+      const ringR = 30 + (1 - life) * 58;
+      ctx.globalAlpha = 0.85 * life;
+      ctx.strokeStyle = "rgba(76, 130, 255, 0.8)";
+      ctx.lineWidth = 8 * life + 2;
+      ctx.beginPath();
+      ctx.ellipse(column, floor, ringR, ringR * 0.28, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#ffe34d";
+      ctx.lineWidth = 3.5 * life + 1.5;
+      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + seed * 0.7;
+        const d = 18 + (1 - life) * 52 + (i % 2) * 14;
+        ctx.fillStyle = i % 2 === 0 ? "#ffffff" : "#ffe34d";
+        ctx.beginPath();
+        ctx.arc(column + Math.cos(a) * d, floor + Math.sin(a) * d * 0.32 - 8, 4.5 * life + 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
+    ctx.restore();
   }
   if (boss.rainWarning) art.sprite(ctx, "boss_shot_raindrop_0", bx, by + 18, 34);
 }

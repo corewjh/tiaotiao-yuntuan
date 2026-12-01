@@ -1,5 +1,6 @@
 // DEV_SPEC M2.12 [本作] TODO(verify)
-export const WALLET_DAILY_CAP = 400;
+export const WALLET_DAILY_CAP = 600;
+export const FIRST_CLEAR_MULTIPLIER = 2;
 export const WALLET_AD_BONUS = 150;
 export const WALLET_DAILY_AD_LIMIT = 2;
 
@@ -50,8 +51,9 @@ export function restoreStarWallet(saved: unknown, day = localWalletDay()): StarW
 export function bankStars(saved: StarWallet, medals: number, day: string, firstClear = false) {
   const current = walletOnDay(saved, day);
   const cap = WALLET_DAILY_CAP + current.adBonusToday;
-  const allowance = firstClear ? medals : Math.max(0, cap - current.bankedToday);
-  const credited = Math.min(medals, allowance, Number.MAX_SAFE_INTEGER - current.balance);
+  const earned = firstClear ? medals * FIRST_CLEAR_MULTIPLIER : medals;
+  const allowance = firstClear ? earned : Math.max(0, cap - current.bankedToday);
+  const credited = Math.min(earned, allowance, Number.MAX_SAFE_INTEGER - current.balance);
   const wallet = credited === 0 ? current : { ...current, balance: current.balance + credited,
     bankedToday: current.bankedToday + (firstClear ? 0 : credited) };
   const receipt: WalletReceipt = { credited, full: !firstClear && wallet.bankedToday >= cap };

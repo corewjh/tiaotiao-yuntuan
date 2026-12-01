@@ -395,7 +395,7 @@ export class Artwork {
   }
 
   hasSprite(key: string) {
-    return this.frames.has(key);
+    return this.frames.has(key) || !!(this.platformSkin && this.platformSkin.has(key));
   }
 
   spriteMetrics(key: string) {

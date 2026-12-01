@@ -46,8 +46,6 @@ export interface Player {
   skin?: string;
   sleepShield?: boolean;
   scatterTimer?: number;
-  mageClouds?: number;
-  mageCharge?: boolean;
   springHang?: number;
   ninjaTurn?: number;
   skinDash?: { vx: number; vy: number; ticks: number; kind: "pilot" | "ninja" };
@@ -78,9 +76,17 @@ export interface StageObject {
   curseLocked: boolean;
   flagRaisedAt: number | null;
   hit: { age: number; vx: number; vy: number } | null;
-  mageCounted?: boolean;
-  mageSaved?: boolean;
   slowCarry?: number;
+  baseY?: number;
+  shotTimer?: number;
+  shotWarn?: boolean;
+  dashTicks?: number;
+  dashCd?: number;
+}
+
+export interface EnemyShot extends ScreenPoint {
+  vx: number;
+  vy: number;
 }
 
 export type WorldSound =
@@ -224,6 +230,8 @@ export interface World {
   combo: ComboLabel | null;
   coins: Coin[];
   curseShots: CurseShot[];
+  enemyTier?: number;
+  enemyShots?: EnemyShot[];
   sounds: WorldSound[];
   result: "playing" | "finishing" | "clear" | "gameover";
   random: () => number;

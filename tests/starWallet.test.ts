@@ -29,29 +29,29 @@ test("campaign replays and endless settlements share the daily cap, including a 
   assert.deepEqual(denied.receipt, { credited: 0, full: true });
 });
 
-test("the base daily cap is 400 and the reserved two ads raise it to 700", () => {
-  const base = bankStars(empty, 500, day);
-  assert.deepEqual(base.wallet, { ...empty, balance: 400, bankedToday: 400 });
-  assert.deepEqual(base.receipt, { credited: 400, full: true });
+test("the base daily cap is 600 and the reserved two ads raise it to 900", () => {
+  const base = bankStars(empty, 700, day);
+  assert.deepEqual(base.wallet, { ...empty, balance: 600, bankedToday: 600 });
+  assert.deepEqual(base.receipt, { credited: 600, full: true });
 
   assert.equal(WALLET_AD_BONUS, 150);
   assert.equal(WALLET_DAILY_AD_LIMIT, 2);
   const withBonus = { ...base.wallet, adBonusToday: WALLET_AD_BONUS * WALLET_DAILY_AD_LIMIT };
   const boosted = bankStars(withBonus, 500, day);
-  assert.deepEqual(boosted.wallet, { ...withBonus, balance: 700, bankedToday: 700 });
+  assert.deepEqual(boosted.wallet, { ...withBonus, balance: 900, bankedToday: 900 });
   assert.deepEqual(boosted.receipt, { credited: 300, full: true });
 
-  const previouslyFull = { ...empty, balance: 650, bankedToday: 600 };
+  const previouslyFull = { ...empty, balance: 850, bankedToday: 800 };
   const legacy = bankStars(restoreStarWallet(previouslyFull, day), 50, day);
   assert.deepEqual(legacy.wallet, previouslyFull);
   assert.deepEqual(legacy.receipt, { credited: 0, full: true });
 });
 
-test("first clears still bank every star after the daily cap and consume no allowance", () => {
+test("first clears bank 2x stars after the daily cap and consume no allowance", () => {
   const full = bankStars(empty, WALLET_DAILY_CAP, day).wallet;
   const deposit = bankStars(full, 67, day, true);
-  assert.deepEqual(deposit.wallet, { ...full, balance: WALLET_DAILY_CAP + 67 });
-  assert.deepEqual(deposit.receipt, { credited: 67, full: false });
+  assert.deepEqual(deposit.wallet, { ...full, balance: WALLET_DAILY_CAP + 134 });
+  assert.deepEqual(deposit.receipt, { credited: 134, full: false });
 });
 
 test("missing and malformed wallet records restore to an empty wallet", () => {

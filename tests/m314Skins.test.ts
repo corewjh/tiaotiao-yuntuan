@@ -164,13 +164,14 @@ test("M3.14 dual-tier skills: White (晴空飞行员 + 星尘魔法师)", () => 
   assert.ok(enemy.hit !== null, "pilot invincible wind dash knocks nearby enemy");
   assert.equal(boss.hp, initHp, "pilot wind dash never increases Boss damage");
 
-  // 2. 星尘魔法师 (skin-white-mage): passive 8 distinct clouds save vanish cloud once; invincible 4-jump + stardust blast.
+  // 2. 星尘魔法师 (skin-white-mage): vanish clouds ALWAYS break + sound (normal & inverted); passive 星辉延光 extends invincibility orb by +2s (+33 ticks); invincible 4-jump + stardust blast.
   const rows: [number, number, number, number][] = [
     [52, 200, OBJECT.platform, MARKER.start],
     [52, 10, OBJECT.platform, MARKER.goal],
   ];
   for (let i = 0; i < 8; i++) rows.push([52, 180 - i * 10, OBJECT.platform, 0]);
   rows.push([52, 95, OBJECT.vanish, 0]);
+  rows.push([52, 65, OBJECT.orb, 0]);
   const wm = createWorld(rows, () => 0.5, null, CHARACTER.white, undefined, undefined, "skin-white-mage");
   const plats = wm.objects.filter(o => o.type === OBJECT.platform && o.param === 0);
   assert.equal(plats.length, 8);
@@ -180,21 +181,44 @@ test("M3.14 dual-tier skills: White (晴空飞行员 + 星尘魔法师)", () => 
     wm.player.state = "fall"; wm.player.vy = 4; wm.player.heldGravity = 0;
     stepWorld(wm, NO_INPUT);
   }
-  assert.equal(wm.player.mageCharge, true, "landing on 8 distinct clouds charges vanish guard");
 
+  // Vanishing clouds ALWAYS break and play vanish SFX even after 8+ clouds!
   const vanish = wm.objects.find(o => o.type === OBJECT.vanish)!;
   wm.player.x = 64; wm.player.px = 64; wm.player.y = vanish.y - 2; wm.player.py = vanish.y - 6;
   wm.player.state = "fall"; wm.player.vy = 4; wm.player.heldGravity = 0;
   stepWorld(wm, NO_INPUT);
-  assert.equal(vanish.vanish, 0, "first landing on vanish cloud is saved by mage charge");
-  assert.equal(wm.player.mageCharge, false, "mage charge consumed");
-  assert.equal(vanish.mageSaved, true);
+  assert.ok(vanish.vanish > 0, "vanish cloud always breaks on first landing");
+  assert.ok(wm.sounds.includes("vanish"), "vanish cloud always plays vanish SFX");
 
-  // Second landing on the same vanish cloud breaks it normally.
-  wm.player.x = 64; wm.player.px = 64; wm.player.y = vanish.y - 2; wm.player.py = vanish.y - 6;
-  wm.player.state = "fall"; wm.player.vy = 4; wm.player.heldGravity = 0;
+  // Inverted gravity (Side 2) vanishing cloud also breaks immediately, plays SFX, and gets consumed after 3 shatter frames!
+  const invWorld = createWorld([[52, 200, OBJECT.platform, MARKER.start], [52, 120, OBJECT.vanish, 0], [52, 10, OBJECT.platform, MARKER.goal]], () => 0.5);
+  invWorld.player.flip = { direction: -1, gravityScale: 1, queue() {}, advance() {}, reset() {} } as never;
+  const invVanish = invWorld.objects.find(o => o.type === OBJECT.vanish)!;
+  invWorld.player.x = 64; invWorld.player.px = 64;
+  invWorld.player.y = invVanish.y + 10; invWorld.player.py = invVanish.y + 14;
+  invWorld.player.state = "fall"; invWorld.player.vy = -4; invWorld.player.heldGravity = 0;
+  stepWorld(invWorld, NO_INPUT);
+  assert.ok(invVanish.vanish > 0, "inverted vanish cloud triggers immediate shatter");
+  assert.ok(invWorld.sounds.includes("vanish"), "inverted vanish cloud plays vanish SFX");
+  for (let i = 0; i < 3; i++) stepWorld(invWorld, NO_INPUT);
+  assert.equal(invVanish.consumed, true, "inverted vanish cloud is consumed after 3 shatter ticks");
+
+  // Passive 星辉延光: invincibility orb grants +33 ticks (+2s) compared to base character.
+  const orb = wm.objects.find(o => o.type === OBJECT.orb)!;
+  orb.consumed = false;
+  wm.player.x = orb.x + 4; wm.player.px = orb.x + 4;
+  wm.player.y = orb.y + 10; wm.player.py = orb.y + 14;
+  wm.player.state = "rise"; wm.player.vy = -4; wm.player.heldGravity = 0; wm.player.invincible = 0;
   stepWorld(wm, NO_INPUT);
-  assert.ok(vanish.vanish > 0, "second landing breaks vanish cloud normally");
+  assert.equal(orb.consumed, true, "mage picks up invincibility orb");
+  assert.equal(wm.player.invincible, wm.modifiers.invincibleTicks + SKIN_SKILLS.mageInvBonusTicks,
+    "mage orb pickup adds +2s (+33 ticks) invincibility bonus");
+
+  // Edge clamping remains standard for mage (no screen wrap).
+  wm.player.x = 127; wm.player.px = 127; wm.player.y = 140; wm.player.py = 140;
+  wm.player.state = "fall"; wm.player.vy = 2;
+  stepWorld(wm, { ...NO_INPUT, heldR: true });
+  assert.equal(wm.player.x, 128, "mage stays clamped at screen edge");
 
   // Invincible 4-jump (3 airborne jumps) + stardust blast knocking close enemy.
   wm.player.invincible = 60;

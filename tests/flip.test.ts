@@ -116,16 +116,17 @@ test("inverted ordinary, spring and spike clouds bounce safely from below at 9, 
   }
 });
 
-test("an inverted disappearing cloud bounces at 9 and remains for 48 ticks before disappearing", () => {
+test("an inverted disappearing cloud bounces at 9, plays vanish SFX, shatters immediately, and disappears permanently", () => {
   const world = createFlipWorld(rows);
   world.player.flip!.toggle();
   const cloud = createObject(52, 610, OBJECT.vanish, 0);
   approach(world, cloud, true);
   assert.equal(world.player.vy, 9);
-  for (let elapsed = 1; elapsed < 49; elapsed++) {
+  assert.ok(cloud.vanish > 0, "immediately starts 3-frame shatter animation and disables collision");
+  assert.ok(world.sounds.includes("vanish"), "triggers vanish SFX");
+  for (let elapsed = 1; elapsed < 3; elapsed++) {
     advanceObject(cloud, 560);
     assert.equal(cloud.consumed, false);
-    assert.equal(cloud.vanish, 0);
   }
   advanceObject(cloud, 560);
   assert.equal(cloud.consumed, true);

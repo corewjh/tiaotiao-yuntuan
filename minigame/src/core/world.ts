@@ -1,15 +1,15 @@
 import {
-  ARENA_CLOUD_TICKS, AUTO_RISE_CAMERA_END, CAMERA_LINE, CHARACTER, CHECKPOINT_CAMERA_LINE, DEATH_MARGIN, FALL_CAP, FINISH_FRAMES, INITIAL_LIVES,
+  ARENA_CLOUD_TICKS, AUTO_RISE_CAMERA_END, CAMERA_LINE, CHARACTER, CHECKPOINT_CAMERA_LINE, DEATH_MARGIN, DIFFICULTY, FALL_CAP, FINISH_FRAMES, INITIAL_LIVES,
   ENDLESS, INITIAL_SECONDS, JUMP, LAND_BASE, MAGNET_VIEW, MARKER, OBJECT, PLATFORM_OFFSET, TICKS_PER_SECOND, VIEW, WARNING_SECONDS,
 } from "./constants.ts";
 import { advanceCurseShots, attractMedals, attractsMedals, enemySpeedScale, pushSkinFx, stepSkinCombat, triggerAmenArc, triggerMageBlast } from "./characterPowers.ts";
-import { collide, enterDeath } from "./collide.ts";
+import { collide, enterDeath, hurt } from "./collide.ts";
 import { advanceEffects } from "./effects.ts";
 import { ENDLESS_START_ROWS } from "./endless.ts";
 import { EndlessRun } from "./endlessRun.ts";
 import type { EndlessRunOptions, EndlessSettlement } from "./endlessRun.ts";
-import { advanceObject, createObjects, isPlatform, objectBox } from "./objects.ts";
-import { spawnPlayer, startBounce, stepPlayer } from "./player.ts";
+import { advanceObject, createObjects, isEnemy, isPlatform, objectBox } from "./objects.ts";
+import { playerDamageBox, spawnPlayer, startBounce, stepPlayer } from "./player.ts";
 import { createRunModifiers, DEFAULT_RUN_MODIFIERS } from "./runModifiers.ts";
 import { LevelSession } from "./session.ts";
 import { advanceSettlement, scoreOnClear, takeNewFriendSound } from "./score.ts";
@@ -27,10 +27,19 @@ function playerAtMarker(objects: World["objects"], marker: number, character: Ch
   return spawnPlayer(platform.x + Math.floor(width / 2), platform.y + LAND_BASE, character);
 }
 
+// [本作] TODO(verify): Progressive enemy AI tiers (0=W1-2, 1=W3-4, 2=W5-6/Side, 3=W7-8).
+export const ENEMY_AI = {
+  speed: [1, 1.25, 1.4, 1.5] as const, waveAmp: [0, 3.5, 5.5, 6] as const, waveFreq: [0, 0.14, 0.16, 0.18] as const,
+  shotInterval: 62, shotWarnTicks: 10, shotSpeed: 1.55, maxShots: 6,
+  dashTriggerY: 16, dashSpeed: 2.4, dashTicks: 9, dashCooldown: 46,
+} as const;
+const EA = ENEMY_AI;
+export const enemyTierForWorld = (w: number): 0 | 1 | 2 | 3 => (w <= 2 ? 0 : w <= 4 ? 1 : w <= 6 ? 2 : 3);
+
 export function createWorld(rows: LevelRows, random = Math.random,
                             boss: BossId | BossClass | null = null,
                             character: CharacterId = CHARACTER.white, session = new LevelSession(),
-                            weather?: WeatherOptions, skin?: string): World {
+                            weather?: WeatherOptions, skin?: string, enemyTier = 0): World {
   const objects = createObjects(rows);
   const player = playerAtMarker(objects, MARKER.start, character);
   if (skin) player.skin = skin;
@@ -55,6 +64,7 @@ export function createWorld(rows: LevelRows, random = Math.random,
     result: "playing", lives: INITIAL_LIVES, medals: 0,
     seconds: INITIAL_SECONDS, score: 0, finishFrames: 0, settlement: null, medalChain: 0, enemyChain: 0,
     extraLifeAwarded: false, extraLifeFlash: 0, combo: null, coins: [], curseShots: [], sounds: [],
+    enemyTier: enemyTier || undefined,
   };
 }
 
@@ -98,6 +108,7 @@ function rescueFromCeiling(world: World) {
 function loseLife(world: World) {
   world.extraLifeAwarded = false;
   world.curseShots = [];
+  if (world.enemyShots) world.enemyShots = [];
   world.arenaCloud = null;
   if (--world.lives === 0) {
     world.result = "gameover";
@@ -136,6 +147,22 @@ function loseLife(world: World) {
   if (world.sideMod && world.sideMod.onReset) world.sideMod.onReset(world);
 }
 
+function stepEnemyShots(w: World, tier: number) {
+  const p = w.player, sh = w.enemyShots;
+  if (!sh || !sh.length) return;
+  const dmg = playerDamageBox(p), hw = dmg.width / 2 + 2.5, d = p.flip ? p.flip.direction : 1;
+  const y0 = (d === 1 ? p.y - dmg.height : p.y) - 2.5, y1 = (d === 1 ? p.y : p.y + dmg.height) + 2.5;
+  w.enemyShots = sh.filter(s => {
+    s.px = s.x; s.py = s.y; s.x += s.vx; s.y += s.vy;
+    if (s.x < -8 || s.x > VIEW + 8 || s.y < w.camera - 12 || s.y > w.camera + VIEW + 16) return false;
+    if (p.state !== "dead" && Math.abs(s.x - p.x) < hw && s.y > y0 && s.y < y1) {
+      if (p.invincible > 0) return false;
+      if (p.blink === 0) { hurt(w); return false; }
+    }
+    return tier > 0;
+  });
+}
+
 export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   world.sounds.length = 0;
   if (isWorldFrozen(world)) return;
@@ -164,10 +191,38 @@ export function stepWorld(world: World, input: Readonly<InputSnapshot>) {
   if (world.extraLifeFlash > 0) world.extraLifeFlash--;
   advanceEffects(world);
   const magnet = attractsMedals(p), slow = enemySpeedScale(p), wt = world.weather;
-  for (const obj of world.objects) {
-    const rc = wt ? wt.rainClouds.get(obj) : undefined;
-    advanceObject(obj, world.camera, magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0, rc ? rc.baseY : undefined, slow);
+  const tier = fighting ? 0 : world.enemyTier === -1 && world.endless ? enemyTierForWorld(world.endless.world) : (world.enemyTier || 0);
+  const df = DIFFICULTY[world.difficulty], se = Math.round(EA.shotInterval * df.wait), cam = world.camera;
+  for (const o of world.objects) {
+    const rc = wt ? wt.rainClouds.get(o) : undefined, isE = tier > 0 && isEnemy(o.type) && !o.consumed && !o.hit;
+    if (isE) {
+      if (o.dashCd) o.dashCd--;
+      if (o.dashTicks) o.dashTicks--;
+      else if (tier >= 3 && p.state === "fall" && !o.dashCd && o.y > cam + 10 && o.y < cam + VIEW - 16 && Math.abs(p.y - o.y) <= EA.dashTriggerY) {
+        o.direction = p.x >= o.x ? 1 : -1; o.dashTicks = EA.dashTicks; o.dashCd = EA.dashCooldown;
+      }
+    }
+    advanceObject(o, cam, magnet && o.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0, rc ? rc.baseY : undefined,
+      isE ? slow * EA.speed[tier] * (o.dashTicks ? EA.dashSpeed : 1) : slow);
+    if (isE && !o.consumed) {
+      if (o.baseY === undefined) o.baseY = o.y;
+      o.y = o.baseY + Math.sin(o.age * EA.waveFreq[tier] + o.startX * 0.1) * EA.waveAmp[tier];
+      o.shotWarn = false;
+      if (tier >= 2 && o.y > cam + 12 && o.y < cam + VIEW - 20 && p.state !== "dead") {
+        if (o.shotTimer === undefined) o.shotTimer = 24 + (Math.round(o.startX * 3) % se);
+        if (--o.shotTimer <= 0) {
+          o.shotTimer = se;
+          const l = world.enemyShots || (world.enemyShots = []);
+          if (l.length < EA.maxShots) {
+            const b = objectBox(o.type), bx = o.x + b.width / 2, by = o.y + b.height / 2;
+            const dx = p.x - bx, dy = p.y - 10 - by, sp = EA.shotSpeed * df.projectileSpeed / (Math.hypot(dx, dy) || 1);
+            l.push({ x: bx, y: by, px: bx, py: by, vx: dx * sp, vy: dy * sp });
+          }
+        } else if (o.shotTimer <= EA.shotWarnTicks) o.shotWarn = true;
+      }
+    }
   }
+  if (tier >= 2 || (world.enemyShots && world.enemyShots.length)) stepEnemyShots(world, tier);
   if (wt) wt.step(world.objects, world.camera, world.random, p.y);
   if (mod && mod.stepBefore) mod.stepBefore(world);
   if (entering && ++arena!.frames > 1) world.camera = Math.max(world.cameraTop, world.camera - ENTRY_CAMERA_STEP);

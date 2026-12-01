@@ -63,7 +63,7 @@ test("Back to Select first skips rolling, then keeps the saved clear/unlock on t
     assert.equal(saved()[7].cleared, true);
     assert.equal(saved()[8].unlocked, true);
     assert.ok(saved()[7].bestScore! > 0);
-    const firstClearWallet = { ...capped, balance: 301 };
+    const firstClearWallet = { ...capped, balance: 302 };
     assert.deepEqual(storage.get("starWallet"), firstClearWallet);
     // M2.8c: persistence can finish before the natural cloud curtain hands off to results.
     for (let i = 0; i < Math.ceil(VICTORY.cloudDuration / TICK_MS); i++) frame();
@@ -71,7 +71,7 @@ test("Back to Select first skips rolling, then keeps the saved clear/unlock on t
     click(538, 832); // still rolling: skip only
     frame();
     assert.equal(labels.some(line => line.startsWith("3-1")), false);
-    assert.ok(labels.includes("+1 首通奖励"));
+    assert.ok(labels.includes("+2 首通×2"));
     click(538, 832);
     await new Promise<void>(resolve => setImmediate(resolve));
     frame();

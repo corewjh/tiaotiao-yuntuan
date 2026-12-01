@@ -71,7 +71,7 @@ export function walletCapsuleView(capsule: Readonly<WalletCapsule>) {
   const bouncing = capped && age > WALLET_CAPSULE.transfer && age < WALLET_CAPSULE.transfer + WALLET_CAPSULE.bounce;
   const lift = bouncing ? 5 * Math.sin(Math.PI * (age - WALLET_CAPSULE.transfer) / WALLET_CAPSULE.bounce) : 0;
   return {
-    left: `+${credited}${capsule.firstClear ? " 首通奖励" : ""}`,
+    left: `+${credited}${capsule.firstClear ? " 首通×2" : ""}`,
     right: `${full ? "今日已满" : "今日"} ${banked}/${capsule.cap}`,
     progress: clamp01(banked / capsule.cap), full, lift,
     flying: capsule.credited > 0 && capsule.age !== null && age < WALLET_CAPSULE.transfer,

@@ -6,7 +6,7 @@ import type { StarWallet } from "./starWallet.ts";
 import type { CharacterId } from "./types.ts";
 
 // DEV_SPEC M2.11 §3, M2.12, M3.10 Block 82, M3.11 Block 83, M3.14 [本作] TODO(verify): prices in stars.
-const PRICES = { skin: 1500, trail: 1200, frame: 800, starter: 300, reroll: 100, character: 2500 } as const;
+const PRICES = { skin: 1500, trail: 1200, frame: 800, starter: 200, reroll: 80, character: 2500 } as const;
 const SKIN_TIER2_PRICE = 1800; // TODO(verify): M3.14 second skin per character.
 export const REMOVED_CLOUD_REFUND = 2200; // TODO(verify)
 const REMOVED_PAID_CLOUDS: readonly string[] = ["cloud-candy", "cloud-sunset"];

@@ -351,26 +351,72 @@ function drawWaterDroplet(ctx: CanvasRenderingContext2D, x: number, y: number, r
   ctx.restore();
 }
 
-/** Delicate notched sakura cherry-blossom petal. */
+/** Full 5-petal sakura cherry blossom (🌸) with notched petals & golden stamen center, or slender drifting petal. */
 function drawSakuraPetal(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rot: number,
                          colorIdx: number, alpha: number) {
-  if (alpha <= 0.02 || r <= 1) return;
+  if (alpha <= 0.02 || r <= 1.2) return;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(x, y);
   ctx.rotate(rot);
+
+  if (colorIdx % 3 === 2) {
+    // Slender fluttering sakura petal (elongated & asymmetric — never looks like a heart)
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.75);
+    ctx.quadraticCurveTo(-r * 0.44, r * 0.10, -r * 0.26, -r * 0.62);
+    ctx.lineTo(0, -r * 0.46);
+    ctx.lineTo(r * 0.28, -r * 0.66);
+    ctx.quadraticCurveTo(r * 0.48, r * 0.12, 0, r * 0.75);
+    ctx.closePath();
+    ctx.fillStyle = "#ffc4dc";
+    ctx.fill();
+    ctx.strokeStyle = "#d95c8c";
+    ctx.lineWidth = Math.max(0.9, r * 0.11);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  // Full 5-petal cherry blossom (🌸)
+  const fill = colorIdx % 2 === 0 ? "#ffd4e6" : "#ffbdd8";
+  const stroke = "#d95c8c";
+  const lw = Math.max(1.0, r * 0.10);
+  const step = (Math.PI * 2) / 5;
+  for (let i = 0; i < 5; i++) {
+    ctx.save();
+    ctx.rotate(i * step);
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.12);
+    ctx.quadraticCurveTo(-r * 0.40, -r * 0.48, -r * 0.24, -r * 0.96);
+    ctx.quadraticCurveTo(-r * 0.10, -r * 1.06, 0, -r * 0.80);
+    ctx.quadraticCurveTo(r * 0.10, -r * 1.06, r * 0.24, -r * 0.96);
+    ctx.quadraticCurveTo(r * 0.40, -r * 0.48, 0, -r * 0.12);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Soft inner rose blush + golden stamens
+  ctx.fillStyle = "#ff78a8";
   ctx.beginPath();
-  ctx.moveTo(0, r);
-  ctx.quadraticCurveTo(-r * 0.95, r * 0.2, -r * 0.62, -r * 0.72);
-  ctx.quadraticCurveTo(-r * 0.22, -r * 1.05, 0, -r * 0.56);
-  ctx.quadraticCurveTo(r * 0.22, -r * 1.05, r * 0.62, -r * 0.72);
-  ctx.quadraticCurveTo(r * 0.95, r * 0.2, 0, r);
-  ctx.closePath();
-  ctx.fillStyle = colorIdx % 3 === 0 ? "#ff9ec2" : colorIdx % 3 === 1 ? "#ffc8dd" : "#fff0f6";
+  ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = "#d95b8b";
-  ctx.lineWidth = Math.max(1.0, r * 0.16);
-  ctx.stroke();
+  ctx.fillStyle = "#ffe36e";
+  for (let i = 0; i < 5; i++) {
+    const a = i * step + step * 0.5;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * r * 0.30, Math.sin(a) * r * 0.30, Math.max(0.9, r * 0.095), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = "#fff6c2";
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.max(1.1, r * 0.13), 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -686,8 +732,8 @@ function spawnThemeMote(trailId: string, wx: number, wy: number, pvx: number, pv
       kind: "sakura",
       wx: wx + r1 * 8.5, wy: wy + (r2 - 0.5) * 4.8,
       vx: pvx * 0.10 + r1 * 0.65 + 0.18, vy: pvy * 0.06 + 0.18 * dir,
-      age: 0, maxAge: 10.5 + r2 * 3.0, size: 7.2 + r2 * 3.6, rot: r2 * Math.PI * 2,
-      vrot: (r1 >= 0 ? 1 : -1) * (0.28 + r2 * 0.18), colorIdx: spawnCounter,
+      age: 0, maxAge: 10.5 + r2 * 3.0, size: 10.2 + r2 * 4.0, rot: r2 * Math.PI * 2,
+      vrot: (r1 >= 0 ? 1 : -1) * (0.22 + r2 * 0.15), colorIdx: spawnCounter,
     });
   } else if (trailId === "trail-lightning") {
     const isBolt = spawnCounter % 3 !== 2;
@@ -1070,7 +1116,7 @@ export function drawShopTrail(ctx: CanvasRenderingContext2D, trail: TrailCosmeti
     const lat = Math.sin(phase * 2.0 + i * 2.5) * (9 + u * 11) * sc;
     const kind = shopMoteKind(trail.id, i);
     const size = kind === "droplet" ? 6.8 : kind === "rain" ? 11.5 : kind === "bolt" ? 16 : kind === "note" ? 9.5
-      : kind === "sakura" || kind === "snow" || kind === "heart" ? 8.6 : kind === "spark" ? 5.6 : 8.5;
+      : kind === "sakura" ? 12.2 : kind === "snow" || kind === "heart" ? 8.6 : kind === "spark" ? 5.6 : 8.5;
     renderMote(ctx, trail.id, {
       kind, wx: 0, wy: 0, vx: 0, vy: 0,
       age: cycle * 10, maxAge: 10, size,

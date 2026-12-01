@@ -56,14 +56,21 @@ export function createSkinPack(): SkinPack {
       const cur = equippedSkinFor(equip, active);
       const multi = characterSkinOptions(active, owned).length > 1;
       art.panel(ctx, bar.x, bar.y, bar.w, bar.h, "ui_btn_secondary");
+      const midY = bar.y + bar.h / 2;
       if (multi) {
-        drawText(ctx, "‹", bar.x + 28, bar.y + 24, 30, INK);
-        drawText(ctx, "›", bar.x + bar.w - 28, bar.y + 24, 30, INK);
+        drawText(ctx, "‹", bar.x + 32, midY, 34, INK);
+        drawText(ctx, "›", bar.x + bar.w - 32, midY, 34, INK);
       }
       const cx = bar.x + bar.w / 2;
-      drawText(ctx, cur ? `皮肤：${cur.name}` : "皮肤：默认", cx, bar.y + 15, 19, INK, bar.w - 86);
+      const title = cur ? `皮肤：${cur.name}` : "皮肤：默认";
       const desc = cur ? (SKIN_META[cur.id]?.skillDesc ?? "") : (DEFAULT_POWER_DESC[active] ?? "");
-      if (desc) drawText(ctx, desc, cx, bar.y + 35, 17, MUTED, bar.w - 86);
+      const maxW = bar.w - (multi ? 96 : 48);
+      if (desc) {
+        drawText(ctx, title, cx, bar.y + Math.round(bar.h * 0.34), 24, INK, maxW);
+        drawText(ctx, desc, cx, bar.y + Math.round(bar.h * 0.70), 20, MUTED, maxW);
+      } else {
+        drawText(ctx, title, cx, midY, 24, INK, maxW);
+      }
     },
     drawShopSkin(ctx, item, box, activeChar = 0, fallback) {
       const x = box.x + box.w / 2;
