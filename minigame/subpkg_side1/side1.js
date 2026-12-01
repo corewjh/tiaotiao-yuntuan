@@ -804,7 +804,7 @@ var SKIN_SKILLS = {
   pilotDashVy: -6,
   pilotDashTicks: 6,
   pilotDashRadius: 16,
-  magePortalCooldown: 10,
+  mageInvBonusTicks: 33,
   mageMaxExtraJumps: 3,
   mageBlastRx: 22,
   mageBlastRy: 20,
@@ -909,22 +909,7 @@ var WEATHER = {
 var PATROL_SPEED = 1;
 var PATROL_ABOVE_PX = 65;
 var VANISH_TICKS = 49;
-var FLIP = {
-  switchTicks: 6,
-  hoverTicks: 12,
-  invertedDeathMargin: 20,
-  vanishTicks: VANISH_TICKS,
-  boss: {
-    patrolY: 28,
-    firstFlip: 64,
-    flipIntervals: [180, 180, 150],
-    flipWarning: 40,
-    shotInterval: 90,
-    shotSpacing: 15,
-    grace: 30,
-    pulse: { interval: 180, warning: 16, duration: 20, gravityScale: 2 }
-  }
-};
+var VANISH_VISIBLE_TICKS = 3;
 var SPRING_PRESSED_TICKS = 3;
 var RING_BREAK_TICKS = 3;
 var RING_VERTICAL_PADDING = 6;
@@ -1167,34 +1152,48 @@ function create(images) {
     bolt(x, top, alpha, boltWidth(age), Math.floor(cloud.x * 10));
   };
   function bolt(x, bottom, alpha, width, seed) {
-    for (let pass = 0; pass < 2; pass++) {
-      c.strokeStyle = pass ? "#fffbe0" : "#ffe36a";
-      c.globalAlpha = base * (alpha * (pass ? 1 : 0.5));
-      c.lineWidth = pass ? width * 0.45 : width * 1.6;
-      c.lineJoin = "round";
+    const steps = 8;
+    const pts = [[x + (unit(0, seed) - 0.5) * 64, -20]];
+    for (let i = 1; i <= steps; i++) {
+      const y = -20 + (bottom + 20) * i / steps;
+      const px = i === steps ? x : x + (unit(i, seed) - 0.5) * 68 * (1 - i / steps * 0.75);
+      pts.push([px, y]);
+    }
+    const drawPath = () => {
       c.beginPath();
-      let px = x + (unit(0, seed) - 0.5) * 70;
-      c.moveTo(px, -20);
-      const steps = 7;
-      let forkX = 0, forkY = 0;
-      for (let i = 1; i <= steps; i++) {
-        const y = -20 + (bottom + 20) * i / steps;
-        px = i === steps ? x : x + (unit(i, seed) - 0.5) * 64 * (1 - i / steps);
-        c.lineTo(px, y);
-        if (i === 3) {
-          forkX = px;
-          forkY = y;
-        }
-      }
-      for (let f = 0; f < 2; f++) {
-        c.moveTo(forkX, forkY + f * 60);
-        const side = f ? -1 : 1;
-        c.lineTo(forkX + side * 26, forkY + f * 60 + 34);
-        c.lineTo(forkX + side * 20, forkY + f * 60 + 52);
-        c.lineTo(forkX + side * 46, forkY + f * 60 + 86);
+      c.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+      for (const [idx, side] of [[3, 1], [5, -1]]) {
+        const [fx2, fy] = pts[idx];
+        c.moveTo(fx2, fy);
+        c.lineTo(fx2 + side * 28, fy + 38);
+        c.lineTo(fx2 + side * 22, fy + 58);
+        c.lineTo(fx2 + side * 52, fy + 94);
       }
       c.stroke();
+    };
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    const layers = [
+      ["rgba(76, 130, 255, 0.76)", width * 2.4 + 6, alpha * 0.9],
+      ["#ffe34d", width * 1.3 + 2, alpha],
+      ["#ffffff", Math.max(2.2, width * 0.52), alpha]
+    ];
+    for (const [color, lw, a] of layers) {
+      c.strokeStyle = color;
+      c.lineWidth = lw;
+      c.globalAlpha = base * a;
+      drawPath();
     }
+    c.globalAlpha = base * alpha * 0.85;
+    c.strokeStyle = "rgba(76, 130, 255, 0.78)";
+    c.lineWidth = 6;
+    c.beginPath();
+    c.ellipse(x, bottom + 6, 36 + (1 - alpha) * 28, 12 + (1 - alpha) * 8, 0, 0, Math.PI * 2);
+    c.stroke();
+    c.strokeStyle = "#ffe34d";
+    c.lineWidth = 2.6;
+    c.stroke();
   }
   const eachFlash = (strikeAt) => {
     flashPeak = Math.max(flashPeak, flashAlpha(wTick - strikeAt));
@@ -1712,7 +1711,6 @@ function startBounce(player, kind, modifiers = DEFAULT_RUN_MODIFIERS, moving = f
   player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
   player.landed = kind !== "boost";
   player.skinDash = void 0;
-  player.portalRefreshUsed = false;
   player.springHang = kind === "spring" && s === "skin-lazy-milk" ? S2.milkSpringHangTicks : 0;
 }
 function knockFromBoss(p, alwaysLeft) {
@@ -1877,13 +1875,9 @@ function land(world, obj) {
     world.sounds.push("clear");
   }
   if (obj.type === OBJECT.vanish) {
-    if (direction === 1) {
-      obj.vanish = VANISH_TICKS;
-      world.sounds.push("vanish");
-    } else if (obj.flipVanish === void 0) {
-      obj.flipVanish = FLIP.vanishTicks;
-      world.sounds.push("vanish");
-    }
+    obj.vanish = VANISH_TICKS;
+    if (direction === -1) obj.flipVanish = VANISH_VISIBLE_TICKS;
+    world.sounds.push("vanish");
   }
   if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
   if (world.weather) world.weather.land(obj);
@@ -1967,7 +1961,8 @@ function collide(world, objects = world.objects, boxScale = 1) {
     } else if (obj.type === OBJECT.orb) {
       if ((rising || autoRising || falling) && inside(half) && head < objY + height && y > objY) {
         obj.consumed = true;
-        p.invincible = world.modifiers.invincibleTicks;
+        p.invincible = world.modifiers.invincibleTicks + (p.skin === "skin-white-mage" ? SKIN_SKILLS.mageInvBonusTicks : 0);
+        if (p.skin === "skin-white-mage") pushSkinFx(p, "mage_aura", p.x, p.y - 16 * direction);
         p.scatterTimer = 0;
         p.invExtend = 0;
         p.amenTimer = 0;
@@ -2536,33 +2531,109 @@ function drawWeatherCloud(ctx, art, obj, weather, x, y) {
   }
   return false;
 }
+function drawStormBolt(ctx, x0, y0, x1, y1, width, jitter, seed, segs = 10, forks = true) {
+  const pts = [[x0, y0]];
+  const dx = x1 - x0, dy = y1 - y0;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  for (let i = 1; i < segs; i++) {
+    const u = i / segs;
+    const off = (Math.sin(seed * 13.7 + i * 5.3) * 0.78 + (i % 2 === 0 ? 0.45 : -0.45)) * jitter;
+    pts.push([x0 + dx * u + nx * off, y0 + dy * u + ny * off]);
+  }
+  pts.push([x1, y1]);
+  const strokePath = () => {
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      if (i === 0) ctx.moveTo(pts[i][0], pts[i][1]);
+      else ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+    if (forks && segs >= 6) {
+      for (const idx of [3, 6]) {
+        if (idx >= pts.length - 1) continue;
+        const [fx2, fy] = pts[idx];
+        const side = (idx + Math.floor(seed)) % 2 === 0 ? 1 : -1;
+        const fx1 = fx2 + side * (jitter * 1.15);
+        const fy1 = fy + 58;
+        ctx.moveTo(fx2, fy);
+        ctx.lineTo(fx1, fy1);
+        ctx.lineTo(fx1 + side * (jitter * 0.65), fy1 + 48);
+      }
+    }
+    ctx.stroke();
+  };
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(76, 130, 255, 0.76)";
+  ctx.lineWidth = width + 11;
+  strokePath();
+  ctx.strokeStyle = "#ffe34d";
+  ctx.lineWidth = width + 4;
+  strokePath();
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = Math.max(2.4, width * 0.52);
+  strokePath();
+}
 function drawThunderWarnings(ctx, art, boss, camera, alpha) {
   if (boss.exited) return;
   const bx = (boss.px + (boss.x - boss.px) * alpha) * W2 / VIEW;
   const by = (boss.py + (boss.y - boss.py) * alpha - camera) * H2 / VIEW;
   if (boss.boltAge >= 0) {
     const column = boss.boltX * W2 / VIEW;
-    const floor = H2 - 12;
+    const floor = H2 - 18;
     const elapsed = boss.boltAge - WEATHER.bossBolt.warningTicks;
+    const t = boss.boltAge + alpha;
+    ctx.save();
     if (elapsed < 0) {
-      ctx.save();
-      ctx.strokeStyle = "#fff1a6";
+      const charge = Math.max(0, Math.min(1, t / WEATHER.bossBolt.warningTicks));
+      const pulse = 0.55 + 0.45 * Math.sin(t * 0.95) ** 2;
+      const halfCol = 44 - 10 * charge;
+      ctx.globalAlpha *= (0.12 + 0.16 * charge) * pulse;
+      ctx.fillStyle = "#5a9bff";
+      ctx.fillRect(column - halfCol, 0, halfCol * 2, H2);
+      ctx.globalAlpha = 0.35 + 0.5 * charge * pulse;
+      drawStormBolt(ctx, column, 0, column, floor, 2.5 + 2 * charge, 14 + 8 * charge, Math.floor(t * 0.8), 9, false);
+      ctx.globalAlpha = 0.5 + 0.45 * charge;
+      ctx.strokeStyle = "rgba(76, 130, 255, 0.75)";
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.ellipse(column, floor, 42 * (1.2 - 0.35 * charge), 11, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#ffe34d";
       ctx.lineWidth = 3;
-      ctx.globalAlpha *= 0.55 + 0.4 * Math.sin(boss.boltAge * 0.7) ** 2;
-      ctx.setLineDash([10, 8]);
-      ctx.beginPath();
-      ctx.moveTo(column, 0);
-      for (let i = 1; i <= 16; i++) ctx.lineTo(column + (i % 2 ? 6 : -6), floor * i / 16);
       ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.ellipse(column, floor, 34, 8, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
     } else {
-      const frame = Math.floor(elapsed / LIGHTNING_ANIMATION.ticks_per_frame);
-      art.sprite(ctx, `side_bolt_${frame}`, column, H2 / 2, 110, H2);
+      const total = LIGHTNING_ANIMATION.frames * LIGHTNING_ANIMATION.ticks_per_frame;
+      const life = Math.max(0, 1 - elapsed / Math.max(1, total));
+      const flicker = elapsed % 2 === 0 ? 1 : 0.78;
+      ctx.globalAlpha *= 0.28 * life * flicker;
+      ctx.fillStyle = "#76b4ff";
+      ctx.fillRect(column - 56, 0, 112, H2);
+      ctx.globalAlpha = Math.min(1, (0.55 + 0.45 * life) * flicker);
+      const seed = Math.floor(t * 1.4);
+      drawStormBolt(ctx, column, -12, column, floor, 10 * (0.65 + 0.35 * life), 24, seed, 11, true);
+      ctx.globalAlpha *= 0.72;
+      drawStormBolt(ctx, column + (seed % 2 ? 12 : -12), -12, column, floor, 4.5, 32, seed + 19, 8, false);
+      const ringR = 30 + (1 - life) * 58;
+      ctx.globalAlpha = 0.85 * life;
+      ctx.strokeStyle = "rgba(76, 130, 255, 0.8)";
+      ctx.lineWidth = 8 * life + 2;
+      ctx.beginPath();
+      ctx.ellipse(column, floor, ringR, ringR * 0.28, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#ffe34d";
+      ctx.lineWidth = 3.5 * life + 1.5;
+      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * Math.PI * 2 + seed * 0.7;
+        const d = 18 + (1 - life) * 52 + i % 2 * 14;
+        ctx.fillStyle = i % 2 === 0 ? "#ffffff" : "#ffe34d";
+        ctx.beginPath();
+        ctx.arc(column + Math.cos(a) * d, floor + Math.sin(a) * d * 0.32 - 8, 4.5 * life + 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
+    ctx.restore();
   }
   if (boss.rainWarning) art.sprite(ctx, "boss_shot_raindrop_0", bx, by + 18, 34);
 }

@@ -292,15 +292,18 @@ export class RingBeast extends HorizontalBoss {
     const downExitX = Math.round(VIEW / 2 - CLOUD.width / 2);
     const teles: PortalTelegraph[] = [];
 
+    // Resolve all 3 entry clouds first so lateral's exit never lands on top of another portal's entry cloud.
+    const entries: { role: PortalRole; entry: StageObject; row: StageObject[]; slot: number }[] = [];
     for (let slot = 0; slot < count; slot++) {
       const role = roles[slot];
-      // Use p2[1] (52, 106) for the center slot because it roofs p1[1] (52, 112); Phase 3 also places the moving
-      // upward ring on p2[slot] (y = 106) so it stays vertically clear of lateral/down on y = 112.
       const useP2 = this.activePhase === 2
         || (slot === 1 && p2.length >= 3)
         || (this.activePhase === 3 && role === "up" && p2.length >= 3);
       const row = useP2 && p2.length >= 3 ? p2 : baseRow;
-      const entry = row[slot];
+      entries.push({ role, entry: row[slot], row, slot });
+    }
+
+    for (const { role, entry, row, slot } of entries) {
       const moveRange = this.activePhase === 3 && role === "up" ? RING_BEAST.phase3MoveRange : 0;
       const moveOriginX = moveRange > 0
         ? clamp(Math.round(entry.startX - moveRange / 2), 6, Math.floor(VIEW - CLOUD.width - moveRange - 6))
@@ -312,12 +315,18 @@ export class RingBeast extends HorizontalBoss {
         exitX = upExitX;
         exitY = RING_BEAST.exitY;
       } else if (role === "lateral") {
-        const oppSlot = slot === 0 ? count - 1 : slot === count - 1 ? 0 : (this.x >= VIEW / 2 ? 0 : count - 1);
-        const oppCloud = row[oppSlot];
-        exitX = oppCloud && oppCloud !== entry
-          ? oppCloud.startX
-          : clamp(Math.round(VIEW - CLOUD.width - entry.startX), 8, Math.floor(VIEW - CLOUD.width - 8));
         exitY = entry.y;
+        const usedOnRow = entries.filter(e => e.entry.y === exitY).map(e => e.entry.startX);
+        const freeCloud = row.find(c => c !== entry && !usedOnRow.includes(c.startX));
+        if (freeCloud) {
+          exitX = freeCloud.startX;
+        } else if (entry.y >= 110) {
+          // Bottom row (entries at 8 and 96, center entry sits above at (52, 106)): place clear opposite pocket.
+          exitX = entry.startX < VIEW / 2 ? 68 : 36;
+        } else {
+          // Upper row (Phase 2: entries at 24, 52, 80): place clear outer wing pocket opposite entry/Boss.
+          exitX = slot === 0 ? 102 : slot === count - 1 ? 2 : (this.x >= VIEW / 2 ? 2 : 102);
+        }
       } else {
         exitX = downExitX;
         exitY = RING_BEAST.downExitY;

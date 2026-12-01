@@ -814,7 +814,7 @@ var SKIN_SKILLS = {
   pilotDashVy: -6,
   pilotDashTicks: 6,
   pilotDashRadius: 16,
-  magePortalCooldown: 10,
+  mageInvBonusTicks: 33,
   mageMaxExtraJumps: 3,
   mageBlastRx: 22,
   mageBlastRy: 20,
@@ -909,22 +909,7 @@ var OBJECT_BOX_PIXELS = {
 var PATROL_SPEED = 1;
 var PATROL_ABOVE_PX = 65;
 var VANISH_TICKS = 49;
-var FLIP = {
-  switchTicks: 6,
-  hoverTicks: 12,
-  invertedDeathMargin: 20,
-  vanishTicks: VANISH_TICKS,
-  boss: {
-    patrolY: 28,
-    firstFlip: 64,
-    flipIntervals: [180, 180, 150],
-    flipWarning: 40,
-    shotInterval: 90,
-    shotSpacing: 15,
-    grace: 30,
-    pulse: { interval: 180, warning: 16, duration: 20, gravityScale: 2 }
-  }
-};
+var VANISH_VISIBLE_TICKS = 3;
 var SPRING_PRESSED_TICKS = 3;
 var RING_BREAK_TICKS = 3;
 var RING_VERTICAL_PADDING = 6;
@@ -1133,7 +1118,6 @@ function startBounce(player, kind, modifiers = DEFAULT_RUN_MODIFIERS, moving = f
   player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
   player.landed = kind !== "boost";
   player.skinDash = void 0;
-  player.portalRefreshUsed = false;
   player.springHang = kind === "spring" && s === "skin-lazy-milk" ? S2.milkSpringHangTicks : 0;
 }
 function knockFromBoss(p, alwaysLeft) {
@@ -1439,132 +1423,160 @@ function rgba(hex, alpha) {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}, ${alpha})`;
 }
-function drawRoleIcon(ctx, role, x, y, color, lateralDir, scale = 1, alpha = 1) {
-  const angle2 = role === "up" ? -Math.PI / 2 : role === "down" ? Math.PI / 2 : lateralDir >= 0 ? 0 : Math.PI;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle2);
-  ctx.scale(scale, scale);
-  ctx.globalAlpha *= alpha;
+var COSMIC_CORE = "#1b2458";
+var STAR_GOLD = "#ffe87a";
+function drawStarSpark(ctx, x, y, r, color, rot = 0) {
   ctx.beginPath();
-  ctx.moveTo(14, 0);
-  ctx.lineTo(1, -12);
-  ctx.lineTo(1, -5);
-  ctx.lineTo(-12, -5);
-  ctx.lineTo(-12, 5);
-  ctx.lineTo(1, 5);
-  ctx.lineTo(1, 12);
+  for (let i = 0; i < 8; i++) {
+    const a = rot + i * (Math.PI / 4), rad = i % 2 === 0 ? r : r * 0.34;
+    const px = x + Math.cos(a) * rad, py = y + Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
   ctx.closePath();
-  ctx.lineJoin = "round";
-  ctx.strokeStyle = WHITE;
-  ctx.lineWidth = 9;
-  ctx.stroke();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 4;
-  ctx.stroke();
   ctx.fillStyle = color;
   ctx.fill();
-  ctx.restore();
 }
-function drawRoleEntry(ctx, pair, x, y, t, cooling, charging, exitDx) {
-  const color = cooling ? SOFT_COLORS[pair.color] : PORTAL.colors[pair.color];
-  const r = RING_FX.radius * (charging ? 1.12 : 1);
+function drawGlow(ctx, x, y, r0, r1, c0, c1, c2) {
+  const g = ctx.createRadialGradient(x, y, r0, x, y, r1);
+  g.addColorStop(0, c0);
+  if (c2) {
+    g.addColorStop(0.5, c1);
+    g.addColorStop(1, c2);
+  } else g.addColorStop(1, c1);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r1, 0, Math.PI * 2);
+  ctx.fill();
+}
+function drawStarGateEntry(ctx, ci, x, cloudY, t, cooling, charging, sc = 1) {
+  const raw = PORTAL.colors[ci], color = cooling ? SOFT_COLORS[ci] : raw;
+  const r = RING_FX.radius * (charging ? 1.12 : 1) * sc, y = cloudY - 26 * sc;
+  const spin = t * RING_FX.innerSpin * (cooling ? 0.4 : 1);
   ctx.save();
   ctx.globalAlpha *= cooling ? 0.85 : 1;
-  const halo = ctx.createRadialGradient(x, y, r * 0.4, x, y, r + 24);
-  halo.addColorStop(0, rgba(PORTAL.colors[pair.color], 0));
-  halo.addColorStop(0.6, cooling ? "rgba(235, 238, 245, 0.22)" : rgba(PORTAL.colors[pair.color], charging ? 0.5 : 0.34));
-  halo.addColorStop(1, rgba(PORTAL.colors[pair.color], 0));
-  ctx.fillStyle = halo;
+  ctx.save();
+  ctx.translate(x, cloudY - 4);
+  ctx.scale(1, 0.32);
+  drawGlow(ctx, 0, 0, r * 0.15, r * 1.45, rgba(raw, cooling ? 0.22 : 0.48), rgba(raw, 0));
+  ctx.restore();
+  drawGlow(
+    ctx,
+    x,
+    y,
+    r * 0.35,
+    r + 24 * sc,
+    rgba(raw, 0),
+    cooling ? "rgba(235, 238, 245, 0.22)" : rgba(raw, charging ? 0.52 : 0.34),
+    rgba(raw, 0)
+  );
+  ctx.fillStyle = cooling ? "rgba(42, 54, 108, 0.55)" : "rgba(27, 36, 88, 0.86)";
   ctx.beginPath();
-  ctx.arc(x, y, r + 24, 0, Math.PI * 2);
+  ctx.arc(x, y, r - 3, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
-  ctx.beginPath();
-  ctx.arc(x, y, r - 6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.strokeStyle = WHITE;
-  ctx.lineWidth = 13;
-  ctx.stroke();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 7;
-  ctx.stroke();
-  const spin = t * RING_FX.innerSpin * (cooling ? 0.4 : 1);
+  drawGlow(ctx, x, y, 2, r - 4, rgba(WHITE, cooling ? 0.45 : 0.85), rgba(raw, cooling ? 0.28 : 0.62), rgba(COSMIC_CORE, 0));
   ctx.lineCap = "round";
   ctx.strokeStyle = color;
-  ctx.lineWidth = 3.5;
+  ctx.lineWidth = 3.6 * sc;
   for (let i = 0; i < 3; i++) {
     const a = spin + i * (Math.PI * 2 / 3);
     ctx.beginPath();
-    ctx.arc(x, y, r - 10, a, a + Math.PI * 0.42);
+    ctx.arc(x, y, r * 0.66, a, a + Math.PI * 0.44);
     ctx.stroke();
   }
-  ctx.strokeStyle = rgba(INK, 0.35);
-  ctx.lineWidth = 2.5;
-  for (let i = 0; i < 6; i++) {
-    const a = -spin * 0.7 + i * (Math.PI / 3);
-    const c = Math.cos(a), s = Math.sin(a);
+  ctx.strokeStyle = WHITE;
+  ctx.lineWidth = 2 * sc;
+  for (let i = 0; i < 2; i++) {
+    const a = -spin * 1.25 + i * Math.PI;
     ctx.beginPath();
-    ctx.moveTo(x + c * (r - 4), y + s * (r - 4));
-    ctx.lineTo(x + c * (r + 3), y + s * (r + 3));
+    ctx.arc(x, y, r * 0.38, a, a + Math.PI * 0.52);
     ctx.stroke();
   }
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 11 * sc;
+  ctx.stroke();
+  ctx.strokeStyle = WHITE;
+  ctx.lineWidth = 7.5 * sc;
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 4.2 * sc;
+  ctx.stroke();
+  for (let i = 0; i < 3; i++) {
+    const a = -spin * 0.75 + i * (Math.PI * 2 / 3);
+    drawStarSpark(
+      ctx,
+      x + Math.cos(a) * (r + 5 * sc),
+      y + Math.sin(a) * (r + 5 * sc),
+      (i === 0 ? 6.5 : 4.8) * sc,
+      i === 0 ? STAR_GOLD : WHITE,
+      a
+    );
+  }
+  drawStarSpark(ctx, x, y, 5.5 * sc, WHITE, spin * 0.5);
   ctx.restore();
-  drawRoleIcon(ctx, pair.role, x, y, color, exitDx, 0.95, cooling ? 0.8 : 1);
 }
-function drawRoleTrack(ctx, colorIndex, left, right, y) {
+function drawRoleTrack(ctx, ci, left, right, y) {
   ctx.save();
-  ctx.strokeStyle = rgba(PORTAL.colors[colorIndex], 0.28);
-  ctx.lineWidth = 10;
+  ctx.strokeStyle = rgba(PORTAL.colors[ci], 0.3);
+  ctx.lineWidth = 8;
   ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(left, y);
-  ctx.lineTo(right, y);
+  ctx.moveTo(left, y - 26);
+  ctx.lineTo(right, y - 26);
   ctx.stroke();
   ctx.restore();
 }
-function drawRoleExit(ctx, pair, x, y, t, exitDx) {
-  const color = PORTAL.colors[pair.color];
+function drawStarGateExit(ctx, pair, x, cloudY, t) {
+  const color = PORTAL.colors[pair.color], y = cloudY - 18;
   ctx.save();
   if (pair.ephemeralExit && pair.exit.consumed) {
-    const b = exitBreath(t);
-    const r = 20 + 4 * b;
-    ctx.globalAlpha *= 0.55 + 0.35 * b;
-    ctx.lineDashOffset = -t * 0.9;
-    ctx.setLineDash([9, 7]);
+    const b = exitBreath(t), r = 24 + 4 * b;
+    drawGlow(ctx, x, y, 4, r + 18, rgba(color, 0.34 + 0.18 * b), rgba(color, 0));
+    ctx.globalAlpha *= 0.72 + 0.25 * b;
+    ctx.lineDashOffset = -t;
+    ctx.setLineDash([10, 7]);
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.strokeStyle = WHITE;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 6.5;
     ctx.stroke();
     ctx.strokeStyle = color;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.6;
     ctx.stroke();
+    ctx.setLineDash([]);
+    drawStarSpark(ctx, x, y, 8 + 2 * b, color, t * 0.08);
+    drawStarSpark(ctx, x, y, 4.5, WHITE, t * 0.08);
     ctx.restore();
-    drawRoleIcon(ctx, pair.role, x, y, color, exitDx, 0.5, 0.45 + 0.35 * b);
     return;
   }
-  const halo = ctx.createRadialGradient(x, y, 6, x, y, 34);
-  halo.addColorStop(0, rgba(color, 0.4));
-  halo.addColorStop(1, rgba(color, 0));
-  ctx.fillStyle = halo;
+  const bob = Math.sin(t * 0.2 + pair.id) * 2.5;
+  drawGlow(ctx, x, y + bob, 4, 36, rgba(color, 0.5), rgba(color, 0));
+  ctx.lineCap = "round";
+  for (let i = -1; i <= 1; i++) {
+    const phase = (t * 0.07 + (i + 1) * 0.33) % 1, sy = y + 4 - phase * 26;
+    ctx.globalAlpha = 0.72 * Math.sin(Math.PI * phase);
+    ctx.strokeStyle = i === 0 ? WHITE : color;
+    ctx.lineWidth = i === 0 ? 3 : 2.2;
+    ctx.beginPath();
+    ctx.moveTo(x + i * 14, sy);
+    ctx.lineTo(x + i * 14, sy - 11);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
   ctx.beginPath();
-  ctx.arc(x, y, 34, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(x, y, 15, 0, Math.PI * 2);
-  ctx.strokeStyle = WHITE;
-  ctx.lineWidth = 9;
-  ctx.stroke();
+  ctx.arc(x, y + bob, 16, 0, Math.PI * 2);
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 3.5;
+  ctx.lineWidth = 8.5;
+  ctx.stroke();
+  ctx.strokeStyle = WHITE;
+  ctx.lineWidth = 5.5;
   ctx.stroke();
   ctx.fillStyle = color;
   ctx.fill();
+  drawStarSpark(ctx, x, y + bob, 8.5, WHITE, t * 0.06);
   ctx.restore();
-  drawRoleIcon(ctx, pair.role, x, y, WHITE, exitDx, 0.5);
 }
 function drawDashedCircle(ctx, x, y, r, color, alpha) {
   ctx.globalAlpha = alpha;
@@ -1577,16 +1589,19 @@ function drawDashedCircle(ctx, x, y, r, color, alpha) {
   ctx.lineWidth = 3;
   ctx.stroke();
 }
-function drawRoleTelegraph(ctx, role, colorIndex, ex, ey, ox, oy, grow, t) {
+function drawRoleTelegraph(ctx, colorIndex, ex, ey, ox, oy, grow, t) {
   const color = PORTAL.colors[colorIndex];
-  const ringAlpha = 0.3 + 0.55 * grow;
+  const ringAlpha = 0.35 + 0.58 * grow;
   ctx.save();
   ctx.lineDashOffset = -t;
   ctx.setLineDash([8, 6]);
-  drawDashedCircle(ctx, ex, ey - 6, RING_FX.radius + 26 * (1 - grow), color, ringAlpha);
-  drawDashedCircle(ctx, ox, oy - 4, 20 + 18 * (1 - grow), color, ringAlpha);
+  drawDashedCircle(ctx, ex, ey - 26, RING_FX.radius + 24 * (1 - grow), color, ringAlpha);
+  drawDashedCircle(ctx, ox, oy - 18, 20 + 16 * (1 - grow), color, ringAlpha);
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 0.4 + 0.55 * grow;
+  drawStarSpark(ctx, ex, ey - 26, 7 * (0.6 + 0.4 * grow), color, t * 0.12);
+  drawStarSpark(ctx, ox, oy - 18, 6 * (0.6 + 0.4 * grow), WHITE, -t * 0.12);
   ctx.restore();
-  drawRoleIcon(ctx, role, ex, ey - 6, color, ox - ex, 0.6 + 0.35 * grow, 0.35 + 0.6 * grow);
 }
 function drawBurst(ctx, x, y, colorIndex, progress, appear) {
   const ease = 1 - (1 - progress) * (1 - progress);
@@ -1630,14 +1645,14 @@ function drawRolePair(ctx, portals, pair, world, ex, ey, ox, oy, alpha, halfW) {
   var _a;
   const t = world.tick + alpha;
   if (pair.moveRange > 0) {
-    drawRoleTrack(ctx, pair.color, pair.moveOriginX * SX2 + halfW, (pair.moveOriginX + pair.moveRange) * SX2 + halfW, ey - 6);
+    drawRoleTrack(ctx, pair.color, pair.moveOriginX * SX2 + halfW, (pair.moveOriginX + pair.moveRange) * SX2 + halfW, ey);
   }
-  drawRoleExit(ctx, pair, ox, oy - 4, t, ox - ex);
-  drawRoleExitBurst(ctx, pair, ox, oy - 4, world.tick, alpha, teleportAge(pair, world.tick, alpha));
-  drawRoleEntry(ctx, pair, ex, ey - 6, t, portals.isCooling(pair, world.tick), ((_a = portals.pending) == null ? void 0 : _a.pair) === pair, ox - ex);
+  drawStarGateExit(ctx, pair, ox, oy, t);
+  drawRoleExitBurst(ctx, pair, ox, oy - 18, world.tick, alpha, teleportAge(pair, world.tick, alpha));
+  drawStarGateEntry(ctx, pair.color, ex, ey, t, portals.isCooling(pair, world.tick), ((_a = portals.pending) == null ? void 0 : _a.pair) === pair);
 }
 function drawPortalBehind(ctx, art, portals, world, camera, alpha, hint, fx2) {
-  var _a;
+  var _a, _b;
   const t = world.tick + alpha;
   const { width, height } = objectBox(0);
   const halfW = width * SX2 / 2;
@@ -1678,58 +1693,24 @@ function drawPortalBehind(ctx, art, portals, world, camera, alpha, hint, fx2) {
       ctx.lineWidth = 4;
       ctx.setLineDash([12, 10]);
       ctx.beginPath();
-      ctx.moveTo(ex, ey);
-      ctx.lineTo(ox, oy);
+      ctx.moveTo(ex, ey - 26);
+      ctx.lineTo(ox, oy - 18);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
     }
     if (entryVisible) {
-      ctx.save();
-      ctx.translate(ex, ey - 6);
-      ctx.globalAlpha *= cooling ? 0.35 : 0.92;
-      ctx.rotate(t * 0.14);
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.arc(0, 0, 26, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 6;
-      for (let arm = 0; arm < 3; arm++) {
-        const start = arm * (Math.PI * 2 / 3);
-        ctx.beginPath();
-        ctx.arc(0, 0, 18, start, start + Math.PI * 0.48);
-        ctx.stroke();
-      }
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(0, 0, 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      drawStarGateEntry(ctx, pair.color, ex, ey, t, cooling, ((_a = portals.pending) == null ? void 0 : _a.pair) === pair);
     }
     if (exitVisible) {
-      ctx.save();
-      ctx.translate(ox, oy - 4);
-      ctx.fillStyle = color;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(0, 0, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(-3, -3, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      drawStarGateExit(ctx, pair, ox, oy, t);
     }
   }
   if (hint) {
     const x = hint.x * SX2;
     const y = (hint.y - camera) * SY2;
     if (y > 112 && y < DESIGN_HEIGHT - 44) {
-      (_a = art == null ? void 0 : art.panel) == null ? void 0 : _a.call(art, ctx, x - 180, y - 22, 360, 44, "ui_btn_secondary");
+      (_b = art == null ? void 0 : art.panel) == null ? void 0 : _b.call(art, ctx, x - 180, y - 22, 360, 44, "ui_btn_secondary");
       ctx.save();
       ctx.fillStyle = INK;
       ctx.font = "bold 24px sans-serif";
@@ -1802,7 +1783,6 @@ function drawPortalFront(ctx, portals, world, camera, alpha, fx2) {
       if (tele.role) {
         drawRoleTelegraph(
           ctx,
-          tele.role,
           tele.color,
           ex,
           ey,
@@ -1876,27 +1856,6 @@ function teleportAge(pair, tick, alpha) {
   if (pair.cooldownUntil <= 0) return -1;
   return tick - (pair.cooldownUntil - PORTAL.cooldownTicks) + alpha;
 }
-function drawVortex(ctx, fx2, color, x, y, t, strength, scale) {
-  const base = ctx.globalAlpha;
-  sprite(ctx, fx2.halo[color], x, y, 104 * scale, base * strength * (0.55 + 0.15 * Math.sin(t * 0.21)));
-  sprite(ctx, fx2.swirl[color], x, y, 84 * scale, base * strength * 0.95, t * FX3.swirlSpin);
-  sprite(ctx, fx2.swirl[color], x, y, 58 * scale, base * strength * 0.7, -t * FX3.swirlSpin * 0.65 + 1.1);
-  for (let i = 0; i < FX3.suctionMotes; i++) {
-    const phase = suctionPhase(t, i);
-    const radius = FX3.suctionRadius * scale * (1 - phase);
-    const angle2 = i * 1.2566 + phase * 4 + t * 0.05;
-    sprite(
-      ctx,
-      fx2.mote,
-      x + Math.cos(angle2) * radius,
-      y + Math.sin(angle2) * radius * 0.55,
-      (11 - 5 * phase) * scale,
-      base * strength * suctionAlpha(phase)
-    );
-  }
-  sprite(ctx, fx2.mote, x, y, 20 * scale, base * strength);
-  ctx.globalAlpha = base;
-}
 function drawPortalBehindFx(ctx, fx2, portals, world, camera, alpha) {
   var _a, _b;
   const t = world.tick + alpha;
@@ -1924,48 +1883,62 @@ function drawPortalBehindFx(ctx, fx2, portals, world, camera, alpha) {
     }
     if (pair.moveRange > 0 && entryVisible) {
       const left = pair.moveOriginX * SX2 + halfW, right = (pair.moveOriginX + pair.moveRange) * SX2 + halfW;
-      ctx.globalAlpha = base * 0.2;
-      ctx.drawImage(fx2.halo[color], left - 30, ey - 12, right - left + 60, 24);
+      ctx.globalAlpha = base * 0.24;
+      ctx.drawImage(fx2.halo[color], left - 30, ey - 38, right - left + 60, 24);
       for (let k = 1; k <= FX3.ghostCount; k++) {
         const gx = movingPortalX(pair.moveOriginX, pair.moveRange, world.tick - k * FX3.ghostStep) * SX2 + halfW;
-        sprite(ctx, fx2.swirl[color], gx, ey - 6, 60, base * 0.26 * (1 - k / (FX3.ghostCount + 1)), t * FX3.swirlSpin - k * 0.4);
+        sprite(ctx, fx2.swirl[color], gx, ey - 26, 56, base * 0.24 * (1 - k / (FX3.ghostCount + 1)), t * FX3.swirlSpin - k * 0.4);
       }
     }
     if (entryVisible && oy >= 0 && oy <= DESIGN_HEIGHT) {
       for (let i = 0; i < FX3.linkMotes; i++) {
         const p = (t / FX3.linkPeriod + i / FX3.linkMotes) % 1;
-        sprite(ctx, fx2.mote, ex + (ox - ex) * p, ey + (oy - ey) * p, 9, base * (cooling ? 0.18 : 0.5) * Math.sin(Math.PI * p));
+        sprite(ctx, fx2.mote, ex + (ox - ex) * p, ey - 26 + (oy - 18 - (ey - 26)) * p, 9, base * (cooling ? 0.18 : 0.55) * Math.sin(Math.PI * p));
       }
     }
     if (entryVisible) {
-      const strength = cooling ? 0.35 : charging ? 1 : 0.9;
-      const scale = collapseScale(age) * (charging ? 1.15 : 1);
+      const strength = cooling ? 0.35 : charging ? 1 : 0.92;
+      const scale = collapseScale(age) * (charging ? 1.12 : 1);
       ctx.globalAlpha = base;
-      drawVortex(ctx, fx2, color, ex, ey - 6, cooling ? t * 0.5 : t, strength, scale);
+      sprite(ctx, fx2.halo[color], ex, ey - 26, 98 * scale, base * strength * (0.48 + 0.14 * Math.sin(t * 0.21)));
+      for (let i = 0; i < FX3.suctionMotes; i++) {
+        const phase = suctionPhase(cooling ? t * 0.5 : t, i);
+        const radius = FX3.suctionRadius * scale * (1 - phase);
+        const angle2 = i * 1.2566 + phase * 4 + t * 0.05;
+        sprite(
+          ctx,
+          fx2.mote,
+          ex + Math.cos(angle2) * radius,
+          ey - 26 + Math.sin(angle2) * radius * 0.62,
+          (10 - 4.5 * phase) * scale,
+          base * strength * suctionAlpha(phase)
+        );
+      }
+      ctx.globalAlpha = base;
+      drawStarGateEntry(ctx, color, ex, ey, t, cooling, charging, scale);
       const shrink = collapseRing(age);
-      if (shrink > 0) sprite(ctx, fx2.ring[color], ex, ey - 6, 20 + 90 * shrink, base * shrink);
+      if (shrink > 0) sprite(ctx, fx2.ring[color], ex, ey - 26, 20 + 88 * shrink, base * shrink);
     }
     if (exitVisible) {
-      const bob = Math.sin(t * 0.18 + pair.id) * 2;
-      sprite(ctx, fx2.halo[color], ox, oy - 4, 52, base * 0.5);
-      sprite(ctx, fx2.ring[color], ox, oy - 4 + bob, 34 * (1 + 0.06 * Math.sin(t * 0.3)), base * 0.95);
-      sprite(ctx, fx2.mote, ox, oy - 4 + bob, 12, base);
+      ctx.globalAlpha = base;
+      sprite(ctx, fx2.halo[color], ox, oy - 18, 56, base * 0.48);
+      drawStarGateExit(ctx, pair, ox, oy, t);
       for (let i = 0; i < 2; i++) {
         const rise = (t * 0.6 + i * 20) % 40;
-        sprite(ctx, fx2.spark, ox + (i ? 22 : -22), oy - 10 - rise, 12, base * 0.8 * (1 - rise / 40));
+        sprite(ctx, fx2.spark, ox + (i ? 22 : -22), oy - 22 - rise, 12, base * 0.8 * (1 - rise / 40));
       }
       const burst = burstAlpha(age);
       if (burst > 0) {
-        sprite(ctx, fx2.ring[color], ox, oy - 4, burstRadius(age) * 2, base * burst);
+        sprite(ctx, fx2.ring[color], ox, oy - 18, burstRadius(age) * 2, base * burst);
         for (let i = 0; i < FX3.burstSparks; i++) {
           const angle2 = i * (Math.PI * 2 / FX3.burstSparks) + 0.3;
           const r = 14 + age * 7;
-          sprite(ctx, fx2.spark, ox + Math.cos(angle2) * r, oy - 4 + Math.sin(angle2) * r * 0.7, 16, base * burst);
+          sprite(ctx, fx2.spark, ox + Math.cos(angle2) * r, oy - 18 + Math.sin(angle2) * r * 0.7, 16, base * burst);
         }
       }
       const trail = trailAlpha(age);
       for (let i = -1; trail > 0 && i <= 1; i++) {
-        sprite(ctx, fx2.streak, ox + i * 12, oy - 34 - age * 9, 14, base * trail * (i ? 0.55 : 0.9), 0, 76);
+        sprite(ctx, fx2.streak, ox + i * 12, oy - 48 - age * 9, 14, base * trail * (i ? 0.55 : 0.9), 0, 76);
       }
     }
   }
@@ -2017,7 +1990,7 @@ function drawPortalFrontFx(ctx, fx2, portals, world, camera, alpha) {
       }
       if (tele.role) {
         ctx.globalAlpha = base;
-        drawRoleTelegraph(ctx, tele.role, tele.color, ex, ey, ox, oy, grow, t);
+        drawRoleTelegraph(ctx, tele.color, ex, ey, ox, oy, grow, t);
         continue;
       }
       sprite(ctx, fx2.swirl[tele.color], ex, ey - 6, 50 + 30 * grow, base * 0.6 * grow, t * FX3.swirlSpin);
@@ -2253,13 +2226,9 @@ function land(world, obj) {
     world.sounds.push("clear");
   }
   if (obj.type === OBJECT.vanish) {
-    if (direction === 1) {
-      obj.vanish = VANISH_TICKS;
-      world.sounds.push("vanish");
-    } else if (obj.flipVanish === void 0) {
-      obj.flipVanish = FLIP.vanishTicks;
-      world.sounds.push("vanish");
-    }
+    obj.vanish = VANISH_TICKS;
+    if (direction === -1) obj.flipVanish = VANISH_VISIBLE_TICKS;
+    world.sounds.push("vanish");
   }
   if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
   if (world.weather) world.weather.land(obj);
@@ -2343,7 +2312,8 @@ function collide(world, objects = world.objects, boxScale = 1) {
     } else if (obj.type === OBJECT.orb) {
       if ((rising || autoRising || falling) && inside(half) && head < objY + height && y > objY) {
         obj.consumed = true;
-        p.invincible = world.modifiers.invincibleTicks;
+        p.invincible = world.modifiers.invincibleTicks + (p.skin === "skin-white-mage" ? SKIN_SKILLS.mageInvBonusTicks : 0);
+        if (p.skin === "skin-white-mage") pushSkinFx(p, "mage_aura", p.x, p.y - 16 * direction);
         p.scatterTimer = 0;
         p.invExtend = 0;
         p.amenTimer = 0;
@@ -2918,11 +2888,14 @@ var RingBeast = class extends HorizontalBoss {
     const upExitX = clamp2(Math.round(this.x - CLOUD.width / 2), 16, Math.floor(VIEW - CLOUD.width - 16));
     const downExitX = Math.round(VIEW / 2 - CLOUD.width / 2);
     const teles = [];
+    const entries = [];
     for (let slot = 0; slot < count; slot++) {
       const role = roles[slot];
       const useP2 = this.activePhase === 2 || slot === 1 && p2.length >= 3 || this.activePhase === 3 && role === "up" && p2.length >= 3;
       const row = useP2 && p2.length >= 3 ? p2 : baseRow;
-      const entry = row[slot];
+      entries.push({ role, entry: row[slot], row, slot });
+    }
+    for (const { role, entry, row, slot } of entries) {
       const moveRange = this.activePhase === 3 && role === "up" ? RING_BEAST.phase3MoveRange : 0;
       const moveOriginX = moveRange > 0 ? clamp2(Math.round(entry.startX - moveRange / 2), 6, Math.floor(VIEW - CLOUD.width - moveRange - 6)) : entry.startX;
       let exitX;
@@ -2931,10 +2904,16 @@ var RingBeast = class extends HorizontalBoss {
         exitX = upExitX;
         exitY = RING_BEAST.exitY;
       } else if (role === "lateral") {
-        const oppSlot = slot === 0 ? count - 1 : slot === count - 1 ? 0 : this.x >= VIEW / 2 ? 0 : count - 1;
-        const oppCloud = row[oppSlot];
-        exitX = oppCloud && oppCloud !== entry ? oppCloud.startX : clamp2(Math.round(VIEW - CLOUD.width - entry.startX), 8, Math.floor(VIEW - CLOUD.width - 8));
         exitY = entry.y;
+        const usedOnRow = entries.filter((e) => e.entry.y === exitY).map((e) => e.entry.startX);
+        const freeCloud = row.find((c) => c !== entry && !usedOnRow.includes(c.startX));
+        if (freeCloud) {
+          exitX = freeCloud.startX;
+        } else if (entry.y >= 110) {
+          exitX = entry.startX < VIEW / 2 ? 68 : 36;
+        } else {
+          exitX = slot === 0 ? 102 : slot === count - 1 ? 2 : this.x >= VIEW / 2 ? 2 : 102;
+        }
       } else {
         exitX = downExitX;
         exitY = RING_BEAST.downExitY;

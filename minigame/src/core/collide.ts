@@ -1,7 +1,7 @@
 import {
   BLINK_TICKS, DEATH_SPEED, ENEMY_HIT_X, ENEMY_HIT_Y, FINISH_LAND_OFFSET, FLIP, HURT_SPEED,
   LAND_BASE, LAND_WINDOW, MARKER, MEDAL_LOSS, OBJECT, PLATFORM_OFFSET, PLATFORM_SINK_FRAMES, PLAYER_DAMAGE_SCALE, RING_BREAK_TICKS,
-  RING_VERTICAL_PADDING, SKIN_SKILLS, SMALL_SCATTER, SPRING_PRESSED_TICKS, UNDERSIDE_BUFFER, VANISH_TICKS,
+  RING_VERTICAL_PADDING, SKIN_SKILLS, SMALL_SCATTER, SPRING_PRESSED_TICKS, UNDERSIDE_BUFFER, VANISH_TICKS, VANISH_VISIBLE_TICKS,
 } from "./constants.ts";
 import { AMEN_RAINBOW_BLINK_BONUS, firePeachPop, pushSkinFx, triggerShockwave } from "./characterPowers.ts";
 import { scatterMedals } from "./effects.ts";
@@ -67,8 +67,9 @@ function land(world: World, obj: StageObject) {
     world.sounds.push("clear");
   }
   if (obj.type === OBJECT.vanish) {
-    if (direction === 1) { obj.vanish = VANISH_TICKS; world.sounds.push("vanish"); }
-    else if (obj.flipVanish === undefined) { obj.flipVanish = FLIP.vanishTicks; world.sounds.push("vanish"); }
+    obj.vanish = VANISH_TICKS;
+    if (direction === -1) obj.flipVanish = VANISH_VISIBLE_TICKS;
+    world.sounds.push("vanish");
   }
   if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
   if (world.weather) world.weather.land(obj);
@@ -160,7 +161,8 @@ export function collide(world: World, objects: readonly StageObject[] = world.ob
     } else if (obj.type === OBJECT.orb) {
       if ((rising || autoRising || falling) && inside(half) && head < objY + height && y > objY) {
         obj.consumed = true;
-        p.invincible = world.modifiers.invincibleTicks;
+        p.invincible = world.modifiers.invincibleTicks + (p.skin === "skin-white-mage" ? SKIN_SKILLS.mageInvBonusTicks : 0);
+        if (p.skin === "skin-white-mage") pushSkinFx(p, "mage_aura", p.x, p.y - 16 * direction);
         p.scatterTimer = 0;
         p.invExtend = 0;
         p.amenTimer = 0;

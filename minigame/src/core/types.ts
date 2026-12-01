@@ -46,8 +46,6 @@ export interface Player {
   skin?: string;
   sleepShield?: boolean;
   scatterTimer?: number;
-  portalCooldown?: number;
-  portalRefreshUsed?: boolean;
   springHang?: number;
   ninjaTurn?: number;
   skinDash?: { vx: number; vy: number; ticks: number; kind: "pilot" | "ninja" };

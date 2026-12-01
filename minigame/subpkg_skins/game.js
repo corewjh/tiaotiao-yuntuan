@@ -38,7 +38,7 @@ var SKIN_SKILLS = {
   pilotDashVy: -6,
   pilotDashTicks: 6,
   pilotDashRadius: 16,
-  magePortalCooldown: 10,
+  mageInvBonusTicks: 33,
   mageMaxExtraJumps: 3,
   mageBlastRx: 22,
   mageBlastRy: 20,
@@ -261,8 +261,8 @@ var SKIN_META = {
   },
   "skin-white-mage": {
     shortName: "\u661F\u5C18\u56DB\u6BB5\u8DF3",
-    skillDesc: "\u661F\u95E8\u7A7F\u5C4F \xB7 \u65E0\u654C4\u6BB5\u661F\u7206",
-    passiveDesc: "\u5E73\u65F6\uFF1A\u5DE6\u53F3\u8FB9\u7F18\u5F00\u4F20\u9001\u95E8\u7A7F\u5C4F\u5E76\u8FD41\u6B21\u7A7A\u8DF3",
+    skillDesc: "\u65E0\u654C+2\u79D2 \xB7 4\u6BB5\u661F\u7206",
+    passiveDesc: "\u5E73\u65F6\uFF1A\u661F\u5C18\u5171\u9E23\uFF0C\u65E0\u654C\u5149\u7403\u65F6\u957F+2\u79D2",
     invDesc: "\u65E0\u654C\uFF1A4\u6BB5\u8DF3 + \u7A7A\u8DF3\u661F\u5C18\u9707\u98DE\u5C0F\u602A",
     accessory: "windmill",
     slug: "white_mage"
@@ -841,17 +841,26 @@ function drawSkinFx(ctx, world, x, y, dir, camera, _alpha) {
   const tick = world.tick;
   const cy = y - 48 * dir;
   if (p.sleepShield) drawSleepShield(ctx, x, y, dir, tick);
-  if (p.skin === "skin-white-mage" && !p.portalRefreshUsed && p.extraJumps > 0) {
-    const a = tick * 0.18;
-    const sx = x + Math.cos(a) * 50;
-    const sy = cy + Math.sin(a) * 32;
+  if (p.skin === "skin-white-mage" && p.invincible > 0) {
     ctx.save();
-    starPath(ctx, sx, sy, 10, a);
-    ctx.fillStyle = "#d8b4ff";
-    ctx.strokeStyle = "#4d3699";
-    ctx.lineWidth = 2;
-    ctx.fill();
+    ctx.translate(x, cy);
+    ctx.rotate(tick * 0.1);
+    ctx.strokeStyle = "rgba(182, 134, 255, 0.72)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 56, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.setLineDash([]);
+    for (let i = 0; i < 3; i++) {
+      const a = tick * 0.08 + i * (Math.PI * 2 / 3);
+      starPath(ctx, Math.cos(a) * 56, Math.sin(a) * 56, 10, a);
+      ctx.fillStyle = i % 2 === 0 ? "#ffe978" : "#d8b4ff";
+      ctx.strokeStyle = "#3a3276";
+      ctx.lineWidth = 1.8;
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.restore();
   }
   if (p.skin === "skin-lazy-milk" && p.invincible > 0) {
@@ -927,10 +936,10 @@ function drawSkinFx(ctx, world, x, y, dir, camera, _alpha) {
       ctx.strokeStyle = "#d5a6ff";
       ctx.lineWidth = 3;
       ctx.stroke();
-    } else if (fx.kind === "mage_blast") {
+    } else if (fx.kind === "mage_blast" || fx.kind === "mage_aura") {
       ctx.beginPath();
       ctx.arc(fxX, fxY, 24 + t * 100, 0, Math.PI * 2);
-      ctx.strokeStyle = "#9ba7ff";
+      ctx.strokeStyle = fx.kind === "mage_aura" ? "#ffe375" : "#9ba7ff";
       ctx.lineWidth = 4;
       ctx.stroke();
       for (let i = 0; i < 4; i++) {
@@ -938,35 +947,6 @@ function drawSkinFx(ctx, world, x, y, dir, camera, _alpha) {
         const r = 18 + t * 72;
         starPath(ctx, fxX + Math.cos(a) * r, fxY + Math.sin(a) * r, 9 * (1 - t * 0.4), a);
         ctx.fillStyle = "#fff19b";
-        ctx.fill();
-      }
-    } else if (fx.kind === "mage_portal") {
-      const rx = 18 + Math.sin(t * Math.PI) * 14;
-      const ry = 54 + Math.sin(t * Math.PI) * 26;
-      ctx.fillStyle = "rgba(130, 88, 255, 0.34)";
-      ctx.beginPath();
-      ctx.ellipse(fxX, fxY, rx * 1.15, ry * 1.05, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "rgba(240, 224, 255, 0.42)";
-      ctx.beginPath();
-      ctx.ellipse(fxX, fxY, rx * 0.56, ry * 0.62, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#a370ff";
-      ctx.lineWidth = 5 * (1 - t * 0.45);
-      ctx.beginPath();
-      ctx.ellipse(fxX, fxY, rx, ry, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = "#ffe87a";
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.ellipse(fxX, fxY, rx * 0.78, ry * 0.84, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      for (let i = 0; i < 4; i++) {
-        const a = i * Math.PI / 2 + t * 2.8;
-        const sx = fxX + Math.cos(a) * (rx + 10 + t * 18);
-        const sy = fxY + Math.sin(a) * (ry * 0.8 + t * 12);
-        starPath(ctx, sx, sy, 8.5 * (1 - t * 0.45), a);
-        ctx.fillStyle = i % 2 === 0 ? "#ffe978" : "#d9b8ff";
         ctx.fill();
       }
     } else if (fx.kind === "ninja_afterimage") {

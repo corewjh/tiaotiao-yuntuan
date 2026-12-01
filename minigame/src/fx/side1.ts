@@ -158,33 +158,51 @@ export function create(images: readonly HTMLImageElement[]): Side1Hooks {
     bolt(x, top, alpha, boltWidth(age), Math.floor(cloud.x * 10));
   };
 
-  /** Jagged bolt from above the screen to the cloud top, with two forks; a wide soft pass then a bright core. */
+  /** Amen-style 3-layer jagged branching bolt (electric blue halo + vivid gold core + crisp white arc) + impact ring. */
   function bolt(x: number, bottom: number, alpha: number, width: number, seed: number) {
-    for (let pass = 0; pass < 2; pass++) {
-      c.strokeStyle = pass ? "#fffbe0" : "#ffe36a";
-      c.globalAlpha = base * (alpha * (pass ? 1 : 0.5));
-      c.lineWidth = pass ? width * 0.45 : width * 1.6;
-      c.lineJoin = "round";
+    const steps = 8;
+    const pts: [number, number][] = [[x + (unit(0, seed) - 0.5) * 64, -20]];
+    for (let i = 1; i <= steps; i++) {
+      const y = -20 + (bottom + 20) * i / steps;
+      const px = i === steps ? x : x + (unit(i, seed) - 0.5) * 68 * (1 - i / steps * 0.75);
+      pts.push([px, y]);
+    }
+    const drawPath = () => {
       c.beginPath();
-      let px = x + (unit(0, seed) - 0.5) * 70;
-      c.moveTo(px, -20);
-      const steps = 7;
-      let forkX = 0, forkY = 0;
-      for (let i = 1; i <= steps; i++) {
-        const y = -20 + (bottom + 20) * i / steps;
-        px = i === steps ? x : x + (unit(i, seed) - 0.5) * 64 * (1 - i / steps);
-        c.lineTo(px, y);
-        if (i === 3) { forkX = px; forkY = y; }
-      }
-      for (let f = 0; f < 2; f++) {
-        c.moveTo(forkX, forkY + f * 60);
-        const side = f ? -1 : 1;
-        c.lineTo(forkX + side * 26, forkY + f * 60 + 34);
-        c.lineTo(forkX + side * 20, forkY + f * 60 + 52);
-        c.lineTo(forkX + side * 46, forkY + f * 60 + 86);
+      c.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+      for (const [idx, side] of [[3, 1], [5, -1]] as const) {
+        const [fx, fy] = pts[idx];
+        c.moveTo(fx, fy);
+        c.lineTo(fx + side * 28, fy + 38);
+        c.lineTo(fx + side * 22, fy + 58);
+        c.lineTo(fx + side * 52, fy + 94);
       }
       c.stroke();
+    };
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    const layers: [string, number, number][] = [
+      ["rgba(76, 130, 255, 0.76)", width * 2.4 + 6, alpha * 0.9],
+      ["#ffe34d", width * 1.3 + 2, alpha],
+      ["#ffffff", Math.max(2.2, width * 0.52), alpha],
+    ];
+    for (const [color, lw, a] of layers) {
+      c.strokeStyle = color;
+      c.lineWidth = lw;
+      c.globalAlpha = base * a;
+      drawPath();
     }
+    // Electric impact shock ring at struck cloud
+    c.globalAlpha = base * alpha * 0.85;
+    c.strokeStyle = "rgba(76, 130, 255, 0.78)";
+    c.lineWidth = 6;
+    c.beginPath();
+    c.ellipse(x, bottom + 6, 36 + (1 - alpha) * 28, 12 + (1 - alpha) * 8, 0, 0, Math.PI * 2);
+    c.stroke();
+    c.strokeStyle = "#ffe34d";
+    c.lineWidth = 2.6;
+    c.stroke();
   }
 
   const eachFlash = (strikeAt: number) => {

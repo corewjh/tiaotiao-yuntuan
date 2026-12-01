@@ -272,6 +272,46 @@ export function flipHooks(world: Readonly<World>, fx: () => Side2Hooks | undefin
         }
         return false;
       }
+      if (obj.type === OBJECT.flipCloud && spriteArt?.sprite) {
+        const inv = flip.direction === -1;
+        const h = CLOUD.height * SY;
+        const cy = y + h / 2;
+        const pulse = 0.5 + 0.5 * Math.sin(world.tick * 0.22 + x * 0.02);
+        // Subtle dual-polarity crystal glow behind platform
+        ctx.save();
+        ctx.globalAlpha *= 0.24 + 0.14 * pulse;
+        ctx.fillStyle = inv ? "#ff9f72" : "#78e4ff";
+        ctx.beginPath();
+        ctx.ellipse(x, cy, CLOUD.width * SX * 0.56, h * 0.62, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        if (inv) {
+          ctx.save();
+          ctx.translate(x, y + h);
+          ctx.scale(1, -1);
+          spriteArt.sprite(ctx, "plat_flip", 0, 0);
+          ctx.restore();
+        } else {
+          spriteArt.sprite(ctx, "plat_flip", x, y);
+        }
+        // Subtle bobbing directional energy chevron above/below the crystal core
+        const dirSign = inv ? 1 : -1;
+        const bob = Math.sin(world.tick * 0.28 + x * 0.03) * 3.5;
+        const ay = cy + dirSign * (h * 0.68 + 6) + bob;
+        ctx.save();
+        ctx.globalAlpha *= 0.62 + 0.30 * pulse;
+        ctx.strokeStyle = inv ? "#ffb07c" : "#80ecff";
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(x - 10, ay - dirSign * 4);
+        ctx.lineTo(x, ay + dirSign * 4);
+        ctx.lineTo(x + 10, ay - dirSign * 4);
+        ctx.stroke();
+        ctx.restore();
+        return true;
+      }
       if (isPlatform(obj.type) && obj.param === MARKER.goal) {
         if (goal && goal.fadeAlpha < 1) {
           const t = world.tick;

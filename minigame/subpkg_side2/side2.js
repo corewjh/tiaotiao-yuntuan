@@ -803,7 +803,7 @@ var SKIN_SKILLS = {
   pilotDashVy: -6,
   pilotDashTicks: 6,
   pilotDashRadius: 16,
-  magePortalCooldown: 10,
+  mageInvBonusTicks: 33,
   mageMaxExtraJumps: 3,
   mageBlastRx: 22,
   mageBlastRy: 20,
@@ -914,6 +914,7 @@ var FLIP = {
     pulse: { interval: 180, warning: 16, duration: 20, gravityScale: 2 }
   }
 };
+var VANISH_VISIBLE_TICKS = 3;
 var SPRING_PRESSED_TICKS = 3;
 var RING_BREAK_TICKS = 3;
 var RING_VERTICAL_PADDING = 6;
@@ -1417,7 +1418,6 @@ function startBounce(player, kind, modifiers = DEFAULT_RUN_MODIFIERS, moving = f
   player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
   player.landed = kind !== "boost";
   player.skinDash = void 0;
-  player.portalRefreshUsed = false;
   player.springHang = kind === "spring" && s === "skin-lazy-milk" ? S2.milkSpringHangTicks : 0;
 }
 function knockFromBoss(p, alwaysLeft) {
@@ -1731,13 +1731,9 @@ function land(world, obj) {
     world.sounds.push("clear");
   }
   if (obj.type === OBJECT.vanish) {
-    if (direction === 1) {
-      obj.vanish = VANISH_TICKS;
-      world.sounds.push("vanish");
-    } else if (obj.flipVanish === void 0) {
-      obj.flipVanish = FLIP.vanishTicks;
-      world.sounds.push("vanish");
-    }
+    obj.vanish = VANISH_TICKS;
+    if (direction === -1) obj.flipVanish = VANISH_VISIBLE_TICKS;
+    world.sounds.push("vanish");
   }
   if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
   if (world.weather) world.weather.land(obj);
@@ -1821,7 +1817,8 @@ function collide(world, objects = world.objects, boxScale = 1) {
     } else if (obj.type === OBJECT.orb) {
       if ((rising || autoRising || falling) && inside(half) && head < objY + height && y > objY) {
         obj.consumed = true;
-        p.invincible = world.modifiers.invincibleTicks;
+        p.invincible = world.modifiers.invincibleTicks + (p.skin === "skin-white-mage" ? SKIN_SKILLS.mageInvBonusTicks : 0);
+        if (p.skin === "skin-white-mage") pushSkinFx(p, "mage_aura", p.x, p.y - 16 * direction);
         p.scatterTimer = 0;
         p.invExtend = 0;
         p.amenTimer = 0;
@@ -2516,6 +2513,44 @@ function flipHooks(world, fx2, getHover, getGoal) {
           return true;
         }
         return false;
+      }
+      if (obj.type === OBJECT.flipCloud && (spriteArt == null ? void 0 : spriteArt.sprite)) {
+        const inv = flip.direction === -1;
+        const h = CLOUD.height * SY3;
+        const cy = y + h / 2;
+        const pulse = 0.5 + 0.5 * Math.sin(world.tick * 0.22 + x * 0.02);
+        ctx.save();
+        ctx.globalAlpha *= 0.24 + 0.14 * pulse;
+        ctx.fillStyle = inv ? "#ff9f72" : "#78e4ff";
+        ctx.beginPath();
+        ctx.ellipse(x, cy, CLOUD.width * SX3 * 0.56, h * 0.62, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        if (inv) {
+          ctx.save();
+          ctx.translate(x, y + h);
+          ctx.scale(1, -1);
+          spriteArt.sprite(ctx, "plat_flip", 0, 0);
+          ctx.restore();
+        } else {
+          spriteArt.sprite(ctx, "plat_flip", x, y);
+        }
+        const dirSign = inv ? 1 : -1;
+        const bob = Math.sin(world.tick * 0.28 + x * 0.03) * 3.5;
+        const ay = cy + dirSign * (h * 0.68 + 6) + bob;
+        ctx.save();
+        ctx.globalAlpha *= 0.62 + 0.3 * pulse;
+        ctx.strokeStyle = inv ? "#ffb07c" : "#80ecff";
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(x - 10, ay - dirSign * 4);
+        ctx.lineTo(x, ay + dirSign * 4);
+        ctx.lineTo(x + 10, ay - dirSign * 4);
+        ctx.stroke();
+        ctx.restore();
+        return true;
       }
       if (isPlatform(obj.type) && obj.param === MARKER.goal) {
         if (goal && goal.fadeAlpha < 1) {

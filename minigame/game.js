@@ -32,7 +32,7 @@
     pilotDashVy: -6,
     pilotDashTicks: 6,
     pilotDashRadius: 16,
-    magePortalCooldown: 10,
+    mageInvBonusTicks: 33,
     mageMaxExtraJumps: 3,
     mageBlastRx: 22,
     mageBlastRy: 20,
@@ -136,22 +136,6 @@
   var PATROL_SPEED = 1;
   var PATROL_ABOVE_PX = 65;
   var VANISH_TICKS = 49;
-  var FLIP = {
-    switchTicks: 6,
-    hoverTicks: 12,
-    invertedDeathMargin: 20,
-    vanishTicks: VANISH_TICKS,
-    boss: {
-      patrolY: 28,
-      firstFlip: 64,
-      flipIntervals: [180, 180, 150],
-      flipWarning: 40,
-      shotInterval: 90,
-      shotSpacing: 15,
-      grace: 30,
-      pulse: { interval: 180, warning: 16, duration: 20, gravityScale: 2 }
-    }
-  };
   var VANISH_VISIBLE_TICKS = 3;
   var SPRING_PRESSED_TICKS = 3;
   var RING_BREAK_TICKS = 3;
@@ -1207,7 +1191,6 @@
     player.heldGravity = kind === "boost" ? 0 : TAKEOFF_SPEED_FRAMES - 1;
     player.landed = kind !== "boost";
     player.skinDash = void 0;
-    player.portalRefreshUsed = false;
     player.springHang = kind === "spring" && s2 === "skin-lazy-milk" ? S2.milkSpringHangTicks : 0;
   }
   function spawnPlayer(x, y, character = CHARACTER.white) {
@@ -1268,26 +1251,8 @@
     if (p.state === "hurt") move = Math.max(-HURT_RUN * scale, Math.min(HURT_RUN * scale, move));
     if (move !== 0) p.facing = move < 0 ? -1 : 1;
     const x = p.x + move;
-    if (p.skin === "skin-white-mage" && !p.portalCooldown && !knock && p.state !== "hurt" && (x < 0 || x > VIEW)) {
-      const toRight = x < 0;
-      p.x = toRight ? Math.max(VIEW - 12, VIEW + x) : Math.min(12, x - VIEW);
-      p.px = p.x;
-      p.vx = move;
-      p.portalCooldown = SKIN_SKILLS.magePortalCooldown;
-      if (!p.portalRefreshUsed) {
-        p.portalRefreshUsed = true;
-        if (p.extraJumps > 0) p.extraJumps--;
-      }
-      const dir = p.flip ? p.flip.direction : 1;
-      const py = p.y - 16 * dir;
-      const fx = p.skinFx || (p.skinFx = []);
-      fx.push({ kind: "mage_portal", x: toRight ? 2 : VIEW - 2, y: py, age: 0, tx: toRight ? -1 : 1 });
-      fx.push({ kind: "mage_portal", x: toRight ? VIEW - 2 : 2, y: py, age: 0, tx: toRight ? 1 : -1 });
-      while (fx.length > 12) fx.shift();
-    } else {
-      p.x = Math.max(0, Math.min(VIEW, x));
-      p.vx = x <= 0 || x >= VIEW ? 0 : move;
-    }
+    p.x = Math.max(0, Math.min(VIEW, x));
+    p.vx = x <= 0 || x >= VIEW ? 0 : move;
     const decay = tick % COAST_INTERVAL === 0 ? COAST_DECAY * sc : 0;
     p.coast = Math.sign(p.vx) * Math.max(0, Math.abs(p.vx) - decay);
   }
@@ -1317,7 +1282,6 @@
     else if (!blocked && fresh) player.jumpBuffer = { direction: input.pressJump, ticks: DOUBLE_JUMP_BUFFER_TICKS };
     else if (player.jumpBuffer && --player.jumpBuffer.ticks === 0) player.jumpBuffer = null;
     if (jump !== null && player.skin === "skin-pink-ninja") player.ninjaTurn = S2.ninjaTurnTicks;
-    if (player.portalCooldown) player.portalCooldown--;
     const dash = !blocked ? player.skinDash : void 0;
     if (dash && jump === null) {
       const nx = player.x + dash.vx;
@@ -1439,13 +1403,9 @@
       world2.sounds.push("clear");
     }
     if (obj.type === OBJECT.vanish) {
-      if (direction === 1) {
-        obj.vanish = VANISH_TICKS;
-        world2.sounds.push("vanish");
-      } else if (obj.flipVanish === void 0) {
-        obj.flipVanish = FLIP.vanishTicks;
-        world2.sounds.push("vanish");
-      }
+      obj.vanish = VANISH_TICKS;
+      if (direction === -1) obj.flipVanish = VANISH_VISIBLE_TICKS;
+      world2.sounds.push("vanish");
     }
     if (obj.type === OBJECT.spring) obj.pressed = SPRING_PRESSED_TICKS;
     if (world2.weather) world2.weather.land(obj);
@@ -1529,7 +1489,8 @@
       } else if (obj.type === OBJECT.orb) {
         if ((rising || autoRising || falling) && inside5(half) && head < objY + height && y > objY) {
           obj.consumed = true;
-          p.invincible = world2.modifiers.invincibleTicks;
+          p.invincible = world2.modifiers.invincibleTicks + (p.skin === "skin-white-mage" ? SKIN_SKILLS.mageInvBonusTicks : 0);
+          if (p.skin === "skin-white-mage") pushSkinFx(p, "mage_aura", p.x, p.y - 16 * direction);
           p.scatterTimer = 0;
           p.invExtend = 0;
           p.amenTimer = 0;

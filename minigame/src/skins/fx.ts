@@ -29,18 +29,27 @@ export function drawSkinFx(ctx: CanvasRenderingContext2D, world: Readonly<World>
   // 1. Mint Pajamas sleep shield (bubble around player + HUD leaf badge).
   if (p.sleepShield) drawSleepShield(ctx, x, y, dir, tick);
 
-  // 2. Stardust Mage passive indicator: soft violet-gold star orbit when portal air-jump refresh is armed in mid-air.
-  if (p.skin === "skin-white-mage" && !p.portalRefreshUsed && p.extraJumps > 0) {
-    const a = tick * 0.18;
-    const sx = x + Math.cos(a) * 50;
-    const sy = cy + Math.sin(a) * 32;
+  // 2. Stardust Mage 「星辉延光」: rotating violet-gold rune ring + orbiting stars while invincible.
+  if (p.skin === "skin-white-mage" && p.invincible > 0) {
     ctx.save();
-    starPath(ctx, sx, sy, 10, a);
-    ctx.fillStyle = "#d8b4ff";
-    ctx.strokeStyle = "#4d3699";
-    ctx.lineWidth = 2;
-    ctx.fill();
+    ctx.translate(x, cy);
+    ctx.rotate(tick * 0.10);
+    ctx.strokeStyle = "rgba(182, 134, 255, 0.72)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 56, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.setLineDash([]);
+    for (let i = 0; i < 3; i++) {
+      const a = tick * 0.08 + i * (Math.PI * 2 / 3);
+      starPath(ctx, Math.cos(a) * 56, Math.sin(a) * 56, 10, a);
+      ctx.fillStyle = i % 2 === 0 ? "#ffe978" : "#d8b4ff";
+      ctx.strokeStyle = "#3a3276";
+      ctx.lineWidth = 1.8;
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -122,10 +131,10 @@ export function drawSkinFx(ctx: CanvasRenderingContext2D, world: Readonly<World>
       ctx.strokeStyle = "#d5a6ff";
       ctx.lineWidth = 3;
       ctx.stroke();
-    } else if (fx.kind === "mage_blast") {
+    } else if (fx.kind === "mage_blast" || fx.kind === "mage_aura") {
       ctx.beginPath();
       ctx.arc(fxX, fxY, 24 + t * 100, 0, Math.PI * 2);
-      ctx.strokeStyle = "#9ba7ff";
+      ctx.strokeStyle = fx.kind === "mage_aura" ? "#ffe375" : "#9ba7ff";
       ctx.lineWidth = 4;
       ctx.stroke();
       for (let i = 0; i < 4; i++) {
@@ -133,36 +142,6 @@ export function drawSkinFx(ctx: CanvasRenderingContext2D, world: Readonly<World>
         const r = 18 + t * 72;
         starPath(ctx, fxX + Math.cos(a) * r, fxY + Math.sin(a) * r, 9 * (1 - t * 0.4), a);
         ctx.fillStyle = "#fff19b";
-        ctx.fill();
-      }
-    } else if (fx.kind === "mage_portal") {
-      // Glowing purple-gold star-gate portal at screen edge on wrap!
-      const rx = 18 + Math.sin(t * Math.PI) * 14;
-      const ry = 54 + Math.sin(t * Math.PI) * 26;
-      ctx.fillStyle = "rgba(130, 88, 255, 0.34)";
-      ctx.beginPath();
-      ctx.ellipse(fxX, fxY, rx * 1.15, ry * 1.05, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "rgba(240, 224, 255, 0.42)";
-      ctx.beginPath();
-      ctx.ellipse(fxX, fxY, rx * 0.56, ry * 0.62, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#a370ff";
-      ctx.lineWidth = 5 * (1 - t * 0.45);
-      ctx.beginPath();
-      ctx.ellipse(fxX, fxY, rx, ry, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = "#ffe87a";
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.ellipse(fxX, fxY, rx * 0.78, ry * 0.84, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      for (let i = 0; i < 4; i++) {
-        const a = (i * Math.PI) / 2 + t * 2.8;
-        const sx = fxX + Math.cos(a) * (rx + 10 + t * 18);
-        const sy = fxY + Math.sin(a) * (ry * 0.8 + t * 12);
-        starPath(ctx, sx, sy, 8.5 * (1 - t * 0.45), a);
-        ctx.fillStyle = i % 2 === 0 ? "#ffe978" : "#d9b8ff";
         ctx.fill();
       }
     } else if (fx.kind === "ninja_afterimage") {
