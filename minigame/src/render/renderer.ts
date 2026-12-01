@@ -100,6 +100,16 @@ function drawObject(ctx: CanvasRenderingContext2D, art: Artwork, obj: StageObjec
     art.sprite(ctx, frame, x, cy);
     return;
   }
+  if (!obj.hit && (obj.shotWarn || obj.dashTicks)) {
+    ctx.save(); ctx.lineWidth = 4;
+    if (obj.shotWarn) { ctx.strokeStyle = "#ff9a44"; ctx.beginPath(); ctx.arc(x, cy, 34 + tick % 3 * 4, 0, 6.29); ctx.stroke(); }
+    if (obj.dashTicks) {
+      const d = obj.direction; ctx.strokeStyle = "rgba(255,224,110,0.85)"; ctx.beginPath();
+      ctx.moveTo(x - d * 24, cy - 10); ctx.lineTo(x - d * 52, cy - 10);
+      ctx.moveTo(x - d * 20, cy + 10); ctx.lineTo(x - d * 46, cy + 10); ctx.stroke();
+    }
+    ctx.restore();
+  }
   ctx.save();
   ctx.translate(x, cy);
   if (obj.hit) ctx.rotate((obj.hit.age % 2) * ENEMY_HIT_TURN);
@@ -495,6 +505,16 @@ export function drawWorld(ctx: CanvasRenderingContext2D, art: Artwork, world: Re
   for (const shot of world.curseShots) {
     art.sprite(ctx, `fx_curse_${world.tick % 2}`, tween(shot.px, shot.x, alpha) * SX,
       (tween(shot.py, shot.y, alpha) - camera) * SY);
+  }
+  if (world.enemyShots && world.enemyShots.length) {
+    ctx.save(); ctx.strokeStyle = INK; ctx.lineWidth = 3;
+    for (const s of world.enemyShots) {
+      const sx = tween(s.px, s.x, alpha) * SX, sy = (tween(s.py, s.y, alpha) - camera) * SY;
+      ctx.fillStyle = "rgba(255,110,84,0.35)"; ctx.beginPath(); ctx.arc(sx, sy, 18, 0, 6.29); ctx.fill();
+      ctx.fillStyle = "#ff8552"; ctx.beginPath(); ctx.arc(sx, sy, 11, 0, 6.29); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fff6c2"; ctx.beginPath(); ctx.arc(sx - 2, sy - 2, 4.5, 0, 6.29); ctx.fill();
+    }
+    ctx.restore();
   }
   const x = tween(p.px, p.x, alpha) * SX;
   const landingOffset = (p.state === "rise" ? LAND_BASE : PLATFORM_OFFSET + LAND_BASE) * direction;

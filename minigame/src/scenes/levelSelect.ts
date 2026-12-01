@@ -43,24 +43,15 @@ const INK = "#171c44";
 const MUTED = "#495678";
 
 export function selectLayout(viewBottom = DESIGN_HEIGHT) {
-  const t = Math.max(0, Math.min(1, (viewBottom - 1160) / 280));
-  const charY = 87 + Math.round(11 * t);
-  const skinBar: Box = { x: 62, y: charY + 113 + Math.round(17 * t), w: 644, h: 78 + Math.round(6 * t) };
-  const thumb: Box = { x: 144, y: skinBar.y + skinBar.h + 8 + Math.round(20 * t), w: 480, h: 146 + Math.round(48 * t) };
-  const prevY = thumb.y + Math.round((thumb.h - 88) / 2);
-  const prev: Box = { x: 44, y: prevY, w: 88, h: 88 };
-  const next: Box = { x: DESIGN_WIDTH - 44 - 88, y: prevY, w: 88, h: 88 };
-  const cardY = thumb.y + thumb.h + 10 + Math.round(20 * t);
-  const cardH = 104 + Math.round(6 * t);
-  const cardStep = cardH + 10 + Math.round(14 * t);
-  const btnY = cardY + cardStep * 2 + cardH + 20 + Math.round(32 * t);
-  const btnH = 82 + Math.round(4 * t);
-  const side: Box = { x: 62, y: btnY, w: 152, h: btnH };
-  const back: Box = { x: 226, y: btnY, w: 152, h: btnH };
-  const ach: Box = { x: 390, y: btnY, w: 152, h: btnH };
-  const shop: Box = { x: 554, y: btnY, w: 152, h: btnH };
-  const unlock: Box = { x: 252, y: btnY + btnH + 14 + Math.round(16 * t), w: 264, h: 54 + Math.round(4 * t) };
-  return { charY, skinBar, thumb, prev, next, cardY, cardH, cardStep, side, back, ach, shop, unlock };
+  const t = Math.max(0, Math.min(1, (viewBottom - 1160) / 280)), r = (n: number) => Math.round(n * t);
+  const charY = 87 + r(11), skinBar = { x: 62, y: charY + 113 + r(17), w: 644, h: 78 + r(6) };
+  const thumb = { x: 144, y: skinBar.y + skinBar.h + 8 + r(20), w: 480, h: 146 + r(48) };
+  const py = thumb.y + Math.round((thumb.h - 88) / 2), prev = { x: 44, y: py, w: 88, h: 88 }, next = { x: 636, y: py, w: 88, h: 88 };
+  const cardY = thumb.y + thumb.h + 10 + r(20), cardH = 104 + r(6), cardStep = cardH + 10 + r(14);
+  const btnY = cardY + cardStep * 2 + cardH + 20 + r(32), btnH = 82 + r(4);
+  const b = (x: number): Box => ({ x, y: btnY, w: 152, h: btnH });
+  return { charY, skinBar, thumb, prev, next, cardY, cardH, cardStep, side: b(62), back: b(226), ach: b(390), shop: b(554),
+    unlock: { x: 252, y: btnY + btnH + 14 + r(16), w: 264, h: 54 + r(4) } };
 }
 
 const COMPACT = selectLayout();

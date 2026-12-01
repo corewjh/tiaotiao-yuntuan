@@ -48,51 +48,47 @@ function drawGlow(ctx: CanvasRenderingContext2D, x: number, y: number, r0: numbe
   ctx.fill();
 }
 
-function drawStarGateEntry(ctx: CanvasRenderingContext2D, ci: number, x: number, cloudY: number,
-                           t: number, cooling: boolean, charging: boolean, sc = 1) {
-  const raw = PORTAL.colors[ci], color = cooling ? SOFT_COLORS[ci] : raw;
-  const r = RING_FX.radius * (charging ? 1.12 : 1) * sc, y = cloudY - 26 * sc;
-  const spin = t * RING_FX.innerSpin * (cooling ? 0.4 : 1);
+interface PortalArt {
+  hasSprite?(key: string): boolean;
+  sprite?(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, w?: number, h?: number): void;
+  panel?(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, key?: string): void;
+}
+
+function drawStarGateEntry(ctx: CanvasRenderingContext2D, ci: number, x: number, cy: number,
+                           t: number, cool: boolean, chg: boolean, sc = 1, art?: PortalArt) {
+  const raw = PORTAL.colors[ci], col = cool ? SOFT_COLORS[ci] : raw;
+  const r = RING_FX.radius * (chg ? 1.12 : 1) * sc, y = cy - 28 * sc, spin = t * RING_FX.innerSpin * (cool ? 0.4 : 1);
+  const k = `s3_portal_in_${ci}`, has = !!(art && art.hasSprite && art.sprite && art.hasSprite(k));
   ctx.save();
-  ctx.globalAlpha *= cooling ? 0.85 : 1;
-  ctx.save();
-  ctx.translate(x, cloudY - 4);
-  ctx.scale(1, 0.32);
-  drawGlow(ctx, 0, 0, r * 0.15, r * 1.45, rgba(raw, cooling ? 0.22 : 0.48), rgba(raw, 0));
+  ctx.globalAlpha *= cool ? (has ? 0.55 : 0.85) : 1;
+  ctx.save(); ctx.translate(x, cy - 4); ctx.scale(1, 0.32);
+  drawGlow(ctx, 0, 0, r * 0.15, r * 1.45, rgba(raw, cool ? 0.2 : 0.46), rgba(raw, 0));
   ctx.restore();
-  drawGlow(ctx, x, y, r * 0.35, r + 24 * sc, rgba(raw, 0),
-    cooling ? "rgba(235, 238, 245, 0.22)" : rgba(raw, charging ? 0.52 : 0.34), rgba(raw, 0));
-  ctx.fillStyle = cooling ? "rgba(42, 54, 108, 0.55)" : "rgba(27, 36, 88, 0.86)";
-  ctx.beginPath();
-  ctx.arc(x, y, r - 3, 0, Math.PI * 2);
-  ctx.fill();
-  drawGlow(ctx, x, y, 2, r - 4, rgba(WHITE, cooling ? 0.45 : 0.85), rgba(raw, cooling ? 0.28 : 0.62), rgba(COSMIC_CORE, 0));
-  ctx.lineCap = "round";
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 3.6 * sc;
-  for (let i = 0; i < 3; i++) {
-    const a = spin + i * (Math.PI * 2 / 3);
-    ctx.beginPath();
-    ctx.arc(x, y, r * 0.66, a, a + Math.PI * 0.44);
-    ctx.stroke();
+  if (has) {
+    const bob = Math.sin(t * 0.16 + ci * 2) * 2.4 * sc, pul = 1 + 0.045 * Math.sin(t * 0.22 + ci);
+    drawGlow(ctx, x, y + bob, r * 0.4, r + 24 * sc, rgba(raw, 0), rgba(raw, chg ? 0.46 : 0.26), rgba(raw, 0));
+    art!.sprite!(ctx, k, x, y + bob, 98 * sc * pul * (chg ? 1.1 : 1));
+    for (let i = 0; i < 3; i++) {
+      const a = -spin * 0.7 + i * 2.094;
+      drawStarSpark(ctx, x + Math.cos(a) * (r + 12 * sc), y + bob + Math.sin(a) * (r + 4 * sc), (i ? 4.2 : 5.8) * sc, i ? WHITE : STAR_GOLD, a);
+    }
+    ctx.restore(); return;
   }
-  ctx.strokeStyle = WHITE;
-  ctx.lineWidth = 2 * sc;
-  for (let i = 0; i < 2; i++) {
-    const a = -spin * 1.25 + i * Math.PI;
-    ctx.beginPath();
-    ctx.arc(x, y, r * 0.38, a, a + Math.PI * 0.52);
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
+  drawGlow(ctx, x, y, r * 0.35, r + 24 * sc, rgba(raw, 0), cool ? "rgba(235,238,245,0.22)" : rgba(raw, chg ? 0.52 : 0.34), rgba(raw, 0));
+  ctx.fillStyle = cool ? "rgba(42,54,108,0.55)" : "rgba(27,36,88,0.86)";
+  ctx.beginPath(); ctx.arc(x, y, r - 3, 0, 6.29); ctx.fill();
+  drawGlow(ctx, x, y, 2, r - 4, rgba(WHITE, cool ? 0.45 : 0.85), rgba(raw, cool ? 0.28 : 0.62), rgba(COSMIC_CORE, 0));
+  ctx.lineCap = "round"; ctx.strokeStyle = col; ctx.lineWidth = 3.6 * sc;
+  for (let i = 0; i < 3; i++) { const a = spin + i * 2.094; ctx.beginPath(); ctx.arc(x, y, r * 0.66, a, a + 1.38); ctx.stroke(); }
+  ctx.strokeStyle = WHITE; ctx.lineWidth = 2 * sc;
+  for (let i = 0; i < 2; i++) { const a = -spin * 1.25 + i * 3.14; ctx.beginPath(); ctx.arc(x, y, r * 0.38, a, a + 1.63); ctx.stroke(); }
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 6.29);
   ctx.strokeStyle = INK; ctx.lineWidth = 11 * sc; ctx.stroke();
   ctx.strokeStyle = WHITE; ctx.lineWidth = 7.5 * sc; ctx.stroke();
-  ctx.strokeStyle = color; ctx.lineWidth = 4.2 * sc; ctx.stroke();
+  ctx.strokeStyle = col; ctx.lineWidth = 4.2 * sc; ctx.stroke();
   for (let i = 0; i < 3; i++) {
-    const a = -spin * 0.75 + i * (Math.PI * 2 / 3);
-    drawStarSpark(ctx, x + Math.cos(a) * (r + 5 * sc), y + Math.sin(a) * (r + 5 * sc),
-      (i === 0 ? 6.5 : 4.8) * sc, i === 0 ? STAR_GOLD : WHITE, a);
+    const a = -spin * 0.75 + i * 2.094;
+    drawStarSpark(ctx, x + Math.cos(a) * (r + 5 * sc), y + Math.sin(a) * (r + 5 * sc), (i ? 4.8 : 6.5) * sc, i ? WHITE : STAR_GOLD, a);
   }
   drawStarSpark(ctx, x, y, 5.5 * sc, WHITE, spin * 0.5);
   ctx.restore();
@@ -110,46 +106,42 @@ function drawRoleTrack(ctx: CanvasRenderingContext2D, ci: number, left: number, 
   ctx.restore();
 }
 
-function drawStarGateExit(ctx: CanvasRenderingContext2D, pair: Readonly<PortalPairState>, x: number, cloudY: number, t: number) {
-  const color = PORTAL.colors[pair.color], y = cloudY - 18;
+function drawStarGateExit(ctx: CanvasRenderingContext2D, pair: Readonly<PortalPairState>, x: number, cy: number, t: number, art?: PortalArt) {
+  const col = PORTAL.colors[pair.color], y = cy - 22, k = `s3_portal_out_${pair.color}`;
+  const has = !!(art && art.hasSprite && art.sprite && art.hasSprite(k));
   ctx.save();
   if (pair.ephemeralExit && pair.exit.consumed) {
     const b = exitBreath(t), r = 24 + 4 * b;
-    drawGlow(ctx, x, y, 4, r + 18, rgba(color, 0.34 + 0.18 * b), rgba(color, 0));
-    ctx.globalAlpha *= 0.72 + 0.25 * b;
-    ctx.lineDashOffset = -t;
-    ctx.setLineDash([10, 7]);
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.strokeStyle = WHITE; ctx.lineWidth = 6.5; ctx.stroke();
-    ctx.strokeStyle = color; ctx.lineWidth = 3.6; ctx.stroke();
-    ctx.setLineDash([]);
-    drawStarSpark(ctx, x, y, 8 + 2 * b, color, t * 0.08);
-    drawStarSpark(ctx, x, y, 4.5, WHITE, t * 0.08);
-    ctx.restore();
-    return;
+    drawGlow(ctx, x, y, 4, r + 18, rgba(col, 0.34 + 0.18 * b), rgba(col, 0));
+    if (has) { ctx.globalAlpha *= 0.52 + 0.32 * b; art!.sprite!(ctx, k, x, y, 54 + 6 * b); }
+    else {
+      ctx.globalAlpha *= 0.72 + 0.25 * b; ctx.lineDashOffset = -t; ctx.setLineDash([10, 7]);
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 6.29);
+      ctx.strokeStyle = WHITE; ctx.lineWidth = 6.5; ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = 3.6; ctx.stroke();
+      ctx.setLineDash([]);
+      drawStarSpark(ctx, x, y, 8 + 2 * b, col, t * 0.08);
+      drawStarSpark(ctx, x, y, 4.5, WHITE, t * 0.08);
+    }
+    ctx.restore(); return;
   }
   const bob = Math.sin(t * 0.2 + pair.id) * 2.5;
-  drawGlow(ctx, x, y + bob, 4, 36, rgba(color, 0.50), rgba(color, 0));
+  drawGlow(ctx, x, y + bob, 4, 38, rgba(col, 0.46), rgba(col, 0));
   ctx.lineCap = "round";
   for (let i = -1; i <= 1; i++) {
-    const phase = (t * 0.07 + (i + 1) * 0.33) % 1, sy = y + 4 - phase * 26;
-    ctx.globalAlpha = 0.72 * Math.sin(Math.PI * phase);
-    ctx.strokeStyle = i === 0 ? WHITE : color;
-    ctx.lineWidth = i === 0 ? 3 : 2.2;
-    ctx.beginPath();
-    ctx.moveTo(x + i * 14, sy);
-    ctx.lineTo(x + i * 14, sy - 11);
-    ctx.stroke();
+    const ph = (t * 0.07 + (i + 1) * 0.33) % 1, sy = y + 4 - ph * 26;
+    ctx.globalAlpha = 0.7 * Math.sin(3.14 * ph); ctx.strokeStyle = i ? col : WHITE; ctx.lineWidth = i ? 2.2 : 3;
+    ctx.beginPath(); ctx.moveTo(x + i * 14, sy); ctx.lineTo(x + i * 14, sy - 11); ctx.stroke();
   }
   ctx.globalAlpha = 1;
-  ctx.beginPath();
-  ctx.arc(x, y + bob, 16, 0, Math.PI * 2);
-  ctx.strokeStyle = INK; ctx.lineWidth = 8.5; ctx.stroke();
-  ctx.strokeStyle = WHITE; ctx.lineWidth = 5.5; ctx.stroke();
-  ctx.fillStyle = color;
-  ctx.fill();
-  drawStarSpark(ctx, x, y + bob, 8.5, WHITE, t * 0.06);
+  if (has) art!.sprite!(ctx, k, x, y + bob, 56 * (1 + 0.04 * Math.sin(t * 0.25 + pair.id)));
+  else {
+    ctx.beginPath(); ctx.arc(x, y + bob, 16, 0, 6.29);
+    ctx.strokeStyle = INK; ctx.lineWidth = 8.5; ctx.stroke();
+    ctx.strokeStyle = WHITE; ctx.lineWidth = 5.5; ctx.stroke();
+    ctx.fillStyle = col; ctx.fill();
+    drawStarSpark(ctx, x, y + bob, 8.5, WHITE, t * 0.06);
+  }
   ctx.restore();
 }
 
@@ -220,25 +212,32 @@ function drawRoleExitBurst(ctx: CanvasRenderingContext2D, pair: Readonly<PortalP
   if (progress >= 0) drawBurst(ctx, x, y, pair.color, progress, true);
 }
 
-interface PanelArtwork {
-  panel?(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, key?: string): void;
-}
-
 export function portalFlashAlpha(remaining: number): number {
   if (remaining <= 0) return 0;
   return PORTAL.flashMaxAlpha * Math.min(1, remaining / PORTAL.flashTicks);
 }
 
+function drawPortalFlash(ctx: CanvasRenderingContext2D, portals: Readonly<PortalController>) {
+  if (!portals.flash) return;
+  const flashAlpha = portalFlashAlpha(portals.flash.remaining);
+  if (flashAlpha <= 0) return;
+  ctx.save();
+  ctx.globalAlpha *= flashAlpha;
+  ctx.fillStyle = PORTAL.colors[portals.flash.color];
+  ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+  ctx.restore();
+}
+
 /** M3.3f §3: Ring Beast color-matched Star-Ring pair (no directional arrows; identical with or without textures). */
 function drawRolePair(ctx: CanvasRenderingContext2D, portals: Readonly<PortalController>, pair: Readonly<PortalPairState>,
-                      world: Readonly<World>, ex: number, ey: number, ox: number, oy: number, alpha: number, halfW: number) {
+                      world: Readonly<World>, ex: number, ey: number, ox: number, oy: number, alpha: number, halfW: number, art?: PortalArt) {
   const t = world.tick + alpha;
   if (pair.moveRange > 0) {
     drawRoleTrack(ctx, pair.color, pair.moveOriginX * SX + halfW, (pair.moveOriginX + pair.moveRange) * SX + halfW, ey);
   }
-  drawStarGateExit(ctx, pair, ox, oy, t);
-  drawRoleExitBurst(ctx, pair, ox, oy - 18, world.tick, alpha, teleportAge(pair, world.tick, alpha));
-  drawStarGateEntry(ctx, pair.color, ex, ey, t, portals.isCooling(pair, world.tick), portals.pending?.pair === pair);
+  drawStarGateExit(ctx, pair, ox, oy, t, art);
+  drawRoleExitBurst(ctx, pair, ox, oy - 22, world.tick, alpha, teleportAge(pair, world.tick, alpha));
+  drawStarGateEntry(ctx, pair.color, ex, ey, t, portals.isCooling(pair, world.tick), !!(portals.pending && portals.pending.pair === pair), 1, art);
 }
 
 export function drawPortalBehind(
@@ -256,7 +255,8 @@ export function drawPortalBehind(
   const halfW = width * SX / 2;
   const halfH = height * SY / 2;
 
-  if (fx) drawPortalBehindFx(ctx, fx, portals, world, camera, alpha);
+  const pArt = art as PortalArt | undefined;
+  if (fx) drawPortalBehindFx(ctx, fx, portals, world, camera, alpha, pArt);
   else for (const pair of portals.pairs) {
     if (pair.entry.consumed || (!pair.ephemeralExit && pair.exit.consumed)) continue;
     const color = PORTAL.colors[pair.color];
@@ -268,7 +268,7 @@ export function drawPortalBehind(
     const exitVisible = oy >= 0 && oy <= DESIGN_HEIGHT;
     const cooling = portals.isCooling(pair, world.tick);
     if (pair.role) {
-      drawRolePair(ctx, portals, pair, world, ex, ey, ox, oy, alpha, halfW);
+      drawRolePair(ctx, portals, pair, world, ex, ey, ox, oy, alpha, halfW, pArt);
       continue;
     }
 
@@ -296,8 +296,8 @@ export function drawPortalBehind(
       ctx.lineWidth = 4;
       ctx.setLineDash([12, 10]);
       ctx.beginPath();
-      ctx.moveTo(ex, ey - 26);
-      ctx.lineTo(ox, oy - 18);
+      ctx.moveTo(ex, ey - 28);
+      ctx.lineTo(ox, oy - 22);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
@@ -305,10 +305,10 @@ export function drawPortalBehind(
 
     // Unified Cosmic Star-Ring entrance & matching Star-Beacon exit
     if (entryVisible) {
-      drawStarGateEntry(ctx, pair.color, ex, ey, t, cooling, portals.pending?.pair === pair);
+      drawStarGateEntry(ctx, pair.color, ex, ey, t, cooling, !!(portals.pending && portals.pending.pair === pair), 1, pArt);
     }
     if (exitVisible) {
-      drawStarGateExit(ctx, pair, ox, oy, t);
+      drawStarGateExit(ctx, pair, ox, oy, t, pArt);
     }
   }
 
@@ -316,7 +316,7 @@ export function drawPortalBehind(
     const x = hint.x * SX;
     const y = (hint.y - camera) * SY;
     if (y > 112 && y < DESIGN_HEIGHT - 44) {
-      (art as PanelArtwork)?.panel?.(ctx, x - 180, y - 22, 360, 44, "ui_btn_secondary");
+      if (pArt && pArt.panel) pArt.panel(ctx, x - 180, y - 22, 360, 44, "ui_btn_secondary");
       ctx.save();
       ctx.fillStyle = INK;
       ctx.font = "bold 24px sans-serif";
@@ -329,8 +329,8 @@ export function drawPortalBehind(
 }
 
 function drawRingCharge(ctx: CanvasRenderingContext2D, world: Readonly<World>, camera: number, alpha: number) {
-  const boss = world.arena?.boss;
-  if (boss?.id !== "ring_beast" || boss.exited) return;
+  const boss = world.arena ? world.arena.boss : null;
+  if (!boss || boss.id !== "ring_beast" || boss.exited) return;
   const progress = (boss as RingBeast).shotChargeProgress;
   if (progress === null) return;
   const x = tween(boss.px, boss.x, alpha) * SX;
@@ -387,8 +387,8 @@ export function drawPortalFront(
   }
 
   // Boss portal shadow telegraph & shockwave warning
-  const boss = world.arena?.boss;
-  if (boss?.id === "ring_beast" && !boss.exited) {
+  const boss = world.arena ? world.arena.boss : null;
+  if (boss && boss.id === "ring_beast" && !boss.exited) {
     const ringBoss = boss as RingBeast;
     for (const tele of ringBoss.portalTelegraphs) {
       const pulse = 0.25 + 0.35 * (1 - tele.remaining / tele.total);
@@ -441,17 +441,7 @@ export function drawPortalFront(
     }
   }
 
-  // Teleport full-screen color flash (6 ticks, alpha <= 0.2)
-  if (portals.flash) {
-    const flashAlpha = portalFlashAlpha(portals.flash.remaining);
-    if (flashAlpha > 0) {
-      ctx.save();
-      ctx.globalAlpha *= flashAlpha;
-      ctx.fillStyle = PORTAL.colors[portals.flash.color];
-      ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
-      ctx.restore();
-    }
-  }
+  drawPortalFlash(ctx, portals);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -478,7 +468,7 @@ export function teleportAge(pair: Readonly<PortalPairState>, tick: number, alpha
 }
 
 export function drawPortalBehindFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, portals: Readonly<PortalController>,
-                                   world: Readonly<World>, camera: number, alpha: number) {
+                                   world: Readonly<World>, camera: number, alpha: number, art?: PortalArt) {
   const t = world.tick + alpha;
   const { width, height } = objectBox(0);
   const halfW = width * SX / 2;
@@ -496,10 +486,10 @@ export function drawPortalBehindFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, p
     const exitVisible = oy >= -80 && oy <= DESIGN_HEIGHT + 80;
     const cooling = portals.isCooling(pair, world.tick);
     const age = teleportAge(pair, world.tick, alpha);
-    const charging = portals.pending?.pair === pair;
+    const charging = !!(portals.pending && portals.pending.pair === pair);
     if (pair.role) {
       ctx.globalAlpha = base;
-      drawRolePair(ctx, portals, pair, world, ex, ey, ox, oy, alpha, halfW);
+      drawRolePair(ctx, portals, pair, world, ex, ey, ox, oy, alpha, halfW, art);
       continue;
     }
 
@@ -507,10 +497,10 @@ export function drawPortalBehindFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, p
     if (pair.moveRange > 0 && entryVisible) {
       const left = pair.moveOriginX * SX + halfW, right = (pair.moveOriginX + pair.moveRange) * SX + halfW;
       ctx.globalAlpha = base * 0.24;
-      ctx.drawImage(fx.halo[color], left - 30, ey - 38, right - left + 60, 24);
+      ctx.drawImage(fx.halo[color], left - 30, ey - 40, right - left + 60, 24);
       for (let k = 1; k <= FX3.ghostCount; k++) {
         const gx = movingPortalX(pair.moveOriginX, pair.moveRange, world.tick - k * FX3.ghostStep) * SX + halfW;
-        sprite(ctx, fx.swirl[color], gx, ey - 26, 56, base * 0.24 * (1 - k / (FX3.ghostCount + 1)), t * FX3.swirlSpin - k * 0.4);
+        sprite(ctx, fx.swirl[color], gx, ey - 28, 56, base * 0.24 * (1 - k / (FX3.ghostCount + 1)), t * FX3.swirlSpin - k * 0.4);
       }
     }
 
@@ -518,7 +508,7 @@ export function drawPortalBehindFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, p
     if (entryVisible && oy >= 0 && oy <= DESIGN_HEIGHT) {
       for (let i = 0; i < FX3.linkMotes; i++) {
         const p = (t / FX3.linkPeriod + i / FX3.linkMotes) % 1;
-        sprite(ctx, fx.mote, ex + (ox - ex) * p, (ey - 26) + ((oy - 18) - (ey - 26)) * p, 9, base * (cooling ? 0.18 : 0.55) * Math.sin(Math.PI * p));
+        sprite(ctx, fx.mote, ex + (ox - ex) * p, (ey - 28) + ((oy - 22) - (ey - 28)) * p, 9, base * (cooling ? 0.18 : 0.55) * Math.sin(Math.PI * p));
       }
     }
 
@@ -526,26 +516,24 @@ export function drawPortalBehindFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, p
       const strength = cooling ? 0.35 : charging ? 1 : 0.92;
       const scale = collapseScale(age) * (charging ? 1.12 : 1);
       ctx.globalAlpha = base;
-      // Soft atmospheric aura + inward suction motes behind the crisp Cosmic Star-Ring gate
-      sprite(ctx, fx.halo[color], ex, ey - 26, 98 * scale, base * strength * (0.48 + 0.14 * Math.sin(t * 0.21)));
+      sprite(ctx, fx.halo[color], ex, ey - 28, 98 * scale, base * strength * (0.48 + 0.14 * Math.sin(t * 0.21)));
       for (let i = 0; i < FX3.suctionMotes; i++) {
         const phase = suctionPhase(cooling ? t * 0.5 : t, i);
         const radius = FX3.suctionRadius * scale * (1 - phase);
         const angle = i * 1.2566 + phase * 4 + t * 0.05;
-        sprite(ctx, fx.mote, ex + Math.cos(angle) * radius, (ey - 26) + Math.sin(angle) * radius * 0.62,
+        sprite(ctx, fx.mote, ex + Math.cos(angle) * radius, (ey - 28) + Math.sin(angle) * radius * 0.62,
           (10 - 4.5 * phase) * scale, base * strength * suctionAlpha(phase));
       }
       ctx.globalAlpha = base;
-      drawStarGateEntry(ctx, color, ex, ey, t, cooling, charging, scale);
+      drawStarGateEntry(ctx, color, ex, ey, t, cooling, charging, scale, art);
       const shrink = collapseRing(age);
-      if (shrink > 0) sprite(ctx, fx.ring[color], ex, ey - 26, 20 + 88 * shrink, base * shrink);
+      if (shrink > 0) sprite(ctx, fx.ring[color], ex, ey - 28, 20 + 88 * shrink, base * shrink);
     }
 
     if (exitVisible) {
-      // Unified Star-Beacon exit + texture halo & rising sparkles matching the star-tech clouds
       ctx.globalAlpha = base;
-      sprite(ctx, fx.halo[color], ox, oy - 18, 56, base * 0.48);
-      drawStarGateExit(ctx, pair, ox, oy, t);
+      sprite(ctx, fx.halo[color], ox, oy - 22, 56, base * 0.48);
+      drawStarGateExit(ctx, pair, ox, oy, t, art);
       for (let i = 0; i < 2; i++) {
         const rise = (t * 0.6 + i * 20) % 40;
         sprite(ctx, fx.spark, ox + (i ? 22 : -22), oy - 22 - rise, 12, base * 0.8 * (1 - rise / 40));
@@ -568,8 +556,8 @@ export function drawPortalBehindFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, p
   }
 
   // Ring shots (环弹): a coloured glow under each shot and one trailing mote.
-  const boss = world.arena?.boss;
-  if (boss?.id === "ring_beast" && !boss.exited) {
+  const boss = world.arena ? world.arena.boss : null;
+  if (boss && boss.id === "ring_beast" && !boss.exited) {
     const shots = boss.projectiles;
     const trails = shots.length <= 6;
     for (let i = 0; i < shots.length && i < FX3.maxShotGlows; i++) {
@@ -606,8 +594,8 @@ export function drawPortalFrontFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, po
     }
   }
 
-  const boss = world.arena?.boss;
-  if (boss?.id === "ring_beast" && !boss.exited) {
+  const boss = world.arena ? world.arena.boss : null;
+  if (boss && boss.id === "ring_beast" && !boss.exited) {
     const ringBoss = boss as RingBeast;
     const bx = tween(boss.px, boss.x, alpha) * SX;
     const by = (tween(boss.py, boss.y, alpha) - camera) * SY;
@@ -668,15 +656,5 @@ export function drawPortalFrontFx(ctx: CanvasRenderingContext2D, fx: Side3Fx, po
   }
   ctx.restore();
 
-  // Teleport full-screen color flash (6 ticks, alpha <= 0.2), unchanged.
-  if (portals.flash) {
-    const flashAlpha = portalFlashAlpha(portals.flash.remaining);
-    if (flashAlpha > 0) {
-      ctx.save();
-      ctx.globalAlpha *= flashAlpha;
-      ctx.fillStyle = PORTAL.colors[portals.flash.color];
-      ctx.fillRect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
-      ctx.restore();
-    }
-  }
+  drawPortalFlash(ctx, portals);
 }

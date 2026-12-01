@@ -77,6 +77,16 @@ export interface StageObject {
   flagRaisedAt: number | null;
   hit: { age: number; vx: number; vy: number } | null;
   slowCarry?: number;
+  baseY?: number;
+  shotTimer?: number;
+  shotWarn?: boolean;
+  dashTicks?: number;
+  dashCd?: number;
+}
+
+export interface EnemyShot extends ScreenPoint {
+  vx: number;
+  vy: number;
 }
 
 export type WorldSound =
@@ -220,6 +230,8 @@ export interface World {
   combo: ComboLabel | null;
   coins: Coin[];
   curseShots: CurseShot[];
+  enemyTier?: number;
+  enemyShots?: EnemyShot[];
   sounds: WorldSound[];
   result: "playing" | "finishing" | "clear" | "gameover";
   random: () => number;

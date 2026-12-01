@@ -3040,7 +3040,22 @@
     const { width } = objectBox(platform2.type);
     return spawnPlayer(platform2.x + Math.floor(width / 2), platform2.y + LAND_BASE, character);
   }
-  function createWorld(rows, random = Math.random, boss = null, character = CHARACTER.white, session = new LevelSession(), weather, skin) {
+  var ENEMY_AI = {
+    speed: [1, 1.25, 1.4, 1.5],
+    waveAmp: [0, 3.5, 5.5, 6],
+    waveFreq: [0, 0.14, 0.16, 0.18],
+    shotInterval: 62,
+    shotWarnTicks: 10,
+    shotSpeed: 1.55,
+    maxShots: 6,
+    dashTriggerY: 16,
+    dashSpeed: 2.4,
+    dashTicks: 9,
+    dashCooldown: 46
+  };
+  var EA = ENEMY_AI;
+  var enemyTierForWorld = (w) => w <= 2 ? 0 : w <= 4 ? 1 : w <= 6 ? 2 : 3;
+  function createWorld(rows, random = Math.random, boss = null, character = CHARACTER.white, session = new LevelSession(), weather, skin, enemyTier = 0) {
     const objects = createObjects(rows);
     const player = playerAtMarker(objects, MARKER.start, character);
     if (skin) player.skin = skin;
@@ -3095,7 +3110,8 @@
       combo: null,
       coins: [],
       curseShots: [],
-      sounds: []
+      sounds: [],
+      enemyTier: enemyTier || void 0
     };
   }
   function createEndlessWorld(seed, character = CHARACTER.white, onEndlessDeath, options, skin) {
@@ -3132,6 +3148,7 @@
   function loseLife(world2) {
     world2.extraLifeAwarded = false;
     world2.curseShots = [];
+    if (world2.enemyShots) world2.enemyShots = [];
     world2.arenaCloud = null;
     if (--world2.lives === 0) {
       world2.result = "gameover";
@@ -3172,6 +3189,27 @@
     world2.result = "playing";
     if (world2.sideMod && world2.sideMod.onReset) world2.sideMod.onReset(world2);
   }
+  function stepEnemyShots(w, tier) {
+    const p = w.player, sh = w.enemyShots;
+    if (!sh || !sh.length) return;
+    const dmg = playerDamageBox(p), hw = dmg.width / 2 + 2.5, d = p.flip ? p.flip.direction : 1;
+    const y0 = (d === 1 ? p.y - dmg.height : p.y) - 2.5, y1 = (d === 1 ? p.y : p.y + dmg.height) + 2.5;
+    w.enemyShots = sh.filter((s2) => {
+      s2.px = s2.x;
+      s2.py = s2.y;
+      s2.x += s2.vx;
+      s2.y += s2.vy;
+      if (s2.x < -8 || s2.x > VIEW + 8 || s2.y < w.camera - 12 || s2.y > w.camera + VIEW + 16) return false;
+      if (p.state !== "dead" && Math.abs(s2.x - p.x) < hw && s2.y > y0 && s2.y < y1) {
+        if (p.invincible > 0) return false;
+        if (p.blink === 0) {
+          hurt(w);
+          return false;
+        }
+      }
+      return tier > 0;
+    });
+  }
   function stepWorld(world2, input) {
     world2.sounds.length = 0;
     if (isWorldFrozen(world2)) return;
@@ -3206,10 +3244,45 @@
     if (world2.extraLifeFlash > 0) world2.extraLifeFlash--;
     advanceEffects(world2);
     const magnet = attractsMedals(p), slow = enemySpeedScale(p), wt = world2.weather;
-    for (const obj of world2.objects) {
-      const rc = wt ? wt.rainClouds.get(obj) : void 0;
-      advanceObject(obj, world2.camera, magnet && obj.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0, rc ? rc.baseY : void 0, slow);
+    const tier = fighting ? 0 : world2.enemyTier === -1 && world2.endless ? enemyTierForWorld(world2.endless.world) : world2.enemyTier || 0;
+    const df = DIFFICULTY[world2.difficulty], se = Math.round(EA.shotInterval * df.wait), cam = world2.camera;
+    for (const o of world2.objects) {
+      const rc = wt ? wt.rainClouds.get(o) : void 0, isE = tier > 0 && isEnemy(o.type) && !o.consumed && !o.hit;
+      if (isE) {
+        if (o.dashCd) o.dashCd--;
+        if (o.dashTicks) o.dashTicks--;
+        else if (tier >= 3 && p.state === "fall" && !o.dashCd && o.y > cam + 10 && o.y < cam + VIEW - 16 && Math.abs(p.y - o.y) <= EA.dashTriggerY) {
+          o.direction = p.x >= o.x ? 1 : -1;
+          o.dashTicks = EA.dashTicks;
+          o.dashCd = EA.dashCooldown;
+        }
+      }
+      advanceObject(
+        o,
+        cam,
+        magnet && o.type === OBJECT.medal ? MAGNET_VIEW.bottom : 0,
+        rc ? rc.baseY : void 0,
+        isE ? slow * EA.speed[tier] * (o.dashTicks ? EA.dashSpeed : 1) : slow
+      );
+      if (isE && !o.consumed) {
+        if (o.baseY === void 0) o.baseY = o.y;
+        o.y = o.baseY + Math.sin(o.age * EA.waveFreq[tier] + o.startX * 0.1) * EA.waveAmp[tier];
+        o.shotWarn = false;
+        if (tier >= 2 && o.y > cam + 12 && o.y < cam + VIEW - 20 && p.state !== "dead") {
+          if (o.shotTimer === void 0) o.shotTimer = 24 + Math.round(o.startX * 3) % se;
+          if (--o.shotTimer <= 0) {
+            o.shotTimer = se;
+            const l = world2.enemyShots || (world2.enemyShots = []);
+            if (l.length < EA.maxShots) {
+              const b = objectBox(o.type), bx = o.x + b.width / 2, by = o.y + b.height / 2;
+              const dx = p.x - bx, dy = p.y - 10 - by, sp = EA.shotSpeed * df.projectileSpeed / (Math.hypot(dx, dy) || 1);
+              l.push({ x: bx, y: by, px: bx, py: by, vx: dx * sp, vy: dy * sp });
+            }
+          } else if (o.shotTimer <= EA.shotWarnTicks) o.shotWarn = true;
+        }
+      }
     }
+    if (tier >= 2 || world2.enemyShots && world2.enemyShots.length) stepEnemyShots(world2, tier);
     if (wt) wt.step(world2.objects, world2.camera, world2.random, p.y);
     if (mod && mod.stepBefore) mod.stepBefore(world2);
     if (entering && ++arena.frames > 1) world2.camera = Math.max(world2.cameraTop, world2.camera - ENTRY_CAMERA_STEP);
@@ -7548,7 +7621,7 @@
       this.background(ctx2, name, (width - w) / 2, (height - h2) / 2, w, h2);
     }
     hasSprite(key) {
-      return this.frames.has(key);
+      return this.frames.has(key) || !!(this.platformSkin && this.platformSkin.has(key));
     }
     spriteMetrics(key) {
       const entry = this.frames.get(key);
@@ -8310,6 +8383,27 @@
       art2.sprite(ctx2, frame2, x, cy);
       return;
     }
+    if (!obj.hit && (obj.shotWarn || obj.dashTicks)) {
+      ctx2.save();
+      ctx2.lineWidth = 4;
+      if (obj.shotWarn) {
+        ctx2.strokeStyle = "#ff9a44";
+        ctx2.beginPath();
+        ctx2.arc(x, cy, 34 + tick % 3 * 4, 0, 6.29);
+        ctx2.stroke();
+      }
+      if (obj.dashTicks) {
+        const d = obj.direction;
+        ctx2.strokeStyle = "rgba(255,224,110,0.85)";
+        ctx2.beginPath();
+        ctx2.moveTo(x - d * 24, cy - 10);
+        ctx2.lineTo(x - d * 52, cy - 10);
+        ctx2.moveTo(x - d * 20, cy + 10);
+        ctx2.lineTo(x - d * 46, cy + 10);
+        ctx2.stroke();
+      }
+      ctx2.restore();
+    }
     ctx2.save();
     ctx2.translate(x, cy);
     if (obj.hit) ctx2.rotate(obj.hit.age % 2 * ENEMY_HIT_TURN);
@@ -8685,6 +8779,28 @@
         (tween(shot.py, shot.y, alpha) - camera) * SY
       );
     }
+    if (world2.enemyShots && world2.enemyShots.length) {
+      ctx2.save();
+      ctx2.strokeStyle = INK2;
+      ctx2.lineWidth = 3;
+      for (const s2 of world2.enemyShots) {
+        const sx = tween(s2.px, s2.x, alpha) * SX, sy = (tween(s2.py, s2.y, alpha) - camera) * SY;
+        ctx2.fillStyle = "rgba(255,110,84,0.35)";
+        ctx2.beginPath();
+        ctx2.arc(sx, sy, 18, 0, 6.29);
+        ctx2.fill();
+        ctx2.fillStyle = "#ff8552";
+        ctx2.beginPath();
+        ctx2.arc(sx, sy, 11, 0, 6.29);
+        ctx2.fill();
+        ctx2.stroke();
+        ctx2.fillStyle = "#fff6c2";
+        ctx2.beginPath();
+        ctx2.arc(sx - 2, sy - 2, 4.5, 0, 6.29);
+        ctx2.fill();
+      }
+      ctx2.restore();
+    }
     const x = tween(p.px, p.x, alpha) * SX;
     const landingOffset = (p.state === "rise" ? LAND_BASE : PLATFORM_OFFSET + LAND_BASE) * direction;
     const previousY = p.previouslyLanded ? p.py - landingOffset : p.py;
@@ -9035,24 +9151,28 @@
   var INK4 = "#171c44";
   var MUTED = "#495678";
   function selectLayout(viewBottom = DESIGN_HEIGHT) {
-    const t = Math.max(0, Math.min(1, (viewBottom - 1160) / 280));
-    const charY = 87 + Math.round(11 * t);
-    const skinBar = { x: 62, y: charY + 113 + Math.round(17 * t), w: 644, h: 78 + Math.round(6 * t) };
-    const thumb = { x: 144, y: skinBar.y + skinBar.h + 8 + Math.round(20 * t), w: 480, h: 146 + Math.round(48 * t) };
-    const prevY = thumb.y + Math.round((thumb.h - 88) / 2);
-    const prev = { x: 44, y: prevY, w: 88, h: 88 };
-    const next = { x: DESIGN_WIDTH - 44 - 88, y: prevY, w: 88, h: 88 };
-    const cardY = thumb.y + thumb.h + 10 + Math.round(20 * t);
-    const cardH = 104 + Math.round(6 * t);
-    const cardStep = cardH + 10 + Math.round(14 * t);
-    const btnY = cardY + cardStep * 2 + cardH + 20 + Math.round(32 * t);
-    const btnH = 82 + Math.round(4 * t);
-    const side = { x: 62, y: btnY, w: 152, h: btnH };
-    const back = { x: 226, y: btnY, w: 152, h: btnH };
-    const ach = { x: 390, y: btnY, w: 152, h: btnH };
-    const shop = { x: 554, y: btnY, w: 152, h: btnH };
-    const unlock = { x: 252, y: btnY + btnH + 14 + Math.round(16 * t), w: 264, h: 54 + Math.round(4 * t) };
-    return { charY, skinBar, thumb, prev, next, cardY, cardH, cardStep, side, back, ach, shop, unlock };
+    const t = Math.max(0, Math.min(1, (viewBottom - 1160) / 280)), r = (n) => Math.round(n * t);
+    const charY = 87 + r(11), skinBar = { x: 62, y: charY + 113 + r(17), w: 644, h: 78 + r(6) };
+    const thumb = { x: 144, y: skinBar.y + skinBar.h + 8 + r(20), w: 480, h: 146 + r(48) };
+    const py = thumb.y + Math.round((thumb.h - 88) / 2), prev = { x: 44, y: py, w: 88, h: 88 }, next = { x: 636, y: py, w: 88, h: 88 };
+    const cardY = thumb.y + thumb.h + 10 + r(20), cardH = 104 + r(6), cardStep = cardH + 10 + r(14);
+    const btnY = cardY + cardStep * 2 + cardH + 20 + r(32), btnH = 82 + r(4);
+    const b = (x) => ({ x, y: btnY, w: 152, h: btnH });
+    return {
+      charY,
+      skinBar,
+      thumb,
+      prev,
+      next,
+      cardY,
+      cardH,
+      cardStep,
+      side: b(62),
+      back: b(226),
+      ach: b(390),
+      shop: b(554),
+      unlock: { x: 252, y: btnY + btnH + 14 + r(16), w: 264, h: 54 + r(4) }
+    };
   }
   var COMPACT = selectLayout();
   var SKIN_BAR = COMPACT.skinBar;
@@ -11194,16 +11314,15 @@
     };
   };
   function fitCanvas() {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
-    const { windowWidth, windowHeight, pixelRatio, safeArea } = (_c = (_b6 = (_a6 = platform).getWindowInfo) == null ? void 0 : _b6.call(_a6)) != null ? _c : platform.getSystemInfoSync();
+    const { windowWidth, windowHeight, pixelRatio, safeArea } = platform.getWindowInfo ? platform.getWindowInfo() : platform.getSystemInfoSync();
     const ratio = pixelRatio > 0 ? pixelRatio : 1;
     canvas.width = Math.round(windowWidth * ratio);
     canvas.height = Math.round(windowHeight * ratio);
     clearFxGradients(context);
-    const top = Math.max(0, (_d = safeArea == null ? void 0 : safeArea.top) != null ? _d : 0);
-    const bottom = Math.min(windowHeight, (_e = safeArea == null ? void 0 : safeArea.bottom) != null ? _e : windowHeight);
-    const side = Math.max(0, (_f = safeArea == null ? void 0 : safeArea.left) != null ? _f : 0);
-    const right = Math.min(windowWidth, (_g = safeArea == null ? void 0 : safeArea.right) != null ? _g : windowWidth);
+    const top = Math.max(0, safeArea ? safeArea.top : 0);
+    const bottom = Math.min(windowHeight, safeArea ? safeArea.bottom : windowHeight);
+    const side = Math.max(0, safeArea ? safeArea.left : 0);
+    const right = Math.min(windowWidth, safeArea ? safeArea.right : windowWidth);
     const availableHeight = bottom - top;
     const scale = Math.max(1 / DESIGN_WIDTH, Math.min(
       (right - side) / DESIGN_WIDTH,
@@ -11213,7 +11332,7 @@
     const height = DESIGN_HEIGHT * scale;
     const x = side + (right - side - width) / 2;
     const y = top + Math.max(0, (availableHeight - height - JOYSTICK.area) / 2);
-    const capsule = (_i = (_h = platform).getMenuButtonBoundingClientRect) == null ? void 0 : _i.call(_h);
+    const capsule = platform.getMenuButtonBoundingClientRect ? platform.getMenuButtonBoundingClientRect() : void 0;
     function clearCapsuleY(left, top2, width2, height2) {
       if (!capsule || capsule.right <= capsule.left || capsule.bottom <= capsule.top) return top2;
       const gap = 4;
@@ -11401,7 +11520,8 @@
       activeChar,
       levelSession,
       void 0,
-      equippedSkinId(activeChar)
+      equippedSkinId(activeChar),
+      enemyTierForWorld(level.world)
     );
     setBossFx(bossId ? loadMainBossFx() : null);
     world.paused = !visible;
@@ -11460,7 +11580,8 @@
         character,
         levelSession,
         void 0,
-        equippedSkinId(character)
+        equippedSkinId(character),
+        chapter <= 3 ? 2 : 0
       );
       setBossFx(selected.kind === "boss" ? (_e = (_d = sideModule.createBossFx) == null ? void 0 : _d.call(sideModule)) != null ? _e : null : null);
       (_f = sideModule.attach) == null ? void 0 : _f.call(sideModule, world, selected, {
@@ -11603,6 +11724,8 @@
       { perks: true, runtimeLayout: true, startingPerk: selectedPerk, rerollTickets: shopItems.reroll > 0 ? 1 : 0 },
       equippedSkinId(character)
     );
+    run.enemyTier = -1;
+    run.difficulty = difficulty;
     world = run;
     setBossFx(null);
     art.clearTintCaches();
@@ -11620,25 +11743,23 @@
     if (visible) audio.play("jump", character, 1, run.endless.world);
   }
   function clearMenu() {
-    var _a6;
-    const settlement = world == null ? void 0 : world.settlement;
+    const settlement = world ? world.settlement : null;
     if (!settlement) return null;
-    const continuation = sideLevel ? (_a6 = nextSideLevel(sideProgress[sideLevel.chapter], sideLevel.id)) != null ? _a6 : "select" : clearContinuation(level.id, progress);
+    const continuation = sideLevel ? nextSideLevel(sideProgress[sideLevel.chapter], sideLevel.id) || "select" : clearContinuation(level.id, progress);
     return {
       settlement,
       continuation,
       friendLine: sideLevel ? void 0 : FRIEND_LINES[level.id],
-      fx: resultFx != null ? resultFx : void 0,
+      fx: resultFx || void 0,
       wallet: walletCapsule,
       crownMilestoneNotice
     };
   }
   function resumeWorldPage() {
-    var _a6;
     const cleared = LEVELS.filter((entry) => progress[entry.id].cleared).map((entry) => entry.id);
     if (!cleared.length) return 0;
     const furthest = Math.max(...cleared);
-    const next = (_a6 = LEVELS.find((entry) => entry.id === furthest + 1)) != null ? _a6 : LEVELS.find((entry) => entry.id === furthest);
+    const next = LEVELS.find((entry) => entry.id === furthest + 1) || LEVELS.find((entry) => entry.id === furthest);
     return next.world - 1;
   }
   async function openLevelSelect(showFinalRequirements) {
@@ -11687,25 +11808,23 @@
     levelSession = null;
   }
   function syncCustomBgm(elapsed = 0) {
-    var _a6, _b6, _c;
     const record = audio.customBgm;
-    const eligible = Boolean(record && audio.bgmEnabled && isCustomBgmScene(scene, sideMenu, (_a6 = sideLevel == null ? void 0 : sideLevel.chapter) != null ? _a6 : null));
-    const active = eligible && visible && !(world == null ? void 0 : world.paused);
+    const eligible = Boolean(record && audio.bgmEnabled && isCustomBgmScene(scene, sideMenu, sideLevel ? sideLevel.chapter : null));
+    const active = eligible && visible && !(world && world.paused);
     const mod = getLoadedSide4();
     if (!mod) {
       if (active) void ensureSide4Module();
       return;
     }
-    (_b6 = mod.syncCustomBgm) == null ? void 0 : _b6.call(mod, { active, paused: eligible && !active, record });
-    if (active && elapsed > 0) (_c = mod.stepCustomBgm) == null ? void 0 : _c.call(mod, elapsed);
+    if (mod.syncCustomBgm) mod.syncCustomBgm({ active, paused: eligible && !active, record });
+    if (active && elapsed > 0 && mod.stepCustomBgm) mod.stepCustomBgm(elapsed);
   }
   function pauseGame() {
-    var _a6, _b6;
     if (scene !== "playing" || !world) return;
     world.paused = true;
     controls.reset();
     audio.stopEffects();
-    (_b6 = (_a6 = world.sideMod) == null ? void 0 : _a6.onAudioStop) == null ? void 0 : _b6.call(_a6);
+    if (world.sideMod && world.sideMod.onAudioStop) world.sideMod.onAudioStop();
     syncCustomBgm();
   }
   function choose(action) {
@@ -11718,12 +11837,12 @@
       return;
     }
     if (action === "skipSettlement") {
-      if (!(world == null ? void 0 : world.settlement)) return;
+      if (!world || !world.settlement) return;
       const sound = fastForwardSettlement(world.settlement);
       if (resultFx) skipResultFx(resultFx, world.settlement);
       if (sound) audio.play(sound);
       const newFriend = takeNewFriendSound(world.settlement);
-      if (newFriend || (resultFx == null ? void 0 : resultFx.friendPending)) audio.play("new_friend");
+      if (newFriend || resultFx && resultFx.friendPending) audio.play("new_friend");
       if (resultFx) resultFx.friendPending = false;
       return;
     }
@@ -12048,7 +12167,7 @@
     }
   }
   platform.onTouchStart(({ changedTouches }) => {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
+    var _a6, _b6;
     const pressedAt = Date.now();
     const active = activeScene();
     if (resultTapBlocked(active, sceneAge)) return;
@@ -12132,9 +12251,9 @@
         if (action2) choose(action2);
         return;
       }
-      if (active === "perkChoice" && ((_c = world == null ? void 0 : world.endless) == null ? void 0 : _c.perks)) {
-        const perks = world.endless.perks;
-        const choice = perkChoiceAt(perks, x / screen.scale, y / screen.scale);
+      const sm = world ? world.sideMod : void 0, dx = x / screen.scale, dy = y / screen.scale;
+      if (active === "perkChoice" && world && world.endless && world.endless.perks) {
+        const perks = world.endless.perks, choice = perkChoiceAt(perks, dx, dy);
         if (choice === "reroll") {
           if (spendEndlessItem("reroll") && perks.reroll()) audio.play("ui_tap");
         } else if (choice && world.endless.choosePerk(world, choice)) {
@@ -12144,49 +12263,46 @@
         }
         return;
       }
-      if (active === "clear" && ((_d = world == null ? void 0 : world.sideMod) == null ? void 0 : _d.customClear)) {
-        if ((_f = (_e = world.sideMod).touchClear) == null ? void 0 : _f.call(_e, x / screen.scale, y / screen.scale)) audio.play("ui_tap");
+      if (active === "clear" && sm && sm.customClear) {
+        if (sm.touchClear && sm.touchClear(dx, dy)) audio.play("ui_tap");
         return;
       }
-      if (active === "clear" && ((_h = (_g = world == null ? void 0 : world.sideMod) == null ? void 0 : _g.touchClear) == null ? void 0 : _h.call(_g, x / screen.scale, y / screen.scale))) {
+      if (active === "clear" && sm && sm.touchClear && sm.touchClear(dx, dy)) {
         audio.play("ui_tap");
         return;
       }
-      if (active === "playing" && (world == null ? void 0 : world.result) === "finishing" && ((_i = world.sideMod) == null ? void 0 : _i.customTransition)) {
-        (_k = (_j = world.sideMod).skipTransition) == null ? void 0 : _k.call(_j, world);
+      if (active === "playing" && world && world.result === "finishing" && sm && sm.customTransition) {
+        if (sm.skipTransition) sm.skipTransition(world);
         finishLevel();
         return;
       }
-      if (active === "playing" && ((_m = (_l = world == null ? void 0 : world.sideMod) == null ? void 0 : _l.isFrozen) == null ? void 0 : _m.call(_l))) {
-        if ((_o = (_n = world.sideMod).touchPlay) == null ? void 0 : _o.call(_n, x / screen.scale, y / screen.scale)) audio.play("ui_tap");
+      if (active === "playing" && sm && sm.isFrozen && sm.isFrozen()) {
+        if (sm.touchPlay && sm.touchPlay(dx, dy)) audio.play("ui_tap");
         return;
       }
       const action = actionAt(
         active,
-        x / screen.scale,
-        y / screen.scale,
+        dx,
+        dy,
         screen,
         controlPanel,
         retryLevel !== null || mainLoadFailed,
         clearMenu(),
         controls.scheme,
-        !!(world == null ? void 0 : world.endless),
+        !!(world && world.endless),
         soundPanel ? { showCloudSong: devBuild, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
         canLeaveLoad(),
-        isSideLevel(retryLevel != null ? retryLevel : 0),
-        audio.hasCustomBgm && (sideLevel == null ? void 0 : sideLevel.chapter) !== 4
+        isSideLevel(retryLevel || 0),
+        audio.hasCustomBgm && (!sideLevel || sideLevel.chapter !== 4)
       );
       if (active === "clear") skipWalletCapsule(walletCapsule);
       if (action) {
         choose(action);
         return;
       }
-      if (active === "playing" && world) {
-        const dx = x / screen.scale, dy = y / screen.scale;
-        if (tut && tut.handleTap(dx, dy) || world.sideMod && world.sideMod.touchPlay && world.sideMod.touchPlay(dx, dy)) {
-          audio.play("ui_tap");
-          return;
-        }
+      if (active === "playing" && world && (tut && tut.handleTap(dx, dy) || sm && sm.touchPlay && sm.touchPlay(dx, dy))) {
+        audio.play("ui_tap");
+        return;
       }
       const insideWheel = x >= 0 && x <= screen.width && y >= screen.height && y < screen.height + JOYSTICK.area;
       if (active === "playing" && world && (controls.scheme === "drag" || insideWheel)) {
@@ -12195,12 +12311,9 @@
     }
   });
   platform.onTouchMove(({ changedTouches }) => {
-    var _a6, _b6, _c;
-    const active = activeScene();
-    if (active === "clear" && ((_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.customClear)) {
-      for (const point of changedTouches) {
-        (_c = (_b6 = world.sideMod).touchClearMove) == null ? void 0 : _c.call(_b6, (point.clientX - screen.x) / screen.scale, (point.clientY - screen.y) / screen.scale);
-      }
+    const active = activeScene(), sm = world ? world.sideMod : void 0;
+    if (active === "clear" && sm && sm.customClear) {
+      if (sm.touchClearMove) for (const point of changedTouches) sm.touchClearMove((point.clientX - screen.x) / screen.scale, (point.clientY - screen.y) / screen.scale);
       return;
     }
     if (active !== "playing") return;
@@ -12508,7 +12621,7 @@
     context.restore();
   }
   function frame(now) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
+    var _a6, _b6, _c, _d, _e, _f, _g, _h, _i;
     requestAnimationFrame(frame);
     if (!visible) return;
     const elapsed = previousTime === void 0 ? 0 : Math.max(0, now - previousTime);
@@ -12539,10 +12652,10 @@
       accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
       for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
         accumulator -= TICK_MS;
-        const wasFighting = ((_c = world.arena) == null ? void 0 : _c.phase) === "fight";
-        const previousEndlessWorld = (_d = world.endless) == null ? void 0 : _d.world;
+        const wasFighting = !!(world.arena && world.arena.phase === "fight");
+        const previousEndlessWorld = world.endless ? world.endless.world : void 0;
         stepPlay(world, controls, victory !== null);
-        const fighting = ((_e = world.arena) == null ? void 0 : _e.phase) === "fight";
+        const fighting = !!(world.arena && world.arena.phase === "fight");
         if (!wasFighting && fighting && world.session.bossHp === null && showSideBossLine(0, "playing")) break;
         if (world.endless && world.endless.world !== previousEndlessWorld) {
           void art.loadTone(backgroundTone(LEVELS[(world.endless.world - 1) * 3].background)).catch(() => {
@@ -12553,24 +12666,21 @@
         if (power) powerHint = refreshPowerHint(powerHint, power);
         if (tut) tut.onWorldTick(world, controls.scheme, controls.autoDoubleJump);
         const bossFx = getBossFx();
-        const fxSounds = world.arena && (bossFx == null ? void 0 : bossFx.onTick) ? bossFx.onTick(world) : [];
-        const sfxW = activeSfxWorld();
-        const apTick = getAchievementPack();
+        const fxSounds = world.arena && bossFx && bossFx.onTick ? bossFx.onTick(world) : [];
+        const sfxW = activeSfxWorld(), apTick = getAchievementPack();
         if (apTick) apTick.onWorldTick(world);
         for (const sound of world.sounds) {
           if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
             resultFx.friendPending = true;
           } else audio.play(sound, world.character, 1, sfxW);
         }
-        for (const sound of fxSounds) {
-          if (!world.sounds.includes(sound)) audio.play(sound, world.character, 1, sfxW);
-        }
-        if ((_g = (_f = world.endless) == null ? void 0 : _f.perks) == null ? void 0 : _g.offers.length) {
+        for (const sound of fxSounds) if (!world.sounds.includes(sound)) audio.play(sound, world.character, 1, sfxW);
+        if (world.endless && world.endless.perks && world.endless.perks.offers.length) {
           accumulator = 0;
           audio.stopEffects();
           break;
         }
-        if (!victory && !((_h = world.sideMod) == null ? void 0 : _h.customTransition)) {
+        if (!victory && !(world.sideMod && world.sideMod.customTransition)) {
           victory = beginVictory(world);
           if (victory) {
             victoryStill = null;
@@ -12583,23 +12693,24 @@
         }
       }
     }
-    if (scene === "playing" && world && world.result === "finishing" && ((_i = world.sideMod) == null ? void 0 : _i.customTransition)) {
-      (_k = (_j = world.sideMod).stepTransition) == null ? void 0 : _k.call(_j, world, elapsed);
+    const smF = world ? world.sideMod : void 0;
+    if (scene === "playing" && world && world.result === "finishing" && smF && smF.customTransition) {
+      if (smF.stepTransition) smF.stepTransition(world, elapsed);
       finishLevel();
     }
-    if (scene === "playing" && (world == null ? void 0 : world.endless) && world.player.state !== "dead") {
+    if (scene === "playing" && world && world.endless && world.player.state !== "dead") {
       advanceLevelUp(levelUp, world.endless.tier, elapsed, !!powerHint && powerHint.elapsed < POWER_HINT.duration, isWorldFrozen(world));
     }
     if (victory && world && advanceVictory(victory, 0, world)) {
       victory = null;
       victoryStill = null;
       if (resultFx) resultFx.cloudEntrance = true;
-      if (!showSideBossLine(1, "clear")) (_m = (_l = world.sideMod) == null ? void 0 : _l.onClear) == null ? void 0 : _m.call(_l, world);
+      if (!showSideBossLine(1, "clear")) (_d = (_c = world.sideMod) == null ? void 0 : _c.onClear) == null ? void 0 : _d.call(_c, world);
     }
-    if (scene === "clear" && world && !victory && ((_n = world.sideMod) == null ? void 0 : _n.customClear)) {
-      (_p = (_o = world.sideMod).stepClear) == null ? void 0 : _p.call(_o, resultWasVisible ? elapsed : 0);
+    if (scene === "clear" && world && !victory && ((_e = world.sideMod) == null ? void 0 : _e.customClear)) {
+      (_g = (_f = world.sideMod).stepClear) == null ? void 0 : _g.call(_f, resultWasVisible ? elapsed : 0);
     } else if (scene === "clear" && (world == null ? void 0 : world.settlement) && resultFx && !victory) {
-      (_r = (_q = world.sideMod) == null ? void 0 : _q.stepClear) == null ? void 0 : _r.call(_q, resultWasVisible ? elapsed : 0);
+      (_i = (_h = world.sideMod) == null ? void 0 : _h.stepClear) == null ? void 0 : _i.call(_h, resultWasVisible ? elapsed : 0);
       for (const sound of advanceResultFx(resultFx, world.settlement, resultWasVisible ? elapsed : 0, world.paused)) audio.play(sound);
       if (resultFx.friendPending && resultCrownsReady(resultFx, world.settlement)) {
         audio.play("new_friend");

@@ -17,7 +17,7 @@ import { bankStars, localWalletDay, walletOnDay } from "./core/starWallet.ts";
 import { FRIEND_LINES, advanceStory, beginStory, storiesBeforeLevel, storyAfterClear } from "./core/story.ts";
 import type { StoryId, StoryPlayback } from "./core/story.ts";
 import type { CharacterId, Difficulty, World } from "./core/types.ts";
-import { createEndlessWorld, createWorld, isWorldFrozen } from "./core/world.ts";
+import { createEndlessWorld, createWorld, enemyTierForWorld, isWorldFrozen } from "./core/world.ts";
 import { LevelSession } from "./core/session.ts";
 import { Controller } from "./input/controller.ts";
 import { createAudio, isCustomBgmScene, preloadSfxPackage } from "./platform/audio.ts";
@@ -185,15 +185,15 @@ const achViewport = () => {
 
 function fitCanvas() {
   const { windowWidth, windowHeight, pixelRatio, safeArea } =
-    platform.getWindowInfo?.() ?? platform.getSystemInfoSync();
+    platform.getWindowInfo ? platform.getWindowInfo() : platform.getSystemInfoSync();
   const ratio = pixelRatio > 0 ? pixelRatio : 1;
   canvas.width = Math.round(windowWidth * ratio);
   canvas.height = Math.round(windowHeight * ratio);
   clearFxGradients(context);
-  const top = Math.max(0, safeArea?.top ?? 0);
-  const bottom = Math.min(windowHeight, safeArea?.bottom ?? windowHeight);
-  const side = Math.max(0, safeArea?.left ?? 0);
-  const right = Math.min(windowWidth, safeArea?.right ?? windowWidth);
+  const top = Math.max(0, safeArea ? safeArea.top : 0);
+  const bottom = Math.min(windowHeight, safeArea ? safeArea.bottom : windowHeight);
+  const side = Math.max(0, safeArea ? safeArea.left : 0);
+  const right = Math.min(windowWidth, safeArea ? safeArea.right : windowWidth);
   const availableHeight = bottom - top;
   const scale = Math.max(1 / DESIGN_WIDTH, Math.min((right - side) / DESIGN_WIDTH,
     (availableHeight - JOYSTICK.area) / DESIGN_HEIGHT));
@@ -201,7 +201,7 @@ function fitCanvas() {
   const height = DESIGN_HEIGHT * scale;
   const x = side + (right - side - width) / 2;
   const y = top + Math.max(0, (availableHeight - height - JOYSTICK.area) / 2);
-  const capsule = platform.getMenuButtonBoundingClientRect?.();
+  const capsule = platform.getMenuButtonBoundingClientRect ? platform.getMenuButtonBoundingClientRect() : undefined;
   function clearCapsuleY(left: number, top: number, width: number, height: number) {
     if (!capsule || capsule.right <= capsule.left || capsule.bottom <= capsule.top) return top;
     const gap = 4;
@@ -367,7 +367,7 @@ async function startLevel(id: number, entry: "enter" | "retry") {
   void activateWorldSkin(selected.world, art);
   const activeChar = selectedCharacter();
   world = createWorld(level.rows, undefined, level.kind === "boss" ? BOSS_ORDER[level.world - 1] : null,
-    activeChar, levelSession, undefined, equippedSkinId(activeChar));
+    activeChar, levelSession, undefined, equippedSkinId(activeChar), enemyTierForWorld(level.world));
   setBossFx(bossId ? loadMainBossFx() : null);
   world.paused = !visible;
   scene = "playing";
@@ -424,7 +424,7 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     sideLevel = { ...selected, chapter };
     const character = selectedCharacter();
     world = createWorld(selected.rows, undefined, sideModule.bossClass?.(selected) ?? null, character, levelSession,
-      undefined, equippedSkinId(character));
+      undefined, equippedSkinId(character), chapter <= 3 ? 2 : 0);
     setBossFx(selected.kind === "boss" ? sideModule.createBossFx?.() ?? null : null);
     sideModule.attach?.(world, selected, {
       isMusicEnabled: () => true, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild,
@@ -554,6 +554,8 @@ function startEndless() {
     }
   }, { perks: true, runtimeLayout: true, startingPerk: selectedPerk, rerollTickets: shopItems.reroll > 0 ? 1 : 0 },
     equippedSkinId(character));
+  run.enemyTier = -1;
+  run.difficulty = difficulty;
   world = run;
   setBossFx(null);
   art.clearTintCaches();
@@ -571,19 +573,19 @@ function startEndless() {
 }
 
 function clearMenu() {
-  const settlement = world?.settlement;
+  const settlement = world ? world.settlement : null;
   if (!settlement) return null;
-  const continuation = sideLevel ? nextSideLevel(sideProgress[sideLevel.chapter], sideLevel.id) ?? "select"
+  const continuation = sideLevel ? (nextSideLevel(sideProgress[sideLevel.chapter], sideLevel.id) || "select")
     : clearContinuation(level.id, progress);
   return { settlement, continuation, friendLine: sideLevel ? undefined : FRIEND_LINES[level.id],
-    fx: resultFx ?? undefined, wallet: walletCapsule, crownMilestoneNotice };
+    fx: resultFx || undefined, wallet: walletCapsule, crownMilestoneNotice };
 }
 
 function resumeWorldPage() {
   const cleared = LEVELS.filter(entry => progress[entry.id].cleared).map(entry => entry.id);
   if (!cleared.length) return 0;
   const furthest = Math.max(...cleared);
-  const next = LEVELS.find(entry => entry.id === furthest + 1) ?? LEVELS.find(entry => entry.id === furthest)!;
+  const next = LEVELS.find(entry => entry.id === furthest + 1) || LEVELS.find(entry => entry.id === furthest)!;
   return next.world - 1;
 }
 
@@ -629,15 +631,15 @@ async function openLevelSelect(showFinalRequirements: boolean) {
 
 function syncCustomBgm(elapsed = 0) {
   const record = audio.customBgm;
-  const eligible = Boolean(record && audio.bgmEnabled && isCustomBgmScene(scene, sideMenu, sideLevel?.chapter ?? null));
-  const active = eligible && visible && !world?.paused;
+  const eligible = Boolean(record && audio.bgmEnabled && isCustomBgmScene(scene, sideMenu, sideLevel ? sideLevel.chapter : null));
+  const active = eligible && visible && !(world && world.paused);
   const mod = getLoadedSide4();
   if (!mod) {
     if (active) void ensureSide4Module();
     return;
   }
-  mod.syncCustomBgm?.({ active, paused: eligible && !active, record });
-  if (active && elapsed > 0) mod.stepCustomBgm?.(elapsed);
+  if (mod.syncCustomBgm) mod.syncCustomBgm({ active, paused: eligible && !active, record });
+  if (active && elapsed > 0 && mod.stepCustomBgm) mod.stepCustomBgm(elapsed);
 }
 
 function pauseGame() {
@@ -645,7 +647,7 @@ function pauseGame() {
   world.paused = true;
   controls.reset();
   audio.stopEffects();
-  world.sideMod?.onAudioStop?.();
+  if (world.sideMod && world.sideMod.onAudioStop) world.sideMod.onAudioStop();
   syncCustomBgm();
 }
 
@@ -658,12 +660,12 @@ function choose(action: Action) {
     return;
   }
   if (action === "skipSettlement") {
-    if (!world?.settlement) return;
+    if (!world || !world.settlement) return;
     const sound = fastForwardSettlement(world.settlement);
     if (resultFx) skipResultFx(resultFx, world.settlement);
     if (sound) audio.play(sound);
     const newFriend = takeNewFriendSound(world.settlement);
-    if (newFriend || resultFx?.friendPending) audio.play("new_friend");
+    if (newFriend || (resultFx && resultFx.friendPending)) audio.play("new_friend");
     if (resultFx) resultFx.friendPending = false;
     return;
   }
@@ -1031,53 +1033,38 @@ platform.onTouchStart(({ changedTouches }) => {
       if (action) choose(action);
       return;
     }
-    if (active === "perkChoice" && world?.endless?.perks) {
-      const perks = world.endless.perks;
-      const choice = perkChoiceAt(perks, x / screen.scale, y / screen.scale);
+    const sm = world ? world.sideMod : undefined, dx = x / screen.scale, dy = y / screen.scale;
+    if (active === "perkChoice" && world && world.endless && world.endless.perks) {
+      const perks = world.endless.perks, choice = perkChoiceAt(perks, dx, dy);
       if (choice === "reroll") {
         if (spendEndlessItem("reroll") && perks.reroll()) audio.play("ui_tap");
       } else if (choice && world.endless.choosePerk(world, choice)) {
-        accumulator = 0;
-        previousTime = undefined;
-        audio.play("ui_tap");
+        accumulator = 0; previousTime = undefined; audio.play("ui_tap");
       }
       return;
     }
-    if (active === "clear" && world?.sideMod?.customClear) {
-      if (world.sideMod.touchClear?.(x / screen.scale, y / screen.scale)) audio.play("ui_tap");
+    if (active === "clear" && sm && sm.customClear) {
+      if (sm.touchClear && sm.touchClear(dx, dy)) audio.play("ui_tap");
       return;
     }
-    if (active === "clear" && world?.sideMod?.touchClear?.(x / screen.scale, y / screen.scale)) {
-      audio.play("ui_tap");
+    if (active === "clear" && sm && sm.touchClear && sm.touchClear(dx, dy)) { audio.play("ui_tap"); return; }
+    if (active === "playing" && world && world.result === "finishing" && sm && sm.customTransition) {
+      if (sm.skipTransition) sm.skipTransition(world);
+      finishLevel(); return;
+    }
+    if (active === "playing" && sm && sm.isFrozen && sm.isFrozen()) {
+      if (sm.touchPlay && sm.touchPlay(dx, dy)) audio.play("ui_tap");
       return;
     }
-    if (active === "playing" && world?.result === "finishing" && world.sideMod?.customTransition) {
-      world.sideMod.skipTransition?.(world);
-      finishLevel();
-      return;
-    }
-    if (active === "playing" && world?.sideMod?.isFrozen?.()) {
-      if (world.sideMod.touchPlay?.(x / screen.scale, y / screen.scale)) audio.play("ui_tap");
-      return;
-    }
-    const action = actionAt(active, x / screen.scale, y / screen.scale, screen, controlPanel,
-      retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!world?.endless,
+    const action = actionAt(active, dx, dy, screen, controlPanel,
+      retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!(world && world.endless),
       soundPanel ? { showCloudSong: devBuild, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
-      canLeaveLoad(), isSideLevel(retryLevel ?? 0), audio.hasCustomBgm && sideLevel?.chapter !== 4);
+      canLeaveLoad(), isSideLevel(retryLevel || 0), audio.hasCustomBgm && (!sideLevel || sideLevel.chapter !== 4));
     if (active === "clear") skipWalletCapsule(walletCapsule);
-    if (action) {
-      choose(action);
-      return;
+    if (action) { choose(action); return; }
+    if (active === "playing" && world && ((tut && tut.handleTap(dx, dy)) || (sm && sm.touchPlay && sm.touchPlay(dx, dy)))) {
+      audio.play("ui_tap"); return;
     }
-    if (active === "playing" && world) {
-      const dx = x / screen.scale, dy = y / screen.scale;
-      if ((tut && tut.handleTap(dx, dy)) || (world.sideMod && world.sideMod.touchPlay && world.sideMod.touchPlay(dx, dy))) {
-        audio.play("ui_tap");
-        return;
-      }
-    }
-    // M2.8f G5: drag uses relative motion, so it accepts the whole window (tall-phone bottoms, tablet
-    // margins); the wheel keeps its strip below the design area.
     const insideWheel = x >= 0 && x <= screen.width && y >= screen.height && y < screen.height + JOYSTICK.area;
     if (active === "playing" && world && (controls.scheme === "drag" || insideWheel)) {
       controls.start(touch, Date.now(), world.player.x, { design: screen.scale, world: screen.width / VIEW });
@@ -1085,11 +1072,9 @@ platform.onTouchStart(({ changedTouches }) => {
   }
 });
 platform.onTouchMove(({ changedTouches }) => {
-  const active = activeScene();
-  if (active === "clear" && world?.sideMod?.customClear) {
-    for (const point of changedTouches) {
-      world.sideMod.touchClearMove?.((point.clientX - screen.x) / screen.scale, (point.clientY - screen.y) / screen.scale);
-    }
+  const active = activeScene(), sm = world ? world.sideMod : undefined;
+  if (active === "clear" && sm && sm.customClear) {
+    if (sm.touchClearMove) for (const point of changedTouches) sm.touchClearMove((point.clientX - screen.x) / screen.scale, (point.clientY - screen.y) / screen.scale);
     return;
   }
   if (active !== "playing") return;
@@ -1350,10 +1335,10 @@ function frame(now: number) {
     accumulator += Math.min(elapsed, TICK_MS * MAX_FRAME_STEPS);
     for (let step = 0; accumulator >= TICK_MS && step < MAX_FRAME_STEPS; step++) {
       accumulator -= TICK_MS;
-      const wasFighting = world.arena?.phase === "fight";
-      const previousEndlessWorld = world.endless?.world;
+      const wasFighting = !!(world.arena && world.arena.phase === "fight");
+      const previousEndlessWorld = world.endless ? world.endless.world : undefined;
       stepPlay(world, controls, victory !== null);
-      const fighting = world.arena?.phase === "fight";
+      const fighting = !!(world.arena && world.arena.phase === "fight");
       if (!wasFighting && fighting && world.session.bossHp === null && showSideBossLine(0, "playing")) break;
       if (world.endless && world.endless.world !== previousEndlessWorld) {
         void art.loadTone(backgroundTone(LEVELS[(world.endless.world - 1) * 3].background)).catch(() => {});
@@ -1363,39 +1348,31 @@ function frame(now: number) {
       if (power) powerHint = refreshPowerHint(powerHint, power);
       if (tut) tut.onWorldTick(world, controls.scheme, controls.autoDoubleJump);
       const bossFx = getBossFx();
-      const fxSounds = world.arena && bossFx?.onTick ? bossFx.onTick(world) : [];
-      const sfxW = activeSfxWorld();
-      const apTick = getAchievementPack();
+      const fxSounds = world.arena && bossFx && bossFx.onTick ? bossFx.onTick(world) : [];
+      const sfxW = activeSfxWorld(), apTick = getAchievementPack();
       if (apTick) apTick.onWorldTick(world);
       for (const sound of world.sounds) {
         if (sound === "new_friend" && resultFx && world.settlement && !resultCrownsReady(resultFx, world.settlement)) {
           resultFx.friendPending = true;
         } else audio.play(sound, world.character, 1, sfxW);
       }
-      for (const sound of fxSounds) {
-        if (!world.sounds.includes(sound)) audio.play(sound, world.character, 1, sfxW);
+      for (const sound of fxSounds) if (!world.sounds.includes(sound)) audio.play(sound, world.character, 1, sfxW);
+      if (world.endless && world.endless.perks && world.endless.perks.offers.length) {
+        accumulator = 0; audio.stopEffects(); break;
       }
-      if (world.endless?.perks?.offers.length) {
-        accumulator = 0;
-        audio.stopEffects();
-        break;
-      }
-      if (!victory && !world.sideMod?.customTransition) {
+      if (!victory && !(world.sideMod && world.sideMod.customTransition)) {
         victory = beginVictory(world);
         if (victory) { victoryStill = null; controls.reset(); }
       }
-      if (scene === "playing" && (world.result === "clear" || world.result === "gameover")) {
-        finishLevel();
-        break;
-      }
+      if (scene === "playing" && (world.result === "clear" || world.result === "gameover")) { finishLevel(); break; }
     }
   }
-  if (scene === "playing" && world && world.result === "finishing" && world.sideMod?.customTransition) {
-    world.sideMod.stepTransition?.(world, elapsed);
+  const smF = world ? world.sideMod : undefined;
+  if (scene === "playing" && world && world.result === "finishing" && smF && smF.customTransition) {
+    if (smF.stepTransition) smF.stepTransition(world, elapsed);
     finishLevel();
   }
-  if (scene === "playing" && world?.endless && world.player.state !== "dead") {
-    // Process all fixed ticks and invincible-orb events before allowing the latest tier title to enter.
+  if (scene === "playing" && world && world.endless && world.player.state !== "dead") {
     advanceLevelUp(levelUp, world.endless.tier, elapsed, !!powerHint && powerHint.elapsed < POWER_HINT.duration, isWorldFrozen(world));
   }
   if (victory && world && advanceVictory(victory, 0, world)) {
