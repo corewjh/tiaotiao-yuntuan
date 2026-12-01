@@ -9058,23 +9058,37 @@
   }));
   var CENTER3 = DESIGN_WIDTH / 2;
   var ENDLESS_BUTTON = { x: 62, y: 16, w: 158, h: 60 };
-  var SKIN_BAR = { x: 62, y: 198, w: 644, h: 48 };
-  var THUMBNAIL = { x: 144, y: 252, w: 480, h: 146 };
-  var PREVIOUS = { x: 44, y: 281, w: 88, h: 88 };
-  var NEXT = { ...PREVIOUS, x: DESIGN_WIDTH - PREVIOUS.x - PREVIOUS.w };
-  var SIDE = { x: 62, y: 798, w: 152, h: 82 };
-  var BACK = { x: 226, y: 798, w: 152, h: 82 };
-  var ACHIEVEMENTS_BUTTON = { x: 390, y: 798, w: 152, h: 82 };
-  var SHOP = { x: 554, y: 798, w: 152, h: 82 };
-  var UNLOCK = { x: 252, y: 894, w: 264, h: 54 };
   var CLOSE = { x: 252, y: 725, w: 264, h: 82 };
   var INK4 = "#171c44";
   var MUTED = "#495678";
-  function levelBox(index) {
-    return { x: 62, y: 418 + index * 120, w: 644, h: 106 };
+  function selectLayout(viewBottom = DESIGN_HEIGHT) {
+    const t = Math.max(0, Math.min(1, (viewBottom - 1160) / 280));
+    const charY = 87 + Math.round(11 * t);
+    const skinBar = { x: 62, y: charY + 113 + Math.round(17 * t), w: 644, h: 78 + Math.round(6 * t) };
+    const thumb = { x: 144, y: skinBar.y + skinBar.h + 8 + Math.round(20 * t), w: 480, h: 146 + Math.round(48 * t) };
+    const prevY = thumb.y + Math.round((thumb.h - 88) / 2);
+    const prev = { x: 44, y: prevY, w: 88, h: 88 };
+    const next = { x: DESIGN_WIDTH - 44 - 88, y: prevY, w: 88, h: 88 };
+    const cardY = thumb.y + thumb.h + 10 + Math.round(20 * t);
+    const cardH = 104 + Math.round(6 * t);
+    const cardStep = cardH + 10 + Math.round(14 * t);
+    const btnY = cardY + cardStep * 2 + cardH + 20 + Math.round(32 * t);
+    const btnH = 82 + Math.round(4 * t);
+    const side = { x: 62, y: btnY, w: 152, h: btnH };
+    const back = { x: 226, y: btnY, w: 152, h: btnH };
+    const ach = { x: 390, y: btnY, w: 152, h: btnH };
+    const shop = { x: 554, y: btnY, w: 152, h: btnH };
+    const unlock = { x: 252, y: btnY + btnH + 14 + Math.round(16 * t), w: 264, h: 54 + Math.round(4 * t) };
+    return { charY, skinBar, thumb, prev, next, cardY, cardH, cardStep, side, back, ach, shop, unlock };
   }
-  function characterBox(id, five) {
-    return { x: 62 + id * (five ? 131 : 164), y: 87, w: five ? 120 : 152, h: 106 };
+  var COMPACT = selectLayout();
+  var SKIN_BAR = COMPACT.skinBar;
+  var ACHIEVEMENTS_BUTTON = COMPACT.ach;
+  function levelBox(layout, index) {
+    return { x: 62, y: layout.cardY + index * layout.cardStep, w: 644, h: layout.cardH };
+  }
+  function characterBox(id, five, y) {
+    return { x: 62 + id * (five ? 131 : 164), y, w: five ? 120 : 152, h: 106 };
   }
   function inside2(box, x, y) {
     return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
@@ -9082,22 +9096,23 @@
   function stageLabel(level2) {
     return `${level2.world}-${level2.stage}`;
   }
-  function selectActionAt(selection2, devBuild2, x, y, endlessUnlocked = false, amenOpen2 = false) {
+  function selectActionAt(selection2, devBuild2, x, y, endlessUnlocked = false, amenOpen2 = false, viewBottom = DESIGN_HEIGHT) {
     var _a6;
     if (selection2.showFinalRequirements) return inside2(CLOSE, x, y) ? "closeRequirements" : void 0;
+    const L = selectLayout(viewBottom);
     if (endlessUnlocked && inside2(ENDLESS_BUTTON, x, y)) return "endless";
     const five = selection2.unlockAll || amenOpen2;
-    const character = CHARACTER_IDS.find((id) => (five || id < 4) && inside2(characterBox(id, five), x, y));
+    const character = CHARACTER_IDS.find((id) => (five || id < 4) && inside2(characterBox(id, five, L.charY), x, y));
     if (character !== void 0) return { character };
-    if (!selection2.lockedLevelHint && inside2(SKIN_BAR, x, y)) return { skin: x < CENTER3 ? -1 : 1 };
-    if (selection2.page > 0 && inside2(PREVIOUS, x, y)) return "previous";
-    if (selection2.page < WORLDS.length - 1 && inside2(NEXT, x, y)) return "next";
-    if (inside2(BACK, x, y)) return "title";
-    if (inside2(ACHIEVEMENTS_BUTTON, x, y)) return "achievements";
-    if (inside2(SHOP, x, y)) return "shop";
-    if (inside2(SIDE, x, y)) return "side";
-    if (devBuild2 && inside2(UNLOCK, x, y)) return "unlockAll";
-    return (_a6 = WORLDS[selection2.page].levels.find((_, index) => inside2(levelBox(index), x, y))) == null ? void 0 : _a6.id;
+    if (!selection2.lockedLevelHint && inside2(L.skinBar, x, y)) return { skin: x < CENTER3 ? -1 : 1 };
+    if (selection2.page > 0 && inside2(L.prev, x, y)) return "previous";
+    if (selection2.page < WORLDS.length - 1 && inside2(L.next, x, y)) return "next";
+    if (inside2(L.back, x, y)) return "title";
+    if (inside2(L.ach, x, y)) return "achievements";
+    if (inside2(L.shop, x, y)) return "shop";
+    if (inside2(L.side, x, y)) return "side";
+    if (devBuild2 && inside2(L.unlock, x, y)) return "unlockAll";
+    return (_a6 = WORLDS[selection2.page].levels.find((_, index) => inside2(levelBox(L, index), x, y))) == null ? void 0 : _a6.id;
   }
   function drawButton(ctx2, art2, box, label, primary = false) {
     art2.panel(ctx2, box.x, box.y, box.w, box.h, primary ? "ui_btn_primary" : "ui_btn_secondary");
@@ -9107,9 +9122,9 @@
     const world2 = WORLDS[page];
     return !!world2 && (unlockAll || world2.levels.some((level2) => progress2[level2.id].unlocked));
   }
-  function drawThumbnail(ctx2, art2, world2, page, unlocked) {
+  function drawThumbnail(ctx2, art2, world2, page, unlocked, box) {
     var _a6;
-    const { x, y, w, h: h2 } = THUMBNAIL;
+    const { x, y, w, h: h2 } = box;
     ctx2.save();
     ctx2.beginPath();
     ctx2.rect(x, y, w, h2);
@@ -9130,24 +9145,25 @@
     ctx2.strokeStyle = INK4;
     ctx2.strokeRect(x, y, w, h2);
   }
-  function drawLevelCard(ctx2, art2, level2, index, progress2, unlockAll) {
+  function drawLevelCard(ctx2, art2, level2, box, progress2, unlockAll) {
     const entry = progress2[level2.id];
     const open = entry.unlocked || unlockAll;
-    const { x, y, w, h: h2 } = levelBox(index);
+    const { x, y, w, h: h2 } = box;
+    const cy = y + h2 / 2;
     art2.panel(ctx2, x, y, w, h2, open ? "ui_btn_primary" : "ui_btn_secondary");
-    if (!open) art2.sprite(ctx2, "ui_lock", 116, y + h2 / 2, 42);
+    if (!open) art2.sprite(ctx2, "ui_lock", 116, cy, 42);
     const portrait = `ui_boss_icon_${BOSS_ORDER[level2.world - 1]}`;
     if (level2.kind === "boss" && art2.hasSprite(portrait)) {
-      art2.sprite(ctx2, portrait, 175, y + h2 / 2, 64);
-      text(ctx2, stageLabel(level2), 248, y + h2 / 2, 42);
+      art2.sprite(ctx2, portrait, 175, cy, 64);
+      text(ctx2, stageLabel(level2), 248, cy, 42);
     } else {
-      text(ctx2, stageLabel(level2), 214, y + (level2.kind === "boss" ? 40 : h2 / 2), 42);
-      if (level2.kind === "boss") text(ctx2, "Boss", 214, y + 77, 26);
+      text(ctx2, stageLabel(level2), 214, level2.kind === "boss" ? cy - 13 : cy, 42);
+      if (level2.kind === "boss") text(ctx2, "Boss", 214, cy + 24, 26);
     }
-    text(ctx2, entry.cleared ? "\u5DF2\u8FC7\u5173" : "\u672A\u8FC7\u5173", 394, y + 33, 30, entry.cleared ? INK4 : MUTED);
-    drawCrowns(ctx2, art2, entry.bestCrowns, 394, y + 73, 36);
-    text(ctx2, "\u6700\u9AD8\u5206", 580, y + 33, 26, MUTED);
-    text(ctx2, entry.cleared ? String(entry.bestScore) : "\u2014", 580, y + 72, 30);
+    text(ctx2, entry.cleared ? "\u5DF2\u8FC7\u5173" : "\u672A\u8FC7\u5173", 394, cy - 20, 30, entry.cleared ? INK4 : MUTED);
+    drawCrowns(ctx2, art2, entry.bestCrowns, 394, cy + 20, 36);
+    text(ctx2, "\u6700\u9AD8\u5206", 580, cy - 20, 26, MUTED);
+    text(ctx2, entry.cleared ? String(entry.bestScore) : "\u2014", 580, cy + 19, 30);
   }
   function drawRequirements(ctx2, art2, progress2) {
     const missing = missingFinalCrowns(progress2);
@@ -9162,13 +9178,13 @@
     }
     drawButton(ctx2, art2, CLOSE, "\u8FD4\u56DE\u9009\u5173", true);
   }
-  function drawCharacters(ctx2, art2, selection2, characters2, portrait = 1, skin) {
+  function drawCharacters(ctx2, art2, selection2, characters2, layout, portrait = 1, skin) {
     const active = selection2.devCharacter !== null ? selection2.devCharacter : characters2.character;
     const five = selection2.unlockAll || !!characters2.unlockedCharacters[4];
     for (const id of CHARACTER_IDS) {
       if (!five && id === 4) continue;
       const open = selection2.unlockAll || characters2.unlockedCharacters[id];
-      const box = characterBox(id, five), x = box.x + box.w / 2;
+      const box = characterBox(id, five, layout.charY), x = box.x + box.w / 2;
       art2.panel(ctx2, box.x, box.y, box.w, box.h, id === active ? "ui_btn_primary" : "ui_btn_secondary");
       art2.sprite(ctx2, open ? `ui_char_${id}` : "ui_char_locked", x, box.y + 41, (five ? 56 : 64) * portrait);
       if (id === 4) text(ctx2, "\u963F\u95F7", x, box.y + 84, 24);
@@ -9177,17 +9193,18 @@
     if (selection2.lockedLevelHint) {
       const previous = LEVELS.find((level2) => level2.id === selection2.lockedLevelHint - 1);
       if (previous) {
-        art2.panel(ctx2, CENTER3 - 170, 199, 340, 47, "ui_btn_secondary");
-        text(ctx2, `\u901A\u8FC7 ${stageLabel(previous)} \u89E3\u9501`, CENTER3, 222, 26);
+        art2.panel(ctx2, CENTER3 - 190, layout.skinBar.y, 380, layout.skinBar.h, "ui_btn_secondary");
+        text(ctx2, `\u901A\u8FC7 ${stageLabel(previous)} \u89E3\u9501`, CENTER3, layout.skinBar.y + layout.skinBar.h / 2, 27);
       }
     } else if (skin) {
       const sp = getSkinPack();
-      if (sp) sp.drawSkinBar(ctx2, art2, active, skin.equip, skin.owned, SKIN_BAR);
+      if (sp) sp.drawSkinBar(ctx2, art2, active, skin.equip, skin.owned, layout.skinBar);
     }
   }
   function drawLevelSelect(ctx2, art2, selection2, progress2, characters2, devBuild2, motion = {}) {
     const { page, unlockAll, showFinalRequirements } = selection2;
     const world2 = WORLDS[page];
+    const L = selectLayout(motion.viewBottom);
     const entrance = motion.entrance && !motion.entrance.done ? motion.entrance : void 0;
     const slide = motion.slide && motion.slide.dx !== 0 ? motion.slide : void 0;
     const shift = (dx, dy, alpha, draw) => {
@@ -9203,21 +9220,21 @@
     };
     shift(0, entrance ? entrance.titleY : 0, 1, () => art2.sprite(ctx2, "txt_choose", CENTER3, 46));
     if (motion.endlessOpen !== void 0 ? motion.endlessOpen : canPlayEndless(progress2)) drawButton(ctx2, art2, ENDLESS_BUTTON, "\u65E0\u5C3D", true);
-    drawCharacters(ctx2, art2, selection2, characters2, entrance ? entrance.portrait : 1, motion.skin);
+    drawCharacters(ctx2, art2, selection2, characters2, L, entrance ? entrance.portrait : 1, motion.skin);
     const sdx = slide ? slide.dx : 0, sa = slide ? slide.alpha : 1;
-    shift(sdx, 0, sa, () => drawThumbnail(ctx2, art2, world2, page, isWorldUnlocked(page, progress2, unlockAll)));
-    if (page > 0) drawButton(ctx2, art2, PREVIOUS, "\u2039");
-    if (page < WORLDS.length - 1) drawButton(ctx2, art2, NEXT, "\u203A");
+    shift(sdx, 0, sa, () => drawThumbnail(ctx2, art2, world2, page, isWorldUnlocked(page, progress2, unlockAll), L.thumb));
+    if (page > 0) drawButton(ctx2, art2, L.prev, "\u2039");
+    if (page < WORLDS.length - 1) drawButton(ctx2, art2, L.next, "\u203A");
     for (const [index, level2] of world2.levels.entries()) {
       const card = entrance ? entrance.cards[index] : void 0;
-      shift(sdx, card ? card.dy : 0, (card ? card.alpha : 1) * sa, () => drawLevelCard(ctx2, art2, level2, index, progress2, unlockAll));
+      shift(sdx, card ? card.dy : 0, (card ? card.alpha : 1) * sa, () => drawLevelCard(ctx2, art2, level2, levelBox(L, index), progress2, unlockAll));
     }
-    drawButton(ctx2, art2, BACK, "\u56DE\u9996\u9875");
-    drawButton(ctx2, art2, ACHIEVEMENTS_BUTTON, "\u6210\u5C31");
+    drawButton(ctx2, art2, L.back, "\u56DE\u9996\u9875");
+    drawButton(ctx2, art2, L.ach, "\u6210\u5C31");
     if (motion.achBadge) {
       ctx2.save();
       ctx2.beginPath();
-      ctx2.arc(532, 808, 10, 0, 6.29);
+      ctx2.arc(L.ach.x + L.ach.w - 10, L.ach.y + 10, 10, 0, 6.29);
       ctx2.fillStyle = "#ff4d5a";
       ctx2.fill();
       ctx2.lineWidth = 2.5;
@@ -9225,10 +9242,10 @@
       ctx2.stroke();
       ctx2.restore();
     }
-    drawButton(ctx2, art2, SHOP, "\u5546\u5E97");
-    drawButton(ctx2, art2, SIDE, "\u5916\u4F20");
+    drawButton(ctx2, art2, L.shop, "\u5546\u5E97");
+    drawButton(ctx2, art2, L.side, "\u5916\u4F20");
     if (devBuild2) {
-      drawButton(ctx2, art2, UNLOCK, `\u5168\u90E8\u89E3\u9501 ${unlockAll ? "\u5F00" : "\u5173"}`, unlockAll);
+      drawButton(ctx2, art2, L.unlock, `\u5168\u90E8\u89E3\u9501 ${unlockAll ? "\u5F00" : "\u5173"}`, unlockAll);
     }
     if (showFinalRequirements) drawRequirements(ctx2, art2, progress2);
   }
@@ -10525,14 +10542,14 @@
   ];
   var ROW = { x: 128, y: 197, width: 512, height: 54 };
   var ROW_STEP = 62;
-  var BACK2 = { x: 254, y: 898, width: 260, height: 70 };
+  var BACK = { x: 254, y: 898, width: 260, height: 70 };
   var CENTER6 = DESIGN_WIDTH / 2;
   function rowBox(index) {
     return { ...ROW, y: ROW.y + index * ROW_STEP };
   }
   function storyListActionAt(seen, x, y) {
     var _a6;
-    if (insideStoryBox(BACK2, x, y)) return "back";
+    if (insideStoryBox(BACK, x, y)) return "back";
     return (_a6 = TITLES.find(({ id }, index) => seen.has(id) && insideStoryBox(rowBox(index), x, y))) == null ? void 0 : _a6.id;
   }
   function drawStoryList(ctx2, art2, seen, failed) {
@@ -10545,8 +10562,8 @@
       text(ctx2, unlocked ? title : "\uFF1F\uFF1F\uFF1F", CENTER6, y + height / 2, 31, unlocked ? "#171c44" : "#596579");
     }
     if (failed) text(ctx2, "\u52A0\u8F7D\u5931\u8D25", CENTER6, 852, 29);
-    art2.panel(ctx2, BACK2.x, BACK2.y, BACK2.width, BACK2.height, "ui_btn_secondary");
-    text(ctx2, "\u8FD4\u56DE", CENTER6, BACK2.y + BACK2.height / 2, 33);
+    art2.panel(ctx2, BACK.x, BACK.y, BACK.width, BACK.height, "ui_btn_secondary");
+    text(ctx2, "\u8FD4\u56DE", CENTER6, BACK.y + BACK.height / 2, 33);
   }
 
   // minigame/src/scenes/characterIntro.ts
@@ -10990,7 +11007,7 @@
     return SIDE_CHAPTERS;
   }
   var STAGE_LABEL = { x: 243, size: 30 };
-  var BACK3 = { x: 250, y: 778, w: 268, h: 74 };
+  var BACK2 = { x: 250, y: 778, w: 268, h: 74 };
   var BUY = { x: 164, y: 506, w: 440, h: 90 };
   var rowBox2 = (index) => ({ x: 98, y: 284 + 116 * index, w: 572, h: 98 });
   function inside4(x, y, box) {
@@ -10998,7 +11015,7 @@
   }
   function sideHubActionAt(x, y, showDevOnly = false) {
     var _a6;
-    if (inside4(x, y, BACK3)) return "back";
+    if (inside4(x, y, BACK2)) return "back";
     return (_a6 = visibleSideChapters(showDevOnly).find((_, i) => inside4(x, y, rowBox2(i)))) == null ? void 0 : _a6.chapter;
   }
   function drawSideHub(ctx2, art2, chapterState, showDevOnly = false) {
@@ -11006,7 +11023,7 @@
     ctx2.fillRect(-1e3, -1e3, 2768, 3024);
     art2.panel(ctx2, 56, 176, 656, 706);
     text(ctx2, "\u5916\u4F20", 384, 231, 43);
-    art2.panel(ctx2, BACK3.x, BACK3.y, BACK3.w, BACK3.h, "ui_btn_secondary");
+    art2.panel(ctx2, BACK2.x, BACK2.y, BACK2.w, BACK2.h, "ui_btn_secondary");
     text(ctx2, "\u8FD4\u56DE\u9009\u5173", 384, 815, 30);
     for (const [index, meta] of visibleSideChapters(showDevOnly).entries()) {
       const { unlocked, progress: progress2 } = chapterState(meta.chapter);
@@ -11029,7 +11046,7 @@
     }
   }
   function sideActionAt(x, y, unlocked, chapter = 1, dev = false) {
-    if (inside4(x, y, BACK3)) return "back";
+    if (inside4(x, y, BACK2)) return "back";
     if (!unlocked) return inside4(x, y, BUY) ? "buy" : void 0;
     return visibleSideStageIds(chapter, dev).find((_, i) => inside4(x, y, rowBox2(i)));
   }
@@ -11040,7 +11057,7 @@
     art2.panel(ctx2, 56, 176, 656, 706);
     const meta = sideChapter(chapter);
     text(ctx2, (_a6 = meta.menuTitle) != null ? _a6 : meta.title, 384, 231, 43);
-    art2.panel(ctx2, BACK3.x, BACK3.y, BACK3.w, BACK3.h, "ui_btn_secondary");
+    art2.panel(ctx2, BACK2.x, BACK2.y, BACK2.w, BACK2.h, "ui_btn_secondary");
     text(ctx2, chapter === 4 ? "\u8FD4\u56DE\u9996\u9875" : "\u8FD4\u56DE\u5916\u4F20", 384, 815, 30);
     if (!unlocked) {
       art2.sprite(ctx2, "ui_lock", 384, 362, 82);
@@ -12110,7 +12127,15 @@
           return;
         }
         if (closeCharacterIntroOutside(characterIntro, x / screen.scale, y / screen.scale)) return;
-        const action2 = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, endlessOpen(), amenOpen());
+        const action2 = selectActionAt(
+          selection,
+          devBuild,
+          x / screen.scale,
+          y / screen.scale,
+          endlessOpen(),
+          amenOpen(),
+          (screen.windowHeight - screen.y) / screen.scale
+        );
         if (action2 !== void 0) {
           chooseStage(action2);
           return;
@@ -12388,7 +12413,8 @@
           slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : void 0,
           endlessOpen: endlessOpen(),
           skin: { equip: shopEquip, owned: shopOwned },
-          achBadge: !!(ap && ap.hasUnclaimed())
+          achBadge: !!(ap && ap.hasUnclaimed()),
+          viewBottom: (screen.windowHeight - screen.y) / screen.scale
         });
       }
       const open = characterIntro.open;

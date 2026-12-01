@@ -1015,7 +1015,8 @@ platform.onTouchStart(({ changedTouches }) => {
         return;
       }
       if (closeCharacterIntroOutside(characterIntro, x / screen.scale, y / screen.scale)) return;
-      const action = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, endlessOpen(), amenOpen());
+      const action = selectActionAt(selection, devBuild, x / screen.scale, y / screen.scale, endlessOpen(), amenOpen(),
+        (screen.windowHeight - screen.y) / screen.scale);
       if (action !== undefined) {
         chooseStage(action);
         return;
@@ -1246,7 +1247,7 @@ function render(alpha: number) {
       drawLevelSelect(context, art, selection, progress, characters, devBuild, {
         entrance: selectEntrance(entranceTime()), slide: pageFlip ? pageSlide(pageFlip.time, pageFlip.direction) : undefined,
         endlessOpen: endlessOpen(), skin: { equip: shopEquip, owned: shopOwned },
-        achBadge: !!(ap && ap.hasUnclaimed()) });
+        achBadge: !!(ap && ap.hasUnclaimed()), viewBottom: (screen.windowHeight - screen.y) / screen.scale });
     }
     const open = characterIntro.open;
     if (sideMenu) {

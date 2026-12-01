@@ -2010,14 +2010,21 @@ function createSkinPack() {
       const cur = equippedSkinFor(equip, active);
       const multi = characterSkinOptions(active, owned).length > 1;
       art.panel(ctx, bar.x, bar.y, bar.w, bar.h, "ui_btn_secondary");
+      const midY = bar.y + bar.h / 2;
       if (multi) {
-        drawText(ctx, "\u2039", bar.x + 28, bar.y + 24, 30, INK2);
-        drawText(ctx, "\u203A", bar.x + bar.w - 28, bar.y + 24, 30, INK2);
+        drawText(ctx, "\u2039", bar.x + 32, midY, 34, INK2);
+        drawText(ctx, "\u203A", bar.x + bar.w - 32, midY, 34, INK2);
       }
       const cx = bar.x + bar.w / 2;
-      drawText(ctx, cur ? `\u76AE\u80A4\uFF1A${cur.name}` : "\u76AE\u80A4\uFF1A\u9ED8\u8BA4", cx, bar.y + 15, 19, INK2, bar.w - 86);
+      const title = cur ? `\u76AE\u80A4\uFF1A${cur.name}` : "\u76AE\u80A4\uFF1A\u9ED8\u8BA4";
       const desc = cur ? (_b = (_a = SKIN_META[cur.id]) == null ? void 0 : _a.skillDesc) != null ? _b : "" : (_c = DEFAULT_POWER_DESC[active]) != null ? _c : "";
-      if (desc) drawText(ctx, desc, cx, bar.y + 35, 17, MUTED, bar.w - 86);
+      const maxW = bar.w - (multi ? 96 : 48);
+      if (desc) {
+        drawText(ctx, title, cx, bar.y + Math.round(bar.h * 0.34), 24, INK2, maxW);
+        drawText(ctx, desc, cx, bar.y + Math.round(bar.h * 0.7), 20, MUTED, maxW);
+      } else {
+        drawText(ctx, title, cx, midY, 24, INK2, maxW);
+      }
     },
     drawShopSkin(ctx, item, box, activeChar = 0, fallback) {
       var _a;
