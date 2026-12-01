@@ -367,7 +367,7 @@ test("M3.14 arched trails: all 5 trails render distinct soft arched histories, r
     const ctx = {
       save() { depth++; ops.push("save"); },
       restore() { depth--; ops.push("restore"); },
-      translate() {}, rotate() {},
+      translate() {}, rotate() {}, scale() {},
       beginPath() {}, closePath() {},
       rect() {}, roundRect() {}, clip() {},
       moveTo() { ops.push("moveTo"); },
@@ -408,11 +408,30 @@ test("M3.14 arched trails: all 5 trails render distinct soft arched histories, r
     assert.equal(tDepth(), 0);
     assert.equal(tOps.includes("stroke"), false, `${trail.id} clears history on sudden teleport`);
 
+    // Sub-tick 60fps parabolic sampling & bounce detachment produce cloud phantoms without save/restore leaks.
+    const { ctx: bCtx, ops: bOps, depth: bDepth } = makeCtx();
+    resetTrailHistory();
+    const bw = createWorld(FLAT_ROWS, () => 0.5, null, CHARACTER.white);
+    bw.player.state = "fall";
+    bw.player.vy = 4;
+    for (let step = 0; step < 8; step++) {
+      bw.tick = Math.floor(step / 2) + 1;
+      bw.player.px = 40 + step * 1.6;
+      bw.player.x = 41.6 + step * 1.6;
+      bw.player.py = 140 + step * 2.5;
+      bw.player.y = 142.5 + step * 2.5;
+      bw.player.landed = step === 4;
+      if (step >= 5) { bw.player.state = "rise"; bw.player.vy = -8; }
+      drawArchedTrail(bCtx, trail, bw, bw.camera, (step % 2) * 0.5, false);
+    }
+    assert.equal(bDepth(), 0, `balanced save/restore across bounce detach for ${trail.id}`);
+    assert.ok(bOps.includes("arc") && bOps.includes("fill") && bOps.includes("stroke"), `${trail.id} draws cloud phantoms & diffusing mist across bounce`);
+
     // Shop animated arc preview.
     const { ctx: sCtx, ops: sOps, depth: sDepth } = makeCtx();
     drawShopTrail(sCtx, trail, 200, 300, 220, 108);
     assert.equal(sDepth(), 0);
-    assert.ok(sOps.includes("stroke") && sOps.includes("fill"), `${trail.id} shop arc preview draws cleanly`);
+    assert.ok(sOps.includes("stroke") && sOps.includes("fill") && sOps.includes("arc"), `${trail.id} shop arc preview draws cleanly with cloud head & phantoms`);
   }
 
   // Shop frame preview uses activeChar rather than hardcoded White Cloud (0).
