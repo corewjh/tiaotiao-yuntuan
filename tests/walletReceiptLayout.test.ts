@@ -141,10 +141,10 @@ test("a first clear flies stars and rolls the bonus without changing the daily c
   advanceWalletCapsule(wallet, 0, true);
   advanceWalletCapsule(wallet, WALLET_CAPSULE.transfer / 2, true);
   assert.deepEqual(walletCapsuleView(wallet), {
-    left: "+25 首通奖励", right: `今日 ${banked}/${cap}`, progress: banked / cap, full: false, lift: 0, flying: true,
+    left: "+50 首通×2", right: `今日 ${banked}/${cap}`, progress: banked / cap, full: false, lift: 0, flying: true,
   });
   advanceWalletCapsule(wallet, WALLET_CAPSULE.transfer / 2, true);
   assert.deepEqual(walletCapsuleView(wallet), {
-    left: "+50 首通奖励", right: `今日 ${banked}/${cap}`, progress: banked / cap, full: false, lift: 0, flying: false,
+    left: "+100 首通×2", right: `今日 ${banked}/${cap}`, progress: banked / cap, full: false, lift: 0, flying: false,
   });
 });

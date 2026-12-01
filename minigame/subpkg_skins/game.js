@@ -199,7 +199,7 @@ var CROWN_MILESTONES = [
 ];
 
 // minigame/src/core/shop.ts
-var PRICES = { skin: 1500, trail: 1200, frame: 800, starter: 300, reroll: 100, character: 2500 };
+var PRICES = { skin: 1500, trail: 1200, frame: 800, starter: 200, reroll: 80, character: 2500 };
 var SKIN_TIER2_PRICE = 1800;
 var CHARACTER_UNLOCK_PRICE = PRICES.character;
 var [crownFrame, crownTrail, crownComet, crownSkin] = CROWN_MILESTONES;

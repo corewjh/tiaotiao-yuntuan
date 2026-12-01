@@ -144,10 +144,10 @@ test("the app retries a weather download and image failure, then saves progress 
     assert.equal(progress[102].unlocked, true);
     assert.deepEqual(storage.get("campaignProgress.v1"), campaign);
     assert.equal(storage.get("shopOwned"), undefined);
-    assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: 1 });
+    assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: 2 });
     click(684, 600); // fast-forward from outside the result buttons
     frame();
-    assert.ok(labels.includes("+1 首通奖励"), labels.join(", "));
+    assert.ok(labels.includes("+2 首通×2"), labels.join(", "));
     click(538, 832);
     await flush();
     frame();
@@ -157,7 +157,7 @@ test("the app retries a weather download and image failure, then saves progress 
     click(384, 330);
     await flush();
     frame(110);
-    assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: 1 });
+    assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: 2 });
   } finally {
     Reflect.deleteProperty(globalThis, "wx");
     Reflect.deleteProperty(globalThis, "requestAnimationFrame");

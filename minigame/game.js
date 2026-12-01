@@ -471,6 +471,12 @@
     for (const { id } of LEVELS) {
       progress2[id] = restoreStage(entries[id], id === LEVELS[0].id);
     }
+    for (let i = 0; i < LEVELS.length; i++) {
+      if (LEVELS[i].stage === 2 && progress2[LEVELS[i].id].cleared && i + 2 < LEVELS.length) {
+        const nextWorld = LEVELS[i + 2];
+        if (nextWorld.id !== FINAL_LEVEL_ID) progress2[nextWorld.id].unlocked = true;
+      }
+    }
     progress2[FINAL_LEVEL_ID].unlocked = missingFinalCrowns(progress2).length === 0;
     return progress2;
   }
@@ -482,8 +488,13 @@
   }
   function recordClear(progress2, id, result) {
     recordStageClear(progress2[id], result);
-    const next = LEVELS[LEVELS.findIndex((level2) => level2.id === id) + 1];
+    const index = LEVELS.findIndex((level2) => level2.id === id);
+    const next = LEVELS[index + 1];
     if (next && next.id !== FINAL_LEVEL_ID) progress2[next.id].unlocked = true;
+    if (index >= 0 && LEVELS[index].stage === 2 && index + 2 < LEVELS.length) {
+      const nextWorld = LEVELS[index + 2];
+      if (nextWorld.id !== FINAL_LEVEL_ID) progress2[nextWorld.id].unlocked = true;
+    }
     progress2[FINAL_LEVEL_ID].unlocked = missingFinalCrowns(progress2).length === 0;
   }
 
@@ -785,7 +796,7 @@
   }
 
   // minigame/src/core/shop.ts
-  var PRICES = { skin: 1500, trail: 1200, frame: 800, starter: 300, reroll: 100, character: 2500 };
+  var PRICES = { skin: 1500, trail: 1200, frame: 800, starter: 200, reroll: 80, character: 2500 };
   var SKIN_TIER2_PRICE = 1800;
   var REMOVED_CLOUD_REFUND = 2200;
   var REMOVED_PAID_CLOUDS = ["cloud-candy", "cloud-sunset"];
@@ -927,7 +938,8 @@
   }
 
   // minigame/src/core/starWallet.ts
-  var WALLET_DAILY_CAP = 400;
+  var WALLET_DAILY_CAP = 600;
+  var FIRST_CLEAR_MULTIPLIER = 2;
   function localWalletDay(date = /* @__PURE__ */ new Date()) {
     const year = String(date.getFullYear()).padStart(4, "0");
     const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -957,8 +969,9 @@
   function bankStars(saved, medals, day, firstClear = false) {
     const current = walletOnDay(saved, day);
     const cap = WALLET_DAILY_CAP + current.adBonusToday;
-    const allowance = firstClear ? medals : Math.max(0, cap - current.bankedToday);
-    const credited = Math.min(medals, allowance, Number.MAX_SAFE_INTEGER - current.balance);
+    const earned = firstClear ? medals * FIRST_CLEAR_MULTIPLIER : medals;
+    const allowance = firstClear ? earned : Math.max(0, cap - current.bankedToday);
+    const credited = Math.min(earned, allowance, Number.MAX_SAFE_INTEGER - current.balance);
     const wallet = credited === 0 ? current : {
       ...current,
       balance: current.balance + credited,
@@ -8997,7 +9010,7 @@
     const bouncing = capped && age > WALLET_CAPSULE.transfer && age < WALLET_CAPSULE.transfer + WALLET_CAPSULE.bounce;
     const lift = bouncing ? 5 * Math.sin(Math.PI * (age - WALLET_CAPSULE.transfer) / WALLET_CAPSULE.bounce) : 0;
     return {
-      left: `+${credited}${capsule.firstClear ? " \u9996\u901A\u5956\u52B1" : ""}`,
+      left: `+${credited}${capsule.firstClear ? " \u9996\u901A\xD72" : ""}`,
       right: `${full ? "\u4ECA\u65E5\u5DF2\u6EE1" : "\u4ECA\u65E5"} ${banked}/${capsule.cap}`,
       progress: clamp01(banked / capsule.cap),
       full,
@@ -9284,7 +9297,9 @@
       else art2.sprite(ctx2, open ? `txt_char_name_${id}` : `txt_char_unlock_${id}`, x, box.y + 84, five ? open ? 100 : 106 : void 0);
     }
     if (selection2.lockedLevelHint) {
-      const previous = LEVELS.find((level2) => level2.id === selection2.lockedLevelHint - 1);
+      const target = LEVELS.find((level2) => level2.id === selection2.lockedLevelHint);
+      const prevId = target && target.stage === 1 && target.world > 1 ? target.id - 2 : selection2.lockedLevelHint - 1;
+      const previous = LEVELS.find((level2) => level2.id === prevId);
       if (previous) {
         art2.panel(ctx2, CENTER3 - 190, layout.skinBar.y, 380, layout.skinBar.h, "ui_btn_secondary");
         text(ctx2, `\u901A\u8FC7 ${stageLabel(previous)} \u89E3\u9501`, CENTER3, layout.skinBar.y + layout.skinBar.h / 2, 27);
@@ -11546,7 +11561,6 @@
     return selection.unlockAll || canEnterSide(chapter, progress, sideUnlocked[chapter]);
   }
   async function startSideLevel(id, chapter) {
-    var _a6, _b6, _c, _d, _e, _f, _g, _h;
     if (sideChapter(chapter).devOnly && !devBuild) return;
     if (!sideAccess(chapter) || !sideStageOpen(chapter, id)) return;
     const token = ++loadToken;
@@ -11564,7 +11578,8 @@
     art.releaseAllSides(chapter);
     levelSession = new LevelSession(difficulty);
     try {
-      const selected = (_a6 = await loadSideLevels(LOAD_ABORT_MS, chapter)) == null ? void 0 : _a6.find((entry) => entry.id === id);
+      const sideList = await loadSideLevels(LOAD_ABORT_MS, chapter);
+      const selected = sideList ? sideList.find((entry) => entry.id === id) : void 0;
       if (token !== loadToken) return;
       if (!selected) throw new Error("\u5916\u4F20\u5173\u5361\u52A0\u8F7D\u5931\u8D25");
       const sideModule = loadSideModule(chapter);
@@ -11576,15 +11591,15 @@
       world = createWorld(
         selected.rows,
         void 0,
-        (_c = (_b6 = sideModule.bossClass) == null ? void 0 : _b6.call(sideModule, selected)) != null ? _c : null,
+        sideModule.bossClass ? sideModule.bossClass(selected) : null,
         character,
         levelSession,
         void 0,
         equippedSkinId(character),
         chapter <= 3 ? 2 : 0
       );
-      setBossFx(selected.kind === "boss" ? (_e = (_d = sideModule.createBossFx) == null ? void 0 : _d.call(sideModule)) != null ? _e : null : null);
-      (_f = sideModule.attach) == null ? void 0 : _f.call(sideModule, world, selected, {
+      setBossFx(selected.kind === "boss" && sideModule.createBossFx ? sideModule.createBossFx() : null);
+      if (sideModule.attach) sideModule.attach(world, selected, {
         isMusicEnabled: () => true,
         isSfxEnabled: () => audio.sfxEnabled,
         showDevTools: devBuild,
@@ -11609,7 +11624,8 @@
       scene = "playing";
       accumulator = 0;
       enterTut();
-      if (visible && !((_h = (_g = world.sideMod) == null ? void 0 : _g.isFrozen) == null ? void 0 : _h.call(_g))) audio.play("jump", character, 1, chapter <= 3 ? 100 + chapter : 0);
+      const sm = world.sideMod;
+      if (visible && !(sm && sm.isFrozen && sm.isFrozen())) audio.play("jump", character, 1, chapter <= 3 ? 100 + chapter : 0);
     } catch (error) {
       if (token !== loadToken) return;
       console.warn("\u5916\u4F20\u52A0\u8F7D\u5931\u8D25", error);
@@ -11625,10 +11641,9 @@
   }
   var mainLoadFailed = false;
   function activeScene() {
-    var _a6, _b6;
     if (victory) return "victory";
-    if (scene === "playing" && ((_b6 = (_a6 = world == null ? void 0 : world.endless) == null ? void 0 : _a6.perks) == null ? void 0 : _b6.offers.length)) return "perkChoice";
-    return scene === "playing" && (world == null ? void 0 : world.paused) ? "paused" : scene;
+    if (scene === "playing" && world && world.endless && world.endless.perks && world.endless.perks.offers.length) return "perkChoice";
+    return scene === "playing" && world && world.paused ? "paused" : scene;
   }
   function depositStars(medals, firstClear = false) {
     const deposit = bankStars(starWallet, medals, localWalletDay(), firstClear);
@@ -11639,15 +11654,15 @@
     return createWalletCapsule(deposit.wallet, deposit.receipt, firstClear, medals);
   }
   function finishLevel() {
-    var _a6, _b6, _c, _d, _e;
     if (scene !== "playing" || !world || world.result !== "clear" && world.result !== "gameover") return;
-    const endless = (_a6 = world.endless) == null ? void 0 : _a6.result;
+    const endless = world.endless ? world.endless.result : null;
     walletCapsule = endless ? depositStars(endless.medals) : void 0;
     crownMilestoneNotice = void 0;
+    const sm = world.sideMod;
     if (world.result === "clear" && world.settlement) {
-      const skipEconomy = Boolean((_b6 = world.sideMod) == null ? void 0 : _b6.noEconomy) || !!sideLevel && isDevOnlySideStage(sideLevel.id);
+      const skipEconomy = Boolean(sm && sm.noEconomy) || !!sideLevel && isDevOnlySideStage(sideLevel.id);
       const firstClear = !skipEconomy && (sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared);
-      resultFx = ((_c = world.sideMod) == null ? void 0 : _c.customClear) ? null : createResultFx(world.character);
+      resultFx = sm && sm.customClear ? null : createResultFx(world.character);
       if (!skipEconomy) {
         if (sideLevel) {
           const chapterProgress = sideProgress[sideLevel.chapter];
@@ -11672,7 +11687,7 @@
     const apEnd = bootAch();
     if (apEnd) apEnd.onFinish(world, sideLevel ? sideLevel.id : level.id, sideLevel ? sideLevel.stage === 4 : level.kind === "boss", !!sideLevel);
     scene = endless ? "endlessResult" : world.result;
-    if (scene === "clear" && !victory) (_e = (_d = world.sideMod) == null ? void 0 : _d.onClear) == null ? void 0 : _e.call(_d, world);
+    if (scene === "clear" && !victory && sm && sm.onClear) sm.onClear(world);
     powerHint = null;
     leaveTut();
     controls.reset();
@@ -11828,7 +11843,6 @@
     syncCustomBgm();
   }
   function choose(action) {
-    var _a6, _b6, _c;
     if (action === "toggleDifficulty") {
       difficulty = difficulty === "normal" ? "easy" : "normal";
       saveDifficulty(difficulty);
@@ -11902,8 +11916,7 @@
         sideMenu = 4;
         sideNotice = null;
         void ensureSide4Module().then((mod) => {
-          var _a7;
-          if (sideMenu === 4) (_a7 = mod == null ? void 0 : mod.showToast) == null ? void 0 : _a7.call(mod);
+          if (sideMenu === 4 && mod && mod.showToast) mod.showToast();
         });
       } else if (action === "toggleBgm") {
         if (audio.hasCustomBgm) {
@@ -11923,7 +11936,7 @@
       controls.reset();
       world.paused = false;
       previousTime = void 0;
-      (_b6 = (_a6 = world.sideMod) == null ? void 0 : _a6.onAudioResume) == null ? void 0 : _b6.call(_a6);
+      if (world.sideMod && world.sideMod.onAudioResume) world.sideMod.onAudioResume();
       syncCustomBgm();
       audio.play("ui_tap");
       return;
@@ -11952,14 +11965,14 @@
       sideHub = false;
       sideMenu = null;
       void preloadStoryPackage();
-    } else if (action === "retry" && (world == null ? void 0 : world.endless)) {
+    } else if (action === "retry" && world && world.endless) {
       if (shopItems.starter > 0) openEndlessEntry();
       else startEndless();
     } else if (action === "retry" && mainLoadFailed) {
       loadMainAssets();
     } else {
       stopSideAudio();
-      const id = action === "retry" ? (_c = retryLevel != null ? retryLevel : sideLevel == null ? void 0 : sideLevel.id) != null ? _c : level.id : action;
+      const id = action === "retry" ? retryLevel !== null ? retryLevel : sideLevel ? sideLevel.id : level.id : action;
       void startLevel(id, action === "retry" ? "retry" : "enter");
     }
   }
@@ -11994,8 +12007,8 @@
       void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {
       });
       void preloadStoryPackage().then((ok) => {
-        var _a6;
-        if (ok && scene === "select") void ((_a6 = loadWorldThumbs()) == null ? void 0 : _a6.load(selection.page + 1));
+        const t = ok && scene === "select" ? loadWorldThumbs() : null;
+        if (t) void t.load(selection.page + 1);
       });
       if (LEVELS.some((entry) => entry.kind === "boss" && progress[entry.id].unlocked)) void art.preloadBossPackage().catch(() => {
       });
@@ -12320,12 +12333,10 @@
     for (const point of changedTouches) controls.move(point);
   });
   platform.onTouchEnd(({ changedTouches }) => {
-    var _a6, _b6, _c;
-    if (activeScene() === "clear" && ((_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.customClear)) {
-      for (const point of changedTouches) {
-        if ((_c = (_b6 = world.sideMod).touchClearEnd) == null ? void 0 : _c.call(_b6, (point.clientX - screen.x) / screen.scale, (point.clientY - screen.y) / screen.scale)) {
-          audio.play("ui_tap");
-        }
+    const sm = world ? world.sideMod : void 0;
+    if (activeScene() === "clear" && sm && sm.customClear) {
+      if (sm.touchClearEnd) for (const point of changedTouches) {
+        if (sm.touchClearEnd((point.clientX - screen.x) / screen.scale, (point.clientY - screen.y) / screen.scale)) audio.play("ui_tap");
       }
       return;
     }
@@ -12333,10 +12344,8 @@
     for (const point of changedTouches) controls.end(point, time);
   });
   platform.onTouchCancel(({ changedTouches }) => {
-    var _a6, _b6, _c;
-    if (activeScene() === "clear" && ((_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.customClear)) {
-      (_c = (_b6 = world.sideMod).touchClearEnd) == null ? void 0 : _c.call(_b6, -1, -1);
-    }
+    const sm = world ? world.sideMod : void 0;
+    if (activeScene() === "clear" && sm && sm.customClear && sm.touchClearEnd) sm.touchClearEnd(-1, -1);
     for (const point of changedTouches) controls.cancel(point.identifier);
   });
   if (devKeyboard) {
@@ -12369,11 +12378,10 @@
     }
   });
   platform.onShow(() => {
-    var _a6, _b6;
     visible = true;
     previousTime = void 0;
     audio.startMusic();
-    (_b6 = (_a6 = world == null ? void 0 : world.sideMod) == null ? void 0 : _a6.onAudioResume) == null ? void 0 : _b6.call(_a6);
+    if (world && world.sideMod && world.sideMod.onAudioResume) world.sideMod.onAudioResume();
     syncCustomBgm();
   });
   function renderVictoryOverlay(tone) {

@@ -19,7 +19,7 @@ test("shop prices, inventory and crown exclusivity match the catalog", () => {
     assert.equal(cosmeticPrice(entry), expected);
   }
   assert.equal(purchasable.reduce((sum, entry) => sum + (cosmeticPrice(entry) ?? 0), 0), 28900);
-  assert.deepEqual([SHOP_ITEMS.starter.price, SHOP_ITEMS.reroll.price, CHARACTER_UNLOCK_PRICE], [300, 100, 2500]);
+  assert.deepEqual([SHOP_ITEMS.starter.price, SHOP_ITEMS.reroll.price, CHARACTER_UNLOCK_PRICE], [200, 80, 2500]);
   assert.equal(COSMETICS.filter(entry => entry.crowns !== undefined).length, 4);
   assert.equal(buyCosmetic({ ...wallet, balance: trailPrice - 1 }, [], "trail-rain"), null);
   assert.equal(buyCosmetic(wallet, [], "crown-frame"), null);

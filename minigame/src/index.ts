@@ -414,7 +414,8 @@ async function startSideLevel(id: number, chapter: SideChapter) {
   art.releaseAllSides(chapter);
   levelSession = new LevelSession(difficulty);
   try {
-    const selected = (await loadSideLevels(LOAD_ABORT_MS, chapter))?.find(entry => entry.id === id);
+    const sideList = await loadSideLevels(LOAD_ABORT_MS, chapter);
+    const selected = sideList ? sideList.find(entry => entry.id === id) : undefined;
     if (token !== loadToken) return;
     if (!selected) throw new Error("外传关卡加载失败");
     const sideModule = loadSideModule(chapter);
@@ -423,10 +424,10 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     if (chapter <= 3) void activateSideSkin(chapter, art);
     sideLevel = { ...selected, chapter };
     const character = selectedCharacter();
-    world = createWorld(selected.rows, undefined, sideModule.bossClass?.(selected) ?? null, character, levelSession,
+    world = createWorld(selected.rows, undefined, sideModule.bossClass ? sideModule.bossClass(selected) : null, character, levelSession,
       undefined, equippedSkinId(character), chapter <= 3 ? 2 : 0);
-    setBossFx(selected.kind === "boss" ? sideModule.createBossFx?.() ?? null : null);
-    sideModule.attach?.(world, selected, {
+    setBossFx(selected.kind === "boss" && sideModule.createBossFx ? sideModule.createBossFx() : null);
+    if (sideModule.attach) sideModule.attach(world, selected, {
       isMusicEnabled: () => true, isSfxEnabled: () => audio.sfxEnabled, showDevTools: devBuild,
       hasCustomBgm: () => audio.hasCustomBgm, onSaveCustomBgm: record => audio.saveCustomBgm(record),
       playSideFx: (k, v) => audio.playFx(k, v),
@@ -437,7 +438,8 @@ async function startSideLevel(id: number, chapter: SideChapter) {
     scene = "playing";
     accumulator = 0;
     enterTut();
-    if (visible && !world.sideMod?.isFrozen?.()) audio.play("jump", character, 1, chapter <= 3 ? 100 + chapter : 0);
+    const sm = world.sideMod;
+    if (visible && !(sm && sm.isFrozen && sm.isFrozen())) audio.play("jump", character, 1, chapter <= 3 ? 100 + chapter : 0);
   } catch (error) {
     if (token !== loadToken) return;
     console.warn("外传加载失败", error);
@@ -457,8 +459,8 @@ let mainLoadFailed = false; // M2.8f G22
 
 function activeScene(): Scene {
   if (victory) return "victory";
-  if (scene === "playing" && world?.endless?.perks?.offers.length) return "perkChoice";
-  return scene === "playing" && world?.paused ? "paused" : scene;
+  if (scene === "playing" && world && world.endless && world.endless.perks && world.endless.perks.offers.length) return "perkChoice";
+  return scene === "playing" && world && world.paused ? "paused" : scene;
 }
 
 function depositStars(medals: number, firstClear = false) {
@@ -472,13 +474,14 @@ function depositStars(medals: number, firstClear = false) {
 
 function finishLevel() {
   if (scene !== "playing" || !world || (world.result !== "clear" && world.result !== "gameover")) return;
-  const endless = world.endless?.result;
+  const endless = world.endless ? world.endless.result : null;
   walletCapsule = endless ? depositStars(endless.medals) : undefined;
   crownMilestoneNotice = undefined;
+  const sm = world.sideMod;
   if (world.result === "clear" && world.settlement) {
-    const skipEconomy = Boolean(world.sideMod?.noEconomy) || (!!sideLevel && isDevOnlySideStage(sideLevel.id));
+    const skipEconomy = Boolean(sm && sm.noEconomy) || (!!sideLevel && isDevOnlySideStage(sideLevel.id));
     const firstClear = !skipEconomy && (sideLevel ? !sideProgress[sideLevel.chapter][sideLevel.id].cleared : !progress[level.id].cleared);
-    resultFx = world.sideMod?.customClear ? null : createResultFx(world.character);
+    resultFx = sm && sm.customClear ? null : createResultFx(world.character);
     if (!skipEconomy) {
       if (sideLevel) {
         const chapterProgress = sideProgress[sideLevel.chapter];
@@ -503,7 +506,7 @@ function finishLevel() {
   const apEnd = bootAch();
   if (apEnd) apEnd.onFinish(world, sideLevel ? sideLevel.id : level.id, sideLevel ? sideLevel.stage === 4 : level.kind === "boss", !!sideLevel);
   scene = endless ? "endlessResult" : world.result;
-  if (scene === "clear" && !victory) world.sideMod?.onClear?.(world);
+  if (scene === "clear" && !victory && sm && sm.onClear) sm.onClear(world);
   powerHint = null; // M2.8f G19: never carry a frozen banner or glow onto a result page.
   leaveTut();
   controls.reset();
@@ -716,7 +719,7 @@ function choose(action: Action) {
   if (action === "toggleSfx" || action === "toggleBgm" || action === "enterCloudSong") {
     if (action === "enterCloudSong" && devBuild) {
       soundPanel = false; soundNoticeMs = 0; scene = "select"; sideHub = false; sideMenu = 4; sideNotice = null;
-      void ensureSide4Module().then(mod => { if (sideMenu === 4) mod?.showToast?.(); });
+      void ensureSide4Module().then(mod => { if (sideMenu === 4 && mod && mod.showToast) mod.showToast(); });
     } else if (action === "toggleBgm") {
       if (audio.hasCustomBgm) { audio.toggleBgm(); syncCustomBgm(); }
       else soundNoticeMs = BGM_EMPTY_NOTICE_MS;
@@ -733,7 +736,7 @@ function choose(action: Action) {
     controls.reset();
     world.paused = false;
     previousTime = undefined;
-    world.sideMod?.onAudioResume?.();
+    if (world.sideMod && world.sideMod.onAudioResume) world.sideMod.onAudioResume();
     syncCustomBgm();
     audio.play("ui_tap");
     return;
@@ -762,14 +765,14 @@ function choose(action: Action) {
     sideHub = false;
     sideMenu = null;
     void preloadStoryPackage();
-  } else if (action === "retry" && world?.endless) {
+  } else if (action === "retry" && world && world.endless) {
     if (shopItems.starter > 0) openEndlessEntry();
     else startEndless();
   } else if (action === "retry" && mainLoadFailed) {
     loadMainAssets();
   } else {
     stopSideAudio();
-    const id = action === "retry" ? retryLevel ?? sideLevel?.id ?? level.id : action;
+    const id = action === "retry" ? (retryLevel !== null ? retryLevel : sideLevel ? sideLevel.id : level.id) : action;
     void startLevel(id, action === "retry" ? "retry" : "enter");
   }
 }
@@ -800,7 +803,7 @@ function chooseStage(action: SelectAction) {
     selection.page += action === "next" ? 1 : -1;
     pageFlip = { time: 0, direction: action === "next" ? 1 : -1 };
     void art.loadTone(backgroundTone(LEVELS[selection.page * 3].background)).catch(() => {});
-    void preloadStoryPackage().then(ok => { if (ok && scene === "select") void loadWorldThumbs()?.load(selection.page + 1); });
+    void preloadStoryPackage().then(ok => { const t = ok && scene === "select" ? loadWorldThumbs() : null; if (t) void t.load(selection.page + 1); });
     // M2.13 §3.2: preload only the boss subpackage file on level select; never decode Boss atlas images early.
     if (LEVELS.some(entry => entry.kind === "boss" && progress[entry.id].unlocked)) void art.preloadBossPackage().catch(() => {});
   } else if (action === "unlockAll") {
@@ -1081,11 +1084,10 @@ platform.onTouchMove(({ changedTouches }) => {
   for (const point of changedTouches) controls.move(point);
 });
 platform.onTouchEnd(({ changedTouches }) => {
-  if (activeScene() === "clear" && world?.sideMod?.customClear) {
-    for (const point of changedTouches) {
-      if (world.sideMod.touchClearEnd?.((point.clientX - screen.x) / screen.scale, (point.clientY - screen.y) / screen.scale)) {
-        audio.play("ui_tap");
-      }
+  const sm = world ? world.sideMod : undefined;
+  if (activeScene() === "clear" && sm && sm.customClear) {
+    if (sm.touchClearEnd) for (const point of changedTouches) {
+      if (sm.touchClearEnd((point.clientX - screen.x) / screen.scale, (point.clientY - screen.y) / screen.scale)) audio.play("ui_tap");
     }
     return;
   }
@@ -1093,9 +1095,8 @@ platform.onTouchEnd(({ changedTouches }) => {
   for (const point of changedTouches) controls.end(point, time);
 });
 platform.onTouchCancel(({ changedTouches }) => {
-  if (activeScene() === "clear" && world?.sideMod?.customClear) {
-    world.sideMod.touchClearEnd?.(-1, -1);
-  }
+  const sm = world ? world.sideMod : undefined;
+  if (activeScene() === "clear" && sm && sm.customClear && sm.touchClearEnd) sm.touchClearEnd(-1, -1);
   for (const point of changedTouches) controls.cancel(point.identifier);
 });
 
@@ -1133,7 +1134,7 @@ platform.onShow(() => {
   visible = true;
   previousTime = undefined;
   audio.startMusic();
-  world?.sideMod?.onAudioResume?.();
+  if (world && world.sideMod && world.sideMod.onAudioResume) world.sideMod.onAudioResume();
   syncCustomBgm();
 });
 

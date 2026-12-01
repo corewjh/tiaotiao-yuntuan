@@ -177,7 +177,9 @@ function drawCharacters(ctx: CanvasRenderingContext2D, art: Artwork, selection: 
     else art.sprite(ctx, open ? `txt_char_name_${id}` : `txt_char_unlock_${id}`, x, box.y + 84, five ? (open ? 100 : 106) : undefined);
   }
   if (selection.lockedLevelHint) {
-    const previous = LEVELS.find(level => level.id === selection.lockedLevelHint! - 1);
+    const target = LEVELS.find(level => level.id === selection.lockedLevelHint);
+    const prevId = target && target.stage === 1 && target.world > 1 ? target.id - 2 : selection.lockedLevelHint - 1;
+    const previous = LEVELS.find(level => level.id === prevId);
     if (previous) {
       art.panel(ctx, CENTER - 190, layout.skinBar.y, 380, layout.skinBar.h, "ui_btn_secondary");
       text(ctx, `通过 ${stageLabel(previous)} 解锁`, CENTER, layout.skinBar.y + layout.skinBar.h / 2, 27);

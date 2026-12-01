@@ -155,11 +155,11 @@ test("the app loads Side 3 independently via subpkg_side3/side3.js and preserves
     assert.equal(progress[302].unlocked, true);
     assert.deepEqual(progress[201], side2);
     assert.deepEqual(storage.get("campaignProgress.v1"), campaign);
-    assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: 3501 });
+    assert.deepEqual(storage.get("starWallet"), { ...wallet, balance: 3502 });
 
     click(684, 600); // fast-forward settlement
     frame();
-    assert.ok(labels.includes("+1 首通奖励"));
+    assert.ok(labels.includes("+2 首通×2"));
     click(538, 832); // return to side 3 chapter
     await flush();
     frame();
