@@ -40,6 +40,10 @@ export interface SideChapterDef {
   readonly unlockKey?: string;
   /** When true, hidden in release builds and directly enterable in develop/trial builds. */
   readonly devOnly?: boolean;
+  /** When true, omitted from the Side Hub (e.g. Cloud Song entered via Sound Settings). */
+  readonly hiddenInHub?: boolean;
+  /** When true, every stage in the chapter is unlocked from the start. */
+  readonly openAllStages?: boolean;
   readonly devStages?: readonly number[];
   /** Defaults to true (last stage is a Boss stage); false means all stages are climb stages. */
   readonly boss?: boolean;
@@ -106,7 +110,7 @@ export const SIDE_CHAPTER_DEFS = [
     },
   },
   {
-    chapter: 4, ids: [401, 402, 403], devOnly: true, boss: false,
+    chapter: 4, ids: [401, 402, 403], hiddenInHub: true, openAllStages: true, boss: false,
     packageName: "side4", root: "subpkg_side4", script: "side4.js",
     title: "云之歌", menuTitle: "云之歌", unlockHint: "",
     stageNames: ["B · 白云起音（八音盒）", "G · 高云逐响（马林巴）", "M · 漫云成曲（竖琴）"], stageLabel: { x: 384, size: 30 },
@@ -179,7 +183,7 @@ export function restoreSideProgress(saved?: unknown, chapter: SideChapter = 1): 
     const previous = index > 0 ? progress[ids[index - 1]] : null;
     const raw = staleSide4 && (id === 401 || id === 402) ? undefined : entries[id];
     const entry = restoreStage(raw, previous === null);
-    entry.unlocked = def.devOnly === true || previous === null || previous.unlocked && previous.cleared;
+    entry.unlocked = def.devOnly === true || def.openAllStages === true || previous === null || previous.unlocked && previous.cleared;
     progress[id] = entry;
   }
   return progress;

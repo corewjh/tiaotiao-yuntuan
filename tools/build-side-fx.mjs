@@ -3,44 +3,27 @@
 import { build } from "esbuild";
 import { SIDE_CHAPTER_DEFS } from "../minigame/src/core/sideChapters.ts";
 
+const release = process.argv.includes("--release");
+const shared = {
+  bundle: true, format: "cjs", target: "es2019", minify: release,
+  define: { __RELEASE_BUILD__: release ? "true" : "false" }, logLevel: "warning",
+};
+
 for (const def of SIDE_CHAPTER_DEFS) {
   await build({
-    entryPoints: [`minigame/src/${def.packageName}/index.ts`], bundle: true, format: "cjs", target: "es2019",
-    outfile: `minigame/${def.root}/${def.script}`, logLevel: "warning",
+    ...shared, entryPoints: [`minigame/src/${def.packageName}/index.ts`],
+    outfile: `minigame/${def.root}/${def.script}`,
   });
 }
 
-await build({
-  entryPoints: ["minigame/src/tutorial/index.ts"], bundle: true, format: "cjs", target: "es2019",
-  outfile: "minigame/subpkg_tutorial/game.js", logLevel: "warning",
-});
-
-await build({
-  entryPoints: ["minigame/src/bossFx/index.ts"], bundle: true, format: "cjs", target: "es2019",
-  outfile: "minigame/subpkg_boss/game.js", logLevel: "warning",
-});
-
-await build({
-  entryPoints: ["minigame/src/worldTheme/thumbnails.ts"], bundle: true, format: "cjs", target: "es2019",
-  outfile: "minigame/subpkg_story/game.js", logLevel: "warning",
-});
-
-await build({
-  entryPoints: ["minigame/src/worldTheme/worldSkins.ts"], bundle: true, format: "cjs", target: "es2019",
-  outfile: "minigame/subpkg_worlds/game.js", logLevel: "warning",
-});
-
-await build({
-  entryPoints: ["minigame/src/skins/index.ts"], bundle: true, format: "cjs", target: "es2019",
-  outfile: "minigame/subpkg_skins/game.js", logLevel: "warning",
-});
-
-await build({
-  entryPoints: ["minigame/src/achievements/index.ts"], bundle: true, format: "cjs", target: "es2019",
-  outfile: "minigame/subpkg_achievements/game.js", logLevel: "warning",
-});
-
-await build({
-  entryPoints: ["minigame/src/amen/index.ts"], bundle: true, format: "cjs", target: "es2019",
-  outfile: "minigame/subpkg_amen/game.js", logLevel: "warning",
-});
+for (const [entry, outfile] of [
+  ["minigame/src/tutorial/index.ts", "minigame/subpkg_tutorial/game.js"],
+  ["minigame/src/bossFx/index.ts", "minigame/subpkg_boss/game.js"],
+  ["minigame/src/worldTheme/thumbnails.ts", "minigame/subpkg_story/game.js"],
+  ["minigame/src/worldTheme/worldSkins.ts", "minigame/subpkg_worlds/game.js"],
+  ["minigame/src/skins/index.ts", "minigame/subpkg_skins/game.js"],
+  ["minigame/src/achievements/index.ts", "minigame/subpkg_achievements/game.js"],
+  ["minigame/src/amen/index.ts", "minigame/subpkg_amen/game.js"],
+]) {
+  await build({ ...shared, entryPoints: [entry], outfile });
+}

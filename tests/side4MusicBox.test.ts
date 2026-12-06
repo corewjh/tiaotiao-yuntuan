@@ -1930,8 +1930,8 @@ test("M3.6 Chunk 57: Cloud Song has zero stars, no timer/lives/economy, ~0.5s cl
   stepWorld(mainWorld, NO_INPUT);
   assert.equal(mainWorld.medals, EXTRA_LIFE_MEDALS);
   assert.equal(mainWorld.sounds.includes("medal"), true, "mainline must keep medal SFX");
-  assert.equal(mainWorld.sounds.includes("extra_life"), true, "mainline must keep extra_life SFX at 50 stars");
-  assert.equal(mainWorld.lives, mainLivesBefore + 1, "mainline must keep 50-star extra life");
+  assert.equal(mainWorld.sounds.includes("extra_life"), false, "50-star extra life SFX is disabled");
+  assert.equal(mainWorld.lives, mainLivesBefore, "50-star extra life is disabled");
 
   // Mainline timer still ticks down normally
   const mainSecBefore = mainWorld.seconds;

@@ -142,6 +142,8 @@ export const DEATH_MARGIN = 20;
 // TODO(verify): [本作] M2.6, GAME_RULES §7 / BOSSES §1.
 export const HURT_RUN = RUN / 2;
 export const ARENA_CLOUD_TICKS = 10;
+export const BOSS_REVIVE_MEDALS = 10;
+export const BOSS_REVIVE_MIN_SECONDS = 60;
 // TODO(verify): [本作] M2.6, GAME_RULES §7 / BOSSES §1. Boss-only coefficients.
 export const DIFFICULTY = {
   normal: { bossHp: 60, wait: 1, projectileSpeed: 1, hazardBox: 1, gloomSummonTicks: 160 },

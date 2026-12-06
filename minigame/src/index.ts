@@ -33,7 +33,7 @@ import { getAchievementPack, preloadAchievementPack } from "./platform/achieveme
 import { ensureTutorialModule } from "./platform/tutorial.ts";
 import type { TutorialMode, TutorialModule, TutorialStageContext } from "./platform/tutorial.ts";
 import { configureSharing, platform, useDevKeyboard } from "./platform/wx.ts";
-import { showsDevTools } from "./platform/devTools.ts";
+import { RELEASE_BUILD, showsDevTools } from "./platform/devTools.ts";
 import type { KeyEvent } from "./platform/wx.ts";
 import { Artwork, backgroundTone, DESIGN_HEIGHT, DESIGN_WIDTH } from "./render/artwork.ts";
 import { getBossFx, loadMainBossFx, setBossFx } from "./render/bossFx.ts";
@@ -46,8 +46,9 @@ import { layoutEndlessHud, PAUSE_TOUCH_SCALE } from "./scenes/endlessHud.ts";
 import { drawEndlessResult, endlessResultActionAt } from "./scenes/endlessResult.ts";
 import { drawLevelSelect, selectActionAt } from "./scenes/levelSelect.ts";
 import type { Selection, SelectAction } from "./scenes/levelSelect.ts";
-import { actionAt, clearContinuation, CONTROL_BUBBLE, drawBubble, drawControlPanel, drawLoading, drawMenu,
-  DIFFICULTY_BUBBLE, drawDifficultySetting, MUSIC_BUBBLE, PAUSE_BUBBLE, STORY_BUBBLE } from "./scenes/menu.ts";
+import { actionAt, AGE_BADGE, clearContinuation, CONTROL_BUBBLE, drawAgeBadge, drawAgeRatingPanel, drawBubble,
+  drawControlPanel, drawLoading, drawMenu, DIFFICULTY_BUBBLE, drawDifficultySetting, MUSIC_BUBBLE, PAUSE_BUBBLE,
+  STORY_BUBBLE } from "./scenes/menu.ts";
 import type { Action, Bubble, Scene } from "./scenes/menu.ts";
 import { drawPerkChoice, perkChoiceAt } from "./scenes/perkChoice.ts";
 import { stepPlay } from "./scenes/play.ts";
@@ -83,7 +84,7 @@ const context = ctx;
 const art = new Artwork();
 const controls = new Controller(loadControlScheme(), loadAutoDoubleJump(), loadDragSensitivity());
 const audio = createAudio();
-const devKeyboard = useDevKeyboard();
+const devKeyboard = !RELEASE_BUILD && useDevKeyboard();
 const devBuild = showsDevTools(platform.getAccountInfoSync?.().miniProgram.envVersion, devKeyboard);
 const progress = loadProgress();
 const sideProgress = bySideChapter(loadSideProgress);
@@ -127,6 +128,7 @@ let retryLevel: number | null = null;
 let playedThisSession = false;
 let visible = true;
 let controlPanel = false;
+let agePanel = false;
 let tutNotice = false;
 let tut: TutorialModule | null = null;
 let soundPanel = false;
@@ -235,8 +237,9 @@ function fitCanvas() {
   const skipHeight = STORY_SKIP.height * scale;
   const skipX = right - skipWidth - STORY_SKIP.margin * scale;
   const skipY = clearCapsuleY(skipX, top + STORY_SKIP.margin * scale, skipWidth, skipHeight);
+  const ageBadge = { ...AGE_BADGE, y: rowY };
   return { ratio, windowWidth, windowHeight, x, y, width, height, scale, music, control, story: storyBubble,
-    difficulty: difficultyBox, hudRightY, capsuleBounds,
+    difficulty: difficultyBox, ageBadge, hudRightY, capsuleBounds,
     pause: clearCapsule(PAUSE_BUBBLE), storyArea,
     storySkip: { x: skipX, y: skipY, width: skipWidth, height: skipHeight } };
 }
@@ -673,9 +676,15 @@ function choose(action: Action) {
     return;
   }
   if (action === "controls" || action === "closeControls") {
-    soundPanel = tutNotice = false;
+    soundPanel = agePanel = tutNotice = false;
     controlPanel = action === "controls";
     audio.play(controlPanel ? "ui_tap" : "ui_back");
+    return;
+  }
+  if (action === "ageRating" || action === "closeAge") {
+    soundPanel = controlPanel = false;
+    agePanel = action === "ageRating";
+    audio.play(agePanel ? "ui_tap" : "ui_back");
     return;
   }
   if (action === "resetTutorial") {
@@ -706,7 +715,7 @@ function choose(action: Action) {
   if (action === "music") {
     soundPanel = true;
     soundNoticeMs = 0;
-    controlPanel = false;
+    controlPanel = agePanel = false;
     audio.play("ui_tap");
     return;
   }
@@ -717,7 +726,7 @@ function choose(action: Action) {
     return;
   }
   if (action === "toggleSfx" || action === "toggleBgm" || action === "enterCloudSong") {
-    if (action === "enterCloudSong" && devBuild) {
+    if (action === "enterCloudSong") {
       soundPanel = false; soundNoticeMs = 0; scene = "select"; sideHub = false; sideMenu = 4; sideNotice = null;
       void ensureSide4Module().then(mod => { if (sideMenu === 4 && mod && mod.showToast) mod.showToast(); });
     } else if (action === "toggleBgm") {
@@ -1061,8 +1070,8 @@ platform.onTouchStart(({ changedTouches }) => {
     }
     const action = actionAt(active, dx, dy, screen, controlPanel,
       retryLevel !== null || mainLoadFailed, clearMenu(), controls.scheme, !!(world && world.endless),
-      soundPanel ? { showCloudSong: devBuild, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
-      canLeaveLoad(), isSideLevel(retryLevel || 0), audio.hasCustomBgm && (!sideLevel || sideLevel.chapter !== 4));
+      soundPanel ? { showCloudSong: true, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
+      canLeaveLoad(), isSideLevel(retryLevel || 0), audio.hasCustomBgm && (!sideLevel || sideLevel.chapter !== 4), agePanel);
     if (active === "clear") skipWalletCapsule(walletCapsule);
     if (action) { choose(action); return; }
     if (active === "playing" && world && ((tut && tut.handleTap(dx, dy)) || (sm && sm.touchPlay && sm.touchPlay(dx, dy)))) {
@@ -1283,7 +1292,8 @@ function render(alpha: number) {
       { count: shopItems.starter, selected: startingPerk, saveError: startingPerkSaveError });
   }
   if (active === "title") {
-    drawBubble(context, art, music, soundBubbleIcon(devBuild && audio.bgmEnabled, audio.sfxEnabled));
+    drawAgeBadge(context, screen.ageBadge);
+    drawBubble(context, art, music, soundBubbleIcon(audio.bgmEnabled, audio.sfxEnabled));
     art.sprite(context, "ui_bubble", control.x, control.y, control.size);
     art.sprite(context, "txt_controls", control.x, control.y);
     art.sprite(context, "ui_bubble", screen.story.x, screen.story.y, screen.story.size);
@@ -1297,7 +1307,12 @@ function render(alpha: number) {
     if (soundPanel) {
       context.fillStyle = "rgba(23,28,68,0.38)";
       context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-      drawSoundSettings(context, art, audio.sfxEnabled, audio.bgmEnabled, devBuild, soundNoticeMs > 0 ? BGM_EMPTY_NOTICE : undefined);
+      drawSoundSettings(context, art, audio.sfxEnabled, audio.bgmEnabled, true, soundNoticeMs > 0 ? BGM_EMPTY_NOTICE : undefined);
+    }
+    if (agePanel) {
+      context.fillStyle = "rgba(23,28,68,0.38)";
+      context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
+      drawAgeRatingPanel(context, art);
     }
   }
   const toastPack = getAchievementPack();

@@ -127,9 +127,9 @@ test("the rendered player overlap dims the entire card column to 35% and clears 
   }
 });
 
-test("the HUD palette keeps the original invincibility and extra-life flash sprites and phases", () => {
+test("the HUD palette keeps the original invincibility flash phases and no longer draws txt_extra_life", () => {
   const world = hudWorld();
-  for (const [invincible, extraLifeFlash, expectedInvAlpha, expectedLife] of [[30, 4, 0.32, true], [29, 3, 1, false]] as const) {
+  for (const [invincible, extraLifeFlash, expectedInvAlpha] of [[30, 4, 0.32], [29, 3, 1]] as const) {
     world.player.invincible = invincible;
     world.extraLifeFlash = extraLifeFlash;
     const hud = hudDrawCalls();
@@ -138,9 +138,7 @@ test("the HUD palette keeps the original invincibility and extra-life flash spri
     assert.deepEqual(power.map(({ key, alpha, shadow }) => [key, alpha, shadow]), [
       ["ui_inv_track", expectedInvAlpha, ""], ["ui_inv_fill", expectedInvAlpha, ""],
     ]);
-    const life = hud.icons.find(({ key }) => key === "txt_extra_life");
-    assert.equal(!!life, expectedLife);
-    if (life) assert.equal(life.shadow, "");
+    assert.equal(hud.icons.find(({ key }) => key === "txt_extra_life"), undefined);
   }
 });
 

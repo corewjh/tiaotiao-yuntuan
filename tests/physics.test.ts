@@ -479,23 +479,16 @@ test("clock ticks every 16 frames, then enters the death animation on expiry", (
   assert.deepEqual(w.sounds, ["death"]);
 });
 
-test("award one life and a 19-frame notice at 50 held medals, once per life", () => {
+test("collecting 50 held medals does not grant an extra life, flash notice, or extra_life sound", () => {
   const w = fixture();
   w.medals = 48;
   addMedal(w);
   assert.deepEqual([w.medals, w.lives, w.extraLifeFlash], [49, 3, 0]);
   step(w);
   addMedal(w);
-  assert.deepEqual([w.medals, w.lives, w.extraLifeFlash], [50, 4, 19]);
-  assert.ok(w.sounds.includes("extra_life"));
-  for (let remaining = 18; remaining >= 0; remaining--) {
-    step(w);
-    assert.equal(w.extraLifeFlash, remaining);
-  }
-  w.medals = 49;
-  addMedal(w);
-  assert.deepEqual([w.medals, w.lives, w.extraLifeFlash], [50, 4, 0]);
+  assert.deepEqual([w.medals, w.lives, w.extraLifeFlash], [50, 3, 0]);
   assert.ok(!w.sounds.includes("extra_life"));
+  assert.equal(w.extraLifeAwarded, false);
 });
 
 test("both combo chains expire with their shared popup", () => {
@@ -534,7 +527,7 @@ test("source patrol travels one unit a tick without vertical oscillation", () =>
   assert.deepEqual(objectBox(13), { width: 31, height: 14 });
 });
 
-test("death restores checkpoint totals and preserves its not-yet-awarded extra life", () => {
+test("death restores checkpoint totals without granting extra lives at 50 medals", () => {
   const w = fixture([[40, 280, 0, -2], [51, 281, 6, 0], [40, 260, 7, 0]]);
   Object.assign(w, { medals: 49, score: 1200, seconds: 243 });
   pose(w, 48, 277, "fall", 5);
@@ -549,19 +542,19 @@ test("death restores checkpoint totals and preserves its not-yet-awarded extra l
   const previousObjects = w.objects;
   w.medals = 49;
   addMedal(w);
-  assert.equal(w.lives, 4);
+  assert.equal(w.lives, 3);
   pose(w, 117, 440, "dead", FALL_CAP);
   w.camera = 250;
   step(w);
-  assert.deepEqual([w.lives, w.player.x, w.player.y, w.medals, w.score, w.seconds], [3, 52, 282, 49, 1200, 243]);
+  assert.deepEqual([w.lives, w.player.x, w.player.y, w.medals, w.score, w.seconds], [2, 52, 282, 49, 1200, 243]);
   assert.equal(w.extraLifeAwarded, false);
   assert.equal(w.objects[3].flagRaisedAt, null);
   assert.notEqual(w.objects, previousObjects);
   assert.equal(w.result, "playing");
   w.medals = 49;
   addMedal(w);
-  assert.equal(w.lives, 4);
-  assert.ok(w.sounds.includes("extra_life"));
+  assert.equal(w.lives, 2);
+  assert.ok(!w.sounds.includes("extra_life"));
 });
 
 test("the campaign has 24 ordered stages, each with a single spawn and enough medals", () => {

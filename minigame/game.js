@@ -152,6 +152,8 @@
   var DEATH_MARGIN = 20;
   var HURT_RUN = RUN / 2;
   var ARENA_CLOUD_TICKS = 10;
+  var BOSS_REVIVE_MEDALS = 10;
+  var BOSS_REVIVE_MIN_SECONDS = 60;
   var DIFFICULTY = {
     normal: { bossHp: 60, wait: 1, projectileSpeed: 1, hazardBox: 1, gloomSummonTicks: 160 },
     easy: { bossHp: 40, wait: 1.5, projectileSpeed: 0.75, hazardBox: 0.8, gloomSummonTicks: 240 }
@@ -162,7 +164,6 @@
   var SMALL_SCATTER = 4;
   var INITIAL_LIVES = 3;
   var EXTRA_LIFE_MEDALS = 50;
-  var EXTRA_LIFE_FLASH_FRAMES = 19;
   var HUD_FLASH_PERIOD = 4;
   var INVINCIBLE_FLASH_BELOW = 32;
   var INITIAL_SECONDS = 300;
@@ -601,7 +602,8 @@
     {
       chapter: 4,
       ids: [401, 402, 403],
-      devOnly: true,
+      hiddenInHub: true,
+      openAllStages: true,
       boss: false,
       packageName: "side4",
       root: "subpkg_side4",
@@ -655,7 +657,7 @@
       const previous = index > 0 ? progress2[ids[index - 1]] : null;
       const raw = staleSide4 && (id === 401 || id === 402) ? void 0 : entries[id];
       const entry = restoreStage(raw, previous === null);
-      entry.unlocked = def.devOnly === true || previous === null || previous.unlocked && previous.cleared;
+      entry.unlocked = def.devOnly === true || def.openAllStages === true || previous === null || previous.unlocked && previous.cleared;
       progress2[id] = entry;
     }
     return progress2;
@@ -729,12 +731,6 @@
     const points = ++world2.medalChain * MEDAL_POINTS;
     world2.score += points;
     setComboLabel(world2, points);
-    if (!world2.endless && world2.medals >= EXTRA_LIFE_MEDALS && !world2.extraLifeAwarded) {
-      world2.extraLifeAwarded = true;
-      world2.extraLifeFlash = EXTRA_LIFE_FLASH_FRAMES;
-      world2.lives++;
-      world2.sounds.push("extra_life");
-    }
   }
   function addEnemyScore(world2) {
     const points = ++world2.enemyChain * ENEMY_POINTS * world2.modifiers.enemyScoreScale;
@@ -3158,6 +3154,38 @@
     p.vy = -JUMP.rise;
     world2.sounds.push("spring");
   }
+  function reviveInBossArena(world2) {
+    const p = world2.player;
+    world2.difficulty = world2.session.difficulty;
+    const boss = world2.arena && world2.arena.boss;
+    if (world2.lives <= 0) world2.lives = 1;
+    if (boss) {
+      boss.projectiles.length = 0;
+      if (boss.difficulty !== world2.difficulty) {
+        const next = new world2.arena.create(world2.difficulty);
+        next.hp = Math.min(boss.hp, next.maxHp);
+        world2.arena.boss = next;
+      }
+    }
+    world2.curseShots = [];
+    if (world2.enemyShots) world2.enemyShots = [];
+    world2.medalChain = world2.enemyChain = world2.extraLifeFlash = 0;
+    world2.coins = [];
+    world2.combo = null;
+    if (p.flip) p.flip.reset();
+    p.x = p.px = VIEW / 2;
+    p.vx = p.coast = 0;
+    p.bossKnock = void 0;
+    p.skinDash = void 0;
+    p.jumpBuffer = null;
+    p.invincible = 0;
+    p.blink = BLINK_TICKS + (p.skin === "skin-amen-rainbow" ? AMEN_RAINBOW_BLINK_BONUS : 0);
+    rescueFromFall(world2);
+    p.py = p.y;
+    if (world2.medals < BOSS_REVIVE_MEDALS) world2.medals = BOSS_REVIVE_MEDALS;
+    if (world2.seconds === 0) world2.seconds = BOSS_REVIVE_MIN_SECONDS;
+    world2.result = "playing";
+  }
   function loseLife(world2) {
     world2.extraLifeAwarded = false;
     world2.curseShots = [];
@@ -3167,6 +3195,10 @@
       world2.result = "gameover";
       world2.sounds.push("gameover");
       if (world2.endless) world2.endless.finish(world2);
+      return;
+    }
+    if (world2.arena && world2.arena.phase === "fight") {
+      reviveInBossArena(world2);
       return;
     }
     world2.objects = createObjects(world2.rows);
@@ -4409,7 +4441,9 @@
   }
 
   // minigame/src/platform/devTools.ts
-  function showsDevTools(envVersion, devKeyboard2) {
+  var RELEASE_BUILD = false;
+  function showsDevTools(envVersion, devKeyboard2, releaseBuild = RELEASE_BUILD) {
+    if (releaseBuild) return false;
     return envVersion === "develop" || envVersion === "trial" || devKeyboard2;
   }
 
@@ -8706,9 +8740,6 @@
       art2.sprite(ctx2, "ui_inv_fill", center, 7);
       ctx2.restore();
     }
-    if (world2.extraLifeFlash > 0 && world2.extraLifeFlash % HUD_FLASH_PERIOD < HUD_FLASH_PERIOD / 2) {
-      art2.sprite(ctx2, "txt_extra_life", DESIGN_WIDTH / 2, DESIGN_HEIGHT / 10);
-    }
   }
   function drawSky(ctx2, art2, world2, tone, alpha, width, height, originY, sideStage, chapter = 1) {
     var _a6, _b6;
@@ -10030,6 +10061,12 @@
   var CONTROL_BUBBLE = { ...MUSIC_BUBBLE, x: 598 };
   var STORY_BUBBLE = { ...CONTROL_BUBBLE, x: 494 };
   var DIFFICULTY_BUBBLE = { x: 598, y: 156, w: 292, height: 64 };
+  var AGE_BADGE = { x: 64, y: 66, w: 62, h: 72 };
+  var AGE_PANEL = { x: 84, y: 248, w: 600, h: 488 };
+  var HEALTH_NOTICE_LINES = [
+    "\u62B5\u5236\u4E0D\u826F\u6E38\u620F\uFF0C\u62D2\u7EDD\u76D7\u7248\u6E38\u620F\u3002\u6CE8\u610F\u81EA\u6211\u4FDD\u62A4\uFF0C\u8C28\u9632\u53D7\u9A97\u4E0A\u5F53\u3002",
+    "\u9002\u5EA6\u6E38\u620F\u76CA\u8111\uFF0C\u6C89\u8FF7\u6E38\u620F\u4F24\u8EAB\u3002\u5408\u7406\u5B89\u6392\u65F6\u95F4\uFF0C\u4EAB\u53D7\u5065\u5EB7\u751F\u6D3B\u3002"
+  ];
   var CENTER4 = DESIGN_WIDTH / 2;
   var BUTTON_HEIGHT = 92;
   var FRIEND_POP = 250;
@@ -10123,13 +10160,16 @@
     var _a6;
     return (_a6 = SENSITIVITY_OPTIONS.find((option) => inButton(x, y, { x: option.x, y: rowY, w: SENSITIVITY_OPTION_WIDTH }, SENSITIVITY_OPTION_HEIGHT))) == null ? void 0 : _a6.action;
   }
-  function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null, scheme = "drag", endless = false, soundPanel2 = false, canLeaveLoad2 = false, sideError = false, showPauseBgm = false) {
-    var _a6, _b6, _c, _d;
+  function actionAt(scene2, x, y, bubbles, controlPanel2, canRetryLoad = false, clear = null, scheme = "drag", endless = false, soundPanel2 = false, canLeaveLoad2 = false, sideError = false, showPauseBgm = false, agePanel2 = false) {
+    var _a6, _b6, _c, _d, _e;
     if (scene2 === "clear" && clear) {
       const { settlement } = clear;
       if (isScoreRolling(settlement) || (clear.fx ? !resultCrownsReady(clear.fx, settlement) : shownCrowns(settlement) < settlement.crowns)) return "skipSettlement";
     }
     if (scene2 === "title") {
+      if (agePanel2) {
+        return x >= AGE_PANEL.x && x <= AGE_PANEL.x + AGE_PANEL.w && y >= AGE_PANEL.y && y <= AGE_PANEL.y + AGE_PANEL.h ? void 0 : "closeAge";
+      }
       if (soundPanel2) return soundSettingsActionAt(x, y, typeof soundPanel2 === "object" ? soundPanel2 : void 0);
       if (controlPanel2) {
         if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
@@ -10144,7 +10184,9 @@
       if (inBubble(x, y, bubbles.music)) return "music";
       if (inBubble(x, y, bubbles.control)) return "controls";
       if (inBubble(x, y, (_b6 = bubbles.story) != null ? _b6 : STORY_BUBBLE)) return "storyList";
-      const difficulty2 = (_c = bubbles.difficulty) != null ? _c : DIFFICULTY_BUBBLE;
+      const age = (_c = bubbles.ageBadge) != null ? _c : AGE_BADGE;
+      if (inButton(x, y, age, age.h)) return "ageRating";
+      const difficulty2 = (_d = bubbles.difficulty) != null ? _d : DIFFICULTY_BUBBLE;
       if (inButton(x, y, difficulty2, difficulty2.height)) return "toggleDifficulty";
     }
     if (scene2 === "playing" && inBubble(x, y, { ...bubbles.pause, size: bubbles.pause.size * PAUSE_TOUCH_SCALE })) return "pause";
@@ -10158,11 +10200,45 @@
       if (!endless && inButton(x, y, PAUSE_DIFFICULTY, PAUSE_CONTROL_HEIGHT)) return "toggleDifficulty";
       if (showPauseBgm && inButton(x, y, pauseBgmBox(endless), PAUSE_CONTROL_HEIGHT)) return "toggleBgm";
     }
-    return (_d = menuButtons(scene2, clear, scheme, endless, showPauseBgm).find((button2) => inButton(x, y, button2))) == null ? void 0 : _d.action;
+    return (_e = menuButtons(scene2, clear, scheme, endless, showPauseBgm).find((button2) => inButton(x, y, button2))) == null ? void 0 : _e.action;
   }
   function drawBubble(ctx2, art2, bubble, icon) {
     art2.sprite(ctx2, "ui_bubble", bubble.x, bubble.y, bubble.size);
     art2.sprite(ctx2, icon, bubble.x, bubble.y, bubble.size * 0.58);
+  }
+  function drawHealthNotice(ctx2) {
+    text(ctx2, HEALTH_NOTICE_LINES[0], CENTER4, 988, 17, "#2c3553");
+    text(ctx2, HEALTH_NOTICE_LINES[1], CENTER4, 1010, 17, "#2c3553");
+  }
+  function drawAgeBadge(ctx2, badge = AGE_BADGE) {
+    const left = badge.x - badge.w / 2, top = badge.y - badge.h / 2;
+    ctx2.save();
+    ctx2.fillStyle = "#171c44";
+    ctx2.fillRect(left, top, badge.w, badge.h);
+    ctx2.fillStyle = "#2f9e44";
+    ctx2.fillRect(left + 3, top + 3, badge.w - 6, badge.h - 25);
+    ctx2.fillStyle = "#ffffff";
+    ctx2.fillRect(left + 3, top + badge.h - 22, badge.w - 6, 19);
+    text(ctx2, "8+", badge.x, top + 26, 28, "#ffffff");
+    text(ctx2, "\u9002\u9F84\u63D0\u793A", badge.x, top + badge.h - 12, 12, "#171c44");
+    ctx2.restore();
+  }
+  function drawAgeRatingPanel(ctx2, art2) {
+    art2.panel(ctx2, AGE_PANEL.x, AGE_PANEL.y, AGE_PANEL.w, AGE_PANEL.h);
+    text(ctx2, "\u9002\u9F84\u63D0\u793A", CENTER4, AGE_PANEL.y + 52, 36);
+    const lines = [
+      "1. \u672C\u6E38\u620F\u4E3A\u4F11\u95F2\u8DF3\u8DC3\u5355\u673A\u5C0F\u6E38\u620F\uFF0C\u9002\u7528\u4E8E\u5E74\u6EE1",
+      "   8 \u5468\u5C81\u53CA\u4EE5\u4E0A\u7684\u7528\u6237\uFF0C\u672A\u6210\u5E74\u4EBA\u8BF7\u5728\u5BB6\u957F\u76D1\u62A4\u4E0B\u4F7F\u7528\u3002",
+      "2. \u6E38\u620F\u753B\u98CE\u6E05\u65B0\uFF0C\u4E0D\u542B\u66B4\u529B\u3001\u6050\u6016\u7B49\u4E0D\u826F\u5185\u5BB9\uFF0C",
+      "   \u73A9\u6CD5\u4EE5\u6500\u722C\u8DF3\u8DC3\u4E0E\u97F3\u4E50\u521B\u4F5C\u4E3A\u4E3B\uFF0C\u953B\u70BC\u53CD\u5E94\u80FD\u529B\u3002",
+      "3. \u672C\u6E38\u620F\u7EAF\u5355\u673A\u514D\u8D39\u4F53\u9A8C\uFF0C\u4E0D\u542B\u4ED8\u8D39\u5145\u503C\u4E0E\u8054\u7F51\u793E\u4EA4\uFF0C",
+      "   \u6240\u6709\u6E38\u620F\u8FDB\u5EA6\u5747\u4EC5\u4FDD\u5B58\u5728\u672C\u5730\u8BBE\u5907\u3002",
+      "4. \u8BF7\u5408\u7406\u5B89\u6392\u6E38\u620F\u65F6\u95F4\uFF0C\u6CE8\u610F\u4FDD\u62A4\u89C6\u529B\uFF0C\u9002\u5EA6\u5A31\u4E50\u3002"
+    ];
+    for (let i = 0; i < lines.length; i++) {
+      text(ctx2, lines[i], CENTER4, AGE_PANEL.y + 114 + i * 44, 21, "#2c3553");
+    }
+    text(ctx2, "\u70B9\u9762\u677F\u5916\u5173\u95ED", CENTER4, AGE_PANEL.y + AGE_PANEL.h - 32, 24);
   }
   function drawTitle2(ctx2, art2, time, scheme, autoDoubleJump, entrance = ENTRANCE.done) {
     art2.sprite(ctx2, "ui_logo", CENTER4, 270 + Math.sin(time / 470) * 5, 560 * logoBounce(entrance));
@@ -10202,8 +10278,10 @@
       if (i === 1 && scheme === "wheel") text(ctx2, "\u4E0A\u63A8", x, 913, 32);
       else if (i === 1 && autoDoubleJump) text(ctx2, "\u4E0A\u63A8 / \u70B9\u4E00\u4E0B", x, 913, 29);
       else art2.sprite(ctx2, `txt_${first}`, x, 913);
-      art2.sprite(ctx2, `txt_${second}`, x, 947);
+      if (i === 2) text(ctx2, "\u8D62\u53D6\u738B\u51A0", x, 947, 26);
+      else art2.sprite(ctx2, `txt_${second}`, x, 947);
     }
+    drawHealthNotice(ctx2);
   }
   function drawDragRules(ctx2, art2) {
     art2.sprite(ctx2, "ui_joy_knob", 160, 839, 50);
@@ -10445,6 +10523,7 @@
       art2.sprite(ctx2, "ui_btn_secondary", LOAD_BACK.x, LOAD_BACK.y, LOAD_BACK.w, BUTTON_HEIGHT);
       art2.sprite(ctx2, `txt_${LOAD_BACK.label}`, LOAD_BACK.x, LOAD_BACK.y);
     }
+    drawHealthNotice(ctx2);
   }
 
   // minigame/src/scenes/perkChoice.ts
@@ -11116,7 +11195,9 @@
   }
 
   // minigame/src/scenes/side.ts
-  var SIDE_CHAPTERS = SIDE_CHAPTER_DEFS.filter((def) => !("devOnly" in def && def.devOnly));
+  var SIDE_CHAPTERS = SIDE_CHAPTER_DEFS.filter(
+    (def) => !("devOnly" in def && def.devOnly) && !("hiddenInHub" in def && def.hiddenInHub)
+  );
   function visibleSideChapters(_showDevOnly = false) {
     return SIDE_CHAPTERS;
   }
@@ -11207,7 +11288,7 @@
   var art = new Artwork();
   var controls = new Controller(loadControlScheme(), loadAutoDoubleJump(), loadDragSensitivity());
   var audio = createAudio();
-  var devKeyboard = useDevKeyboard();
+  var devKeyboard = !RELEASE_BUILD && useDevKeyboard();
   var _a, _b;
   var devBuild = showsDevTools((_b = (_a = platform).getAccountInfoSync) == null ? void 0 : _b.call(_a).miniProgram.envVersion, devKeyboard);
   var progress = loadProgress();
@@ -11257,6 +11338,7 @@
   var playedThisSession = false;
   var visible = true;
   var controlPanel = false;
+  var agePanel = false;
   var tutNotice = false;
   var tut = null;
   var soundPanel = false;
@@ -11381,6 +11463,7 @@
     const skipHeight = STORY_SKIP.height * scale;
     const skipX = right - skipWidth - STORY_SKIP.margin * scale;
     const skipY = clearCapsuleY(skipX, top + STORY_SKIP.margin * scale, skipWidth, skipHeight);
+    const ageBadge = { ...AGE_BADGE, y: rowY };
     return {
       ratio,
       windowWidth,
@@ -11394,6 +11477,7 @@
       control,
       story: storyBubble,
       difficulty: difficultyBox,
+      ageBadge,
       hudRightY,
       capsuleBounds,
       pause: clearCapsule(PAUSE_BUBBLE),
@@ -11861,9 +11945,15 @@
       return;
     }
     if (action === "controls" || action === "closeControls") {
-      soundPanel = tutNotice = false;
+      soundPanel = agePanel = tutNotice = false;
       controlPanel = action === "controls";
       audio.play(controlPanel ? "ui_tap" : "ui_back");
+      return;
+    }
+    if (action === "ageRating" || action === "closeAge") {
+      soundPanel = controlPanel = false;
+      agePanel = action === "ageRating";
+      audio.play(agePanel ? "ui_tap" : "ui_back");
       return;
     }
     if (action === "resetTutorial") {
@@ -11897,7 +11987,7 @@
     if (action === "music") {
       soundPanel = true;
       soundNoticeMs = 0;
-      controlPanel = false;
+      controlPanel = agePanel = false;
       audio.play("ui_tap");
       return;
     }
@@ -11908,7 +11998,7 @@
       return;
     }
     if (action === "toggleSfx" || action === "toggleBgm" || action === "enterCloudSong") {
-      if (action === "enterCloudSong" && devBuild) {
+      if (action === "enterCloudSong") {
         soundPanel = false;
         soundNoticeMs = 0;
         scene = "select";
@@ -12303,10 +12393,11 @@
         clearMenu(),
         controls.scheme,
         !!(world && world.endless),
-        soundPanel ? { showCloudSong: devBuild, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
+        soundPanel ? { showCloudSong: true, bgm: audio.bgmEnabled, sfx: audio.sfxEnabled } : false,
         canLeaveLoad(),
         isSideLevel(retryLevel || 0),
-        audio.hasCustomBgm && (!sideLevel || sideLevel.chapter !== 4)
+        audio.hasCustomBgm && (!sideLevel || sideLevel.chapter !== 4),
+        agePanel
       );
       if (active === "clear") skipWalletCapsule(walletCapsule);
       if (action) {
@@ -12607,7 +12698,8 @@
       );
     }
     if (active === "title") {
-      drawBubble(context, art, music, soundBubbleIcon(devBuild && audio.bgmEnabled, audio.sfxEnabled));
+      drawAgeBadge(context, screen.ageBadge);
+      drawBubble(context, art, music, soundBubbleIcon(audio.bgmEnabled, audio.sfxEnabled));
       art.sprite(context, "ui_bubble", control.x, control.y, control.size);
       art.sprite(context, "txt_controls", control.x, control.y);
       art.sprite(context, "ui_bubble", screen.story.x, screen.story.y, screen.story.size);
@@ -12621,7 +12713,12 @@
       if (soundPanel) {
         context.fillStyle = "rgba(23,28,68,0.38)";
         context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
-        drawSoundSettings(context, art, audio.sfxEnabled, audio.bgmEnabled, devBuild, soundNoticeMs > 0 ? BGM_EMPTY_NOTICE : void 0);
+        drawSoundSettings(context, art, audio.sfxEnabled, audio.bgmEnabled, true, soundNoticeMs > 0 ? BGM_EMPTY_NOTICE : void 0);
+      }
+      if (agePanel) {
+        context.fillStyle = "rgba(23,28,68,0.38)";
+        context.fillRect(-x / scale, -y / scale, windowWidth / scale, windowHeight / scale);
+        drawAgeRatingPanel(context, art);
       }
     }
     const toastPack = getAchievementPack();

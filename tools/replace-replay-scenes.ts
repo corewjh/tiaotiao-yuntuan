@@ -6,6 +6,7 @@ import { REPLAY_FIELDS, REPLAY_FIXTURE, REPLAY_FRAMES, runScenario, SCENARIOS, s
 import type { ReplayRow } from "../tests/helpers/replay.ts";
 
 const allowed = new Set([
+  "main-3-boss", "main-15-boss",
   "side-104-boss", "side-104-boss-late", "side-201", "side-204-boss", "side-204-boss-late",
   "side-301", "side-303", "side-304-boss", "side-304-boss-late",
 ]);

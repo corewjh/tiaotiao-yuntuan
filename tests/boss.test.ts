@@ -19,7 +19,7 @@ import { BLINK_TICKS, DEATH_MARGIN, DEATH_SPEED, FALL_CAP, HURT_SPEED, INITIAL_S
 import { objectBox } from "../minigame/src/core/objects.ts";
 import { NO_INPUT } from "../minigame/src/core/types.ts";
 import type { World } from "../minigame/src/core/types.ts";
-import { createWorld, stepWorld } from "../minigame/src/core/world.ts";
+import { createWorld, reviveInBossArena, stepWorld } from "../minigame/src/core/world.ts";
 
 function arenaWorld(id: BossId = "dandelion") {
   return createWorld([[25, 500, 0, -1], [45, 322, 0, -3], [0, 282, 0, -4], [0, 112, 0, -5]],
@@ -119,24 +119,74 @@ test("Boss settlement gives a third crown at 180 seconds and a second at 181 wit
   }
 });
 
-test("death in the arena sends the player to -3 and preserves the Boss HP", () => {
+test("death in the arena with remaining lives revives in place, preserves Boss HP, clears shots, and grants 10 protection stars", () => {
   const w = arenaWorld();
   const arena = w.arena!;
   arena.phase = "fight";
   const oldBoss = arena.boss = new Dandelion();
   oldBoss.hp = 10;
+  w.medals = 0;
+  w.score = 4500;
+  w.seconds = 142;
   enterDeath(w);
   Object.assign(w.player, { y: w.camera + 200, vy: FALL_CAP });
   stepWorld(w, NO_INPUT);
-  assert.equal(w.checkpoint, MARKER.upperCheckpoint);
-  assert.equal(w.player.y, 324);
-  assert.equal(arena.phase, "climb");
-  assert.equal(arena.boss, null);
-  Object.assign(w.player, { y: 110, vy: -5, state: "autoRise" });
+  assert.equal(w.lives, 2);
+  assert.equal(arena.phase, "fight");
+  assert.equal(arena.boss, oldBoss);
+  assert.equal(arena.boss.hp, 10);
+  assert.equal(w.medals, 10);
+  assert.equal(w.score, 4500);
+  assert.equal(w.seconds, 142);
+  assert.equal(w.player.x, 64);
+  assert.equal(w.player.state, "rise");
+  assert.equal(w.player.blink, 50);
+  assert.ok(w.arenaCloud);
+});
+
+test("Boss revive: timeout restores 60s without dropping >10 stars, resets flip gravity, and supports IAA revive from gameover", () => {
+  // 1) Timeout death with remaining life & 25 stars -> restores 60s and keeps 25 stars
+  const w = arenaWorld("lantern_owl");
+  const arena = w.arena!;
+  arena.phase = "fight";
+  const boss = arena.boss = new LanternOwl();
+  boss.hp = 30;
+  boss.projectiles.push(new Lightning(64, 60, 0));
+  w.medals = 25;
+  w.seconds = 0;
+  let flipReset = false;
+  const flip = {
+    direction: -1 as 1 | -1, gravityScale: 1, switchAt: null,
+    queue() {}, cancel() {}, toggle() {}, advance() {},
+    reset() { flipReset = true; this.direction = 1; },
+  };
+  w.player.flip = flip as unknown as typeof w.player.flip;
+  enterDeath(w);
+  Object.assign(w.player, { y: w.camera + 200, vy: FALL_CAP });
   stepWorld(w, NO_INPUT);
-  for (let i = 0; i < 23; i++) stepWorld(w, NO_INPUT);
-  assert.notEqual(arena.boss, oldBoss);
-  assert.equal(w.arena?.boss?.hp, 10);
+  assert.equal(w.lives, 2);
+  assert.equal(w.medals, 25);
+  assert.equal(w.seconds, 60);
+  assert.equal(boss.projectiles.length, 0);
+  assert.equal(flipReset, true);
+  assert.equal(flip.direction, 1);
+
+  // 2) Last life lost -> gameover; calling reviveInBossArena (IAA hook) resumes live fight with 1 life & 10 stars
+  w.lives = 1;
+  w.medals = 0;
+  boss.projectiles.push(new Lightning(64, 60, 0));
+  enterDeath(w);
+  Object.assign(w.player, { y: w.camera + 200, vy: FALL_CAP });
+  stepWorld(w, NO_INPUT);
+  assert.equal(w.result, "gameover");
+  assert.equal(w.lives, 0);
+  reviveInBossArena(w);
+  assert.equal(w.result, "playing");
+  assert.equal(w.lives, 1);
+  assert.equal(w.medals, 10);
+  assert.equal(w.player.blink, 50);
+  assert.equal(boss.hp, 30);
+  assert.equal(boss.projectiles.length, 0);
 });
 
 test("falling out of the fighting arena triggers a ten-tick cloud without losing stars or lives", () => {

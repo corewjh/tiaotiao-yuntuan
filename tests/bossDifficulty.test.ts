@@ -118,10 +118,13 @@ test("fight zero-star damage still kills; session keeps HP through death and a f
   enterDeath(w); // Repeated calls cannot reset the snapshot.
   Object.assign(w.player, { y: 200, vy: FALL_CAP });
   stepWorld(w, NO_INPUT);
-  assert.equal(w.player.y, 324);
   assert.equal(w.lives, 2);
+  assert.equal(arena.phase, "fight");
+  assert.equal(arena.boss?.hp, 20);
+  assert.equal(arena.boss?.projectiles.length, 0);
+  assert.equal(w.medals, 10);
+  assert.equal(w.player.blink, 50);
   assert.equal(w.seconds, 300);
-  assert.equal(w.medals, 0);
   assert.equal(session.bossHp, 20);
   const retry = createWorld(rows, () => 0.5, "lotus_bell");
   assert.equal(retry.arena?.boss?.hp, 60);

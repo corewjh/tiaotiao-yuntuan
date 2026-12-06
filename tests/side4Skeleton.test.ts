@@ -28,9 +28,11 @@ function collectTsFiles(dir: string): string[] {
   return out;
 }
 
-test("M3.5 Chunk 42: Cloud Song (side4) declares [401, 402, 403] with B/G/M names, unlocks all 3 directly, and clears legacy 401/402 scores", () => {
+test("M3.5 Chunk 42 / Launch: Cloud Song (side4) is open in release, hidden from Side Hub, unlocks all 3 stages directly, and clears legacy 401/402 scores", () => {
   const def = sideChapter(4);
-  assert.equal(def.devOnly, true);
+  assert.equal(def.devOnly, undefined);
+  assert.equal(def.hiddenInHub, true);
+  assert.equal(def.openAllStages, true);
   assert.equal(def.boss, false);
   assert.equal(def.title, "云之歌");
   assert.equal(def.menuTitle, "云之歌");
@@ -115,7 +117,7 @@ test("M3.5 Chunk 42: side hub never lists Cloud Song (chapter 4) in either relea
 });
 
 for (const envVersion of ["release", "trial", "develop"] as const) {
-  test(`M3.5 Chunk 42: app ${envVersion} build hides Cloud Song in release and enters via Sound Settings with retry on load failure in dev/trial`, async () => {
+  test(`M3.5 Chunk 42 / Launch: app ${envVersion} build opens Cloud Song via Sound Settings with retry on load failure and keeps Side Hub at 1-3`, async () => {
     const side4Bundle = { exports: {} as Record<string, unknown> };
     new Function("module", "exports", readFileSync(new URL("subpkg_side4/side4.js", root), "utf8"))(
       side4Bundle, side4Bundle.exports,
@@ -181,61 +183,60 @@ for (const envVersion of ["release", "trial", "develop"] as const) {
     try {
       await import(`../minigame/src/index.ts?side4=${envVersion}`);
       await flush();
+      // Side Hub never lists 云之歌, while Sound Settings opens 云之歌 directly in every envVersion (including release)
       if (envVersion === "release") {
-        // Release: Sound Settings only shows 音效 (no 音乐 / 云之歌), and Side Hub never lists 云之歌
-        click(702, 66);
-        frame();
-        assert.ok(labels.includes("声音设置"));
-        assert.ok(labels.includes("音效 开"));
-        assert.ok(!labels.some(l => l.includes("音乐") || l.includes("云之歌")));
-        click(384, 20); // close sound settings
         click(384, 640); // title -> select
         click(140, 838); // select -> side hub
         frame();
         assert.ok(!labels.some(l => l.includes("云之歌")));
-      } else {
-        // Dev/trial: tap 进入云之歌 button in Sound Settings opens 云之歌 stage page with 3 stages
-        click(702, 66); // open sound settings
+        click(384, 815); // side hub -> select
+        click(302, 838); // select -> title
         frame();
-        click(384, 394); // tap 进入云之歌 -> opens 云之歌 page
+      }
+      click(702, 66); // open sound settings
+      frame();
+      assert.ok(labels.includes("声音设置"));
+      assert.ok(labels.includes("进入云之歌"));
+      assert.ok(labels.includes("BGM 关"));
+      assert.ok(labels.includes("音效 开"));
+      click(384, 394); // tap 进入云之歌 -> opens 云之歌 page
+      await flush();
+      frame();
+      assert.ok(labels.includes("云之歌"));
+      assert.ok(labels.some(l => l.includes("B · 白云起音")));
+      assert.ok(labels.some(l => l.includes("G · 高云逐响")));
+      assert.ok(labels.some(l => l.includes("M · 漫云成曲")));
+      assert.ok(!labels.includes("3500 星星立即解锁"));
+
+      if (envVersion === "release") {
+        // 1st click on 401: subpkg_side4 download fails -> retry prompt
+        click(384, 333);
         await flush();
         frame();
-        assert.ok(labels.includes("云之歌"));
-        assert.ok(labels.some(l => l.includes("B · 白云起音")));
-        assert.ok(labels.some(l => l.includes("G · 高云逐响")));
-        assert.ok(labels.some(l => l.includes("M · 漫云成曲")));
-        assert.ok(!labels.includes("3500 星星立即解锁"));
+        assert.ok(packages.includes("side4"));
+        assert.ok(labels.includes("加载失败，点此重试"));
 
-        if (envVersion === "trial") {
-          // 1st click on 401: subpkg_side4 download fails -> retry prompt
-          click(384, 333);
-          await flush();
-          frame();
-          assert.ok(packages.includes("side4"));
-          assert.ok(labels.includes("加载失败，点此重试"));
-
-          // 2nd click: download succeeds, side4.js require fails -> retry prompt
-          click(384, 512);
-          await flush();
-          frame();
-          assert.ok(labels.includes("加载失败，点此重试"));
-        } else {
-          // Cached package levels already loaded by trial; side4.js require failure still triggers retry.
-          click(384, 333);
-          await flush();
-          frame();
-          assert.ok(labels.includes("加载失败，点此重试"));
-        }
-
-        // Next click: succeeds and enters stage 401 with no fixed BGM played
-        failRequire = false;
-        playing.length = 0;
+        // 2nd click: download succeeds, side4.js require fails -> retry prompt
         click(384, 512);
         await flush();
         frame();
-        assert.ok(!labels.includes("加载失败，点此重试"));
-        assert.ok(!playing.some(src => src.includes("bgm_")));
+        assert.ok(labels.includes("加载失败，点此重试"));
+      } else {
+        // Cached package levels already loaded by earlier envVersion; side4.js require failure still triggers retry.
+        click(384, 333);
+        await flush();
+        frame();
+        assert.ok(labels.includes("加载失败，点此重试"));
       }
+
+      // Next click: succeeds and enters stage 401 with no fixed BGM played
+      failRequire = false;
+      playing.length = 0;
+      click(384, 512);
+      await flush();
+      frame();
+      assert.ok(!labels.includes("加载失败，点此重试"));
+      assert.ok(!playing.some(src => src.includes("bgm_")));
     } finally {
       Reflect.deleteProperty(globalThis, "requestAnimationFrame");
       if (originalRequire === undefined) Reflect.deleteProperty(globalThis, "require");

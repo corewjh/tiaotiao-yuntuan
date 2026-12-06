@@ -23,22 +23,22 @@ const root = new URL("../minigame/", import.meta.url);
 const wallet = { balance: SIDE_UNLOCK_PRICE, day: localWalletDay(), bankedToday: 0, adBonusToday: 0 };
 
 test("every chapter row owns disjoint ids, its own unlock key, package and music", () => {
-  const releaseChapters = SIDE_CHAPTER_DEFS.filter(def => !("devOnly" in def && def.devOnly));
-  assert.deepEqual(releaseChapters.map(def => def.chapter), [1, 2, 3]);
+  const hubChapters = SIDE_CHAPTER_DEFS.filter(def => !("devOnly" in def && def.devOnly) && !("hiddenInHub" in def && def.hiddenInHub));
+  assert.deepEqual(hubChapters.map(def => def.chapter), [1, 2, 3]);
   assert.deepEqual([...SIDE_CHAPTER_LIST], [1, 2, 3, 4]);
-  assert.deepEqual(SIDE_CHAPTER_DEFS.filter(def => "devOnly" in def && def.devOnly).map(def => def.chapter), [4]);
+  assert.deepEqual(SIDE_CHAPTER_DEFS.filter(def => "hiddenInHub" in def && def.hiddenInHub).map(def => def.chapter), [4]);
   const ids = SIDE_CHAPTER_DEFS.flatMap(def => [...def.ids]);
   assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual([...SIDE_UNLOCK_KEYS], ["sideUnlocked", "side2Unlocked", "side3Unlocked"]);
   const game = JSON.parse(readFileSync(new URL("game.json", root), "utf8")) as { subpackages: { name: string; root: string }[] };
   for (const def of SIDE_CHAPTER_DEFS) {
-    const devOnly = "devOnly" in def && def.devOnly === true;
+    const standalone = ("devOnly" in def && def.devOnly === true) || ("hiddenInHub" in def && def.hiddenInHub === true);
     assert.ok(game.subpackages.some(entry => entry.name === def.packageName && entry.root === def.root), def.root);
     assert.equal(def.stageNames.length, def.ids.length);
     assert.equal(sideChapterForLevel(def.ids[0]), def.chapter);
     assert.ok(isSideLevel(def.ids.at(-1)!));
     assert.deepEqual(sideStageIds(def.chapter), def.ids);
-    if (!devOnly) {
+    if (!standalone) {
       assert.ok(!("music" in def), `chapter ${def.chapter} must not declare fixed BGM music`);
       assert.ok("atlas" in def.art && typeof def.art.atlas === "string", `chapter ${def.chapter} must declare atlas`);
       const atlas = JSON.parse(readFileSync(new URL(`${def.root}/${def.art.atlas}.json`, root), "utf8"));
@@ -57,8 +57,8 @@ test("every chapter row owns disjoint ids, its own unlock key, package and music
 
 test("gates, purchase and per-chapter values come from the table", () => {
   for (const def of SIDE_CHAPTER_DEFS) {
-    const devOnly = "devOnly" in def && def.devOnly === true;
-    if (!devOnly) {
+    const standalone = ("devOnly" in def && def.devOnly === true) || ("hiddenInHub" in def && def.hiddenInHub === true);
+    if (!standalone) {
       assert.ok("mainlineGate" in def && typeof def.mainlineGate === "number", `chapter ${def.chapter} must declare mainlineGate`);
       assert.ok("unlockKey" in def && typeof def.unlockKey === "string", `chapter ${def.chapter} must declare unlockKey`);
       const locked = restoreProgress({ [def.mainlineGate]: { unlocked: true } });

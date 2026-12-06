@@ -408,9 +408,6 @@ function hud(ctx: CanvasRenderingContext2D, art: Artwork, world: Readonly<World>
     art.sprite(ctx, "ui_inv_fill", center, 7);
     ctx.restore();
   }
-  if (world.extraLifeFlash > 0 && world.extraLifeFlash % HUD_FLASH_PERIOD < HUD_FLASH_PERIOD / 2) {
-    art.sprite(ctx, "txt_extra_life", DESIGN_WIDTH / 2, DESIGN_HEIGHT / 10);
-  }
 }
 
 // Side stages draw one fixed background from the chapter table; gravity-flip worlds mirror it while inverted.

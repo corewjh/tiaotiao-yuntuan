@@ -1,6 +1,6 @@
 import {
   CROWN_CLEAR_COUNT, CROWN_COLLECTION_COUNT, CROWN_REVEAL_TICKS, CROWN_TIME_SECONDS, CROWN_TIME_SECONDS_BOSS, MAX_CROWNS,
-  ENEMY_POINTS, EXTRA_LIFE_FLASH_FRAMES, EXTRA_LIFE_MEDALS, INITIAL_SECONDS, MEDAL_POINTS, RING_POINTS,
+  ENEMY_POINTS, EXTRA_LIFE_MEDALS, INITIAL_SECONDS, MEDAL_POINTS, RING_POINTS,
   TIME_BONUS_MAX, TIME_BONUS_PER_SECOND,
 } from "./constants.ts";
 import { setComboLabel } from "./effects.ts";
@@ -12,12 +12,6 @@ export function addMedal(world: World) {
   const points = ++world.medalChain * MEDAL_POINTS;
   world.score += points;
   setComboLabel(world, points);
-  if (!world.endless && world.medals >= EXTRA_LIFE_MEDALS && !world.extraLifeAwarded) {
-    world.extraLifeAwarded = true;
-    world.extraLifeFlash = EXTRA_LIFE_FLASH_FRAMES;
-    world.lives++;
-    world.sounds.push("extra_life");
-  }
 }
 
 export function addEnemyScore(world: World) {

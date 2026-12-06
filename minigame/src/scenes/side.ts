@@ -11,7 +11,9 @@ export interface SideChapterMeta {
   readonly unlockHint: string;
 }
 
-export const SIDE_CHAPTERS: readonly SideChapterMeta[] = SIDE_CHAPTER_DEFS.filter(def => !("devOnly" in def && def.devOnly));
+export const SIDE_CHAPTERS: readonly SideChapterMeta[] = SIDE_CHAPTER_DEFS.filter(
+  def => !("devOnly" in def && def.devOnly) && !("hiddenInHub" in def && def.hiddenInHub),
+);
 
 // M3.5 Chunk 42: Cloud Song (chapter 4) is entered only from Sound Settings, never listed in Side Hub.
 export function visibleSideChapters(_showDevOnly = false): readonly SideChapterMeta[] {

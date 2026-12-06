@@ -86,19 +86,19 @@ test("M2.8d: dying before any checkpoint keeps the original start reset and awar
   assert.equal(world.lastCheckpointSnapshot, null);
 });
 
-test("M2.8d: awarded flags cannot award another life, while unawarded flags restore their original eligibility", () => {
+test("M2.8d: crossing 50 medals after a checkpoint never awards extra lives and still restores checkpoint totals on death", () => {
   for (const alreadyAwarded of [true, false]) {
     const world = fixture();
-    Object.assign(world, { medals: alreadyAwarded ? 50 : 49, extraLifeAwarded: alreadyAwarded, lives: 4 });
+    Object.assign(world, { medals: alreadyAwarded ? 50 : 49, extraLifeAwarded: alreadyAwarded, lives: 3 });
     landAt(world, MARKER.checkpoint);
     for (let life = 0; life < 2; life++) {
       const before = world.lives;
       addMedal(world); addMedal(world);
-      assert.equal(world.lives, before + (alreadyAwarded ? 0 : 1));
+      assert.equal(world.lives, before);
       die(world);
       assert.equal(world.medals, alreadyAwarded ? 50 : 49);
       assert.equal(world.extraLifeAwarded, alreadyAwarded);
-      assert.equal(world.lives, before - (alreadyAwarded ? 1 : 0));
+      assert.equal(world.lives, before - 1);
     }
   }
 });
@@ -122,40 +122,34 @@ test("M2.8d: respawn still reloads all objects, clears combos and scatter, and u
   assert.equal(world.previousCamera, expectedCamera);
 });
 
-test("M2.8d: Boss fight respawn prefers the -3 snapshot and preserves the existing HP session", () => {
+test("M2.8d / Boss revive: Boss fight death revives in place keeping score, clock, Boss HP, and granting >=10 protection stars", () => {
   const world = fixture(true);
   Object.assign(world, { medals: 12, score: 800, seconds: 270 }); landAt(world, MARKER.checkpoint);
-  Object.assign(world, { medals: 52, score: 7800, seconds: 199, extraLifeAwarded: true });
-  landAt(world, MARKER.upperCheckpoint);
-  const saved = world.checkpointSnapshots[-3]!;
-  landAt(world, MARKER.checkpoint); // -3 must still take precedence over the most recently visited -2
+  Object.assign(world, { medals: 52, score: 7800, seconds: 199 }); landAt(world, MARKER.upperCheckpoint);
   const arena = world.arena!;
   arena.phase = "fight"; arena.frames = 1; arena.boss = new arena.create(); arena.boss.hp = 20;
-  Object.assign(world, { medals: 1, score: 99, seconds: 77, extraLifeAwarded: false });
+  Object.assign(world, { medals: 1, score: 99, seconds: 77 });
   die(world);
-  assert.equal(world.checkpoint, MARKER.upperCheckpoint);
-  assert.deepEqual(totals(world), saved);
-  assert.equal(world.player.y, 200 + LAND_BASE);
+  assert.equal(arena.phase, "fight");
+  assert.equal(arena.boss.hp, 20);
   assert.equal(world.session.bossHp, 20);
-  assert.equal(arena.phase, "climb");
-  assert.equal(arena.boss, null);
+  assert.equal(world.medals, 10);
+  assert.equal(world.score, 99);
+  assert.equal(world.seconds, 77);
+  assert.equal(world.player.blink, 50);
+  assert.ok(world.arenaCloud);
 });
 
-test("M2.8d: a forced Boss -3 without a landing uses the latest snapshot, or the original reset if none exists", () => {
-  for (const hasSnapshot of [true, false]) {
-    const world = fixture(true);
-    Object.assign(world, { medals: 23, score: 4200, seconds: 245, extraLifeAwarded: true });
-    if (hasSnapshot) landAt(world, MARKER.checkpoint);
-    const expected = hasSnapshot ? totals(world) : { medals: 0, score: 0, seconds: 300, extraLifeAwarded: false };
-    world.arena!.phase = "fight";
-    Object.assign(world, { medals: 2, score: 100, seconds: 111, extraLifeAwarded: false });
-    die(world);
-    assert.equal(world.checkpoint, MARKER.upperCheckpoint);
-    assert.deepEqual(totals(world), expected);
-    assert.equal(world.checkpointSnapshots[-3], undefined);
-    landAt(world, MARKER.upperCheckpoint);
-    assert.deepEqual(world.checkpointSnapshots[-3], expected);
-  }
+test("M2.8d / Boss revive: climb-phase death before Boss fight still respawns at the latest checkpoint snapshot", () => {
+  const world = fixture(true);
+  Object.assign(world, { medals: 23, score: 4200, seconds: 245 });
+  landAt(world, MARKER.checkpoint);
+  const saved = totals(world);
+  Object.assign(world, { medals: 2, score: 100, seconds: 111 });
+  die(world);
+  assert.equal(world.checkpoint, MARKER.checkpoint);
+  assert.deepEqual(totals(world), saved);
+  assert.equal(world.arena!.phase, "climb");
 });
 
 test("M2.8d: restored holdings and clock feed the unchanged crown and time-bonus calculation", () => {

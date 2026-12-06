@@ -99,27 +99,26 @@ test("Thunder Cloud switches at one-third thresholds, clears prior weather, and 
   assert.equal(cloud.type, 0);
 });
 
-test("Thunder Cloud keeps HP across a life and starts the corresponding weather from tick zero", () => {
+test("Thunder Cloud keeps HP and live weather fight on in-place Boss revive, clearing shots and granting 10 stars", () => {
   const { world, boss } = fight("easy");
   boss.hp = 20;
   advance(world, boss, 40);
   assert.equal(world.weather?.options.mode, "wind");
+  world.medals = 0;
   enterDeath(world);
   Object.assign(world.player, { y: VIEW + DEATH_MARGIN + 1, vy: FALL_CAP });
   stepWorld(world, NO_INPUT);
-  assert.equal(world.checkpoint, -3);
   assert.equal(world.session.bossHp, 20);
-  assert.equal(world.weather, null);
-  // The rebuilt arena starts climbing without the previous fight's weather.
-  assert.equal(world.arena?.phase, "climb");
-  const restored = new ThunderCloud("easy");
-  restored.hp = world.session.bossHp!;
-  advance(world, restored);
-  assert.equal((world as World).weather?.options.mode, "wind");
-  assert.equal((world as World).weather!.tick, 0);
-  restored.hp = 10;
-  advance(world, restored);
-  assert.equal((world as World).weather?.options.mode, "lightning");
+  assert.equal(world.arena?.phase, "fight");
+  assert.equal(world.arena?.boss, boss);
+  assert.equal(boss.hp, 20);
+  assert.equal(boss.projectiles.length, 0);
+  assert.equal(world.medals, 10);
+  assert.equal(world.player.blink, 50);
+  assert.equal(world.weather?.options.mode, "wind");
+  boss.hp = 10;
+  advance(world, boss);
+  assert.equal(world.weather?.options.mode, "lightning");
 });
 
 test("rain drops land in one volley centered on the current patrol position", () => {

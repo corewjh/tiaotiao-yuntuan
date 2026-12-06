@@ -4,7 +4,8 @@
   "type": "module",
   "engines": {"node": ">=22.18.0"},
   "scripts": {
-    "build": "esbuild minigame/src/index.ts --bundle --target=es2019 --outfile=minigame/game.js && node tools/build-side-fx.mjs",
+    "build": "esbuild minigame/src/index.ts --bundle --target=es2019 --define:__RELEASE_BUILD__=false --outfile=minigame/game.js && node tools/build-side-fx.mjs",
+    "build:release": "esbuild minigame/src/index.ts --bundle --target=es2019 --minify --define:__RELEASE_BUILD__=true --outfile=minigame/game.js && node tools/build-side-fx.mjs --release",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
     "size": "node tools/measure-minigame.mjs"

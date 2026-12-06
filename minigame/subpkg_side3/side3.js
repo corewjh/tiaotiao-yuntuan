@@ -929,8 +929,6 @@ var DIFFICULTY = {
 var PLAYER_DAMAGE_SCALE = 0.8;
 var MEDAL_LOSS = 10;
 var SMALL_SCATTER = 4;
-var EXTRA_LIFE_MEDALS = 50;
-var EXTRA_LIFE_FLASH_FRAMES = 19;
 var MEDAL_POINTS = 100;
 var ENEMY_POINTS = 2e3;
 var COMBO_LABEL = { offset: 26, velocity: -20, gravity: 5, visible: 30 };
@@ -2136,12 +2134,6 @@ function addMedal(world) {
   const points = ++world.medalChain * MEDAL_POINTS;
   world.score += points;
   setComboLabel(world, points);
-  if (!world.endless && world.medals >= EXTRA_LIFE_MEDALS && !world.extraLifeAwarded) {
-    world.extraLifeAwarded = true;
-    world.extraLifeFlash = EXTRA_LIFE_FLASH_FRAMES;
-    world.lives++;
-    world.sounds.push("extra_life");
-  }
 }
 function addEnemyScore(world) {
   const points = ++world.enemyChain * ENEMY_POINTS * world.modifiers.enemyScoreScale;

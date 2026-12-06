@@ -1,8 +1,8 @@
 import {
-  ARENA_CLOUD_TICKS, AUTO_RISE_CAMERA_END, CAMERA_LINE, CHARACTER, CHECKPOINT_CAMERA_LINE, DEATH_MARGIN, DIFFICULTY, FALL_CAP, FINISH_FRAMES, INITIAL_LIVES,
+  ARENA_CLOUD_TICKS, AUTO_RISE_CAMERA_END, BLINK_TICKS, BOSS_REVIVE_MEDALS, BOSS_REVIVE_MIN_SECONDS, CAMERA_LINE, CHARACTER, CHECKPOINT_CAMERA_LINE, DEATH_MARGIN, DIFFICULTY, FALL_CAP, FINISH_FRAMES, INITIAL_LIVES,
   ENDLESS, INITIAL_SECONDS, JUMP, LAND_BASE, MAGNET_VIEW, MARKER, OBJECT, PLATFORM_OFFSET, TICKS_PER_SECOND, VIEW, WARNING_SECONDS,
 } from "./constants.ts";
-import { advanceCurseShots, attractMedals, attractsMedals, enemySpeedScale, pushSkinFx, stepSkinCombat, triggerAmenArc, triggerMageBlast } from "./characterPowers.ts";
+import { advanceCurseShots, AMEN_RAINBOW_BLINK_BONUS, attractMedals, attractsMedals, enemySpeedScale, pushSkinFx, stepSkinCombat, triggerAmenArc, triggerMageBlast } from "./characterPowers.ts";
 import { collide, enterDeath, hurt } from "./collide.ts";
 import { advanceEffects } from "./effects.ts";
 import { ENDLESS_START_ROWS } from "./endless.ts";
@@ -105,6 +105,43 @@ function rescueFromCeiling(world: World) {
   world.sounds.push("spring");
 }
 
+/**
+ * Boss 战原地复活：保留 Boss 血量/战斗阶段、分数与剩余时间，清空投射物、赠送 10 颗保护星、
+ * 给 50 帧无敌闪烁并从战场底部中央云托弹起；后续 IAA 激励视频复活可直接调用（0 命时补 1 命）。
+ */
+export function reviveInBossArena(world: World) {
+  const p = world.player;
+  world.difficulty = world.session.difficulty;
+  const boss = world.arena && world.arena.boss;
+  if (world.lives <= 0) world.lives = 1;
+  if (boss) {
+    boss.projectiles.length = 0;
+    if (boss.difficulty !== world.difficulty) {
+      const next = new world.arena!.create(world.difficulty);
+      next.hp = Math.min(boss.hp, next.maxHp);
+      world.arena!.boss = next;
+    }
+  }
+  world.curseShots = [];
+  if (world.enemyShots) world.enemyShots = [];
+  world.medalChain = world.enemyChain = world.extraLifeFlash = 0;
+  world.coins = [];
+  world.combo = null;
+  if (p.flip) p.flip.reset();
+  p.x = p.px = VIEW / 2;
+  p.vx = p.coast = 0;
+  p.bossKnock = undefined;
+  p.skinDash = undefined;
+  p.jumpBuffer = null;
+  p.invincible = 0;
+  p.blink = BLINK_TICKS + (p.skin === "skin-amen-rainbow" ? AMEN_RAINBOW_BLINK_BONUS : 0);
+  rescueFromFall(world);
+  p.py = p.y;
+  if (world.medals < BOSS_REVIVE_MEDALS) world.medals = BOSS_REVIVE_MEDALS;
+  if (world.seconds === 0) world.seconds = BOSS_REVIVE_MIN_SECONDS;
+  world.result = "playing";
+}
+
 function loseLife(world: World) {
   world.extraLifeAwarded = false;
   world.curseShots = [];
@@ -114,6 +151,10 @@ function loseLife(world: World) {
     world.result = "gameover";
     world.sounds.push("gameover");
     if (world.endless) world.endless.finish(world);
+    return;
+  }
+  if (world.arena && world.arena.phase === "fight") {
+    reviveInBossArena(world);
     return;
   }
   world.objects = createObjects(world.rows);

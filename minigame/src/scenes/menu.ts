@@ -39,12 +39,18 @@ export interface ClearMenu {
 }
 export type Action = "start" | "retry" | "title" | "music" | "pause" | "resume" | "skipSettlement"
   | "controls" | "closeControls" | "toggleControls" | "toggleAutoJump" | "toggleDifficulty"
-  | "resetTutorial" | "storyList" | ControlScheme | DragSensitivity | ClearContinuation | SoundAction;
+  | "resetTutorial" | "storyList" | "ageRating" | "closeAge" | ControlScheme | DragSensitivity | ClearContinuation | SoundAction;
 export interface Bubble { x: number; y: number; size: number }
 export const MUSIC_BUBBLE: Bubble = { x: 702, y: 66, size: 84 };
 export const CONTROL_BUBBLE: Bubble = { ...MUSIC_BUBBLE, x: 598 };
 export const STORY_BUBBLE: Bubble = { ...CONTROL_BUBBLE, x: 494 };
 export const DIFFICULTY_BUBBLE = { x: 598, y: 156, w: 292, height: 64 };
+export const AGE_BADGE = { x: 64, y: 66, w: 62, h: 72 } as const;
+export const AGE_PANEL = { x: 84, y: 248, w: 600, h: 488 } as const;
+export const HEALTH_NOTICE_LINES = [
+  "抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。",
+  "适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。",
+] as const;
 
 interface MenuBubbles {
   music: Bubble;
@@ -52,6 +58,7 @@ interface MenuBubbles {
   pause: Bubble;
   story?: Bubble;
   difficulty?: typeof DIFFICULTY_BUBBLE;
+  ageBadge?: { x: number; y: number; w: number; h: number };
 }
 interface ButtonBox { x: number; y: number; w: number }
 interface Button extends ButtonBox { action: Action; label: string; secondary?: boolean }
@@ -162,13 +169,17 @@ function sensitivityAt(x: number, y: number, rowY: number) {
 export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubbles, controlPanel: boolean,
                          canRetryLoad = false, clear: ClearMenu | null = null,
                          scheme: ControlScheme = "drag", endless = false, soundPanel: boolean | SoundSettingsOptions = false,
-                         canLeaveLoad = false, sideError = false, showPauseBgm = false): Action | undefined {
+                         canLeaveLoad = false, sideError = false, showPauseBgm = false, agePanel = false): Action | undefined {
   if (scene === "clear" && clear) {
     const { settlement } = clear;
     if (isScoreRolling(settlement) || (clear.fx ? !resultCrownsReady(clear.fx, settlement)
       : shownCrowns(settlement) < settlement.crowns)) return "skipSettlement";
   }
   if (scene === "title") {
+    if (agePanel) {
+      return x >= AGE_PANEL.x && x <= AGE_PANEL.x + AGE_PANEL.w && y >= AGE_PANEL.y && y <= AGE_PANEL.y + AGE_PANEL.h
+        ? undefined : "closeAge";
+    }
     if (soundPanel) return soundSettingsActionAt(x, y, typeof soundPanel === "object" ? soundPanel : undefined);
     if (controlPanel) {
       if (inButton(x, y, TITLE_AUTO_JUMP, PAUSE_CONTROL_HEIGHT)) return "toggleAutoJump";
@@ -184,6 +195,8 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
     if (inBubble(x, y, bubbles.music)) return "music";
     if (inBubble(x, y, bubbles.control)) return "controls";
     if (inBubble(x, y, bubbles.story ?? STORY_BUBBLE)) return "storyList";
+    const age = bubbles.ageBadge ?? AGE_BADGE;
+    if (inButton(x, y, age, age.h)) return "ageRating";
     const difficulty = bubbles.difficulty ?? DIFFICULTY_BUBBLE;
     if (inButton(x, y, difficulty, difficulty.height)) return "toggleDifficulty";
   }
@@ -206,6 +219,43 @@ export function actionAt(scene: Scene, x: number, y: number, bubbles: MenuBubble
 export function drawBubble(ctx: CanvasRenderingContext2D, art: Artwork, bubble: Bubble, icon: string) {
   art.sprite(ctx, "ui_bubble", bubble.x, bubble.y, bubble.size);
   art.sprite(ctx, icon, bubble.x, bubble.y, bubble.size * 0.58);
+}
+
+export function drawHealthNotice(ctx: CanvasRenderingContext2D) {
+  text(ctx, HEALTH_NOTICE_LINES[0], CENTER, 988, 17, "#2c3553");
+  text(ctx, HEALTH_NOTICE_LINES[1], CENTER, 1010, 17, "#2c3553");
+}
+
+export function drawAgeBadge(ctx: CanvasRenderingContext2D, badge: { x: number; y: number; w: number; h: number } = AGE_BADGE) {
+  const left = badge.x - badge.w / 2, top = badge.y - badge.h / 2;
+  ctx.save();
+  ctx.fillStyle = "#171c44";
+  ctx.fillRect(left, top, badge.w, badge.h);
+  ctx.fillStyle = "#2f9e44";
+  ctx.fillRect(left + 3, top + 3, badge.w - 6, badge.h - 25);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(left + 3, top + badge.h - 22, badge.w - 6, 19);
+  text(ctx, "8+", badge.x, top + 26, 28, "#ffffff");
+  text(ctx, "适龄提示", badge.x, top + badge.h - 12, 12, "#171c44");
+  ctx.restore();
+}
+
+export function drawAgeRatingPanel(ctx: CanvasRenderingContext2D, art: Artwork) {
+  art.panel(ctx, AGE_PANEL.x, AGE_PANEL.y, AGE_PANEL.w, AGE_PANEL.h);
+  text(ctx, "适龄提示", CENTER, AGE_PANEL.y + 52, 36);
+  const lines = [
+    "1. 本游戏为休闲跳跃单机小游戏，适用于年满",
+    "   8 周岁及以上的用户，未成年人请在家长监护下使用。",
+    "2. 游戏画风清新，不含暴力、恐怖等不良内容，",
+    "   玩法以攀爬跳跃与音乐创作为主，锻炼反应能力。",
+    "3. 本游戏纯单机免费体验，不含付费充值与联网社交，",
+    "   所有游戏进度均仅保存在本地设备。",
+    "4. 请合理安排游戏时间，注意保护视力，适度娱乐。",
+  ];
+  for (let i = 0; i < lines.length; i++) {
+    text(ctx, lines[i], CENTER, AGE_PANEL.y + 114 + i * 44, 21, "#2c3553");
+  }
+  text(ctx, "点面板外关闭", CENTER, AGE_PANEL.y + AGE_PANEL.h - 32, 24);
 }
 
 function drawTitle(ctx: CanvasRenderingContext2D, art: Artwork, time: number, scheme: ControlScheme,
@@ -248,8 +298,10 @@ function drawTitle(ctx: CanvasRenderingContext2D, art: Artwork, time: number, sc
     if (i === 1 && scheme === "wheel") text(ctx, "上推", x, 913, 32);
     else if (i === 1 && autoDoubleJump) text(ctx, "上推 / 点一下", x, 913, 29);
     else art.sprite(ctx, `txt_${first}`, x, 913);
-    art.sprite(ctx, `txt_${second}`, x, 947);
+    if (i === 2) text(ctx, "赢取王冠", x, 947, 26);
+    else art.sprite(ctx, `txt_${second}`, x, 947);
   }
+  drawHealthNotice(ctx);
 }
 
 function drawDragRules(ctx: CanvasRenderingContext2D, art: Artwork) {
@@ -484,4 +536,5 @@ export function drawLoading(ctx: CanvasRenderingContext2D, art: Artwork, scene: 
     art.sprite(ctx, "ui_btn_secondary", LOAD_BACK.x, LOAD_BACK.y, LOAD_BACK.w, BUTTON_HEIGHT);
     art.sprite(ctx, `txt_${LOAD_BACK.label}`, LOAD_BACK.x, LOAD_BACK.y);
   }
+  drawHealthNotice(ctx);
 }

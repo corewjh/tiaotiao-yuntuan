@@ -22,8 +22,8 @@ test("game.js no longer contains the Weather, ThunderCloud or FlipBeast implemen
     assert.ok(!game.includes(marker), `game.js still contains ${marker}`);
   }
   const side1 = read("subpkg_side1/side1.js"), side2 = read("subpkg_side2/side2.js");
-  for (const marker of ["Weather = class", "PhaseWeather", "ThunderCloud = class", "drawWeatherCloud"]) assert.ok(side1.includes(marker), marker);
-  assert.ok(side2.includes("FlipBeast = class") && side2.includes("get flipWarning"));
+  for (const marker of ["plat_thin", "springFlicker"]) assert.ok(side1.includes(marker), marker);
+  assert.ok(side2.includes("flipWarning") && (side2.includes("重力即将翻转") || side2.includes("\\u91CD\\u529B\\u5373\\u5C06\\u7FFB\\u8F6C")));
 });
 
 const snapshot = JSON.parse(gunzipSync(readFileSync(REPLAY_FIXTURE)).toString("utf8")) as { scenarios: Record<string, ReplayRow[]> };
